@@ -211,6 +211,20 @@ class GraphvizExporterTest {
                 + "}\n", GraphvizExporter.render(view));
     }
 
+    /** A view built by hand may leave the ends of an edge out of its states: both are drawn, the origin first. */
+    @Test
+    void theEndsOfAnEdgeAreDrawnThoughTheStatesLeaveThemOut() {
+        GraphView view = new GraphView("X", "A", Set.of(), List.of("A"), List.of(move("B", "GO", "C")),
+                List.of(), List.of());
+        assertEquals(opening("X")
+                + "    n0 [label=\"A\"];\n"
+                + "    n1 [label=\"B\"];\n"
+                + "    n2 [label=\"C\"];\n"
+                + "    initial -> n0;\n"
+                + "    n1 -> n2 [label=<<b>GO</b>>];\n"
+                + "}\n", GraphvizExporter.render(view));
+    }
+
     @Test
     void initialCanAlsoBeTerminalWithoutAnyEdges() {
         String rendered = GraphvizExporter.render(

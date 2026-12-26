@@ -106,4 +106,11 @@ class DirectedGraphTest {
         assertEquals(degree, graph.incoming(0).size());
         assertEquals(vertices * degree, graph.topology().edges().size());
     }
+
+    @Test void printsItsEdgesWithTheirLabelsInDeclarationOrder() {
+        DirectedGraph<String, String> graph = DirectedGraph.of(List.of("A", "B"),
+                List.of(new DirectedEdge<>("B", "back", "A"), new DirectedEdge<>("A", "go", "B")));
+        assertEquals("DirectedGraph[DirectedEdge[from=B, transition=back, to=A], "
+                + "DirectedEdge[from=A, transition=go, to=B]]", graph.toString());
+    }
 }

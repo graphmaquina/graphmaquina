@@ -28,6 +28,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -169,6 +170,23 @@ class EnumBoundariesTest {
                 () -> raw.findTransition(State.OPEN, Foreign.GO));
         assertEquals("transition must belong to " + Id.class.getName() + ": " + Foreign.GO,
                 wrongTransition.getMessage());
+    }
+
+    /** A state of another enum is a mistake of the caller, not a state without a policy, a watch or a sub-machine. */
+    @Test
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    void everyQueryByStateReportsTheExactTextForAWrongEnum() {
+        GraphDefinition raw = graph(new int[1]);
+        List<Executable> queries = List.of(
+                () -> raw.outgoingFrom(Foreign.OPEN),
+                () -> raw.automaticFrom(Foreign.OPEN),
+                () -> raw.policy(Foreign.OPEN),
+                () -> raw.watch(Foreign.OPEN),
+                () -> raw.submachine(Foreign.OPEN));
+        for (Executable query : queries) {
+            assertEquals("state must belong to " + State.class.getName() + ": " + Foreign.OPEN,
+                    assertThrows(IllegalArgumentException.class, query).getMessage());
+        }
     }
 
     @Test void findTransitionRejectsNullArguments() {

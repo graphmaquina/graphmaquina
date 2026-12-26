@@ -10,8 +10,8 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * The default methods of {@link PeerView} over a view backed by a map, and the {@code allIn} and {@code noneIn}
- * conditions that delegate to them.
+ * The default methods of {@link PeerView} over a view backed by a map, and the {@code allIn}, {@code anyIn} and
+ * {@code noneIn} conditions that delegate to them.
  */
 class PeerViewDefaultsTest {
 
@@ -51,5 +51,16 @@ class PeerViewDefaultsTest {
         assertTrue(all.condition().test(new Object(), List.of("a"), view));
         NamedCondition<Object, String, DayOfWeek, Month> none = WatchCondition.noneIn(DayOfWeek.MONDAY);
         assertFalse(none.condition().test(new Object(), List.of("a"), view));
+    }
+
+    @Test
+    void theAnyInAndNoneInConditionsAnswerBothWays() {
+        PeerView<String, DayOfWeek, Month> view = view(Map.of("a", DayOfWeek.MONDAY, "c", DayOfWeek.FRIDAY));
+        NamedCondition<Object, String, DayOfWeek, Month> any = WatchCondition.anyIn(DayOfWeek.FRIDAY);
+        assertTrue(any.condition().test(new Object(), List.of("a", "c"), view));
+        assertFalse(any.condition().test(new Object(), List.of("a"), view));
+        NamedCondition<Object, String, DayOfWeek, Month> none = WatchCondition.noneIn(DayOfWeek.FRIDAY);
+        assertTrue(none.condition().test(new Object(), List.of("a"), view));
+        assertFalse(none.condition().test(new Object(), List.of("a", "c"), view));
     }
 }

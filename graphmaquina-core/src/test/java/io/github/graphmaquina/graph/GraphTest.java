@@ -156,4 +156,10 @@ class GraphTest {
                 () -> g.declarationIndex("Z"));
         assertEquals("unknown node: Z", error.getMessage());
     }
+
+    @Test
+    void printsItsEdgesInDeclarationOrder() {
+        assertEquals("Graph[GraphEdge[from=C, to=A], GraphEdge[from=A, to=B]]",
+                graph(List.of("C", "A", "B"), "C>A", "A>B").toString());
+    }
 }
