@@ -153,10 +153,10 @@ hand-built `TransitionSpec` whose `failsOn` holds an interface type can make the
 which the DSL and the annotations never allow. The `TransitionSpec` constructor without `recoveryRules`, `automatic` and
 `onFailureContinues` declares no rule and neither flag, and a `SubmachineSpec` copies its exits, in order, into an
 unmodifiable map and refuses a null terminal or identifier with `NullPointerException`. The `dsl` package also holds the
-outline records and `MachineOutlineValidator` that the DSL and the annotation processor share to check a graph by names;
-building a graph does not need them. `MachineOutlineValidator.validate(outline)` returns the problems sorted by code,
-origin state and identifier, and the outline records refuse empty or repeated states, repeated identifiers and unknown
-names with `IllegalArgumentException`.
+outline records and `MachineOutlineValidator` that the DSL and the annotation processor share to check a graph by its
+`StateName`s, `TransitionName`s and `MachineName`; building a graph does not need them.
+`MachineOutlineValidator.validate(outline)` returns the problems sorted by code, origin state and identifier, and the
+outline records refuse empty or repeated states, repeated identifiers and unknown names with `IllegalArgumentException`.
 
 ## Watches and sub-machines
 

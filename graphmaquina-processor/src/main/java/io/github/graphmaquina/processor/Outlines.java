@@ -8,6 +8,9 @@ import io.github.graphmaquina.dsl.PolicyOutline;
 import io.github.graphmaquina.dsl.SubmachineOutline;
 import io.github.graphmaquina.dsl.TransitionOutline;
 import io.github.graphmaquina.dsl.WatchOutline;
+import io.github.graphmaquina.name.MachineName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.AutomaticOrderModel;
 import io.github.graphmaquina.processor.model.MachineModel;
 import io.github.graphmaquina.processor.model.RecoveryModel;
@@ -18,6 +21,7 @@ import io.github.graphmaquina.processor.model.SubmachineModel;
 import io.github.graphmaquina.processor.model.TransitionModel;
 import io.github.graphmaquina.processor.model.WatchModel;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -40,49 +44,60 @@ final class Outlines {
     static MachineOutline of(MachineModel model) {
         List<TransitionOutline> edges = new ArrayList<>();
         for (TransitionModel transition : model.allTransitions()) {
-            List<String> recoveries = new ArrayList<>();
-            Set<String> continuing = new LinkedHashSet<>();
+            List<TransitionName> recoveries = new ArrayList<>();
+            Set<TransitionName> continuing = new LinkedHashSet<>();
             for (RecoveryModel recovery : transition.recoveries()) {
-                recoveries.add(recovery.transition());
+                recoveries.add(new TransitionName(recovery.transition()));
                 if (recovery.continueChain()) {
-                    continuing.add(recovery.transition());
+                    continuing.add(new TransitionName(recovery.transition()));
                 }
             }
             for (String from : transition.from()) {
-                edges.add(new TransitionOutline(from, transition.transitionId(), transition.to(), transition.kind(),
-                        transition.onFailure(), recoveries, !transition.guards().isEmpty(), transition.automatic(),
-                        transition.onFailureContinues(), List.copyOf(continuing), transition.gate(),
-                        transition.external(), transition.afterCommit().isPresent()));
+                edges.add(new TransitionOutline(new StateName(from), new TransitionName(transition.transitionId()),
+                        new StateName(transition.to()), transition.kind(),
+                        transition.onFailure().map(TransitionName::new), recoveries, !transition.guards().isEmpty(),
+                        transition.automatic(), transition.onFailureContinues(), List.copyOf(continuing),
+                        transition.gate(), transition.external(), transition.afterCommit().isPresent()));
             }
         }
         List<WatchOutline> watches = new ArrayList<>();
         for (WatchModel watch : model.watches()) {
-            List<String> executed = new ArrayList<>();
+            List<TransitionName> executed = new ArrayList<>();
             for (RuleModel rule : watch.rules()) {
-                executed.add(rule.transition());
+                executed.add(new TransitionName(rule.transition()));
             }
-            watches.add(new WatchOutline(watch.state(), executed));
+            watches.add(new WatchOutline(new StateName(watch.state()), executed));
         }
         List<SubmachineOutline> submachines = new ArrayList<>();
         for (SubmachineModel submachine : model.submachines()) {
             List<ExitOutline> exits = new ArrayList<>();
             for (SubmachineModel.Exit exit : submachine.exits()) {
-                exits.add(new ExitOutline(exit.on(), exit.transition()));
+                exits.add(new ExitOutline(new StateName(exit.on()), new TransitionName(exit.transition())));
             }
-            submachines.add(new SubmachineOutline(submachine.state(),
-                    submachine.child().facade().getSimpleName().toString(), submachine.childTerminals(), exits));
+            submachines.add(new SubmachineOutline(new StateName(submachine.state()),
+                    new MachineName(submachine.child().facade().getSimpleName().toString()),
+                    states(submachine.childTerminals()), exits));
         }
-        return new MachineOutline(model.facadeName(), model.types().stateNames(), model.types().transitionNames(),
-                model.initial(), Set.copyOf(model.terminals()), Set.copyOf(model.cycleAllowed()), edges,
+        return new MachineOutline(new MachineName(model.facadeName()), states(model.types().stateNames()),
+                transitions(model.types().transitionNames()), new StateName(model.initial()),
+                Set.copyOf(states(model.terminals())), Set.copyOf(states(model.cycleAllowed())), edges,
                 policies(model), watches, submachines, orders(model),
                 AutomaticChain.valueOf(model.automaticChain()));
+    }
+
+    private static List<StateName> states(Collection<String> spellings) {
+        return spellings.stream().map(StateName::new).toList();
+    }
+
+    private static List<TransitionName> transitions(Collection<String> spellings) {
+        return spellings.stream().map(TransitionName::new).toList();
     }
 
     /** The orders as declared, in declaration order and repeats included, for the validator to judge. */
     private static List<AutomaticOrderOutline> orders(MachineModel model) {
         List<AutomaticOrderOutline> orders = new ArrayList<>();
         for (AutomaticOrderModel order : model.automaticOrders()) {
-            orders.add(new AutomaticOrderOutline(order.from(), order.transitions()));
+            orders.add(new AutomaticOrderOutline(new StateName(order.from()), transitions(order.transitions())));
         }
         return orders;
     }
@@ -96,10 +111,10 @@ final class Outlines {
         for (StatePolicyModel policy : model.policies()) {
             declared.put(policy.state(), policy.otherwise());
         }
-        Map<String, Map<String, String>> rejections = new LinkedHashMap<>();
+        Map<String, Map<TransitionName, String>> rejections = new LinkedHashMap<>();
         for (RejectionModel rejection : model.rejections()) {
             rejections.computeIfAbsent(rejection.from(), (String state) -> new LinkedHashMap<>())
-                    .put(rejection.transition(), rejection.reason());
+                    .put(new TransitionName(rejection.transition()), rejection.reason());
         }
         List<PolicyOutline> policies = new ArrayList<>();
         for (String state : model.types().stateNames()) {
@@ -107,8 +122,9 @@ final class Outlines {
             if (otherwise == null && !model.terminals().contains(state)) {
                 continue;
             }
-            policies.add(new PolicyOutline(state,
-                    otherwise != null ? otherwise : "terminal state " + state + " accepts no transitions",
+            StateName name = new StateName(state);
+            policies.add(new PolicyOutline(name,
+                    otherwise != null ? otherwise : PolicyOutline.terminalReason(name),
                     rejections.getOrDefault(state, Map.of())));
         }
         return policies;

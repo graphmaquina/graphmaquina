@@ -23,7 +23,7 @@ System.out.println(graph);
 System.out.println(tickets.transitionsFrom(TicketState.REVIEW));
 System.out.println(graph.outgoingFrom(TicketState.REVIEW));
 System.out.println(graph.findTransition(TicketState.REVIEW, TicketTransition.APPROVE));
-System.out.println(graph.policy(TicketState.OPEN).reasonFor(TicketTransition.APPROVE));
+System.out.println(graph.policy(TicketState.OPEN).reason(TicketTransition.APPROVE));
 ```
 
 `toString()` prints the machine's key and its counts, such as `Ticket/TicketState[4 states, 6 transitions]`.
@@ -78,9 +78,9 @@ classDiagram
     }
     class StatePolicy {
         +state() S
-        +otherwise() String
+        +otherwiseReason() String
         +rejectionReasons() Map
-        +reasonFor(id) String
+        +reason(id) String
     }
     class WatchSpec {
         +state() S
@@ -106,7 +106,7 @@ action and guards, its `onFailure`, `failsOn`, `recoveryRules()`, `timeout` and 
 true when the action or any guard is asynchronous. `automatic()` says the graph declares the edge
 [automatic](automatic-transitions.md), and `onFailureContinues()` that its `onFailure` route continues the chain of
 automatic attempts; so does a `RecoveryRule` whose `continueChain()` is true. `policy(state)` is never null: a
-`StatePolicy` holds the state's `otherwise` reason and its `rejectionReasons()` per identifier, and `reasonFor(id)`
+`StatePolicy` holds the state's `otherwiseReason()` and its `rejectionReasons()` per identifier, and `reason(id)`
 picks the one a request gets. `watch(state)` returns the state's `WatchSpec`, with the peer machine's key and its
 ordered `WatchRule`s, each a named condition and the identifier it executes, and `submachine(state)` the
 `SubmachineSpec` that binds a child, with its `child()` definition, `childKey()` and `exits()`.

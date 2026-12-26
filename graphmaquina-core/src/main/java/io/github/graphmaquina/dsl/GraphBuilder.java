@@ -34,7 +34,7 @@ public interface GraphBuilder<E, S extends Enum<S>, T extends Enum<T>> {
     GraphBuilder<E, S, T> automaticChain(AutomaticChain chain);
 
     /** The reason a request with no edge from {@code state} is rejected, unless a more specific one was declared. */
-    GraphBuilder<E, S, T> statePolicy(S state, String otherwise);
+    GraphBuilder<E, S, T> statePolicy(S state, String otherwiseReason);
 
     /** The reason this very identifier is rejected from {@code state}. Only valid where no edge is declared. */
     GraphBuilder<E, S, T> reject(S state, T transition, String reason);

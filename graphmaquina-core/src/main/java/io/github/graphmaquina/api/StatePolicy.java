@@ -15,11 +15,12 @@ import lombok.NonNull;
  * @param <S> state enum
  * @param <T> transition identifier enum
  * @param state the state this policy describes
- * @param otherwise the reason used for any identifier without its own
+ * @param otherwiseReason the reason used for any identifier without its own
  * @param rejectionReasons reasons declared for specific identifiers, in the iteration order of the given map, which
  *     for the DSL is the order they were declared
  */
-public record StatePolicy<S extends Enum<S>, T extends Enum<T>>(@NonNull S state, @NonNull String otherwise,
+public record StatePolicy<S extends Enum<S>, T extends Enum<T>>(@NonNull S state,
+                                                                @NonNull String otherwiseReason,
                                                                 @NonNull Map<T, String> rejectionReasons) {
 
     public StatePolicy {
@@ -30,7 +31,7 @@ public record StatePolicy<S extends Enum<S>, T extends Enum<T>>(@NonNull S state
                 Objects.requireNonNull(transition, "rejected transition"),
                 Objects.requireNonNull(reason, "rejection reason")));
         rejectionReasons = Collections.unmodifiableMap(ordered);
-        if (otherwise.isBlank() || anyBlank(ordered.values())) {
+        if (otherwiseReason.isBlank() || anyBlank(ordered.values())) {
             throw new IllegalArgumentException("the policy of " + state.name() + " has a blank reason");
         }
     }
@@ -44,7 +45,8 @@ public record StatePolicy<S extends Enum<S>, T extends Enum<T>>(@NonNull S state
         return false;
     }
 
-    public String reasonFor(@NonNull T transition) {
-        return rejectionReasons.getOrDefault(transition, otherwise);
+    /** The reason a request for {@code transition}, which has no edge from the state, is rejected with. */
+    public String reason(@NonNull T transition) {
+        return rejectionReasons.getOrDefault(transition, otherwiseReason);
     }
 }

@@ -1,5 +1,6 @@
 package io.github.graphmaquina.graph;
 
+import io.github.graphmaquina.name.StateName;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -209,9 +210,9 @@ public final class Graph<N> {
      * Java stack. Roots are visited in the declared node order and not component by component, because members
      * of different components interleave in that order and the order of the answer is part of the contract.
      *
-     * <p>A graph whose nodes and edge endpoints are all strings, enum constants or boxed primitives is numbered once
-     * and searched over arrays of ints; any other graph is searched over its node objects, which calls their
-     * {@code equals} and {@code hashCode}. Both searches return the same cycles holding the same instances: the
+     * <p>A graph whose nodes and edge endpoints are all strings, enum constants, boxed primitives or
+     * {@link StateName}s is numbered once and searched over arrays of ints; any other graph is searched over its node
+     * objects, which calls their {@code equals} and {@code hashCode}. Both searches return the same cycles holding the same instances: the
      * root's declared instance, then the instance each followed edge carries.
      */
     public List<List<N>> cycles() {

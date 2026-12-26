@@ -109,8 +109,8 @@ class ValuesTest {
     void statePolicyFallsBackToItsDefaultReason() {
         StatePolicy<DayOfWeek, Month> policy = new StatePolicy<>(DayOfWeek.MONDAY, "not from here",
                 Map.of(Month.JANUARY, "January is closed"));
-        assertEquals("January is closed", policy.reasonFor(Month.JANUARY));
-        assertEquals("not from here", policy.reasonFor(Month.MARCH));
+        assertEquals("January is closed", policy.reason(Month.JANUARY));
+        assertEquals("not from here", policy.reason(Month.MARCH));
         assertThrows(IllegalArgumentException.class,
                 () -> new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, " ", Map.of()));
     }

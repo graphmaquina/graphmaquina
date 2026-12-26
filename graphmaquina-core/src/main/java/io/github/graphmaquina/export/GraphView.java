@@ -130,7 +130,7 @@ public record GraphView(@NonNull String name, @NonNull String initial, @NonNull 
             for (Map.Entry<T, String> rejection : policy.rejectionReasons().entrySet()) {
                 rejections.add(rejection.getKey().name() + ": " + rejection.getValue());
             }
-            policies.add(new PolicyView(state.name(), policy.otherwise(), rejections));
+            policies.add(new PolicyView(state.name(), policy.otherwiseReason(), rejections));
         }
         return policies;
     }

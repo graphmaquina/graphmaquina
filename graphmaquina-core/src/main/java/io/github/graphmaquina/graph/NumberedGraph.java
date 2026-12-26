@@ -1,5 +1,6 @@
 package io.github.graphmaquina.graph;
 
+import io.github.graphmaquina.name.StateName;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -18,9 +19,10 @@ import lombok.RequiredArgsConstructor;
  * the declared node without being it, and the searches below follow the object searches step for step, so they
  * return the same lists holding the same instances.
  *
- * <p>Only a graph whose nodes and edge endpoints are all strings, enum constants or boxed primitives is numbered.
- * Their {@code equals} and {@code hashCode} are final JDK code that keeps its contract and runs nothing of the user's,
- * so how often the numbering calls them is not observable. Any other graph is left to the object searches, so a
+ * <p>Only a graph whose nodes and edge endpoints are all strings, enum constants, boxed primitives or
+ * {@link StateName}s, the nodes of an outline, is numbered. Their {@code equals} and {@code hashCode} are final code of
+ * the JDK, or of a record over one string, that keeps its contract and runs nothing of the user's, so how often the
+ * numbering calls them is not observable. Any other graph is left to the object searches, so a
  * user's {@code equals} and {@code hashCode} run exactly as those searches call them.
  */
 final class NumberedGraph<N> {
@@ -73,11 +75,11 @@ final class NumberedGraph<N> {
         return Optional.of(new NumberedGraph<>(nodes, from, to, fromInstance, toInstance));
     }
 
-    /** A final JDK type whose {@code equals} and {@code hashCode} keep their contract and run no user code. */
+    /** A final type whose {@code equals} and {@code hashCode} keep their contract and run no user code. */
     private static boolean lawful(Object node) {
         return node instanceof String || node instanceof Enum<?> || node instanceof Integer || node instanceof Long
                 || node instanceof Short || node instanceof Byte || node instanceof Character
-                || node instanceof Boolean;
+                || node instanceof Boolean || node instanceof StateName;
     }
 
     /** Where the row of each node starts in an array of edges sorted by {@code keys}, plus the end of the last. */

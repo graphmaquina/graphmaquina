@@ -5,6 +5,8 @@ import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.graph.Graph;
 import io.github.graphmaquina.graph.GraphEdge;
 import io.github.graphmaquina.graph.StrongComponents;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -27,7 +29,7 @@ final class ContinuationRules {
 
     /** Runs the rules; the caller has already found the outline free of the other structural problems. */
     static void check(MachineOutline outline, OutlineIndex index, Problems problems) {
-        List<GraphEdge<String>> jumps = new ArrayList<>();
+        List<GraphEdge<StateName>> jumps = new ArrayList<>();
         for (TransitionOutline edge : outline.transitions()) {
             if (edge.automatic()) {
                 jumps.add(new GraphEdge<>(edge.from(), edge.to()));
@@ -56,12 +58,12 @@ final class ContinuationRules {
         if (edge.continuingRecoveries().isEmpty() && !(edge.onFailureContinues() && edge.onFailure().isPresent())) {
             return List.of();
         }
-        Set<String> identifiers = new LinkedHashSet<>(edge.continuingRecoveries());
+        Set<TransitionName> identifiers = new LinkedHashSet<>(edge.continuingRecoveries());
         if (edge.onFailureContinues() && edge.onFailure().isPresent()) {
             identifiers.add(edge.onFailure().get());
         }
         List<Route> routes = new ArrayList<>();
-        for (String identifier : identifiers) {
+        for (TransitionName identifier : identifiers) {
             for (TransitionOutline candidate : index.outgoing(edge.from())) {
                 if (candidate.transition().equals(identifier) && candidate != edge) {
                     routes.add(new Route(edge, candidate));
@@ -75,7 +77,7 @@ final class ContinuationRules {
     /** SG305 unless the recovery edge of {@code route} leads to a state with an automatic edge. */
     private static void continuesIntoAutomatic(Route route, OutlineIndex index, Problems problems) {
         TransitionOutline edge = route.edge();
-        String destination = route.recovery().to();
+        StateName destination = route.recovery().to();
         if (AutomaticRules.automaticEdges(index, destination).isEmpty()) {
             problems.add(DiagnosticCode.SG305, index.stateIndex(edge.from()), index.transitionIndex(edge.transition()),
                     "the failure route " + route.recovery().transition() + " of " + edge.describe()
@@ -84,8 +86,8 @@ final class ContinuationRules {
     }
 
     /** SG206 with one witness per cyclic component of {@code continuation}, whatever {@code allowsCycle} says. */
-    private static void cycles(Graph<String> continuation, Problems problems) {
-        for (Set<String> component : StrongComponents.find(continuation)) {
+    private static void cycles(Graph<StateName> continuation, Problems problems) {
+        for (Set<StateName> component : StrongComponents.find(continuation)) {
             if (MachineOutlineValidator.cyclic(component, continuation)) {
                 problems.add(DiagnosticCode.SG206, "the automatic transitions form a cycle: "
                         + StrongComponents.cycleWitness(continuation, component));

@@ -21,23 +21,23 @@ class MachineOutlineValidatorTest {
     static final List<String> CATALOG = List.of("SUBMIT", "PUBLISH", "DISCARD", "SEND_BACK", "ARCHIVE", "RETOUCH");
 
     private static TransitionOutline move(String from, String transition, String to) {
-        return new TransitionOutline(from, transition, to, TransitionKind.MOVE, Optional.empty());
+        return NamedOutlines.edge(from, transition, to, TransitionKind.MOVE, Optional.empty());
     }
 
     private static TransitionOutline action(String from, String transition, String to, String onFailure) {
-        return new TransitionOutline(from, transition, to, TransitionKind.ACTION, Optional.ofNullable(onFailure));
+        return NamedOutlines.edge(from, transition, to, TransitionKind.ACTION, Optional.ofNullable(onFailure));
     }
 
     private static TransitionOutline recovering(String from, String transition, String to, TransitionKind kind,
             String onFailure, String... recoveries) {
-        return new TransitionOutline(from, transition, to, kind, Optional.ofNullable(onFailure), List.of(recoveries),
+        return NamedOutlines.edge(from, transition, to, kind, Optional.ofNullable(onFailure), List.of(recoveries),
                 false, false, false, List.of());
     }
 
     private static List<PolicyOutline> policies(String... states) {
         List<PolicyOutline> policies = new ArrayList<>();
         for (String state : states) {
-            policies.add(new PolicyOutline(state, state + " rejects the rest", Map.of()));
+            policies.add(NamedOutlines.policy(state, state + " rejects the rest", Map.of()));
         }
         return policies;
     }
@@ -52,7 +52,7 @@ class MachineOutlineValidatorTest {
 
     @Test
     void validOutlineHasNoProblems() {
-        MachineOutline outline = new MachineOutline("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        MachineOutline outline = NamedOutlines.machine("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of("REVIEW"),
                 List.of(move("DRAFT", "SUBMIT", "REVIEW"), action("REVIEW", "PUBLISH", "PUBLISHED", null),
                         move("REVIEW", "SEND_BACK", "DRAFT"), move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
@@ -62,12 +62,12 @@ class MachineOutlineValidatorTest {
 
     @Test
     void reportsStructuralCodesSortedByCodeAndState() {
-        MachineOutline outline = new MachineOutline("Doc/DocStatus", STATES, CATALOG, "DRAFT",
+        MachineOutline outline = NamedOutlines.machine("Doc/DocStatus", STATES, CATALOG, "DRAFT",
                 Set.of("ARCHIVED", "PUBLISHED"), Set.of("ARCHIVED"),
                 List.of(move("DRAFT", "SUBMIT", "REVIEW"), action("REVIEW", "PUBLISH", "PUBLISHED", "ARCHIVE"),
                         move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
                 policies("DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED"),
-                List.of(new WatchOutline("ARCHIVED", List.of("SUBMIT"))));
+                List.of(NamedOutlines.watch("ARCHIVED", List.of("SUBMIT"))));
         List<InvalidGraphException.Problem> problems = MachineOutlineValidator.validate(outline);
         // SG202: PUBLISHED is terminal but declares ARCHIVE; SG205: ARCHIVED is in no cycle;
         // SG301: no ARCHIVE leaves REVIEW; SG401: no SUBMIT leaves ARCHIVED; SG402: ARCHIVED is terminal and watches.
@@ -78,7 +78,7 @@ class MachineOutlineValidatorTest {
 
     @Test
     void unreachableAndUnallowedCycle() {
-        MachineOutline outline = new MachineOutline("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        MachineOutline outline = NamedOutlines.machine("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of(),
                 List.of(move("DRAFT", "SUBMIT", "REVIEW"), move("REVIEW", "SEND_BACK", "DRAFT"),
                         move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
@@ -92,16 +92,16 @@ class MachineOutlineValidatorTest {
 
     @Test
     void duplicateKeysAndBlankReasonsAreReportedOnTheOutlineToo() {
-        MachineOutline outline = new MachineOutline("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        MachineOutline outline = NamedOutlines.machine("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of("REVIEW"),
                 List.of(move("DRAFT", "SUBMIT", "REVIEW"), move("DRAFT", "SUBMIT", "PUBLISHED"),
                         action("REVIEW", "PUBLISH", "PUBLISHED", null), move("REVIEW", "SEND_BACK", "DRAFT"),
                         move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
-                List.of(new PolicyOutline("DRAFT", " ", Map.of("PUBLISH", "not from a draft")),
-                        new PolicyOutline("DRAFT", "twice", Map.of()),
-                        new PolicyOutline("REVIEW", "in review", Map.of("PUBLISH", "already declared")),
-                        new PolicyOutline("PUBLISHED", "published", Map.of()),
-                        new PolicyOutline("ARCHIVED", "archived", Map.of())),
+                List.of(NamedOutlines.policy("DRAFT", " ", Map.of("PUBLISH", "not from a draft")),
+                        NamedOutlines.policy("DRAFT", "twice", Map.of()),
+                        NamedOutlines.policy("REVIEW", "in review", Map.of("PUBLISH", "already declared")),
+                        NamedOutlines.policy("PUBLISHED", "published", Map.of()),
+                        NamedOutlines.policy("ARCHIVED", "archived", Map.of())),
                 List.of());
         assertEquals(List.of(DiagnosticCode.SG102, DiagnosticCode.SG102, DiagnosticCode.SG103,
                 DiagnosticCode.SG702), codes(MachineOutlineValidator.validate(outline)));
@@ -113,10 +113,10 @@ class MachineOutlineValidatorTest {
      */
     @Test
     void sg507OnFailureWithoutAnAction() {
-        MachineOutline outline = new MachineOutline("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        MachineOutline outline = NamedOutlines.machine("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of("REVIEW"),
-                List.of(new TransitionOutline("DRAFT", "SUBMIT", "REVIEW", TransitionKind.MOVE, Optional.of("DISCARD")),
-                        new TransitionOutline("DRAFT", "DISCARD", "ARCHIVED", TransitionKind.MOVE, Optional.empty()),
+                List.of(NamedOutlines.edge("DRAFT", "SUBMIT", "REVIEW", TransitionKind.MOVE, Optional.of("DISCARD")),
+                        NamedOutlines.edge("DRAFT", "DISCARD", "ARCHIVED", TransitionKind.MOVE, Optional.empty()),
                         action("REVIEW", "PUBLISH", "PUBLISHED", null), move("REVIEW", "SEND_BACK", "DRAFT"),
                         move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
                 policies("DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED"), List.of());
@@ -133,29 +133,29 @@ class MachineOutlineValidatorTest {
     void namesHoldingASlashNeverMakeTwoKeysAlike() {
         List<String> states = List.of("A", "A/X", "END");
         List<String> catalog = List.of("X/Y", "Y", "GO");
-        List<PolicyOutline> policies = List.of(new PolicyOutline("A", "a", Map.of()),
-                new PolicyOutline("A/X", "ax", Map.of()), new PolicyOutline("END", "end", Map.of()));
-        MachineOutline distinct = new MachineOutline("M", states, catalog, "A", Set.of("END"), Set.of(),
+        List<PolicyOutline> policies = List.of(NamedOutlines.policy("A", "a", Map.of()),
+                NamedOutlines.policy("A/X", "ax", Map.of()), NamedOutlines.policy("END", "end", Map.of()));
+        MachineOutline distinct = NamedOutlines.machine("M", states, catalog, "A", Set.of("END"), Set.of(),
                 List.of(move("A", "X/Y", "A/X"), move("A/X", "Y", "END")), policies, List.of());
         assertEquals(List.of(), MachineOutlineValidator.validate(distinct));
 
-        MachineOutline watched = new MachineOutline("M", states, catalog, "A", Set.of("END"), Set.of(),
+        MachineOutline watched = NamedOutlines.machine("M", states, catalog, "A", Set.of("END"), Set.of(),
                 List.of(move("A", "X/Y", "A/X"), move("A/X", "X/Y", "END")), policies,
-                List.of(new WatchOutline("A/X", List.of("Y"))));
+                List.of(NamedOutlines.watch("A/X", List.of("Y"))));
         assertEquals(List.of(DiagnosticCode.SG401), codes(MachineOutlineValidator.validate(watched)));
 
-        MachineOutline rejecting = new MachineOutline("M", states, catalog, "A", Set.of("END"), Set.of(),
+        MachineOutline rejecting = NamedOutlines.machine("M", states, catalog, "A", Set.of("END"), Set.of(),
                 List.of(move("A", "GO", "A/X"), move("A/X", "Y", "END")),
-                List.of(new PolicyOutline("A", "a", Map.of("X/Y", "not from A")),
-                        new PolicyOutline("A/X", "ax", Map.of()), new PolicyOutline("END", "end", Map.of())),
+                List.of(NamedOutlines.policy("A", "a", Map.of("X/Y", "not from A")),
+                        NamedOutlines.policy("A/X", "ax", Map.of()), NamedOutlines.policy("END", "end", Map.of())),
                 List.of());
         assertEquals(List.of(), MachineOutlineValidator.validate(rejecting));
 
-        MachineOutline recovering = new MachineOutline("M", states, catalog, "A", Set.of("END"), Set.of(),
+        MachineOutline recovering = NamedOutlines.machine("M", states, catalog, "A", Set.of("END"), Set.of(),
                 List.of(action("A", "GO", "A/X", "X/Y"), move("A/X", "Y", "END")), policies, List.of());
         assertEquals(List.of(DiagnosticCode.SG301), codes(MachineOutlineValidator.validate(recovering)));
 
-        MachineOutline ruled = new MachineOutline("M", states, catalog, "A", Set.of("END"), Set.of(),
+        MachineOutline ruled = NamedOutlines.machine("M", states, catalog, "A", Set.of("END"), Set.of(),
                 List.of(recovering("A", "GO", "A/X", TransitionKind.ACTION, null, "X/Y"), move("A/X", "Y", "END")),
                 policies, List.of());
         assertEquals(List.of(DiagnosticCode.SG301), codes(MachineOutlineValidator.validate(ruled)));
@@ -164,7 +164,7 @@ class MachineOutlineValidatorTest {
     /** A rule and the onFailure may name the same recovery transition, as long as an edge with it leaves the origin. */
     @Test
     void recoveryTransitionsThatLeaveTheOriginAreValid() {
-        MachineOutline outline = new MachineOutline("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        MachineOutline outline = NamedOutlines.machine("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of("REVIEW"),
                 List.of(move("DRAFT", "SUBMIT", "REVIEW"),
                         recovering("REVIEW", "PUBLISH", "PUBLISHED", TransitionKind.ACTION, "SEND_BACK", "SEND_BACK"),
@@ -175,7 +175,7 @@ class MachineOutlineValidatorTest {
 
     @Test
     void sg301ARecoveryTransitionThatIsTheEdgesOwnKey() {
-        MachineOutline outline = new MachineOutline("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        MachineOutline outline = NamedOutlines.machine("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of("REVIEW"),
                 List.of(move("DRAFT", "SUBMIT", "REVIEW"),
                         recovering("REVIEW", "PUBLISH", "PUBLISHED", TransitionKind.ACTION, null, "PUBLISH"),
@@ -189,7 +189,7 @@ class MachineOutlineValidatorTest {
     /** Each origin of an identifier is checked on its own: SEND_BACK leaves REVIEW, but not DRAFT. */
     @Test
     void sg301ARecoveryTransitionMissingFromOneOfTwoOrigins() {
-        MachineOutline outline = new MachineOutline("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        MachineOutline outline = NamedOutlines.machine("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of("REVIEW"),
                 List.of(move("DRAFT", "SUBMIT", "REVIEW"),
                         recovering("DRAFT", "PUBLISH", "PUBLISHED", TransitionKind.ACTION, null, "SEND_BACK"),
@@ -205,7 +205,7 @@ class MachineOutlineValidatorTest {
     /** Like onFailure without an action: reported as SG507, and the identifiers are not checked any further. */
     @Test
     void sg507RecoveryTransitionsWithoutAnAction() {
-        MachineOutline outline = new MachineOutline("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        MachineOutline outline = NamedOutlines.machine("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of("REVIEW"),
                 List.of(recovering("DRAFT", "SUBMIT", "REVIEW", TransitionKind.MOVE, null, "DISCARD"),
                         action("REVIEW", "PUBLISH", "PUBLISHED", null), move("REVIEW", "SEND_BACK", "DRAFT"),
@@ -219,7 +219,7 @@ class MachineOutlineValidatorTest {
     /** Two rules that name the same recovery transition make one problem, not one per rule. */
     @Test
     void twoRulesSharingAMissingRecoveryTransitionAreReportedOnce() {
-        MachineOutline outline = new MachineOutline("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        MachineOutline outline = NamedOutlines.machine("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of("REVIEW"),
                 List.of(move("DRAFT", "SUBMIT", "REVIEW"),
                         recovering("REVIEW", "PUBLISH", "PUBLISHED", TransitionKind.ACTION, null, "ARCHIVE", "ARCHIVE"),
@@ -234,7 +234,7 @@ class MachineOutlineValidatorTest {
     /** A rule and the onFailure that miss the same identifier are checked apart: two problems, rule first. */
     @Test
     void sg301ARuleAndTheOnFailureThatMissTheSameRecoveryTransition() {
-        MachineOutline outline = new MachineOutline("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        MachineOutline outline = NamedOutlines.machine("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of("REVIEW"),
                 List.of(move("DRAFT", "SUBMIT", "REVIEW"),
                         recovering("REVIEW", "PUBLISH", "PUBLISHED", TransitionKind.ACTION, "ARCHIVE", "ARCHIVE"),
@@ -253,7 +253,7 @@ class MachineOutlineValidatorTest {
     /** On one edge the rules come first, in declaration order, and the onFailure last. */
     @Test
     void theRecoveryTransitionsOfAnEdgeAreReportedBeforeItsOnFailure() {
-        MachineOutline outline = new MachineOutline("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        MachineOutline outline = NamedOutlines.machine("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of("REVIEW"),
                 List.of(move("DRAFT", "SUBMIT", "REVIEW"),
                         recovering("REVIEW", "PUBLISH", "PUBLISHED", TransitionKind.ACTION, "RETOUCH", "DISCARD",
@@ -277,30 +277,36 @@ class MachineOutlineValidatorTest {
     @Test
     void anEdgeKeepsACopyOfItsRecoveryTransitions() {
         List<String> recoveries = new ArrayList<>(List.of("SEND_BACK", "DISCARD", "SEND_BACK"));
-        TransitionOutline edge = new TransitionOutline("REVIEW", "PUBLISH", "PUBLISHED", TransitionKind.ACTION,
+        TransitionOutline edge = NamedOutlines.edge("REVIEW", "PUBLISH", "PUBLISHED", TransitionKind.ACTION,
                 Optional.empty(), recoveries, false, false, false, List.of());
         recoveries.clear();
-        assertEquals(List.of("SEND_BACK", "DISCARD", "SEND_BACK"), edge.recoveryTransitions());
-        assertThrows(UnsupportedOperationException.class, () -> edge.recoveryTransitions().add("ARCHIVE"));
+        assertEquals(NamedOutlines.transitions(List.of("SEND_BACK", "DISCARD", "SEND_BACK")),
+                edge.recoveryTransitions());
+        assertThrows(UnsupportedOperationException.class,
+                () -> edge.recoveryTransitions().add(NamedOutlines.transition("ARCHIVE")));
         assertEquals(List.of(), action("REVIEW", "PUBLISH", "PUBLISHED", "SEND_BACK").recoveryTransitions());
-        NullPointerException error = assertThrows(NullPointerException.class, () -> new TransitionOutline("REVIEW",
+        NullPointerException error = assertThrows(NullPointerException.class, () -> NamedOutlines.edge("REVIEW",
                 "PUBLISH", "PUBLISHED", TransitionKind.ACTION, Optional.empty(), null, false, false, false, List.of()));
         assertTrue(error.getMessage().startsWith("recoveryTransitions"), error.getMessage());
     }
 
     @Test
     void outlineMustUseKnownStatesAndIdentifiers() {
-        assertThrows(IllegalArgumentException.class, () -> new MachineOutline("X", STATES, CATALOG, "NOPE", Set.of(),
+        assertThrows(IllegalArgumentException.class, () -> NamedOutlines.machine("X", STATES, CATALOG, "NOPE", Set.of(),
                 Set.of(), List.of(), List.of(), List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new MachineOutline("X", STATES, CATALOG, "DRAFT", Set.of(),
+        assertThrows(IllegalArgumentException.class,
+                () -> NamedOutlines.machine("X", STATES, CATALOG, "DRAFT", Set.of(),
                 Set.of(), List.of(move("DRAFT", "NOPE", "REVIEW")), List.of(), List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new MachineOutline("X", STATES, CATALOG, "DRAFT", Set.of(),
+        assertThrows(IllegalArgumentException.class,
+                () -> NamedOutlines.machine("X", STATES, CATALOG, "DRAFT", Set.of(),
                 Set.of(), List.of(action("REVIEW", "PUBLISH", "PUBLISHED", "NOPE")), List.of(), List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new MachineOutline("X", STATES, CATALOG, "DRAFT", Set.of(),
+        assertThrows(IllegalArgumentException.class,
+                () -> NamedOutlines.machine("X", STATES, CATALOG, "DRAFT", Set.of(),
                 Set.of(), List.of(recovering("REVIEW", "PUBLISH", "PUBLISHED", TransitionKind.ACTION, null, "NOPE")),
                 List.of(), List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new MachineOutline("X", STATES, CATALOG, "DRAFT", Set.of(),
-                Set.of(), List.of(), List.of(), List.of(new WatchOutline("DRAFT", List.of("NOPE")))));
+        assertThrows(IllegalArgumentException.class,
+                () -> NamedOutlines.machine("X", STATES, CATALOG, "DRAFT", Set.of(),
+                Set.of(), List.of(), List.of(), List.of(NamedOutlines.watch("DRAFT", List.of("NOPE")))));
     }
 
     /** V states and V x degree declared edges: the outline holds exactly those, and validation accepts them. */
@@ -309,7 +315,7 @@ class MachineOutlineValidatorTest {
         MachineOutline outline = CirculantOutlines.of(500, 8, true);
         assertEquals(500 * 8, outline.transitions().size());
         assertEquals(8, outline.catalog().size());
-        assertEquals(8, outline.outgoing("s0").size());
+        assertEquals(8, outline.outgoing(NamedOutlines.state("s0")).size());
         assertTrue(MachineOutlineValidator.validate(outline).isEmpty());
     }
 
@@ -326,12 +332,12 @@ class MachineOutlineValidatorTest {
     }
 
     private static TransitionOutline automatic(String from, String transition, String to, boolean guarded) {
-        return new TransitionOutline(from, transition, to, TransitionKind.MOVE, Optional.empty(), List.of(), guarded,
+        return NamedOutlines.edge(from, transition, to, TransitionKind.MOVE, Optional.empty(), List.of(), guarded,
                 true, false, List.of());
     }
 
     private static MachineOutline withAutomatic(List<TransitionOutline> edges, List<AutomaticOrderOutline> orders) {
-        return new MachineOutline("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"), Set.of(), edges,
+        return NamedOutlines.machine("Doc/DocStatus", STATES, CATALOG, "DRAFT", Set.of("ARCHIVED"), Set.of(), edges,
                 policies("DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED"), List.of(), List.of(), orders);
     }
 
@@ -349,13 +355,13 @@ class MachineOutlineValidatorTest {
         MachineOutline outline = withAutomatic(
                 List.of(automatic("DRAFT", "SUBMIT", "REVIEW", true), automatic("DRAFT", "DISCARD", "ARCHIVED", false),
                         move("REVIEW", "PUBLISH", "PUBLISHED"), move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
-                List.of(new AutomaticOrderOutline("DRAFT", List.of("SUBMIT", "DISCARD"))));
+                List.of(NamedOutlines.order("DRAFT", List.of("SUBMIT", "DISCARD"))));
         assertEquals(List.of(), MachineOutlineValidator.validate(outline));
     }
 
     @Test
     void aContinuationFlagWithoutAnOnFailureIsLeftToTheProducer() {
-        TransitionOutline flagged = new TransitionOutline("DRAFT", "SUBMIT", "REVIEW", TransitionKind.ACTION,
+        TransitionOutline flagged = NamedOutlines.edge("DRAFT", "SUBMIT", "REVIEW", TransitionKind.ACTION,
                 Optional.empty(), List.of(), false, false, true, List.of());
         MachineOutline outline = withAutomatic(List.of(flagged, move("REVIEW", "PUBLISH", "PUBLISHED"),
                 move("PUBLISHED", "ARCHIVE", "ARCHIVED")), List.of());
@@ -364,7 +370,7 @@ class MachineOutlineValidatorTest {
 
     @Test
     void aRecoveryNamedByTwoRulesIsReportedOnceWhenOneOfThemContinues() {
-        TransitionOutline twice = new TransitionOutline("DRAFT", "SUBMIT", "REVIEW", TransitionKind.ACTION,
+        TransitionOutline twice = NamedOutlines.edge("DRAFT", "SUBMIT", "REVIEW", TransitionKind.ACTION,
                 Optional.empty(), List.of("DISCARD", "DISCARD"), false, false, false, List.of("DISCARD"));
         MachineOutline outline = withAutomatic(List.of(twice, move("DRAFT", "DISCARD", "ARCHIVED"),
                 move("REVIEW", "PUBLISH", "PUBLISHED"), move("PUBLISHED", "ARCHIVE", "ARCHIVED")), List.of());

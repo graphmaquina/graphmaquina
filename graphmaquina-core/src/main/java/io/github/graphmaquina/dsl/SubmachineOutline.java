@@ -1,5 +1,7 @@
 package io.github.graphmaquina.dsl;
 
+import io.github.graphmaquina.name.MachineName;
+import io.github.graphmaquina.name.StateName;
 import java.util.List;
 import lombok.NonNull;
 
@@ -12,8 +14,8 @@ import lombok.NonNull;
  * @param childTerminals the terminal states of the child, in the child's declaration order
  * @param exits the declared exits, in declaration order
  */
-public record SubmachineOutline(@NonNull String state, @NonNull String child, @NonNull List<String> childTerminals,
-                                @NonNull List<ExitOutline> exits) {
+public record SubmachineOutline(@NonNull StateName state, @NonNull MachineName child,
+                                @NonNull List<StateName> childTerminals, @NonNull List<ExitOutline> exits) {
 
     /** Copies both lists, keeping their order and their repeats. */
     public SubmachineOutline {

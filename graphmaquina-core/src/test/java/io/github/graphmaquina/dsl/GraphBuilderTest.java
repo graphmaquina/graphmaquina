@@ -126,7 +126,7 @@ class GraphBuilderTest {
         assertEquals(new ActionName("Publish"),
                 graph.findTransition(REVIEW, PUBLISH).orElseThrow().action().orElseThrow().name());
         assertTrue(graph.findTransition(DRAFT, PUBLISH).isEmpty());
-        assertEquals("a draft only goes to review", graph.policy(DRAFT).reasonFor(PUBLISH));
+        assertEquals("a draft only goes to review", graph.policy(DRAFT).reason(PUBLISH));
         assertEquals(List.of(PUBLISH, SEND_BACK),
                 graph.outgoingFrom(REVIEW).stream()
                         .map((TransitionSpec<Doc, DocStatus, DocTransition> spec) -> spec.transition()).toList());

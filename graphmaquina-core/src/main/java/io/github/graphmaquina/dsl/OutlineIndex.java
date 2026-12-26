@@ -2,6 +2,8 @@ package io.github.graphmaquina.dsl;
 
 import io.github.graphmaquina.graph.Graph;
 import io.github.graphmaquina.graph.GraphEdge;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -29,39 +31,39 @@ import lombok.Getter;
  */
 final class OutlineIndex {
 
-    private final Map<String, Integer> states;
-    private final Map<String, Integer> transitions;
-    private final Map<String, List<TransitionOutline>> leaving;
+    private final Map<StateName, Integer> states;
+    private final Map<TransitionName, Integer> transitions;
+    private final Map<StateName, List<TransitionOutline>> leaving;
 
     /**
      * Node topology of the outline: parallel edges collapse, which is exactly what reachability needs. A gate is left
      * out: a self-loop reaches nothing new, and a gate is no cycle. An external edge stays in.
      */
     @Getter(AccessLevel.PACKAGE)
-    private final Graph<String> topology;
+    private final Graph<StateName> topology;
 
     OutlineIndex(MachineOutline outline) {
-        List<String> declaredStates = outline.states();
-        Map<String, Integer> stateIndexes = new HashMap<>();
-        Map<String, List<TransitionOutline>> outgoing = new LinkedHashMap<>();
+        List<StateName> declaredStates = outline.states();
+        Map<StateName, Integer> stateIndexes = new HashMap<>();
+        Map<StateName, List<TransitionOutline>> outgoing = new LinkedHashMap<>();
         for (int i = 0; i < declaredStates.size(); i++) {
             stateIndexes.putIfAbsent(declaredStates.get(i), i);
             outgoing.put(declaredStates.get(i), new ArrayList<>());
         }
-        List<String> declaredCatalog = outline.catalog();
-        Map<String, Integer> transitionIndexes = new HashMap<>();
+        List<TransitionName> declaredCatalog = outline.catalog();
+        Map<TransitionName, Integer> transitionIndexes = new HashMap<>();
         for (int i = 0; i < declaredCatalog.size(); i++) {
             transitionIndexes.putIfAbsent(declaredCatalog.get(i), i);
         }
-        List<GraphEdge<String>> edges = new ArrayList<>();
+        List<GraphEdge<StateName>> edges = new ArrayList<>();
         for (TransitionOutline edge : outline.transitions()) {
             outgoing.get(edge.from()).add(edge);
             if (!edge.gate()) {
                 edges.add(new GraphEdge<>(edge.from(), edge.to()));
             }
         }
-        Map<String, List<TransitionOutline>> frozen = new LinkedHashMap<>();
-        for (Map.Entry<String, List<TransitionOutline>> entry : outgoing.entrySet()) {
+        Map<StateName, List<TransitionOutline>> frozen = new LinkedHashMap<>();
+        for (Map.Entry<StateName, List<TransitionOutline>> entry : outgoing.entrySet()) {
             frozen.put(entry.getKey(), List.copyOf(entry.getValue()));
         }
         this.states = Collections.unmodifiableMap(stateIndexes);
@@ -70,18 +72,18 @@ final class OutlineIndex {
         this.topology = Graph.of(declaredStates, edges);
     }
 
-    int stateIndex(String state) {
+    int stateIndex(StateName state) {
         Integer index = states.get(state);
         return index == null ? -1 : index.intValue();
     }
 
-    int transitionIndex(String transition) {
+    int transitionIndex(TransitionName transition) {
         Integer index = transitions.get(transition);
         return index == null ? -1 : index.intValue();
     }
 
     /** The edges leaving {@code state}, in declaration order; empty for a state that declares none. */
-    List<TransitionOutline> outgoing(String state) {
+    List<TransitionOutline> outgoing(StateName state) {
         return leaving.getOrDefault(state, List.of());
     }
 }

@@ -10,6 +10,17 @@ public record TransitionName(@NonNull String value) implements Comparable<Transi
         return new TransitionName(transition.name());
     }
 
+    /** Written out for the reason {@link StateName#equals} gives. */
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof TransitionName that && value.equals(that.value);
+    }
+
+    @Override
+    public int hashCode() {
+        return value.hashCode();
+    }
+
     @Override
     public int compareTo(TransitionName other) {
         return value.compareTo(other.value);

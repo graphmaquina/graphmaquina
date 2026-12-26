@@ -29,13 +29,13 @@ final class CirculantOutlines {
         List<PolicyOutline> policies = new ArrayList<>();
         for (int from = 0; from < vertices; from++) {
             for (int offset = 1; offset <= degree; offset++) {
-                transitions.add(new TransitionOutline("s" + from, "step" + offset, "s" + ((from + offset) % vertices),
+                transitions.add(NamedOutlines.edge("s" + from, "step" + offset, "s" + ((from + offset) % vertices),
                         TransitionKind.MOVE, Optional.empty()));
             }
-            policies.add(new PolicyOutline("s" + from, "no edge with that identifier leaves s" + from, Map.of()));
+            policies.add(NamedOutlines.policy("s" + from, "no edge with that identifier leaves s" + from, Map.of()));
         }
         Set<String> cycleAllowed = allowed ? Set.copyOf(states) : Set.of();
-        return new MachineOutline("circulant", states, catalog, "s0", Set.of(), cycleAllowed, transitions, policies,
+        return NamedOutlines.machine("circulant", states, catalog, "s0", Set.of(), cycleAllowed, transitions, policies,
                 List.of());
     }
 
