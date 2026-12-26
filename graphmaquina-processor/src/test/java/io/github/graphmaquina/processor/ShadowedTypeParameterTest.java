@@ -8,8 +8,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Verifies that a host builds when a member type in its body is named like a type parameter in scope there, which javac
- * reads as the member type.
+ * Verifies that a host or a machine builds when a member type in its body, or in the one around its base, is named like
+ * a type parameter in scope there, which javac reads as the member type.
  */
 class ShadowedTypeParameterTest {
 
@@ -33,6 +33,28 @@ class ShadowedTypeParameterTest {
         Map<String, String> sources = TypedFixtures.watching();
         sources.put("fx.Items", "package fx;\npublic class Items { public static class Item { } }\n");
         sources.put("fx.Box", "package fx;\nimport io.github.graphmaquina.annotation.GraphHook;\n" + host + "\n");
+
+        Compilation.Result result = Compilation.compileTyped(sources, List.of());
+
+        assertTrue(result.success(), result.describe());
+    }
+
+    /** The same for the types a facade inherits from a base in the body of a generic type. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Any", "Change"})
+    void buildsAMachineWhoseBaseNamesAMemberTypeThatShadowsATypeParameter(String parameter) {
+        Map<String, String> sources = TypedFixtures.minimal();
+        sources.replaceAll((String type, String source) -> source
+                .replace("extends Machine<Doc, DocStatus, DocTransition>", "extends Bases.Base")
+                .replace("fx.DocTransition.*", "fx.Bases.Change.*").replace("DocTransition>", "Bases.Change>"));
+        sources.put("fx.Bases", """
+                package fx;
+                import io.github.graphmaquina.api.Machine;
+                public class Bases<%s> {
+                    public enum Change { PUBLISH }
+                    public interface Base extends Machine<Doc, DocStatus, Change> { }
+                }
+                """.formatted(parameter));
 
         Compilation.Result result = Compilation.compileTyped(sources, List.of());
 

@@ -299,8 +299,9 @@ public final class MachineHeaders {
 
     /**
      * Binds the parameters a supertype declares to the arguments its use spells, under {@code binding}, and each of
-     * them to the type its argument names: the type the header of {@code header} resolves a spelled name to, or the
-     * type bound to the type variable it spells.
+     * them to the type its argument names: the type the header of {@code header} resolves a spelled name to, that of a
+     * member type which hides the type variable it is spelled like included, or the type bound to the type variable it
+     * spells.
      */
     private static Binding bind(DeclarationIndex index, TypeHeader header, TypeHeader superHeader,
             TypeUse.Declared supertype, Binding binding) {
@@ -311,11 +312,12 @@ public final class MachineHeaders {
         for (int position = 0; position < declared; position++) {
             TypeParameterKey parameter = superHeader.parameterKey(position);
             TypeUse argument = arguments.get(position);
-            bound.put(parameter,
-                    index.substitute(index.canonicalizeInHeader(header, argument), binding.arguments()));
-            Optional<TypeHeader> type = argument instanceof TypeUse.Declared spelled
+            TypeUse canonical = index.canonicalizeInHeader(header, argument);
+            bound.put(parameter, index.substitute(canonical, binding.arguments()));
+            TypeUse named = argument instanceof TypeUse.Declared ? argument : canonical;
+            Optional<TypeHeader> type = named instanceof TypeUse.Declared spelled
                     ? index.resolveInHeader(header, spelled.name())
-                    : argument instanceof TypeUse.Variable variable
+                    : named instanceof TypeUse.Variable variable
                             ? Optional.ofNullable(binding.types().get(variable.key()))
                             : Optional.empty();
             type.ifPresent((TypeHeader value) -> types.put(parameter, value));
