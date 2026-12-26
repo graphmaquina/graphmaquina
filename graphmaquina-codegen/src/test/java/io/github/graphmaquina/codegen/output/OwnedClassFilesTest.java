@@ -1,6 +1,7 @@
 package io.github.graphmaquina.codegen.output;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -11,6 +12,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,7 +29,8 @@ import org.junit.jupiter.api.io.TempDir;
  * Verifies which class files {@link OwnedClassFiles} attributes to an owned unit: on class files javac really wrote,
  * every binary of the unit, however deep the chain of member, local and anonymous classes that leads from it to the
  * unit, and none of a top-level class whose name merely starts like the unit's; on hand-built class files whose
- * chains lead back to a class they already reached, none.
+ * chains lead back to a class they already reached, none. A class file it cannot read is reported by its name, and
+ * anything beside the classes that is no class file of the unit is not read at all.
  */
 class OwnedClassFilesTest {
 
@@ -107,6 +111,192 @@ class OwnedClassFilesTest {
                 () -> OwnedClassFiles.enumerate(classes, Set.of("fx.Docs")));
 
         assertEquals(List.of(), owned);
+    }
+
+    /**
+     * The class files of units that hold strings, numbers of every width, a lambda and more constants than one byte can
+     * count are found all the same, in the order of their paths whatever order the directories list them in.
+     */
+    @Test
+    void attributesTheBinariesOfLargeUnitsInTheOrderOfTheirPaths() throws IOException {
+        StringBuilder members = new StringBuilder();
+        for (int index = 0; index < 300; index++) {
+            members.append("    static final int CONSTANT_").append(index).append(" = ").append(100_000 + index)
+                    .append(";\n");
+        }
+        for (String nested : List.of("A", "B", "C", "D", "E", "F", "G", "H", "I", "J")) {
+            members.append("    static final class ").append(nested).append(" { }\n");
+        }
+        String unit = """
+                package %s;
+                final class Docs {
+                    static String text() { return "text"; }
+                    static long wide() { return 123_456_789_012L; }
+                    static double exact() { return 1.5; }
+                    static float shorter() { return 2.5f; }
+                    static Runnable task() { return () -> text(); }
+                %s}
+                """;
+        Path classes = compile(Map.of("fx.Docs", unit.formatted("fx", members), "ax.Docs",
+                unit.formatted("ax", members)));
+
+        List<Path> owned = OwnedClassFiles.enumerate(classes, Set.of("fx.Docs", "ax.Docs"));
+
+        List<Path> expected = new ArrayList<>();
+        for (String packageName : List.of("ax", "fx")) {
+            for (String name : List.of("Docs$A", "Docs$B", "Docs$C", "Docs$D", "Docs$E", "Docs$F", "Docs$G", "Docs$H",
+                    "Docs$I", "Docs$J", "Docs")) {
+                expected.add(classes.resolve(packageName).resolve(name + ".class"));
+            }
+        }
+        assertEquals(expected, owned);
+    }
+
+    /**
+     * Without the class file of a class on the way, a member class is still traced through its own entries, while a
+     * member of a local class, whose method only the missing file names, is left alone.
+     */
+    @Test
+    void tracesABinaryPastAMissingClassFileOnlyAsFarAsItsOwnEntriesLead() throws IOException {
+        Path classes = compile(Map.of("fx.Docs", """
+                package fx;
+                final class Docs {
+                    static final class Transition {
+                        static final class Deep { }
+                    }
+                    void local() {
+                        class Outer {
+                            class Member { }
+                        }
+                    }
+                }
+                """));
+        Files.delete(classes.resolve("fx/Docs$Transition.class"));
+        Files.delete(classes.resolve("fx/Docs$1Outer.class"));
+
+        List<Path> owned = OwnedClassFiles.enumerate(classes, Set.of("fx.Docs"));
+
+        assertEquals(new TreeSet<>(List.of("Docs$Transition$Deep.class", "Docs.class")), fileNames(owned));
+    }
+
+    /** The class file of a class on the way says where that class is declared even when the first one does not. */
+    @Test
+    void tracesABinaryThroughAnEntryThatOnlyTheClassFileOnTheWayHolds() throws IOException {
+        Path classes = directory.resolve("classes");
+        Files.createDirectories(classes.resolve("fx"));
+        Path local = Files.write(classes.resolve("fx/Docs$Member$1.class"), classFile("fx/Docs$Member$1", "Docs.java",
+                Map.of("fx/Docs$Member$1", ""), "fx/Docs$Member"));
+        Path member = Files.write(classes.resolve("fx/Docs$Member.class"),
+                classFile("fx/Docs$Member", "Docs.java", Map.of("fx/Docs$Member", "fx/Docs"), ""));
+
+        assertEquals(List.of(local, member), OwnedClassFiles.enumerate(classes, Set.of("fx.Docs")));
+    }
+
+    /**
+     * A resource and a directory named after a unit are the application's, and neither is a class file, so reading
+     * either would fail the build.
+     */
+    @Test
+    void readsNeitherAResourceNorADirectoryNamedLikeABinaryOfAUnit() throws IOException {
+        Path classes = compile(Map.of("fx.Docs", "package fx;\nfinal class Docs { }\n"));
+        Files.writeString(classes.resolve("fx/Docs.properties"), "title=Docs\n");
+        Files.writeString(classes.resolve("fx/Docs$notes.txt"), "kept\n");
+        Files.createDirectory(classes.resolve("fx/Docs$data.class"));
+
+        assertEquals(List.of(classes.resolve("fx/Docs.class")),
+                OwnedClassFiles.enumerate(classes, Set.of("fx.Docs")));
+    }
+
+    /** What a write that was cut short leaves is reported as such, with the file a build has to delete. */
+    @Test
+    void namesAClassFileThatEndsInsideItsLastAttribute() throws IOException {
+        byte[] whole = classFile("fx/Docs", "Docs.java", Map.of(), "");
+
+        assertEquals("truncated class file attribute in " + unit(whole),
+                refusal(Arrays.copyOf(whole, whole.length - 1)));
+    }
+
+    /** An index one past the last constant names no constant, whether a string or a class is asked for. */
+    @Test
+    void namesAClassFileThatRefersToAConstantItDoesNotHold() throws IOException {
+        byte[] noSourceFile = classFile("fx/Docs", "Docs.java", Map.of(), "");
+        int strings = constants(noSourceFile);
+        putShort(noSourceFile, noSourceFile.length - 2, strings);
+        byte[] noEnclosing = classFile("fx/Docs", "Docs.java", Map.of(), "fx/Outer");
+        int classes = constants(noEnclosing);
+        putShort(noEnclosing, noEnclosing.length - 4, classes);
+
+        assertEquals("constant pool entry " + strings + " is not a string in " + unit(noSourceFile),
+                refusal(noSourceFile));
+        assertEquals("constant pool entry " + classes + " is not a class in " + unit(noEnclosing),
+                refusal(noEnclosing));
+    }
+
+    /**
+     * An attribute of a member may claim as many bytes as an array of this JVM can hold, so a file that ends before
+     * them is a truncated one, while one byte more is a length no class file this tool reads can have.
+     */
+    @Test
+    void tellsATruncatedMemberAttributeFromOneOfALengthItCannotRead() throws IOException {
+        byte[] longest = withFieldAttribute(Integer.MAX_VALUE);
+        byte[] longer = withFieldAttribute(Integer.MIN_VALUE);
+
+        assertEquals("truncated class file: " + unit(longest), refusal(longest));
+        assertEquals("class file attribute of 2147483648 bytes in " + unit(longer), refusal(longer));
+    }
+
+    /** Compiles {@code sources} into a class output of the test directory and returns that output. */
+    private Path compile(Map<String, String> sources) {
+        Path classes = directory.resolve("classes");
+        SourceFiles.Compilation compilation =
+                SourceFiles.compileStrict(SourceFiles.write(directory.resolve("src"), sources), classes);
+        assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
+        return classes;
+    }
+
+    /** Writes {@code bytes} as the class file of the unit {@code fx.Docs}. */
+    private Path unit(byte[] bytes) throws IOException {
+        Path file = directory.resolve("classes/fx/Docs.class");
+        Files.createDirectories(file.getParent());
+        return Files.write(file, bytes);
+    }
+
+    /** What the enumeration of {@code fx.Docs} says when {@code bytes} are its class file. */
+    private String refusal(byte[] bytes) throws IOException {
+        unit(bytes);
+        return assertThrows(IOException.class, () -> OwnedClassFiles.enumerate(directory.resolve("classes"),
+                Set.of("fx.Docs"))).getMessage();
+    }
+
+    /**
+     * The bytes of a class file of {@code fx.Docs} that ends inside its first field, right after the length
+     * {@code length} of the one attribute that field announces.
+     */
+    private static byte[] withFieldAttribute(int length) throws IOException {
+        byte[] whole = classFile("fx/Docs", "Docs.java", Map.of(), "");
+        // What follows the interfaces: no field, no method, one attribute, its name, its length and its value.
+        int fields = whole.length - 14;
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        bytes.write(whole, 0, fields);
+        DataOutputStream out = new DataOutputStream(bytes);
+        out.writeShort(1);
+        out.writeShort(0);
+        out.writeShort(1);
+        out.writeShort(1);
+        out.writeShort(1);
+        out.writeShort(1);
+        out.writeInt(length);
+        return bytes.toByteArray();
+    }
+
+    /** The number of constants {@code classFile} announces, one more than the index of its last one. */
+    private static int constants(byte[] classFile) {
+        return ((classFile[8] & 0xFF) << 8) | (classFile[9] & 0xFF);
+    }
+
+    private static void putShort(byte[] bytes, int offset, int value) {
+        bytes[offset] = (byte) (value >> 8);
+        bytes[offset + 1] = (byte) value;
     }
 
     private static Set<String> names(Path directory) throws IOException {

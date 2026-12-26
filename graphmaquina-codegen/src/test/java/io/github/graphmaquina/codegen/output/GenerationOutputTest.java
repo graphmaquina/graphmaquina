@@ -308,6 +308,60 @@ class GenerationOutputTest {
                 ManifestCodec.readCompile(next.annotationManifest()).ownedSources().stream().sorted().toList());
     }
 
+    /**
+     * A run that fails once its sources are in place, here because a directory stands where the manifest is first
+     * written, still owns them: once the cause is gone the next run replaces them instead of refusing them as unowned
+     * files, and leaves nothing but its manifest in the work directory.
+     */
+    @Test
+    void ownsTheSourcesOfARunThatFailedAfterPublishingThem() throws IOException {
+        SourceFiles.write(sources(), ORIGINALS);
+        Path work = Files.createDirectories(request().workDirectory());
+        Path obstacle = Files.createDirectory(work.resolve("annotation-manifest.json.tmp"));
+        assertThrows(IOException.class, () -> StateGraphCodegen.generate(request()));
+        assertTrue(Files.isRegularFile(output().resolve("fx/DocsGraph.java")));
+        Files.delete(obstacle);
+
+        StateGraphCodegen.generate(request());
+
+        try (Stream<Path> left = Files.list(work)) {
+            assertEquals(List.of(work.resolve("annotation-manifest.json")), left.toList());
+        }
+    }
+
+    /** The staging directory is the generator's own, so whatever an interrupted run left there is removed first. */
+    @Test
+    void emptiesTheStagingDirectoryBeforeItStagesASource() throws IOException {
+        SourceFiles.write(sources(), ORIGINALS);
+        Path staging = Files.createDirectories(request().workDirectory().resolve("generated-staging"));
+        Files.writeString(staging.resolve("fx"), "stands where the directory of a package goes\n");
+
+        StateGraphCodegen.generate(request());
+
+        assertTrue(Files.isRegularFile(output().resolve("fx/DocsGraph.java")));
+    }
+
+    /**
+     * Where the work directory lets nothing in or out, the manifest can neither be moved into place nor its temporary
+     * file removed: the failure to move it is the one reported, and it carries the other.
+     */
+    @Test
+    void reportsATemporaryManifestItCannotRemoveWithTheFailureThatLeftIt() throws IOException {
+        SourceFiles.write(sources(), ORIGINALS);
+        Path work = Files.createDirectories(request().workDirectory());
+        Path temporary = Files.writeString(work.resolve("annotation-manifest.pending.json.tmp"), "");
+        assumeTrue(work.toFile().setWritable(false) && !Files.isWritable(work), "nothing keeps this account out");
+        try {
+            IOException failure = assertThrows(IOException.class, () -> StateGraphCodegen.generate(request()));
+
+            assertEquals(1, failure.getSuppressed().length);
+            assertTrue(failure.getSuppressed()[0].getMessage().contains(temporary.toString()),
+                    failure.getSuppressed()[0].getMessage());
+        } finally {
+            assertTrue(work.toFile().setWritable(true));
+        }
+    }
+
     @Test
     void refusesToOverwriteAnUnownedFileInTheGeneratedSourceDirectory() throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
@@ -663,6 +717,23 @@ class GenerationOutputTest {
         assertTrue(failure.getMessage().contains("fx.DocsGraph would stand at fx/DocsGraph.java below the generated"
                 + " source root, where the original source " + original.resolveSibling("DocsGraph.java")
                 + " stands below its own"), failure.getMessage());
+    }
+
+    /**
+     * A listed source of the package {@code fX} stands in another directory than the one of a generated type of
+     * {@code fx}, and declares another type here, so carrying the very file name of that type is no collision.
+     */
+    @Test
+    void acceptsAListedSourceOfAPackageThatDiffersInCaseUnderTheFileNameOfAGeneratedSource() throws IOException {
+        List<Path> listed = new ArrayList<>(SourceFiles.write(sources(), ORIGINALS));
+        listed.addAll(SourceFiles.write(directory.resolve("other"), Map.of("fX.DocsGraph", """
+            package fX;
+            final class Unrelated {}
+            """)));
+
+        StateGraphCodegen.generate(withSources(listed));
+
+        assertTrue(Files.isRegularFile(output().resolve("fx/DocsGraph.java")));
     }
 
     /** A listed source that stands exactly where a generated source goes is refused, as one of a directory is. */
