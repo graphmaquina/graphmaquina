@@ -137,6 +137,12 @@ class BoundTerminalStateTest {
         assertEquals("HOLDING AFTER DONE", ends(inner(Optional.of(InnerId.FINISH)), false, MIDDLE, MiddleId.ENTER));
     }
 
+    /** The leaf ends as it starts too, but its exit only pauses the inner machine: the middle one stays in NODE. */
+    @Test
+    void anExitOfTheLeafThatDoesNotEndTheInnerMachineRunsTheOuterExitToo() {
+        assertEquals("DONE NODE PAUSED", ends(inner(Optional.of(InnerId.PAUSE)), false, MIDDLE, MiddleId.ENTER));
+    }
+
     /**
      * The inner machine's own action moves the middle one into NODE, which starts the inner machine again while its
      * step is in flight: the leaf it starts runs no exit yet, the middle machine stays in NODE, and the outer exit
