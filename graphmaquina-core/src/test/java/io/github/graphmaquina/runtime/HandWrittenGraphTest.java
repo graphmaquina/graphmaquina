@@ -29,6 +29,7 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.HandWrittenGraph;
 import io.github.graphmaquina.fixtures.Sneaky;
+import java.io.IOException;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -137,5 +138,23 @@ class HandWrittenGraphTest {
                 () -> docs.eligibility(new Doc("1", DocStatus.DRAFT), DocTransition.SUBMIT));
         assertTrue(Thread.interrupted());
         assertSame(interrupted, failed.getCause());
+    }
+
+    /** A call whose edge lookup throws a checked exception names the state it read, as for any other exception. */
+    @Test
+    void anEdgeLookupThatThrowsACheckedExceptionAbortsNamingTheStateItWasAskedFor() {
+        IOException unread = new IOException("no edge table");
+        StateMachine<Doc, DocStatus, DocTransition> docs = DocMachines.registry(
+                new HandWrittenGraph<>(DocGraphs.plain()) {
+                    @Override
+                    public Optional<TransitionSpec<Doc, DocStatus, DocTransition>> findTransition(
+                            DocStatus from, DocTransition transition) {
+                        throw Sneaky.raise(unread);
+                    }
+                }).of(DOCS);
+        TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
+                () -> docs.execute(new Doc("1", DocStatus.DRAFT), DocTransition.SUBMIT));
+        assertSame(unread, abort.getCause());
+        assertEquals(Optional.of(DocStatus.DRAFT), abort.from());
     }
 }

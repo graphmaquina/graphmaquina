@@ -226,7 +226,7 @@ final class Steps {
         try {
             Optional<TransitionSpec<E, S, T>> edge = machine.definition().findTransition(from, id);
             return edge.isPresent() ? Optional.of(edge.get().to()) : Optional.empty();
-        } catch (RuntimeException lookup) {
+        } catch (Exception lookup) {
             return Optional.empty();
         }
     }
