@@ -6,6 +6,7 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.TransitionRecord;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import lombok.NonNull;
 
 /**
@@ -23,12 +24,13 @@ public final class CheckedTypes {
 
     public static <E, S extends Enum<S>, T extends Enum<T>> TransitionRecord<E, S, T> record(
             @NonNull MachineKey<E, S, T> key, @NonNull TransitionRecord<?, ?, ?> record) {
-        require("record", key.equals(record.key()), "key", key, record.key());
-        require("record", key.entity().isInstance(record.entity()), "entity", key.entity(), record.entity());
-        require("record", key.states().isInstance(record.from()) && key.states().isInstance(record.to()),
-                "states", key.states(), List.of(record.from(), record.to()));
-        require("record", key.transitions().isInstance(record.transition()),
-                "transitions", key.transitions(), record.transition());
+        require(Subject.RECORD, key.equals(record.key()), Field.KEY, key, record.key());
+        require(Subject.RECORD, key.entity().isInstance(record.entity()),
+                Field.ENTITY, key.entity(), record.entity());
+        require(Subject.RECORD, key.states().isInstance(record.from()) && key.states().isInstance(record.to()),
+                Field.STATES, key.states(), List.of(record.from(), record.to()));
+        require(Subject.RECORD, key.transitions().isInstance(record.transition()),
+                Field.TRANSITIONS, key.transitions(), record.transition());
         // Safe: the key equals the record's own key and every field is an instance of the classes it names.
         @SuppressWarnings("unchecked")
         TransitionRecord<E, S, T> typed = (TransitionRecord<E, S, T>) record;
@@ -43,14 +45,16 @@ public final class CheckedTypes {
      */
     public static <E, S extends Enum<S>, T extends Enum<T>> Outcome<E, S, T> outcome(
             @NonNull MachineKey<E, S, T> key, @NonNull Outcome<?, ?, ?> outcome) {
-        require("outcome", key.entity().isInstance(outcome.entity()), "entity", key.entity(), outcome.entity());
+        require(Subject.OUTCOME, key.entity().isInstance(outcome.entity()),
+                Field.ENTITY, key.entity(), outcome.entity());
         List<Enum<?>> states = statesOf(outcome);
-        require("outcome", states.stream().allMatch(key.states()::isInstance), "states", key.states(), states);
-        require("outcome", outcome.requestedTransition().stream().allMatch(key.transitions()::isInstance),
-                "transitions", key.transitions(), outcome.requestedTransition());
+        require(Subject.OUTCOME, states.stream().allMatch(key.states()::isInstance),
+                Field.STATES, key.states(), states);
+        require(Subject.OUTCOME, outcome.requestedTransition().stream().allMatch(key.transitions()::isInstance),
+                Field.TRANSITIONS, key.transitions(), outcome.requestedTransition());
         if (outcome instanceof Outcome.Failed<?, ?, ?> failed) {
-            require("outcome", key.transitions().isInstance(failed.failureTransition()),
-                    "transitions", key.transitions(), failed.failureTransition());
+            require(Subject.OUTCOME, key.transitions().isInstance(failed.failureTransition()),
+                    Field.TRANSITIONS, key.transitions(), failed.failureTransition());
         }
         // Safe: the entity, every state and every identifier the outcome carries, the recovery identifier of a
         // failed one included, are instances of the classes the key names.
@@ -93,16 +97,16 @@ public final class CheckedTypes {
      * transition enum.
      */
     private static void sameMachine(Outcome<?, ?, ?> owner, Outcome<?, ?, ?> found, List<Enum<?>> identifiers) {
-        require("outcome", owner.entity().getClass().isInstance(found.entity())
+        require(Subject.OUTCOME, owner.entity().getClass().isInstance(found.entity())
                 || found.entity().getClass().isInstance(owner.entity()),
-                "entity", owner.entity().getClass(), found.entity());
-        require("outcome", owner.from().getDeclaringClass() == found.from().getDeclaringClass(),
-                "states", owner.from().getDeclaringClass(), found.from());
+                Field.ENTITY, owner.entity().getClass(), found.entity());
+        require(Subject.OUTCOME, owner.from().getDeclaringClass() == found.from().getDeclaringClass(),
+                Field.STATES, owner.from().getDeclaringClass(), found.from());
         List<Enum<?>> all = new ArrayList<>(identifiers);
         owner.requestedTransition().ifPresent(all::add);
         Class<?> transitions = all.isEmpty() ? null : all.get(0).getDeclaringClass();
-        require("outcome", all.stream().allMatch((Enum<?> id) -> id.getDeclaringClass() == transitions),
-                "transitions", transitions, all);
+        require(Subject.OUTCOME, all.stream().allMatch((Enum<?> id) -> id.getDeclaringClass() == transitions),
+                Field.TRANSITIONS, transitions, all);
     }
 
     /** Origin and recorded state always, plus the destination, which only an applied and a failed outcome report. */
@@ -118,10 +122,33 @@ public final class CheckedTypes {
         return List.copyOf(states);
     }
 
-    private static void require(String subject, boolean held, String field, Object expected, Object actual) {
+    private static void require(Subject subject, boolean held, Field field, Object expected, Object actual) {
         if (!held) {
             throw new IllegalArgumentException(subject + " does not belong to the machine: " + field
                     + " expected " + expected + " but was " + actual);
+        }
+    }
+
+    /** The value that is narrowed, as the refusal names it. */
+    private enum Subject {
+
+        RECORD, OUTCOME;
+
+        @Override
+        public String toString() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    /** The component of a {@link MachineKey} that a value fails to match, as the refusal names it. */
+    private enum Field {
+
+        /** The whole key, which only a record carries. */
+        KEY, ENTITY, STATES, TRANSITIONS;
+
+        @Override
+        public String toString() {
+            return name().toLowerCase(Locale.ROOT);
         }
     }
 }

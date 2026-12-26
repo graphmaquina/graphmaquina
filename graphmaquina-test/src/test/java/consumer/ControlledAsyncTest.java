@@ -270,8 +270,8 @@ class ControlledAsyncTest {
             ExecutionException raised =
                     assertThrows(ExecutionException.class, () -> result.get(2, TimeUnit.SECONDS));
             GraphAssertionError refusal = assertInstanceOf(GraphAssertionError.class, raised.getCause());
-            assertEquals("controlled async action", refusal.context());
-            assertEquals("invocation", refusal.property());
+            assertEquals("controlled async action", refusal.context().value());
+            assertEquals("invocation", refusal.property().label());
             assertEquals("an open fixture", refusal.expected());
             assertEquals("closed", refusal.actual());
             assertEquals(List.of(), action.invocations());
@@ -329,8 +329,8 @@ class ControlledAsyncTest {
             action.close();
             GraphAssertionError error =
                     assertThrows(GraphAssertionError.class, () -> action.awaitInvocation(GENEROUS));
-            assertEquals("controlled async action", error.context());
-            assertEquals("invocation", error.property());
+            assertEquals("controlled async action", error.context().value());
+            assertEquals("invocation", error.property().label());
             assertEquals("an open fixture", error.expected());
             assertEquals("closed", error.actual());
             AsyncAssertions.awaitFailure(result, GENEROUS).isAbort().hasCause(CancellationException.class);
@@ -388,8 +388,8 @@ class ControlledAsyncTest {
             action.close();
             GraphAssertionError error =
                     assertInstanceOf(GraphAssertionError.class, ended.get(2, TimeUnit.SECONDS));
-            assertEquals("controlled async action", error.context());
-            assertEquals("invocation", error.property());
+            assertEquals("controlled async action", error.context().value());
+            assertEquals("invocation", error.property().label());
             assertEquals("an open fixture", error.expected());
             assertEquals("closed", error.actual());
         } finally {
@@ -529,8 +529,8 @@ class ControlledAsyncTest {
         ControlledAsyncAction<Entity, State, Id> action = ControlledAsyncAction.create();
         GraphAssertionError error =
                 assertThrows(GraphAssertionError.class, () -> action.awaitInvocation(BUDGET));
-        assertEquals("controlled async action", error.context());
-        assertEquals("invocation", error.property());
+        assertEquals("controlled async action", error.context().value());
+        assertEquals("invocation", error.property().label());
         assertEquals("within " + BUDGET, error.expected());
         assertEquals("no invocation arrived", error.actual());
         action.close();
@@ -543,7 +543,7 @@ class ControlledAsyncTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> action.awaitInvocation(Duration.ofSeconds(30)));
         assertTrue(Thread.interrupted(), "the wait must leave the interrupt flag set");
-        assertEquals("controlled async action", error.context());
+        assertEquals("controlled async action", error.context().value());
         assertEquals("an invocation", error.expected());
         assertEquals("test thread interrupted", error.actual());
         action.close();

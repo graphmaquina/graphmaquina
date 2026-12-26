@@ -124,8 +124,8 @@ class ReactionAssertionsTest {
         ReactionsAssert view = ReactionsAssert.assertThat(List.of(done(entity, applied(entity)),
                 new Reaction.Aborted(TestDomain.KEY, entity, cause)));
         GraphAssertionError error = assertThrows(GraphAssertionError.class, view::hasNoAborted);
-        assertEquals("reactions[1]", error.context());
-        assertEquals("aborted reaction", error.property());
+        assertEquals("reactions[1]", error.context().value());
+        assertEquals("aborted reaction", error.property().label());
         assertEquals("none", error.expected());
         assertSame(cause, error.actual());
     }
@@ -378,8 +378,8 @@ class ReactionAssertionsTest {
                 where, "cause", IllegalArgumentException.class, cause);
         GraphAssertionError error =
                 assertThrows(GraphAssertionError.class, () -> view.hasCauseSameAs(twin));
-        assertEquals(where, error.context());
-        assertEquals("cause", error.property());
+        assertEquals(where, error.context().value());
+        assertEquals("cause", error.property().label());
         assertSame(twin, error.expected());
         assertSame(cause, error.actual());
     }
@@ -401,8 +401,8 @@ class ReactionAssertionsTest {
         assertSame(view, view.hasCauseSameAs(cause));
         GraphAssertionError error =
                 assertThrows(GraphAssertionError.class, () -> view.hasCauseSameAs(twin));
-        assertEquals("reactions for " + TestDomain.KEY + "[0]", error.context());
-        assertEquals("cause", error.property());
+        assertEquals("reactions for " + TestDomain.KEY + "[0]", error.context().value());
+        assertEquals("cause", error.property().label());
         assertSame(twin, error.expected());
         assertSame(cause, error.actual());
     }

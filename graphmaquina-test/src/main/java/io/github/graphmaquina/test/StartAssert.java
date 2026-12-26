@@ -20,18 +20,18 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class StartAssert<P, Q extends Enum<Q>, U extends Enum<U>> {
 
-    private final String context;
+    private final ViewContext context;
     private final SubmachineStart<?, ?, ?> actual;
 
     /** The state the start put the child in, which is the initial state of the child's graph. */
     public StartAssert<P, Q, U> startedAt(@NonNull Q expected) {
-        Checks.equal(context, "initial", expected, actual.initial());
+        Checks.equal(context, FixedProperty.INITIAL, expected, actual.initial());
         return this;
     }
 
     /** The state of the child before the start: its pending state in the call, or else what its getter returned. */
     public StartAssert<P, Q, U> hadPrevious(@NonNull Q expected) {
-        Checks.equal(context, "previous", expected, actual.previous());
+        Checks.equal(context, FixedProperty.PREVIOUS, expected, actual.previous());
         return this;
     }
 
@@ -41,9 +41,9 @@ public final class StartAssert<P, Q extends Enum<Q>, U extends Enum<U>> {
      */
     public <E, S extends Enum<S>, T extends Enum<T>> StartAssert<P, Q, U> byParent(@NonNull MachineKey<E, S, T> key,
             @NonNull E parent, @NonNull S node) {
-        Checks.equal(context, "parent key", key, actual.parentKey());
-        Checks.same(context, "parent", parent, actual.parent());
-        Checks.equal(context, "node", node, actual.node());
+        Checks.equal(context, FixedProperty.PARENT_KEY, key, actual.parentKey());
+        Checks.same(context, FixedProperty.PARENT, parent, actual.parent());
+        Checks.equal(context, FixedProperty.NODE, node, actual.node());
         return this;
     }
 
@@ -52,7 +52,7 @@ public final class StartAssert<P, Q extends Enum<Q>, U extends Enum<U>> {
      * caused has that start's depth.
      */
     public StartAssert<P, Q, U> atDepth(int expected) {
-        Checks.equal(context, "depth", expected, actual.depth());
+        Checks.equal(context, FixedProperty.DEPTH, expected, actual.depth());
         return this;
     }
 }

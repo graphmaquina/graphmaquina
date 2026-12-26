@@ -4,6 +4,8 @@ import io.github.graphmaquina.api.AsyncTransitionGuard;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.test.GraphAssertionError;
+import io.github.graphmaquina.test.ViewContext;
+import io.github.graphmaquina.test.internal.Waits;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -40,7 +42,8 @@ import lombok.NonNull;
 public final class ControlledAsyncGuard<E, S extends Enum<S>, T extends Enum<T>>
         implements AsyncTransitionGuard<E, S, T>, AutoCloseable {
 
-    private static final String CONTEXT = "controlled async guard";
+    private static final InvocationFailures FAILURES =
+            new InvocationFailures(new ViewContext("controlled async guard"));
 
     private final List<PendingInvocation<GuardCall<E, S, T>, GuardResult>> invocations = new ArrayList<>();
     // The handles published and not yet taken, and the flag below, are guarded by the monitor of invocations,
@@ -78,12 +81,12 @@ public final class ControlledAsyncGuard<E, S extends Enum<S>, T extends Enum<T>>
      * {@link NullPointerException}, whatever the state of the fixture.
      */
     public PendingInvocation<GuardCall<E, S, T>, GuardResult> awaitInvocation(Duration budget) {
-        long nanos = budgetNanos(budget);
+        long nanos = Waits.budgetNanos(budget);
         long start = System.nanoTime();
         synchronized (invocations) {
             while (true) {
                 if (closed) {
-                    throw closedFixture();
+                    throw FAILURES.closed();
                 }
                 PendingInvocation<GuardCall<E, S, T>, GuardResult> arrival = arrivals.pollFirst();
                 if (arrival != null) {
@@ -91,15 +94,13 @@ public final class ControlledAsyncGuard<E, S extends Enum<S>, T extends Enum<T>>
                 }
                 long remaining = nanos - (System.nanoTime() - start);
                 if (remaining <= 0) {
-                    throw new GraphAssertionError(
-                            CONTEXT, "invocation", "within " + budget, "no invocation arrived");
+                    throw FAILURES.expired(budget);
                 }
                 try {
                     TimeUnit.NANOSECONDS.timedWait(invocations, remaining);
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
-                    throw new GraphAssertionError(
-                            CONTEXT, "invocation", "an invocation", "test thread interrupted");
+                    throw FAILURES.interrupted();
                 }
             }
         }
@@ -155,21 +156,6 @@ public final class ControlledAsyncGuard<E, S extends Enum<S>, T extends Enum<T>>
         }
         for (PendingInvocation<GuardCall<E, S, T>, GuardResult> pending : entered) {
             pending.cancelStage();
-        }
-    }
-
-    private static GraphAssertionError closedFixture() {
-        return new GraphAssertionError(CONTEXT, "invocation", "an open fixture", "closed");
-    }
-
-    private static long budgetNanos(@NonNull Duration budget) {
-        if (budget.isZero() || budget.isNegative()) {
-            throw new IllegalArgumentException("the budget must be positive, not " + budget);
-        }
-        try {
-            return budget.toNanos();
-        } catch (ArithmeticException overflow) {
-            throw new IllegalArgumentException("the budget does not fit in nanoseconds: " + budget, overflow);
         }
     }
 }

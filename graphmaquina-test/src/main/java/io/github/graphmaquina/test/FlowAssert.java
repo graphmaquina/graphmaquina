@@ -19,14 +19,13 @@ import lombok.NonNull;
  */
 public final class FlowAssert {
 
-    private static final String ROOT = "flow";
-    private static final String NONE = "none";
+    private static final ViewContext ROOT = new ViewContext("flow");
 
-    private final String context;
+    private final ViewContext context;
     private final Optional<FlowView> actual;
 
     /** The view of a flow that came from another view, which names it as that view's own. */
-    FlowAssert(String context, Optional<FlowView> actual) {
+    FlowAssert(ViewContext context, Optional<FlowView> actual) {
         this.context = context;
         this.actual = actual;
     }
@@ -42,19 +41,19 @@ public final class FlowAssert {
      * the actual value.
      */
     public FlowAssert hasEntitySameAs(@NonNull Object expected) {
-        FlowView flow = Checks.present(context, "entity", expected, actual);
+        FlowView flow = Checks.present(context, FixedProperty.ENTITY, expected, actual);
         Optional<Object> entity = flow.entity();
         if (entity.isEmpty()) {
-            Checks.fail(context, "entity", expected, NONE);
+            Checks.fail(context, FixedProperty.ENTITY, expected, Checks.NONE_TEXT);
         }
-        Checks.same(context, "entity", expected, entity.get());
+        Checks.same(context, FixedProperty.ENTITY, expected, entity.get());
         return this;
     }
 
     /** The value the flow holds for {@code key} is equal to {@code expected}, by {@link Object#equals(Object)}. */
     public <V> FlowAssert hasValue(@NonNull FlowKey<V> key, @NonNull V expected) {
         Optional<V> wanted = Optional.of(expected);
-        String property = "value of " + key;
+        CheckedProperty property = new CheckedProperty.FlowValue(key);
         FlowView flow = Checks.present(context, property, wanted, actual);
         Checks.equal(context, property, wanted, flow.get(key));
         return this;
@@ -63,7 +62,7 @@ public final class FlowAssert {
     /** The flow holds no value for {@code key}, nor for any key equal to it. */
     public FlowAssert hasNoValue(@NonNull FlowKey<?> key) {
         Optional<Object> none = Optional.empty();
-        String property = "value of " + key;
+        CheckedProperty property = new CheckedProperty.FlowValue(key);
         FlowView flow = Checks.present(context, property, none, actual);
         Checks.equal(context, property, none, flow.get(key));
         return this;
@@ -75,13 +74,13 @@ public final class FlowAssert {
      */
     public FlowAssert hasKeysExactly(@NonNull FlowKey<?>... keys) {
         List<FlowKey<?>> wanted = List.of(keys);
-        FlowView flow = Checks.present(context, "keys", wanted, actual);
-        Checks.equal(context, "keys", wanted, List.copyOf(flow.keys()));
+        FlowView flow = Checks.present(context, FixedProperty.KEYS, wanted, actual);
+        Checks.equal(context, FixedProperty.KEYS, wanted, List.copyOf(flow.keys()));
         return this;
     }
 
     /** The trail of the call: empty unless the root machine of the call was built with {@code recordTrail}. */
     public TrailAssert trail() {
-        return new TrailAssert(context + ".trail", actual.map(FlowView::trail));
+        return new TrailAssert(context.part(ViewPart.TRAIL), actual.map(FlowView::trail));
     }
 }

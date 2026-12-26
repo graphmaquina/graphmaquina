@@ -51,8 +51,8 @@ class DerivedStateTest {
     private static GraphDefinition<Copy, LoanStatus, LoanTransition> graph() {
         return StateGraph.define(MachineKey.of(Copy.class, LoanStatus.class, LoanTransition.class))
                 .initial(BORROWED).terminal(RETURNED).terminal(LOST)
-                .statePolicy(BORROWED, Loans.BORROWED_POLICY)
-                .statePolicy(OVERDUE, Loans.OVERDUE_POLICY)
+                .statePolicy(BORROWED, Loans.BORROWED_REASON)
+                .statePolicy(OVERDUE, Loans.OVERDUE_REASON)
                 .transition(MARK_OVERDUE, BORROWED, OVERDUE).endTransition()
                 .transition(RETURN, BORROWED, RETURNED).endTransition()
                 .transition(RETURN, OVERDUE, RETURNED).endTransition()

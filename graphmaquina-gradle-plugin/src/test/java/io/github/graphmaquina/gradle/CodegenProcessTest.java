@@ -179,7 +179,7 @@ class CodegenProcessTest {
         assertEquals(Path.of(SPACED + "/build/annotations"), read.get("processorSourcesOutput"), read::toString);
         assertEquals(Path.of(SPACED + "/build/classes"), read.get("classesOutput"), read::toString);
         assertEquals(Path.of(SPACED + "/build/work"), read.get("workDirectory"), read::toString);
-        assertEquals(identity, read.get("compilationId"), read::toString);
+        assertEquals(identity, read.get("compilationId").toString(), read::toString);
         assertEquals(25, read.get("release"), read::toString);
         assertEquals(Charset.forName("ISO-8859-1"), read.get("encoding"), read::toString);
     }

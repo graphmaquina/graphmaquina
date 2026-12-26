@@ -23,7 +23,7 @@ public final class LineDiff {
     private static final int CONTEXT = 3;
     private static final int MAX_LINES = 200;
     private static final long MAX_CELLS = 1_000_000L;
-    private static final String NO_NEWLINE = "\\ No newline at end of file";
+    private static final String NO_NEWLINE_TEXT = "\\ No newline at end of file";
     /** A line in both texts; also the index of its marker in {@link #MARKERS}. */
     private static final byte KEEP = 0;
     /** A line only in the expected text. */
@@ -34,13 +34,14 @@ public final class LineDiff {
 
     private LineDiff() { }
 
-    public static String render(String expected, String actual) {
-        Text left = Text.of(normalize(Objects.requireNonNull(expected, "expected")));
-        Text right = Text.of(normalize(Objects.requireNonNull(actual, "actual")));
+    public static String render(String expectedText, String actualText) {
+        Text left = Text.of(normalizedText(Objects.requireNonNull(expectedText, "expected")));
+        Text right = Text.of(normalizedText(Objects.requireNonNull(actualText, "actual")));
         return Script.of(left, right).render(left, right);
     }
 
-    private static String normalize(String text) {
+    /** The text with each carriage return, alone or before a line feed, as one line feed: how goldens are compared. */
+    static String normalizedText(String text) {
         return text.replace("\r\n", "\n").replace('\r', '\n');
     }
 
@@ -68,7 +69,7 @@ public final class LineDiff {
             }
             if (missingFeed) {
                 lines[feeds] = text.substring(begin);
-                lines[feeds + 1] = NO_NEWLINE;
+                lines[feeds + 1] = NO_NEWLINE_TEXT;
             }
             return new Text(lines, missingFeed);
         }
@@ -262,17 +263,17 @@ public final class LineDiff {
         }
 
         /** The number of each of {@code count} lines from {@code base}: -1 for the missing-feed marker. */
-        private static int[] number(Text text, int base, int count, Map<String, Integer> numbers) {
+        private static int[] number(Text text, int base, int count, Map<String, Integer> numbersByLine) {
             int[] numbered = new int[count];
             for (int line = 0; line < count; line++) {
                 if (text.marker(base + line)) {
                     numbered[line] = -1;
                 } else {
                     String content = text.lines()[base + line];
-                    int known = numbers.getOrDefault(content, -1);
+                    int known = numbersByLine.getOrDefault(content, -1);
                     if (known < 0) {
-                        known = numbers.size();
-                        numbers.put(content, known);
+                        known = numbersByLine.size();
+                        numbersByLine.put(content, known);
                     }
                     numbered[line] = known;
                 }

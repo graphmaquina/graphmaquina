@@ -22,25 +22,21 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class RejectionsAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
-    private final String context;
+    private final ViewContext context;
     private final List<Eligibility.Ineligible<E, S, T>> actual;
 
     public RejectionsAssert<E, S, T> hasSize(int expected) {
-        Checks.equal(context, "size", expected, actual.size());
+        Checks.equal(context, FixedProperty.SIZE, expected, actual.size());
         return this;
     }
 
     /** The one rejection of the call; any other number fails rather than picking the first. */
     public EligibilityAssert<E, S, T> single() {
-        Checks.equal(context, "size", 1, actual.size());
+        Checks.equal(context, FixedProperty.SIZE, 1, actual.size());
         return atIndex(0);
     }
 
     public EligibilityAssert<E, S, T> atIndex(int index) {
-        if (index < 0) {
-            throw new IllegalArgumentException("index must not be negative: " + index);
-        }
-        Checks.equal(context, "index " + index + " present", Boolean.TRUE, index < actual.size());
-        return EligibilityAssert.assertThat(actual.get(index));
+        return EligibilityAssert.assertThat(Checks.elementAt(context, actual, index));
     }
 }

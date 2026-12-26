@@ -40,9 +40,9 @@ The shipment machine of the example module,
 @GenerateGraphApi
 @ShipmentsGraph.Definition(initial = IN_TRANSIT, terminals = {DELIVERED, RETURNED},
         state = ShipmentRefs.Status.class, id = ShipmentRefs.Id.class)
-@ShipmentsGraph.StatePolicy(state = IN_TRANSIT, otherwise = Shipments.IN_TRANSIT_POLICY)
-@ShipmentsGraph.StatePolicy(state = DELIVERED, otherwise = Shipments.DELIVERED_POLICY)
-@ShipmentsGraph.StatePolicy(state = RETURNED, otherwise = Shipments.RETURNED_POLICY)
+@ShipmentsGraph.StatePolicy(state = IN_TRANSIT, otherwise = Shipments.IN_TRANSIT_REASON)
+@ShipmentsGraph.StatePolicy(state = DELIVERED, otherwise = Shipments.DELIVERED_REASON)
+@ShipmentsGraph.StatePolicy(state = RETURNED, otherwise = Shipments.RETURNED_REASON)
 @ShipmentsGraph.Transition(id = DELIVER, from = IN_TRANSIT, to = DELIVERED, guards = ShipmentGuardsRefs.Delivered.class)
 @ShipmentsGraph.Transition(id = RETURN, from = IN_TRANSIT, to = RETURNED, guards = ShipmentGuardsRefs.Returned.class)
 public interface Shipments extends Machine<Shipment, ShipmentStatus, ShipmentTransition> {
@@ -55,9 +55,9 @@ public interface Shipments extends Machine<Shipment, ShipmentStatus, ShipmentTra
     @ShipmentsGraph.Choice({RETURN, DELIVER})
     ChoiceEligibility<Shipment, ShipmentStatus, ShipmentTransition> canObserve(Shipment shipment, CarrierReport report);
 
-    String IN_TRANSIT_POLICY = "a shipment in transit is delivered or returned";
-    String DELIVERED_POLICY = "the shipment was delivered";
-    String RETURNED_POLICY = "the shipment went back to its sender";
+    String IN_TRANSIT_REASON = "a shipment in transit is delivered or returned";
+    String DELIVERED_REASON = "the shipment was delivered";
+    String RETURNED_REASON = "the shipment went back to its sender";
 }
 ```
 
@@ -73,20 +73,23 @@ for the check, without the input for a method that takes none.
 
 The guards of the candidates, in
 [ShipmentGuards](../graphmaquina-example/src/main/java/io/github/graphmaquina/example/shipment/ShipmentGuards.java),
-read the carrier's report through `ctx.input(...)`, as the guards of an operation read its input:
+read the carrier's report through `ctx.input(...)`, as the guards of an operation read its input. Its `event()` is a
+`CarrierEvent`, an enum with the values `DELIVERED`, `RETURNED` and `DELAYED`:
 
 ```java
 @GraphGuard
 public static GuardResult delivered(GuardContext<Shipment, ShipmentStatus, ShipmentTransition> ctx) {
-    return reports(ctx, "delivered") ? GuardResult.pass() : GuardResult.reject("the carrier reported no delivery");
+    return reports(ctx, CarrierEvent.DELIVERED)
+            ? GuardResult.pass() : GuardResult.reject("the carrier reported no delivery");
 }
 
 @GraphGuard
 public static GuardResult returned(GuardContext<Shipment, ShipmentStatus, ShipmentTransition> ctx) {
-    return reports(ctx, "returned") ? GuardResult.pass() : GuardResult.reject("the carrier reported no return");
+    return reports(ctx, CarrierEvent.RETURNED)
+            ? GuardResult.pass() : GuardResult.reject("the carrier reported no return");
 }
 
-private static boolean reports(GuardContext<Shipment, ShipmentStatus, ShipmentTransition> ctx, String event) {
+private static boolean reports(GuardContext<Shipment, ShipmentStatus, ShipmentTransition> ctx, CarrierEvent event) {
     return ctx.input(CarrierReport.class).map(CarrierReport::event).filter(event::equals).isPresent();
 }
 ```
@@ -128,7 +131,7 @@ a report of a delivery delivers the shipment:
 Shipment shipment = new Shipment("s1");
 
 Outcome<Shipment, ShipmentStatus, ShipmentTransition> outcome =
-        shipments.observe(shipment, new CarrierReport("delivered"));
+        shipments.observe(shipment, new CarrierReport(CarrierEvent.DELIVERED));
 
 assertThat(outcome).isApplied().requestedTransition(DELIVER).movedTo(DELIVERED)
         .hasEntityState(Shipment::status, DELIVERED);
@@ -142,7 +145,7 @@ the shipment in transit:
 Shipment shipment = new Shipment("s2");
 
 Outcome<Shipment, ShipmentStatus, ShipmentTransition> outcome =
-        shipments.observe(shipment, new CarrierReport("delayed"));
+        shipments.observe(shipment, new CarrierReport(CarrierEvent.DELAYED));
 
 RejectionsAssert<Shipment, ShipmentStatus, ShipmentTransition> rejections = assertThat(outcome).isIgnored()
         .hasReason(IgnoreReason.NO_CANDIDATE_ADMITTED).hasEntityState(Shipment::status, IN_TRANSIT)
@@ -193,7 +196,8 @@ the check of a delivery report chooses `DELIVER` once `RETURN` was refused, and 
 ```java
 Shipment shipment = new Shipment("s3");
 
-assertThat(shipments.canObserve(shipment, new CarrierReport("delivered"))).chose(DELIVER).from(IN_TRANSIT)
+assertThat(shipments.canObserve(shipment, new CarrierReport(CarrierEvent.DELIVERED)))
+        .chose(DELIVER).from(IN_TRANSIT)
         .rejections().single().isRejectedByGuardNamed(ShipmentGuardsRefs.Returned.NAME);
 assertThat(shipment, Shipment::status).isIn(IN_TRANSIT);
 ```
@@ -258,14 +262,15 @@ a delivered shipment refuses both candidates with the reason of its policy, and 
 
 ```java
 Shipment shipment = new Shipment("s4");
-shipments.observe(shipment, new CarrierReport("delivered"));
+shipments.observe(shipment, new CarrierReport(CarrierEvent.DELIVERED));
 
 RejectionsAssert<Shipment, ShipmentStatus, ShipmentTransition> rejections =
-        assertThat(shipments.observe(shipment, new CarrierReport("returned"))).isIgnored()
+        assertThat(shipments.observe(shipment, new CarrierReport(CarrierEvent.RETURNED))).isIgnored()
                 .hasReason(IgnoreReason.NO_CANDIDATE_ADMITTED).rejections().hasSize(2);
-rejections.atIndex(0).hasNoTransition().hasReason(Shipments.DELIVERED_POLICY).transition(RETURN);
-rejections.atIndex(1).hasNoTransition().hasReason(Shipments.DELIVERED_POLICY).transition(DELIVER);
-assertThat(shipments.canObserve(shipment, new CarrierReport("returned"))).admittedNone().from(DELIVERED);
+rejections.atIndex(0).hasNoTransition().hasReason(Shipments.DELIVERED_REASON).transition(RETURN);
+rejections.atIndex(1).hasNoTransition().hasReason(Shipments.DELIVERED_REASON).transition(DELIVER);
+assertThat(shipments.canObserve(shipment, new CarrierReport(CarrierEvent.RETURNED)))
+        .admittedNone().from(DELIVERED);
 ```
 
 [What each entry point checks](testing.md#what-each-entry-point-checks) lists these views with the others.

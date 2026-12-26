@@ -1,8 +1,10 @@
 package io.github.graphmaquina.test.probe;
 
 import io.github.graphmaquina.name.CallbackName;
+import io.github.graphmaquina.test.FixedProperty;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.Probes;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.AccessLevel;
@@ -44,7 +46,7 @@ public final class ProbeCalls<C> {
     public void assertCount(int expected) {
         List<C> recorded = snapshot();
         if (recorded.size() != expected) {
-            Checks.fail(context(), "count", expected, recorded.size());
+            Checks.fail(Probes.callsOf(probeName), FixedProperty.COUNT, expected, recorded.size());
         }
     }
 
@@ -52,7 +54,7 @@ public final class ProbeCalls<C> {
     public C single() {
         List<C> recorded = snapshot();
         if (recorded.size() != 1) {
-            Checks.fail(context(), "count", 1, recorded.size());
+            Checks.fail(Probes.callsOf(probeName), FixedProperty.COUNT, 1, recorded.size());
         }
         return recorded.get(0);
     }
@@ -61,9 +63,5 @@ public final class ProbeCalls<C> {
         synchronized (calls) {
             calls.add(call);
         }
-    }
-
-    private String context() {
-        return "probe " + probeName + " calls";
     }
 }

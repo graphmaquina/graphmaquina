@@ -1,5 +1,6 @@
 package io.github.graphmaquina.test.internal;
 
+import io.github.graphmaquina.test.FixedProperty;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.snapshot.GoldenOptions;
 import java.io.IOException;
@@ -13,15 +14,15 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileSystemNotFoundException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.spi.FileSystemProvider;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.function.BiFunction;
-import lombok.NonNull;
 
 /**
  * The two modes of a golden. Read mode compares the expected text of a class-path resource, found through the
@@ -47,49 +48,53 @@ import lombok.NonNull;
  */
 public final class GoldenStore {
 
+    /** What a comparison with a golden expects, the expected value of its failures. */
+    public static final String MATCHING_TEXT = "matching golden";
+    private static final String EXISTING_TEXT = "an existing golden resource";
     private static final char BYTE_ORDER_MARK = '\uFEFF';
+    /** The provider of the files a URL names by path, whose scheme is always {@code file}. */
+    private static final FileSystemProvider FILE_SYSTEM = FileSystems.getDefault().provider();
 
     private GoldenStore() { }
 
     /**
      * @param resource the class-path resource holding the expected text, with {@code /} as its separator
-     * @param actual the text the test has produced
+     * @param actualText the text the test has produced
      * @param diff renders the difference between expected and actual for the failure message
      * @throws GraphAssertionError in read mode when the resource is missing, names a directory or differs
-     *     from {@code actual}
-     * @throws IllegalArgumentException if the resource name is not a relative, slash-separated path, or, in
-     *     update mode, if the file it names resolves outside the source root
+     *     from {@code actualText}
+     * @throws IllegalArgumentException in update mode, if the file the resource names resolves outside the source root
      * @throws IllegalStateException if the golden cannot be read or written
      */
-    public static void assertMatches(String resource, String actual, GoldenOptions options,
-            BiFunction<String, String, String> diff) {
-        validateResource(resource);
-        Objects.requireNonNull(actual, "actual");
+    public static void assertMatches(GoldenResource resource, String actualText, GoldenOptions options,
+            Difference diff) {
+        Objects.requireNonNull(resource, "resource");
+        Objects.requireNonNull(actualText, "actual");
         Objects.requireNonNull(options, "options");
         Objects.requireNonNull(diff, "diff");
         if (options.update()) {
-            update(resource, actual, options);
+            update(resource, actualText, options);
         } else {
-            compare(resource, actual, options, diff);
+            compare(resource, actualText, options, diff);
         }
     }
 
-    private static void compare(String resource, String actual, GoldenOptions options,
-            BiFunction<String, String, String> diff) {
-        String expected = normalize(read(resource, options));
-        String produced = normalize(actual);
+    private static void compare(GoldenResource resource, String actualText, GoldenOptions options,
+            Difference diff) {
+        String expected = LineDiff.normalizedText(read(resource, options));
+        String produced = LineDiff.normalizedText(actualText);
         if (expected.equals(produced)) {
             return;
         }
-        throw new GraphAssertionError(resource, "content", "matching golden",
-                diff.apply(expected, produced), updateHint("regenerate it"));
+        throw new GraphAssertionError(resource.context(), FixedProperty.CONTENT, MATCHING_TEXT,
+                diff.render(expected, produced), updateHint("regenerate it"));
     }
 
-    private static String read(String resource, GoldenOptions options) {
+    private static String read(GoldenResource resource, GoldenOptions options) {
         requireNotADirectory(resource, options.loader());
-        try (InputStream stream = options.loader().getResourceAsStream(resource)) {
+        try (InputStream stream = options.loader().getResourceAsStream(resource.value())) {
             if (stream == null) {
-                throw new GraphAssertionError(resource, "content", "an existing golden resource",
+                throw new GraphAssertionError(resource.context(), FixedProperty.CONTENT, EXISTING_TEXT,
                         "missing; " + updateHint("write it"));
             }
             return decode(resource, stream.readAllBytes());
@@ -103,14 +108,15 @@ public final class GoldenStore {
      * A class-path directory is answered with a stream of its entry names, which the comparison would take
      * for the golden. Only a directory on the file system is told apart; any other URL is read as before.
      */
-    private static void requireNotADirectory(String resource, ClassLoader loader) {
-        URL location = loader.getResource(resource);
-        if (location == null || !"file".equals(location.getProtocol())) {
+    private static void requireNotADirectory(GoldenResource resource, ClassLoader loader) {
+        URL location = loader.getResource(resource.value());
+        if (location == null || !FILE_SYSTEM.getScheme().equals(location.getProtocol())) {
             return;
         }
         try {
             if (Files.isDirectory(Path.of(location.toURI()))) {
-                throw new GraphAssertionError(resource, "content", "an existing golden resource", "a directory");
+                throw new GraphAssertionError(
+                        resource.context(), FixedProperty.CONTENT, EXISTING_TEXT, "a directory");
             }
         } catch (URISyntaxException | IllegalArgumentException | FileSystemNotFoundException unlocatable) {
             // not a path this class can inspect: leave it to the read, which reports what it finds
@@ -121,12 +127,12 @@ public final class GoldenStore {
      * How to turn update mode on, named by both read failures so a consumer never has to look it up. A
      * mismatch carries it in the message alone, so {@code actual()} stays the difference and nothing else.
      */
-    private static String updateHint(String purpose) {
+    private static String updateHint(String purposeText) {
         return "run with -D" + GoldenOptions.UPDATE_PROPERTY + "=true -D" + GoldenOptions.ROOT_PROPERTY
-                + "=<source root> to " + purpose;
+                + "=<source root> to " + purposeText;
     }
 
-    private static String decode(String resource, byte[] bytes) {
+    private static String decode(GoldenResource resource, byte[] bytes) {
         try {
             return decodeStrictly(bytes);
         } catch (CharacterCodingException failure) {
@@ -159,18 +165,18 @@ public final class GoldenStore {
     }
 
     /** A source that cannot be decoded differs from any text written here, so update mode replaces it. */
-    private static boolean existingMatches(byte[] existing, String actual) {
+    private static boolean existingMatches(byte[] existing, String actualText) {
         try {
-            return normalize(decodeStrictly(existing)).equals(normalize(actual));
+            return LineDiff.normalizedText(decodeStrictly(existing)).equals(LineDiff.normalizedText(actualText));
         } catch (CharacterCodingException undecodable) {
             return false;
         }
     }
 
-    private static void update(String resource, String actual, GoldenOptions options) {
+    private static void update(GoldenResource resource, String actualText, GoldenOptions options) {
         Path root = options.sourceRoot().orElseThrow(() -> new IllegalStateException("update mode requires a"
                 + " source root; the golden <" + resource + "> has nowhere to be written"));
-        Path target = root.resolve(resource).normalize();
+        Path target = root.resolve(resource.value()).normalize();
         if (!target.startsWith(root)) {
             throw new IllegalArgumentException("the resource <" + resource + "> escapes the source root <"
                     + root + ">");
@@ -180,10 +186,10 @@ public final class GoldenStore {
             // A link inside the root, dangling or not, is a golden shared under another name: write the file it
             // leads to, so the link survives, and report the name the test gave.
             Path destination = reach(target);
-            if (Files.isRegularFile(destination) && existingMatches(Files.readAllBytes(destination), actual)) {
+            if (Files.isRegularFile(destination) && existingMatches(Files.readAllBytes(destination), actualText)) {
                 return;
             }
-            write(destination, actual);
+            write(destination, actualText);
         } catch (IOException failure) {
             throw new IllegalStateException("the golden <" + resource + "> could not be written to <"
                     + target + ">", failure);
@@ -196,7 +202,7 @@ public final class GoldenStore {
      * symbolic link, dangling or not, whether the link is the target itself or an existing ancestor of it under
      * the root.
      */
-    private static void requireInside(String resource, Path root, Path target) throws IOException {
+    private static void requireInside(GoldenResource resource, Path root, Path target) throws IOException {
         if (!Files.isDirectory(root)) {
             throw new IllegalStateException("the source root <" + root + "> is not a directory");
         }
@@ -222,8 +228,7 @@ public final class GoldenStore {
             return path.toRealPath();
         } catch (NoSuchFileException missing) {
             Path parent = path.getParent();
-            String name = String.valueOf(path.getFileName());
-            if (parent == null || ".".equals(name) || "..".equals(name)) {
+            if (parent == null || GoldenResource.RELATIVE_SEGMENT.matcher(path.getFileName().toString()).matches()) {
                 throw missing;
             }
             if (Files.isSymbolicLink(path)) {
@@ -233,7 +238,7 @@ public final class GoldenStore {
         }
     }
 
-    private static void write(Path target, String actual) throws IOException {
+    private static void write(Path target, String actualText) throws IOException {
         Files.createDirectories(target.getParent());
         // Not createTempFile: on POSIX it creates the file owner-only and the move preserves that, so every
         // regenerated golden would land at 0600 instead of the permissions a newly written file gets.
@@ -241,7 +246,7 @@ public final class GoldenStore {
                 + Long.toUnsignedString(ThreadLocalRandom.current().nextLong(), Character.MAX_RADIX)
                 + ".tmp");
         try {
-            Files.writeString(temporary, actual, StandardCharsets.UTF_8);
+            Files.writeString(temporary, actualText, StandardCharsets.UTF_8);
             try {
                 Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE,
                         StandardCopyOption.REPLACE_EXISTING);
@@ -253,34 +258,10 @@ public final class GoldenStore {
         }
     }
 
-    private static String normalize(String text) {
-        return text.replace("\r\n", "\n").replace('\r', '\n');
-    }
+    /** Renders the difference between two texts of a golden for a failure message. */
+    @FunctionalInterface
+    public interface Difference {
 
-    /**
-     * Rejects a name that is not a relative, slash-separated class-path resource, so that update mode can
-     * never be steered out of its source root. A caller that guards a null subject validates the name first,
-     * because a malformed name is an error of the calling test either way.
-     */
-    public static void validateResource(@NonNull String resource) {
-        if (resource.isEmpty()) {
-            throw new IllegalArgumentException("the resource name is empty");
-        }
-        if (resource.charAt(0) == '/') {
-            throw new IllegalArgumentException("the resource <" + resource + "> must be relative");
-        }
-        if (resource.indexOf('\\') >= 0 || resource.indexOf((char) 0) >= 0) {
-            throw new IllegalArgumentException("the resource <" + resource
-                    + "> must use / as its only separator and carry no NUL");
-        }
-        if (resource.length() >= 2 && Character.isLetter(resource.charAt(0)) && resource.charAt(1) == ':') {
-            throw new IllegalArgumentException("the resource <" + resource + "> carries a drive prefix");
-        }
-        for (String segment : resource.split("/", -1)) {
-            if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment)) {
-                throw new IllegalArgumentException("the resource <" + resource
-                        + "> carries an empty or relative segment");
-            }
-        }
+        String render(String expectedText, String actualText);
     }
 }

@@ -21,26 +21,22 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class TypedReactionsAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
-    private final String context;
+    private final ViewContext context;
     private final MachineKey<E, S, T> key;
     private final List<Reaction> actual;
 
     public TypedReactionsAssert<E, S, T> hasSize(int expected) {
-        Checks.equal(context, "size", expected, actual.size());
+        Checks.equal(context, FixedProperty.SIZE, expected, actual.size());
         return this;
     }
 
     /** The one reaction of this entity; a selection of any other size fails rather than picking the first. */
     public ReactionAssert<E, S, T> single() {
-        Checks.equal(context, "size", 1, actual.size());
+        Checks.equal(context, FixedProperty.SIZE, 1, actual.size());
         return atIndex(0);
     }
 
     public ReactionAssert<E, S, T> atIndex(int index) {
-        if (index < 0) {
-            throw new IllegalArgumentException("index must not be negative: " + index);
-        }
-        Checks.equal(context, "index " + index + " present", Boolean.TRUE, index < actual.size());
-        return new ReactionAssert<>(context + "[" + index + "]", key, actual.get(index));
+        return new ReactionAssert<>(context.at(index), key, Checks.elementAt(context, actual, index));
     }
 }

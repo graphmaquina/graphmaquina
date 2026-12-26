@@ -4,6 +4,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.export.GraphView;
 import io.github.graphmaquina.export.GraphvizExporter;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.GoldenResource;
 import io.github.graphmaquina.test.internal.GoldenStore;
 import io.github.graphmaquina.test.internal.LineDiff;
 import io.github.graphmaquina.test.snapshot.GoldenOptions;
@@ -32,17 +33,17 @@ public final class GraphGoldens {
     private GraphGoldens() { }
 
     /**
-     * Compares the rendering against {@code resource}, with the default options. A malformed resource name is
-     * reported before the system properties are read, so it is never hidden by a mistake in them.
+     * Compares the rendering against the golden {@code resourceSpelling} names, with the default options. A malformed
+     * name is reported before the system properties are read, so it is never hidden by a mistake in them.
      */
-    public static void assertMatches(GraphDefinition<?, ?, ?> definition, String resource) {
-        GoldenStore.validateResource(resource);
+    public static void assertMatches(GraphDefinition<?, ?, ?> definition, String resourceSpelling) {
+        GoldenResource resource = new GoldenResource(resourceSpelling);
         assertMatches(definition, resource, GoldenOptions.defaults());
     }
 
     /**
-     * Compares the rendering against {@code resource} through {@code options}. In update mode a missing or
-     * different golden is written instead of failing the check.
+     * Compares the rendering against the golden {@code resourceSpelling} names, through {@code options}. In update mode
+     * a missing or different golden is written instead of failing the check.
      *
      * @throws GraphAssertionError if the definition is null or, in read mode, the resource is missing, names
      *     a directory or holds text that differs from the rendering
@@ -50,11 +51,16 @@ public final class GraphGoldens {
      *     the source root
      * @throws IllegalStateException if the golden cannot be read or decoded, or cannot be written
      */
-    public static void assertMatches(GraphDefinition<?, ?, ?> definition, String resource,
+    public static void assertMatches(GraphDefinition<?, ?, ?> definition, String resourceSpelling,
             GoldenOptions options) {
-        GoldenStore.validateResource(resource);
+        assertMatches(definition, new GoldenResource(resourceSpelling), options);
+    }
+
+    private static void assertMatches(GraphDefinition<?, ?, ?> definition, GoldenResource resource,
+            GoldenOptions options) {
         Objects.requireNonNull(options, "options");
-        GraphDefinition<?, ?, ?> graph = Checks.subject(resource, "content", "matching golden", definition);
+        GraphDefinition<?, ?, ?> graph = Checks.subject(
+                resource.context(), FixedProperty.CONTENT, GoldenStore.MATCHING_TEXT, definition);
         GoldenStore.assertMatches(resource, render(graph), options, LineDiff::render);
     }
 

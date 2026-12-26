@@ -5,6 +5,7 @@ import io.github.graphmaquina.annotation.GraphHook;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.CommitContext;
 import io.github.graphmaquina.api.TransitionContext;
+import io.github.graphmaquina.example.BatchId;
 import io.github.graphmaquina.example.ShopFlow;
 import io.github.graphmaquina.example.order.Order;
 
@@ -23,7 +24,7 @@ public final class ItemActions {
      */
     @GraphAction
     public ActionOutcome restock(TransitionContext<Item, ItemStatus, ItemTransition> ctx) {
-        String batch = ctx.flow().get(ShopFlow.CANCELLATION).orElseThrow();
+        BatchId batch = ctx.flow().get(ShopFlow.CANCELLATION).orElseThrow();
         Order order = ctx.flow().entity(Order.class).orElseThrow();
         ctx.flow().put(ShopFlow.restockOf(ctx.entity()), new Restock(batch, order));
         return ActionOutcome.ok();

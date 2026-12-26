@@ -27,15 +27,13 @@ import lombok.NonNull;
  */
 public final class ReactionsAssert {
 
-    private static final String ROOT = "reactions";
-    private static final String ABORTED = "aborted reaction";
-    private static final String NONE = "none";
+    private static final ViewContext ROOT = new ViewContext("reactions");
 
-    private final String context;
+    private final ViewContext context;
     private final List<Reaction> actual;
 
     /** The view of a list that came from another view, which names it as that view's own. */
-    ReactionsAssert(String context, List<? extends Reaction> actual) {
+    ReactionsAssert(ViewContext context, List<? extends Reaction> actual) {
         this.context = context;
         this.actual = actual == null ? null : Collections.unmodifiableList(new ArrayList<>(actual));
     }
@@ -45,14 +43,14 @@ public final class ReactionsAssert {
     }
 
     public ReactionsAssert hasSize(int expected) {
-        List<Reaction> reactions = Checks.subject(context, "size", expected, actual);
-        Checks.equal(context, "size", expected, reactions.size());
+        List<Reaction> reactions = Checks.subject(context, FixedProperty.SIZE, expected, actual);
+        Checks.equal(context, FixedProperty.SIZE, expected, reactions.size());
         return this;
     }
 
     public ReactionsAssert isEmpty() {
-        List<Reaction> reactions = Checks.subject(context, "size", 0, actual);
-        Checks.equal(context, "size", 0, reactions.size());
+        List<Reaction> reactions = Checks.subject(context, FixedProperty.SIZE, 0, actual);
+        Checks.equal(context, FixedProperty.SIZE, 0, reactions.size());
         return this;
     }
 
@@ -62,10 +60,10 @@ public final class ReactionsAssert {
      * The failure names the position that aborted and carries its cause as the actual value.
      */
     public ReactionsAssert hasNoAborted() {
-        List<Reaction> reactions = Checks.subject(context, ABORTED, NONE, actual);
+        List<Reaction> reactions = Checks.subject(context, FixedProperty.ABORTED_REACTION, Checks.NONE_TEXT, actual);
         for (int index = 0; index < reactions.size(); index++) {
             if (reactions.get(index) instanceof Reaction.Aborted aborted) {
-                Checks.fail(context + "[" + index + "]", ABORTED, NONE, aborted.cause());
+                Checks.fail(context.at(index), FixedProperty.ABORTED_REACTION, Checks.NONE_TEXT, aborted.cause());
             }
         }
         return this;
@@ -79,7 +77,7 @@ public final class ReactionsAssert {
      * with the name of that view. An outcome shared by several reactions is descended into once.
      */
     public ReactionsAssert hasNoAbortedRecursively() {
-        List<Reaction> reactions = Checks.subject(context, ABORTED, NONE, actual);
+        List<Reaction> reactions = Checks.subject(context, FixedProperty.ABORTED_REACTION, Checks.NONE_TEXT, actual);
         Set<Outcome<?, ?, ?>> visited =
                 Collections.newSetFromMap(new IdentityHashMap<Outcome<?, ?, ?>, Boolean>());
         Deque<Level> pending = new ArrayDeque<>();
@@ -87,13 +85,15 @@ public final class ReactionsAssert {
         while (!pending.isEmpty()) {
             Level level = pending.removeFirst();
             for (int index = 0; index < level.reactions().size(); index++) {
-                String path = level.path() + "[" + index + "]";
+                ViewContext path = level.path().at(index);
                 switch (level.reactions().get(index)) {
                     case null -> { }
-                    case Reaction.Aborted aborted -> Checks.fail(path, ABORTED, NONE, aborted.cause());
+                    case Reaction.Aborted aborted ->
+                            Checks.fail(path, FixedProperty.ABORTED_REACTION, Checks.NONE_TEXT, aborted.cause());
                     case Reaction.Done done -> {
                         if (visited.add(done.outcome())) {
-                            pending.addLast(new Level(nested(done), path + ".outcome.reactions"));
+                            pending.addLast(new Level(nested(done),
+                                    path.part(ViewPart.OUTCOME).part(ViewPart.REACTIONS)));
                         }
                     }
                 }
@@ -105,12 +105,12 @@ public final class ReactionsAssert {
     /** Selects by key and by entity identity; an entity with no reactions yields an empty view, not a failure. */
     public <E, S extends Enum<S>, T extends Enum<T>> TypedReactionsAssert<E, S, T> forEntity(
             @NonNull MachineKey<E, S, T> key, @NonNull E entity) {
-        List<Reaction> reactions = Checks.subject(context, "entity reactions", entity, actual);
+        List<Reaction> reactions = Checks.subject(context, FixedProperty.ENTITY_REACTIONS, entity, actual);
         List<Reaction> selected = reactions.stream()
                 .filter((Reaction reaction) ->
                         reaction != null && reaction.key().equals(key) && reaction.entity() == entity)
                 .toList();
-        return new TypedReactionsAssert<>(context + " for " + key, key, selected);
+        return new TypedReactionsAssert<>(context.forMachine(key), key, selected);
     }
 
     /** Only a committed outcome carries reactions of its own; an ignored or rejected one has none. */
@@ -119,5 +119,5 @@ public final class ReactionsAssert {
     }
 
     /** One level of the breadth-first walk of {@link #hasNoAbortedRecursively()}: a list and the path naming it. */
-    private record Level(List<Reaction> reactions, String path) { }
+    private record Level(List<Reaction> reactions, ViewContext path) { }
 }

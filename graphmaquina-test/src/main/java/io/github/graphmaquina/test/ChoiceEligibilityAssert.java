@@ -29,10 +29,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ChoiceEligibilityAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
-    private static final String CONTEXT = "choice eligibility";
-    private static final String VARIANT = "variant";
-    private static final String CHOSEN = "Chosen";
-    private static final String NONE_ADMITTED = "NoneAdmitted";
+    private static final ViewContext CONTEXT = new ViewContext("choice eligibility");
 
     private final ChoiceEligibility<E, S, T> actual;
 
@@ -44,23 +41,21 @@ public final class ChoiceEligibilityAssert<E, S extends Enum<S>, T extends Enum<
 
     /** A candidate was admitted, and it is {@code expected}: the one the choice would run. */
     public ChoiceEligibilityAssert<E, S, T> chose(@NonNull T expected) {
-        ChoiceEligibility<E, S, T> answer = Checks.subject(CONTEXT, VARIANT, CHOSEN, actual);
-        Checks.equal(CONTEXT, VARIANT, CHOSEN, variantOf(answer));
-        Checks.equal(CONTEXT, "chosen", expected, answer.chosen().orElseThrow());
+        Checks.narrow(CONTEXT, FixedProperty.VARIANT, ChoiceEligibility.Chosen.class, actual);
+        Checks.equal(CONTEXT, FixedProperty.CHOSEN, expected, actual.chosen().orElseThrow());
         return this;
     }
 
     /** Every candidate was refused, so the choice would run none. */
     public ChoiceEligibilityAssert<E, S, T> admittedNone() {
-        ChoiceEligibility<E, S, T> answer = Checks.subject(CONTEXT, VARIANT, NONE_ADMITTED, actual);
-        Checks.equal(CONTEXT, VARIANT, NONE_ADMITTED, variantOf(answer));
+        Checks.narrow(CONTEXT, FixedProperty.VARIANT, ChoiceEligibility.NoneAdmitted.class, actual);
         return this;
     }
 
     /** The state the check read, which both variants report: that of the first candidate when none is admitted. */
     public ChoiceEligibilityAssert<E, S, T> from(@NonNull S expected) {
-        ChoiceEligibility<E, S, T> answer = Checks.subject(CONTEXT, "from", expected, actual);
-        Checks.equal(CONTEXT, "from", expected, answer.from());
+        ChoiceEligibility<E, S, T> answer = Checks.subject(CONTEXT, FixedProperty.FROM, expected, actual);
+        Checks.equal(CONTEXT, FixedProperty.FROM, expected, answer.from());
         return this;
     }
 
@@ -70,14 +65,12 @@ public final class ChoiceEligibilityAssert<E, S extends Enum<S>, T extends Enum<
      * candidate's.
      */
     public RejectionsAssert<E, S, T> rejections() {
-        ChoiceEligibility<E, S, T> answer = Checks.subject(CONTEXT, "rejections", "an answer to read", actual);
+        ChoiceEligibility<E, S, T> answer = Checks.subject(
+                CONTEXT, FixedProperty.REJECTIONS, "an answer to read", actual);
         Optional<ChoiceEligibility.Chosen<E, S, T>> chosen = answer.asChosen();
         return chosen.isPresent()
-                ? new RejectionsAssert<>(CONTEXT + ".rejected", chosen.get().rejected())
-                : new RejectionsAssert<>(CONTEXT + ".rejections", answer.asNoneAdmitted().orElseThrow().rejections());
-    }
-
-    private static String variantOf(ChoiceEligibility<?, ?, ?> answer) {
-        return answer.chosen().isPresent() ? CHOSEN : NONE_ADMITTED;
+                ? new RejectionsAssert<>(CONTEXT.part(ViewPart.REJECTED), chosen.get().rejected())
+                : new RejectionsAssert<>(CONTEXT.part(ViewPart.REJECTIONS),
+                        answer.asNoneAdmitted().orElseThrow().rejections());
     }
 }

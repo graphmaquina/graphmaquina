@@ -21,21 +21,21 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class AbortedReactionAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
-    private final String context;
+    private final ViewContext context;
     private final Reaction.Aborted aborted;
 
     /** Satisfied by any cause the type accepts, subclasses included. */
     public AbortedReactionAssert<E, S, T> hasCause(@NonNull Class<? extends Throwable> expected) {
         RuntimeException cause = aborted.cause();
         if (!expected.isInstance(cause)) {
-            Checks.fail(context, "cause", expected, cause);
+            Checks.fail(context, FixedProperty.CAUSE, expected, cause);
         }
         return this;
     }
 
     /** Compares by reference, so a distinct throwable of the same type does not satisfy it. */
     public AbortedReactionAssert<E, S, T> hasCauseSameAs(@NonNull Throwable expected) {
-        Checks.same(context, "cause", expected, aborted.cause());
+        Checks.same(context, FixedProperty.CAUSE, expected, aborted.cause());
         return this;
     }
 }

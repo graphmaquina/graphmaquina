@@ -22,21 +22,21 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class WatchAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
-    private final String context;
+    private final ViewContext context;
     private final WatchSpec<E, S, T, ?, ?, ?> actual;
 
     /** The machine the watch observes, compared as a whole key: entity class, state enum and identifiers. */
     public WatchAssert<E, S, T> hasPeer(@NonNull MachineKey<?, ?, ?> expected) {
-        WatchSpec<E, S, T, ?, ?, ?> spec = Checks.subject(context, "peer", expected, actual);
-        Checks.equal(context, "peer", expected, spec.peer());
+        WatchSpec<E, S, T, ?, ?, ?> spec = Checks.subject(context, FixedProperty.PEER, expected, actual);
+        Checks.equal(context, FixedProperty.PEER, expected, spec.peer());
         return this;
     }
 
     /** Compares condition names and executed identifiers in declaration order, keeping repeated rules. */
     public WatchAssert<E, S, T> hasRulesExactly(@NonNull List<WatchRuleExpectation<T>> expected) {
         List<WatchRuleExpectation<T>> wanted = List.copyOf(expected);
-        WatchSpec<E, S, T, ?, ?, ?> spec = Checks.subject(context, "rules", wanted, actual);
-        Checks.equal(context, "rules", wanted, rulesOf(spec));
+        WatchSpec<E, S, T, ?, ?, ?> spec = Checks.subject(context, FixedProperty.RULES, wanted, actual);
+        Checks.equal(context, FixedProperty.RULES, wanted, rulesOf(spec));
         return this;
     }
 

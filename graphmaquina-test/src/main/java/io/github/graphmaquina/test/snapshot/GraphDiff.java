@@ -24,12 +24,12 @@ public final class GraphDiff {
     private final List<Change> changes;
 
     public static GraphDiff compare(GraphSnapshot expected, GraphSnapshot actual) {
-        Map<String, String> left = Objects.requireNonNull(expected, "expected").fields();
-        Map<String, String> right = Objects.requireNonNull(actual, "actual").fields();
-        Set<String> paths = new TreeSet<>(left.keySet());
+        Map<SnapshotPath, String> left = Objects.requireNonNull(expected, "expected").fieldTexts();
+        Map<SnapshotPath, String> right = Objects.requireNonNull(actual, "actual").fieldTexts();
+        Set<SnapshotPath> paths = new TreeSet<>(left.keySet());
         paths.addAll(right.keySet());
         List<Change> changes = new ArrayList<>();
-        for (String path : paths) {
+        for (SnapshotPath path : paths) {
             Optional<String> before = Optional.ofNullable(left.get(path));
             Optional<String> after = Optional.ofNullable(right.get(path));
             if (!before.equals(after)) {
@@ -53,27 +53,28 @@ public final class GraphDiff {
     public String render() {
         StringBuilder text = new StringBuilder();
         for (Change change : changes) {
-            text.append(SnapshotCodec.escape(change.path()))
-                    .append(": expected ").append(render(change.expected()))
-                    .append(" but was ").append(render(change.actual()))
+            text.append(SnapshotCodec.escape(change.path().value()))
+                    .append(": expected ").append(render(change.expectedText()))
+                    .append(" but was ").append(render(change.actualText()))
                     .append('\n');
         }
         return text.toString();
     }
 
-    private static String render(Optional<String> value) {
-        return value.map((String present) ->
-                "\"" + SnapshotCodec.escape(present).replace("\"", "\\\"") + "\"").orElse("<absent>");
+    private static String render(Optional<String> valueText) {
+        return valueText.map((String presentText) ->
+                "\"" + SnapshotCodec.escape(presentText).replace("\"", "\\\"") + "\"").orElse("<absent>");
     }
 
     /**
      * One differing path with the value each snapshot carries for it, empty where the path is absent.
      *
      * @param path the field path that differs
-     * @param expected the value of the first snapshot, empty when it does not carry the path
-     * @param actual the value of the second snapshot, empty when it does not carry the path
+     * @param expectedText the value of the first snapshot, empty when it does not carry the path
+     * @param actualText the value of the second snapshot, empty when it does not carry the path
      */
-    public record Change(@NonNull String path, @NonNull Optional<String> expected, @NonNull Optional<String> actual) {
+    public record Change(@NonNull SnapshotPath path, @NonNull Optional<String> expectedText,
+            @NonNull Optional<String> actualText) {
 
         public Change {
         }

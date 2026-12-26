@@ -20,20 +20,19 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class ReactionAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
-    private final String context;
+    private final ViewContext context;
     private final MachineKey<E, S, T> key;
     private final Reaction actual;
 
     public DoneReactionAssert<E, S, T> isDone() {
-        return new DoneReactionAssert<>(context, key, (Reaction.Done) narrow("Done"));
+        return new DoneReactionAssert<>(context, key, narrow(Reaction.Done.class));
     }
 
     public AbortedReactionAssert<E, S, T> isAborted() {
-        return new AbortedReactionAssert<>(context, (Reaction.Aborted) narrow("Aborted"));
+        return new AbortedReactionAssert<>(context, narrow(Reaction.Aborted.class));
     }
 
-    private Reaction narrow(String kind) {
-        Checks.equal(context, "kind", kind, actual.getClass().getSimpleName());
-        return actual;
+    private <V extends Reaction> V narrow(Class<V> variant) {
+        return Checks.narrow(context, FixedProperty.KIND, variant, actual);
     }
 }

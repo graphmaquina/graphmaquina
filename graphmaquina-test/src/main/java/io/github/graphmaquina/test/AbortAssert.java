@@ -27,7 +27,7 @@ public final class AbortAssert extends BaseCallFailureAssert<AbortAssert> {
 
     private final TransitionAbortedException abort;
 
-    AbortAssert(String context, TransitionAbortedException abort) {
+    AbortAssert(ViewContext context, TransitionAbortedException abort) {
         super(context, abort);
         this.abort = abort;
     }
@@ -40,11 +40,11 @@ public final class AbortAssert extends BaseCallFailureAssert<AbortAssert> {
     /** The five fields that say which edge was being run; the entity is matched by reference. */
     public <E, S extends Enum<S>, T extends Enum<T>> AbortAssert at(@NonNull MachineKey<E, S, T> key, @NonNull E entity,
             @NonNull S from, @NonNull T transition, @NonNull S to) {
-        Checks.equal(context, "key", key, abort.key());
-        Checks.same(context, "entity", entity, abort.entity());
-        Checks.equal(context, "from", Optional.<Enum<?>>of(from), abort.from());
-        Checks.equal(context, "transition", Optional.<Enum<?>>of(transition), abort.transition());
-        Checks.equal(context, "to", Optional.<Enum<?>>of(to), abort.to());
+        Checks.equal(context, FixedProperty.KEY, key, abort.key());
+        Checks.same(context, FixedProperty.ENTITY, entity, abort.entity());
+        Checks.equal(context, FixedProperty.FROM, Optional.<Enum<?>>of(from), abort.from());
+        Checks.equal(context, FixedProperty.TRANSITION, Optional.<Enum<?>>of(transition), abort.transition());
+        Checks.equal(context, FixedProperty.TO, Optional.<Enum<?>>of(to), abort.to());
         return this;
     }
 
@@ -54,11 +54,11 @@ public final class AbortAssert extends BaseCallFailureAssert<AbortAssert> {
      */
     public <E, S extends Enum<S>, T extends Enum<T>> AbortAssert atUnresolved(@NonNull MachineKey<E, S, T> key,
             @NonNull E entity, @NonNull S from, @NonNull T transition) {
-        Checks.equal(context, "key", key, abort.key());
-        Checks.same(context, "entity", entity, abort.entity());
-        Checks.equal(context, "from", Optional.<Enum<?>>of(from), abort.from());
-        Checks.equal(context, "transition", Optional.<Enum<?>>of(transition), abort.transition());
-        Checks.equal(context, "to", Optional.empty(), abort.to());
+        Checks.equal(context, FixedProperty.KEY, key, abort.key());
+        Checks.same(context, FixedProperty.ENTITY, entity, abort.entity());
+        Checks.equal(context, FixedProperty.FROM, Optional.<Enum<?>>of(from), abort.from());
+        Checks.equal(context, FixedProperty.TRANSITION, Optional.<Enum<?>>of(transition), abort.transition());
+        Checks.equal(context, FixedProperty.TO, Optional.empty(), abort.to());
         return this;
     }
 
@@ -69,11 +69,11 @@ public final class AbortAssert extends BaseCallFailureAssert<AbortAssert> {
      */
     public <E, S extends Enum<S>, T extends Enum<T>> AbortAssert atUnread(@NonNull MachineKey<E, S, T> key,
             @NonNull E entity, @NonNull S from) {
-        Checks.equal(context, "key", key, abort.key());
-        Checks.same(context, "entity", entity, abort.entity());
-        Checks.equal(context, "from", Optional.<Enum<?>>of(from), abort.from());
-        Checks.equal(context, "transition", Optional.empty(), abort.transition());
-        Checks.equal(context, "to", Optional.empty(), abort.to());
+        Checks.equal(context, FixedProperty.KEY, key, abort.key());
+        Checks.same(context, FixedProperty.ENTITY, entity, abort.entity());
+        Checks.equal(context, FixedProperty.FROM, Optional.<Enum<?>>of(from), abort.from());
+        Checks.equal(context, FixedProperty.TRANSITION, Optional.empty(), abort.transition());
+        Checks.equal(context, FixedProperty.TO, Optional.empty(), abort.to());
         return this;
     }
 
@@ -84,11 +84,11 @@ public final class AbortAssert extends BaseCallFailureAssert<AbortAssert> {
      */
     public <E, S extends Enum<S>, T extends Enum<T>> AbortAssert atUnreadState(@NonNull MachineKey<E, S, T> key,
             @NonNull E entity, @NonNull T transition) {
-        Checks.equal(context, "key", key, abort.key());
-        Checks.same(context, "entity", entity, abort.entity());
-        Checks.equal(context, "from", Optional.empty(), abort.from());
-        Checks.equal(context, "transition", Optional.<Enum<?>>of(transition), abort.transition());
-        Checks.equal(context, "to", Optional.empty(), abort.to());
+        Checks.equal(context, FixedProperty.KEY, key, abort.key());
+        Checks.same(context, FixedProperty.ENTITY, entity, abort.entity());
+        Checks.equal(context, FixedProperty.FROM, Optional.empty(), abort.from());
+        Checks.equal(context, FixedProperty.TRANSITION, Optional.<Enum<?>>of(transition), abort.transition());
+        Checks.equal(context, FixedProperty.TO, Optional.empty(), abort.to());
         return this;
     }
 
@@ -98,22 +98,22 @@ public final class AbortAssert extends BaseCallFailureAssert<AbortAssert> {
      */
     public <E, S extends Enum<S>, T extends Enum<T>> AbortAssert atUnreadState(@NonNull MachineKey<E, S, T> key,
             @NonNull E entity) {
-        Checks.equal(context, "key", key, abort.key());
-        Checks.same(context, "entity", entity, abort.entity());
-        Checks.equal(context, "from", Optional.empty(), abort.from());
-        Checks.equal(context, "transition", Optional.empty(), abort.transition());
-        Checks.equal(context, "to", Optional.empty(), abort.to());
+        Checks.equal(context, FixedProperty.KEY, key, abort.key());
+        Checks.same(context, FixedProperty.ENTITY, entity, abort.entity());
+        Checks.equal(context, FixedProperty.FROM, Optional.empty(), abort.from());
+        Checks.equal(context, FixedProperty.TRANSITION, Optional.empty(), abort.transition());
+        Checks.equal(context, FixedProperty.TO, Optional.empty(), abort.to());
         return this;
     }
 
     /** The action that was running when the transition aborted, which an edge without one never names. */
     public AbortAssert hasActionNamed(@NonNull ActionName expected) {
-        Checks.equal(context, "action", Optional.of(expected), abort.action());
+        Checks.equal(context, FixedProperty.ACTION, Optional.of(expected), abort.action());
         return this;
     }
 
     public AbortAssert hasNoAction() {
-        Checks.equal(context, "action", Optional.empty(), abort.action());
+        Checks.equal(context, FixedProperty.ACTION, Optional.empty(), abort.action());
         return this;
     }
 
@@ -123,7 +123,7 @@ public final class AbortAssert extends BaseCallFailureAssert<AbortAssert> {
      */
     public AbortAssert hasCascadePathExactly(@NonNull List<String> expectedTexts) {
         List<String> wanted = List.copyOf(expectedTexts);
-        Checks.equal(context, "cascade path", wanted,
+        Checks.equal(context, FixedProperty.CASCADE_PATH, wanted,
                 abort.cascadePath().stream().map(CascadeStep::toString).toList());
         return this;
     }

@@ -23,13 +23,13 @@ import lombok.NonNull;
  */
 public final class TransitionRecordsAssert {
 
-    private static final String ROOT = "transition records";
+    private static final ViewContext ROOT = new ViewContext("transition records");
 
-    private final String context;
+    private final ViewContext context;
     private final Optional<List<TransitionRecord<?, ?, ?>>> actual;
 
     /** The view of a list that came from another view, which names it as that view's own. */
-    TransitionRecordsAssert(String context, Optional<? extends List<? extends TransitionRecord<?, ?, ?>>> actual) {
+    TransitionRecordsAssert(ViewContext context, Optional<? extends List<? extends TransitionRecord<?, ?, ?>>> actual) {
         this.context = context;
         this.actual = actual.map(TransitionRecordsAssert::copy);
     }
@@ -39,14 +39,14 @@ public final class TransitionRecordsAssert {
     }
 
     public TransitionRecordsAssert hasSize(int expected) {
-        List<TransitionRecord<?, ?, ?>> records = Checks.present(context, "size", expected, actual);
-        Checks.equal(context, "size", expected, records.size());
+        List<TransitionRecord<?, ?, ?>> records = Checks.present(context, FixedProperty.SIZE, expected, actual);
+        Checks.equal(context, FixedProperty.SIZE, expected, records.size());
         return this;
     }
 
     public TransitionRecordsAssert isEmpty() {
-        List<TransitionRecord<?, ?, ?>> records = Checks.present(context, "size", 0, actual);
-        Checks.equal(context, "size", 0, records.size());
+        List<TransitionRecord<?, ?, ?>> records = Checks.present(context, FixedProperty.SIZE, 0, actual);
+        Checks.equal(context, FixedProperty.SIZE, 0, records.size());
         return this;
     }
 
@@ -56,10 +56,10 @@ public final class TransitionRecordsAssert {
      */
     public TransitionRecordsAssert containsExactly(@NonNull List<? extends TransitionRecord<?, ?, ?>> expected) {
         List<? extends TransitionRecord<?, ?, ?>> wanted = List.copyOf(expected);
-        List<TransitionRecord<?, ?, ?>> records = Checks.present(context, "size", wanted.size(), actual);
-        Checks.equal(context, "size", wanted.size(), records.size());
+        List<TransitionRecord<?, ?, ?>> records = Checks.present(context, FixedProperty.SIZE, wanted.size(), actual);
+        Checks.equal(context, FixedProperty.SIZE, wanted.size(), records.size());
         for (int index = 0; index < wanted.size(); index++) {
-            String where = context + "[" + index + "]";
+            ViewContext where = context.at(index);
             compare(where, wanted.get(index), records.get(index));
         }
         return this;
@@ -68,28 +68,28 @@ public final class TransitionRecordsAssert {
     /** Selects by key and by entity identity; an entity with no records yields an empty view, not a failure. */
     public <E, S extends Enum<S>, T extends Enum<T>> TypedRecordsAssert<E, S, T> forEntity(
             @NonNull MachineKey<E, S, T> key, @NonNull E entity) {
-        List<TransitionRecord<?, ?, ?>> records = Checks.present(context, "entity records", entity, actual);
+        List<TransitionRecord<?, ?, ?>> records = Checks.present(context, FixedProperty.ENTITY_RECORDS, entity, actual);
         List<TransitionRecord<E, S, T>> selected = records.stream()
                 .filter((TransitionRecord<?, ?, ?> record) ->
                         record.key().equals(key) && record.entity() == entity)
                 .map(record -> CheckedTypes.record(key, record))
                 .toList();
-        return new TypedRecordsAssert<>(context + " for " + key, selected);
+        return new TypedRecordsAssert<>(context.forMachine(key), selected);
     }
 
     private static List<TransitionRecord<?, ?, ?>> copy(List<? extends TransitionRecord<?, ?, ?>> records) {
         return List.copyOf(records);
     }
 
-    private static void compare(String where, TransitionRecord<?, ?, ?> expected,
+    private static void compare(ViewContext where, TransitionRecord<?, ?, ?> expected,
             TransitionRecord<?, ?, ?> actual) {
-        Checks.equal(where, "key", expected.key(), actual.key());
-        Checks.same(where, "entity", expected.entity(), actual.entity());
-        Checks.equal(where, "from", expected.from(), actual.from());
-        Checks.equal(where, "transition", expected.transition(), actual.transition());
-        Checks.equal(where, "to", expected.to(), actual.to());
-        Checks.equal(where, "kind", expected.kind(), actual.kind());
-        Checks.equal(where, "action", expected.action(), actual.action());
-        Checks.equal(where, "depth", expected.depth(), actual.depth());
+        Checks.equal(where, FixedProperty.KEY, expected.key(), actual.key());
+        Checks.same(where, FixedProperty.ENTITY, expected.entity(), actual.entity());
+        Checks.equal(where, FixedProperty.FROM, expected.from(), actual.from());
+        Checks.equal(where, FixedProperty.TRANSITION, expected.transition(), actual.transition());
+        Checks.equal(where, FixedProperty.TO, expected.to(), actual.to());
+        Checks.equal(where, FixedProperty.KIND, expected.kind(), actual.kind());
+        Checks.equal(where, FixedProperty.ACTION, expected.action(), actual.action());
+        Checks.equal(where, FixedProperty.DEPTH, expected.depth(), actual.depth());
     }
 }

@@ -14,36 +14,37 @@ import lombok.RequiredArgsConstructor;
 /** Chainable expectations over the operation input recorded by a synchronous or asynchronous probe. */
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class CallInputAssert {
-    private final String context;
+    private final ViewContext context;
     private final Optional<?> input;
 
     public static CallInputAssert assertThat(GuardCall<?, ?, ?> actual) {
-        return new CallInputAssert("guard call", actual == null ? null : actual.input());
+        return new CallInputAssert(new ViewContext("guard call"), actual == null ? null : actual.input());
     }
 
     public static CallInputAssert assertThat(ActionCall<?, ?, ?> actual) {
-        return new CallInputAssert("action call", actual == null ? null : actual.input());
+        return new CallInputAssert(new ViewContext("action call"), actual == null ? null : actual.input());
     }
 
     /** Expects no argument (including a null argument) to have reached this callback. */
     public CallInputAssert hasNoInput() {
-        Optional<?> recorded = Checks.subject(context, "input", "empty", input);
+        Optional<?> recorded = Checks.subject(context, FixedProperty.INPUT, "empty", input);
         if (recorded.isPresent()) {
-            Checks.fail(context, "input", "empty", recorded.get());
+            Checks.fail(context, FixedProperty.INPUT, "empty", recorded.get());
         }
         return this;
     }
 
     /** Expects a present input equal to {@code expected}, using {@link Objects#equals}. */
     public CallInputAssert hasInput(@NonNull Object expected) {
-        Checks.equal(context, "input", expected, Checks.subject(context, "input", expected, input).orElse(null));
+        Checks.equal(context, FixedProperty.INPUT, expected,
+                Checks.subject(context, FixedProperty.INPUT, expected, input).orElse(null));
         return this;
     }
 
     /** Expects the exact argument instance, even when another object would compare equal. */
     public CallInputAssert hasInputSameAs(@NonNull Object expected) {
-        Checks.same(context, "input identity", expected,
-                Checks.subject(context, "input identity", expected, input).orElse(null));
+        Checks.same(context, FixedProperty.INPUT_IDENTITY, expected,
+                Checks.subject(context, FixedProperty.INPUT_IDENTITY, expected, input).orElse(null));
         return this;
     }
 
@@ -55,9 +56,9 @@ public final class CallInputAssert {
     public <I> CallInputAssert inputSatisfies(Class<I> type, Consumer<? super I> assertions) {
         InputTypes.referenceType(type);
         Objects.requireNonNull(assertions, "assertions");
-        Object value = Checks.subject(context, "input type", type, input).orElse(null);
+        Object value = Checks.subject(context, FixedProperty.INPUT_TYPE, type, input).orElse(null);
         if (!type.isInstance(value)) {
-            Checks.fail(context, "input type", type, value == null ? null : value.getClass());
+            Checks.fail(context, FixedProperty.INPUT_TYPE, type, value == null ? null : value.getClass());
         }
         assertions.accept(type.cast(value));
         return this;

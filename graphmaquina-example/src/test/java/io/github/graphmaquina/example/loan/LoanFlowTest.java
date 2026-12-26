@@ -103,8 +103,8 @@ class LoanFlowTest {
                 machines.loans().returnBook(lost).asRejected().orElseThrow();
 
         assertEquals(RejectionKind.NO_TRANSITION, reported.kind());
-        assertEquals(Loans.BORROWED_POLICY, reported.reason());
-        assertEquals(Loans.CLOSED_POLICY, closed.reason());
+        assertEquals(Loans.BORROWED_REASON, reported.reason());
+        assertEquals(Loans.CLOSED_REASON, closed.reason());
     }
 
     @Test

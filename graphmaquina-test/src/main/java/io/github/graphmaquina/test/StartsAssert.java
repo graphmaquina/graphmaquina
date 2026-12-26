@@ -18,13 +18,13 @@ import lombok.NonNull;
  */
 public final class StartsAssert {
 
-    private static final String ROOT = "starts";
+    private static final ViewContext ROOT = new ViewContext("starts");
 
-    private final String context;
+    private final ViewContext context;
     private final Optional<List<SubmachineStart<?, ?, ?>>> actual;
 
     /** The view of a list that came from another view, which names it as that view's own. */
-    StartsAssert(String context, Optional<? extends List<? extends SubmachineStart<?, ?, ?>>> actual) {
+    StartsAssert(ViewContext context, Optional<? extends List<? extends SubmachineStart<?, ?, ?>>> actual) {
         this.context = context;
         this.actual = actual.map(StartsAssert::copy);
     }
@@ -34,25 +34,25 @@ public final class StartsAssert {
     }
 
     public StartsAssert hasSize(int expected) {
-        List<SubmachineStart<?, ?, ?>> starts = Checks.present(context, "size", expected, actual);
-        Checks.equal(context, "size", expected, starts.size());
+        List<SubmachineStart<?, ?, ?>> starts = Checks.present(context, FixedProperty.SIZE, expected, actual);
+        Checks.equal(context, FixedProperty.SIZE, expected, starts.size());
         return this;
     }
 
     public StartsAssert isEmpty() {
-        List<SubmachineStart<?, ?, ?>> starts = Checks.present(context, "size", 0, actual);
-        Checks.equal(context, "size", 0, starts.size());
+        List<SubmachineStart<?, ?, ?>> starts = Checks.present(context, FixedProperty.SIZE, 0, actual);
+        Checks.equal(context, FixedProperty.SIZE, 0, starts.size());
         return this;
     }
 
     /** Selects by key and by child identity; a child with no starts yields an empty view, not a failure. */
     public <P, Q extends Enum<Q>, U extends Enum<U>> TypedStartsAssert<P, Q, U> forChild(
             @NonNull MachineKey<P, Q, U> key, @NonNull P child) {
-        List<SubmachineStart<?, ?, ?>> starts = Checks.present(context, "child starts", child, actual);
+        List<SubmachineStart<?, ?, ?>> starts = Checks.present(context, FixedProperty.CHILD_STARTS, child, actual);
         List<SubmachineStart<?, ?, ?>> selected = starts.stream()
                 .filter((SubmachineStart<?, ?, ?> start) -> start.key().equals(key) && start.child() == child)
                 .toList();
-        return new TypedStartsAssert<>(context + " for " + key, selected);
+        return new TypedStartsAssert<>(context.forMachine(key), selected);
     }
 
     private static List<SubmachineStart<?, ?, ?>> copy(List<? extends SubmachineStart<?, ?, ?>> starts) {

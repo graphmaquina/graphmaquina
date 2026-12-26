@@ -210,8 +210,8 @@ class GraphGoldensTest {
     void aNullDefinitionFailsTheTwoArgumentAssertion() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphGoldens.assertMatches(null, RESOURCE));
-        assertEquals(RESOURCE, error.context());
-        assertEquals("content", error.property());
+        assertEquals(RESOURCE, error.context().value());
+        assertEquals("content", error.property().label());
         assertEquals("matching golden", error.expected());
         assertNull(error.actual());
     }
@@ -265,8 +265,8 @@ class GraphGoldensTest {
     void aNullDefinitionFailsTheThreeArgumentAssertion() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphGoldens.assertMatches(null, RESOURCE, READ_ONLY));
-        assertEquals(RESOURCE, error.context());
-        assertEquals("content", error.property());
+        assertEquals(RESOURCE, error.context().value());
+        assertEquals("content", error.property().label());
         assertNull(error.actual());
     }
 

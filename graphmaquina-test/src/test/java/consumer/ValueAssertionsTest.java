@@ -12,9 +12,12 @@ import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.test.ActionOutcomeAssert;
+import io.github.graphmaquina.test.CheckedProperty;
+import io.github.graphmaquina.test.FixedProperty;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.GuardResultAssert;
 import io.github.graphmaquina.test.OutcomeAssert;
+import io.github.graphmaquina.test.ViewContext;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
 import io.github.graphmaquina.test.fixtures.TestDomain.State;
 import io.github.graphmaquina.test.internal.Checks;
@@ -36,11 +39,14 @@ import org.junit.jupiter.api.Test;
  */
 class ValueAssertionsTest {
 
+    private static final ViewContext ENTITY = new ViewContext("entity");
+    private static final CheckedProperty IDENTITY = () -> "identity";
+
     @Test
     void failedActionDoesNotSatisfyOk() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> ActionOutcomeAssert.assertThat(ActionOutcome.failed("declined")).isOk());
-        assertEquals("kind", error.property());
+        assertEquals("kind", error.property().label());
         assertEquals("Ok", error.expected());
         assertEquals("Failed", error.actual());
     }
@@ -136,19 +142,19 @@ class ValueAssertionsTest {
         assertEquals(first, second);
         assertNotSame(first, second);
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> Checks.same("entity", "identity", first, second));
-        assertEquals("entity", error.context());
-        assertEquals("identity", error.property());
+                () -> Checks.same(ENTITY, IDENTITY, first, second));
+        assertEquals("entity", error.context().value());
+        assertEquals("identity", error.property().label());
         assertSame(first, error.expected());
         assertSame(second, error.actual());
-        Checks.same("entity", "identity", first, first);
+        Checks.same(ENTITY, IDENTITY, first, first);
     }
 
     @Test
     void failureRendersItsContextPropertyExpectedAndActual() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> ActionOutcomeAssert.assertThat(ActionOutcome.failed("declined")).isOk());
-        assertEquals("action outcome", error.context());
+        assertEquals("action outcome", error.context().value());
         assertEquals("action outcome: kind expected <Ok> but was <Failed>", error.getMessage());
     }
 
@@ -217,10 +223,10 @@ class ValueAssertionsTest {
     @Test
     void nullExpectedIsAnArgumentErrorInBothComparisons() {
         NullPointerException equalError = assertThrows(NullPointerException.class,
-                () -> Checks.equal("entity", "identity", null, "declined"));
+                () -> Checks.equal(ENTITY, IDENTITY, null, "declined"));
         assertEquals("expected is marked non-null but is null", equalError.getMessage());
         NullPointerException sameError = assertThrows(NullPointerException.class,
-                () -> Checks.same("entity", "identity", null, "declined"));
+                () -> Checks.same(ENTITY, IDENTITY, null, "declined"));
         assertEquals("expected is marked non-null but is null", sameError.getMessage());
     }
 
@@ -243,7 +249,7 @@ class ValueAssertionsTest {
         ActionOutcome second = ActionOutcome.failed("declined");
         assertEquals(String.valueOf(first), String.valueOf(second));
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> Checks.same("entity", "identity", first, second));
+                () -> Checks.same(ENTITY, IDENTITY, first, second));
         String message = error.getMessage();
         assertTrue(message.startsWith("entity: identity expected <" + first + "> but was <" + second + ">"),
                 message);
@@ -262,9 +268,9 @@ class ValueAssertionsTest {
         Unprintable expected = new Unprintable();
         Unprintable actual = new Unprintable();
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> Checks.same("entity", "identity", expected, actual));
-        assertEquals("entity", error.context());
-        assertEquals("identity", error.property());
+                () -> Checks.same(ENTITY, IDENTITY, expected, actual));
+        assertEquals("entity", error.context().value());
+        assertEquals("identity", error.property().label());
         assertSame(expected, error.expected());
         assertSame(actual, error.actual());
         String message = error.getMessage();
@@ -282,7 +288,7 @@ class ValueAssertionsTest {
             throw ValueAssertionsTest.<RuntimeException>sneaky(new IOException("disk gone"));
         });
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> Checks.same("entity", "identity", expected, new Rendered(() -> "actual")));
+                () -> Checks.same(ENTITY, IDENTITY, expected, new Rendered(() -> "actual")));
         assertSame(expected, error.expected());
         assertTrue(error.getMessage().contains("toString() threw java.io.IOException: disk gone"), error.getMessage());
     }
@@ -293,7 +299,7 @@ class ValueAssertionsTest {
             throw new UnprintableFailure();
         });
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> Checks.same("entity", "identity", expected, new Rendered(() -> "actual")));
+                () -> Checks.same(ENTITY, IDENTITY, expected, new Rendered(() -> "actual")));
         assertTrue(error.getMessage().contains(Rendered.class.getName() + "@"
                 + Integer.toHexString(System.identityHashCode(expected)) + " (toString() threw "
                 + UnprintableFailure.class.getName() + ")"), error.getMessage());
@@ -312,7 +318,7 @@ class ValueAssertionsTest {
         boolean interrupted;
         try {
             error = assertThrows(GraphAssertionError.class,
-                    () -> Checks.same("entity", "identity", expected, new Rendered(() -> "actual")));
+                    () -> Checks.same(ENTITY, IDENTITY, expected, new Rendered(() -> "actual")));
         } finally {
             interrupted = Thread.interrupted();
         }
@@ -330,7 +336,7 @@ class ValueAssertionsTest {
         boolean interrupted;
         try {
             error = assertThrows(GraphAssertionError.class,
-                    () -> Checks.same("entity", "identity", expected, new Rendered(() -> "actual")));
+                    () -> Checks.same(ENTITY, IDENTITY, expected, new Rendered(() -> "actual")));
         } finally {
             interrupted = Thread.interrupted();
         }
@@ -348,17 +354,17 @@ class ValueAssertionsTest {
         NullPrinting expected = new NullPrinting();
         NullPrinting actual = new NullPrinting();
         GraphAssertionError both = assertThrows(GraphAssertionError.class,
-                () -> Checks.same("entity", "identity", expected, actual));
+                () -> Checks.same(ENTITY, IDENTITY, expected, actual));
         assertSame(expected, both.expected());
         assertSame(actual, both.actual());
         assertTrue(both.getMessage().contains(NullPrinting.shown(expected)), both.getMessage());
         assertTrue(both.getMessage().contains(NullPrinting.shown(actual)), both.getMessage());
         GraphAssertionError onlyExpected = assertThrows(GraphAssertionError.class,
-                () -> Checks.same("entity", "identity", expected, "text"));
+                () -> Checks.same(ENTITY, IDENTITY, expected, "text"));
         assertEquals("entity: identity expected <" + NullPrinting.shown(expected) + "> but was <text>",
                 onlyExpected.getMessage());
         GraphAssertionError onlyActual = assertThrows(GraphAssertionError.class,
-                () -> Checks.equal("entity", "name", "text", actual));
+                () -> Checks.equal(ENTITY, () -> "name", "text", actual));
         assertEquals("entity: name expected <text> but was <" + NullPrinting.shown(actual) + ">",
                 onlyActual.getMessage());
     }
@@ -372,8 +378,8 @@ class ValueAssertionsTest {
         OutcomeAssert.assertThat(outcome).hasEntitySameAs(loaded);
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> OutcomeAssert.assertThat(outcome).hasEntitySameAs(other));
-        assertEquals("outcome", error.context());
-        assertEquals("entity", error.property());
+        assertEquals("outcome", error.context().value());
+        assertEquals("entity", error.property().label());
         assertSame(other, error.expected());
         assertSame(loaded, error.actual());
     }
@@ -385,7 +391,7 @@ class ValueAssertionsTest {
     @Test
     void aThrowableReportedAsTheActualValueIsChainedAsTheCause() {
         RuntimeException thrown = deepInsideTheAction();
-        GraphAssertionError error = new GraphAssertionError("async test", "outcome", "normal result", thrown);
+        GraphAssertionError error = new GraphAssertionError(ENTITY, FixedProperty.OUTCOME, "normal result", thrown);
         assertSame(thrown, error.actual());
         assertSame(thrown, error.getCause());
         StringWriter printed = new StringWriter();
@@ -396,10 +402,10 @@ class ValueAssertionsTest {
 
     @Test
     void anActualValueThatIsNotAThrowableChainsNoCause() {
-        assertNull(new GraphAssertionError("c", "p", "expected", "actual").getCause());
-        assertNull(new GraphAssertionError("c", "p", new IllegalStateException("only expected"), "actual")
+        assertNull(new GraphAssertionError(ENTITY, IDENTITY, "expected", "actual").getCause());
+        assertNull(new GraphAssertionError(ENTITY, IDENTITY, new IllegalStateException("only expected"), "actual")
                 .getCause());
-        assertNull(new GraphAssertionError("c", "p", "expected", null).getCause());
+        assertNull(new GraphAssertionError(ENTITY, IDENTITY, "expected", null).getCause());
     }
 
     private static RuntimeException deepInsideTheAction() {

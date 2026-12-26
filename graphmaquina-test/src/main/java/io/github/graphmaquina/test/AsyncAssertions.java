@@ -2,6 +2,7 @@ package io.github.graphmaquina.test;
 
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.Waits;
 import java.time.Duration;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -10,7 +11,6 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import lombok.NonNull;
 
 /**
  * Bounded waits that turn an asynchronous transition into the same typed views a synchronous one produces.
@@ -32,48 +32,51 @@ import lombok.NonNull;
  */
 public final class AsyncAssertions {
 
-    private static final String CONTEXT = "async test";
+    private static final ViewContext CONTEXT = new ViewContext("async test");
 
     private AsyncAssertions() { }
 
     /** Waits for the outcome the stage carries; every other ending is a discrepancy, not a subject. */
     public static <E, S extends Enum<S>, T extends Enum<T>> OutcomeAssert<E, S, T> await(
             CompletionStage<? extends Outcome<E, S, T>> stage, Duration budget) {
-        long nanos = budgetNanos(budget);
+        long nanos = Waits.budgetNanos(budget);
         CompletionStage<? extends Outcome<E, S, T>> awaited =
-                Checks.subject(CONTEXT, "completion", "a stage to await", stage);
+                Checks.subject(CONTEXT, FixedProperty.COMPLETION, "a stage to await", stage);
         try {
             return OutcomeAssert.assertThat(join(awaited, nanos));
         } catch (TimeoutException timeout) {
-            throw new GraphAssertionError(CONTEXT, "completion", "within " + budget, "test wait expired");
+            throw new GraphAssertionError(
+                    CONTEXT, FixedProperty.COMPLETION, Waits.describeBudget(budget), "test wait expired");
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            throw new GraphAssertionError(CONTEXT, "completion", "completed", "test thread interrupted");
+            throw new GraphAssertionError(CONTEXT, FixedProperty.COMPLETION, "completed", Waits.INTERRUPTED_TEXT);
         } catch (CancellationException cancelled) {
-            throw new GraphAssertionError(CONTEXT, "outcome", "normal result", cancelled);
+            throw new GraphAssertionError(CONTEXT, FixedProperty.OUTCOME, "normal result", cancelled);
         } catch (ExecutionException execution) {
-            throw new GraphAssertionError(CONTEXT, "outcome", "normal result", execution.getCause());
+            throw new GraphAssertionError(CONTEXT, FixedProperty.OUTCOME, "normal result", execution.getCause());
         }
     }
 
     /** Waits for the throwable the stage ended with, and hands it to the view that knows the phases apart. */
     public static TransitionFailureAssert awaitFailure(CompletionStage<?> stage, Duration budget) {
-        long nanos = budgetNanos(budget);
-        CompletionStage<?> awaited = Checks.subject(CONTEXT, "failure", "a stage to await", stage);
+        long nanos = Waits.budgetNanos(budget);
+        CompletionStage<?> awaited = Checks.subject(CONTEXT, FixedProperty.FAILURE, "a stage to await", stage);
         Object completed;
         try {
             completed = join(awaited, nanos);
         } catch (TimeoutException timeout) {
-            throw new GraphAssertionError(CONTEXT, "completion", "within " + budget, "test wait expired");
+            throw new GraphAssertionError(
+                    CONTEXT, FixedProperty.COMPLETION, Waits.describeBudget(budget), "test wait expired");
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            throw new GraphAssertionError(CONTEXT, "completion", "completed", "test thread interrupted");
+            throw new GraphAssertionError(CONTEXT, FixedProperty.COMPLETION, "completed", Waits.INTERRUPTED_TEXT);
         } catch (CancellationException cancelled) {
             return TransitionFailureAssert.assertThat(cancelled);
         } catch (ExecutionException execution) {
             return TransitionFailureAssert.assertThat(execution.getCause());
         }
-        throw new GraphAssertionError(CONTEXT, "failure", "an exception", completed);
+        throw new GraphAssertionError(
+                CONTEXT, FixedProperty.FAILURE, TransitionFailureAssert.EXCEPTION_TEXT, completed);
     }
 
     /**
@@ -106,16 +109,5 @@ public final class AsyncAssertions {
         }
         Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
         throw new ExecutionException(null, cause);
-    }
-
-    private static long budgetNanos(@NonNull Duration budget) {
-        if (budget.isZero() || budget.isNegative()) {
-            throw new IllegalArgumentException("the budget must be positive, not " + budget);
-        }
-        try {
-            return budget.toNanos();
-        } catch (ArithmeticException overflow) {
-            throw new IllegalArgumentException("the budget does not fit in nanoseconds: " + budget, overflow);
-        }
     }
 }

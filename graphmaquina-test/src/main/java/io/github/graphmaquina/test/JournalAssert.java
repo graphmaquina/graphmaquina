@@ -23,13 +23,13 @@ import lombok.NonNull;
  */
 public final class JournalAssert {
 
-    private static final String ROOT = "journal";
+    private static final ViewContext ROOT = new ViewContext("journal");
 
-    private final String context;
+    private final ViewContext context;
     private final List<ActionRecord> actual;
 
     /** The view of a journal that came from a failure view, which names it as that view's own. */
-    JournalAssert(String context, List<ActionRecord> actual) {
+    JournalAssert(ViewContext context, List<ActionRecord> actual) {
         this.context = context;
         this.actual = actual == null ? null : Collections.unmodifiableList(new ArrayList<>(actual));
     }
@@ -39,14 +39,14 @@ public final class JournalAssert {
     }
 
     public JournalAssert hasSize(int expected) {
-        List<ActionRecord> journal = Checks.subject(context, "size", expected, actual);
-        Checks.equal(context, "size", expected, journal.size());
+        List<ActionRecord> journal = Checks.subject(context, FixedProperty.SIZE, expected, actual);
+        Checks.equal(context, FixedProperty.SIZE, expected, journal.size());
         return this;
     }
 
     public JournalAssert isEmpty() {
-        List<ActionRecord> journal = Checks.subject(context, "size", 0, actual);
-        Checks.equal(context, "size", 0, journal.size());
+        List<ActionRecord> journal = Checks.subject(context, FixedProperty.SIZE, 0, actual);
+        Checks.equal(context, FixedProperty.SIZE, 0, journal.size());
         return this;
     }
 
@@ -56,16 +56,16 @@ public final class JournalAssert {
      */
     public JournalAssert hasActionsExactly(ActionName... expected) {
         List<ActionName> wanted = List.of(expected);
-        List<ActionRecord> journal = Checks.subject(context, "actions", wanted, actual);
-        Checks.equal(context, "actions", wanted,
+        List<ActionRecord> journal = Checks.subject(context, FixedProperty.ACTIONS, wanted, actual);
+        Checks.equal(context, FixedProperty.ACTIONS, wanted,
                 journal.stream().map((ActionRecord entry) -> entry == null ? null : entry.action()).toList());
         return this;
     }
 
     public JournalAssert hasStatusesExactly(ActionStatus... expected) {
         List<ActionStatus> wanted = List.of(expected);
-        List<ActionRecord> journal = Checks.subject(context, "statuses", wanted, actual);
-        Checks.equal(context, "statuses", wanted,
+        List<ActionRecord> journal = Checks.subject(context, FixedProperty.STATUSES, wanted, actual);
+        Checks.equal(context, FixedProperty.STATUSES, wanted,
                 journal.stream().map((ActionRecord entry) -> entry == null ? null : entry.status()).toList());
         return this;
     }
@@ -80,13 +80,13 @@ public final class JournalAssert {
             @NonNull E entity, @NonNull S from, @NonNull T transition, @NonNull S to, @NonNull ActionName action,
             int depth, @NonNull ActionStatus status) {
         ActionRecord wanted = new ActionRecord(key, entity, from, transition, to, action, depth, status);
-        List<ActionRecord> journal = Checks.subject(context, "entry", wanted, actual);
+        List<ActionRecord> journal = Checks.subject(context, FixedProperty.ENTRY, wanted, actual);
         boolean found = journal.stream().anyMatch((ActionRecord entry) -> entry != null
                 && entry.key().equals(key) && entry.entity() == entity
                 && entry.from() == from && entry.transition() == transition && entry.to() == to
                 && entry.action().equals(action) && entry.depth() == depth && entry.status() == status);
         if (!found) {
-            Checks.fail(context, "entry", wanted, journal);
+            Checks.fail(context, FixedProperty.ENTRY, wanted, journal);
         }
         return this;
     }

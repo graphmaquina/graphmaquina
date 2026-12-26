@@ -209,8 +209,8 @@ take an `onCall(consumer)` side effect too, which runs when the engine enters th
 fails and the handle is never delivered. A `PendingInvocation` of a
 controlled asynchronous fixture can also `cancelStage()`, and `isCancelled()` says whether it did. `GraphSnapshot`
 exposes `capture(definition)`, `serialize()` and `parse(text)`, and `GraphDiff.compare(expected, actual)` returns
-the path-by-path differences of two snapshots, each a `GraphDiff.Change` of a path with its expected and actual
-values, `render()`ed as the lines a failing `GraphSnapshots.assertMatches` prints.
+the path-by-path differences of two snapshots, each a `GraphDiff.Change` of a `SnapshotPath` with its `expectedText()`
+and its `actualText()`, `render()`ed as the lines a failing `GraphSnapshots.assertMatches` prints.
 
 ## Goldens and structural snapshots
 
@@ -243,9 +243,9 @@ well as from `graph(...)` over the fakes of a test.
 
 Snapshots are `graphmaquina-snapshot-v1` documents; `GraphSnapshot.parse` refuses any other header. After that
 version line comes one `path TAB value` line per field, each ending in a line feed, with backslash, tab, line feed and
-carriage return escaped; `GraphSnapshot.fields()` returns the path-to-value map in that canonical order. Fields live
-under `/machine/…`, `/states/<i>`, `/catalog/<i>`, `/transitions/<from>/<id>/…`, with recovery rules under
-`recoveries/<i>/kind`, `transition` and `failsOn`, `/policies/…`, `/watches/…` and
+carriage return escaped; `GraphSnapshot.fieldTexts()` returns the map from each `SnapshotPath` to its value in that
+canonical order. Fields live under `/machine/…`, `/states/<i>`, `/catalog/<i>`, `/transitions/<from>/<id>/…`, with
+recovery rules under `recoveries/<i>/kind`, `transition` and `failsOn`, `/policies/…`, `/watches/…` and
 `/submachines/<state>/{child/…, exits/<terminal>}`; a missing edge has no path at all. An automatic edge adds
 `/transitions/<from>/<id>/automatic`, a continuing `onFailure` route `onFailureContinues` and a continuing rule
 `recoveries/<i>/continues`, each `true` and written only when set, and a state with two or more automatic edges the
@@ -461,15 +461,18 @@ A test that needs no properties at all can pass options explicitly —
   stored file holds the same fields in another line order. The line diff stops after 200 lines with
   `... N more diff lines omitted`, and marks a missing final line feed with `\ No newline at end of file`.
 - **Helpers can raise the same error.** `new GraphAssertionError(context, property, expected, actual)`, with an optional
-  advice line that goes into the message only, gives a test helper of your own the same inspectable failure.
+  advice line that goes into the message only, gives a test helper of your own the same inspectable failure. The context
+  is a `ViewContext`, made from any text, as in `new ViewContext("price list")`. The property is a `CheckedProperty`: a
+  constant of `FixedProperty`, which holds those the library checks, or an implementation of your own, as in
+  `() -> "total"`, whose `label()` the message prints.
 - **`hasTerminalsExactly`, `hasTransitionsExactly` and the topology's `hasNodesExactly`, `hasSuccessorsExactly` and
   `hasReachableExactly` compare as sets; records, guards, reactions, starts and the entries and hops of a trail keep
   order and multiplicity, the flow's `hasKeysExactly` keeps the order of the writes, the recorder's keeps the order
   the calls completed, and `hasExitsExactly` keeps the declaration order of the exits.**
-- **Assert on the fields, not the type.** A `GraphAssertionError` carries `context()`, `property()`,
-  `expected()` and `actual()`. A test that only checks that something was thrown cannot tell a real
-  rejection from an incidental failure. When the actual value is a throwable, it is the error's cause as well,
-  so a report shows where it was thrown.
+- **Assert on the fields, not the type.** A `GraphAssertionError` carries `context()`, a `ViewContext` whose `value()`
+  is its text, `property()`, such as `FixedProperty.STATUS`, `expected()` and `actual()`. A test that only checks that
+  something was thrown cannot tell a real rejection from an incidental failure. When the actual value is a throwable,
+  it is the error's cause as well, so a report shows where it was thrown.
 
 ## Maintaining test support
 

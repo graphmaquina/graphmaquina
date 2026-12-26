@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import io.github.graphmaquina.test.GraphAssertionError;
+import io.github.graphmaquina.test.internal.GoldenResource;
 import io.github.graphmaquina.test.internal.GoldenStore;
 import io.github.graphmaquina.test.snapshot.GoldenOptions;
 import java.io.ByteArrayOutputStream;
@@ -29,7 +30,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.function.BiFunction;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.stream.Stream;
@@ -48,7 +48,7 @@ import org.junit.jupiter.api.parallel.Resources;
  */
 class GoldenStoreTest {
 
-    private static final BiFunction<String, String, String> DIFF =
+    private static final GoldenStore.Difference DIFF =
             (expected, actual) -> "<" + expected + "|" + actual + ">";
     private static final String REGENERATE = "\nrun with -D" + GoldenOptions.UPDATE_PROPERTY + "=true -D"
             + GoldenOptions.ROOT_PROPERTY + "=<source root> to regenerate it";
@@ -60,7 +60,8 @@ class GoldenStoreTest {
         Files.createDirectories(root.resolve("golden"));
         Files.writeString(root.resolve("golden/x.dot"), "a\nb\n", StandardCharsets.UTF_8);
         try (URLClassLoader loader = loader(root)) {
-            GoldenStore.assertMatches("golden/x.dot", "a\nb\n", GoldenOptions.readOnly(loader), DIFF);
+            GoldenStore.assertMatches(new GoldenResource("golden/x.dot"), "a\nb\n",
+                    GoldenOptions.readOnly(loader), DIFF);
         }
     }
 
@@ -70,10 +71,10 @@ class GoldenStoreTest {
         Files.writeString(root.resolve("golden/x.dot"), "a\nb\n", StandardCharsets.UTF_8);
         try (URLClassLoader loader = loader(root)) {
             GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                    () -> GoldenStore.assertMatches("golden/x.dot", "a\nc\n",
+                    () -> GoldenStore.assertMatches(new GoldenResource("golden/x.dot"), "a\nc\n",
                             GoldenOptions.readOnly(loader), DIFF));
-            assertEquals("golden/x.dot", error.context());
-            assertEquals("content", error.property());
+            assertEquals("golden/x.dot", error.context().value());
+            assertEquals("content", error.property().label());
             assertEquals("matching golden", error.expected());
             assertEquals("<a\nb\n|a\nc\n>", error.actual());
             assertEquals("golden/x.dot: content expected <matching golden> but was <<a\nb\n|a\nc\n>>"
@@ -85,10 +86,10 @@ class GoldenStoreTest {
     void aMissingResourceExplainsHowToTurnOnUpdate(@TempDir Path root) throws Exception {
         try (URLClassLoader loader = loader(root)) {
             GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                    () -> GoldenStore.assertMatches("golden/absent.dot", "a\n",
+                    () -> GoldenStore.assertMatches(new GoldenResource("golden/absent.dot"), "a\n",
                             GoldenOptions.readOnly(loader), DIFF));
-            assertEquals("golden/absent.dot", error.context());
-            assertEquals("content", error.property());
+            assertEquals("golden/absent.dot", error.context().value());
+            assertEquals("content", error.property().label());
             assertEquals("an existing golden resource", error.expected());
             assertTrue(String.valueOf(error.actual()).contains("-D" + GoldenOptions.UPDATE_PROPERTY + "=true"),
                     String.valueOf(error.actual()));
@@ -107,10 +108,10 @@ class GoldenStoreTest {
         Files.writeString(root.resolve("golden/a.dot"), "digraph {}\n", StandardCharsets.UTF_8);
         try (URLClassLoader loader = loader(root)) {
             GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                    () -> GoldenStore.assertMatches("golden", "digraph {}\n",
+                    () -> GoldenStore.assertMatches(new GoldenResource("golden"), "digraph {}\n",
                             GoldenOptions.readOnly(loader), DIFF));
-            assertEquals("golden", error.context());
-            assertEquals("content", error.property());
+            assertEquals("golden", error.context().value());
+            assertEquals("content", error.property().label());
             assertEquals("an existing golden resource", error.expected());
             assertEquals("a directory", error.actual());
             assertEquals("golden: content expected <an existing golden resource> but was <a directory>",
@@ -125,8 +126,8 @@ class GoldenStoreTest {
         Files.writeString(root.resolve("x.dot"), "a\r\nb\r\n", StandardCharsets.UTF_8);
         try (URLClassLoader loader = loader(root)) {
             GoldenOptions options = GoldenOptions.readOnly(loader);
-            GoldenStore.assertMatches("x.dot", "a\nb\n", options, DIFF);
-            GoldenStore.assertMatches("x.dot", "a\rb\r", options, DIFF);
+            GoldenStore.assertMatches(new GoldenResource("x.dot"), "a\nb\n", options, DIFF);
+            GoldenStore.assertMatches(new GoldenResource("x.dot"), "a\rb\r", options, DIFF);
         }
     }
 
@@ -136,9 +137,9 @@ class GoldenStoreTest {
         Files.writeString(root.resolve("x.dot"), "\uFEFFa\nb\n", StandardCharsets.UTF_8);
         try (URLClassLoader loader = loader(root)) {
             GoldenOptions options = GoldenOptions.readOnly(loader);
-            GoldenStore.assertMatches("x.dot", "a\nb\n", options, DIFF);
+            GoldenStore.assertMatches(new GoldenResource("x.dot"), "a\nb\n", options, DIFF);
             GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                    () -> GoldenStore.assertMatches("x.dot", "a\nc\n", options, DIFF));
+                    () -> GoldenStore.assertMatches(new GoldenResource("x.dot"), "a\nc\n", options, DIFF));
             assertEquals("<a\nb\n|a\nc\n>", error.actual());
         }
     }
@@ -148,7 +149,8 @@ class GoldenStoreTest {
         Files.writeString(root.resolve("x.dot"), "a \n", StandardCharsets.UTF_8);
         try (URLClassLoader loader = loader(root)) {
             GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                    () -> GoldenStore.assertMatches("x.dot", "a\n", GoldenOptions.readOnly(loader), DIFF));
+                    () -> GoldenStore.assertMatches(new GoldenResource("x.dot"), "a\n",
+                            GoldenOptions.readOnly(loader), DIFF));
             assertEquals("<a \n|a\n>", error.actual());
         }
     }
@@ -157,12 +159,12 @@ class GoldenStoreTest {
     void unicodeSurvivesAWriteAndTheReadThatFollows(@TempDir Path root) throws Exception {
         List<Path> written = new ArrayList<>();
         try (URLClassLoader loader = loader(root)) {
-            GoldenStore.assertMatches("golden/x.dot", "é ☃ \uD83D\uDE80\n",
+            GoldenStore.assertMatches(new GoldenResource("golden/x.dot"), "é ☃ \uD83D\uDE80\n",
                     GoldenOptions.updating(loader, root, written::add), DIFF);
             assertEquals(List.of(root.resolve("golden/x.dot")), written);
             assertEquals("é ☃ \uD83D\uDE80\n",
                     Files.readString(root.resolve("golden/x.dot"), StandardCharsets.UTF_8));
-            GoldenStore.assertMatches("golden/x.dot", "é ☃ \uD83D\uDE80\n",
+            GoldenStore.assertMatches(new GoldenResource("golden/x.dot"), "é ☃ \uD83D\uDE80\n",
                     GoldenOptions.readOnly(loader), DIFF);
         }
     }
@@ -172,7 +174,8 @@ class GoldenStoreTest {
     void aGoldenWithoutOneAsciiCharacterIsReadAsUtf8(@TempDir Path root) throws Exception {
         Files.writeString(root.resolve("x.dot"), "\u00e9\u2603", StandardCharsets.UTF_8);
         try (URLClassLoader loader = loader(root)) {
-            GoldenStore.assertMatches("x.dot", "\u00e9\u2603", GoldenOptions.readOnly(loader), DIFF);
+            GoldenStore.assertMatches(new GoldenResource("x.dot"), "\u00e9\u2603",
+                    GoldenOptions.readOnly(loader), DIFF);
         }
     }
 
@@ -181,7 +184,8 @@ class GoldenStoreTest {
         Files.write(root.resolve("x.dot"), new byte[] {(byte) 0xC3, (byte) 0x28, (byte) 0x0A});
         try (URLClassLoader loader = loader(root)) {
             IllegalStateException error = assertThrows(IllegalStateException.class,
-                    () -> GoldenStore.assertMatches("x.dot", "a\n", GoldenOptions.readOnly(loader), DIFF));
+                    () -> GoldenStore.assertMatches(new GoldenResource("x.dot"), "a\n",
+                            GoldenOptions.readOnly(loader), DIFF));
             assertTrue(error.getMessage().contains("<x.dot>"), error.getMessage());
             assertTrue(error.getMessage().contains("UTF-8"), error.getMessage());
             assertInstanceOf(CharacterCodingException.class, error.getCause());
@@ -195,10 +199,10 @@ class GoldenStoreTest {
         List<Path> written = new ArrayList<>();
         try (URLClassLoader loader = loader(root)) {
             GoldenOptions options = GoldenOptions.updating(loader, root, written::add);
-            GoldenStore.assertMatches("deep/nested/x.dot", "a\n", options, DIFF);
+            GoldenStore.assertMatches(new GoldenResource("deep/nested/x.dot"), "a\n", options, DIFF);
             assertEquals(List.of(root.resolve("deep/nested/x.dot")), written);
             assertEquals("a\n", Files.readString(root.resolve("deep/nested/x.dot"), StandardCharsets.UTF_8));
-            GoldenStore.assertMatches("deep/nested/x.dot", "a\n", options, DIFF);
+            GoldenStore.assertMatches(new GoldenResource("deep/nested/x.dot"), "a\n", options, DIFF);
             assertEquals(1, written.size());
             try (Stream<Path> leftovers = Files.list(root.resolve("deep/nested"))) {
                 assertEquals(List.of(root.resolve("deep/nested/x.dot")), leftovers.toList());
@@ -211,8 +215,8 @@ class GoldenStoreTest {
         List<Path> written = new ArrayList<>();
         try (URLClassLoader loader = loader(root)) {
             GoldenOptions options = GoldenOptions.updating(loader, root, written::add);
-            GoldenStore.assertMatches("x.dot", "a\n", options, DIFF);
-            GoldenStore.assertMatches("x.dot", "b\n", options, DIFF);
+            GoldenStore.assertMatches(new GoldenResource("x.dot"), "a\n", options, DIFF);
+            GoldenStore.assertMatches(new GoldenResource("x.dot"), "b\n", options, DIFF);
             assertEquals(List.of(root.resolve("x.dot"), root.resolve("x.dot")), written);
             assertEquals("b\n", Files.readString(root.resolve("x.dot"), StandardCharsets.UTF_8));
         }
@@ -223,7 +227,8 @@ class GoldenStoreTest {
         Files.writeString(root.resolve("x.dot"), "a\n", StandardCharsets.UTF_8);
         List<Path> written = new ArrayList<>();
         try (URLClassLoader stale = new URLClassLoader(new URL[0], null)) {
-            GoldenStore.assertMatches("x.dot", "a\n", GoldenOptions.updating(stale, root, written::add), DIFF);
+            GoldenStore.assertMatches(new GoldenResource("x.dot"), "a\n",
+                    GoldenOptions.updating(stale, root, written::add), DIFF);
             assertEquals(List.of(), written);
             assertEquals("a\n", Files.readString(root.resolve("x.dot"), StandardCharsets.UTF_8));
         }
@@ -238,10 +243,11 @@ class GoldenStoreTest {
         Files.write(root.resolve("x.dot"), "caf\u00e9\n".getBytes(StandardCharsets.ISO_8859_1));
         List<Path> written = new ArrayList<>();
         try (URLClassLoader loader = loader(root)) {
-            GoldenStore.assertMatches("x.dot", "a\n", GoldenOptions.updating(loader, root, written::add), DIFF);
+            GoldenStore.assertMatches(new GoldenResource("x.dot"), "a\n",
+                    GoldenOptions.updating(loader, root, written::add), DIFF);
             assertEquals(List.of(root.resolve("x.dot")), written);
             assertEquals("a\n", Files.readString(root.resolve("x.dot"), StandardCharsets.UTF_8));
-            GoldenStore.assertMatches("x.dot", "a\n", GoldenOptions.readOnly(loader), DIFF);
+            GoldenStore.assertMatches(new GoldenResource("x.dot"), "a\n", GoldenOptions.readOnly(loader), DIFF);
         }
     }
 
@@ -251,7 +257,7 @@ class GoldenStoreTest {
         Path spaced = Files.createDirectories(root.resolve("a b"));
         List<Path> written = new ArrayList<>();
         try (URLClassLoader loader = loader(root)) {
-            GoldenStore.assertMatches("golden/x.dot", "a\n",
+            GoldenStore.assertMatches(new GoldenResource("golden/x.dot"), "a\n",
                     GoldenOptions.updating(loader, spaced, written::add), DIFF);
             assertEquals(List.of(spaced.resolve("golden/x.dot")), written);
             assertEquals("a\n", Files.readString(spaced.resolve("golden/x.dot"), StandardCharsets.UTF_8));
@@ -269,9 +275,10 @@ class GoldenStoreTest {
         }
         try (URLClassLoader loader = new URLClassLoader(new URL[] {archive.toUri().toURL()}, null)) {
             GoldenOptions options = GoldenOptions.readOnly(loader);
-            GoldenStore.assertMatches("golden/x.dot", "a\nb\n", options, DIFF);
+            GoldenStore.assertMatches(new GoldenResource("golden/x.dot"), "a\nb\n", options, DIFF);
             assertEquals("<a\nb\n|a\nc\n>", assertThrows(GraphAssertionError.class,
-                    () -> GoldenStore.assertMatches("golden/x.dot", "a\nc\n", options, DIFF)).actual());
+                    () -> GoldenStore.assertMatches(new GoldenResource("golden/x.dot"), "a\nc\n",
+                            options, DIFF)).actual());
         }
     }
 
@@ -280,7 +287,7 @@ class GoldenStoreTest {
         List<Path> written = new ArrayList<>();
         try (URLClassLoader loader = loader(root)) {
             IllegalStateException error = assertThrows(IllegalStateException.class,
-                    () -> GoldenStore.assertMatches("x.dot", "a\n",
+                    () -> GoldenStore.assertMatches(new GoldenResource("x.dot"), "a\n",
                             GoldenOptions.updating(loader, root.resolve("absent"), written::add), DIFF));
             assertTrue(error.getMessage().contains("is not a directory"), error.getMessage());
         }
@@ -297,7 +304,8 @@ class GoldenStoreTest {
             System.setProperty(GoldenOptions.ROOT_PROPERTY, root.toString());
             GoldenOptions options = GoldenOptions.defaults();
             assertThrows(GraphAssertionError.class,
-                    () -> GoldenStore.assertMatches("golden/never-written.dot", "a\n", options, DIFF));
+                    () -> GoldenStore.assertMatches(new GoldenResource("golden/never-written.dot"), "a\n",
+                            options, DIFF));
             try (Stream<Path> entries = Files.list(root)) {
                 assertEquals(List.of(), entries.toList());
             } catch (java.io.IOException failure) {
@@ -320,7 +328,7 @@ class GoldenStoreTest {
         Files.writeString(root.resolve("reference.dot"), "a\n", StandardCharsets.UTF_8);
         List<Path> written = new ArrayList<>();
         try (URLClassLoader loader = loader(root)) {
-            GoldenStore.assertMatches("golden/x.dot", "a\n",
+            GoldenStore.assertMatches(new GoldenResource("golden/x.dot"), "a\n",
                     GoldenOptions.updating(loader, root, written::add), DIFF);
         }
         assertEquals(List.of(root.resolve("golden/x.dot")), written);
@@ -336,12 +344,12 @@ class GoldenStoreTest {
                 "golden/./x.dot", "golden/../../x.dot", "C:/golden/x.dot", "golden/", "..",
                 "golden/" + (char) 0 + "x.dot")) {
             assertThrows(IllegalArgumentException.class,
-                    () -> GoldenStore.assertMatches(resource, "a\n",
+                    () -> GoldenStore.assertMatches(new GoldenResource(resource), "a\n",
                             GoldenOptions.readOnly(GoldenStoreTest.class.getClassLoader()), DIFF),
                     "<" + resource + "> was accepted");
         }
         assertTrue(assertThrows(IllegalArgumentException.class,
-                () -> GoldenStore.assertMatches("golden/../../x.dot", "a\n",
+                () -> GoldenStore.assertMatches(new GoldenResource("golden/../../x.dot"), "a\n",
                         GoldenOptions.readOnly(GoldenStoreTest.class.getClassLoader()), DIFF))
                 .getMessage().contains("relative segment"));
     }
@@ -353,10 +361,20 @@ class GoldenStoreTest {
         for (String resource : List.of("\\x.dot", (char) 0 + "x.dot")) {
             assertEquals("the resource <" + resource + "> must use / as its only separator and carry no NUL",
                     assertThrows(IllegalArgumentException.class,
-                            () -> GoldenStore.assertMatches(resource, "a\n", options, DIFF)).getMessage());
+                            () -> GoldenStore.assertMatches(new GoldenResource(resource), "a\n",
+                                    options, DIFF)).getMessage());
         }
         assertEquals("the resource <C:> carries a drive prefix", assertThrows(IllegalArgumentException.class,
-                () -> GoldenStore.assertMatches("C:", "a\n", options, DIFF)).getMessage());
+                () -> GoldenStore.assertMatches(new GoldenResource("C:"), "a\n", options, DIFF)).getMessage());
+    }
+
+    /** Only an empty segment, {@code .} and {@code ..} are relative: other names with dots are plain ones. */
+    @Test
+    void aNameWithOtherDotsIsAccepted() {
+        for (String resource : List.of("x", "golden/...", ".hidden/x.dot", "..golden/x..dot", "golden/x.",
+                "CC:/x.dot")) {
+            assertEquals(resource, new GoldenResource(resource).toString());
+        }
     }
 
     @Test
@@ -366,7 +384,7 @@ class GoldenStoreTest {
         try (URLClassLoader loader = loader(root)) {
             for (String resource : List.of("away/x.dot", "away/missing/nested/x.dot")) {
                 IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                        () -> GoldenStore.assertMatches(resource, "a\n",
+                        () -> GoldenStore.assertMatches(new GoldenResource(resource), "a\n",
                                 GoldenOptions.updating(loader, root, written::add), DIFF));
                 assertTrue(error.getMessage().contains("outside the source root"), error.getMessage());
             }
@@ -388,7 +406,7 @@ class GoldenStoreTest {
         List<Path> written = new ArrayList<>();
         try (URLClassLoader loader = loader(root)) {
             assertThrows(IllegalArgumentException.class,
-                    () -> GoldenStore.assertMatches("away/x.dot", "old\n",
+                    () -> GoldenStore.assertMatches(new GoldenResource("away/x.dot"), "old\n",
                             GoldenOptions.updating(loader, root, written::add), DIFF));
         }
         assertTrue(Files.isSymbolicLink(external));
@@ -407,9 +425,10 @@ class GoldenStoreTest {
         List<Path> written = new ArrayList<>();
         try (URLClassLoader loader = loader(root)) {
             GoldenOptions update = GoldenOptions.updating(loader, root, written::add);
-            GoldenStore.assertMatches("alias/nested/x.dot", "new\n", update, DIFF);
-            GoldenStore.assertMatches("alias/nested/x.dot", "new\n", update, DIFF);
-            GoldenStore.assertMatches("alias/nested/x.dot", "new\n", GoldenOptions.readOnly(loader), DIFF);
+            GoldenStore.assertMatches(new GoldenResource("alias/nested/x.dot"), "new\n", update, DIFF);
+            GoldenStore.assertMatches(new GoldenResource("alias/nested/x.dot"), "new\n", update, DIFF);
+            GoldenStore.assertMatches(new GoldenResource("alias/nested/x.dot"), "new\n",
+                    GoldenOptions.readOnly(loader), DIFF);
         }
         assertTrue(Files.isSymbolicLink(alias));
         assertEquals("new\n", Files.readString(inside.resolve("nested/x.dot")));
@@ -431,11 +450,12 @@ class GoldenStoreTest {
         Path link = Files.createSymbolicLink(module.resolve("x.dot"), Path.of("../shared/x.dot"));
         List<Path> written = new ArrayList<>();
         try (URLClassLoader loader = loader(root)) {
-            GoldenStore.assertMatches("module/x.dot", "new\n",
+            GoldenStore.assertMatches(new GoldenResource("module/x.dot"), "new\n",
                     GoldenOptions.updating(loader, root, written::add), DIFF);
-            GoldenStore.assertMatches("module/x.dot", "new\n",
+            GoldenStore.assertMatches(new GoldenResource("module/x.dot"), "new\n",
                     GoldenOptions.updating(loader, root, written::add), DIFF);
-            GoldenStore.assertMatches("module/x.dot", "new\n", GoldenOptions.readOnly(loader), DIFF);
+            GoldenStore.assertMatches(new GoldenResource("module/x.dot"), "new\n",
+                    GoldenOptions.readOnly(loader), DIFF);
         }
         assertTrue(Files.isSymbolicLink(link), "the link must survive the update");
         assertEquals(Path.of("../shared/x.dot"), Files.readSymbolicLink(link));
@@ -461,11 +481,12 @@ class GoldenStoreTest {
         Path link = Files.createSymbolicLink(module.resolve("x.dot"), Path.of("../shared/x.dot"));
         List<Path> written = new ArrayList<>();
         try (URLClassLoader loader = loader(root)) {
-            GoldenStore.assertMatches("module/x.dot", "new\n",
+            GoldenStore.assertMatches(new GoldenResource("module/x.dot"), "new\n",
                     GoldenOptions.updating(loader, root, written::add), DIFF);
-            GoldenStore.assertMatches("module/x.dot", "new\n",
+            GoldenStore.assertMatches(new GoldenResource("module/x.dot"), "new\n",
                     GoldenOptions.updating(loader, root, written::add), DIFF);
-            GoldenStore.assertMatches("module/x.dot", "new\n", GoldenOptions.readOnly(loader), DIFF);
+            GoldenStore.assertMatches(new GoldenResource("module/x.dot"), "new\n",
+                    GoldenOptions.readOnly(loader), DIFF);
         }
         assertTrue(Files.isSymbolicLink(link), "the link must survive the update");
         assertEquals(Path.of("../shared/x.dot"), Files.readSymbolicLink(link));
@@ -490,9 +511,10 @@ class GoldenStoreTest {
         Path hop = Files.createSymbolicLink(root.resolve("hop.dot"), Path.of("shared/nested/x.dot"));
         List<Path> written = new ArrayList<>();
         try (URLClassLoader loader = loader(root)) {
-            GoldenStore.assertMatches("module/x.dot", "new\n",
+            GoldenStore.assertMatches(new GoldenResource("module/x.dot"), "new\n",
                     GoldenOptions.updating(loader, root, written::add), DIFF);
-            GoldenStore.assertMatches("module/x.dot", "new\n", GoldenOptions.readOnly(loader), DIFF);
+            GoldenStore.assertMatches(new GoldenResource("module/x.dot"), "new\n",
+                    GoldenOptions.readOnly(loader), DIFF);
         }
         assertEquals(Path.of("../hop.dot"), Files.readSymbolicLink(link));
         assertEquals(Path.of("shared/nested/x.dot"), Files.readSymbolicLink(hop));
@@ -506,9 +528,10 @@ class GoldenStoreTest {
         Path alias = Files.createSymbolicLink(root.resolve("alias"), Path.of("inside"));
         List<Path> written = new ArrayList<>();
         try (URLClassLoader loader = loader(root)) {
-            GoldenStore.assertMatches("alias/nested/x.dot", "new\n",
+            GoldenStore.assertMatches(new GoldenResource("alias/nested/x.dot"), "new\n",
                     GoldenOptions.updating(loader, root, written::add), DIFF);
-            GoldenStore.assertMatches("alias/nested/x.dot", "new\n", GoldenOptions.readOnly(loader), DIFF);
+            GoldenStore.assertMatches(new GoldenResource("alias/nested/x.dot"), "new\n",
+                    GoldenOptions.readOnly(loader), DIFF);
         }
         assertTrue(Files.isSymbolicLink(alias), "the link must survive the update");
         assertEquals(Path.of("inside"), Files.readSymbolicLink(alias));
@@ -531,7 +554,7 @@ class GoldenStoreTest {
         try (URLClassLoader loader = loader(root)) {
             for (String resource : List.of("module/x.dot", "module/y.dot", "away/x.dot", "away/nested/x.dot")) {
                 IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                        () -> GoldenStore.assertMatches(resource, "a\n",
+                        () -> GoldenStore.assertMatches(new GoldenResource(resource), "a\n",
                                 GoldenOptions.updating(loader, root, written::add), DIFF),
                         resource);
                 assertTrue(error.getMessage().contains("outside the source root"), error.getMessage());
@@ -559,7 +582,7 @@ class GoldenStoreTest {
         try (URLClassLoader loader = loader(root)) {
             for (String resource : List.of("module/x.dot", "module/y.dot")) {
                 IllegalStateException error = assertThrows(IllegalStateException.class,
-                        () -> GoldenStore.assertMatches(resource, "a\n",
+                        () -> GoldenStore.assertMatches(new GoldenResource(resource), "a\n",
                                 GoldenOptions.updating(loader, root, written::add), DIFF),
                         resource);
                 assertInstanceOf(NoSuchFileException.class, error.getCause(), error.getMessage());
@@ -615,12 +638,12 @@ class GoldenStoreTest {
             GoldenOptions read = GoldenOptions.readOnly(loader);
             ready.countDown();
             assertTrue(start.await(5, TimeUnit.SECONDS), "start gate must open");
-            GoldenStore.assertMatches("x.dot", content, update, DIFF);
-            GoldenStore.assertMatches("x.dot", content, read, DIFF);
+            GoldenStore.assertMatches(new GoldenResource("x.dot"), content, update, DIFF);
+            GoldenStore.assertMatches(new GoldenResource("x.dot"), content, read, DIFF);
             assertThrows(GraphAssertionError.class,
-                    () -> GoldenStore.assertMatches("x.dot", "must not overwrite\n", read, DIFF));
+                    () -> GoldenStore.assertMatches(new GoldenResource("x.dot"), "must not overwrite\n", read, DIFF));
             assertThrows(GraphAssertionError.class,
-                    () -> GoldenStore.assertMatches("absent.dot", "must not create\n", read, DIFF));
+                    () -> GoldenStore.assertMatches(new GoldenResource("absent.dot"), "must not create\n", read, DIFF));
         }
         return written;
     }
@@ -629,13 +652,15 @@ class GoldenStoreTest {
     void nullArgumentsAreProgrammingErrors() {
         GoldenOptions options = GoldenOptions.readOnly(GoldenStoreTest.class.getClassLoader());
         assertEquals("resource is marked non-null but is null", assertThrows(NullPointerException.class,
+                () -> GoldenStore.assertMatches(new GoldenResource(null), "a\n", options, DIFF)).getMessage());
+        assertEquals("resource", assertThrows(NullPointerException.class,
                 () -> GoldenStore.assertMatches(null, "a\n", options, DIFF)).getMessage());
         assertEquals("actual", assertThrows(NullPointerException.class,
-                () -> GoldenStore.assertMatches("x.dot", null, options, DIFF)).getMessage());
+                () -> GoldenStore.assertMatches(new GoldenResource("x.dot"), null, options, DIFF)).getMessage());
         assertEquals("options", assertThrows(NullPointerException.class,
-                () -> GoldenStore.assertMatches("x.dot", "a\n", null, DIFF)).getMessage());
+                () -> GoldenStore.assertMatches(new GoldenResource("x.dot"), "a\n", null, DIFF)).getMessage());
         assertEquals("diff", assertThrows(NullPointerException.class,
-                () -> GoldenStore.assertMatches("x.dot", "a\n", options, null)).getMessage());
+                () -> GoldenStore.assertMatches(new GoldenResource("x.dot"), "a\n", options, null)).getMessage());
         assertEquals("loader", assertThrows(NullPointerException.class,
                 () -> GoldenOptions.readOnly(null)).getMessage());
         assertEquals("sourceRoot", assertThrows(NullPointerException.class,
@@ -743,7 +768,7 @@ class GoldenStoreTest {
             GoldenOptions read = GoldenOptions.defaults();
             assertFalse(read.update());
             assertEquals(Optional.empty(), read.sourceRoot());
-            GoldenStore.assertMatches("golden/simple.dot", checkedIn, read, DIFF);
+            GoldenStore.assertMatches(new GoldenResource("golden/simple.dot"), checkedIn, read, DIFF);
             System.setProperty(GoldenOptions.ROOT_PROPERTY, root.toString());
             assertEquals(Optional.empty(), GoldenOptions.defaults().sourceRoot());
             System.setProperty(GoldenOptions.ROOT_PROPERTY, notAPath);
@@ -784,10 +809,10 @@ class GoldenStoreTest {
             System.setProperty(GoldenOptions.ROOT_PROPERTY, root.toString());
             GoldenOptions options = GoldenOptions.defaults();
             System.setOut(new PrintStream(buffer, true, StandardCharsets.UTF_8));
-            GoldenStore.assertMatches("golden/x.dot", "a\n", options, DIFF);
+            GoldenStore.assertMatches(new GoldenResource("golden/x.dot"), "a\n", options, DIFF);
             // The file already holds this text, so nothing is written and nothing is printed.
-            GoldenStore.assertMatches("golden/x.dot", "a\n", options, DIFF);
-            GoldenStore.assertMatches("golden/y.dot", "b\n", options, DIFF);
+            GoldenStore.assertMatches(new GoldenResource("golden/x.dot"), "a\n", options, DIFF);
+            GoldenStore.assertMatches(new GoldenResource("golden/y.dot"), "b\n", options, DIFF);
         } finally {
             System.setOut(previousOut);
             restore(GoldenOptions.UPDATE_PROPERTY, previousUpdate);

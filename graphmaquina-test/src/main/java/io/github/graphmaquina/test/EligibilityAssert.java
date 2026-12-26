@@ -30,10 +30,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class EligibilityAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
-    private static final String CONTEXT = "eligibility";
-    private static final String VARIANT = "variant";
-    private static final String ELIGIBLE = "Eligible";
-    private static final String INELIGIBLE = "Ineligible";
+    private static final ViewContext CONTEXT = new ViewContext("eligibility");
 
     private final Eligibility<E, S, T> actual;
 
@@ -45,8 +42,7 @@ public final class EligibilityAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
     /** The check found nothing that refuses the request from the state it read. */
     public EligibilityAssert<E, S, T> isEligible() {
-        Eligibility<E, S, T> answer = Checks.subject(CONTEXT, VARIANT, ELIGIBLE, actual);
-        Checks.equal(CONTEXT, VARIANT, ELIGIBLE, variantOf(answer));
+        Checks.narrow(CONTEXT, FixedProperty.VARIANT, Eligibility.Eligible.class, actual);
         return this;
     }
 
@@ -58,58 +54,53 @@ public final class EligibilityAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
     /** No edge is keyed by the state the check read and the identifier it asked about, so no guard was reached. */
     public EligibilityAssert<E, S, T> hasNoTransition() {
-        Checks.equal(CONTEXT, "kind", RejectionKind.NO_TRANSITION, ineligible().kind());
+        Checks.equal(CONTEXT, FixedProperty.KIND, RejectionKind.NO_TRANSITION, ineligible().kind());
         return this;
     }
 
     /** The edge exists and a guard refuses it, which is what carries a guard name. */
     public EligibilityAssert<E, S, T> isRejectedByGuardNamed(@NonNull GuardName expected) {
         Eligibility.Ineligible<E, S, T> answer = ineligible();
-        Checks.equal(CONTEXT, "kind", RejectionKind.GUARD, answer.kind());
-        Checks.equal(CONTEXT, "guard", Optional.of(expected), answer.guard());
+        Checks.equal(CONTEXT, FixedProperty.KIND, RejectionKind.GUARD, answer.kind());
+        Checks.equal(CONTEXT, FixedProperty.GUARD, Optional.of(expected), answer.guard());
         return this;
     }
 
     /** The entity is a sub-machine whose parent does not hold it, so the check stopped before any edge was resolved. */
     public EligibilityAssert<E, S, T> isDetached() {
-        Checks.equal(CONTEXT, "kind", RejectionKind.DETACHED, ineligible().kind());
+        Checks.equal(CONTEXT, FixedProperty.KIND, RejectionKind.DETACHED, ineligible().kind());
         return this;
     }
 
     /** The identifier is an exit of the sub-machine bound to the state the check read, which only its end runs. */
     public EligibilityAssert<E, S, T> isReservedExit() {
-        Checks.equal(CONTEXT, "kind", RejectionKind.RESERVED_EXIT, ineligible().kind());
+        Checks.equal(CONTEXT, FixedProperty.KIND, RejectionKind.RESERVED_EXIT, ineligible().kind());
         return this;
     }
 
     /** The reason of the refusal, compared by value: the graph author's text or the library's fixed one. */
-    public EligibilityAssert<E, S, T> hasReason(@NonNull String expected) {
-        Checks.equal(CONTEXT, "reason", expected, ineligible().reason());
+    public EligibilityAssert<E, S, T> hasReason(@NonNull String expectedReason) {
+        Checks.equal(CONTEXT, FixedProperty.REASON, expectedReason, ineligible().reason());
         return this;
     }
 
     /** The state the check read, which both variants report. */
     public EligibilityAssert<E, S, T> from(@NonNull S expected) {
-        Eligibility<E, S, T> answer = Checks.subject(CONTEXT, "from", expected, actual);
-        Checks.equal(CONTEXT, "from", expected, answer.from());
+        Eligibility<E, S, T> answer = Checks.subject(CONTEXT, FixedProperty.FROM, expected, actual);
+        Checks.equal(CONTEXT, FixedProperty.FROM, expected, answer.from());
         return this;
     }
 
     /** The identifier the check asked about, which both variants report. */
     public EligibilityAssert<E, S, T> transition(@NonNull T expected) {
-        Eligibility<E, S, T> answer = Checks.subject(CONTEXT, "transition", expected, actual);
-        Checks.equal(CONTEXT, "transition", expected, answer.transition());
+        Eligibility<E, S, T> answer = Checks.subject(CONTEXT, FixedProperty.TRANSITION, expected, actual);
+        Checks.equal(CONTEXT, FixedProperty.TRANSITION, expected, answer.transition());
         return this;
     }
 
     /** The subject as its refusal, once it is known to be an ineligible answer, so the unwrapping cannot be empty. */
     private Eligibility.Ineligible<E, S, T> ineligible() {
-        Eligibility<E, S, T> answer = Checks.subject(CONTEXT, VARIANT, INELIGIBLE, actual);
-        Checks.equal(CONTEXT, VARIANT, INELIGIBLE, variantOf(answer));
-        return answer.asIneligible().orElseThrow();
-    }
-
-    private static String variantOf(Eligibility<?, ?, ?> answer) {
-        return answer.isEligible() ? ELIGIBLE : INELIGIBLE;
+        Checks.narrow(CONTEXT, FixedProperty.VARIANT, Eligibility.Ineligible.class, actual);
+        return actual.asIneligible().orElseThrow();
     }
 }

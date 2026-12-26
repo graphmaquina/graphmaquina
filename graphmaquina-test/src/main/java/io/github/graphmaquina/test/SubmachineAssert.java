@@ -31,7 +31,7 @@ import lombok.RequiredArgsConstructor;
 public final class SubmachineAssert<E, S extends Enum<S>, T extends Enum<T>, P, Q extends Enum<Q>,
         U extends Enum<U>> {
 
-    private final String context;
+    private final ViewContext context;
     private final MachineKey<P, Q, U> child;
     private final Optional<SubmachineSpec<E, S, T, ?, ?, ?>> actual;
 
@@ -46,14 +46,14 @@ public final class SubmachineAssert<E, S extends Enum<S>, T extends Enum<T>, P, 
             declared.add(exit);
         }
         List<ExitExpectation<Q, T>> wanted = List.copyOf(declared);
-        SubmachineSpec<E, S, T, ?, ?, ?> spec = binding("exits", wanted);
-        Checks.equal(context, "exits", wanted, exitsOf(spec));
+        SubmachineSpec<E, S, T, ?, ?, ?> spec = binding(FixedProperty.EXITS, wanted);
+        Checks.equal(context, FixedProperty.EXITS, wanted, exitsOf(spec));
         return this;
     }
 
     /** The identifier that {@code terminal} selects; a state of the child with no exit never satisfies it. */
     public SubmachineAssert<E, S, T, P, Q, U> hasExit(@NonNull Q terminal, @NonNull T transition) {
-        String property = "exit " + terminal.name();
+        CheckedProperty property = new CheckedProperty.Exit(terminal);
         Optional<T> wanted = Optional.of(transition);
         SubmachineSpec<E, S, T, ?, ?, ?> spec = binding(property, wanted);
         Checks.equal(context, property, wanted, Optional.ofNullable(spec.exits().get(terminal)));
@@ -61,9 +61,9 @@ public final class SubmachineAssert<E, S extends Enum<S>, T extends Enum<T>, P, 
     }
 
     /** The binding, once the view has a subject and the binding holds the child the caller named. */
-    private SubmachineSpec<E, S, T, ?, ?, ?> binding(String property, Object expected) {
+    private SubmachineSpec<E, S, T, ?, ?, ?> binding(CheckedProperty property, Object expected) {
         SubmachineSpec<E, S, T, ?, ?, ?> spec = Checks.present(context, property, expected, actual);
-        Checks.equal(context, "child", child, spec.childKey());
+        Checks.equal(context, FixedProperty.CHILD, child, spec.childKey());
         return spec;
     }
 

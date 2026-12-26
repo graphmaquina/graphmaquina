@@ -20,32 +20,32 @@ public abstract class BaseCallFailureAssert<SELF extends BaseCallFailureAssert<S
 
     private final CallFailedException failure;
 
-    BaseCallFailureAssert(String context, CallFailedException failure) {
+    BaseCallFailureAssert(ViewContext context, CallFailedException failure) {
         super(context, failure);
         this.failure = failure;
     }
 
     /** The phase the failure reports, which is where the call was when it failed. */
     public SELF hasPhase(@NonNull CallPhase expected) {
-        Checks.equal(context, "phase", expected, failure.phase());
+        Checks.equal(context, FixedProperty.PHASE, expected, failure.phase());
         return self();
     }
 
     /** How far the failure reports the call got in writing states through the setters. */
     public SELF hasStatesWritten(@NonNull StatesWritten expected) {
-        Checks.equal(context, "states written", expected, failure.statesWritten());
+        Checks.equal(context, FixedProperty.STATES_WRITTEN, expected, failure.statesWritten());
         return self();
     }
 
     /** Compared by reference: the call is the instance that the call's observers, if any, were notified with. */
     public SELF hasCallSameAs(@NonNull MachineCall expected) {
-        Checks.same(context, "call", expected, failure.call());
+        Checks.same(context, FixedProperty.CALL, expected, failure.call());
         return self();
     }
 
     /** The actions that ran in the call, in order, each with its final status; they survive the failure. */
     public JournalAssert journal() {
-        return new JournalAssert(context + ".journal", failure.journal());
+        return new JournalAssert(context.part(ViewPart.JOURNAL), failure.journal());
     }
 
     /**
@@ -56,6 +56,6 @@ public abstract class BaseCallFailureAssert<SELF extends BaseCallFailureAssert<S
      * nested in the one it threw, such as an element of a cascade abort.
      */
     public FlowAssert flow() {
-        return new FlowAssert(context + ".flow", Optional.of(failure.flow()));
+        return new FlowAssert(context.part(ViewPart.FLOW), Optional.of(failure.flow()));
     }
 }

@@ -14,8 +14,8 @@ final class GraphAssertionErrors {
 
     static void assertFailure(
             GraphAssertionError error, String context, String property, Object expected, Object actual) {
-        assertEquals(context, error.context());
-        assertEquals(property, error.property());
+        assertEquals(context, error.context().value());
+        assertEquals(property, error.property().label());
         assertEquals(expected, error.expected());
         assertEquals(actual, error.actual());
     }

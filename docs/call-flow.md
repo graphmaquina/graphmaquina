@@ -46,8 +46,8 @@ Declare each key once, where every step that uses it can see it, as the shop doe
 ```java
 public final class ShopFlow {
 
-    public static final FlowKey<String> CANCELLATION =
-            FlowKey.visible("cancellation", String.class);
+    public static final FlowKey<BatchId> CANCELLATION =
+            FlowKey.visible("cancellation", BatchId.class);
 
     private ShopFlow() { }
 
@@ -59,7 +59,7 @@ public final class ShopFlow {
 
 `restockOf` gives each item a key of its own, named after the item's identifier: every step of the call shares the
 flow, so the restocks of two items under one key would replace each other. `Restock` is a record of the shop,
-`Restock(String batch, Order order)`.
+`Restock(BatchId batch, Order order)`, and so is `BatchId(String value)`, which names a batch.
 
 A key reports its `name()`, its `type()` and whether it is `visible()`. Visibility only decides whether a `TRACE` line
 of a write prints the value, as [logs](logs.md#line-formats) say; it is not part of a key's equality, so
@@ -73,14 +73,14 @@ current value.
 
 A cascaded step and the exit of a sub-machine receive no `input()`. When they need a value the caller passed, the
 action that received it copies it into the flow before it cascades. The shop's `Orders` facade declares
-`cancel(Order order, String cancellationId)`, whose identifier names the batch the order's items go back to stock in.
+`cancel(Order order, BatchId cancellationId)`, whose identifier names the batch the order's items go back to stock in.
 The order's `cancel` action copies it into the flow for each item it cancels. The operation refuses a null
 identifier before the call starts, so the action always finds one:
 
 ```java
 @GraphAction
 public ActionOutcome cancel(TransitionContext<Order, OrderStatus, OrderTransition> ctx) {
-    ctx.flow().put(ShopFlow.CANCELLATION, ctx.input(String.class).orElseThrow());
+    ctx.flow().put(ShopFlow.CANCELLATION, ctx.input(BatchId.class).orElseThrow());
     ctx.cascadeAll(Items.class, ctx.entity().items(), ItemTransition.CANCEL, CascadePolicy.COLLECT);
     return ActionOutcome.ok();
 }
@@ -95,7 +95,7 @@ restock in the flow and changes no entity, for the reason the next paragraphs gi
 ```java
 @GraphAction
 public ActionOutcome restock(TransitionContext<Item, ItemStatus, ItemTransition> ctx) {
-    String batch = ctx.flow().get(ShopFlow.CANCELLATION).orElseThrow();
+    BatchId batch = ctx.flow().get(ShopFlow.CANCELLATION).orElseThrow();
     Order order = ctx.flow().entity(Order.class).orElseThrow();
     ctx.flow().put(ShopFlow.restockOf(ctx.entity()), new Restock(batch, order));
     return ActionOutcome.ok();
@@ -184,7 +184,7 @@ fails freezes it as it stood when the call failed. The caller reads it as `flow(
 with the cancellation the call recorded, whether the call returned or failed:
 
 ```java
-static Optional<String> cancellation(Orders orders, Order order, String cancellationId) {
+static Optional<BatchId> cancellation(Orders orders, Order order, BatchId cancellationId) {
     try {
         return orders.cancel(order, cancellationId).flow().get(ShopFlow.CANCELLATION);
     } catch (CallFailedException failure) {

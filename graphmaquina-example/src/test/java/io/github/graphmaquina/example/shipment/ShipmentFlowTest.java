@@ -33,7 +33,7 @@ class ShipmentFlowTest {
         Shipment shipment = new Shipment("s1");
 
         Outcome<Shipment, ShipmentStatus, ShipmentTransition> outcome =
-                shipments.observe(shipment, new CarrierReport("delivered"));
+                shipments.observe(shipment, new CarrierReport(CarrierEvent.DELIVERED));
 
         assertThat(outcome).isApplied().requestedTransition(DELIVER).movedTo(DELIVERED)
                 .hasEntityState(Shipment::status, DELIVERED);
@@ -44,7 +44,7 @@ class ShipmentFlowTest {
         Shipment shipment = new Shipment("s2");
 
         Outcome<Shipment, ShipmentStatus, ShipmentTransition> outcome =
-                shipments.observe(shipment, new CarrierReport("delayed"));
+                shipments.observe(shipment, new CarrierReport(CarrierEvent.DELAYED));
 
         RejectionsAssert<Shipment, ShipmentStatus, ShipmentTransition> rejections = assertThat(outcome).isIgnored()
                 .hasReason(IgnoreReason.NO_CANDIDATE_ADMITTED).hasEntityState(Shipment::status, IN_TRANSIT)
@@ -59,7 +59,8 @@ class ShipmentFlowTest {
     void theCheckNamesTheCandidateItWouldTake() {
         Shipment shipment = new Shipment("s3");
 
-        assertThat(shipments.canObserve(shipment, new CarrierReport("delivered"))).chose(DELIVER).from(IN_TRANSIT)
+        assertThat(shipments.canObserve(shipment, new CarrierReport(CarrierEvent.DELIVERED)))
+                .chose(DELIVER).from(IN_TRANSIT)
                 .rejections().single().isRejectedByGuardNamed(ShipmentGuardsRefs.Returned.NAME);
         assertThat(shipment, Shipment::status).isIn(IN_TRANSIT);
     }
@@ -67,13 +68,14 @@ class ShipmentFlowTest {
     @Test
     void aDeliveredShipmentRefusesEveryCandidateWithItsPolicy() {
         Shipment shipment = new Shipment("s4");
-        shipments.observe(shipment, new CarrierReport("delivered"));
+        shipments.observe(shipment, new CarrierReport(CarrierEvent.DELIVERED));
 
         RejectionsAssert<Shipment, ShipmentStatus, ShipmentTransition> rejections =
-                assertThat(shipments.observe(shipment, new CarrierReport("returned"))).isIgnored()
+                assertThat(shipments.observe(shipment, new CarrierReport(CarrierEvent.RETURNED))).isIgnored()
                         .hasReason(IgnoreReason.NO_CANDIDATE_ADMITTED).rejections().hasSize(2);
-        rejections.atIndex(0).hasNoTransition().hasReason(Shipments.DELIVERED_POLICY).transition(RETURN);
-        rejections.atIndex(1).hasNoTransition().hasReason(Shipments.DELIVERED_POLICY).transition(DELIVER);
-        assertThat(shipments.canObserve(shipment, new CarrierReport("returned"))).admittedNone().from(DELIVERED);
+        rejections.atIndex(0).hasNoTransition().hasReason(Shipments.DELIVERED_REASON).transition(RETURN);
+        rejections.atIndex(1).hasNoTransition().hasReason(Shipments.DELIVERED_REASON).transition(DELIVER);
+        assertThat(shipments.canObserve(shipment, new CarrierReport(CarrierEvent.RETURNED)))
+                .admittedNone().from(DELIVERED);
     }
 }

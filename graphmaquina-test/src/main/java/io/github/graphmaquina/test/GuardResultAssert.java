@@ -10,6 +10,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class GuardResultAssert {
 
+    private static final ViewContext CONTEXT = new ViewContext("guard result");
+
     private final GuardResult actual;
 
     public static GuardResultAssert assertThat(GuardResult actual) {
@@ -17,22 +19,22 @@ public final class GuardResultAssert {
     }
 
     public GuardResultAssert isPass() {
-        GuardResult result = Checks.subject("guard result", "kind", "Pass", actual);
-        Checks.equal("guard result", "kind", "Pass", result.getClass().getSimpleName());
+        narrow(GuardResult.Pass.class);
         return this;
     }
 
     public GuardResultAssert isRejected() {
-        GuardResult result = Checks.subject("guard result", "kind", "Reject", actual);
-        Checks.equal("guard result", "kind", "Reject", result.getClass().getSimpleName());
+        narrow(GuardResult.Reject.class);
         return this;
     }
 
     public GuardResultAssert hasReason(@NonNull String reason) {
-        GuardResult result = Checks.subject("guard result", "kind", "Reject", actual);
-        Checks.equal("guard result", "kind", "Reject", result.getClass().getSimpleName());
-        GuardResult.Reject reject = (GuardResult.Reject) result;
-        Checks.equal("guard result", "reason", reason, reject.reason());
+        GuardResult.Reject reject = narrow(GuardResult.Reject.class);
+        Checks.equal(CONTEXT, FixedProperty.REASON, reason, reject.reason());
         return this;
+    }
+
+    private <V extends GuardResult> V narrow(Class<V> variant) {
+        return Checks.narrow(CONTEXT, FixedProperty.KIND, variant, actual);
     }
 }

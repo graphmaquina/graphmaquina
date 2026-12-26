@@ -22,7 +22,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class StateSnapshot {
 
-    private static final String CONTEXT = "state snapshot";
+    private static final ViewContext CONTEXT = new ViewContext("state snapshot");
 
     private final List<Captured> captured;
 
@@ -47,7 +47,7 @@ public final class StateSnapshot {
     public void assertUnchanged() {
         List<StateChange> changes = changes();
         if (!changes.isEmpty()) {
-            Checks.fail(CONTEXT, "changes", List.of(), changes);
+            Checks.fail(CONTEXT, FixedProperty.CHANGES, List.of(), changes);
         }
     }
 

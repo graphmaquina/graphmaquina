@@ -1,6 +1,7 @@
 package io.github.graphmaquina.test.internal;
 
 import io.github.graphmaquina.name.CallbackName;
+import io.github.graphmaquina.test.CheckedProperty;
 import io.github.graphmaquina.test.GraphAssertionError;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -55,7 +56,7 @@ public final class ResponseScript<R> {
             if (fallback != null) {
                 return fallback;
             }
-            throw new GraphAssertionError("probe " + probeName, "scripted response for call " + ordinal,
+            throw new GraphAssertionError(Probes.contextOf(probeName), new CheckedProperty.ScriptedResponse(ordinal),
                     "a scripted response or a default", "no response left");
         }
     }

@@ -17,6 +17,7 @@ import io.github.graphmaquina.test.fixtures.TestDomain.State;
 import io.github.graphmaquina.test.snapshot.GoldenOptions;
 import io.github.graphmaquina.test.snapshot.GraphDiff;
 import io.github.graphmaquina.test.snapshot.GraphSnapshot;
+import io.github.graphmaquina.test.snapshot.SnapshotPath;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.net.URL;
@@ -43,41 +44,44 @@ class AutomaticSnapshotTest {
 
     @Test
     void theMarksAndTheOrderAreRecordedWhereTheGraphDeclaresThem() {
-        Map<String, String> fields = GraphSnapshot.capture(AutomaticDomain.graph()).fields();
-        assertEquals("true", fields.get("/transitions/NEW/PREPARE/automatic"));
-        assertEquals("true", fields.get("/transitions/READY/FINISH/automatic"));
-        assertEquals("true", fields.get("/transitions/READY/ABANDON/automatic"));
-        assertEquals("true", fields.get("/transitions/FAILED/FINISH/automatic"));
-        assertEquals("true", fields.get("/transitions/NEW/PREPARE/recoveries/0/continues"));
-        assertEquals("true", fields.get("/transitions/READY/FINISH/onFailureContinues"));
-        assertEquals("2", fields.get("/automaticOrder/READY/count"));
-        assertEquals("FINISH", fields.get("/automaticOrder/READY/0"));
-        assertEquals("ABANDON", fields.get("/automaticOrder/READY/1"));
+        Map<SnapshotPath, String> fields = GraphSnapshot.capture(AutomaticDomain.graph()).fieldTexts();
+        assertEquals("true", fields.get(new SnapshotPath("/transitions/NEW/PREPARE/automatic")));
+        assertEquals("true", fields.get(new SnapshotPath("/transitions/READY/FINISH/automatic")));
+        assertEquals("true", fields.get(new SnapshotPath("/transitions/READY/ABANDON/automatic")));
+        assertEquals("true", fields.get(new SnapshotPath("/transitions/FAILED/FINISH/automatic")));
+        assertEquals("true", fields.get(new SnapshotPath("/transitions/NEW/PREPARE/recoveries/0/continues")));
+        assertEquals("true", fields.get(new SnapshotPath("/transitions/READY/FINISH/onFailureContinues")));
+        assertEquals("2", fields.get(new SnapshotPath("/automaticOrder/READY/count")));
+        assertEquals("FINISH", fields.get(new SnapshotPath("/automaticOrder/READY/0")));
+        assertEquals("ABANDON", fields.get(new SnapshotPath("/automaticOrder/READY/1")));
     }
 
     @Test
     void aMarkIsAbsentWhereTheGraphDoesNotDeclareIt() {
-        Map<String, String> fields = GraphSnapshot.capture(AutomaticDomain.graph()).fields();
-        assertFalse(fields.containsKey("/transitions/NEW/RECOVER/automatic"));
-        assertFalse(fields.containsKey("/transitions/NEW/ABANDON/automatic"));
-        assertFalse(fields.containsKey("/transitions/NEW/PREPARE/recoveries/1/continues"));
-        assertFalse(fields.containsKey("/transitions/NEW/PREPARE/onFailureContinues"));
-        assertFalse(fields.containsKey("/transitions/READY/FINISH/recoveries/count"));
+        Map<SnapshotPath, String> fields = GraphSnapshot.capture(AutomaticDomain.graph()).fieldTexts();
+        assertFalse(fields.containsKey(new SnapshotPath("/transitions/NEW/RECOVER/automatic")));
+        assertFalse(fields.containsKey(new SnapshotPath("/transitions/NEW/ABANDON/automatic")));
+        assertFalse(fields.containsKey(new SnapshotPath("/transitions/NEW/PREPARE/recoveries/1/continues")));
+        assertFalse(fields.containsKey(new SnapshotPath("/transitions/NEW/PREPARE/onFailureContinues")));
+        assertFalse(fields.containsKey(new SnapshotPath("/transitions/READY/FINISH/recoveries/count")));
     }
 
     @Test
     void aStateWithOneAutomaticEdgeRecordsNoOrder() {
-        Map<String, String> fields = GraphSnapshot.capture(AutomaticDomain.graph()).fields();
-        assertTrue(fields.keySet().stream().noneMatch((String path) -> path.startsWith("/automaticOrder/NEW")));
-        assertTrue(fields.keySet().stream().noneMatch((String path) -> path.startsWith("/automaticOrder/FAILED")));
+        Map<SnapshotPath, String> fields = GraphSnapshot.capture(AutomaticDomain.graph()).fieldTexts();
+        assertTrue(fields.keySet().stream()
+                .noneMatch((SnapshotPath path) -> path.value().startsWith("/automaticOrder/NEW")));
+        assertTrue(fields.keySet().stream()
+                .noneMatch((SnapshotPath path) -> path.value().startsWith("/automaticOrder/FAILED")));
     }
 
     @Test
     void aGraphWithoutMarksCapturesNoPathOfTheAutomaticVocabulary() {
-        Map<String, String> fields = GraphSnapshot.capture(TestDomain.graph(Duration.ofSeconds(1))).fields();
-        assertTrue(fields.keySet().stream().noneMatch((String path) ->
-                path.contains("automatic") || path.contains("Automatic") || path.endsWith("continues")
-                        || path.endsWith("Continues")), fields.keySet().toString());
+        Map<SnapshotPath, String> fields = GraphSnapshot.capture(TestDomain.graph(Duration.ofSeconds(1))).fieldTexts();
+        assertTrue(fields.keySet().stream().noneMatch((SnapshotPath path) ->
+                path.value().contains("automatic") || path.value().contains("Automatic")
+                        || path.value().endsWith("continues") || path.value().endsWith("Continues")),
+                fields.keySet().toString());
         assertTrue(GraphSnapshot.capture(TestDomain.graph(Duration.ofSeconds(1))).serialize()
                 .startsWith("graphmaquina-snapshot-v1\n"));
     }
@@ -116,14 +120,15 @@ class AutomaticSnapshotTest {
                 .transition(Id.FINISH, State.READY, State.DONE).automatic().endTransition()
                 .build();
         GraphSnapshot snapshot = GraphSnapshot.capture(refusingAutomaticFrom(single));
-        assertEquals("true", snapshot.fields().get("/transitions/NEW/PREPARE/automatic"));
-        assertTrue(snapshot.fields().keySet().stream().noneMatch((String path) -> path.startsWith("/automaticOrder")));
+        assertEquals("true", snapshot.fieldTexts().get(new SnapshotPath("/transitions/NEW/PREPARE/automatic")));
+        assertTrue(snapshot.fieldTexts().keySet().stream()
+                .noneMatch((SnapshotPath path) -> path.value().startsWith("/automaticOrder")));
     }
 
     @Test
     void aSnapshotWithMarksRoundTripsThroughTheLineFormat() {
         GraphSnapshot snapshot = GraphSnapshot.capture(AutomaticDomain.graph());
-        assertEquals(snapshot.fields(), GraphSnapshot.parse(snapshot.serialize()).fields());
+        assertEquals(snapshot.fieldTexts(), GraphSnapshot.parse(snapshot.serialize()).fieldTexts());
         assertEquals(snapshot.serialize(), GraphSnapshot.parse(snapshot.serialize()).serialize());
         assertTrue(snapshot.serialize().contains("/automaticOrder/READY/0\tFINISH\n"));
         assertTrue(snapshot.serialize().contains("/transitions/NEW/PREPARE/automatic\ttrue\n"));

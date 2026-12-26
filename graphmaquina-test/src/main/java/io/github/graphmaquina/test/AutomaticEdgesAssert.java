@@ -16,7 +16,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class AutomaticEdgesAssert<T extends Enum<T>> {
 
-    private final String context;
+    private final ViewContext context;
     private final List<T> actual;
 
     /**
@@ -29,8 +29,8 @@ public final class AutomaticEdgesAssert<T extends Enum<T>> {
         for (T transition : expected) {
             wanted.add(transition);
         }
-        List<T> edges = Checks.subject(context, "automatic transitions", wanted, actual);
-        Checks.equal(context, "automatic transitions", wanted, edges);
+        List<T> edges = Checks.subject(context, FixedProperty.AUTOMATIC_TRANSITIONS, wanted, actual);
+        Checks.equal(context, FixedProperty.AUTOMATIC_TRANSITIONS, wanted, edges);
         return this;
     }
 }

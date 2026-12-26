@@ -312,7 +312,7 @@ class TransitionAssertionsTest {
                 () -> GraphAssert.assertThat(graphWithRepeatedFailureClasses())
                         .transition(State.NEW, Id.PREPARE)
                         .failsOnExactly(IOException.class, UncheckedIOException.class));
-        assertEquals("failsOn", error.property());
+        assertEquals("failsOn", error.property().label());
         assertEquals(List.of(IOException.class, UncheckedIOException.class, IOException.class),
                 error.actual());
     }

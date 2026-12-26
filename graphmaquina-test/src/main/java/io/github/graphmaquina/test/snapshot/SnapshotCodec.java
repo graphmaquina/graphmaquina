@@ -12,41 +12,41 @@ import java.util.Map;
  */
 final class SnapshotCodec {
 
-    private static final String VERSION = "graphmaquina-snapshot-v1";
+    private static final String VERSION_LINE = "graphmaquina-snapshot-v1";
 
     private SnapshotCodec() { }
 
     /** Writes the fields in the iteration order of the map, which {@link GraphSnapshot} keeps canonical. */
-    static String encode(Map<String, String> fields) {
-        StringBuilder text = new StringBuilder(VERSION).append('\n');
-        for (Map.Entry<String, String> field : fields.entrySet()) {
-            text.append(escape(field.getKey())).append('\t').append(escape(field.getValue())).append('\n');
+    static String renderDocument(Map<SnapshotPath, String> fieldTexts) {
+        StringBuilder text = new StringBuilder(VERSION_LINE).append('\n');
+        for (Map.Entry<SnapshotPath, String> field : fieldTexts.entrySet()) {
+            text.append(escape(field.getKey().value())).append('\t').append(escape(field.getValue())).append('\n');
         }
         return text.toString();
     }
 
-    static Map<String, String> decode(String text) {
+    static Map<SnapshotPath, String> parseFieldTexts(String text) {
         String[] lines = text.split("\n", -1);
-        if (!VERSION.equals(lines[0])) {
+        if (!VERSION_LINE.equals(lines[0])) {
             throw new IllegalArgumentException("unsupported snapshot version \"" + escape(lines[0])
-                    + "\", expected \"" + VERSION + "\"");
+                    + "\", expected \"" + VERSION_LINE + "\"");
         }
         if (!lines[lines.length - 1].isEmpty()) {
             throw new IllegalArgumentException("the snapshot must end with a line feed");
         }
-        Map<String, String> fields = new LinkedHashMap<>();
+        Map<SnapshotPath, String> fieldTexts = new LinkedHashMap<>();
         for (int number = 1; number < lines.length - 1; number++) {
-            decodeLine(fields, lines[number], number + 1);
+            decodeLine(fieldTexts, lines[number], number + 1);
         }
-        return fields;
+        return fieldTexts;
     }
 
-    static String escape(String value) {
-        return value.replace("\\", "\\\\").replace("\t", "\\t")
+    static String escape(String text) {
+        return text.replace("\\", "\\\\").replace("\t", "\\t")
                 .replace("\n", "\\n").replace("\r", "\\r");
     }
 
-    private static void decodeLine(Map<String, String> fields, String line, int number) {
+    private static void decodeLine(Map<SnapshotPath, String> fieldTexts, String line, int number) {
         StringBuilder current = new StringBuilder();
         String path = null;
         boolean escaped = false;
@@ -74,7 +74,7 @@ final class SnapshotCodec {
         if (path == null) {
             throw new IllegalArgumentException("line " + number + " has no separator");
         }
-        if (fields.put(path, current.toString()) != null) {
+        if (fieldTexts.put(new SnapshotPath(path), current.toString()) != null) {
             throw new IllegalArgumentException("the path <" + path + "> is repeated on line " + number);
         }
     }

@@ -20,20 +20,19 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class AutomaticStepAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
-    private final String context;
+    private final ViewContext context;
     private final MachineKey<E, S, T> key;
     private final AutomaticStep actual;
 
     public DoneAutomaticStepAssert<E, S, T> isDone() {
-        return new DoneAutomaticStepAssert<>(context, key, (AutomaticStep.Done) narrow("Done"));
+        return new DoneAutomaticStepAssert<>(context, key, narrow(AutomaticStep.Done.class));
     }
 
     public AbortedAutomaticStepAssert<E, S, T> isAborted() {
-        return new AbortedAutomaticStepAssert<>(context, (AutomaticStep.Aborted) narrow("Aborted"));
+        return new AbortedAutomaticStepAssert<>(context, narrow(AutomaticStep.Aborted.class));
     }
 
-    private AutomaticStep narrow(String kind) {
-        Checks.equal(context, "kind", kind, actual.getClass().getSimpleName());
-        return actual;
+    private <V extends AutomaticStep> V narrow(Class<V> variant) {
+        return Checks.narrow(context, FixedProperty.KIND, variant, actual);
     }
 }

@@ -20,25 +20,21 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class TypedStartsAssert<P, Q extends Enum<Q>, U extends Enum<U>> {
 
-    private final String context;
+    private final ViewContext context;
     private final List<SubmachineStart<?, ?, ?>> actual;
 
     public TypedStartsAssert<P, Q, U> hasSize(int expected) {
-        Checks.equal(context, "size", expected, actual.size());
+        Checks.equal(context, FixedProperty.SIZE, expected, actual.size());
         return this;
     }
 
     /** The one start of this child; a selection of any other size fails rather than picking the first. */
     public StartAssert<P, Q, U> single() {
-        Checks.equal(context, "size", 1, actual.size());
+        Checks.equal(context, FixedProperty.SIZE, 1, actual.size());
         return atIndex(0);
     }
 
     public StartAssert<P, Q, U> atIndex(int index) {
-        if (index < 0) {
-            throw new IllegalArgumentException("index must not be negative: " + index);
-        }
-        Checks.equal(context, "index " + index + " present", Boolean.TRUE, index < actual.size());
-        return new StartAssert<>(context + "[" + index + "]", actual.get(index));
+        return new StartAssert<>(context.at(index), Checks.elementAt(context, actual, index));
     }
 }

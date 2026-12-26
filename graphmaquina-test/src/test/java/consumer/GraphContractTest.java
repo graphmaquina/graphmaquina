@@ -14,6 +14,7 @@ import io.github.graphmaquina.test.fixtures.TicketGraphFixture.Id;
 import io.github.graphmaquina.test.fixtures.TicketGraphFixture.State;
 import io.github.graphmaquina.test.fixtures.TicketGraphFixture.Ticket;
 import io.github.graphmaquina.test.snapshot.GraphSnapshot;
+import io.github.graphmaquina.test.snapshot.SnapshotPath;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -35,7 +36,7 @@ class GraphContractTest {
     void theSnapshotCarriesItsFormatAndEdges() {
         GraphSnapshot snapshot = GraphSnapshot.capture(TicketGraphFixture.builder().build());
         assertTrue(snapshot.serialize().startsWith("graphmaquina-snapshot-v1\n"));
-        assertEquals("REVIEW", snapshot.fields().get("/transitions/OPEN/SUBMIT/to"));
-        assertEquals(snapshot.fields(), GraphSnapshot.parse(snapshot.serialize()).fields());
+        assertEquals("REVIEW", snapshot.fieldTexts().get(new SnapshotPath("/transitions/OPEN/SUBMIT/to")));
+        assertEquals(snapshot.fieldTexts(), GraphSnapshot.parse(snapshot.serialize()).fieldTexts());
     }
 }

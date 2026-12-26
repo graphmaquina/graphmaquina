@@ -72,9 +72,9 @@ class EligibilityTest {
         Order declined = orderIn(OrderStatus.PAYMENT_DECLINED);
         Order paid = orderIn(OrderStatus.PAID);
 
-        assertThat(orders.canCancel(fresh, "c-1")).isEligible().from(OrderStatus.NEW);
-        assertThat(orders.canCancel(declined, "c-1")).isEligible().from(OrderStatus.PAYMENT_DECLINED);
-        assertThat(orders.canCancel(paid, "c-1")).hasNoTransition()
+        assertThat(orders.canCancel(fresh, new BatchId("c-1"))).isEligible().from(OrderStatus.NEW);
+        assertThat(orders.canCancel(declined, new BatchId("c-1"))).isEligible().from(OrderStatus.PAYMENT_DECLINED);
+        assertThat(orders.canCancel(paid, new BatchId("c-1"))).hasNoTransition()
                 .hasReason("money was charged: requires a refund");
     }
 

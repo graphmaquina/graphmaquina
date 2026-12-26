@@ -62,11 +62,11 @@ declares a check of `retry(Order order)`, which takes no input:
 Eligibility<Order, OrderStatus, OrderTransition> canRetry(Order order);
 ```
 
-and one of `cancel(Order order, String cancellationId)`, whose input is the cancellation identifier:
+and one of `cancel(Order order, BatchId cancellationId)`, whose input is the cancellation identifier:
 
 ```java
 @OrdersGraph.Check(id = OrderTransition.CANCEL)
-Eligibility<Order, OrderStatus, OrderTransition> canCancel(Order order, String cancellationId);
+Eligibility<Order, OrderStatus, OrderTransition> canCancel(Order order, BatchId cancellationId);
 ```
 
 The `id` may also name a gate the facade declares on itself, which no operation executes: its check takes the entity
@@ -126,9 +126,9 @@ Order fresh = orderIn(OrderStatus.NEW);
 Order declined = orderIn(OrderStatus.PAYMENT_DECLINED);
 Order paid = orderIn(OrderStatus.PAID);
 
-assertThat(orders.canCancel(fresh, "c-1")).isEligible().from(OrderStatus.NEW);
-assertThat(orders.canCancel(declined, "c-1")).isEligible().from(OrderStatus.PAYMENT_DECLINED);
-assertThat(orders.canCancel(paid, "c-1")).hasNoTransition()
+assertThat(orders.canCancel(fresh, new BatchId("c-1"))).isEligible().from(OrderStatus.NEW);
+assertThat(orders.canCancel(declined, new BatchId("c-1"))).isEligible().from(OrderStatus.PAYMENT_DECLINED);
+assertThat(orders.canCancel(paid, new BatchId("c-1"))).hasNoTransition()
         .hasReason("money was charged: requires a refund");
 ```
 
@@ -141,18 +141,18 @@ A `StateMachine`, the machine the DSL builds and the one a generated facade wrap
 Eligibility<Order, OrderStatus, OrderTransition> retry =
         machine.eligibility(order, OrderTransition.RETRY);
 Eligibility<Order, OrderStatus, OrderTransition> cancel =
-        machine.eligibility(order, OrderTransition.CANCEL, "c-1");
+        machine.eligibility(order, OrderTransition.CANCEL, new BatchId("c-1"));
 ```
 
 The first asks whether `execute(order, OrderTransition.RETRY)` would be admitted, and its guards read an empty
-`input()`. The second asks about `execute(order, OrderTransition.CANCEL, "c-1")`, and its guards read `"c-1"`. A
-`StateMachine` knows nothing of the operations a facade declares, so it answers for any identifier of its catalogue,
-as `execute` does: an identifier that only a failure route, a cascade or a watch takes is answered by the edge it
-keys from the current state, and the exit of a sub-machine, which no facade can check, is answered as
+`input()`. The second asks about `execute(order, OrderTransition.CANCEL, new BatchId("c-1"))`, and its guards read that
+`BatchId`. A `StateMachine` knows nothing of the operations a facade declares, so it answers for any identifier of its
+catalogue, as `execute` does: an identifier that only a failure route, a cascade or a watch takes is answered by the
+edge it keys from the current state, and the exit of a sub-machine, which no facade can check, is answered as
 [sub-machines](#sub-machines) shows. A null argument throws `NullPointerException`, and an identifier of another
-catalogue, which only raw types let through, `IllegalArgumentException`, before the check starts. On a
-`StateMachine` of your own, the interface's two `eligibility` methods are defaults that throw
-`UnsupportedOperationException`; the machines the runtime builds implement them.
+catalogue, which only raw types let through, `IllegalArgumentException`, before the check starts. On a `StateMachine` of
+your own, the interface's two `eligibility` methods are defaults that throw `UnsupportedOperationException`; the
+machines the runtime builds implement them.
 
 ## Read the answer
 
