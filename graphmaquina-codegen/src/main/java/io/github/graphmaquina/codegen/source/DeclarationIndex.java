@@ -200,9 +200,36 @@ public final class DeclarationIndex implements AutoCloseable {
             case TypeUse.Wildcard wildcard -> new TypeUse.Wildcard(
                     wildcard.upperBound().map((TypeUse bound) -> canonicalize(context, bound, header, pendingOwners)),
                     wildcard.lowerBound().map((TypeUse bound) -> canonicalize(context, bound, header, pendingOwners)));
-            case TypeUse.Variable variable -> variable;
+            case TypeUse.Variable variable -> memberTypeNamed(context, variable, header)
+                    .map((TypeUse type) -> canonicalize(context, type, header, pendingOwners)).orElse(variable);
             case TypeUse.Primitive primitive -> primitive;
         };
+    }
+
+    /**
+     * The name of {@code variable} as the use of a member type, where the source of {@code context} spells it and javac
+     * reads it as one: a member type the declaration of the type parameter declares itself, or one a declaration nested
+     * in that one, from {@code context} outwards, declares or inherits. Empty where the name is the variable's: the type
+     * parameter of a method is never hidden, nor is one of {@code context} in its own header, and a binary holds a
+     * variable only where javac read one.
+     */
+    private Optional<TypeUse> memberTypeNamed(TypeHeader context, TypeUse.Variable variable, boolean header) {
+        String owner = variable.key().declaringType();
+        List<TypeHeader> scopes = scopes(context, header);
+        if (context.origin().isEmpty()
+                || scopes.stream().noneMatch((TypeHeader scope) -> scope.canonicalName().equals(owner))) {
+            return Optional.empty();
+        }
+        for (TypeHeader scope : scopes) {
+            boolean generic = scope.canonicalName().equals(owner);
+            Optional<TypeHeader> member = generic
+                    ? declared(owner + '.' + variable.name(), packageOf(scope).isEmpty())
+                    : memberType(scope, variable.name(), new HashSet<>());
+            if (generic || member.isPresent()) {
+                return member.map((TypeHeader type) -> TypeUse.Declared.of(variable.name()));
+            }
+        }
+        return Optional.empty();
     }
 
     /**

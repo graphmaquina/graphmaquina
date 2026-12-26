@@ -17,7 +17,8 @@ import java.util.Optional;
 /**
  * Translates the type trees an original source spells into the {@link TypeUse}s of its headers, and spells them as
  * the declaration writes them. A tree is read unresolved: a simple name is a type variable exactly when
- * {@code variables} holds a type parameter of that name in scope, and every other name is kept as written.
+ * {@code variables} holds a type parameter of that name in scope, and every other name is kept as written. A member
+ * type may still take that name over, which {@link DeclarationIndex#canonicalize} tells.
  *
  * <p>{@link MirrorTypeUses} reads the binaries of the classpath into the same model from the type mirrors javac
  * resolved them into, which already know their type variables and canonical names. The two produce one model from two
