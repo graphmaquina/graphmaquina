@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * The includes and excludes one compiler execution selects its sources with, matched the way the directory
@@ -78,20 +80,20 @@ import java.util.regex.PatternSyntaxException;
  */
 final class SourcePatterns {
 
-    private static final String REGEX = "%regex[";
-    private static final String ANT = "%ant[";
+    private static final String REGEX_PREFIX = "%regex[";
+    private static final String ANT_PREFIX = "%ant[";
 
     /**
      * The default excludes of plexus-utils 4.0.2, in its order: the companions editors and copies from macOS leave
      * beside a source, the files of version control systems, and their directories with everything inside them.
      */
-    private static final List<String> DEFAULT_EXCLUDES = List.of("**/*~", "**/#*#", "**/.#*", "**/%*%", "**/._*",
-            "**/CVS", "**/CVS/**", "**/.cvsignore", "**/RCS", "**/RCS/**", "**/SCCS", "**/SCCS/**", "**/vssver.scc",
-            "**/project.pj", "**/.svn", "**/.svn/**", "**/.arch-ids", "**/.arch-ids/**", "**/.bzr", "**/.bzr/**",
-            "**/.MySCMServerInfo", "**/.DS_Store", "**/.metadata", "**/.metadata/**", "**/.hg", "**/.hg/**",
-            "**/.git", "**/.git/**", "**/.gitignore", "**/BitKeeper", "**/BitKeeper/**", "**/ChangeSet",
+    private static final List<SourcePattern> DEFAULT_EXCLUDES = Stream.of("**/*~", "**/#*#", "**/.#*", "**/%*%",
+            "**/._*", "**/CVS", "**/CVS/**", "**/.cvsignore", "**/RCS", "**/RCS/**", "**/SCCS", "**/SCCS/**",
+            "**/vssver.scc", "**/project.pj", "**/.svn", "**/.svn/**", "**/.arch-ids", "**/.arch-ids/**", "**/.bzr",
+            "**/.bzr/**", "**/.MySCMServerInfo", "**/.DS_Store", "**/.metadata", "**/.metadata/**", "**/.hg",
+            "**/.hg/**", "**/.git", "**/.git/**", "**/.gitignore", "**/BitKeeper", "**/BitKeeper/**", "**/ChangeSet",
             "**/ChangeSet/**", "**/_darcs", "**/_darcs/**", "**/.darcsrepo", "**/.darcsrepo/**", "**/-darcs-backup*",
-            "**/.darcs-temp-mail");
+            "**/.darcs-temp-mail").map(SourcePattern::new).toList();
 
     private final List<ScannerPattern> includes;
     private final List<ScannerPattern> excludes;
@@ -110,11 +112,19 @@ final class SourcePatterns {
      * @param excludes the patterns of the sources it leaves out
      * @param separator the file separator of the platform the build runs on, {@code /} or {@code \}
      */
-    SourcePatterns(List<String> includes, List<String> excludes, char separator) {
+    SourcePatterns(List<SourcePattern> includes, List<SourcePattern> excludes, char separator) {
         this.includes = read(List.copyOf(includes), separator);
         this.excludes = read(List.copyOf(excludes), separator);
         this.defaultExcludes = read(DEFAULT_EXCLUDES, separator);
         this.separator = separator;
+    }
+
+    /**
+     * Whether a default exclude that ends in {@code /**} names {@code directory}, so that the scanner of the compiler
+     * reads nothing inside it, rather than leaving out only the files of that name.
+     */
+    static boolean leavesOutEverythingIn(PathName directory) {
+        return DEFAULT_EXCLUDES.contains(new SourcePattern("**/" + directory + "/**"));
     }
 
     /**
@@ -155,15 +165,15 @@ final class SourcePatterns {
 
                     @Override
                     public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) {
-                        return directory.equals(root) || entered(relativePath(root, directory))
+                        return directory.equals(root) || entered(scannerPath(root, directory))
                                 ? FileVisitResult.CONTINUE
                                 : FileVisitResult.SKIP_SUBTREE;
                     }
 
                     @Override
                     public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
-                        if (attributes.isRegularFile() && file.getFileName().toString().endsWith(".java")
-                                && matched(relativePath(root, file))) {
+                        if (attributes.isRegularFile() && file.getFileName().toString().endsWith(SourcePath.JAVA_SUFFIX)
+                                && matched(scannerPath(root, file))) {
                             selected.add(file);
                         }
                         return FileVisitResult.CONTINUE;
@@ -183,10 +193,10 @@ final class SourcePatterns {
      * enters every directory on the way to it, and the patterns include it and exclude it neither here nor by
      * default.
      *
-     * @param path the path of a source relative to its root, its names separated by {@code /}
+     * @param path the path of a source relative to its root
      * @return {@code true} if javac compiles that source
      */
-    boolean selects(String path) {
+    boolean selects(SourcePath path) {
         return skippedDirectory(path).isEmpty() && matched(scannerPath(path, separator));
     }
 
@@ -194,15 +204,15 @@ final class SourcePatterns {
      * The first directory on the way from a root to {@code path} that the scanner of the compiler does not enter, so
      * that it never reaches that path.
      *
-     * @param path a path relative to its root, its names separated by {@code /}
+     * @param path a path relative to its root
      * @return that directory, relative to the root; empty when the scanner enters every directory above the path
      */
-    Optional<String> skippedDirectory(String path) {
-        List<String> names = names(path, '/');
+    Optional<SourcePath> skippedDirectory(SourcePath path) {
+        List<PathName> names = names(path);
         for (int depth = 1; depth < names.size(); depth++) {
-            List<String> directory = names.subList(0, depth);
-            if (!entered(String.join(String.valueOf(separator), directory))) {
-                return Optional.of(String.join("/", directory));
+            List<PathName> directory = names.subList(0, depth);
+            if (!entered(ScannerPath.of(directory, separator))) {
+                return Optional.of(SourcePath.of(directory));
             }
         }
         return Optional.empty();
@@ -212,40 +222,37 @@ final class SourcePatterns {
      * Whether the scanner of the compiler, once it reaches the directory at the relative {@code path}, enters it: when
      * the patterns include it and exclude it neither here nor by default, or when an include could match a path below
      * it. Without includes it enters every directory.
-     *
-     * @param path the path of the directory as the scanner spells it, its names separated by {@link #separator}
      */
-    private boolean entered(String path) {
+    private boolean entered(ScannerPath path) {
         return includes.isEmpty() || matched(path)
-                || includes.stream().anyMatch((ScannerPattern pattern) -> pattern.couldMatchBelow(path, separator));
+                || includes.stream().anyMatch((ScannerPattern pattern) -> pattern.couldMatchBelow(path));
     }
 
-    /**
-     * Whether the relative {@code path} is included, and excluded neither here nor by default. The path is split
-     * into its names once, for every pattern.
-     *
-     * @param path the path as the scanner spells it, its names separated by {@link #separator}
-     */
-    private boolean matched(String path) {
-        List<String> names = names(path, separator);
+    /** Whether the relative {@code path} is included, and excluded neither here nor by default. */
+    private boolean matched(ScannerPath path) {
         boolean included = includes.isEmpty()
-                || includes.stream().anyMatch((ScannerPattern pattern) -> pattern.matches(path, names));
-        return included && excludes.stream().noneMatch((ScannerPattern pattern) -> pattern.matches(path, names))
-                && defaultExcludes.stream().noneMatch((ScannerPattern pattern) -> pattern.matches(path, names));
+                || includes.stream().anyMatch((ScannerPattern pattern) -> pattern.matches(path));
+        return included && excludes.stream().noneMatch((ScannerPattern pattern) -> pattern.matches(path))
+                && defaultExcludes.stream().noneMatch((ScannerPattern pattern) -> pattern.matches(path));
     }
 
     /** The path of {@code file} relative to {@code root} as the scanner spells it. */
-    private String relativePath(Path root, Path file) {
-        List<String> names = new ArrayList<>();
+    private ScannerPath scannerPath(Path root, Path file) {
+        List<PathName> names = new ArrayList<>();
         for (Path name : root.relativize(file)) {
-            names.add(name.toString());
+            names.add(new PathName(name.toString()));
         }
-        return String.join(String.valueOf(separator), names);
+        return ScannerPath.of(names, separator);
     }
 
-    /** The relative {@code path}, its names separated by {@code /}, as the scanner spells it with {@code separator}. */
-    private static String scannerPath(String path, char separator) {
-        return String.join(String.valueOf(separator), names(path, '/'));
+    /** The relative {@code path} as the scanner spells it with {@code separator}. */
+    private static ScannerPath scannerPath(SourcePath path, char separator) {
+        return ScannerPath.of(names(path), separator);
+    }
+
+    /** The names of {@code path}, empty ones left out. */
+    private static List<PathName> names(SourcePath path) {
+        return split(path.value(), '/').map(PathName::new).toList();
     }
 
     /**
@@ -253,37 +260,36 @@ final class SourcePatterns {
      * {@code separator}. The pattern is read anew on every call.
      *
      * @param pattern an include or exclude, as the POM spells it
-     * @param path a path relative to its source root, its names separated by {@code /}
+     * @param path a path relative to its source root
      * @param separator the file separator of the platform the build runs on, {@code /} or {@code \}
      * @return {@code true} if the pattern selects that path
      */
-    static boolean matches(String pattern, String path, char separator) {
-        String spelled = scannerPath(path, separator);
-        return ScannerPattern.of(pattern, separator).matches(spelled, names(spelled, separator));
+    static boolean matches(SourcePattern pattern, SourcePath path, char separator) {
+        return ScannerPattern.of(pattern, separator).matches(scannerPath(path, separator));
     }
 
     /** Each of {@code patterns}, read for the file separator {@code separator}, in their order. */
-    private static List<ScannerPattern> read(List<String> patterns, char separator) {
-        return patterns.stream().map((String pattern) -> ScannerPattern.of(pattern, separator)).toList();
+    private static List<ScannerPattern> read(List<SourcePattern> patterns, char separator) {
+        return patterns.stream().map((SourcePattern pattern) -> ScannerPattern.of(pattern, separator)).toList();
     }
 
     /**
-     * One of the two tests of {@link ScannerPattern#couldMatchBelow}: whether the include {@code ant}, whose names
-     * are {@code pattern}, starts with {@code pathSeparator} exactly when {@code path} does, and its names match the
-     * names of {@code path}, separated by {@code pathSeparator}, one by one, up to its first {@code **} or to the last
-     * name of the path, whichever comes first.
+     * One of the two tests of {@link ScannerPattern#couldMatchBelow}: whether the include {@code antSpelling}, whose
+     * names are {@code pattern}, starts with the separator of {@code path} exactly when that path does, and its names
+     * match the names of the path one by one, up to its first {@code **} or to the last name of the path, whichever
+     * comes first.
      */
-    private static boolean startMatches(String ant, List<String> pattern, String path, char pathSeparator) {
-        if (ant.startsWith(String.valueOf(pathSeparator)) != path.startsWith(String.valueOf(pathSeparator))) {
+    private static boolean startMatches(String antSpelling, List<NamePattern> pattern, ScannerPath path) {
+        if (!path.startsLike(antSpelling)) {
             return false;
         }
-        List<String> directory = names(path, pathSeparator);
+        List<PathName> directory = path.names();
         int at = 0;
         while (at < pattern.size() && at < directory.size()) {
-            if (pattern.get(at).equals("**")) {
+            if (pattern.get(at).equals(NamePattern.ANY_NAMES)) {
                 return true;
             }
-            if (!matchesName(pattern.get(at), directory.get(at))) {
+            if (!pattern.get(at).matches(directory.get(at))) {
                 return false;
             }
             at++;
@@ -298,9 +304,9 @@ final class SourcePatterns {
      * backslashes where it is {@code \}; in any other pattern, every occurrence of the other separator turned into
      * {@code separator}, after which {@code **} is appended to it when it ends with the separator.
      */
-    private static String normalized(String pattern, char separator) {
-        String normalized = pattern.trim();
-        if (normalized.startsWith(REGEX)) {
+    private static String normalized(SourcePattern pattern, char separator) {
+        String normalized = pattern.value().trim();
+        if (normalized.startsWith(REGEX_PREFIX)) {
             return separator == '\\' ? normalized.replace("/", "\\\\") : normalized.replace("\\\\", "/");
         }
         normalized = normalized.replace(separator == '/' ? '\\' : '/', separator);
@@ -308,31 +314,33 @@ final class SourcePatterns {
     }
 
     /** The Ant pattern a normalized pattern that is no regular expression stands for, unwrapped from {@code %ant[]}. */
-    private static String ant(String normalized) {
-        return spelled(normalized, ANT) ? normalized.substring(ANT.length(), normalized.length() - 1) : normalized;
+    private static String ant(String spelling) {
+        return spelled(spelling, ANT_PREFIX)
+            ? spelling.substring(ANT_PREFIX.length(), spelling.length() - 1)
+            : spelling;
     }
 
     /**
-     * Whether plexus-utils reads {@code pattern} as spelled with {@code prefix}: it starts with that prefix, ends with
-     * {@code ]} and holds at least two characters between them.
+     * Whether plexus-utils reads the pattern {@code spelling} as spelled with {@code prefix}: it starts with that
+     * prefix, ends with {@code ]} and holds at least two characters between them.
      */
-    private static boolean spelled(String pattern, String prefix) {
-        return pattern.length() > prefix.length() + 2 && pattern.startsWith(prefix) && pattern.endsWith("]");
+    private static boolean spelled(String spelling, String prefix) {
+        return spelling.length() > prefix.length() + 2 && spelling.startsWith(prefix) && spelling.endsWith("]");
     }
 
-    /** The names of {@code path} that {@code separator} separates, empty ones left out. */
-    private static List<String> names(String path, char separator) {
-        List<String> names = new ArrayList<>();
+    /** The parts of {@code spelling}, a path or a pattern, that {@code separator} separates, empty ones left out. */
+    private static Stream<String> split(String spelling, char separator) {
+        List<String> parts = new ArrayList<>();
         int start = 0;
-        for (int at = 0; at <= path.length(); at++) {
-            if (at == path.length() || path.charAt(at) == separator) {
+        for (int at = 0; at <= spelling.length(); at++) {
+            if (at == spelling.length() || spelling.charAt(at) == separator) {
                 if (at > start) {
-                    names.add(path.substring(start, at));
+                    parts.add(spelling.substring(start, at));
                 }
                 start = at + 1;
             }
         }
-        return names;
+        return parts.stream();
     }
 
     /** {@code expression} compiled; empty when it does not compile. */
@@ -345,11 +353,11 @@ final class SourcePatterns {
     }
 
     /** Whether the names of the pattern from {@code next} on match the names of the path from {@code at} on. */
-    private static boolean matches(List<String> pattern, int next, List<String> path, int at) {
+    private static boolean matches(List<NamePattern> pattern, int next, List<PathName> path, int at) {
         if (next == pattern.size()) {
             return at == path.size();
         }
-        if (pattern.get(next).equals("**")) {
+        if (pattern.get(next).equals(NamePattern.ANY_NAMES)) {
             for (int skipped = at; skipped <= path.size(); skipped++) {
                 if (matches(pattern, next + 1, path, skipped)) {
                     return true;
@@ -357,39 +365,85 @@ final class SourcePatterns {
             }
             return false;
         }
-        return at < path.size() && matchesName(pattern.get(next), path.get(at))
+        return at < path.size() && pattern.get(next).matches(path.get(at))
                 && matches(pattern, next + 1, path, at + 1);
     }
 
     /**
-     * Whether one name of a path matches one name of a pattern, as {@code SelectorUtils.match} of plexus-utils
-     * matches it, one {@code char} at a time: {@code *} stands for any run of chars, line terminators included, and
-     * {@code ?} for one char, so a character outside the Basic Multilingual Plane, a surrogate pair, takes two.
+     * The path of a file or a directory relative to its source root, as the scanner of the compiler spells it: its
+     * names separated by the file separator of the platform the build runs on, where a {@link SourcePath} always uses
+     * {@code /}. It is split into its names once, for every pattern it is matched against.
+     *
+     * @param spelling the path
+     * @param separator the file separator it is spelled with
+     * @param names the names that separator separates in it, empty ones left out
      */
-    private static boolean matchesName(String pattern, String name) {
-        int next = 0;
-        int at = 0;
-        int star = -1;
-        int resumed = 0;
-        while (at < name.length()) {
-            if (next < pattern.length() && pattern.charAt(next) == '*') {
-                star = next++;
-                resumed = at;
-            } else if (next < pattern.length()
-                    && (pattern.charAt(next) == '?' || pattern.charAt(next) == name.charAt(at))) {
-                next++;
-                at++;
-            } else if (star >= 0) {
-                next = star + 1;
-                at = ++resumed;
-            } else {
-                return false;
+    private record ScannerPath(String spelling, char separator, List<PathName> names) {
+
+        /** The path {@code spelling}, read for the file separator {@code separator}. */
+        static ScannerPath of(String spelling, char separator) {
+            return new ScannerPath(spelling, separator, split(spelling, separator).map(PathName::new).toList());
+        }
+
+        /** The path of {@code names}, spelled with {@code separator}. */
+        static ScannerPath of(List<PathName> names, char separator) {
+            return of(names.stream().map(PathName::value).collect(Collectors.joining(String.valueOf(separator))),
+                separator);
+        }
+
+        /** Whether both this path and the pattern {@code patternSpelling} start with the separator, or neither does. */
+        boolean startsLike(String patternSpelling) {
+            String start = String.valueOf(separator);
+            return patternSpelling.startsWith(start) == spelling.startsWith(start);
+        }
+    }
+
+    /**
+     * One name of an Ant pattern, between two of its separators.
+     *
+     * @param value the name, in which {@code *} and {@code ?} stand for other characters
+     */
+    private record NamePattern(String value) {
+
+        /** The name that stands for any number of names, none included, rather than for one. */
+        static final NamePattern ANY_NAMES = new NamePattern("**");
+
+        @Override
+        public String toString() {
+            return value;
+        }
+
+        /**
+         * Whether one name of a path matches this one, as {@code SelectorUtils.match} of plexus-utils
+         * matches it, one {@code char} at a time: {@code *} stands for any run of chars, line terminators included, and
+         * {@code ?} for one char, so a character outside the Basic Multilingual Plane, a surrogate pair, takes two.
+         */
+        boolean matches(PathName path) {
+            String name = path.value();
+            int next = 0;
+            int at = 0;
+            int star = -1;
+            int resumed = 0;
+            while (at < name.length()) {
+                if (next < value.length() && value.charAt(next) == '*') {
+                    star = next++;
+                    resumed = at;
+                } else if (next < value.length()
+                        && (value.charAt(next) == '?' || value.charAt(next) == name.charAt(at))) {
+                    next++;
+                    at++;
+                } else if (star >= 0) {
+                    next = star + 1;
+                    at = ++resumed;
+                } else {
+                    return false;
+                }
             }
+            while (next < value.length() && value.charAt(next) == '*') {
+                next++;
+            }
+            return next == value.length();
         }
-        while (next < pattern.length() && pattern.charAt(next) == '*') {
-            next++;
-        }
-        return next == pattern.length();
     }
 
     /**
@@ -400,55 +454,55 @@ final class SourcePatterns {
      * @param expression the regular expression a pattern spelled {@code %regex[...]} stands for; empty for any other
      * @param regex that expression compiled; empty for any other pattern, and for an expression that does not compile,
      *     which then fails, as {@link String#matches} fails over it, each time a path is matched against it
-     * @param antPattern the Ant pattern any other pattern stands for; empty for a regular expression
+     * @param antSpelling the Ant pattern any other pattern stands for; empty for a regular expression
      * @param antNames the names of that Ant pattern, empty ones left out; none for a regular expression
      */
-    private record ScannerPattern(Optional<String> expression, Optional<Pattern> regex, String antPattern,
-            List<String> antNames) {
+    private record ScannerPattern(Optional<String> expression, Optional<Pattern> regex, String antSpelling,
+            List<NamePattern> antNames) {
 
         /** {@code pattern} as the scanner reads it for the file separator {@code separator}. */
-        static ScannerPattern of(String pattern, char separator) {
+        static ScannerPattern of(SourcePattern pattern, char separator) {
             String normalized = normalized(pattern, separator);
-            if (spelled(normalized, REGEX)) {
-                String expression = normalized.substring(REGEX.length(), normalized.length() - 1);
+            if (spelled(normalized, REGEX_PREFIX)) {
+                String expression = normalized.substring(REGEX_PREFIX.length(), normalized.length() - 1);
                 return new ScannerPattern(Optional.of(expression), compiled(expression), "", List.of());
             }
             String ant = ant(normalized);
-            return new ScannerPattern(Optional.empty(), Optional.empty(), ant, names(ant, separator));
+            return new ScannerPattern(Optional.empty(), Optional.empty(), ant,
+                split(ant, separator).map(NamePattern::new).toList());
         }
 
         /**
          * Whether a relative path matches this pattern.
          *
-         * @param path the path as the scanner spells it, its names separated by the separator this pattern is read for
-         * @param names the names of that path, empty ones left out
+         * @param path the path, spelled with the separator this pattern is read for
          */
-        boolean matches(String path, List<String> names) {
+        boolean matches(ScannerPath path) {
             if (expression.isPresent()) {
-                return regex.isPresent() ? regex.get().matcher(path).matches() : path.matches(expression.get());
+                return regex.isPresent() ? regex.get().matcher(path.spelling()).matches()
+                    : path.spelling().matches(expression.get());
             }
-            return SourcePatterns.matches(antNames, 0, names, 0);
+            return SourcePatterns.matches(antNames, 0, path.names(), 0);
         }
 
         /**
          * Whether plexus-utils judges that this include could match a path below the directory at the relative
          * {@code path}, which lets its scanner into that directory: a regular expression always could; any other
          * include could when either of two tests passes, one over the path as the scanner spells it, with
-         * {@code separator}, and one over the path with every backslash read as {@code /}, with {@code /} as the
-         * separator. A relative path never starts with a separator, so where {@code separator} is {@code /}, an
+         * its separator, and one over the path with every backslash read as {@code /}, with {@code /} as the
+         * separator. A relative path never starts with a separator, so where that separator is {@code /}, an
          * include that starts with one passes neither test, and the second only differs from the first for a name
          * that holds a backslash. Where it is {@code \}, the include, its separators rewritten to {@code \}, does not
          * start with {@code /}, so the second test reads it as if it had no leading separator.
          *
-         * @param path the path of the directory as the scanner spells it, its names separated by {@code separator}
-         * @param separator the file separator this include is read for
+         * @param path the path of the directory, spelled with the separator this include is read for
          */
-        boolean couldMatchBelow(String path, char separator) {
+        boolean couldMatchBelow(ScannerPath path) {
             if (expression.isPresent()) {
                 return true;
             }
-            return startMatches(antPattern, antNames, path, separator)
-                    || startMatches(antPattern, antNames, path.replace('\\', '/'), '/');
+            return startMatches(antSpelling, antNames, path)
+                    || startMatches(antSpelling, antNames, ScannerPath.of(path.spelling().replace('\\', '/'), '/'));
         }
     }
 }

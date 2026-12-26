@@ -104,10 +104,10 @@ class JdkOnPathTest {
     public static void main(String[] arguments) throws IOException {
         Path project = Path.of(arguments[0]);
         if (arguments[1].equals("windows")) {
-            System.out.println(Jdk.launcher("tool", project, true));
+            System.out.println(Jdk.launcher(new Executable("tool"), project, true));
             return;
         }
-        System.out.println(Jdk.launcher("tool", project));
+        System.out.println(Jdk.launcher(new Executable("tool"), project));
         Process process = new ProcessBuilder("tool").directory(project.toFile()).redirectErrorStream(true).start();
         System.out.println(new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip());
     }

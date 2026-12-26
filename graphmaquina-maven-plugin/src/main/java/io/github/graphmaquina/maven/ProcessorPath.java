@@ -30,11 +30,14 @@ final class ProcessorPath {
     private static final Runtime.Version ABOVE_EVERY_RELEASE =
         Runtime.Version.parse(Integer.toString(Integer.MAX_VALUE));
 
+    /** What the URL of an entry of a jar starts with. */
+    private static final String JAR_PREFIX = "jar:";
+
     /** What the URL of a file starts with. */
-    private static final String FILE_SCHEME = "file:";
+    private static final String FILE_PREFIX = "file:";
 
     /** What follows the scheme in the URL of a file that names this machine. */
-    private static final String LOCAL_HOST = "//localhost";
+    private static final String LOCAL_HOST_PREFIX = "//localhost";
 
     private ProcessorPath() {
     }
@@ -64,7 +67,7 @@ final class ProcessorPath {
      * @param feature the feature release of the JDK that javac belongs to, {@code 0} when it is unknown
      * @return {@code true} if a directory or a jar the path reaches holds the file for that release
      */
-    static boolean reaches(List<Path> entries, String file, int feature) {
+    static boolean reaches(List<Path> entries, ResourceName file, int feature) {
         Runtime.Version release = feature > 0 ? Runtime.Version.parse(Integer.toString(feature)) : ABOVE_EVERY_RELEASE;
         List<URL> urls = new ArrayList<>();
         for (Path entry : entries) {
@@ -76,8 +79,8 @@ final class ProcessorPath {
         }
         URLClassLoader loader = new URLClassLoader(urls.toArray(new URL[0]), null);
         try {
-            for (String name : List.of(file, JarFile.MANIFEST_NAME)) {
-                Enumeration<URL> found = loader.findResources(name);
+            for (ResourceName name : List.of(file, new ResourceName(JarFile.MANIFEST_NAME))) {
+                Enumeration<URL> found = loader.findResources(name.value());
                 while (found.hasMoreElements()) {
                     URL resource = found.nextElement();
                     Optional<File> jar = jarOf(resource);
@@ -105,9 +108,9 @@ final class ProcessorPath {
      * Whether {@code jar} holds {@code file} for {@code release}, read as a multi-release jar when its manifest
      * declares it one. A jar that cannot be opened holds nothing.
      */
-    private static boolean holds(File jar, String file, Runtime.Version release) {
+    private static boolean holds(File jar, ResourceName file, Runtime.Version release) {
         try (JarFile read = new JarFile(jar, true, ZipFile.OPEN_READ, release)) {
-            return read.getJarEntry(file) != null;
+            return read.getJarEntry(file.value()) != null;
         } catch (IOException unreadable) {
             return false;
         }
@@ -124,12 +127,12 @@ final class ProcessorPath {
     private static Optional<File> jarOf(URL resource) {
         String entry = resource.getFile();
         int end = entry.lastIndexOf("!/");
-        if (!"jar".equals(resource.getProtocol()) || end < 0 || !entry.startsWith(FILE_SCHEME)) {
+        if (!resource.toExternalForm().startsWith(JAR_PREFIX) || end < 0 || !entry.startsWith(FILE_PREFIX)) {
             return Optional.empty();
         }
-        String path = entry.substring(FILE_SCHEME.length(), end);
-        if (path.regionMatches(true, 0, LOCAL_HOST, 0, LOCAL_HOST.length())) {
-            path = path.substring(LOCAL_HOST.length());
+        String path = entry.substring(FILE_PREFIX.length(), end);
+        if (path.regionMatches(true, 0, LOCAL_HOST_PREFIX, 0, LOCAL_HOST_PREFIX.length())) {
+            path = path.substring(LOCAL_HOST_PREFIX.length());
         }
         return Optional.of(new File(URLDecoder.decode(path.replace("+", "%2B"), StandardCharsets.UTF_8)));
     }

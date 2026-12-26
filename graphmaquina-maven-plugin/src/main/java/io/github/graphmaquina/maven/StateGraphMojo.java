@@ -15,20 +15,13 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.FileSystemLoopException;
-import java.nio.file.FileVisitOption;
-import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.SimpleFileVisitor;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
-import java.util.EnumSet;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -44,10 +37,8 @@ import java.util.Set;
  * export is the one operation that reads the project's classes: its request names the project's runtime classpath,
  * which the generator loads the machines from in a class loader of its own, inside that separate process.</p>
  *
- * <p>The request is serialized by the small encoder below rather than through the generator's own codec: this
- * plugin depends on the documented JSON shape, not on the {@code graphmaquina-codegen} classes. Strings are
- * written as UTF-8 text with only the escapes JSON requires — a quote, a backslash and every character below
- * {@code U+0020} — so a path carrying spaces, quotes, backslashes or non-ASCII characters round-trips exactly.</p>
+ * <p>The request is serialized by {@code RequestDocument}, and {@code GeneratorContract} holds every name this plugin
+ * shares with the generator and the annotation processor.</p>
  *
  * <p>Every directory is derived from the project model — its source roots, or the {@code <compileSourceRoots>} a
  * compiler execution declares in their place, its build directory and its class output directories — so a project
@@ -58,48 +49,20 @@ import java.util.Set;
  */
 public abstract class StateGraphMojo extends AbstractMojo {
 
-    /** The generator's entry point, as its command-line contract names it. */
-    private static final String MAIN_CLASS = "io.github.graphmaquina.codegen.CodegenMain";
-
-    /** The lowest Java feature release the generator and the compilation it prepares are supported on. */
-    private static final int MINIMUM_LANGUAGE_VERSION = 21;
-
     /** The name of the request file every step of one compilation reads, inside that compilation's directory. */
-    private static final String REQUEST = "request.json";
+    private static final Path REQUEST = Path.of("request.json");
 
     /** The directory, under the build directory, that holds the manifests and inventories of a compilation. */
-    private static final String WORK = "graphmaquina";
+    private static final Path WORK = Path.of("graphmaquina");
 
     /** The request of the export, inside the compilation's directory under {@link #WORK}. */
-    private static final String EXPORT_REQUEST = "export-request.json";
+    private static final Path EXPORT_REQUEST = Path.of("export-request.json");
 
     /** The directory, inside the compilation's directory under {@link #WORK}, the export writes the diagrams into. */
-    private static final String DIAGRAMS = "dot";
+    private static final Path DIAGRAMS = Path.of("dot");
 
     /** The request of the listing of export indexes, inside the main compilation's directory under {@link #WORK}. */
-    private static final String LIST_REQUEST = "list-exports-request.json";
-
-    /**
-     * The index a completed compilation publishes beside its classes: a copy of the generator's own constant, which
-     * this plugin never loads, as every name it shares with the generator is.
-     */
-    private static final String PUBLISHED_INDEX = "META-INF/graphmaquina/exports.json";
-
-    /**
-     * The names the default excludes of Ant 1.10 name outright, which the generator's walk of a whole root leaves out
-     * beside the names {@code ._*}, {@code *~}, {@code #*#}, {@code .#*} and {@code %*%}: the files and directories
-     * of version control systems, and the {@code .DS_Store} of macOS.
-     */
-    private static final Set<String> WALK_EXCLUDED_NAMES = Set.of("CVS", ".cvsignore", "SCCS", "vssver.scc", ".svn",
-        ".git", ".gitattributes", ".gitignore", ".gitmodules", ".hg", ".hgignore", ".hgsub", ".hgsubstate", ".hgtags",
-        ".bzr", ".bzrignore", ".DS_Store");
-
-    /**
-     * The directories the generator's walk of a whole root leaves out that the scanner of the compiler leaves out with
-     * everything inside them as well, since an exclude ending in {@code /**} names each: those of the version control
-     * systems both lists name. Nothing below one is read on either side.
-     */
-    private static final Set<String> PRUNED_ALIKE = Set.of("CVS", "SCCS", ".svn", ".bzr", ".hg", ".git");
+    private static final Path LIST_REQUEST = Path.of("list-exports-request.json");
 
     /** The project this compilation belongs to; injected from {@code ${project}}. */
     private MavenProject project;
@@ -153,19 +116,19 @@ public abstract class StateGraphMojo extends AbstractMojo {
      */
     final boolean skips(CompilerExecution execution) {
         String reason;
-        if ("pom".equals(project.getPackaging())) {
+        if (new Packaging(project.getPackaging()).equals(Packaging.POM)) {
             reason = "the project is packaged as pom, which compiles no Java";
-        } else if (CompilerConfiguration.idle(project, execution, lifecycles).isPresent()) {
-            reason = CompilerConfiguration.idle(project, execution, lifecycles).get();
+        } else if (CompilerConfiguration.idleReason(project, execution, lifecycles).isPresent()) {
+            reason = CompilerConfiguration.idleReason(project, execution, lifecycles).get();
         } else {
             CompilerConfiguration compiler = compiler(execution);
-            Optional<String> skip = compiler.skip();
+            Optional<Setting> skip = compiler.skip();
             if (skip.isEmpty()) {
                 return false;
             }
             reason = skip.get() + " switches the " + compiler.id() + " compilation off";
         }
-        getLog().info("StateGraph skips " + compilationId(execution.sourceSet()) + ": " + reason);
+        getLog().info("StateGraph skips " + compilationId(execution) + ": " + reason);
         return true;
     }
 
@@ -183,21 +146,21 @@ public abstract class StateGraphMojo extends AbstractMojo {
         Path build = buildDirectory();
         Path sourcesOutput = generatedSources(CompilerExecution.MAIN);
         Path processorSourcesOutput = build.resolve("generated-sources").resolve("annotations");
-        Path classesOutput = absolute(project.getBuild().getOutputDirectory());
+        Path classesOutput = absolute(Path.of(project.getBuild().getOutputDirectory()));
         CompilerConfiguration compiler = compiler(CompilerExecution.MAIN);
         return new Request(
-            project.getBasedir().getAbsolutePath(),
+            project.getBasedir(),
             originalSources(CompilerExecution.MAIN,
-                compiler.compileSourceRoots().orElse(project.getCompileSourceRoots()), sourcesOutput,
+                compiler.compileSourceRoots().orElseGet(() -> paths(project.getCompileSourceRoots())), sourcesOutput,
                 processorSourcesOutput),
             applicationClasspath(compileClasspathElements(), classesOutput),
-            sourcesOutput.toString(),
-            processorSourcesOutput.toString(),
-            classesOutput.toString(),
-            build.resolve(WORK).resolve("main").toString(),
-            compilationId("main"),
-            compiler.release().orElse(null),
-            compiler.encoding(toolchainManager, session).orElse(null));
+            sourcesOutput,
+            processorSourcesOutput,
+            classesOutput,
+            workDirectory(CompilerExecution.MAIN),
+            compilationId(CompilerExecution.MAIN),
+            compiler.release(),
+            compiler.encoding(toolchainManager, session));
     }
 
     /**
@@ -212,21 +175,21 @@ public abstract class StateGraphMojo extends AbstractMojo {
         Path build = buildDirectory();
         Path sourcesOutput = generatedSources(CompilerExecution.TEST);
         Path processorSourcesOutput = build.resolve("generated-test-sources").resolve("test-annotations");
-        Path classesOutput = absolute(project.getBuild().getTestOutputDirectory());
+        Path classesOutput = absolute(Path.of(project.getBuild().getTestOutputDirectory()));
         CompilerConfiguration compiler = compiler(CompilerExecution.TEST);
         return new Request(
-            project.getBasedir().getAbsolutePath(),
+            project.getBasedir(),
             originalSources(CompilerExecution.TEST,
-                compiler.compileSourceRoots().orElse(project.getTestCompileSourceRoots()), sourcesOutput,
-                processorSourcesOutput),
+                compiler.compileSourceRoots().orElseGet(() -> paths(project.getTestCompileSourceRoots())),
+                sourcesOutput, processorSourcesOutput),
             applicationClasspath(testClasspathElements(), classesOutput),
-            sourcesOutput.toString(),
-            processorSourcesOutput.toString(),
-            classesOutput.toString(),
-            build.resolve(WORK).resolve("test").toString(),
-            compilationId("test"),
-            compiler.release().orElse(null),
-            compiler.encoding(toolchainManager, session).orElse(null));
+            sourcesOutput,
+            processorSourcesOutput,
+            classesOutput,
+            workDirectory(CompilerExecution.TEST),
+            compilationId(CompilerExecution.TEST),
+            compiler.release(),
+            compiler.encoding(toolchainManager, session));
     }
 
     /**
@@ -280,10 +243,10 @@ public abstract class StateGraphMojo extends AbstractMojo {
      *     generation cannot be found or dated
      */
     protected final void prepare(Request request) throws MojoExecutionException {
-        Path sourcesOutput = Path.of(request.sourcesOutput());
+        Path sourcesOutput = request.sourcesOutput();
         try {
-            FileTime newest = CarrierTimestamp.newestOutput(Path.of(request.classesOutput()));
-            run("prepare-compile", request);
+            FileTime newest = CarrierTimestamp.newestOutput(request.classesOutput());
+            run(GeneratorContract.Operation.PREPARE_COMPILE, request);
             if (CarrierTimestamp.refresh(sourcesOutput, newest).isEmpty()) {
                 throw new MojoExecutionException("there is no compilation carrier of " + request.compilationId()
                     + " under " + sourcesOutput + ", although every generation emits one there: javac would compile"
@@ -317,7 +280,7 @@ public abstract class StateGraphMojo extends AbstractMojo {
     protected final void complete(Request request) throws MojoExecutionException {
         Path pendingIndex = request.pendingIndexFile();
         if (Files.isRegularFile(pendingIndex)) {
-            run("complete-compile", request);
+            run(GeneratorContract.Operation.COMPLETE_COMPILE, request);
             return;
         }
         Path pendingInventory = request.pendingInventoryFile();
@@ -326,7 +289,7 @@ public abstract class StateGraphMojo extends AbstractMojo {
                 + request.compilationId() + " — " + pendingInventory + " is there, so its previous outputs"
                 + " have been retired — but javac left no " + pendingIndex
                 + ". The StateGraph annotation processor did not run: it is what publishes the index of an"
-                + " accepted compilation. Check that " + ProcessorPathRequirements.PROCESSOR
+                + " accepted compilation. Check that " + GeneratorContract.PROCESSOR
                 + " is on the <annotationProcessorPaths> of this compilation and that annotation processing"
                 + " is not switched off.");
         }
@@ -338,14 +301,14 @@ public abstract class StateGraphMojo extends AbstractMojo {
     /**
      * Writes {@code request} into its own work directory and runs {@code operation} of the generator over it.
      *
-     * @param operation one of {@code generate}, {@code prepare-compile} and {@code complete-compile}
+     * @param operation the generation, the preparation or the completion of the compilation
      * @param request the request of the compilation this goal belongs to
      * @throws MojoExecutionException if the request cannot be written, if no {@code java} the generator can run on
      *     is found, or if the generator cannot be started, is interrupted or leaves a nonzero status
      */
-    protected final void run(String operation, Request request) throws MojoExecutionException {
-        Path requestFile = Path.of(request.workDirectory()).resolve(REQUEST);
-        write(requestFile, encode(request));
+    protected final void run(GeneratorContract.Operation operation, Request request) throws MojoExecutionException {
+        Path requestFile = request.workDirectory().resolve(REQUEST);
+        write(requestFile, RequestDocument.renderGeneration(request));
         launch(operation, requestFile);
     }
 
@@ -362,22 +325,22 @@ public abstract class StateGraphMojo extends AbstractMojo {
      */
     protected final void export(CompilerExecution execution) throws MojoExecutionException {
         boolean main = execution == CompilerExecution.MAIN;
-        Path classes = absolute(main ? project.getBuild().getOutputDirectory()
-            : project.getBuild().getTestOutputDirectory());
-        Path index = classes.resolve(PUBLISHED_INDEX);
+        Path classes = absolute(Path.of(main ? project.getBuild().getOutputDirectory()
+            : project.getBuild().getTestOutputDirectory()));
+        Path index = classes.resolve(GeneratorContract.PUBLISHED_INDEX);
         if (!Files.isRegularFile(index)) {
-            getLog().info("StateGraph skips " + compilationId(execution.sourceSet()) + ": the compilation publishes"
+            getLog().info("StateGraph skips " + compilationId(execution) + ": the compilation publishes"
                 + " no StateGraph index at " + index + ", so it declares no machine to export");
             return;
         }
-        Path work = buildDirectory().resolve(WORK).resolve(execution.sourceSet());
-        List<String> classpath = new ArrayList<>();
-        for (String element : main ? runtimeClasspathElements() : testClasspathElements()) {
-            classpath.add(absolute(element).toString());
+        Path work = workDirectory(execution);
+        List<Path> classpath = new ArrayList<>();
+        for (Path element : main ? runtimeClasspathElements() : testClasspathElements()) {
+            classpath.add(absolute(element));
         }
         Path requestFile = work.resolve(EXPORT_REQUEST);
-        write(requestFile, encodeExport(classes.toString(), classpath, work.resolve(DIAGRAMS).toString()));
-        launch("export-dot", requestFile);
+        write(requestFile, RequestDocument.renderExport(classes, classpath, work.resolve(DIAGRAMS)));
+        launch(GeneratorContract.Operation.EXPORT_DOT, requestFile);
     }
 
     /**
@@ -389,41 +352,41 @@ public abstract class StateGraphMojo extends AbstractMojo {
      *     generator cannot be started or leaves a nonzero status
      */
     protected final void listExports() throws MojoExecutionException {
-        Path classes = absolute(project.getBuild().getOutputDirectory());
-        Path requestFile = buildDirectory().resolve(WORK).resolve("main").resolve(LIST_REQUEST);
-        write(requestFile, encodeList(applicationClasspath(compileClasspathElements(), classes)));
-        launch("list-exports", requestFile);
+        Path classes = absolute(Path.of(project.getBuild().getOutputDirectory()));
+        Path requestFile = workDirectory(CompilerExecution.MAIN).resolve(LIST_REQUEST);
+        write(requestFile, RequestDocument.renderList(applicationClasspath(compileClasspathElements(), classes)));
+        launch(GeneratorContract.Operation.LIST_EXPORTS, requestFile);
     }
 
-    /** Writes {@code json} into {@code requestFile}, creating its directory. */
-    private static void write(Path requestFile, String json) throws MojoExecutionException {
+    /** Writes {@code document} into {@code requestFile}, creating its directory. */
+    private static void write(Path requestFile, String document) throws MojoExecutionException {
         try {
             Files.createDirectories(requestFile.getParent());
-            Files.writeString(requestFile, json, StandardCharsets.UTF_8);
+            Files.writeString(requestFile, document, StandardCharsets.UTF_8);
         } catch (IOException failure) {
             throw new MojoExecutionException("cannot write the StateGraph request " + requestFile, failure);
         }
     }
 
     /** Runs {@code operation} of the generator over {@code requestFile}. */
-    private void launch(String operation, Path requestFile) throws MojoExecutionException {
+    private void launch(GeneratorContract.Operation operation, Path requestFile) throws MojoExecutionException {
         List<String> command = new ArrayList<>();
-        command.add(javaExecutable());
+        command.add(javaExecutable().value());
         command.add("-cp");
-        command.add(String.join(File.pathSeparator, generatorClasspath()));
-        command.add(MAIN_CLASS);
-        command.add(operation);
-        command.add("--request");
+        command.add(generatorClasspath());
+        command.add(GeneratorContract.MAIN_CLASS.value());
+        command.add(operation.toString());
+        command.add(GeneratorContract.REQUEST_ARGUMENT);
         command.add(requestFile.toString());
         getLog().debug("running the StateGraph generator: " + String.join(" ", command));
-        execute(operation, requestFile, command);
+        execute(operation, requestFile, new ProcessBuilder(command));
     }
 
     /** Starts the generator, forwards what it printed and turns a nonzero status into a build failure. */
-    private void execute(String operation, Path requestFile, List<String> command)
+    private void execute(GeneratorContract.Operation operation, Path requestFile, ProcessBuilder command)
             throws MojoExecutionException {
         try {
-            Process process = new ProcessBuilder(command)
+            Process process = command
                     .directory(project.getBasedir())
                     .redirectOutput(ProcessBuilder.Redirect.INHERIT)
                     .start();
@@ -445,7 +408,7 @@ public abstract class StateGraphMojo extends AbstractMojo {
             }
         } catch (IOException failure) {
             throw new MojoExecutionException("cannot run the StateGraph generator: "
-                + String.join(" ", command), failure);
+                + String.join(" ", command.command()), failure);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new MojoExecutionException("interrupted while running the StateGraph generator '"
@@ -458,21 +421,21 @@ public abstract class StateGraphMojo extends AbstractMojo {
      * {@code jdk} toolchain provides, else the one of the JVM running Maven — whichever it is, once it is known
      * to belong to a JDK the generator can run on.
      */
-    private String javaExecutable() throws MojoExecutionException {
+    private Executable javaExecutable() throws MojoExecutionException {
         if (javaExecutable != null && !javaExecutable.isBlank()) {
-            return requireJdk(javaExecutable, "the configured <javaExecutable>");
+            return requireJdk(new Executable(javaExecutable), "the configured <javaExecutable>");
         }
-        Toolchain toolchain = toolchainManager.getToolchainFromBuildContext("jdk", session);
+        Toolchain toolchain = toolchainManager.getToolchainFromBuildContext(ToolchainType.JDK.value(), session);
         if (toolchain != null) {
-            String tool = toolchain.findTool("java");
-            if (tool == null) {
+            Optional<Executable> tool = JdkTool.JAVA.in(toolchain);
+            if (tool.isEmpty()) {
                 throw new MojoExecutionException("the jdk toolchain selected for this build, " + toolchain
                     + ", provides no 'java' tool, so the StateGraph generator cannot be started."
                     + " Select a jdk toolchain that provides one, or configure <javaExecutable>.");
             }
-            return requireJdk(tool, "the java of the jdk toolchain selected for this build");
+            return requireJdk(tool.get(), "the java of the jdk toolchain selected for this build");
         }
-        return requireJdk(Path.of(System.getProperty("java.home"), "bin", executableName("java")).toString(),
+        return requireJdk(new Executable(JdkTool.JAVA.in(Jdk.running()).toString()),
             "the java of the JVM running Maven");
     }
 
@@ -485,37 +448,30 @@ public abstract class StateGraphMojo extends AbstractMojo {
      * descriptor of this plugin requires Java 21, so Maven refuses an older JVM before it loads a goal.
      *
      * @param java the executable, as the build configured or selected it
-     * @param origin where the build took it from, as a failure names it
+     * @param originDescription where the build took it from, as a failure names it
      * @return {@code java} itself
      * @throws MojoExecutionException naming the executable and what it lacks
      */
-    private String requireJdk(String java, String origin) throws MojoExecutionException {
+    private Executable requireJdk(Executable java, String originDescription) throws MojoExecutionException {
         String advice = " Point <javaExecutable>, or the jdk toolchain of the build, at the java of a JDK "
-            + MINIMUM_LANGUAGE_VERSION + " or later.";
+            + Jdk.MINIMUM_RELEASE + " or later.";
         if (!Files.isRegularFile(Jdk.launcher(java, project.getBasedir().toPath()))) {
-            throw new MojoExecutionException("the StateGraph generator cannot be started, since " + origin
+            throw new MojoExecutionException("the StateGraph generator cannot be started, since " + originDescription
                 + ", " + java + ", does not exist or is not a file." + advice);
         }
         Path home = Jdk.home(java, project.getBasedir().toPath());
-        Path compiler = home.resolve("bin").resolve(executableName("javac"));
+        Path compiler = JdkTool.JAVAC.in(home);
         if (!Files.isRegularFile(compiler)) {
             throw new MojoExecutionException("the StateGraph generator needs the jdk.compiler module, but "
-                + origin + ", " + java + ", has no " + compiler.getFileName() + " beside it, so it belongs to a"
-                + " runtime, not a JDK." + advice);
+                + originDescription + ", " + java + ", has no " + compiler.getFileName() + " beside it, so it"
+                + " belongs to a runtime, not a JDK." + advice);
         }
         int release = Jdk.release(home);
-        if (release > 0 && release < MINIMUM_LANGUAGE_VERSION) {
-            throw new MojoExecutionException("the StateGraph generator needs Java " + MINIMUM_LANGUAGE_VERSION
-                + " or later, but " + origin + ", " + java + ", belongs to Java " + release + "." + advice);
+        if (release > 0 && release < Jdk.MINIMUM_RELEASE) {
+            throw new MojoExecutionException("the StateGraph generator needs Java " + Jdk.MINIMUM_RELEASE
+                + " or later, but " + originDescription + ", " + java + ", belongs to Java " + release + "." + advice);
         }
         return java;
-    }
-
-    /** The name of a JDK tool on this operating system. */
-    private static String executableName(String tool) {
-        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows")
-            ? tool + ".exe"
-            : tool;
     }
 
     /**
@@ -524,7 +480,7 @@ public abstract class StateGraphMojo extends AbstractMojo {
      * dependencies of the project being built are never on it: they are what the generator reads, not what it
      * runs with.
      */
-    private List<String> generatorClasspath() {
+    private String generatorClasspath() {
         List<String> entries = new ArrayList<>();
         for (Artifact artifact : pluginArtifacts) {
             File file = artifact.getFile();
@@ -532,20 +488,25 @@ public abstract class StateGraphMojo extends AbstractMojo {
                 entries.add(file.getAbsolutePath());
             }
         }
-        return entries;
+        return String.join(File.pathSeparator, entries);
     }
 
     /** The identity of this compilation: the configured one, else {@code groupId:artifactId:sourceSet}. */
-    private String compilationId(String sourceSet) {
+    private CompilationId compilationId(CompilerExecution execution) {
         if (compilationId != null && !compilationId.isBlank()) {
-            return compilationId;
+            return new CompilationId(compilationId);
         }
-        return project.getGroupId() + ':' + project.getArtifactId() + ':' + sourceSet;
+        return new CompilationId(project.getGroupId() + ':' + project.getArtifactId() + ':' + execution);
     }
 
     /** The build directory of the project, as an absolute path. */
     private Path buildDirectory() {
-        return absolute(project.getBuild().getDirectory());
+        return absolute(Path.of(project.getBuild().getDirectory()));
+    }
+
+    /** The directory that holds the requests, the manifests and the inventories of {@code execution}. */
+    private Path workDirectory(CompilerExecution execution) {
+        return buildDirectory().resolve(WORK).resolve(execution.toString());
     }
 
     /** The directory the generator writes the vocabulary of {@code execution} into, as an absolute path. */
@@ -580,7 +541,7 @@ public abstract class StateGraphMojo extends AbstractMojo {
      * own default excludes left out. Either is handed over under the name
      * {@link #spelling} gives it, which anchors the origins the generator publishes to the project directory.
      */
-    private List<String> originalSources(CompilerExecution execution, List<String> roots, Path sourcesOutput,
+    private List<Path> originalSources(CompilerExecution execution, List<Path> roots, Path sourcesOutput,
             Path processorSourcesOutput) throws MojoExecutionException {
         CompilerConfiguration compiler = compiler(execution);
         SourcePatterns patterns = compiler.sourcePatterns();
@@ -588,113 +549,26 @@ public abstract class StateGraphMojo extends AbstractMojo {
             CompilerConfiguration.canonical(processorSourcesOutput));
         Path projectDirectory = Path.of(project.getBasedir().getAbsolutePath()).normalize();
         Path canonicalProject = CompilerConfiguration.canonical(projectDirectory);
-        Set<String> sources = new LinkedHashSet<>();
-        for (String root : roots) {
-            Path declared = Path.of(root).isAbsolute() ? Path.of(root) : project.getBasedir().toPath().resolve(root);
+        List<Path> sources = new ArrayList<>();
+        for (Path root : roots) {
+            Path declared = project.getBasedir().toPath().resolve(root);
             Path canonicalRoot = CompilerConfiguration.canonical(declared);
             if (generated.contains(canonicalRoot)) {
                 continue;
             }
             Path source = spelling(declared, canonicalRoot, projectDirectory, canonicalProject);
             try {
-                if (!patterns.narrow() && !walkedOtherwise(source, patterns)) {
-                    sources.add(source.toString());
+                if (!patterns.narrow() && !GeneratorWalk.differs(source, patterns)) {
+                    sources.add(source);
                     continue;
                 }
-                for (Path file : patterns.select(source)) {
-                    sources.add(file.toString());
-                }
+                sources.addAll(patterns.select(source));
             } catch (IOException failure) {
                 throw new MojoExecutionException("cannot read the sources under " + source + " that the "
                     + compiler.id() + " execution compiles", failure);
             }
         }
-        return List.copyOf(sources);
-    }
-
-    /**
-     * Whether the generator, handed {@code root} whole, would walk it otherwise than the scanner of the compiler does:
-     * whether javac compiles a source under it that the walk leaves out, one the scanner selects inside a directory
-     * whose name a default exclude of Ant names, such as {@code old~} or {@code .gitignore}, or the walk would fail on
-     * a directory it cannot list, which the scanner reads as an empty one. plexus-utils enters a directory such a name
-     * names and leaves out only the files those patterns name, while the generator's walk, like Gradle's, leaves the
-     * directory out with everything inside it; that walk opens every directory it reaches, such a one included. A
-     * directory both leave out with everything inside it, such as {@code .git}, is not entered.
-     *
-     * @param root a source root of the compilation
-     * @param patterns the includes and excludes of the compiler execution, which narrow no root
-     * @return {@code true} if javac compiles such a source or the walk would fail on such a directory
-     * @throws IOException if a directory fails while it is being listed
-     */
-    private static boolean walkedOtherwise(Path root, SourcePatterns patterns) throws IOException {
-        if (!Files.isDirectory(root)) {
-            return false;
-        }
-        List<Path> differences = new ArrayList<>();
-        Files.walkFileTree(root, EnumSet.of(FileVisitOption.FOLLOW_LINKS), Integer.MAX_VALUE,
-            new SimpleFileVisitor<Path>() {
-
-                @Override
-                public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) {
-                    return !directory.equals(root) && PRUNED_ALIKE.contains(directory.getFileName().toString())
-                        ? FileVisitResult.SKIP_SUBTREE
-                        : FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
-                    if (!attributes.isRegularFile() || !file.getFileName().toString().endsWith(".java")) {
-                        return FileVisitResult.CONTINUE;
-                    }
-                    List<String> names = names(root, file);
-                    if (insideWhatTheWalkExcludes(names) && patterns.selects(String.join("/", names))) {
-                        differences.add(file);
-                        return FileVisitResult.TERMINATE;
-                    }
-                    return FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public FileVisitResult visitFileFailed(Path file, IOException failure) {
-                    if (failure instanceof FileSystemLoopException || insideWhatTheWalkExcludes(names(root, file))) {
-                        return FileVisitResult.CONTINUE;
-                    }
-                    differences.add(file);
-                    return FileVisitResult.TERMINATE;
-                }
-            });
-        return !differences.isEmpty();
-    }
-
-    /** The names of the path from {@code root} to {@code path}; a single empty name for {@code root} itself. */
-    private static List<String> names(Path root, Path path) {
-        List<String> names = new ArrayList<>();
-        for (Path name : root.relativize(path)) {
-            names.add(name.toString());
-        }
-        return names;
-    }
-
-    /**
-     * Whether the path of {@code names} lies inside a directory the generator's walk of a whole root leaves out:
-     * whether one of the names before its last one is.
-     */
-    private static boolean insideWhatTheWalkExcludes(List<String> names) {
-        return names.subList(0, names.size() - 1).stream().anyMatch(StateGraphMojo::walkExcludes);
-    }
-
-    /**
-     * Whether the generator's walk of a whole root leaves out a directory named {@code name}, with everything inside
-     * it: whether a default exclude of Ant names it, as {@code ._*}, {@code *~}, {@code #*#}, {@code .#*},
-     * {@code %*%} or one of {@link #WALK_EXCLUDED_NAMES}.
-     */
-    private static boolean walkExcludes(String name) {
-        return name.startsWith("._")
-            || WALK_EXCLUDED_NAMES.contains(name)
-            || name.endsWith("~")
-            || (name.length() > 1 && name.startsWith("#") && name.endsWith("#"))
-            || name.startsWith(".#")
-            || (name.length() > 1 && name.startsWith("%") && name.endsWith("%"));
+        return distinct(sources);
     }
 
     /**
@@ -752,29 +626,39 @@ public abstract class StateGraphMojo extends AbstractMojo {
     }
 
     /** The classpath the generator resolves headers and published indexes against, without {@code own}. */
-    private List<String> applicationClasspath(List<String> elements, Path own) {
-        Set<String> classpath = new LinkedHashSet<>();
-        for (String element : elements) {
-            Path entry = absolute(element);
-            if (!entry.equals(own)) {
-                classpath.add(entry.toString());
-            }
-        }
-        return List.copyOf(classpath);
+    private List<Path> applicationClasspath(List<Path> elements, Path own) {
+        return distinct(elements.stream().map(this::absolute).filter((Path entry) -> !entry.equals(own)).toList());
     }
 
-    private List<String> runtimeClasspathElements() throws MojoExecutionException {
+    /**
+     * {@code paths} in their order, without those spelled as an earlier one is. They are compared by their spelling: on
+     * Windows, two {@code Path}s that differ only in capitals are equal, and the request names both.
+     */
+    private static List<Path> distinct(List<Path> paths) {
+        Map<String, Path> spelled = new LinkedHashMap<>();
+        for (Path path : paths) {
+            spelled.putIfAbsent(path.toString(), path);
+        }
+        return List.copyOf(spelled.values());
+    }
+
+    /** The files and directories the project model names. */
+    private static List<Path> paths(List<String> spellings) {
+        return spellings.stream().map(Path::of).toList();
+    }
+
+    private List<Path> runtimeClasspathElements() throws MojoExecutionException {
         try {
-            return project.getRuntimeClasspathElements();
+            return paths(project.getRuntimeClasspathElements());
         } catch (DependencyResolutionRequiredException failure) {
             throw new MojoExecutionException("the runtime classpath of " + project.getArtifactId()
                 + " is not resolved, so the StateGraph export cannot load its machines", failure);
         }
     }
 
-    private List<String> compileClasspathElements() throws MojoExecutionException {
+    private List<Path> compileClasspathElements() throws MojoExecutionException {
         try {
-            return project.getCompileClasspathElements();
+            return paths(project.getCompileClasspathElements());
         } catch (DependencyResolutionRequiredException failure) {
             throw new MojoExecutionException("the compile classpath of " + project.getArtifactId()
                 + " is not resolved, so the StateGraph generator cannot read the declarations it depends on",
@@ -782,9 +666,9 @@ public abstract class StateGraphMojo extends AbstractMojo {
         }
     }
 
-    private List<String> testClasspathElements() throws MojoExecutionException {
+    private List<Path> testClasspathElements() throws MojoExecutionException {
         try {
-            return project.getTestClasspathElements();
+            return paths(project.getTestClasspathElements());
         } catch (DependencyResolutionRequiredException failure) {
             throw new MojoExecutionException("the test classpath of " + project.getArtifactId()
                 + " is not resolved, so the StateGraph generator cannot read the declarations it depends on",
@@ -793,129 +677,16 @@ public abstract class StateGraphMojo extends AbstractMojo {
     }
 
     /** {@code path} against the project directory when the project model left it relative. */
-    private Path absolute(String path) {
-        Path candidate = Path.of(path);
-        return (candidate.isAbsolute() ? candidate : project.getBasedir().toPath().resolve(candidate))
-                .normalize();
-    }
-
-    /**
-     * Encodes {@code request} as the flat JSON object documented by the generator's manifest codec: the eight
-     * members every request carries, then the release and the encoding of the compilation when they are known, in
-     * the order the codec lists them.
-     *
-     * @param request the values of the request
-     * @return the JSON document, ending with a newline
-     */
-    static String encode(@NonNull Request request) {
-        StringBuilder json = new StringBuilder(512);
-        json.append("{\n");
-        member(json, "projectDirectory", request.projectDirectory()).append(",\n");
-        array(json, "sources", request.sources()).append(",\n");
-        array(json, "classpath", request.classpath()).append(",\n");
-        member(json, "sourcesOutput", request.sourcesOutput()).append(",\n");
-        member(json, "processorSourcesOutput", request.processorSourcesOutput()).append(",\n");
-        member(json, "classesOutput", request.classesOutput()).append(",\n");
-        member(json, "workDirectory", request.workDirectory()).append(",\n");
-        member(json, "compilationId", request.compilationId());
-        if (request.release() != null) {
-            json.append(",\n  ");
-            string(json, "release").append(": ").append(request.release().intValue());
-        }
-        if (request.encoding() != null) {
-            json.append(",\n");
-            member(json, "encoding", request.encoding());
-        }
-        json.append("\n}\n");
-        return json.toString();
-    }
-
-    /**
-     * Encodes the request of the generator's {@code export-dot} operation as the flat JSON object its manifest codec
-     * documents: the class output of the compilation, its runtime classpath and the directory of the diagrams, in that
-     * order.
-     *
-     * @param classesOutput where javac wrote the classes of the compilation, its published index among them
-     * @param classpath the runtime classpath of the compilation
-     * @param outputDirectory where the diagrams are written
-     * @return the JSON document, ending with a newline
-     */
-    static String encodeExport(@NonNull String classesOutput, @NonNull List<String> classpath,
-            @NonNull String outputDirectory) {
-        StringBuilder json = new StringBuilder(256);
-        json.append("{\n");
-        member(json, "classesOutput", classesOutput).append(",\n");
-        array(json, "classpath", classpath).append(",\n");
-        member(json, "outputDirectory", outputDirectory);
-        json.append("\n}\n");
-        return json.toString();
-    }
-
-    /**
-     * Encodes the request of the generator's {@code list-exports} operation as the flat JSON object its manifest codec
-     * documents: the one member {@code classpath}.
-     *
-     * @param classpath the classpath entries whose export indexes the operation reports
-     * @return the JSON document, ending with a newline
-     */
-    static String encodeList(@NonNull List<String> classpath) {
-        StringBuilder json = new StringBuilder(256);
-        json.append("{\n");
-        array(json, "classpath", classpath);
-        json.append("\n}\n");
-        return json.toString();
-    }
-
-    private static StringBuilder member(StringBuilder json, String name, String value) {
-        json.append("  ");
-        string(json, name).append(": ");
-        return string(json, value);
-    }
-
-    private static StringBuilder array(StringBuilder json, String name, List<String> values) {
-        json.append("  ");
-        string(json, name).append(": [");
-        for (int index = 0; index < values.size(); index++) {
-            json.append(index == 0 ? "\n    " : ",\n    ");
-            string(json, values.get(index));
-        }
-        return json.append(values.isEmpty() ? "]" : "\n  ]");
-    }
-
-    /**
-     * Appends {@code value} as a JSON string. Only what JSON forbids unescaped is escaped: the quote, the
-     * backslash and every character below {@code U+0020}; everything else, non-ASCII included, is written as
-     * itself and carried by the UTF-8 encoding of the file.
-     */
-    private static StringBuilder string(StringBuilder json, String value) {
-        json.append('"');
-        for (int index = 0; index < value.length(); index++) {
-            char character = value.charAt(index);
-            switch (character) {
-                case '"' -> json.append("\\\"");
-                case '\\' -> json.append("\\\\");
-                case '\b' -> json.append("\\b");
-                case '\f' -> json.append("\\f");
-                case '\n' -> json.append("\\n");
-                case '\r' -> json.append("\\r");
-                case '\t' -> json.append("\\t");
-                default -> {
-                    if (character < 0x20) {
-                        json.append(String.format("\\u%04x", (int) character));
-                    } else {
-                        json.append(character);
-                    }
-                }
-            }
-        }
-        return json.append('"');
+    private Path absolute(Path path) {
+        return project.getBasedir().toPath().resolve(path).normalize();
     }
 
     /**
      * The values of one generation request, as the generator's flat JSON object carries them. Every path is an
      * absolute execution path, written exactly as the project model resolved it.
      *
-     * @param projectDirectory the directory the compilation belongs to
+     * @param projectDirectory the directory the compilation belongs to, whose absolute path the request carries as
+     *     Maven's own {@code File} spells it
      * @param sources the original source roots, or the files of them the compiler selects, which never overlap
      *     an output directory
      * @param classpath the compile classpath the generator resolves headers and published indexes against
@@ -925,52 +696,20 @@ public abstract class StateGraphMojo extends AbstractMojo {
      * @param workDirectory where the manifests and the inventories of this compilation live
      * @param compilationId the identity of the project and source set: the configured one, else
      *     {@code groupId:artifactId:sourceSet}
-     * @param release the Java release javac compiles the source set at, or {@code null} when the compiler names
+     * @param release the Java release javac compiles the source set at, empty when the compiler names
      *     none this plugin understands, which the generator reads as release 21
-     * @param encoding the name of the charset javac reads the sources in, or {@code null} when the build names
+     * @param encoding the name of the charset javac reads the sources in, empty when the build names
      *     none, which the generator reads as UTF-8
      */
-    public record Request(@NonNull String projectDirectory, List<String> sources, List<String> classpath,
-            String sourcesOutput, String processorSourcesOutput, String classesOutput, String workDirectory,
-            String compilationId, Integer release, String encoding) {
-
-        /** The file name the generator writes the manifest of a compilation under, in its work directory. */
-        private static final String MANIFEST = "annotation-manifest.json";
-
-        /** The index the annotation processor publishes for a compilation javac has not yet accepted. */
-        private static final String PENDING_INDEX = "META-INF/graphmaquina/pending-exports.json";
-
-        /** The inventory the preparation of a cycle writes before it retires the first output of the previous one. */
-        private static final String PENDING_INVENTORY = "owned-outputs.pending.json";
+    record Request(@NonNull File projectDirectory, @NonNull List<Path> sources, @NonNull List<Path> classpath,
+            @NonNull Path sourcesOutput, @NonNull Path processorSourcesOutput, @NonNull Path classesOutput,
+            @NonNull Path workDirectory, @NonNull CompilationId compilationId, @NonNull Optional<Integer> release,
+            @NonNull Optional<EncodingName> encoding) {
 
         /** Copies the two lists, so a request never reflects a later change of the collection it was built from. */
-        public Request {
-            sources = List.copyOf(Objects.requireNonNull(sources, "sources"));
-            classpath = List.copyOf(Objects.requireNonNull(classpath, "classpath"));
-            Objects.requireNonNull(sourcesOutput, "sourcesOutput");
-            Objects.requireNonNull(processorSourcesOutput, "processorSourcesOutput");
-            Objects.requireNonNull(classesOutput, "classesOutput");
-            Objects.requireNonNull(workDirectory, "workDirectory");
-            Objects.requireNonNull(compilationId, "compilationId");
-        }
-
-        /**
-         * A request that names neither the release nor the encoding of the compilation.
-         *
-         * @param projectDirectory the directory the compilation belongs to
-         * @param sources the original source roots, or the files of them the compiler selects
-         * @param classpath the compile classpath
-         * @param sourcesOutput where the generated vocabulary is written
-         * @param processorSourcesOutput where the annotation processor writes its own sources
-         * @param classesOutput where javac writes the classes of this compilation
-         * @param workDirectory where the manifests and the inventories of this compilation live
-         * @param compilationId the identity of the project and source set
-         */
-        public Request(String projectDirectory, List<String> sources, List<String> classpath,
-                String sourcesOutput, String processorSourcesOutput, String classesOutput, String workDirectory,
-                String compilationId) {
-            this(projectDirectory, sources, classpath, sourcesOutput, processorSourcesOutput, classesOutput,
-                workDirectory, compilationId, null, null);
+        Request {
+            sources = List.copyOf(sources);
+            classpath = List.copyOf(classpath);
         }
 
         /**
@@ -979,7 +718,7 @@ public abstract class StateGraphMojo extends AbstractMojo {
          * @return the absolute path of the annotation manifest
          */
         public Path manifestFile() {
-            return Path.of(workDirectory).toAbsolutePath().normalize().resolve(MANIFEST);
+            return workDirectory.toAbsolutePath().normalize().resolve(GeneratorContract.MANIFEST);
         }
 
         /**
@@ -989,7 +728,7 @@ public abstract class StateGraphMojo extends AbstractMojo {
          * @return the absolute path of the provisional index
          */
         public Path pendingIndexFile() {
-            return Path.of(classesOutput).toAbsolutePath().normalize().resolve(PENDING_INDEX);
+            return classesOutput.toAbsolutePath().normalize().resolve(GeneratorContract.PENDING_INDEX);
         }
 
         /**
@@ -999,7 +738,23 @@ public abstract class StateGraphMojo extends AbstractMojo {
          * @return the absolute path of the pending inventory
          */
         public Path pendingInventoryFile() {
-            return Path.of(workDirectory).toAbsolutePath().normalize().resolve(PENDING_INVENTORY);
+            return workDirectory.toAbsolutePath().normalize().resolve(GeneratorContract.PENDING_INVENTORY);
+        }
+    }
+
+    /**
+     * The packaging of a project, which a build extension may add to.
+     *
+     * @param value the packaging, as the POM spells it
+     */
+    private record Packaging(@NonNull String value) {
+
+        /** The packaging of a parent and of an aggregator, which binds no compiler. */
+        private static final Packaging POM = new Packaging("pom");
+
+        @Override
+        public String toString() {
+            return value;
         }
     }
 }

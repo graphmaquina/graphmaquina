@@ -116,7 +116,8 @@ class SourcePatternsReferenceTest {
                 for (String path : PATHS) {
                     compare("separator " + separator + ", pattern " + pattern + ", path " + path,
                             () -> ReferenceSourcePatterns.matches(pattern, path, separator),
-                            () -> SourcePatterns.matches(pattern, path, separator));
+                            () -> SourcePatterns.matches(new SourcePattern(pattern), new SourcePath(path),
+                                    separator));
                 }
             }
         }
@@ -173,10 +174,10 @@ class SourcePatternsReferenceTest {
                 () -> selection.production(separator).narrow());
         for (String path : PATHS) {
             compare(patterns + ", selects " + path, () -> selection.reference(separator).selects(path),
-                    () -> selection.production(separator).selects(path));
+                    () -> selection.production(separator).selects(new SourcePath(path)));
             compare(patterns + ", skipped directory of " + path,
                     () -> selection.reference(separator).skippedDirectory(path),
-                    () -> selection.production(separator).skippedDirectory(path));
+                    () -> selection.production(separator).skippedDirectory(new SourcePath(path)));
         }
     }
 
@@ -292,7 +293,8 @@ class SourcePatternsReferenceTest {
 
         /** These patterns, held by {@link SourcePatterns} for {@code separator}. */
         SourcePatterns production(char separator) {
-            return new SourcePatterns(includes, excludes, separator);
+            return new SourcePatterns(includes.stream().map(SourcePattern::new).toList(),
+                    excludes.stream().map(SourcePattern::new).toList(), separator);
         }
     }
 }

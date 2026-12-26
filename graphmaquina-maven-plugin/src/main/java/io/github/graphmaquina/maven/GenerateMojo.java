@@ -29,7 +29,7 @@ public final class GenerateMojo extends StateGraphMojo {
         }
         Request request = mainRequest();
         verifyCompiler(CompilerExecution.MAIN, request);
-        run("generate", request);
-        project().addCompileSourceRoot(request.sourcesOutput());
+        run(GeneratorContract.Operation.GENERATE, request);
+        project().addCompileSourceRoot(request.sourcesOutput().toString());
     }
 }

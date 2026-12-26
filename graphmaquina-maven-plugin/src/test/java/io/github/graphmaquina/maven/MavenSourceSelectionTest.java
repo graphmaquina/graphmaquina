@@ -622,7 +622,7 @@ class MavenSourceSelectionTest {
     /**
      * maven-compiler-plugin leaves out of every source root the files its scanner's default excludes name, such
      * as the AppleDouble companion {@code ._Orders.java} a copy from macOS leaves beside a source, or anything
-     * inside the directory of a version control system, such as {@code CVS}. The generator leaves out these two,
+     * inside the directory of a version control system, such as {@code CVS}. The generator leaves out these files,
      * which Ant's default excludes name as well, whether this plugin hands it the files that includes and excludes
      * select or a whole root to walk. Not every file the compiler leaves out is left out of a whole root: a root the
      * execution does not narrow is handed to the generator whole, unless javac compiles a source under it that the
@@ -640,7 +640,9 @@ class MavenSourceSelectionTest {
                 fixture.editPom("<release>21</release>", "<release>21</release>\n          " + excludes);
             }
             fixture.writeFile("src/main/java/fx/._Orders.java", appleDouble);
-            fixture.writeFile("src/main/java/fx/CVS/Junk.java", appleDouble);
+            for (String directory : List.of("CVS", "SCCS", ".svn", ".git", ".hg", ".bzr")) {
+                fixture.writeFile("src/main/java/fx/" + directory + "/Junk.java", appleDouble);
+            }
 
             MavenResult result = fixture.run("package");
 

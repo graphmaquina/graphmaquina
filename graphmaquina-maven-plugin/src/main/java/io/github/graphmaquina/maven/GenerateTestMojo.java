@@ -15,7 +15,7 @@ public final class GenerateTestMojo extends StateGraphMojo {
         }
         Request request = testRequest();
         verifyCompiler(CompilerExecution.TEST, request);
-        run("generate", request);
-        project().addTestCompileSourceRoot(request.sourcesOutput());
+        run(GeneratorContract.Operation.GENERATE, request);
+        project().addTestCompileSourceRoot(request.sourcesOutput().toString());
     }
 }
