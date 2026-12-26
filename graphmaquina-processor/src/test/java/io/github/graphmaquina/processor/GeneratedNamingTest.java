@@ -484,6 +484,28 @@ class GeneratedNamingTest {
     }
 
     /**
+     * A constant of the facade named like a top-level type of the unnamed package takes that name in the expressions of
+     * the companion, such as the call of a static action, and nowhere else: the facade is refused with SG603 naming
+     * both only when an expression writes the type.
+     */
+    @Test
+    void sg603AConstantOfTheFacadeHidesATypeOfTheUnnamedPackageAnExpressionOfTheCompanionWrites() {
+        Map<String, String> sources = unnamedOrders("    String Hosts = \"x\";\n", "HostsPaymentsRefs.Charge.class",
+                "Order order");
+        sources.put("Hosts", UNNAMED_HOSTS);
+
+        Compilation.Result instance = Compilation.compileTyped(sources);
+        sources.put("Hosts", UNNAMED_HOSTS.replace("public ActionOutcome", "public static ActionOutcome"));
+        Compilation.Result called = Compilation.compileTyped(sources);
+
+        assertTrue(instance.success(), instance.describe());
+        assertEquals(List.of("ERROR Orders.java:8:8 [" + DiagnosticCode.SG603 + "] the companion OrdersRuntime of"
+                + " Orders writes Hosts.Payments, but in its expressions Hosts names the constant Orders.Hosts, not the"
+                + " type Hosts of the unnamed package: rename that constant or the type Hosts"), called.located());
+        assertFalse(called.hasGenerated("OrdersRuntime"), called.describe());
+    }
+
+    /**
      * Orders in the unnamed package, whose facade declares {@code members} and pays an order with the action
      * {@code action} through the operation {@code pay(parameters)}; the action's host is left to the caller.
      */

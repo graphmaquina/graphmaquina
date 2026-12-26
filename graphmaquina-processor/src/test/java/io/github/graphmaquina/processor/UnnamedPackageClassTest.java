@@ -625,6 +625,27 @@ class UnnamedPackageClassTest {
                 result.errors(), result.describe());
     }
 
+    /**
+     * The host of {@link #theImportedSupertypeOfAHostOfTheUnnamedPackageDeclaresItsAction} that inherits the action,
+     * whose supertype loses the marker after the generator ran. The error is where that supertype of the package
+     * {@code shop} is declared, not at the {@code Charging} a class {@code shop} of the unnamed package nests, which
+     * never declared the action.
+     */
+    @Test
+    void anActionItsDeclaringTypeNoLongerMarksIsReportedAtTheTypeOfThePackage() {
+        Compilation.Prepared prepared = Compilation.prepare(inAnotherFile(importing(""), "shop", CHARGING));
+        rewrite(prepared, "shop.Charging", model().get("shop.Charging").replace("    @GraphAction\n", "")
+                .replace("import io.github.graphmaquina.annotation.GraphAction;\n", ""));
+
+        Compilation.Result result = Compilation.compilePrepared(prepared);
+
+        String at = "ERROR Charging.java:7:8 [" + DiagnosticCode.SG604 + "] ";
+        String reason = " exports shop.Charging.charge with 1 parameters, which that type no longer declares as a graph"
+                + " member";
+        assertEquals(List.of(at + "PaymentsRefs.Charge" + reason, at + "shop.ChargingRefs.Charge" + reason),
+                result.located());
+    }
+
     /** {@code sources} and a class {@code name} of the unnamed package whose body is {@code members}. */
     private static Map<String, String> beside(Map<String, String> sources, String name, String members) {
         Map<String, String> with = new LinkedHashMap<>(sources);
