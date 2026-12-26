@@ -15,7 +15,7 @@ final class NullMemoValue extends RuntimeException {
     private final transient MemoKey<?> key;
 
     NullMemoValue(MemoKey<?> key) {
-        super("the supplier of the memo key " + key.label() + " answered null", null, false, false);
+        super("the supplier of the memo key " + key.name() + " answered null", null, false, false);
         this.key = key;
     }
 

@@ -441,7 +441,7 @@ final class Steps {
         if (e instanceof NullMemoValue nullMemo) {
             return tx.abort(machine, ref, transition.from(), Optional.of(transition.transition()),
                     Optional.of(transition.to()), Optional.empty(), depth, "the guard " + guard.name()
-                            + " kept null for the memo key " + nullMemo.key().label(), Optional.empty());
+                            + " kept null for the memo key " + nullMemo.key().name(), Optional.empty());
         }
         Interrupts.keep(e);
         return guardFailure(tx, machine, ref, transition, depth, guard, "threw", Unwrap.unwrap(e));

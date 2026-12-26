@@ -12,34 +12,34 @@ import java.util.Objects;
  */
 public final class MemoKey<V> {
 
-    private final String label;
+    private final String name;
 
-    private MemoKey(String label) {
-        this.label = label;
+    private MemoKey(String name) {
+        this.name = name;
     }
 
     /**
-     * A new key named {@code label}.
+     * A new key named {@code name}.
      *
-     * @throws NullPointerException if {@code label} is null
-     * @throws IllegalArgumentException if {@code label} is blank
+     * @throws NullPointerException if {@code name} is null
+     * @throws IllegalArgumentException if {@code name} is blank
      */
-    public static <V> MemoKey<V> named(String label) {
-        Objects.requireNonNull(label, "label");
-        if (label.isBlank()) {
+    public static <V> MemoKey<V> named(String name) {
+        Objects.requireNonNull(name, "name");
+        if (name.isBlank()) {
             throw new IllegalArgumentException("a memo key needs a name that is not blank");
         }
-        return new MemoKey<>(label);
+        return new MemoKey<>(name);
     }
 
     /** The name the key was created with. */
-    public String label() {
-        return label;
+    public String name() {
+        return name;
     }
 
     /** The name of the key. */
     @Override
     public String toString() {
-        return label;
+        return name;
     }
 }
