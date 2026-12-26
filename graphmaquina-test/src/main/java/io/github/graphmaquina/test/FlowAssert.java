@@ -20,7 +20,6 @@ import lombok.NonNull;
 public final class FlowAssert {
 
     private static final String ROOT = "flow";
-    private static final String NONE = "none";
 
     private final String context;
     private final Optional<FlowView> actual;
@@ -45,7 +44,7 @@ public final class FlowAssert {
         FlowView flow = Checks.present(context, "entity", expected, actual);
         Optional<Object> entity = flow.entity();
         if (entity.isEmpty()) {
-            Checks.fail(context, "entity", expected, NONE);
+            Checks.fail(context, "entity", expected, Checks.NONE_TEXT);
         }
         Checks.same(context, "entity", expected, entity.get());
         return this;

@@ -19,6 +19,9 @@ import lombok.NonNull;
  */
 public final class TransitionFailureAssert extends BaseFailureAssert<TransitionFailureAssert> {
 
+    /** What an operation or a stage that has to fail is expected to end with. */
+    static final String EXCEPTION_TEXT = "an exception";
+
     private TransitionFailureAssert(Throwable actual) {
         super("failure", actual);
     }
@@ -44,7 +47,7 @@ public final class TransitionFailureAssert extends BaseFailureAssert<TransitionF
             }
             return failure;
         }
-        throw new GraphAssertionError("operation", "failure", "an exception", "completed normally");
+        throw new GraphAssertionError("operation", "failure", EXCEPTION_TEXT, "completed normally");
     }
 
     @Override

@@ -31,8 +31,6 @@ public final class ChoiceEligibilityAssert<E, S extends Enum<S>, T extends Enum<
 
     private static final String CONTEXT = "choice eligibility";
     private static final String VARIANT = "variant";
-    private static final String CHOSEN = "Chosen";
-    private static final String NONE_ADMITTED = "NoneAdmitted";
 
     private final ChoiceEligibility<E, S, T> actual;
 
@@ -44,16 +42,14 @@ public final class ChoiceEligibilityAssert<E, S extends Enum<S>, T extends Enum<
 
     /** A candidate was admitted, and it is {@code expected}: the one the choice would run. */
     public ChoiceEligibilityAssert<E, S, T> chose(@NonNull T expected) {
-        ChoiceEligibility<E, S, T> answer = Checks.subject(CONTEXT, VARIANT, CHOSEN, actual);
-        Checks.equal(CONTEXT, VARIANT, CHOSEN, variantOf(answer));
-        Checks.equal(CONTEXT, "chosen", expected, answer.chosen().orElseThrow());
+        Checks.narrow(CONTEXT, VARIANT, ChoiceEligibility.Chosen.class, actual);
+        Checks.equal(CONTEXT, "chosen", expected, actual.chosen().orElseThrow());
         return this;
     }
 
     /** Every candidate was refused, so the choice would run none. */
     public ChoiceEligibilityAssert<E, S, T> admittedNone() {
-        ChoiceEligibility<E, S, T> answer = Checks.subject(CONTEXT, VARIANT, NONE_ADMITTED, actual);
-        Checks.equal(CONTEXT, VARIANT, NONE_ADMITTED, variantOf(answer));
+        Checks.narrow(CONTEXT, VARIANT, ChoiceEligibility.NoneAdmitted.class, actual);
         return this;
     }
 
@@ -75,9 +71,5 @@ public final class ChoiceEligibilityAssert<E, S extends Enum<S>, T extends Enum<
         return chosen.isPresent()
                 ? new RejectionsAssert<>(CONTEXT + ".rejected", chosen.get().rejected())
                 : new RejectionsAssert<>(CONTEXT + ".rejections", answer.asNoneAdmitted().orElseThrow().rejections());
-    }
-
-    private static String variantOf(ChoiceEligibility<?, ?, ?> answer) {
-        return answer.chosen().isPresent() ? CHOSEN : NONE_ADMITTED;
     }
 }

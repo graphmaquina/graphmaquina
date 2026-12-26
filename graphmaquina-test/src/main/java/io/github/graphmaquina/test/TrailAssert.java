@@ -30,7 +30,6 @@ public final class TrailAssert {
 
     private static final String ROOT = "trail";
     private static final String LAST = "last entry";
-    private static final String NONE = "none";
 
     private final String context;
     private final Optional<List<FlowEntry>> actual;
@@ -138,7 +137,7 @@ public final class TrailAssert {
     /** The last entry, once it is known to be of {@code type}; an empty trail reports {@code none}. */
     private <T extends FlowEntry> T last(List<FlowEntry> trail, Class<T> type) {
         if (trail.isEmpty()) {
-            Checks.fail(context, LAST, type, NONE);
+            Checks.fail(context, LAST, type, Checks.NONE_TEXT);
         }
         FlowEntry entry = trail.get(trail.size() - 1);
         if (!type.isInstance(entry)) {

@@ -47,6 +47,9 @@ import lombok.NonNull;
  */
 public final class GoldenStore {
 
+    /** What a comparison with a golden expects, the expected value of its failures. */
+    public static final String MATCHING_TEXT = "matching golden";
+    private static final String EXISTING_TEXT = "an existing golden resource";
     private static final char BYTE_ORDER_MARK = '\uFEFF';
 
     private GoldenStore() { }
@@ -76,12 +79,12 @@ public final class GoldenStore {
 
     private static void compare(String resource, String actual, GoldenOptions options,
             BiFunction<String, String, String> diff) {
-        String expected = normalize(read(resource, options));
-        String produced = normalize(actual);
+        String expected = LineDiff.normalizedText(read(resource, options));
+        String produced = LineDiff.normalizedText(actual);
         if (expected.equals(produced)) {
             return;
         }
-        throw new GraphAssertionError(resource, "content", "matching golden",
+        throw new GraphAssertionError(resource, "content", MATCHING_TEXT,
                 diff.apply(expected, produced), updateHint("regenerate it"));
     }
 
@@ -89,7 +92,7 @@ public final class GoldenStore {
         requireNotADirectory(resource, options.loader());
         try (InputStream stream = options.loader().getResourceAsStream(resource)) {
             if (stream == null) {
-                throw new GraphAssertionError(resource, "content", "an existing golden resource",
+                throw new GraphAssertionError(resource, "content", EXISTING_TEXT,
                         "missing; " + updateHint("write it"));
             }
             return decode(resource, stream.readAllBytes());
@@ -110,7 +113,7 @@ public final class GoldenStore {
         }
         try {
             if (Files.isDirectory(Path.of(location.toURI()))) {
-                throw new GraphAssertionError(resource, "content", "an existing golden resource", "a directory");
+                throw new GraphAssertionError(resource, "content", EXISTING_TEXT, "a directory");
             }
         } catch (URISyntaxException | IllegalArgumentException | FileSystemNotFoundException unlocatable) {
             // not a path this class can inspect: leave it to the read, which reports what it finds
@@ -161,7 +164,7 @@ public final class GoldenStore {
     /** A source that cannot be decoded differs from any text written here, so update mode replaces it. */
     private static boolean existingMatches(byte[] existing, String actual) {
         try {
-            return normalize(decodeStrictly(existing)).equals(normalize(actual));
+            return LineDiff.normalizedText(decodeStrictly(existing)).equals(LineDiff.normalizedText(actual));
         } catch (CharacterCodingException undecodable) {
             return false;
         }
@@ -251,10 +254,6 @@ public final class GoldenStore {
         } finally {
             Files.deleteIfExists(temporary);
         }
-    }
-
-    private static String normalize(String text) {
-        return text.replace("\r\n", "\n").replace('\r', '\n');
     }
 
     /**

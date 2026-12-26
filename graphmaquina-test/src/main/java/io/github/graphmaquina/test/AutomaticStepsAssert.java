@@ -29,7 +29,6 @@ public final class AutomaticStepsAssert {
 
     private static final String ROOT = "automatic steps";
     private static final String ABORTED = "aborted automatic step";
-    private static final String NONE = "none";
 
     private final String context;
     private final List<AutomaticStep> actual;
@@ -62,10 +61,10 @@ public final class AutomaticStepsAssert {
      * names the position that aborted and carries its cause as the actual value.
      */
     public AutomaticStepsAssert hasNoAborted() {
-        List<AutomaticStep> steps = Checks.subject(context, ABORTED, NONE, actual);
+        List<AutomaticStep> steps = Checks.subject(context, ABORTED, Checks.NONE_TEXT, actual);
         for (int index = 0; index < steps.size(); index++) {
             if (steps.get(index) instanceof AutomaticStep.Aborted aborted) {
-                Checks.fail(context + "[" + index + "]", ABORTED, NONE, aborted.cause());
+                Checks.fail(context + "[" + index + "]", ABORTED, Checks.NONE_TEXT, aborted.cause());
             }
         }
         return this;
@@ -79,7 +78,7 @@ public final class AutomaticStepsAssert {
      * descended into once.
      */
     public AutomaticStepsAssert hasNoAbortedRecursively() {
-        List<AutomaticStep> steps = Checks.subject(context, ABORTED, NONE, actual);
+        List<AutomaticStep> steps = Checks.subject(context, ABORTED, Checks.NONE_TEXT, actual);
         Set<Outcome<?, ?, ?>> visited =
                 Collections.newSetFromMap(new IdentityHashMap<Outcome<?, ?, ?>, Boolean>());
         Deque<Level> pending = new ArrayDeque<>();
@@ -90,7 +89,7 @@ public final class AutomaticStepsAssert {
                 String path = level.path() + "[" + index + "]";
                 switch (level.steps().get(index)) {
                     case null -> { }
-                    case AutomaticStep.Aborted aborted -> Checks.fail(path, ABORTED, NONE, aborted.cause());
+                    case AutomaticStep.Aborted aborted -> Checks.fail(path, ABORTED, Checks.NONE_TEXT, aborted.cause());
                     case AutomaticStep.Done done -> {
                         if (visited.add(done.outcome())) {
                             pending.addLast(new Level(done.outcome().automaticSteps(),

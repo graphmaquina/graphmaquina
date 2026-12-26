@@ -10,6 +10,7 @@ import io.github.graphmaquina.test.internal.Checks;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import lombok.AccessLevel;
@@ -85,7 +86,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
         Set<T> wanted = Set.copyOf(declared);
         String context = context() + " " + from.name();
         GraphDefinition<E, S, T> definition = Checks.subject(context, "transitions", wanted, actual);
-        requireDeclaredState(definition, from, "from");
+        requireDeclaredState(definition, from, StateRole.FROM);
         Checks.equal(context, "transitions", wanted, outgoing(definition, from));
         return this;
     }
@@ -99,7 +100,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
         Optional<?> none = Optional.empty();
         String context = context() + " " + EdgeTexts.describeKey(from, transition);
         GraphDefinition<E, S, T> definition = Checks.subject(context, "transition", none, actual);
-        requireDeclaredState(definition, from, "from");
+        requireDeclaredState(definition, from, StateRole.FROM);
         requireDeclaredTransition(definition.key().transitions(), transition);
         Checks.equal(context, "transition", none,
                 definition.findTransition(from, transition).map(TransitionSpec::to));
@@ -126,7 +127,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
         Optional<?> none = Optional.empty();
         String context = context() + " " + state.name();
         GraphDefinition<E, S, T> definition = Checks.subject(context, "watch", none, actual);
-        requireDeclaredState(definition, state, "state");
+        requireDeclaredState(definition, state, StateRole.STATE);
         Checks.equal(context, "watch", none, definition.watch(state));
         return this;
     }
@@ -140,7 +141,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
         Optional<?> none = Optional.empty();
         String context = context() + " " + state.name();
         GraphDefinition<E, S, T> definition = Checks.present(context, "submachine", none, definition());
-        requireDeclaredState(definition, state, "state");
+        requireDeclaredState(definition, state, StateRole.STATE);
         Checks.equal(context, "submachine", none, definition.submachine(state).map(SubmachineSpec::childKey));
         return this;
     }
@@ -157,7 +158,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
         if (actual == null) {
             return new TransitionAssert<>(context, null);
         }
-        requireDeclaredState(actual, from, "from");
+        requireDeclaredState(actual, from, StateRole.FROM);
         requireDeclaredTransition(actual.key().transitions(), transition);
         return new TransitionAssert<>(context, actual.findTransition(from, transition).orElse(null));
     }
@@ -172,7 +173,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
         if (actual == null) {
             return new AutomaticEdgesAssert<>(context, null);
         }
-        requireDeclaredState(actual, state, "state");
+        requireDeclaredState(actual, state, StateRole.STATE);
         return new AutomaticEdgesAssert<>(context,
                 actual.automaticFrom(state).stream().map(TransitionSpec::transition).toList());
     }
@@ -187,7 +188,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
         if (actual == null) {
             return new StatePolicyAssert<>(context, null, null, null);
         }
-        requireDeclaredState(actual, state, "state");
+        requireDeclaredState(actual, state, StateRole.STATE);
         return new StatePolicyAssert<>(context, actual.key().transitions(), actual.policy(state),
                 transition -> actual.findTransition(state, transition).map(TransitionSpec::to));
     }
@@ -202,7 +203,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
         if (actual == null) {
             return new WatchAssert<>(context, null);
         }
-        requireDeclaredState(actual, state, "state");
+        requireDeclaredState(actual, state, StateRole.STATE);
         return new WatchAssert<>(context, actual.watch(state).orElse(null));
     }
 
@@ -217,7 +218,8 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
             @NonNull S state, @NonNull MachineKey<P, Q, U> child) {
         String context = context() + " submachine " + state.name();
         Optional<GraphDefinition<E, S, T>> definition = definition();
-        definition.ifPresent((GraphDefinition<E, S, T> declared) -> requireDeclaredState(declared, state, "state"));
+        definition.ifPresent((GraphDefinition<E, S, T> declared) ->
+                requireDeclaredState(declared, state, StateRole.STATE));
         return new SubmachineAssert<>(context, child,
                 definition.flatMap((GraphDefinition<E, S, T> declared) -> declared.submachine(state)));
     }
@@ -259,7 +261,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
     }
 
     private static <E, S extends Enum<S>, T extends Enum<T>> void requireDeclaredState(
-            GraphDefinition<E, S, T> definition, S state, String role) {
+            GraphDefinition<E, S, T> definition, S state, StateRole role) {
         Class<S> states = definition.key().states();
         if (!states.isInstance(state)) {
             throw new IllegalArgumentException(
@@ -277,6 +279,20 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
         if (!transitions.isInstance(transition)) {
             throw new IllegalArgumentException(
                     "transition " + transition + " is not a transition of " + transitions.getName());
+        }
+    }
+
+    /** What a state is to the expectation that takes it, which the refusal of a foreign one names it by. */
+    private enum StateRole {
+
+        /** The origin of an edge. */
+        FROM,
+        /** The state an expectation is about. */
+        STATE;
+
+        @Override
+        public String toString() {
+            return name().toLowerCase(Locale.ROOT);
         }
     }
 }

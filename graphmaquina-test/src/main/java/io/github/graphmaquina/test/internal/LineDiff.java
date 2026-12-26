@@ -35,12 +35,13 @@ public final class LineDiff {
     private LineDiff() { }
 
     public static String render(String expected, String actual) {
-        Text left = Text.of(normalize(Objects.requireNonNull(expected, "expected")));
-        Text right = Text.of(normalize(Objects.requireNonNull(actual, "actual")));
+        Text left = Text.of(normalizedText(Objects.requireNonNull(expected, "expected")));
+        Text right = Text.of(normalizedText(Objects.requireNonNull(actual, "actual")));
         return Script.of(left, right).render(left, right);
     }
 
-    private static String normalize(String text) {
+    /** The text with each carriage return, alone or before a line feed, as one line feed: how goldens are compared. */
+    static String normalizedText(String text) {
         return text.replace("\r\n", "\n").replace('\r', '\n');
     }
 

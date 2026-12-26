@@ -17,22 +17,22 @@ public final class GuardResultAssert {
     }
 
     public GuardResultAssert isPass() {
-        GuardResult result = Checks.subject("guard result", "kind", "Pass", actual);
-        Checks.equal("guard result", "kind", "Pass", result.getClass().getSimpleName());
+        narrow(GuardResult.Pass.class);
         return this;
     }
 
     public GuardResultAssert isRejected() {
-        GuardResult result = Checks.subject("guard result", "kind", "Reject", actual);
-        Checks.equal("guard result", "kind", "Reject", result.getClass().getSimpleName());
+        narrow(GuardResult.Reject.class);
         return this;
     }
 
     public GuardResultAssert hasReason(@NonNull String reason) {
-        GuardResult result = Checks.subject("guard result", "kind", "Reject", actual);
-        Checks.equal("guard result", "kind", "Reject", result.getClass().getSimpleName());
-        GuardResult.Reject reject = (GuardResult.Reject) result;
+        GuardResult.Reject reject = narrow(GuardResult.Reject.class);
         Checks.equal("guard result", "reason", reason, reject.reason());
         return this;
+    }
+
+    private <V extends GuardResult> V narrow(Class<V> variant) {
+        return Checks.narrow("guard result", "kind", variant, actual);
     }
 }

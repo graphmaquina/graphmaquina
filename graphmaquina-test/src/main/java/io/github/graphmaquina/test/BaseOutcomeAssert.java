@@ -40,7 +40,6 @@ public abstract class BaseOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>,
     private static final String FAILED_ATTEMPT = "a failed automatic attempt";
     private static final String ABORTED_STEP = "an aborted automatic step";
     private static final String BLOCKED_ATTEMPT = "a blocked automatic attempt";
-    private static final String NONE = "none";
     private static final String AUTOMATIC_FAILURE_VIEW = ".automaticFailure (failed)";
     private static final String AUTOMATIC_BLOCK_VIEW = ".automaticBlock (ignored)";
 
@@ -182,7 +181,7 @@ public abstract class BaseOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>,
         try {
             return new FailedOutcomeAssert<>(context + AUTOMATIC_FAILURE_VIEW, CheckedTypes.failedOf(outcome, found));
         } catch (IllegalArgumentException mismatch) {
-            throw ofAnotherMachine(outcome, found, mismatch, "automaticFailure");
+            throw ofAnotherMachine(outcome, found, mismatch, Search.FAILURE);
         }
     }
 
@@ -238,7 +237,7 @@ public abstract class BaseOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>,
         try {
             return new IgnoredOutcomeAssert<>(context + AUTOMATIC_BLOCK_VIEW, CheckedTypes.ignoredOf(outcome, found));
         } catch (IllegalArgumentException mismatch) {
-            throw ofAnotherMachine(outcome, found, mismatch, "automaticBlock");
+            throw ofAnotherMachine(outcome, found, mismatch, Search.BLOCK);
         }
     }
 
@@ -259,25 +258,25 @@ public abstract class BaseOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>,
 
     /** No automatic attempt of the call failed; the failure names the outcome of the first one that did. */
     public SELF hasNoAutomaticFailure() {
-        Outcome<E, S, T> outcome = Checks.subject(context, AUTOMATIC_FAILURE, NONE, actual);
+        Outcome<E, S, T> outcome = Checks.subject(context, AUTOMATIC_FAILURE, Checks.NONE_TEXT, actual);
         outcome.automaticFailure().ifPresent((Outcome.Failed<?, ?, ?> failed) ->
-                Checks.fail(context, AUTOMATIC_FAILURE, NONE, failed));
+                Checks.fail(context, AUTOMATIC_FAILURE, Checks.NONE_TEXT, failed));
         return self();
     }
 
     /** No automatic step of the call aborted; the failure carries the cause of the first one that did. */
     public SELF hasNoAutomaticAbort() {
-        Outcome<E, S, T> outcome = Checks.subject(context, AUTOMATIC_ABORT, NONE, actual);
+        Outcome<E, S, T> outcome = Checks.subject(context, AUTOMATIC_ABORT, Checks.NONE_TEXT, actual);
         outcome.automaticAbort().ifPresent((AutomaticStep.Aborted aborted) ->
-                Checks.fail(context, AUTOMATIC_ABORT, NONE, aborted.cause()));
+                Checks.fail(context, AUTOMATIC_ABORT, Checks.NONE_TEXT, aborted.cause()));
         return self();
     }
 
     /** No automatic attempt of the call was blocked; the failure carries the outcome of the first one that was. */
     public SELF hasNoAutomaticBlock() {
-        Outcome<E, S, T> outcome = Checks.subject(context, AUTOMATIC_BLOCK, NONE, actual);
+        Outcome<E, S, T> outcome = Checks.subject(context, AUTOMATIC_BLOCK, Checks.NONE_TEXT, actual);
         outcome.automaticBlock().ifPresent((Outcome.Ignored<?, ?, ?> blocked) ->
-                Checks.fail(context, AUTOMATIC_BLOCK, NONE, blocked));
+                Checks.fail(context, AUTOMATIC_BLOCK, Checks.NONE_TEXT, blocked));
         return self();
     }
 
@@ -309,7 +308,7 @@ public abstract class BaseOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>,
      * the machine of the step that holds the attempt and says which keyed form selects a machine's own.
      */
     private static IllegalArgumentException ofAnotherMachine(Outcome<?, ?, ?> outcome, Outcome<?, ?, ?> found,
-            IllegalArgumentException mismatch, String search) {
+            IllegalArgumentException mismatch, Search search) {
         String machine = AutomaticSteps.keyOf(outcome, found).map(BaseOutcomeAssert::name).orElse("another machine");
         return new IllegalArgumentException(mismatch.getMessage() + "; the first attempt the call searched belongs to "
                 + machine + ", so select the attempts of one machine with " + search + "(MachineKey)", mismatch);
@@ -318,5 +317,19 @@ public abstract class BaseOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>,
     /** The outcome under test, wrapped once: the field is null only for a view built from a null subject. */
     private Optional<Outcome<E, S, T>> outcome() {
         return Optional.ofNullable(actual);
+    }
+
+    /** The searches that take the attempt found to be of the outcome's own machine, by the method that runs each. */
+    @RequiredArgsConstructor
+    private enum Search {
+
+        FAILURE("automaticFailure"), BLOCK("automaticBlock");
+
+        private final String label;
+
+        @Override
+        public String toString() {
+            return label;
+        }
     }
 }

@@ -32,8 +32,6 @@ public final class EligibilityAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
     private static final String CONTEXT = "eligibility";
     private static final String VARIANT = "variant";
-    private static final String ELIGIBLE = "Eligible";
-    private static final String INELIGIBLE = "Ineligible";
 
     private final Eligibility<E, S, T> actual;
 
@@ -45,8 +43,7 @@ public final class EligibilityAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
     /** The check found nothing that refuses the request from the state it read. */
     public EligibilityAssert<E, S, T> isEligible() {
-        Eligibility<E, S, T> answer = Checks.subject(CONTEXT, VARIANT, ELIGIBLE, actual);
-        Checks.equal(CONTEXT, VARIANT, ELIGIBLE, variantOf(answer));
+        Checks.narrow(CONTEXT, VARIANT, Eligibility.Eligible.class, actual);
         return this;
     }
 
@@ -104,12 +101,7 @@ public final class EligibilityAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
     /** The subject as its refusal, once it is known to be an ineligible answer, so the unwrapping cannot be empty. */
     private Eligibility.Ineligible<E, S, T> ineligible() {
-        Eligibility<E, S, T> answer = Checks.subject(CONTEXT, VARIANT, INELIGIBLE, actual);
-        Checks.equal(CONTEXT, VARIANT, INELIGIBLE, variantOf(answer));
-        return answer.asIneligible().orElseThrow();
-    }
-
-    private static String variantOf(Eligibility<?, ?, ?> answer) {
-        return answer.isEligible() ? ELIGIBLE : INELIGIBLE;
+        Checks.narrow(CONTEXT, VARIANT, Eligibility.Ineligible.class, actual);
+        return actual.asIneligible().orElseThrow();
     }
 }

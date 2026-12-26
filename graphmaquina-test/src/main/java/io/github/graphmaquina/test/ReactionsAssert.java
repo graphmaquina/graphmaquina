@@ -29,7 +29,6 @@ public final class ReactionsAssert {
 
     private static final String ROOT = "reactions";
     private static final String ABORTED = "aborted reaction";
-    private static final String NONE = "none";
 
     private final String context;
     private final List<Reaction> actual;
@@ -62,10 +61,10 @@ public final class ReactionsAssert {
      * The failure names the position that aborted and carries its cause as the actual value.
      */
     public ReactionsAssert hasNoAborted() {
-        List<Reaction> reactions = Checks.subject(context, ABORTED, NONE, actual);
+        List<Reaction> reactions = Checks.subject(context, ABORTED, Checks.NONE_TEXT, actual);
         for (int index = 0; index < reactions.size(); index++) {
             if (reactions.get(index) instanceof Reaction.Aborted aborted) {
-                Checks.fail(context + "[" + index + "]", ABORTED, NONE, aborted.cause());
+                Checks.fail(context + "[" + index + "]", ABORTED, Checks.NONE_TEXT, aborted.cause());
             }
         }
         return this;
@@ -79,7 +78,7 @@ public final class ReactionsAssert {
      * with the name of that view. An outcome shared by several reactions is descended into once.
      */
     public ReactionsAssert hasNoAbortedRecursively() {
-        List<Reaction> reactions = Checks.subject(context, ABORTED, NONE, actual);
+        List<Reaction> reactions = Checks.subject(context, ABORTED, Checks.NONE_TEXT, actual);
         Set<Outcome<?, ?, ?>> visited =
                 Collections.newSetFromMap(new IdentityHashMap<Outcome<?, ?, ?>, Boolean>());
         Deque<Level> pending = new ArrayDeque<>();
@@ -90,7 +89,7 @@ public final class ReactionsAssert {
                 String path = level.path() + "[" + index + "]";
                 switch (level.reactions().get(index)) {
                     case null -> { }
-                    case Reaction.Aborted aborted -> Checks.fail(path, ABORTED, NONE, aborted.cause());
+                    case Reaction.Aborted aborted -> Checks.fail(path, ABORTED, Checks.NONE_TEXT, aborted.cause());
                     case Reaction.Done done -> {
                         if (visited.add(done.outcome())) {
                             pending.addLast(new Level(nested(done), path + ".outcome.reactions"));

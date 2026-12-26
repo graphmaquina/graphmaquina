@@ -23,21 +23,17 @@ public final class ActionOutcomeAssert {
     }
 
     public ActionOutcomeAssert isOk() {
-        ActionOutcome outcome = Checks.subject("action outcome", "kind", "Ok", actual);
-        Checks.equal("action outcome", "kind", "Ok", outcome.getClass().getSimpleName());
+        narrow(ActionOutcome.Ok.class);
         return this;
     }
 
     public ActionOutcomeAssert isFailed() {
-        ActionOutcome outcome = Checks.subject("action outcome", "kind", "Failed", actual);
-        Checks.equal("action outcome", "kind", "Failed", outcome.getClass().getSimpleName());
+        narrow(ActionOutcome.Failed.class);
         return this;
     }
 
     public ActionOutcomeAssert hasReason(@NonNull String reason) {
-        ActionOutcome outcome = Checks.subject("action outcome", "kind", "Failed", actual);
-        Checks.equal("action outcome", "kind", "Failed", outcome.getClass().getSimpleName());
-        ActionOutcome.Failed failed = (ActionOutcome.Failed) outcome;
+        ActionOutcome.Failed failed = narrow(ActionOutcome.Failed.class);
         Checks.equal("action outcome", "reason", reason, failed.reason());
         return this;
     }
@@ -50,19 +46,19 @@ public final class ActionOutcomeAssert {
      * @return this view
      */
     public ActionOutcomeAssert hasFailureKind(@NonNull Class<? extends FailureKind> expected) {
-        ActionOutcome outcome = Checks.subject("action outcome", "kind", "Failed", actual);
-        Checks.equal("action outcome", "kind", "Failed", outcome.getClass().getSimpleName());
-        ActionOutcome.Failed failed = (ActionOutcome.Failed) outcome;
+        ActionOutcome.Failed failed = narrow(ActionOutcome.Failed.class);
         Checks.same("action outcome", "failure kind", expected, failed.failureKind().orElse(null));
         return this;
     }
 
     public ActionOutcomeAssert hasNoFailureKind() {
-        ActionOutcome outcome = Checks.subject("action outcome", "kind", "Failed", actual);
-        Checks.equal("action outcome", "kind", "Failed", outcome.getClass().getSimpleName());
-        ActionOutcome.Failed failed = (ActionOutcome.Failed) outcome;
+        ActionOutcome.Failed failed = narrow(ActionOutcome.Failed.class);
         Optional<Class<? extends FailureKind>> none = Optional.empty();
         Checks.equal("action outcome", "failure kind", none, failed.failureKind());
         return this;
+    }
+
+    private <V extends ActionOutcome> V narrow(Class<V> variant) {
+        return Checks.narrow("action outcome", "kind", variant, actual);
     }
 }
