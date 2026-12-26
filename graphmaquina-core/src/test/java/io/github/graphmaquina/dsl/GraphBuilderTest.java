@@ -38,6 +38,9 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.PublicationFailures;
 import io.github.graphmaquina.graph.DirectedEdge;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.HookName;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -120,7 +123,8 @@ class GraphBuilderTest {
         assertEquals(4, graph.transitions().size());
         assertEquals(TransitionKind.MOVE, graph.findTransition(DRAFT, SUBMIT).orElseThrow().kind());
         assertEquals(TransitionKind.ACTION, graph.findTransition(REVIEW, PUBLISH).orElseThrow().kind());
-        assertEquals("Publish", graph.findTransition(REVIEW, PUBLISH).orElseThrow().action().orElseThrow().name());
+        assertEquals(new ActionName("Publish"),
+                graph.findTransition(REVIEW, PUBLISH).orElseThrow().action().orElseThrow().name());
         assertTrue(graph.findTransition(DRAFT, PUBLISH).isEmpty());
         assertEquals("a draft only goes to review", graph.policy(DRAFT).reasonFor(PUBLISH));
         assertEquals(List.of(PUBLISH, SEND_BACK),
@@ -175,7 +179,8 @@ class GraphBuilderTest {
                 .transition(SEND_BACK, REVIEW, DRAFT).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
-        assertEquals("Publish", named.findTransition(REVIEW, PUBLISH).orElseThrow().action().orElseThrow().name());
+        assertEquals(new ActionName("Publish"),
+                named.findTransition(REVIEW, PUBLISH).orElseThrow().action().orElseThrow().name());
     }
 
     /** The overloads without a name keep the instance they are given and call it by its class. */
@@ -188,9 +193,10 @@ class GraphBuilderTest {
                 .transition(RETOUCH, DRAFT, ARCHIVED).asyncGuard(licensed).asyncGuard(reviewed).asyncAction(upload)
                 .endTransition()
                 .build().findTransition(DRAFT, RETOUCH).orElseThrow();
-        assertEquals(List.of(new GuardRef.Async<>("Licensed", licensed), new GuardRef.Async<>("Reviewed", reviewed)),
+        assertEquals(List.of(new GuardRef.Async<>(new GuardName("Licensed"), licensed),
+                        new GuardRef.Async<>(new GuardName("Reviewed"), reviewed)),
                 retouch.guards());
-        assertEquals(Optional.of(new ActionRef.Async<>("Upload", upload)), retouch.action());
+        assertEquals(Optional.of(new ActionRef.Async<>(new ActionName("Upload"), upload)), retouch.action());
     }
 
     @Test
@@ -323,9 +329,9 @@ class GraphBuilderTest {
                     .afterCommit("notePublished", (Doc doc) -> seen.add("published")).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
-        assertEquals("noteReview",
+        assertEquals(new HookName("noteReview"),
                 graph.findTransition(DRAFT, SUBMIT).orElseThrow().afterCommit().orElseThrow().name());
-        assertEquals("notePublished",
+        assertEquals(new HookName("notePublished"),
                 graph.findTransition(REVIEW, PUBLISH).orElseThrow().afterCommit().orElseThrow().name());
         assertTrue(graph.findTransition(PUBLISHED, ARCHIVE).orElseThrow().afterCommit().isEmpty());
         graph.findTransition(DRAFT, SUBMIT).orElseThrow().afterCommit().orElseThrow()

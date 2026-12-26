@@ -47,6 +47,8 @@ import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GatewayException;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -193,7 +195,7 @@ class SingleMachineTest {
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
                 (Outcome.Rejected<Doc, DocStatus, DocTransition>) outcome;
         assertEquals(RejectionKind.GUARD, rejected.kind());
-        assertEquals(Optional.of("G1"), rejected.guard());
+        assertEquals(Optional.of(new GuardName("G1")), rejected.guard());
         assertEquals("no title", rejected.reason());
         assertEquals(1, g1.calls);
         assertEquals(0, g2.calls);
@@ -205,7 +207,7 @@ class SingleMachineTest {
         assertInstanceOf(Outcome.Rejected.class, secondOutcome);
         Outcome.Rejected<Doc, DocStatus, DocTransition> second =
                 (Outcome.Rejected<Doc, DocStatus, DocTransition>) secondOutcome;
-        assertEquals(Optional.of("G2"), second.guard());
+        assertEquals(Optional.of(new GuardName("G2")), second.guard());
         assertEquals(DRAFT, doc.status());
     }
 
@@ -218,7 +220,7 @@ class SingleMachineTest {
                 (Outcome.Applied<Doc, DocStatus, DocTransition>) outcome;
         assertEquals(List.of("DRAFT-SUBMIT>REVIEW@0"), submit.calls);
         assertEquals(REVIEW, doc.status());
-        assertEquals(Optional.of("Submit"), applied.records().get(0).action());
+        assertEquals(Optional.of(new ActionName("Submit")), applied.records().get(0).action());
         assertEquals(TransitionKind.ACTION, applied.records().get(0).kind());
     }
 
@@ -241,7 +243,7 @@ class SingleMachineTest {
         assertEquals(List.of("DRAFT-DISCARD>ARCHIVED@0"), discard.calls);
         assertEquals(0, archiveGuard.calls);
         assertEquals(1, failed.records().size());
-        assertEquals(Optional.of("Discard"), failed.records().get(0).action());
+        assertEquals(Optional.of(new ActionName("Discard")), failed.records().get(0).action());
     }
 
     @Test
@@ -278,12 +280,12 @@ class SingleMachineTest {
         assertSame(boom, error.getCause());
         assertEquals(DRAFT, doc.status());
         assertEquals(List.of(), discard.calls);
-        assertEquals(Optional.of("Submit"), error.action());
+        assertEquals(Optional.of(new ActionName("Submit")), error.action());
         assertEquals(Optional.of(SUBMIT), error.transition());
         assertEquals(Optional.of(REVIEW), error.to());
         assertEquals(1, error.journal().size());
         ActionRecord record = error.journal().get(0);
-        assertEquals("Submit", record.action());
+        assertEquals(new ActionName("Submit"), record.action());
         assertEquals(SUBMIT, record.transition());
         assertEquals(ActionStatus.THREW, record.status());
         assertEquals(List.of("Doc/DocStatus#@" + Integer.toHexString(System.identityHashCode(doc))),
@@ -322,7 +324,7 @@ class SingleMachineTest {
         assertInstanceOf(Outcome.Rejected.class, outcome);
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
                 (Outcome.Rejected<Doc, DocStatus, DocTransition>) outcome;
-        assertEquals(Optional.of("ArchiveGuard"), rejected.guard());
+        assertEquals(Optional.of(new GuardName("ArchiveGuard")), rejected.guard());
         assertEquals(List.of(), discard.calls);
     }
 

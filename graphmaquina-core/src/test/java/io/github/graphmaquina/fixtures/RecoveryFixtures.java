@@ -13,6 +13,7 @@ import io.github.graphmaquina.api.TransitionRecord;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.runtime.StateMachines;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -164,7 +165,7 @@ public final class RecoveryFixtures {
         List<String> hops = new ArrayList<>();
         for (TransitionRecord<?, ?, ?> record : outcome.records()) {
             hops.add(record.from() + " -" + record.transition() + "-> " + record.to() + " " + record.kind() + " "
-                    + record.action().orElse("no action") + " at depth " + record.depth());
+                    + record.action().map(ActionName::value).orElse("no action") + " at depth " + record.depth());
         }
         return hops;
     }

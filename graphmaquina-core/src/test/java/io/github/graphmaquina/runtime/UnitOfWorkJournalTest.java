@@ -10,6 +10,7 @@ import io.github.graphmaquina.api.ActionRecord;
 import io.github.graphmaquina.api.ActionStatus;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.error.AbortDetails;
+import io.github.graphmaquina.name.ActionName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -34,7 +35,8 @@ class UnitOfWorkJournalTest {
 
     /** Appends a running action of {@code entity}, as an action step does before the action runs. */
     private static int start(UnitOfWork work, Object entity) {
-        return work.appendJournal(new ActionRecord(KEY, entity, State.A, Transition.GO, State.B, "Act", 0,
+        return work.appendJournal(new ActionRecord(KEY, entity, State.A, Transition.GO, State.B, new ActionName("Act"),
+                0,
                 ActionStatus.RUNNING));
     }
 

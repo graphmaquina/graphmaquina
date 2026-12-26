@@ -3,6 +3,7 @@ package io.github.graphmaquina.test;
 import io.github.graphmaquina.api.ActionRecord;
 import io.github.graphmaquina.api.ActionStatus;
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.test.internal.Checks;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -53,8 +54,8 @@ public final class JournalAssert {
      * The action names in order and with their multiplicity: one entry per run, so an action that ran twice
      * appears twice.
      */
-    public JournalAssert hasActionsExactly(String... expected) {
-        List<String> wanted = List.of(expected);
+    public JournalAssert hasActionsExactly(ActionName... expected) {
+        List<ActionName> wanted = List.of(expected);
         List<ActionRecord> journal = Checks.subject(context, "actions", wanted, actual);
         Checks.equal(context, "actions", wanted,
                 journal.stream().map((ActionRecord entry) -> entry == null ? null : entry.action()).toList());
@@ -76,8 +77,8 @@ public final class JournalAssert {
      * that connect the same pair of states under different identifiers are different entries.
      */
     public <E, S extends Enum<S>, T extends Enum<T>> JournalAssert hasEntry(@NonNull MachineKey<E, S, T> key,
-            @NonNull E entity, @NonNull S from, @NonNull T transition, @NonNull S to, @NonNull String action, int depth,
-            @NonNull ActionStatus status) {
+            @NonNull E entity, @NonNull S from, @NonNull T transition, @NonNull S to, @NonNull ActionName action,
+            int depth, @NonNull ActionStatus status) {
         ActionRecord wanted = new ActionRecord(key, entity, from, transition, to, action, depth, status);
         List<ActionRecord> journal = Checks.subject(context, "entry", wanted, actual);
         boolean found = journal.stream().anyMatch((ActionRecord entry) -> entry != null

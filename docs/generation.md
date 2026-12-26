@@ -71,12 +71,12 @@ their handwritten declarations:
 | `TicketRefs.java` | Same directory | Same directory |
 | `TicketActionsRefs.java` | Same directory | Same directory |
 
-`TicketsGraph.java` contains the nested annotations `Definition`, `StatePolicy`, `Transition` and `Reject`,
-with `StatePolicies`, `Transitions` and `Rejects` as their repeatable containers, `Recovery`, which is
-written only inside a `Transition`, `Check` and `Choice`, each written on a method, and `AutomaticOrder`,
-with `AutomaticOrders` as its repeatable container. `TicketRefs` contains
-symbols for `@GraphProperty` members; `TicketActionsRefs` contains symbols for marked actions, guards and
-hooks; the symbol of a guard also declares `NAME`, the guard's runtime name. Generation alone does not produce
+`TicketsGraph.java` contains the nested annotations `Definition`, `StatePolicy`, `Transition` and `Reject`, with
+`StatePolicies`, `Transitions` and `Rejects` as their repeatable containers, `Recovery`, which is written only inside a
+`Transition`, `Check` and `Choice`, each written on a method, and `AutomaticOrder`, with `AutomaticOrders` as its
+repeatable container. `TicketRefs` contains symbols for `@GraphProperty` members; `TicketActionsRefs` contains symbols
+for marked actions, guards and hooks; the symbol of a guard, a hook or a watch condition also declares `NAME`, its
+runtime name, as [generated names](graph-model.md#generated-names) explains. Generation alone does not produce
 `TicketsRuntime` or `TicketMachinesRuntime`.
 
 Refresh the IDE's build model if needed. You can now replace the minimal `Tickets.java` with the

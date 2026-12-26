@@ -14,6 +14,7 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.Reaction;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.error.CallFailedException;
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.test.FlowAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
@@ -234,7 +235,7 @@ class FlowAssertionsTest {
      */
     @Test
     void theFlowOfACommitContextBuiltByHandIsASubjectOfItsOwn() {
-        HookRef<Parcel, Spot, Move> stamp = new HookRef<>("stamp",
+        HookRef<Parcel, Spot, Move> stamp = new HookRef<>(new HookName("stamp"),
                 (Parcel stamped, CommitContext<Spot, Move> commit) -> commit.flow().put(Parcels.TRACKING, "T-9"));
         CommitContext<Spot, Move> commit =
                 new CommitContext<>(Spot.PACKED, Move.SHIP, Spot.SHIPPED, TransitionKind.ACTION, false);

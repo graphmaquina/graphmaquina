@@ -143,13 +143,13 @@ public final class GraphSnapshot {
     private static <E, S extends Enum<S>, T extends Enum<T>> void captureCallbacks(
             Map<String, String> fields, TransitionSpec<E, S, T> transition, String path) {
         transition.action().ifPresent(action -> {
-            fields.put(path + "/action/name", action.name());
+            fields.put(path + "/action/name", action.name().value());
             fields.put(path + "/action/async", Boolean.toString(action.isAsync()));
         });
         fields.put(path + "/guards/count", Integer.toString(transition.guards().size()));
         for (int index = 0; index < transition.guards().size(); index++) {
             GuardRef<E, S, T> guard = transition.guards().get(index);
-            fields.put(path + "/guards/" + index + "/name", guard.name());
+            fields.put(path + "/guards/" + index + "/name", guard.name().value());
             fields.put(path + "/guards/" + index + "/async", Boolean.toString(guard.isAsync()));
         }
         fields.put(path + "/failsOn/count", Integer.toString(transition.failsOn().size()));
@@ -157,7 +157,7 @@ public final class GraphSnapshot {
             fields.put(path + "/failsOn/" + index, transition.failsOn().get(index).getName());
         }
         transition.timeout().ifPresent(value -> fields.put(path + "/timeout", value.toString()));
-        transition.afterCommit().ifPresent(value -> fields.put(path + "/afterCommit", value.name()));
+        transition.afterCommit().ifPresent(value -> fields.put(path + "/afterCommit", value.name().value()));
     }
 
     /**
@@ -252,7 +252,7 @@ public final class GraphSnapshot {
         fields.put(path + "/rules/count", Integer.toString(watch.rules().size()));
         for (int index = 0; index < watch.rules().size(); index++) {
             WatchRule<E, S, T, ?, ?, ?> rule = watch.rules().get(index);
-            fields.put(path + "/rules/" + index + "/condition", rule.condition().name());
+            fields.put(path + "/rules/" + index + "/condition", rule.condition().name().value());
             fields.put(path + "/rules/" + index + "/transition", rule.transition().name());
         }
     }

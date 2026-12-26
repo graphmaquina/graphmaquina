@@ -31,6 +31,7 @@ import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Item;
 import io.github.graphmaquina.fixtures.ItemStatus;
 import io.github.graphmaquina.fixtures.ItemTransition;
+import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -94,7 +95,7 @@ class CommitContextHooksTest {
         Doc doc = new Doc("1", DRAFT);
         AfterCommitException error = assertThrows(AfterCommitException.class, () -> machine.execute(doc, SUBMIT));
         assertSame(boom, error.getCause());
-        assertEquals("committed", error.hook());
+        assertEquals(new HookName("committed"), error.hook());
         assertEquals(DRAFT, error.hop().from());
         assertEquals(REVIEW, error.hop().to());
         assertEquals(SUBMIT, error.hop().transition());

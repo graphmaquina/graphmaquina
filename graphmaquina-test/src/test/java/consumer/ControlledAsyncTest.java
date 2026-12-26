@@ -16,6 +16,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.test.AsyncAssertions;
 import io.github.graphmaquina.test.GraphAssertionError;
@@ -167,7 +168,7 @@ class ControlledAsyncTest {
             PendingInvocation<ActionCall<Entity, State, Id>, ActionOutcome> call = action.awaitInvocation(GENEROUS);
             AsyncAssertions.awaitFailure(result, GENEROUS).isAbort()
                     .at(KEY, entity, State.NEW, Id.PREPARE, State.READY)
-                    .hasActionNamed("prepare")
+                    .hasActionNamed(new ActionName("prepare"))
                     .hasCause(TimeoutException.class);
             assertFalse(call.isDone());
             assertTrue(call.complete(ActionOutcome.ok()));

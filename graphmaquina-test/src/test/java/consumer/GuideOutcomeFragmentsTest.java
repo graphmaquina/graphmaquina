@@ -65,6 +65,7 @@ class GuideOutcomeFragmentsTest {
             import io.github.graphmaquina.api.OutcomeCode;
             import io.github.graphmaquina.api.OutcomeStatus;
             import io.github.graphmaquina.error.CallFailedException;
+            import io.github.graphmaquina.name.GuardName;
             import io.github.graphmaquina.symbol.GuardSymbol;
             import java.time.Duration;
             import java.util.Optional;
@@ -83,7 +84,7 @@ class GuideOutcomeFragmentsTest {
                     private TicketActionsRefs() { }
                     static final class HasTitle implements GuardSymbol {
                         private HasTitle() { }
-                        public static final String NAME = "hasTitle";
+                        public static final GuardName NAME = new GuardName("hasTitle");
                     }
                 }
                 interface TicketMachines { }

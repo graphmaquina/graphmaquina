@@ -13,6 +13,9 @@ import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.internal.FailureTypes;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -49,7 +52,7 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
     private final T transition;
     private final S to;
     /** The name given with the last action declared, never one inherited from an earlier declaration. */
-    private Optional<String> explicitActionName = Optional.empty();
+    private Optional<String> actionLabel = Optional.empty();
     private Optional<TransitionAction<E, S, T>> syncAction = Optional.empty();
     private Optional<AsyncTransitionAction<E, S, T>> asyncAction = Optional.empty();
     private int actions;
@@ -73,8 +76,8 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
     }
 
     @Override
-    public TransitionDraft<E, S, T> action(@NonNull String name, @NonNull TransitionAction<E, S, T> action) {
-        return declareAction(Optional.of(name), action);
+    public TransitionDraft<E, S, T> action(@NonNull String label, @NonNull TransitionAction<E, S, T> action) {
+        return declareAction(Optional.of(label), action);
     }
 
     @Override
@@ -83,26 +86,26 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
     }
 
     @Override
-    public TransitionDraft<E, S, T> asyncAction(@NonNull String name, @NonNull AsyncTransitionAction<E, S, T> action) {
-        return declareAsyncAction(Optional.of(name), action);
+    public TransitionDraft<E, S, T> asyncAction(@NonNull String label, @NonNull AsyncTransitionAction<E, S, T> action) {
+        return declareAsyncAction(Optional.of(label), action);
     }
 
     /**
      * Every declaration is counted and the last one is stored, so a second action is reported at close and the
      * edge is refused rather than built with either one.
      */
-    private TransitionDraft<E, S, T> declareAction(Optional<String> name, TransitionAction<E, S, T> action) {
+    private TransitionDraft<E, S, T> declareAction(Optional<String> label, TransitionAction<E, S, T> action) {
         requireOpen();
         actions++;
-        explicitActionName = name;
+        actionLabel = label;
         syncAction = Optional.of(action);
         return this;
     }
 
-    private TransitionDraft<E, S, T> declareAsyncAction(Optional<String> name, AsyncTransitionAction<E, S, T> action) {
+    private TransitionDraft<E, S, T> declareAsyncAction(Optional<String> label, AsyncTransitionAction<E, S, T> action) {
         requireOpen();
         actions++;
-        explicitActionName = name;
+        actionLabel = label;
         asyncAction = Optional.of(action);
         return this;
     }
@@ -115,9 +118,9 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
     }
 
     @Override
-    public TransitionDraft<E, S, T> guard(@NonNull String name, @NonNull TransitionGuard<E, S, T> guard) {
+    public TransitionDraft<E, S, T> guard(@NonNull String label, @NonNull TransitionGuard<E, S, T> guard) {
         requireOpen();
-        guards.add(new GuardDraft<>(Optional.of(name), Optional.of(guard), Optional.empty()));
+        guards.add(new GuardDraft<>(Optional.of(label), Optional.of(guard), Optional.empty()));
         return this;
     }
 
@@ -129,27 +132,27 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
     }
 
     @Override
-    public TransitionDraft<E, S, T> asyncGuard(@NonNull String name, @NonNull AsyncTransitionGuard<E, S, T> guard) {
+    public TransitionDraft<E, S, T> asyncGuard(@NonNull String label, @NonNull AsyncTransitionGuard<E, S, T> guard) {
         requireOpen();
-        guards.add(new GuardDraft<>(Optional.of(name), Optional.empty(), Optional.of(guard)));
+        guards.add(new GuardDraft<>(Optional.of(label), Optional.empty(), Optional.of(guard)));
         return this;
     }
 
     @Override
-    public TransitionDraft<E, S, T> guard(@NonNull String name, @NonNull TransitionGuard<E, S, T> guard,
+    public TransitionDraft<E, S, T> guard(@NonNull String label, @NonNull TransitionGuard<E, S, T> guard,
                                           @NonNull List<Class<? extends Throwable>> propagates) {
         List<Class<? extends Throwable>> types = copied(propagates);
         requireOpen();
-        guards.add(new GuardDraft<>(Optional.of(name), Optional.of(guard), Optional.empty(), types));
+        guards.add(new GuardDraft<>(Optional.of(label), Optional.of(guard), Optional.empty(), types));
         return this;
     }
 
     @Override
-    public TransitionDraft<E, S, T> asyncGuard(@NonNull String name, @NonNull AsyncTransitionGuard<E, S, T> guard,
+    public TransitionDraft<E, S, T> asyncGuard(@NonNull String label, @NonNull AsyncTransitionGuard<E, S, T> guard,
                                                @NonNull List<Class<? extends Throwable>> propagates) {
         List<Class<? extends Throwable>> types = copied(propagates);
         requireOpen();
-        guards.add(new GuardDraft<>(Optional.of(name), Optional.empty(), Optional.of(guard), types));
+        guards.add(new GuardDraft<>(Optional.of(label), Optional.empty(), Optional.of(guard), types));
         return this;
     }
 
@@ -249,16 +252,16 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
     }
 
     @Override
-    public TransitionDraft<E, S, T> afterCommit(@NonNull String name, @NonNull Consumer<? super E> hook) {
+    public TransitionDraft<E, S, T> afterCommit(@NonNull String label, @NonNull Consumer<? super E> hook) {
         requireOpen();
-        return afterCommit(HookRef.of(name, hook));
+        return afterCommit(HookRef.of(new HookName(label), hook));
     }
 
     @Override
-    public TransitionDraft<E, S, T> afterCommitWith(@NonNull String name,
+    public TransitionDraft<E, S, T> afterCommitWith(@NonNull String label,
                                                     @NonNull BiConsumer<? super E, ? super CommitContext<S, T>> hook) {
         requireOpen();
-        return afterCommit(new HookRef<>(name, hook));
+        return afterCommit(new HookRef<>(new HookName(label), hook));
     }
 
     private TransitionDraft<E, S, T> afterCommit(HookRef<E, S, T> hook) {
@@ -362,7 +365,7 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
     }
 
     /** SG302 for each type of {@code propagates}, the guard {@code guard}'s, that failsOn may not list either. */
-    private static boolean checkPropagates(String where, int fromIndex, int idIndex, Problems problems, String guard,
+    private static boolean checkPropagates(String where, int fromIndex, int idIndex, Problems problems, GuardName guard,
                                            List<Class<? extends Throwable>> propagates) {
         boolean valid = true;
         for (Class<? extends Throwable> type : propagates) {
@@ -391,8 +394,8 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
      */
     private Optional<ActionRef<E, S, T>> actionRef(String where, int fromIndex, int idIndex, Problems problems) {
         Object instance = syncAction.isPresent() ? syncAction.get() : asyncAction.orElseThrow();
-        Optional<String> name = Names.resolve(explicitActionName, instance, "the action", where, fromIndex, idIndex,
-                problems);
+        Optional<ActionName> name = Names.resolve(actionLabel, instance, ActionName::new, Names.Callback.ACTION, where,
+                fromIndex, idIndex, problems);
         if (name.isEmpty()) {
             return Optional.empty();
         } else if (syncAction.isPresent()) {
@@ -481,15 +484,15 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
         boolean valid = true;
         Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>(guards.size()));
         // A rejection names the guard that rejected, so the name of each guard of the edge must be its own.
-        Set<String> named = new HashSet<>();
+        Set<GuardName> named = new HashSet<>();
         for (GuardDraft<E, S, T> guard : guards) {
             if (!seen.add(guard.instance())) {
                 problems.add(DiagnosticCode.SG105, fromIndex, idIndex, where + " declares the same guard twice");
                 valid = false;
                 continue;
             }
-            Optional<String> name = Names.resolve(guard.explicitName(), guard.instance(), "a guard", where,
-                    fromIndex, idIndex, problems);
+            Optional<GuardName> name = Names.resolve(guard.label(), guard.instance(), GuardName::new,
+                    Names.Callback.GUARD, where, fromIndex, idIndex, problems);
             if (name.isEmpty()) {
                 valid = false;
                 continue;

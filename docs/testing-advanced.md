@@ -260,7 +260,7 @@ recorder.assertRecorded()
         .hasKeysExactly(ORDERS, PAYMENTS)
         .forEntity(PAYMENTS, payment).single()
         .isApplied().records().forEntity(ORDERS, order).single()
-        .hasTransition(OrderChange.PAY).hasActionNamed("confirm").hasDepth(1);
+        .hasTransition(OrderChange.PAY).hasActionNamed(new ActionName("confirm")).hasDepth(1);
 ```
 
 ### An asynchronous exit
@@ -453,7 +453,7 @@ trail:
 
 ```java
 HookRef<Publication, PublicationState, PublicationChange> announce = new HookRef<>(
-    "announce",
+    new HookName("announce"),
     (Publication publication, CommitContext<PublicationState, PublicationChange> commit) ->
         commit.flow().put(receipt, "announced " + publication.id));
 CommitContext<PublicationState, PublicationChange> commit = new CommitContext<>(

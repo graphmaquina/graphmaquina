@@ -236,7 +236,7 @@ class DefaultAfterCommitRuntimeTest {
                 library.docs().submit(doc);
                 return false;
             } catch (AfterCommitException failure) {
-                return failure.hook().equals("persist")
+                return failure.hook().value().equals("persist")
                     && failure.getCause() instanceof IllegalStateException
                     && doc.status() == DocStatus.REVIEW
                     && recorder.events.equals(List.of("persist:REVIEW"));

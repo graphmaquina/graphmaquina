@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.name.GuardName;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -46,7 +47,7 @@ class EligibilityTest {
     void onlyAGuardRejectionCarriesAGuard(RejectionKind kind) {
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                 () -> new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, "needs review", kind,
-                        Optional.of("reviewed")));
+                        Optional.of(new GuardName("reviewed"))));
         assertEquals("a " + kind + " rejection carries no guard", refused.getMessage());
     }
 
@@ -54,9 +55,9 @@ class EligibilityTest {
     void aGuardRejectionKeepsTheGuardThatRejected() {
         Eligibility.Ineligible<String, S, T> ineligible =
                 new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, "needs review", RejectionKind.GUARD,
-                        Optional.of("reviewed"));
+                        Optional.of(new GuardName("reviewed")));
         assertEquals(RejectionKind.GUARD, ineligible.kind());
-        assertEquals(Optional.of("reviewed"), ineligible.guard());
+        assertEquals(Optional.of(new GuardName("reviewed")), ineligible.guard());
     }
 
     @ParameterizedTest

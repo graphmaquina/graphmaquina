@@ -34,6 +34,7 @@ import io.github.graphmaquina.fixtures.Billing.Payment;
 import io.github.graphmaquina.fixtures.Billing.PaymentStatus;
 import io.github.graphmaquina.fixtures.Billing.PaymentTransition;
 import io.github.graphmaquina.fixtures.Billing.RiskStatus;
+import io.github.graphmaquina.name.HookName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -304,7 +305,7 @@ class SubmachineEntryTest {
             AfterCommitException error = assertThrows(AfterCommitException.class,
                     () -> bookings.execute(booking, BookingTransition.BOOK));
             assertSame(down, error.getCause());
-            assertEquals("Audit", error.hook());
+            assertEquals(new HookName("Audit"), error.hook());
             assertEquals(List.of(start(deposit, PaymentStatus.CAPTURED, booking, BookingStatus.DEPOSIT, 0)),
                     error.starts());
             assertEquals(List.of("Booking#b1:REQUESTED-BOOK>DEPOSIT@0"), described(error.records()));

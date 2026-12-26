@@ -5,6 +5,8 @@ import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.StatesWritten;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import java.util.List;
 import java.util.Optional;
 import lombok.Getter;
@@ -96,10 +98,10 @@ public class TransitionAbortedException extends CallFailedException {
     /** The destination of the resolved edge; absent when no edge was selected. */
     public Optional<Enum<?>> to() { return details.to(); }
 
-    public Optional<String> action() { return details.action(); }
+    public Optional<ActionName> action() { return details.action(); }
 
     /** The guard whose own throwable caused this abort, present exactly when {@link #guardFailure()} is. */
-    public Optional<String> guard() { return details.guard(); }
+    public Optional<GuardName> guard() { return details.guard(); }
 
     /**
      * What a guard of the step this abort describes threw, or completed its stage with, once unwrapped; present at any

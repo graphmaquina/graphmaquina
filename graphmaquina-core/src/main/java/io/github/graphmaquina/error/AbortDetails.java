@@ -3,6 +3,8 @@ package io.github.graphmaquina.error;
 import io.github.graphmaquina.api.ActionRecord;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.internal.JournalSnapshot;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import java.util.List;
 import java.util.Optional;
 import lombok.NonNull;
@@ -41,8 +43,8 @@ import lombok.NonNull;
  */
 public record AbortDetails(@NonNull MachineKey<?, ?, ?> key, @NonNull Object entity, @NonNull Optional<Enum<?>> from,
                            @NonNull Optional<Enum<?>> transition, @NonNull Optional<Enum<?>> to,
-                           @NonNull Optional<String> action, @NonNull List<String> cascadePath,
-                           @NonNull List<ActionRecord> journal, @NonNull Optional<String> guard,
+                           @NonNull Optional<ActionName> action, @NonNull List<String> cascadePath,
+                           @NonNull List<ActionRecord> journal, @NonNull Optional<GuardName> guard,
                            @NonNull Optional<Throwable> guardFailure) {
 
     /** Copies the path and the journal, and refuses a guard without its failure or a failure without its guard. */
@@ -57,7 +59,7 @@ public record AbortDetails(@NonNull MachineKey<?, ?, ?> key, @NonNull Object ent
 
     /** The details of an abort that no guard's own throwable caused. */
     public AbortDetails(MachineKey<?, ?, ?> key, Object entity, Optional<Enum<?>> from, Optional<Enum<?>> transition,
-                        Optional<Enum<?>> to, Optional<String> action, List<String> cascadePath,
+                        Optional<Enum<?>> to, Optional<ActionName> action, List<String> cascadePath,
                         List<ActionRecord> journal) {
         this(key, entity, from, transition, to, action, cascadePath, journal, Optional.empty(), Optional.empty());
     }

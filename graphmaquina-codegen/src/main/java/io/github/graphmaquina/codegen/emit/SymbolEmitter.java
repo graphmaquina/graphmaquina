@@ -6,6 +6,10 @@ import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.PropertyDescriptor;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.name.CallbackName;
+import io.github.graphmaquina.name.ConditionName;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.symbol.ActionSymbol;
 import io.github.graphmaquina.symbol.ConditionSymbol;
 import io.github.graphmaquina.symbol.GuardSymbol;
@@ -41,6 +45,10 @@ import java.util.Set;
 final class SymbolEmitter {
 
     private static final Map<SymbolKind, String> CATEGORIES = categories();
+
+    /** The roles of a callback, which the engine calls and names; a property and a lookup have no runtime name. */
+    private static final Set<SymbolKind> CALLBACKS =
+            Set.of(SymbolKind.ACTION, SymbolKind.GUARD, SymbolKind.HOOK, SymbolKind.CONDITION);
 
     private static Map<SymbolKind, String> categories() {
         Map<SymbolKind, String> categories = new LinkedHashMap<>();
@@ -134,13 +142,38 @@ final class SymbolEmitter {
         source.line("");
         source.line("private " + name + "() {");
         source.line("}");
-        if (symbol.kinds().contains(SymbolKind.GUARD)) {
-            source.line("");
-            source.javadoc("The runtime name of this guard, as outcomes, checks, logs and test assertions report it.");
-            source.line("public static final java.lang.String NAME = \"" + symbol.member() + "\";");
-        }
+        names(source, symbol);
         source.outdent();
         source.line("}");
+    }
+
+    /**
+     * The runtime name of each callback the family exports: {@code NAME} when it is the only one, and one constant per
+     * role, such as {@code GUARD_NAME}, when there are several, since a constant has one type. An action gets none: the
+     * machine names it after the operation that runs it, so its member's name is not the name an outcome reports.
+     */
+    private static void names(JavaSource source, SymbolDescriptor symbol) {
+        boolean several = symbol.kinds().stream().filter(CALLBACKS::contains).count() > 1;
+        for (SymbolKind kind : symbol.kinds()) {
+            String prefix = several ? kind.name() + "_" : "";
+            switch (kind) {
+                case GUARD -> name(source, "guard, as outcomes, checks, logs and test assertions report it",
+                        GuardName.class, prefix, symbol);
+                case HOOK -> name(source, "hook, as its failures, logs and test assertions report it", HookName.class,
+                        prefix, symbol);
+                case CONDITION -> name(source, "condition, as drawings and test assertions report it",
+                        ConditionName.class, prefix, symbol);
+                case ACTION, PROPERTY, LOOKUP -> { }
+            }
+        }
+    }
+
+    private static void name(JavaSource source, String description, Class<? extends CallbackName> type, String prefix,
+            SymbolDescriptor symbol) {
+        source.line("");
+        source.javadoc("The runtime name of this " + description + ".");
+        source.line("public static final " + type.getName() + " " + prefix + "NAME = new " + type.getName() + "(\""
+            + symbol.member() + "\");");
     }
 
     /** Links the original declaration: the member itself for a method, its declaring type for a property. */

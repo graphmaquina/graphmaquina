@@ -1,5 +1,6 @@
 package io.github.graphmaquina.api;
 
+import io.github.graphmaquina.name.ConditionName;
 import java.util.Collection;
 import lombok.NonNull;
 
@@ -18,19 +19,19 @@ public interface WatchCondition<E, P, Q extends Enum<Q>, U extends Enum<U>> {
 
     /** Non-empty and all in {@code state}. */
     static <E, P, Q extends Enum<Q>, U extends Enum<U>> NamedCondition<E, P, Q, U> allIn(@NonNull Q state) {
-        return new NamedCondition<>("allIn " + state.name(),
+        return new NamedCondition<>(ConditionName.allIn(state),
                 (E entity, Collection<? extends P> peers, PeerView<P, Q, U> view) -> view.allIn(peers, state));
     }
 
     /** At least one in {@code state}. */
     static <E, P, Q extends Enum<Q>, U extends Enum<U>> NamedCondition<E, P, Q, U> anyIn(@NonNull Q state) {
-        return new NamedCondition<>("anyIn " + state.name(),
+        return new NamedCondition<>(ConditionName.anyIn(state),
                 (E entity, Collection<? extends P> peers, PeerView<P, Q, U> view) -> view.anyIn(peers, state));
     }
 
     /** None in {@code state}; true when the collection is empty. */
     static <E, P, Q extends Enum<Q>, U extends Enum<U>> NamedCondition<E, P, Q, U> noneIn(@NonNull Q state) {
-        return new NamedCondition<>("noneIn " + state.name(),
+        return new NamedCondition<>(ConditionName.noneIn(state),
                 (E entity, Collection<? extends P> peers, PeerView<P, Q, U> view) -> view.noneIn(peers, state));
     }
 }

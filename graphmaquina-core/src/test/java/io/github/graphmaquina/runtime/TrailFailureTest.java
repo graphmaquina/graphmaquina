@@ -56,6 +56,7 @@ import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Fatal;
 import io.github.graphmaquina.fixtures.TickingClock;
 import io.github.graphmaquina.internal.FrozenFlow;
+import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.time.InstantSource;
 import java.util.ArrayList;
@@ -265,7 +266,8 @@ class TrailFailureTest {
         Outcome<Doc, DocStatus, DocTransition> guarded = machine.execute(doc, SUBMIT);
         Outcome<Doc, DocStatus, DocTransition> noEdge = machine.execute(doc, PUBLISH);
         assertEquals(new FrozenFlow(Optional.of(doc), Map.of(), List.of(new FlowEntry.Rejected(DOCS, doc, DRAFT,
-                SUBMIT, RejectionKind.GUARD, "nothing to review", Optional.of("Ready"), TickingClock.at(1)))),
+                SUBMIT, RejectionKind.GUARD, "nothing to review", Optional.of(new GuardName("Ready")),
+                TickingClock.at(1)))),
                 guarded.flow());
         assertEquals(List.of(new FlowEntry.Rejected(DOCS, doc, DRAFT, PUBLISH, RejectionKind.NO_TRANSITION,
                 "a draft is submitted or discarded", Optional.empty(), TickingClock.at(2))), noEdge.flow().trail());

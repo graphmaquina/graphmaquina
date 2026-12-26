@@ -26,6 +26,7 @@ import io.github.graphmaquina.fixtures.RecoveryFixtures.ServiceUnavailableExcept
 import io.github.graphmaquina.fixtures.RecoveryFixtures.Ticket;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketChange;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketState;
+import io.github.graphmaquina.name.ActionName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -98,7 +99,7 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
             TransitionAbortedException error = assertInstanceOf(TransitionAbortedException.class, failure.getCause());
             assertInstanceOf(TimeoutException.class, error.getCause());
             assertEquals(Optional.of(TicketChange.SCHEDULE_RETRY), error.transition());
-            assertEquals(Optional.of("schedule retry"), error.action());
+            assertEquals(Optional.of(new ActionName("schedule retry")), error.action());
             assertEquals(List.of("publish FAILED", "schedule retry THREW"), journal(error));
             assertEquals(List.of("publish", "schedule retry"), ticket.calls);
             assertEquals(TicketState.READY, ticket.state);

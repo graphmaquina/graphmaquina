@@ -12,6 +12,7 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.ChoiceEligibilityAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
@@ -116,7 +117,7 @@ class ChoiceEligibilityAssertionsTest {
     @Test
     void theRefusalsOfAnAnswerThatAdmittedNoneAreEveryCandidates() {
         ChoiceEligibilityAssert.assertThat(noneAdmitted()).rejections().hasSize(2).atIndex(0)
-                .isRejectedByGuardNamed("paid").hasReason("not paid").transition(Id.FINISH);
+                .isRejectedByGuardNamed(new GuardName("paid")).hasReason("not paid").transition(Id.FINISH);
         ChoiceEligibilityAssert.assertThat(noneAdmitted()).rejections().atIndex(1)
                 .hasNoTransition().hasReason("finish only").transition(Id.RECOVER);
     }
@@ -192,7 +193,7 @@ class ChoiceEligibilityAssertionsTest {
         ChoiceEligibilityAssert<Entity, State, Id> view =
                 GraphAssertions.assertThat(engine().chooseEligibility(entity, List.of(Id.FINISH, Id.RECOVER)));
         view.admittedNone().from(State.READY).rejections().hasSize(2).atIndex(0)
-                .isRejectedByGuardNamed("paid").hasReason("not paid").transition(Id.FINISH);
+                .isRejectedByGuardNamed(new GuardName("paid")).hasReason("not paid").transition(Id.FINISH);
         view.rejections().atIndex(1).hasNoTransition().hasReason("finish only").transition(Id.RECOVER);
     }
 
@@ -236,7 +237,7 @@ class ChoiceEligibilityAssertionsTest {
         Entity entity = new Entity("e", State.READY);
         return new ChoiceEligibility.NoneAdmitted<>(entity, State.READY, List.of(
                 new Eligibility.Ineligible<>(entity, State.READY, Id.FINISH, "not paid", RejectionKind.GUARD,
-                        Optional.of("paid")),
+                        Optional.of(new GuardName("paid"))),
                 new Eligibility.Ineligible<>(entity, State.READY, Id.RECOVER, "finish only",
                         RejectionKind.NO_TRANSITION, Optional.empty())));
     }

@@ -78,6 +78,8 @@ class TestingGuideFragmentsTest {
             import io.github.graphmaquina.dsl.StateGraph;
             import io.github.graphmaquina.dsl.TransitionBuilder;
             import io.github.graphmaquina.error.AmbiguousParentException;
+            import io.github.graphmaquina.name.ActionName;
+            import io.github.graphmaquina.name.HookName;
             import io.github.graphmaquina.runtime.MachineRegistry;
             import io.github.graphmaquina.runtime.StateMachines;
             import io.github.graphmaquina.test.AsyncAssertions;

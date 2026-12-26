@@ -32,6 +32,8 @@ import io.github.graphmaquina.fixtures.TicketMachineFixture.State;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Ticket;
 import io.github.graphmaquina.fixtures.TicketMachineFixture;
 import io.github.graphmaquina.graph.DirectedGraph;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -157,8 +159,8 @@ class GraphExportTest {
                     .guard("ready", ctx -> GuardResult.pass())
                     .onFailure(APPROVE).endTransition().build();
         TransitionView auto = GraphView.of(graph).transitions().get(2);
-        assertEquals(Optional.of("auto"), auto.action());
-        assertEquals(List.of("ready"), auto.guards());
+        assertEquals(Optional.of(new ActionName("auto")), auto.action());
+        assertEquals(List.of(new GuardName("ready")), auto.guards());
         assertEquals(Optional.of("APPROVE"), auto.failureTransition());
         assertTrue(GraphvizExporter.render(GraphView.of(graph))
                 .contains("[label=<<b>AUTO_APPROVE</b><br align=\"left\"/><font color=\"#4f5677\">auto"
@@ -186,7 +188,8 @@ class GraphExportTest {
     /** watchLabel joins repeated rule names in declaration order; the rest of the view is unaffected. */
     @Test void watchLabelJoinsRepeatedRuleNamesInDeclarationOrder() {
         GraphView view = GraphView.of(repeatedWatchFixture());
-        assertEquals(new TransitionView("REVIEW", "APPROVE", "DONE", TransitionKind.ACTION, Optional.of("manual"),
+        assertEquals(new TransitionView("REVIEW", "APPROVE", "DONE", TransitionKind.ACTION,
+                Optional.of(new ActionName("manual")),
                 List.of(), false, Optional.empty(), Optional.of("Ticket: r0, r2, r4")), view.transitions().get(1));
         assertEquals(new TransitionView("REVIEW", "AUTO_APPROVE", "DONE", TransitionKind.MOVE, Optional.empty(),
                 List.of(), false, Optional.empty(), Optional.of("Ticket: r1, r3")), view.transitions().get(2));

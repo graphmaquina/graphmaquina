@@ -2,6 +2,7 @@ package io.github.graphmaquina.test;
 
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.test.internal.Checks;
 import java.util.List;
 import java.util.Optional;
@@ -105,7 +106,7 @@ public final class AbortAssert extends BaseCallFailureAssert<AbortAssert> {
     }
 
     /** The action that was running when the transition aborted, which an edge without one never names. */
-    public AbortAssert hasActionNamed(@NonNull String expected) {
+    public AbortAssert hasActionNamed(@NonNull ActionName expected) {
         Checks.equal(context, "action", Optional.of(expected), abort.action());
         return this;
     }

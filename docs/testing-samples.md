@@ -33,7 +33,8 @@ assertThat(orders.definition())
             OrderTransition.CANCEL)
         .watch(OrderStatus.PAID)
         .hasPeer(ItemsRuntime.KEY)
-        .hasRulesExactly(List.of(new WatchRuleExpectation<>("allIn PACKED", OrderTransition.SHIP)));
+        .hasRulesExactly(List.of(new WatchRuleExpectation<>(ConditionName.allIn(ItemStatus.PACKED),
+            OrderTransition.SHIP)));
 ```
 
 One edge carries everything its declaration gave it, including the parts no diagram shows:
@@ -43,7 +44,7 @@ assertThat(orders.definition())
         .transition(OrderStatus.NEW, OrderTransition.PAY)
         .hasTarget(OrderStatus.PAID)
         .isAction()
-        .hasActionNamed("pay")
+        .hasActionNamed(new ActionName("pay"))
         .hasAsyncAction()
         .hasGuardsExactly(new GuardExpectation(OrderActionsRefs.RetryBudgetLeft.NAME, false))
         .hasTimeout(Duration.ofSeconds(5))
@@ -62,17 +63,21 @@ assertThat(items.definition())
         .hasDefaultReason("an item is packed by going through PACKING");
 ```
 
-One identifier can leave several states. Each `(from, id)` pair is its own edge, asserted on its own:
+One identifier can leave several states. Each `(from, id)` pair is its own edge, asserted on its own. A hook's name is
+the `NAME` of its symbol, as a guard's is; an action's is the name of the operation that runs it, written as an
+`ActionName`:
 
 ```java
 assertThat(items.definition())
         .transition(ItemStatus.PENDING, ItemTransition.CANCEL)
         .hasTarget(ItemStatus.CANCELLED)
-        .isAction().hasActionNamed("restock").hasHookNamed("applyRestock");
+        .isAction().hasActionNamed(new ActionName("restock"))
+        .hasHookNamed(ItemActionsRefs.ApplyRestock.NAME);
 assertThat(items.definition())
         .transition(ItemStatus.PACKING, ItemTransition.CANCEL)
         .hasTarget(ItemStatus.CANCELLED)
-        .isAction().hasActionNamed("restock").hasHookNamed("applyRestock");
+        .isAction().hasActionNamed(new ActionName("restock"))
+        .hasHookNamed(ItemActionsRefs.ApplyRestock.NAME);
 ```
 
 A terminal is asserted by the absence of everything, not by a kind:
@@ -146,7 +151,7 @@ Throwable failure = captureFailure(() -> orders.cancel(order, "B-7"));
 
 assertThat(failure).isCascadeAbort()
         .hasErrorCount(1).hasPhase(CallPhase.ACTION).hasStatesWritten(StatesWritten.NONE)
-        .journal().hasActionsExactly("cancel", "restock")
+        .journal().hasActionsExactly(new ActionName("cancel"), new ActionName("restock"))
         .hasStatusesExactly(ActionStatus.THREW, ActionStatus.OK);
 assertThat(failure).isCascadeAbort().flow()
         .hasValue(ShopFlow.CANCELLATION, "B-7")
@@ -254,9 +259,9 @@ any other.
 
 ## Probes
 
-A probe stands where a guard, an action or a hook stands and answers from an explicit script. A shared
-`CallTrace` records the order the callbacks were entered in, and `events()` lists them as `TraceEvent`s, each with its
-`sequence`, the probe's `name` and the `call` it recorded, which is how the engine's short-circuit becomes
+A probe stands where a guard, an action or a hook stands and answers from an explicit script. A shared `CallTrace`
+records the order the callbacks were entered in, and `events()` lists them as `TraceEvent`s, each with its `sequence`,
+the probe's `name`, a `CallbackName`, and the `call` it recorded, which is how the engine's short-circuit becomes
 observable. From [ProbeTest](../graphmaquina-test/src/test/java/consumer/ProbeTest.java):
 
 ```java

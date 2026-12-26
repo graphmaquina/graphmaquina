@@ -1,5 +1,6 @@
 package io.github.graphmaquina.api;
 
+import io.github.graphmaquina.name.GuardName;
 import java.time.Instant;
 import java.util.Optional;
 import lombok.NonNull;
@@ -75,7 +76,7 @@ public sealed interface FlowEntry permits FlowEntry.Hop, FlowEntry.Start, FlowEn
      */
     record Rejected(@NonNull MachineKey<?, ?, ?> key, @NonNull Object entity, @NonNull Enum<?> from,
                     @NonNull Enum<?> transition, @NonNull RejectionKind kind, @NonNull String reason,
-                    @NonNull Optional<String> guard, @NonNull Instant at) implements FlowEntry { }
+                    @NonNull Optional<GuardName> guard, @NonNull Instant at) implements FlowEntry { }
 
     /**
      * The failure that ended the call, the last entry of a call that threw a {@code CallFailedException}, when the

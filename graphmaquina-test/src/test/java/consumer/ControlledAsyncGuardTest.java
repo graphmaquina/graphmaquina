@@ -17,6 +17,7 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.AsyncAssertions;
@@ -75,7 +76,7 @@ class ControlledAsyncGuardTest {
             assertEquals(Status.SENT, call.call().to());
             assertTrue(call.complete(GuardResult.reject("closed for the day")));
             AsyncAssertions.await(result, GENEROUS).isRejected()
-                    .isRejectedByGuardNamed("gate")
+                    .isRejectedByGuardNamed(new GuardName("gate"))
                     .hasReason("closed for the day")
                     .hasRecordedState(Status.NEW);
             assertEquals(List.of(), send.invocations());

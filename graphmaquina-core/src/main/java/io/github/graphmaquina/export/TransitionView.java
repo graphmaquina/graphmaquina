@@ -1,6 +1,8 @@
 package io.github.graphmaquina.export;
 
 import io.github.graphmaquina.api.TransitionKind;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import java.util.List;
 import java.util.Optional;
 import lombok.NonNull;
@@ -28,8 +30,8 @@ import lombok.NonNull;
  * @param external the edge is external, one that another system takes
  */
 public record TransitionView(@NonNull String from, @NonNull String transition, @NonNull String to,
-                             @NonNull TransitionKind kind, @NonNull Optional<String> action,
-                             @NonNull List<String> guards, boolean async,
+                             @NonNull TransitionKind kind, @NonNull Optional<ActionName> action,
+                             @NonNull List<GuardName> guards, boolean async,
                              @NonNull Optional<String> failureTransition, @NonNull Optional<String> watch,
                              @NonNull List<RecoveryView> recoveries, boolean automatic,
                              @NonNull Optional<Integer> automaticPosition, boolean failureContinues, boolean gate,
@@ -42,8 +44,8 @@ public record TransitionView(@NonNull String from, @NonNull String transition, @
     }
 
     /** The view of an edge that is neither a gate nor external. */
-    public TransitionView(String from, String transition, String to, TransitionKind kind, Optional<String> action,
-                          List<String> guards, boolean async, Optional<String> failureTransition,
+    public TransitionView(String from, String transition, String to, TransitionKind kind, Optional<ActionName> action,
+                          List<GuardName> guards, boolean async, Optional<String> failureTransition,
                           Optional<String> watch, List<RecoveryView> recoveries, boolean automatic,
                           Optional<Integer> automaticPosition, boolean failureContinues) {
         this(from, transition, to, kind, action, guards, async, failureTransition, watch, recoveries, automatic,
@@ -51,8 +53,8 @@ public record TransitionView(@NonNull String from, @NonNull String transition, @
     }
 
     /** The view of a manual edge that declares no recovery rule. */
-    public TransitionView(String from, String transition, String to, TransitionKind kind, Optional<String> action,
-                          List<String> guards, boolean async, Optional<String> failureTransition,
+    public TransitionView(String from, String transition, String to, TransitionKind kind, Optional<ActionName> action,
+                          List<GuardName> guards, boolean async, Optional<String> failureTransition,
                           Optional<String> watch) {
         this(from, transition, to, kind, action, guards, async, failureTransition, watch, List.of(), false,
                 Optional.empty(), false, false, false);

@@ -34,6 +34,8 @@ import io.github.graphmaquina.fixtures.RecoveryFixtures.ServiceUnavailableExcept
 import io.github.graphmaquina.fixtures.RecoveryFixtures.Ticket;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketChange;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketState;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -259,8 +261,9 @@ class GraphvizExporterTest {
         String escaped = "quote\\\" slash\\\\N\\nnext\\nline\\n雪";
         String inHtml = "quote&quot; slash\\N" + BR + "next" + BR + "line" + BR + "雪";
         GraphView view = new GraphView(special, special, Set.of("n0"), List.of(special, "n0"), List.of(
-                new TransitionView(special, special, "n0", TransitionKind.ACTION, Optional.of(special),
-                        List.of(special), true, Optional.of(special), Optional.of(special))),
+                new TransitionView(special, special, "n0", TransitionKind.ACTION,
+                        Optional.of(new ActionName(special)), List.of(new GuardName(special)), true,
+                        Optional.of(special), Optional.of(special))),
                 List.of(new PolicyView("n0", special, List.of())),
                 List.of(new WatchView(special, special, List.of())));
         String rendered = GraphvizExporter.render(view);
@@ -284,8 +287,9 @@ class GraphvizExporterTest {
         String special = "A<&>\"B";
         String entities = "A&lt;&amp;&gt;&quot;B";
         GraphView view = new GraphView(special, special, Set.of("n0"), List.of(special, "n0"), List.of(
-                new TransitionView(special, special, "n0", TransitionKind.ACTION, Optional.of(special),
-                        List.of(special), false, Optional.empty(), Optional.empty(),
+                new TransitionView(special, special, "n0", TransitionKind.ACTION,
+                        Optional.of(new ActionName(special)), List.of(new GuardName(special)), false, Optional.empty(),
+                        Optional.empty(),
                         List.of(new RecoveryView("p." + special, special, List.of(), false)), false,
                         Optional.empty(), false)),
                 List.of(), List.of());
@@ -304,7 +308,8 @@ class GraphvizExporterTest {
     void emptyTextIsLeftOutRatherThanDrawnInBold() {
         GraphView child = new GraphView("Child/ChildStatus", "C", Set.of("D"), List.of("C", "D"),
                 List.of(move("C", "", "D")), List.of(), List.of());
-        TransitionView acting = new TransitionView("A", "", "", TransitionKind.ACTION, Optional.of("act"), List.of(),
+        TransitionView acting = new TransitionView("A", "", "", TransitionKind.ACTION,
+                Optional.of(new ActionName("act")), List.of(),
                 false, Optional.empty(), Optional.empty());
         GraphView view = new GraphView("", "A", Set.of(), List.of("A", ""), List.of(acting), List.of(), List.of(),
                 List.of(new SubmachineView("", child, Map.of())));
@@ -350,7 +355,8 @@ class GraphvizExporterTest {
                 "#000007", "#000008", "#000009");
         GraphView child = new GraphView("Child/ChildStatus", "C", Set.of("D"), List.of("C", "D"),
                 List.of(move("C", "END", "D")), List.of(), List.of());
-        TransitionView automatic = new TransitionView("A", "GO", "B", TransitionKind.ACTION, Optional.of("act"),
+        TransitionView automatic = new TransitionView("A", "GO", "B", TransitionKind.ACTION,
+                Optional.of(new ActionName("act")),
                 List.of(), false, Optional.empty(), Optional.empty(), List.of(), true, Optional.empty(), false);
         GraphView view = new GraphView("X", "A", Set.of("D2"), List.of("A", "B", "D2"),
                 List.of(automatic, move("B", "DONE", "D2")), List.of(),
@@ -493,18 +499,20 @@ class GraphvizExporterTest {
         String first = "[recover First -&gt; R1]";
         String second = "[recover Outer$Second -&gt; R2]";
         return Stream.of(
-                Arguments.of("every part", labeled(List.of("g1", "g2"), true, Optional.of("F"),
+                Arguments.of("every part",
+                labeled(List.of(new GuardName("g1"), new GuardName("g2")), true, Optional.of("F"),
                         Optional.of("Peer: c"), rules),
                         List.of("act", "[async]", "[if g1, g2]", first, second, "[onFailure F]", "[watches Peer: c]")),
                 Arguments.of("rules alone", labeled(List.of(), false, Optional.empty(), Optional.empty(), rules),
                         List.of("act", first, second)),
-                Arguments.of("guards without a fallback", labeled(List.of("g1"), false, Optional.empty(),
+                Arguments.of("guards without a fallback", labeled(List.of(new GuardName("g1")), false, Optional.empty(),
                         Optional.empty(), rules), List.of("act", "[if g1]", first, second)),
                 Arguments.of("a fallback without guards", labeled(List.of(), false, Optional.of("F"),
                         Optional.empty(), rules), List.of("act", first, second, "[onFailure F]")),
                 Arguments.of("a watch without a fallback", labeled(List.of(), false, Optional.empty(),
                         Optional.of("Peer: c"), rules), List.of("act", first, second, "[watches Peer: c]")),
-                Arguments.of("no rules", labeled(List.of("g1", "g2"), true, Optional.of("F"),
+                Arguments.of("no rules",
+                labeled(List.of(new GuardName("g1"), new GuardName("g2")), true, Optional.of("F"),
                         Optional.of("Peer: c"), List.of()),
                         List.of("act", "[async]", "[if g1, g2]", "[onFailure F]", "[watches Peer: c]")),
                 Arguments.of("aContinuingRouteIsMarked", continuing(true, true),
@@ -517,7 +525,8 @@ class GraphvizExporterTest {
 
     /** GO with two rules, the first one continuing or not, and the fallback F, continuing or not. */
     private static TransitionView continuing(boolean rule, boolean fallback) {
-        return new TransitionView("A", "GO", "B", TransitionKind.ACTION, Optional.of("act"), List.of(), false,
+        return new TransitionView("A", "GO", "B", TransitionKind.ACTION, Optional.of(new ActionName("act")), List.of(),
+                false,
                 Optional.of("F"), Optional.empty(), List.of(new RecoveryView("a.b.First", "R1", List.of(), rule),
                         new RecoveryView("Outer$Second", "R2", List.of(), false)), false, Optional.empty(),
                 fallback);
@@ -554,9 +563,11 @@ class GraphvizExporterTest {
      */
     @Test
     void anEdgeWithoutRulesIsDrawnAsBefore() {
-        TransitionView nine = new TransitionView("A", "GO", "B", TransitionKind.ACTION, Optional.of("act"),
-                List.of("g1", "g2"), true, Optional.of("F"), Optional.of("Peer: c"));
-        assertEquals(labeled(List.of("g1", "g2"), true, Optional.of("F"), Optional.of("Peer: c"), List.of()), nine);
+        TransitionView nine = new TransitionView("A", "GO", "B", TransitionKind.ACTION,
+                Optional.of(new ActionName("act")),
+                List.of(new GuardName("g1"), new GuardName("g2")), true, Optional.of("F"), Optional.of("Peer: c"));
+        assertEquals(labeled(List.of(new GuardName("g1"), new GuardName("g2")), true, Optional.of("F"),
+                Optional.of("Peer: c"), List.of()), nine);
         assertEquals(singleEdgeDot(html("GO", "act", "[async]", "[if g1, g2]", "[onFailure F]", "[watches Peer: c]")),
                 GraphvizExporter.render(singleEdgeView(nine)));
         for (TransitionView edge : GraphView.of(orderGraph()).transitions()) {
@@ -676,9 +687,10 @@ class GraphvizExporterTest {
     }
 
     /** The action edge GO from A to B with the given parts and the action {@code act}. */
-    private static TransitionView labeled(List<String> guards, boolean async, Optional<String> failureTransition,
+    private static TransitionView labeled(List<GuardName> guards, boolean async, Optional<String> failureTransition,
             Optional<String> watch, List<RecoveryView> recoveries) {
-        return new TransitionView("A", "GO", "B", TransitionKind.ACTION, Optional.of("act"), guards, async,
+        return new TransitionView("A", "GO", "B", TransitionKind.ACTION, Optional.of(new ActionName("act")), guards,
+                async,
                 failureTransition, watch, recoveries, false, Optional.empty(), false);
     }
 
@@ -879,12 +891,15 @@ class GraphvizExporterTest {
     @MethodSource("dotEscapingCorpus")
     void quoteMatchesTheInlineOracleThroughFullRender(String caseName, String text) {
         String rawTooltip = "otherwise: " + text;
-        String label = html(baseHtml(text), baseHtml(text), "[async]", baseHtml("[if " + text + "]"),
+        // No action and no guard has a blank name, so the empty text cannot reach the exporter as one.
+        String name = text.isEmpty() ? "named" : text;
+        String label = html(baseHtml(text), baseHtml(name), "[async]", baseHtml("[if " + name + "]"),
                 baseHtml("[onFailure " + text + "]"), baseHtml("[watches " + text + "]"));
         String rawWatchLabel = "watches " + text;
         GraphView view = new GraphView(text, text, Set.of("n0"), List.of(text, "n0"),
-                List.of(new TransitionView(text, text, "n0", TransitionKind.ACTION, Optional.of(text),
-                        List.of(text), true, Optional.of(text), Optional.of(text))),
+                List.of(new TransitionView(text, text, "n0", TransitionKind.ACTION,
+                        Optional.of(new ActionName(name)), List.of(new GuardName(name)), true, Optional.of(text),
+                        Optional.of(text))),
                 List.of(new PolicyView("n0", text, List.of())),
                 List.of(new WatchView(text, text, List.of())));
 

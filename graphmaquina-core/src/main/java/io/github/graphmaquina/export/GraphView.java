@@ -9,6 +9,7 @@ import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.api.WatchRule;
 import io.github.graphmaquina.api.WatchSpec;
+import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -87,7 +88,7 @@ public record GraphView(@NonNull String name, @NonNull String initial, @NonNull 
             GraphDefinition<E, S, T> definition) {
         List<TransitionView> transitions = new ArrayList<>();
         for (TransitionSpec<E, S, T> spec : definition.transitions()) {
-            List<String> guards = new ArrayList<>();
+            List<GuardName> guards = new ArrayList<>();
             for (GuardRef<E, S, T> guard : spec.guards()) {
                 guards.add(guard.name());
             }
@@ -189,7 +190,7 @@ public record GraphView(@NonNull String name, @NonNull String initial, @NonNull 
         List<String> names = new ArrayList<>();
         for (WatchRule<E, S, T, ?, ?, ?> rule : watch.get().rules()) {
             if (rule.transition() == spec.transition()) {
-                names.add(rule.condition().name());
+                names.add(rule.condition().name().value());
             }
         }
         if (names.isEmpty()) {

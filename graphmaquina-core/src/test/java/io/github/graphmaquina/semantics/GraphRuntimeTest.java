@@ -28,6 +28,7 @@ import io.github.graphmaquina.fixtures.TicketMachineFixture.Id;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.State;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Ticket;
 import io.github.graphmaquina.fixtures.TicketMachineFixture;
+import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import java.util.ArrayList;
 import java.util.List;
@@ -159,7 +160,7 @@ class GraphRuntimeTest {
             assertInstanceOf(Outcome.Rejected.class, result);
             Outcome.Rejected<Ticket,State,Id> rejected = (Outcome.Rejected<Ticket,State,Id>) result;
             assertEquals(RejectionKind.GUARD, rejected.kind());
-            assertEquals(Optional.of("never"), rejected.guard());
+            assertEquals(Optional.of(new GuardName("never")), rejected.guard());
             assertEquals("not automatic", rejected.reason());
             assertTrue(ticket.calls.isEmpty());
             assertEquals(REVIEW, ticket.state);

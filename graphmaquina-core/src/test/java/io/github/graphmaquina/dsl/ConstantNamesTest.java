@@ -18,6 +18,7 @@ import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.api.WatchRule;
 import io.github.graphmaquina.api.WatchSpec;
 import io.github.graphmaquina.error.InvalidGraphException;
+import io.github.graphmaquina.name.ConditionName;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
@@ -143,7 +144,8 @@ class ConstantNamesTest {
                 Map.of(OpaqueMove.FINISH, "nothing to finish yet"));
         WatchSpec<Box, Opaque, OpaqueMove, Box, Opaque, OpaqueMove> watch = new WatchSpec<>(Opaque.START,
                 MachineKey.of(Box.class, Opaque.class, OpaqueMove.class), (Box box) -> List.of(),
-                (Box peer) -> Optional.<Box>empty(), List.of(new WatchRule<>(new NamedCondition<>("never",
+                (Box peer) -> Optional.<Box>empty(),
+                List.of(new WatchRule<>(new NamedCondition<>(new ConditionName("never"),
                         (Box box, java.util.Collection<? extends Box> peers,
                                 PeerView<Box, Opaque, OpaqueMove> view) -> false), OpaqueMove.GO)));
         assertEquals(OpaqueMove.BACK, rule.transition());

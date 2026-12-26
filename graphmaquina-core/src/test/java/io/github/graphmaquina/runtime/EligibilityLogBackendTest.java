@@ -24,6 +24,7 @@ import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Fatal;
 import io.github.graphmaquina.fixtures.LibraryLog;
 import io.github.graphmaquina.fixtures.Sneaky;
+import io.github.graphmaquina.name.GuardName;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
@@ -122,14 +123,14 @@ class EligibilityLogBackendTest {
     void aBackendThatThrowsARuntimeExceptionNeverChangesARejection() {
         run(diskFull(), "d2", (Scene scene) ->
                 assertEquals(new Eligibility.Ineligible<>(scene.doc(), DRAFT, SUBMIT, EligibilityLogTest.NEEDS_TITLE,
-                        RejectionKind.GUARD, Optional.of("hasTitle")), scene.check()));
+                        RejectionKind.GUARD, Optional.of(new GuardName("hasTitle"))), scene.check()));
     }
 
     @Test
     void aBackendThatThrowsARuntimeExceptionNeverChangesAFailure() {
         run(diskFull(), "d3", (Scene scene) -> {
             EligibilityCheckException error = assertThrows(EligibilityCheckException.class, scene::check);
-            assertEquals(Optional.of("hasTitle"), error.guard());
+            assertEquals(Optional.of(new GuardName("hasTitle")), error.guard());
             assertEquals("no title list", error.getCause().getMessage());
         });
     }
@@ -154,7 +155,7 @@ class EligibilityLogBackendTest {
     void aBackendThatThrowsACheckedExceptionNeverChangesAFailure() {
         run(sneaking(new IOException("disk full"), "check="), "d3", (Scene scene) -> {
             EligibilityCheckException error = assertThrows(EligibilityCheckException.class, scene::check);
-            assertEquals(Optional.of("hasTitle"), error.guard());
+            assertEquals(Optional.of(new GuardName("hasTitle")), error.guard());
             assertEquals("no title list", error.getCause().getMessage());
         });
     }
@@ -183,7 +184,7 @@ class EligibilityLogBackendTest {
                 }
                 assertTrue(interrupted);
                 assertInstanceOf(InterruptedException.class, error.getCause());
-                assertEquals(Optional.of("waits"), error.guard());
+                assertEquals(Optional.of(new GuardName("waits")), error.guard());
             });
         }
     }

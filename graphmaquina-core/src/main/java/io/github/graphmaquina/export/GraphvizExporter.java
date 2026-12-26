@@ -1,10 +1,13 @@
 package io.github.graphmaquina.export;
 
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import lombok.NonNull;
 
 /**
@@ -344,12 +347,13 @@ public final class GraphvizExporter {
         if (transition.automatic()) {
             parts.add(transition.automaticPosition().map((Integer n) -> "[auto " + n + "]").orElse("[auto]"));
         }
-        transition.action().ifPresent(parts::add);
+        transition.action().ifPresent((ActionName action) -> parts.add(action.value()));
         if (transition.async()) {
             parts.add("[async]");
         }
         if (!transition.guards().isEmpty()) {
-            parts.add("[if " + String.join(", ", transition.guards()) + "]");
+            parts.add(transition.guards().stream().map(GuardName::value)
+                    .collect(Collectors.joining(", ", "[if ", "]")));
         }
         for (RecoveryView recovery : transition.recoveries()) {
             parts.add("[recover " + withoutPackage(recovery.kind()) + " -> " + recovery.transition()

@@ -11,6 +11,7 @@ import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.error.StateMachineException;
 import io.github.graphmaquina.internal.Interrupts;
 import io.github.graphmaquina.internal.Texts;
+import io.github.graphmaquina.name.GuardName;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
@@ -503,7 +504,7 @@ final class Steps {
      */
     private static <E, S extends Enum<S>, T extends Enum<T>> StepResult<S, T> rejected(
             Transaction tx, DefaultStateMachine<E, S, T> machine, EntityRef ref, S from, T id, Optional<S> to,
-            int depth, String reason, RejectionKind kind, Optional<String> guard, Optional<ExitOf> exitOf) {
+            int depth, String reason, RejectionKind kind, Optional<GuardName> guard, Optional<ExitOf> exitOf) {
         if (depth == 0) {
             return new StepResult.Rejected<>(from, id, reason, kind, guard);
         }

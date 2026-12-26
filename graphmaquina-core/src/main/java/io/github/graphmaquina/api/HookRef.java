@@ -1,5 +1,6 @@
 package io.github.graphmaquina.api;
 
+import io.github.graphmaquina.name.HookName;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import lombok.NonNull;
@@ -23,16 +24,10 @@ import lombok.NonNull;
  *             the call's flow, which works only while the callback runs
  */
 public record HookRef<E, S extends Enum<S>, T extends Enum<T>>(
-        @NonNull String name, @NonNull BiConsumer<? super E, ? super CommitContext<S, T>> hook) {
-
-    public HookRef {
-        if (name.isBlank()) {
-            throw new IllegalArgumentException("name must not be blank");
-        }
-    }
+        @NonNull HookName name, @NonNull BiConsumer<? super E, ? super CommitContext<S, T>> hook) {
 
     /** Adapter for a hook that only wants the entity: it never sees the context, so never the call's flow. */
-    public static <E, S extends Enum<S>, T extends Enum<T>> HookRef<E, S, T> of(@NonNull String name,
+    public static <E, S extends Enum<S>, T extends Enum<T>> HookRef<E, S, T> of(@NonNull HookName name,
                                                                                 @NonNull Consumer<? super E> hook) {
         return new HookRef<>(name, (E entity, CommitContext<S, T> context) -> hook.accept(entity));
     }

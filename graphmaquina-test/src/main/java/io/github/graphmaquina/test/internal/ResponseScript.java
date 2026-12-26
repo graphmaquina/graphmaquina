@@ -1,5 +1,6 @@
 package io.github.graphmaquina.test.internal;
 
+import io.github.graphmaquina.name.CallbackName;
 import io.github.graphmaquina.test.GraphAssertionError;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -21,7 +22,7 @@ import lombok.RequiredArgsConstructor;
 public final class ResponseScript<R> {
 
     @NonNull
-    private final String probeName;
+    private final CallbackName probeName;
     private final Deque<Supplier<R>> queue = new ArrayDeque<>();
     private Supplier<R> fallback;
     private int served;

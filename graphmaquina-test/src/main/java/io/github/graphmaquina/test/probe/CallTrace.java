@@ -1,5 +1,6 @@
 package io.github.graphmaquina.test.probe;
 
+import io.github.graphmaquina.name.CallbackName;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.internal.Checks;
 import java.util.ArrayList;
@@ -47,11 +48,11 @@ public final class CallTrace {
      * {@link GraphAssertionError} otherwise. A name repeats once per invocation, so a probe entered twice is
      * named twice.
      */
-    public CallTrace assertNamesExactly(@NonNull String... names) {
-        List<String> expected = List.of(names);
+    public CallTrace assertNamesExactly(@NonNull String... labels) {
+        List<String> expected = List.of(labels);
         List<String> actual = new ArrayList<>();
         for (TraceEvent event : events()) {
-            actual.add(event.name());
+            actual.add(event.name().value());
         }
         if (!expected.equals(actual)) {
             Checks.fail("call trace", "names", expected, List.copyOf(actual));
@@ -59,7 +60,7 @@ public final class CallTrace {
         return this;
     }
 
-    void record(@NonNull String name, @NonNull Object call) {
+    void record(@NonNull CallbackName name, @NonNull Object call) {
         synchronized (events) {
             events.add(new TraceEvent(nextSequence++, name, call));
         }

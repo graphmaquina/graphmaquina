@@ -1,5 +1,6 @@
 package io.github.graphmaquina.api;
 
+import io.github.graphmaquina.name.GuardName;
 import java.util.Optional;
 import lombok.NonNull;
 
@@ -70,7 +71,7 @@ public sealed interface Eligibility<E, S extends Enum<S>, T extends Enum<T>>
     record Ineligible<E, S extends Enum<S>, T extends Enum<T>>(
             @NonNull E entity, @NonNull S from, @NonNull T transition, @NonNull String reason,
             @NonNull RejectionKind kind,
-            @NonNull Optional<String> guard) implements Eligibility<E, S, T> {
+            @NonNull Optional<GuardName> guard) implements Eligibility<E, S, T> {
         public Ineligible {
             if (reason.isBlank()) {
                 throw new IllegalArgumentException("reason must not be blank");

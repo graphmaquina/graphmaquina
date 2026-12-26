@@ -150,7 +150,7 @@ to confuse, so keep them apart:
 | This origin declares exactly these identifiers | `hasTransitionsExactly(from, ids...)` |
 | This identifier has no edge from this origin | `hasNoTransition(from, id)` |
 | The request was refused because nothing was keyed | `isRejected().hasNoTransition()` |
-| The request was refused by a guard on an edge that does exist | `isRejected().isRejectedByGuardNamed(name)`, where `name` is the guard symbol's `NAME`, as in `OrderActionsRefs.RetryBudgetLeft.NAME` |
+| The request was refused by a guard on an edge that does exist | `isRejected().isRejectedByGuardNamed(name)`, where `name` is a `GuardName`, the guard symbol's `NAME`, as in `OrderActionsRefs.RetryBudgetLeft.NAME` |
 | The request was refused because the entity is a sub-machine whose parent does not hold it | `isRejected().isDetached()` |
 | The request named an exit of the sub-machine bound to the origin, which only the end of that sub-machine runs | `isRejected().isReservedExit()` |
 
@@ -193,10 +193,10 @@ The entry-point table names each view's main expectations. These complete them:
 | One transition record | `hasKind(kind)`, `hasNoAction()` |
 | Reactions | `hasNoAborted()`, which looks at this list alone, not at the reactions' own reactions |
 | Journal | `hasEntry(key, entity, from, id, to, action, depth, status)`, with the entity compared by reference |
-| Abort | `at(key, entity, from, id, to)` for the edge that was running; `atUnresolved(...)`, `atUnread(...)` and `atUnreadState(...)` for an abort before the edge, the identifier or the state was read; `hasActionNamed(name)`, `hasNoAction()`, `hasCascadePathExactly(route)` |
+| Abort | `at(key, entity, from, id, to)` for the edge that was running; `atUnresolved(...)`, `atUnread(...)` and `atUnreadState(...)` for an abort before the edge, the identifier or the state was read; `hasActionNamed(name)`, given an `ActionName`, `hasNoAction()`, `hasCascadePathExactly(route)` |
 | Cascade abort | `error(i)`, the abort of the i-th failed element, counted among the failures rather than among the cascaded entities |
 | Commit failure | `hasAppliedExactly(entities...)`, `hasPendingExactly(entities...)`, `hasFailedEntity(entity)`, `hasNoFailedEntity()` |
-| After-commit failure | `hasHookNamed(name)`, `at(key, entity, from, id, to)` for the hop the hook ran for |
+| After-commit failure | `hasHookNamed(name)`, given the hook symbol's `NAME`, `at(key, entity, from, id, to)` for the hop the hook ran for |
 | Any failure | `isCommitFailure()` and `isInvalidGraph()` narrow it, as `isAbort()`, `isCascadeAbort()`, `isAfterCommit()` and `isCallFailure()` do |
 | Invalid graph | `hasCodesExactly(codes...)`, constants of `DiagnosticCode`, in order and with repeats, `hasProblemCount(n)` |
 | Action and guard results | `isOk()`, `isPass()` |

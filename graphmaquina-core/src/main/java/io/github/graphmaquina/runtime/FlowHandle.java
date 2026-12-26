@@ -5,6 +5,7 @@ import io.github.graphmaquina.api.FlowEntry;
 import io.github.graphmaquina.api.FlowKey;
 import io.github.graphmaquina.api.FlowView;
 import io.github.graphmaquina.error.StaleContextException;
+import io.github.graphmaquina.name.HookName;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -62,9 +63,10 @@ final class FlowHandle implements FlowContext {
 
     /**
      * A handle for the hook named {@code hook}, which runs for the committed hop {@code hop}, on the flow of the call
-     * whose unit of work is {@code uow} and whose root entity is {@code rootEntity}; owned by the current thread.
+     * whose unit of work is {@code uow} and whose root entity is {@code rootEntity}; owned by the current thread. It
+     * does not create the flow: its first write does, if no step of the call wrote and the call records no trail.
      */
-    static Hook hook(UnitOfWork uow, Object rootEntity, CallLog log, String hook, EntityRef hop) {
+    static Hook hook(UnitOfWork uow, Object rootEntity, CallLog log, HookName hook, EntityRef hop) {
         return new Hook(uow, rootEntity, log, hook, hop);
     }
 
@@ -169,7 +171,7 @@ final class FlowHandle implements FlowContext {
         private UnitOfWork uow;
         private final Object rootEntity;
         private final CallLog log;
-        private final String hook;
+        private final HookName hook;
         private final EntityRef hop;
         private final Thread owner = Thread.currentThread();
 

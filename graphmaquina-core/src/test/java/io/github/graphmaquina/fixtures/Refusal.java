@@ -3,6 +3,7 @@ package io.github.graphmaquina.fixtures;
 import io.github.graphmaquina.api.Eligibility;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.RejectionKind;
+import io.github.graphmaquina.name.GuardName;
 import java.util.Optional;
 
 /**
@@ -12,7 +13,7 @@ import java.util.Optional;
  * that asks one entity and executes on an equal one cannot expect to be the same object. Empty stands for no refusal:
  * an eligible answer, or an outcome that is no {@code Rejected}.
  */
-public record Refusal(Enum<?> from, Enum<?> transition, RejectionKind kind, String reason, Optional<String> guard) {
+public record Refusal(Enum<?> from, Enum<?> transition, RejectionKind kind, String reason, Optional<GuardName> guard) {
 
     /** A refusal of {@code transition} from {@code from} that names no guard. */
     public static Optional<Refusal> of(Enum<?> from, Enum<?> transition, RejectionKind kind, String reason) {
@@ -21,7 +22,8 @@ public record Refusal(Enum<?> from, Enum<?> transition, RejectionKind kind, Stri
 
     /** The refusal of {@code transition} from {@code from} by the guard {@code guard}. */
     public static Optional<Refusal> byGuard(Enum<?> from, Enum<?> transition, String guard, String reason) {
-        return Optional.of(new Refusal(from, transition, RejectionKind.GUARD, reason, Optional.of(guard)));
+        return Optional.of(new Refusal(from, transition, RejectionKind.GUARD, reason,
+                Optional.of(new GuardName(guard))));
     }
 
     /** The refusal {@code answer} reports, empty for an eligible answer. */

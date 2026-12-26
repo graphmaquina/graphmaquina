@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.fixtures.Doc;
+import io.github.graphmaquina.name.GuardName;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -84,9 +85,9 @@ class FlowEntryTest {
                 new FlowEntry.Hop(record(doc), Optional.empty(), Instant.ofEpochSecond(2)));
         assertEquals(new FlowEntry.Start(start(doc, doc), AT), new FlowEntry.Start(start(doc, doc), AT));
         assertEquals(new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.GUARD, "closed",
-                        Optional.of("Ready"), AT),
+                        Optional.of(new GuardName("Ready")), AT),
                 new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.GUARD, "closed",
-                        Optional.of("Ready"), AT));
+                        Optional.of(new GuardName("Ready")), AT));
         assertEquals(AT, new FlowEntry.Start(start(doc, doc), AT).at());
     }
 

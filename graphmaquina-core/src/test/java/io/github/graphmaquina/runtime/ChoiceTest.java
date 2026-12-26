@@ -40,6 +40,7 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.ItemTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -126,9 +127,9 @@ class ChoiceTest {
                 List.of(ignored.reason(), ignored.code(), ignored.from()));
         assertEquals(List.of(
                 new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, "the draft is not ready", RejectionKind.GUARD,
-                        Optional.of("ready")),
+                        Optional.of(new GuardName("ready"))),
                 new Eligibility.Ineligible<>(doc, DRAFT, DISCARD, "the draft is kept", RejectionKind.GUARD,
-                        Optional.of("kept"))), ignored.rejections());
+                        Optional.of(new GuardName("kept")))), ignored.rejections());
         assertEquals(Optional.of("no candidate was admitted: SUBMIT (GUARD ready): the draft is not ready;"
                 + " DISCARD (GUARD kept): the draft is kept"), ignored.explanation());
         assertEquals(List.of(Optional.empty(), List.of(), FlowView.empty()),

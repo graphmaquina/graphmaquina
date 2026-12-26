@@ -39,6 +39,7 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Item;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.name.HookName;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -450,7 +451,7 @@ class FlowHookTest {
             error = assertThrows(AfterCommitException.class, () -> registry.of(DOCS).execute(parent, DISCARD));
         }
         assertSame(boom, error.getCause());
-        assertEquals("First", error.hook());
+        assertEquals(new HookName("First"), error.hook());
         assertEquals(List.of(), ran);
         assertEquals(REVIEW, child.status());
     }
@@ -514,7 +515,8 @@ class FlowHookTest {
         Doc root = new Doc("1", DRAFT);
         Doc peer = new Doc("2", DRAFT);
         UnitOfWork uow = new UnitOfWork(8, Long.MAX_VALUE);
-        FlowHandle.Hook flow = FlowHandle.hook(uow, root, CallLog.OFF, "Persist", new EntityRef(DOCS, "2", peer));
+        FlowHandle.Hook flow = FlowHandle.hook(uow, root, CallLog.OFF, new HookName("Persist"),
+                new EntityRef(DOCS, "2", peer));
         assertSame(root, flow.entity().orElseThrow());
         assertSame(root, flow.entity(Doc.class).orElseThrow());
         assertEquals(Optional.empty(), flow.get(BATCH));

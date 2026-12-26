@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.example.item.Item;
 import io.github.graphmaquina.example.item.ItemActions;
+import io.github.graphmaquina.example.item.ItemActionsRefs;
 import io.github.graphmaquina.example.item.ItemStatus;
 import io.github.graphmaquina.example.item.ItemTransition;
 import io.github.graphmaquina.example.item.Items;
@@ -17,6 +18,8 @@ import io.github.graphmaquina.example.order.OrderStatus;
 import io.github.graphmaquina.example.order.OrderTransition;
 import io.github.graphmaquina.example.order.Orders;
 import io.github.graphmaquina.example.order.OrdersRuntime;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.ConditionName;
 import io.github.graphmaquina.test.GuardExpectation;
 import io.github.graphmaquina.test.StateChange;
 import io.github.graphmaquina.test.StateSnapshot;
@@ -69,7 +72,8 @@ class TestingApiTest {
                     OrderTransition.CANCEL)
                 .watch(OrderStatus.PAID)
                 .hasPeer(ItemsRuntime.KEY)
-                .hasRulesExactly(List.of(new WatchRuleExpectation<>("allIn PACKED", OrderTransition.SHIP)));
+                .hasRulesExactly(List.of(new WatchRuleExpectation<>(ConditionName.allIn(ItemStatus.PACKED),
+                    OrderTransition.SHIP)));
     }
 
     /** A terminal declares no edge at all, and its policy is what answers every identifier. */
@@ -88,7 +92,7 @@ class TestingApiTest {
                 .transition(OrderStatus.NEW, OrderTransition.PAY)
                 .hasTarget(OrderStatus.PAID)
                 .isAction()
-                .hasActionNamed("pay")
+                .hasActionNamed(new ActionName("pay"))
                 .hasAsyncAction()
                 .hasGuardsExactly(new GuardExpectation(OrderActionsRefs.RetryBudgetLeft.NAME, false))
                 .hasTimeout(Duration.ofSeconds(5))
@@ -103,10 +107,10 @@ class TestingApiTest {
                 .transition(OrderStatus.PAID, OrderTransition.SHIP)
                 .hasTarget(OrderStatus.SHIPPED)
                 .isAction()
-                .hasActionNamed("ship")
+                .hasActionNamed(new ActionName("ship"))
                 .hasSyncAction()
-                .hasGuardsExactly(new GuardExpectation("allItemsPacked", false))
-                .hasHookNamed("notifyCarrier")
+                .hasGuardsExactly(new GuardExpectation(OrderActionsRefs.AllItemsPacked.NAME, false))
+                .hasHookNamed(OrderActionsRefs.NotifyCarrier.NAME)
                 .hasNoTimeout()
                 .hasNoFailureTransition()
                 .failsOnExactly();
@@ -122,7 +126,7 @@ class TestingApiTest {
                 .transition(ItemStatus.PACKING, ItemTransition.PACK)
                 .hasTarget(ItemStatus.PACKED)
                 .isAction()
-                .hasActionNamed("pack")
+                .hasActionNamed(new ActionName("pack"))
                 .hasSyncAction()
                 .hasNoGuards()
                 .hasNoHook();
@@ -138,11 +142,13 @@ class TestingApiTest {
         assertThat(items.definition())
                 .transition(ItemStatus.PENDING, ItemTransition.CANCEL)
                 .hasTarget(ItemStatus.CANCELLED)
-                .isAction().hasActionNamed("restock").hasHookNamed("applyRestock");
+                .isAction().hasActionNamed(new ActionName("restock"))
+                .hasHookNamed(ItemActionsRefs.ApplyRestock.NAME);
         assertThat(items.definition())
                 .transition(ItemStatus.PACKING, ItemTransition.CANCEL)
                 .hasTarget(ItemStatus.CANCELLED)
-                .isAction().hasActionNamed("restock").hasHookNamed("applyRestock");
+                .isAction().hasActionNamed(new ActionName("restock"))
+                .hasHookNamed(ItemActionsRefs.ApplyRestock.NAME);
     }
 
     @Test

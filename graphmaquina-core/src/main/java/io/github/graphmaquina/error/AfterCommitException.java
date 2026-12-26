@@ -6,6 +6,7 @@ import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.SubmachineStart;
 import io.github.graphmaquina.api.TransitionRecord;
+import io.github.graphmaquina.name.HookName;
 import java.util.List;
 import java.util.Objects;
 import lombok.Getter;
@@ -38,14 +39,14 @@ public final class AfterCommitException extends CallFailedException {
     private final TransitionRecord<?, ?, ?> hop;
 
     /** The name of the hook that threw. */
-    private final String hook;
+    private final HookName hook;
 
     /**
      * The hook {@code hook} of the committed {@code hop} threw {@code cause}; {@code records} are every hop the call
      * committed, and {@code starts} every sub-machine it started.
      */
     public AfterCommitException(MachineCall call, List<ActionRecord> journal, List<TransitionRecord<?, ?, ?>> records,
-                                List<SubmachineStart<?, ?, ?>> starts, TransitionRecord<?, ?, ?> hop, String hook,
+                                List<SubmachineStart<?, ?, ?>> starts, TransitionRecord<?, ?, ?> hop, HookName hook,
                                 Throwable cause) {
         super(call, describe(call, hook), cause);
         this.journal = List.copyOf(journal);
@@ -57,7 +58,7 @@ public final class AfterCommitException extends CallFailedException {
 
     /** As the canonical constructor, for a call that started no sub-machine. */
     public AfterCommitException(MachineCall call, List<ActionRecord> journal, List<TransitionRecord<?, ?, ?>> records,
-                                TransitionRecord<?, ?, ?> hop, String hook, Throwable cause) {
+                                TransitionRecord<?, ?, ?> hop, HookName hook, Throwable cause) {
         this(call, journal, records, List.of(), hop, hook, cause);
     }
 
@@ -73,7 +74,7 @@ public final class AfterCommitException extends CallFailedException {
         return StatesWritten.ALL;
     }
 
-    private static String describe(@NonNull MachineCall call, @NonNull String hook) {
+    private static String describe(@NonNull MachineCall call, @NonNull HookName hook) {
         return "the states of " + call + " are already written, but the hook '" + hook + "' failed";
     }
 }

@@ -29,6 +29,7 @@ import io.github.graphmaquina.fixtures.TicketMachineFixture;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Id;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.State;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Ticket;
+import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import java.time.Duration;
@@ -85,7 +86,7 @@ class OutcomeClassificationTest {
             assertEquals(OutcomeCode.GUARD_REJECTED, result.code());
             assertEquals(OutcomeStatus.REJECTED, result.status());
             assertEquals(Optional.of("not automatic"), result.explanation());
-            assertEquals(Optional.of("automatic"), result.asRejected().flatMap(Outcome.Rejected::guard));
+            assertEquals(Optional.of(new GuardName("automatic")), result.asRejected().flatMap(Outcome.Rejected::guard));
         }
     }
 
@@ -191,7 +192,7 @@ class OutcomeClassificationTest {
             @Override
             public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
                 seen.add(outcome.code() + ":" + outcome.status() + ":" + outcome.explanation().orElse("-") + ":"
-                        + outcome.asRejected().flatMap(Outcome.Rejected::guard).orElse("-"));
+                        + outcome.asRejected().flatMap(Outcome.Rejected::guard).map(GuardName::value).orElse("-"));
             }
         };
         try (MachineRegistry registry = MachineRegistry.builder()

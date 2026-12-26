@@ -40,6 +40,7 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Facades;
 import io.github.graphmaquina.fixtures.GuardProbe;
+import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -367,7 +368,7 @@ class NestedCheckTest {
         assertSame(root, held.entity());
         assertEquals(DOCS, held.key());
         assertSame(other, nested.entity());
-        assertEquals(Optional.of("asks"), nested.guard());
+        assertEquals(Optional.of(new GuardName("asks")), nested.guard());
         assertEquals(DRAFT, root.status());
     }
 

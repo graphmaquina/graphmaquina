@@ -46,6 +46,7 @@ import io.github.graphmaquina.fixtures.AccountStatus;
 import io.github.graphmaquina.fixtures.AccountTransition;
 import io.github.graphmaquina.fixtures.GuardProbe;
 import io.github.graphmaquina.fixtures.StepTexts;
+import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -288,7 +289,7 @@ class AdvanceTest {
         assertEquals(IgnoreReason.NO_CANDIDATE_ADMITTED, single.reason());
         assertEquals(OutcomeCode.NO_CANDIDATE_ADMITTED, single.code());
         assertEquals(List.of(new Eligibility.Ineligible<>(account, INFO_SET, COMPLETE_ADDRESS, ADDRESS_INCOMPLETE,
-                RejectionKind.GUARD, Optional.of("addressComplete"))), single.rejections());
+                RejectionKind.GUARD, Optional.of(new GuardName("addressComplete")))), single.rejections());
         assertEquals(Optional.of("no candidate was admitted: COMPLETE_ADDRESS (GUARD addressComplete):"
                 + " address is incomplete"), single.explanation());
         assertEquals(List.of(), single.records());
@@ -300,9 +301,9 @@ class AdvanceTest {
                 rejecting("the slow lane is closed")).advance(lane).asIgnored().orElseThrow();
         assertEquals(List.of(
                 new Eligibility.Ineligible<>(lane, LaneStatus.READY, LaneTransition.GO_FAST, "the fast lane is closed",
-                        RejectionKind.GUARD, Optional.of("fast")),
+                        RejectionKind.GUARD, Optional.of(new GuardName("fast"))),
                 new Eligibility.Ineligible<>(lane, LaneStatus.READY, LaneTransition.GO_SLOW, "the slow lane is closed",
-                        RejectionKind.GUARD, Optional.of("slow"))), both.rejections());
+                        RejectionKind.GUARD, Optional.of(new GuardName("slow")))), both.rejections());
         assertEquals(Optional.of("no candidate was admitted: GO_FAST (GUARD fast): the fast lane is closed;"
                 + " GO_SLOW (GUARD slow): the slow lane is closed"), both.explanation());
         assertEquals(LaneStatus.READY, lane.status());

@@ -8,6 +8,7 @@ import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.internal.Interrupts;
 import io.github.graphmaquina.internal.Texts;
+import io.github.graphmaquina.name.ActionName;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
@@ -213,7 +214,7 @@ final class Actions {
      * soon as it catches it. The user's stage is left running.
      */
     static <R> Optional<R> await(Transaction tx, DefaultStateMachine<?, ?, ?> machine, EntityRef ref, Enum<?> from,
-                                 Optional<Enum<?>> id, Optional<Enum<?>> to, Optional<String> action, String what,
+                                 Optional<Enum<?>> id, Optional<Enum<?>> to, Optional<ActionName> action, String what,
                                  CompletionStage<R> stage, long deadlineNanos) {
         try {
             return Await.completedOrAwait(stage, deadlineNanos);

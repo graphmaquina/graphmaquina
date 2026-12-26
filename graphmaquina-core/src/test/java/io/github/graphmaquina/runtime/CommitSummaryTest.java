@@ -8,6 +8,7 @@ import io.github.graphmaquina.api.ActionRecord;
 import io.github.graphmaquina.api.ActionStatus;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.TransitionSpec;
+import io.github.graphmaquina.name.ActionName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -234,7 +235,7 @@ class CommitSummaryTest {
         EntityRef a = ref(identity);
         LogEntry first = hop(a, S.A, S.B);
         uow.append(first);
-        ActionRecord action = new ActionRecord(a.key(), a.instance(), S.A, T.GO, S.B, "callback", 0,
+        ActionRecord action = new ActionRecord(a.key(), a.instance(), S.A, T.GO, S.B, new ActionName("callback"), 0,
                 ActionStatus.OK);
         identity.onHash = () -> uow.appendJournal(action);
         CommitSummary summary = uow.commitSummary();

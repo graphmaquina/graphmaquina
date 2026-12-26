@@ -39,6 +39,7 @@ import io.github.graphmaquina.fixtures.DocMachines;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GuardProbe;
+import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -84,7 +85,8 @@ class EligibilityCheckTest {
 
     /** The answer a GUARD refusal of SUBMIT from DRAFT gives for {@code doc}. */
     private static Eligibility<Doc, DocStatus, DocTransition> refusedBy(Doc doc, String guard, String reason) {
-        return new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, reason, RejectionKind.GUARD, Optional.of(guard));
+        return new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, reason, RejectionKind.GUARD,
+                Optional.of(new GuardName(guard)));
     }
 
     @ParameterizedTest

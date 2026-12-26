@@ -17,6 +17,7 @@ import io.github.graphmaquina.fixtures.RecoveryFixtures.ServiceUnavailableExcept
 import io.github.graphmaquina.fixtures.RecoveryFixtures.Ticket;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketChange;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketState;
+import io.github.graphmaquina.name.ActionName;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.net.SocketTimeoutException;
@@ -36,7 +37,8 @@ class RecoverySelectorTest {
     /** A failure kind no rule of these edges declares. */
     record Postponed() implements FailureKind { }
 
-    private static final ActionRef<Ticket, TicketState, TicketChange> PUBLISH = new ActionRef.Sync<>("publish",
+    private static final ActionRef<Ticket, TicketState,
+            TicketChange> PUBLISH = new ActionRef.Sync<>(new ActionName("publish"),
             (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> ActionOutcome.ok());
 
     private static final RecoveryRule<TicketChange> RETRY_WHEN_UNAVAILABLE =

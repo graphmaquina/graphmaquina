@@ -19,6 +19,11 @@ public final class DocActionsRefs {
 
         private Notified() {
         }
+
+        /**
+         * The runtime name of this hook, as its failures, logs and test assertions report it.
+         */
+        public static final io.github.graphmaquina.name.HookName NAME = new io.github.graphmaquina.name.HookName("notified");
     }
 
     /**
@@ -43,6 +48,6 @@ public final class DocActionsRefs {
         /**
          * The runtime name of this guard, as outcomes, checks, logs and test assertions report it.
          */
-        public static final java.lang.String NAME = "reviewed";
+        public static final io.github.graphmaquina.name.GuardName NAME = new io.github.graphmaquina.name.GuardName("reviewed");
     }
 }

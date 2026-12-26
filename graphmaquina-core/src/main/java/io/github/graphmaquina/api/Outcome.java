@@ -1,6 +1,7 @@
 package io.github.graphmaquina.api;
 
 import io.github.graphmaquina.internal.FailureTypes;
+import io.github.graphmaquina.name.GuardName;
 import java.util.List;
 import java.util.Optional;
 import java.util.StringJoiner;
@@ -332,7 +333,8 @@ public sealed interface Outcome<E, S extends Enum<S>, T extends Enum<T>>
             StringJoiner entries = new StringJoiner("; ", "no candidate was admitted: ", "");
             for (Eligibility.Ineligible<E, S, T> rejection : rejections) {
                 entries.add(rejection.transition().name() + " (" + rejection.kind().name()
-                        + rejection.guard().map(" "::concat).orElse("") + "): " + rejection.reason());
+                        + rejection.guard().map((GuardName guard) -> " " + guard).orElse("") + "): "
+                        + rejection.reason());
             }
             return Optional.of(entries.toString());
         }
@@ -356,7 +358,7 @@ public sealed interface Outcome<E, S extends Enum<S>, T extends Enum<T>>
     record Rejected<E, S extends Enum<S>, T extends Enum<T>>(
             @NonNull E entity, @NonNull S from, @NonNull T transition, @NonNull String reason,
             @NonNull RejectionKind kind,
-            @NonNull Optional<String> guard,
+            @NonNull Optional<GuardName> guard,
             @NonNull FlowView flow) implements Outcome<E, S, T> {
         public Rejected {
             if (reason.isBlank()) {
@@ -371,7 +373,7 @@ public sealed interface Outcome<E, S extends Enum<S>, T extends Enum<T>>
         }
 
         /** Builds a rejection whose flow is {@link FlowView#empty()}. */
-        public Rejected(E entity, S from, T transition, String reason, RejectionKind kind, Optional<String> guard) {
+        public Rejected(E entity, S from, T transition, String reason, RejectionKind kind, Optional<GuardName> guard) {
             this(entity, from, transition, reason, kind, guard, FlowView.empty());
         }
 

@@ -108,6 +108,7 @@ class MigrationGuideFragmentsTest {
             import io.github.graphmaquina.api.TransitionRecord;
             import io.github.graphmaquina.error.AfterCommitException;
             import io.github.graphmaquina.error.TransitionAbortedException;
+            import io.github.graphmaquina.name.GuardName;
             import java.util.concurrent.atomic.AtomicReference;
             import org.junit.jupiter.api.AfterEach;
             import org.junit.jupiter.api.Test;
@@ -579,7 +580,8 @@ class MigrationGuideFragmentsTest {
                     Order order = new Order("O1");
                     assertThat(machines.packing().pack(order)).isApplied().movedTo(PACKED).automaticBlock()
                             .hasReason(IgnoreReason.NO_CANDIDATE_ADMITTED).rejections().single()
-                            .transition(SHIP).isRejectedByGuardNamed("paid").hasReason("the order is not paid");
+                            .transition(SHIP).isRejectedByGuardNamed(new GuardName("paid"))
+                            .hasReason("the order is not paid");
                     Outcome<Order, PaymentStatus, PaymentTransition> paid = machines.payments().pay(order);
                     assertThat(paid).isApplied().movedTo(PAID).automaticSteps().isEmpty();
                     assertEquals(SHIPPED, order.getPacking());
@@ -729,7 +731,8 @@ class MigrationGuideFragmentsTest {
                 void theScheduledCallIsRefusedBeforeTheDeadline() {
                     Reservation reservation = heldFifteenMinutes("R1");
                     now.set(HELD_AT.plus(Duration.ofMinutes(14)));
-                    assertThat(reservations.expire(reservation)).isRejected().isRejectedByGuardNamed("expired")
+                    assertThat(reservations.expire(reservation)).isRejected()
+                            .isRejectedByGuardNamed(new GuardName("expired"))
                             .hasReason("the reservation has not expired yet");
                     assertEquals(HELD, reservation.getState());
                 }
@@ -753,7 +756,8 @@ class MigrationGuideFragmentsTest {
                     reservations.extend(extended);
                     now.set(HELD_AT.plus(Duration.ofMinutes(16)));
                     assertThat(reservations.expire(confirmed)).isRejected().hasNoTransition();
-                    assertThat(reservations.expire(extended)).isRejected().isRejectedByGuardNamed("expired");
+                    assertThat(reservations.expire(extended)).isRejected()
+                            .isRejectedByGuardNamed(new GuardName("expired"));
                 }
 
                 @Test
@@ -761,7 +765,7 @@ class MigrationGuideFragmentsTest {
                     Reservation reservation = heldFifteenMinutes("R5");
                     assertThat(timed.reservations().extend(reservation)).isApplied().movedTo(HELD).automaticBlock()
                             .hasReason(IgnoreReason.NO_CANDIDATE_ADMITTED).rejections().single()
-                            .transition(EXPIRE).isRejectedByGuardNamed("expired");
+                            .transition(EXPIRE).isRejectedByGuardNamed(new GuardName("expired"));
                     now.set(HELD_AT.plus(Duration.ofMinutes(31)));
                     // a commit of another reservation runs no chain for this one
                     timed.reservations().confirm(heldFifteenMinutes("R6"));
@@ -868,7 +872,8 @@ class MigrationGuideFragmentsTest {
                     orders.start(order);
                     assertThat(orders.finish(order)).isApplied().movedTo(READY).automaticBlock()
                             .hasReason(IgnoreReason.NO_CANDIDATE_ADMITTED).rejections().single()
-                            .transition(CANCEL_WHEN_READY).isRejectedByGuardNamed("cancellationRequested")
+                            .transition(CANCEL_WHEN_READY)
+                            .isRejectedByGuardNamed(new GuardName("cancellationRequested"))
                             .hasReason("no cancellation is pending");
                     assertEquals(READY, order.getStatus());
                 }

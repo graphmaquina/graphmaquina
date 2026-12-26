@@ -11,6 +11,9 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.test.GraphAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.GuardExpectation;
@@ -64,12 +67,13 @@ class TransitionAssertionsTest {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(TIMEOUT);
         GraphDefinition<Entity, State, Id> other = graphWithOtherHookAndFailureClass();
         GraphAssert.assertThat(graph).transition(State.NEW, Id.PREPARE)
-                .hasHookNamed("audit").failsOnExactly(IOException.class);
+                .hasHookNamed(new HookName("audit")).failsOnExactly(IOException.class);
         GraphAssert.assertThat(other).transition(State.NEW, Id.PREPARE)
-                .hasHookNamed("notify").failsOnExactly(UncheckedIOException.class);
+                .hasHookNamed(new HookName("notify")).failsOnExactly(UncheckedIOException.class);
         GraphAssertionError hook = assertThrows(GraphAssertionError.class,
-                () -> GraphAssert.assertThat(other).transition(State.NEW, Id.PREPARE).hasHookNamed("audit"));
-        assertFailure(hook, PREPARE, "hook", Optional.of("audit"), Optional.of("notify"));
+                () -> GraphAssert.assertThat(other).transition(State.NEW,
+                Id.PREPARE).hasHookNamed(new HookName("audit")));
+        assertFailure(hook, PREPARE, "hook", Optional.of(new HookName("audit")), Optional.of(new HookName("notify")));
         GraphAssertionError failures = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(other).transition(State.NEW, Id.PREPARE)
                         .failsOnExactly(IOException.class));
@@ -81,10 +85,10 @@ class TransitionAssertionsTest {
     void inspectionNeverRunsTheEdgesCallbacks() {
         TransitionAssert<Entity, State, Id> edge =
                 GraphAssert.assertThat(graphWhoseCallbacksFail()).transition(State.NEW, Id.PREPARE);
-        edge.isAction().hasTarget(State.READY).hasActionNamed("prepare").hasAsyncAction()
-                .hasGuardsExactly(new GuardExpectation("first", false))
+        edge.isAction().hasTarget(State.READY).hasActionNamed(new ActionName("prepare")).hasAsyncAction()
+                .hasGuardsExactly(new GuardExpectation(new GuardName("first"), false))
                 .hasTimeout(TIMEOUT).hasFailureTransition(Id.RECOVER)
-                .failsOnExactly(IOException.class).hasHookNamed("audit");
+                .failsOnExactly(IOException.class).hasHookNamed(new HookName("audit"));
     }
 
     // --- one match per method ---------------------------------------------------------------------
@@ -95,13 +99,14 @@ class TransitionAssertionsTest {
                 GraphAssert.assertThat(TestDomain.graph(TIMEOUT)).transition(State.NEW, Id.PREPARE);
         assertSame(edge, edge.isAction()
                 .hasTarget(State.READY)
-                .hasActionNamed("prepare")
+                .hasActionNamed(new ActionName("prepare"))
                 .hasAsyncAction()
-                .hasGuardsExactly(new GuardExpectation("first", false), new GuardExpectation("second", false))
+                .hasGuardsExactly(new GuardExpectation(new GuardName("first"), false),
+                new GuardExpectation(new GuardName("second"), false))
                 .hasFailureTransition(Id.RECOVER)
                 .failsOnExactly(IOException.class)
                 .hasTimeout(TIMEOUT)
-                .hasHookNamed("audit"));
+                .hasHookNamed(new HookName("audit")));
     }
 
     @Test
@@ -110,7 +115,7 @@ class TransitionAssertionsTest {
                 GraphAssert.assertThat(syncActionWithAsyncGuard()).transition(State.NEW, Id.PREPARE);
         assertSame(edge, edge.isAction()
                 .hasSyncAction()
-                .hasGuardsExactly(new GuardExpectation("remote", true))
+                .hasGuardsExactly(new GuardExpectation(new GuardName("remote"), true))
                 .hasNoFailureTransition()
                 .failsOnExactly()
                 .hasNoTimeout()
@@ -138,8 +143,8 @@ class TransitionAssertionsTest {
     @Test
     void parallelEdgesAreTwoSubjectsThatShareADestination() {
         GraphAssert<Entity, State, Id> graph = GraphAssert.assertThat(parallelGraph());
-        graph.transition(State.NEW, Id.PREPARE).hasTarget(State.READY).hasActionNamed("prepare");
-        graph.transition(State.NEW, Id.ABANDON).hasTarget(State.READY).hasActionNamed("shortcut");
+        graph.transition(State.NEW, Id.PREPARE).hasTarget(State.READY).hasActionNamed(new ActionName("prepare"));
+        graph.transition(State.NEW, Id.ABANDON).hasTarget(State.READY).hasActionNamed(new ActionName("shortcut"));
     }
 
     // --- one mismatch per method ------------------------------------------------------------------
@@ -172,8 +177,9 @@ class TransitionAssertionsTest {
     void theActionNameIsComparedExactly() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
-                        .transition(State.NEW, Id.PREPARE).hasActionNamed("Prepare"));
-        assertFailure(error, PREPARE, "action", Optional.of("Prepare"), Optional.of("prepare"));
+                        .transition(State.NEW, Id.PREPARE).hasActionNamed(new ActionName("Prepare")));
+        assertFailure(error, PREPARE, "action", Optional.of(new ActionName("Prepare")),
+                Optional.of(new ActionName("prepare")));
     }
 
     @Test
@@ -181,7 +187,7 @@ class TransitionAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
                         .transition(State.NEW, Id.PREPARE).hasNoAction());
-        assertFailure(error, PREPARE, "action", Optional.empty(), Optional.of("prepare"));
+        assertFailure(error, PREPARE, "action", Optional.empty(), Optional.of(new ActionName("prepare")));
     }
 
     @Test
@@ -217,11 +223,13 @@ class TransitionAssertionsTest {
     void guardsKeepTheirDeclarationOrder() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT)).transition(State.NEW, Id.PREPARE)
-                        .hasGuardsExactly(new GuardExpectation("second", false),
-                                new GuardExpectation("first", false)));
+                        .hasGuardsExactly(new GuardExpectation(new GuardName("second"), false),
+                                new GuardExpectation(new GuardName("first"), false)));
         assertFailure(error, PREPARE, "guards",
-                List.of(new GuardExpectation("second", false), new GuardExpectation("first", false)),
-                List.of(new GuardExpectation("first", false), new GuardExpectation("second", false)));
+                List.of(new GuardExpectation(new GuardName("second"), false),
+                new GuardExpectation(new GuardName("first"), false)),
+                List.of(new GuardExpectation(new GuardName("first"), false),
+                new GuardExpectation(new GuardName("second"), false)));
     }
 
     /** The guards of one edge have distinct names, so an expectation that repeats one is not collapsed into a match. */
@@ -229,22 +237,25 @@ class TransitionAssertionsTest {
     void guardsKeepTheirMultiplicity() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT)).transition(State.NEW, Id.PREPARE)
-                        .hasGuardsExactly(new GuardExpectation("first", false),
-                                new GuardExpectation("second", false), new GuardExpectation("first", false)));
+                        .hasGuardsExactly(new GuardExpectation(new GuardName("first"), false),
+                                new GuardExpectation(new GuardName("second"), false),
+                                new GuardExpectation(new GuardName("first"), false)));
         assertFailure(error, PREPARE, "guards",
-                List.of(new GuardExpectation("first", false), new GuardExpectation("second", false),
-                        new GuardExpectation("first", false)),
-                List.of(new GuardExpectation("first", false), new GuardExpectation("second", false)));
+                List.of(new GuardExpectation(new GuardName("first"), false),
+                new GuardExpectation(new GuardName("second"), false),
+                        new GuardExpectation(new GuardName("first"), false)),
+                List.of(new GuardExpectation(new GuardName("first"), false),
+                new GuardExpectation(new GuardName("second"), false)));
     }
 
     @Test
     void aGuardsAsynchronyIsPartOfTheExpectation() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(syncActionWithAsyncGuard()).transition(State.NEW, Id.PREPARE)
-                        .hasGuardsExactly(new GuardExpectation("remote", false)));
+                        .hasGuardsExactly(new GuardExpectation(new GuardName("remote"), false)));
         assertFailure(error, PREPARE, "guards",
-                List.of(new GuardExpectation("remote", false)),
-                List.of(new GuardExpectation("remote", true)));
+                List.of(new GuardExpectation(new GuardName("remote"), false)),
+                List.of(new GuardExpectation(new GuardName("remote"), true)));
     }
 
     @Test
@@ -253,7 +264,8 @@ class TransitionAssertionsTest {
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
                         .transition(State.NEW, Id.PREPARE).hasNoGuards());
         assertFailure(error, PREPARE, "guards", List.of(),
-                List.of(new GuardExpectation("first", false), new GuardExpectation("second", false)));
+                List.of(new GuardExpectation(new GuardName("first"), false),
+                new GuardExpectation(new GuardName("second"), false)));
     }
 
     @Test
@@ -326,8 +338,8 @@ class TransitionAssertionsTest {
     void theHookNameIsComparedExactly() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
-                        .transition(State.NEW, Id.PREPARE).hasHookNamed("notify"));
-        assertFailure(error, PREPARE, "hook", Optional.of("notify"), Optional.of("audit"));
+                        .transition(State.NEW, Id.PREPARE).hasHookNamed(new HookName("notify")));
+        assertFailure(error, PREPARE, "hook", Optional.of(new HookName("notify")), Optional.of(new HookName("audit")));
     }
 
     @Test
@@ -335,7 +347,7 @@ class TransitionAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
                         .transition(State.NEW, Id.PREPARE).hasNoHook());
-        assertFailure(error, PREPARE, "hook", Optional.empty(), Optional.of("audit"));
+        assertFailure(error, PREPARE, "hook", Optional.empty(), Optional.of(new HookName("audit")));
     }
 
     @Test
@@ -383,7 +395,7 @@ class TransitionAssertionsTest {
         TransitionAssert<Entity, State, Id> edge =
                 GraphAssert.assertThat(TestDomain.graph(TIMEOUT)).transition(State.NEW, Id.PREPARE);
         assertThrows(NullPointerException.class,
-                () -> edge.hasGuardsExactly(new GuardExpectation("first", false), null));
+                () -> edge.hasGuardsExactly(new GuardExpectation(new GuardName("first"), false), null));
         assertThrows(NullPointerException.class, () -> edge.failsOnExactly(IOException.class, null));
     }
 
@@ -412,7 +424,8 @@ class TransitionAssertionsTest {
 
     @Test
     void nullDefinitionFailsHasActionNamedWithContext() {
-        assertNullEdge("action", Optional.of("prepare"), edge -> edge.hasActionNamed("prepare"));
+        assertNullEdge("action", Optional.of(new ActionName("prepare")),
+                edge -> edge.hasActionNamed(new ActionName("prepare")));
     }
 
     @Test
@@ -432,8 +445,8 @@ class TransitionAssertionsTest {
 
     @Test
     void nullDefinitionFailsHasGuardsExactlyWithContext() {
-        assertNullEdge("guards", List.of(new GuardExpectation("first", false)),
-                edge -> edge.hasGuardsExactly(new GuardExpectation("first", false)));
+        assertNullEdge("guards", List.of(new GuardExpectation(new GuardName("first"), false)),
+                edge -> edge.hasGuardsExactly(new GuardExpectation(new GuardName("first"), false)));
     }
 
     @Test
@@ -470,7 +483,7 @@ class TransitionAssertionsTest {
 
     @Test
     void nullDefinitionFailsHasHookNamedWithContext() {
-        assertNullEdge("hook", Optional.of("audit"), edge -> edge.hasHookNamed("audit"));
+        assertNullEdge("hook", Optional.of(new HookName("audit")), edge -> edge.hasHookNamed(new HookName("audit")));
     }
 
     @Test

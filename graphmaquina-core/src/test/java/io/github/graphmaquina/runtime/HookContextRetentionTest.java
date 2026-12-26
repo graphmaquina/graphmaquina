@@ -25,6 +25,7 @@ import io.github.graphmaquina.error.StaleContextException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.HookName;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
@@ -56,7 +57,8 @@ class HookContextRetentionTest {
     @Test
     void aHookHandleHoldsTheCallsUnitOfWorkOnlyUntilItIsInvalidated() {
         Doc doc = new Doc("1", DRAFT);
-        FlowHandle.Hook handle = FlowHandle.hook(new UnitOfWork(1, Long.MAX_VALUE), doc, CallLog.OFF, "Keep",
+        FlowHandle.Hook handle = FlowHandle.hook(new UnitOfWork(1, Long.MAX_VALUE), doc, CallLog.OFF,
+                new HookName("Keep"),
                 new EntityRef(DOCS, doc.id(), doc));
         assertFalse(handle.released());
         handle.invalidate();

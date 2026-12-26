@@ -91,7 +91,7 @@ each exception exposes what identifies its cause:
 | `CascadeDepthExceededException` / `WatchChainExceededException` / `AutomaticChainExceededException` | `maxDepth()` / `maxChain()` / `maxChain()` |
 | `PoisonedUnitOfWorkException` | `original()`, the failure that poisoned the transaction |
 | `CommitFailedException` | `applied()`, `failedEntity()`, `pending()` |
-| `AfterCommitException` | `hook()`, `hop()`, `records()`, `starts()` |
+| `AfterCommitException` | `hook()`, a `HookName`, `hop()`, `records()`, `starts()` |
 | `AmbiguousIdentityException` | `key()`, `id()`, `first()`, `second()` |
 | `AmbiguousParentException` | `child()`, `parents()`, `nodes()` |
 | `UnknownFacadeException` / `UnknownPeerMachineException` | `requested()`, `registered()` |

@@ -77,6 +77,8 @@ class PublishedArtifactSmokeTest {
             import io.github.graphmaquina.dsl.StateGraph;
             import io.github.graphmaquina.error.AfterCommitException;
             import io.github.graphmaquina.error.CallFailedException;
+            import io.github.graphmaquina.name.ActionName;
+            import io.github.graphmaquina.name.HookName;
             import io.github.graphmaquina.runtime.MachineRegistry;
             import io.github.graphmaquina.runtime.StateMachines;
             import io.github.graphmaquina.test.GraphSnapshots;
@@ -116,7 +118,7 @@ class PublishedArtifactSmokeTest {
                             .hasTransitionsExactly(State.NEW, Id.FINISH)
                             .hasNoTransition(State.NEW, Id.ABANDON)
                             .transition(State.NEW, Id.FINISH).hasTarget(State.DONE).isAction()
-                            .hasActionNamed("finish").hasNoGuards();
+                            .hasActionNamed(new ActionName("finish")).hasNoGuards();
                     assertThat(definition).policy(State.NEW).hasDefaultReason("finish first")
                             .rejects(Id.ABANDON, "finish first");
                     GraphSnapshot snapshot = GraphSnapshot.capture(definition);
@@ -259,7 +261,8 @@ class PublishedArtifactSmokeTest {
                                 case AUTOMATIC_STEPS -> "in an automatic step";
                             };
                             if (!where.equals("after the commit") || failure.statesWritten() != StatesWritten.ALL
-                                    || !(failure instanceof AfterCommitException after) || !after.hook().equals("audit")
+                                    || !(failure instanceof AfterCommitException after)
+                                    || !after.hook().equals(new HookName("audit"))
                                     || after.hop().transition() != Id.FINISH || after.records().size() != 1
                                     || failure.call() != calls.get(2)) {
                                 throw new AssertionError("the published call failure must classify itself: " + failure);
@@ -296,6 +299,7 @@ class PublishedArtifactSmokeTest {
             import io.github.graphmaquina.api.StateMachine;
             import io.github.graphmaquina.dsl.StateGraph;
             import io.github.graphmaquina.dsl.TransitionBuilder;
+            import io.github.graphmaquina.name.ActionName;
             import io.github.graphmaquina.export.GraphView;
             import io.github.graphmaquina.export.GraphvizExporter;
             import io.github.graphmaquina.runtime.StateMachines;
@@ -446,7 +450,7 @@ class PublishedArtifactSmokeTest {
                     GraphAssertions.assertThat(definition)
                             .transition(TicketState.READY, TicketChange.PUBLISH)
                             .isAction()
-                            .hasActionNamed("publish")
+                            .hasActionNamed(new ActionName("publish"))
                             .recoversExactly(rules)
                             .failsOnExactly(InvalidResponseException.class)
                             .hasFailureTransition(TicketChange.MARK_INTEGRATION_FAILED);

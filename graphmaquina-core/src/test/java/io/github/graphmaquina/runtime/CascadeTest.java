@@ -35,6 +35,7 @@ import io.github.graphmaquina.fixtures.OrderGraphs;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import io.github.graphmaquina.fixtures.Probe;
+import io.github.graphmaquina.name.ActionName;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -92,7 +93,7 @@ class CascadeTest {
         List<TransitionRecord<?, ?, ?>> records = applied.records();
         assertEquals(3, records.size());
         assertEquals(0, records.get(0).depth());
-        assertEquals(Optional.of("CancelOrder"), records.get(0).action());
+        assertEquals(Optional.of(new ActionName("CancelOrder")), records.get(0).action());
         assertEquals(1, records.get(1).depth());
         assertEquals(TransitionKind.MOVE, records.get(1).kind());
         assertEquals(ItemTransition.CANCEL, records.get(1).transition());
@@ -128,7 +129,7 @@ class CascadeTest {
         assertEquals(ItemStatus.PACKED, packed.status());
         assertEquals(ItemStatus.PENDING, pending.status());
         assertEquals(List.of(ActionStatus.THREW), error.journal().stream().map(ActionRecord::status).toList());
-        assertEquals("CancelOrder", error.journal().get(0).action());
+        assertEquals(new ActionName("CancelOrder"), error.journal().get(0).action());
     }
 
     @Test

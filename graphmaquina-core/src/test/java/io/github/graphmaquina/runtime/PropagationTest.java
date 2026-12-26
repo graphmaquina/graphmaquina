@@ -54,6 +54,7 @@ import io.github.graphmaquina.fixtures.Item;
 import io.github.graphmaquina.fixtures.ItemStatus;
 import io.github.graphmaquina.fixtures.ItemTransition;
 import io.github.graphmaquina.graph.DirectedGraph;
+import io.github.graphmaquina.name.ActionName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -405,7 +406,7 @@ class PropagationTest {
                 () -> standalone(graph).execute(new Doc("1", DRAFT), SUBMIT));
         assertSame(rethrown.get(), error);
         List<ActionStatus> discard = error.journal().stream()
-                .filter((ActionRecord record) -> record.action().equals("Discard"))
+                .filter((ActionRecord record) -> record.action().equals(new ActionName("Discard")))
                 .map(ActionRecord::status).toList();
         assertEquals(List.of(ActionStatus.THREW), discard);
     }

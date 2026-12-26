@@ -49,6 +49,7 @@ import io.github.graphmaquina.fixtures.OrderGraphs;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import io.github.graphmaquina.fixtures.Probe;
+import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -693,7 +694,7 @@ class WatchTest {
             failingHook = "review:peer";
             AfterCommitException error = assertThrows(AfterCommitException.class,
                     () -> docs.of(DOCS).execute(peer, SUBMIT));
-            assertEquals("onReview", error.hook());
+            assertEquals(new HookName("onReview"), error.hook());
             assertEquals(List.of("review:peer"), hooks);
             assertEquals(List.of("peer:REVIEW"), writes);
             assertEquals(REVIEW, peer.status());

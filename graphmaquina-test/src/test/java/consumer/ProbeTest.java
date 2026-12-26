@@ -17,6 +17,9 @@ import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.AfterCommitException;
 import io.github.graphmaquina.error.StaleContextException;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.GraphAssertions;
@@ -379,7 +382,8 @@ class ProbeTest {
         transition(graph(first, PASS_SECOND, action, hook), entity);
         List<TraceEvent> events = trace.events();
         assertEquals(List.of(0L, 1L, 2L), events.stream().map(TraceEvent::sequence).toList());
-        assertEquals(List.of("first", "prepare", "audit"), events.stream().map(TraceEvent::name).toList());
+        assertEquals(List.of(new GuardName("first"), new ActionName("prepare"), new HookName("audit")),
+                events.stream().map(TraceEvent::name).toList());
         assertSame(first.calls().single(), events.get(0).call());
         assertSame(action.calls().single(), events.get(1).call());
         assertSame(entity, events.get(2).call());

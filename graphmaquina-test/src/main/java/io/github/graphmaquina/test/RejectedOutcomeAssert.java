@@ -2,6 +2,7 @@ package io.github.graphmaquina.test;
 
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.RejectionKind;
+import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.test.internal.Checks;
 import java.util.Optional;
 import lombok.NonNull;
@@ -40,7 +41,7 @@ public final class RejectedOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>
     }
 
     /** The edge existed and a guard rejected it, which is what carries a guard name. */
-    public RejectedOutcomeAssert<E, S, T> isRejectedByGuardNamed(@NonNull String expected) {
+    public RejectedOutcomeAssert<E, S, T> isRejectedByGuardNamed(@NonNull GuardName expected) {
         Checks.equal(context, "kind", RejectionKind.GUARD, rejected.kind());
         Checks.equal(context, "guard", Optional.of(expected), rejected.guard());
         return this;
