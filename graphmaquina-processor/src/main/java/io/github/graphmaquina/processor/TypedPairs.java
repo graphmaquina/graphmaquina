@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import io.github.graphmaquina.annotation.GenerateGraphApi;
 import io.github.graphmaquina.annotation.GraphPeers;
 import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
+import io.github.graphmaquina.codegen.source.MachineHeaders;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.processor.model.MachineTypes;
@@ -76,7 +77,7 @@ final class TypedPairs {
             DiagnosticAnchor anchor = DiagnosticAnchor.of(facade, mirror.get(), value);
             if (declared.containsKey(name)) {
                 anchor.report(diagnostics, DiagnosticCode.SG608,
-                        name + " is declared twice as a peer of " + facade.getSimpleName());
+                        name + MachineHeaders.REPEATED_PEER_STATEMENT + facade.getSimpleName());
                 continue;
             }
             declared.put(name, peer.get());

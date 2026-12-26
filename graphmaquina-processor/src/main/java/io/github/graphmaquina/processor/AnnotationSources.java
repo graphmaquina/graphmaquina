@@ -12,6 +12,7 @@ import com.sun.source.tree.Tree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.util.TreePath;
 import com.sun.source.util.Trees;
+import io.github.graphmaquina.codegen.SharedTypeNames;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -118,7 +119,7 @@ final class AnnotationSources {
         private boolean repeatsInto(AnnotationMirror nested, AnnotationMirror container) {
             for (AnnotationMirror meta : nested.getAnnotationType().asElement().getAnnotationMirrors()) {
                 if (meta.getAnnotationType().asElement() instanceof TypeElement type
-                        && type.getQualifiedName().contentEquals("java.lang.annotation.Repeatable")) {
+                        && type.getQualifiedName().contentEquals(SharedTypeNames.REPEATABLE.value())) {
                     for (Map.Entry<? extends ExecutableElement, ? extends AnnotationValue> entry
                             : meta.getElementValues().entrySet()) {
                         if (entry.getKey().getSimpleName().contentEquals("value")

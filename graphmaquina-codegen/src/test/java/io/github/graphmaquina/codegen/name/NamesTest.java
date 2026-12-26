@@ -216,4 +216,17 @@ class NamesTest {
         assertFalse(UriScheme.FILE.isOf(URI.create("a/b")));
         assertFalse(UriScheme.FILE.isOf(URI.create("mem:/a")));
     }
+
+    /** The generator and the processor compare what each renders of one type, so the text itself is fixed here. */
+    @Test
+    void aRenderedTypeWritesItsArgumentsItsWildcardsAndItsDimensions() {
+        RenderedType order = RenderedType.of(new TypeName("pay.Order"));
+        RenderedType map = RenderedType.of(Map.class).withArguments(List.of(order.asUpperBound(),
+                order.asLowerBound(), RenderedType.WILDCARD));
+
+        assertEquals("java.util.Map<? extends pay.Order, ? super pay.Order, ?>[]", map.array().toString());
+        assertEquals("pay.Order<?>.Line", order.withArguments(List.of(RenderedType.WILDCARD))
+                .member(new SimpleName("Line")).toString());
+        assertEquals("long[]", RenderedType.of(long[].class).toString());
+    }
 }

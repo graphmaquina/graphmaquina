@@ -103,7 +103,7 @@ public final class CodegenMain {
     private static void perform(Operation operation, Path requestFile) throws IOException {
         switch (operation) {
             case EXPORT_DOT -> print(DotExport.export(ManifestCodec.readExportRequest(requestFile)));
-            case LIST_EXPORTS -> print(ExportIndexReport.report(
+            case LIST_EXPORTS -> print(ExportIndexReport.lines(
                     ManifestCodec.readExportListRequest(requestFile).classpath()));
             case GENERATE -> StateGraphCodegen.generate(ManifestCodec.readRequest(requestFile));
             case PREPARE_COMPILE -> CompilationOutputs.prepare(ManifestCodec.readRequest(requestFile));

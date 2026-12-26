@@ -162,9 +162,9 @@ public final class MachineGenerator {
     private static final String SET = "java.util.Set";
     private static final String COMPLETABLE_FUTURE = "java.util.concurrent.CompletableFuture";
     private static final String SUPPLIER = "java.util.function.Supplier";
-    static final String GENERATED = GeneratedCompanion.class.getName();
+    static final String GENERATED = SharedTypeNames.GENERATED_COMPANION.value();
     static final String UNBOUND = UnboundCollaborator.class.getName();
-    static final String SUPPRESS_WARNINGS = "java.lang.SuppressWarnings";
+    static final String SUPPRESS_WARNINGS = SharedTypeNames.SUPPRESS_WARNINGS.value();
 
     static final String OVERRIDE = "java.lang.Override";
 

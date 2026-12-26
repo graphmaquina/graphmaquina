@@ -66,7 +66,7 @@ class ExportIndexReportTest {
         Path orders = ProducerJars.published(directory.resolve("orders"), "exports.json",
                 index(ToolVersion.current(), "fx.Orders", List.of()));
 
-        List<String> report = ExportIndexReport.report(List.of(docs, directory.resolve("absent"), orders));
+        List<String> report = ExportIndexReport.lines(List.of(docs, directory.resolve("absent"), orders));
 
         assertEquals(List.of(
                 "graphmaquina export index: " + docs.toAbsolutePath().normalize(),
@@ -99,7 +99,7 @@ class ExportIndexReportTest {
         Path docs = ProducerJars.archived(directory.resolve("docs.jar"), PUBLISHED,
                 index(new ToolVersion("0.0.1"), "fx.Docs", List.of()));
 
-        List<String> report = ExportIndexReport.report(List.of(docs));
+        List<String> report = ExportIndexReport.lines(List.of(docs));
 
         assertEquals("  refused by " + DiagnosticCode.SG602.name() + ": written by tool version 0.0.1; this tool is "
                 + ToolVersion.current(), report.get(report.size() - 1));
@@ -112,7 +112,7 @@ class ExportIndexReportTest {
         Path second = ProducerJars.archived(directory.resolve("b/docs.jar"), PUBLISHED,
                 index(ToolVersion.current(), "fx.Docs", List.of()));
 
-        List<String> report = ExportIndexReport.report(List.of(first, second));
+        List<String> report = ExportIndexReport.lines(List.of(first, second));
 
         assertEquals("  refused by " + DiagnosticCode.SG602.name() + ": the machine fx.Docs is also described by the"
                 + " export index of " + first.toAbsolutePath().normalize(), report.get(report.size() - 1));
@@ -124,7 +124,7 @@ class ExportIndexReportTest {
         Files.createDirectories(broken.resolve("META-INF/graphmaquina"));
         Files.writeString(broken.resolve(PUBLISHED), "{ not json", StandardCharsets.UTF_8);
 
-        List<String> report = ExportIndexReport.report(List.of(broken));
+        List<String> report = ExportIndexReport.lines(List.of(broken));
 
         assertEquals("graphmaquina export index: " + broken.toAbsolutePath().normalize(), report.get(0));
         assertEquals(true, report.get(1).startsWith("  refused by " + DiagnosticCode.SG602.name()
@@ -136,6 +136,6 @@ class ExportIndexReportTest {
         Path empty = Files.createDirectories(directory.resolve("classes"));
 
         assertEquals(List.of("graphmaquina: no classpath entry carries a StateGraph export index"),
-                ExportIndexReport.report(List.of(empty, directory.resolve("absent"))));
+                ExportIndexReport.lines(List.of(empty, directory.resolve("absent"))));
     }
 }

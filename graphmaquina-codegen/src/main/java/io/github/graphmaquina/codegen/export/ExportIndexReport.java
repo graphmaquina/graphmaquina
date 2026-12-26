@@ -29,9 +29,9 @@ import lombok.NonNull;
  */
 public final class ExportIndexReport {
 
-    private static final String HEADER = "graphmaquina export index: ";
-    private static final String REFUSED = "  refused by " + DiagnosticCode.SG602 + ": ";
-    private static final String NONE = "graphmaquina: no classpath entry carries a StateGraph export index";
+    private static final String HEADER_PREFIX = "graphmaquina export index: ";
+    private static final String REFUSAL_PREFIX = "  refused by " + DiagnosticCode.SG602 + ": ";
+    private static final String NONE_LINE = "graphmaquina: no classpath entry carries a StateGraph export index";
 
     private ExportIndexReport() {
     }
@@ -44,7 +44,7 @@ public final class ExportIndexReport {
      *
      * @throws IOException if an entry exists but cannot be read, naming that entry
      */
-    public static List<String> report(@NonNull List<Path> classpath) throws IOException {
+    public static List<String> lines(@NonNull List<Path> classpath) throws IOException {
         ToolVersion toolVersion = ToolVersion.current();
         List<String> lines = new ArrayList<>();
         Set<Path> visited = new HashSet<>();
@@ -58,8 +58,8 @@ public final class ExportIndexReport {
             try {
                 index = DependencyExports.published(entry);
             } catch (CodegenException unreadable) {
-                lines.add(HEADER + entry);
-                lines.add(REFUSED + unreadable.getMessage());
+                lines.add(HEADER_PREFIX + entry);
+                lines.add(REFUSAL_PREFIX + unreadable.getMessage());
                 continue;
             }
             if (index.isPresent()) {
@@ -67,7 +67,7 @@ public final class ExportIndexReport {
             }
         }
         if (lines.isEmpty()) {
-            lines.add(NONE);
+            lines.add(NONE_LINE);
         }
         return List.copyOf(lines);
     }
@@ -84,17 +84,18 @@ public final class ExportIndexReport {
         for (SymbolDescriptor symbol : index.model().symbols()) {
             symbols.add(symbol.qualifiedName());
         }
-        lines.add(HEADER + entry);
+        lines.add(HEADER_PREFIX + entry);
         lines.add("  tool version: " + index.toolVersion());
         lines.add("  machines: " + listed(machines));
         lines.add("  symbols: " + listed(symbols));
         if (!index.toolVersion().equals(toolVersion)) {
-            lines.add(REFUSED + "written by tool version " + index.toolVersion() + "; this tool is " + toolVersion);
+            lines.add(REFUSAL_PREFIX + index.toolVersion().describeAsWriterFor(toolVersion));
         }
         for (TypeName machine : machines) {
             Path first = describedBy.computeIfAbsent(machine, (TypeName facade) -> entry);
             if (!first.equals(entry)) {
-                lines.add(REFUSED + "the machine " + machine + " is also described by the export index of " + first);
+                lines.add(REFUSAL_PREFIX + "the machine " + machine + " is also described by the export index of "
+                        + first);
             }
         }
     }

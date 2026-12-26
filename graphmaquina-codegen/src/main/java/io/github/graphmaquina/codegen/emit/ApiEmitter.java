@@ -192,17 +192,17 @@ public final class ApiEmitter {
      *
      * @param generated the simple names of the top-level types generated in each package
      */
-    static Map<SimpleName, String> meanings(SimpleName simpleName, PackageName packageName,
+    static Map<SimpleName, String> meaningDescriptions(SimpleName simpleName, PackageName packageName,
             Collection<SimpleName> nested, Map<PackageName, Set<SimpleName>> generated) {
-        Map<SimpleName, String> meanings = new LinkedHashMap<>();
+        Map<SimpleName, String> meaningDescriptions = new LinkedHashMap<>();
         for (SimpleName type : nested) {
-            meanings.put(type, "its own nested type " + simpleName + '.' + type);
+            meaningDescriptions.put(type, "its own nested type " + simpleName + '.' + type);
         }
         for (SimpleName type : generated.getOrDefault(packageName, Set.of())) {
-            meanings.putIfAbsent(type, "the type " + packageName.type(type) + " generated in "
+            meaningDescriptions.putIfAbsent(type, "the type " + packageName.type(type) + " generated in "
                 + packageName.describe());
         }
-        return meanings;
+        return meaningDescriptions;
     }
 
     /**
@@ -215,7 +215,7 @@ public final class ApiEmitter {
      *
      * @param unitDescription the generated unit as a diagnostic names it, for example {@code the vocabulary DocsGraph}
      * @param meaningDescriptions what each simple name taken by a type of this generator means inside the unit, as
-     *     {@link #meanings} gives it
+     *     {@link #meaningDescriptions} gives it
      * @param description what {@code name} is, as a diagnostic names it
      * @param name the name the unit writes, qualified or, for a type of the unnamed package, simple
      * @param origin the declaration the refusal is anchored at

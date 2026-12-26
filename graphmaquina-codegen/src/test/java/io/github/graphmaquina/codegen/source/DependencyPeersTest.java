@@ -700,7 +700,8 @@ class DependencyPeersTest {
     private static void assertUnlisted(CodegenException failure, Path entry, String variant) {
         assertEquals(DiagnosticCode.SG602, failure.code());
         assertEquals("the peer machine pay.Payments declared by book.Bookings"
-                + PublishedEntries.unlisted(entry, new TypeName("pay.Payments")).orElseThrow(), failure.getMessage());
+                + PublishedEntries.unlistedReason(entry, new TypeName("pay.Payments")).orElseThrow(),
+                failure.getMessage());
         assertTrue(failure.getMessage().contains(" comes from " + entry + variant), failure::getMessage);
         assertEquals(new SourcePath("src/book/Bookings.java"), failure.location().orElseThrow().path());
     }

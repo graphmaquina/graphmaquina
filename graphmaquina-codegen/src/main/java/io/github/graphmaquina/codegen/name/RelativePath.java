@@ -14,17 +14,12 @@ public record RelativePath(@NonNull String value) implements Comparable<Relative
 
     /** {@code path}, a relative one, with forward slashes. */
     public static RelativePath of(@NonNull Path path) {
-        return new RelativePath(ForwardSlashes.textOf(path));
+        return new RelativePath(ForwardSlashes.text(path));
     }
 
     /** The path of the file {@code directory} holds under {@code fileName}, its directory being that of a package. */
     public static RelativePath of(@NonNull PackageName directory, @NonNull Path fileName) {
         return new RelativePath(prefix(directory) + fileName);
-    }
-
-    /** The path of the source or the class file, by {@code kind}, named after {@code dotted}, a qualified name. */
-    static RelativePath of(String dotted, FileKind kind) {
-        return new RelativePath(dotted.replace('.', '/') + kind);
     }
 
     private static String prefix(PackageName directory) {

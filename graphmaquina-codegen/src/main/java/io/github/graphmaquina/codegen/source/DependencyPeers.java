@@ -119,7 +119,7 @@ final class DependencyPeers {
      * @throws CodegenException {@code SG602} anchored at the owner, naming {@code entry}: naming that type, as
      *     {@link #missing} words it, and asking for the dependency that declares it, as
      *     {@link PublishedEntries#MISSING_TYPE_REMEDY} words it, when this classpath lacks one, and otherwise what
-     *     its index says that the class files contradict, as {@link PublishedEntries#staleIndex} words it
+     *     its index says that the class files contradict, as {@link PublishedEntries#staleIndexReason} words it
      */
     private static MachineHeaders.Enums requireCurrent(DeclarationIndex index, TypeHeader peer, GraphDescriptor owner,
             Path entry, GraphDescriptor descriptor) {
@@ -136,7 +136,7 @@ final class DependencyPeers {
                 : staleness(descriptor, enums.get());
         if (staleness.isPresent()) {
             throw new CodegenException(DiagnosticCode.SG602, "the peer machine " + peer.canonicalName()
-                    + " declared by " + owner.facade() + PublishedEntries.staleIndex(entry, staleness.get()),
+                    + " declared by " + owner.facade() + PublishedEntries.staleIndexReason(entry, staleness.get()),
                     owner.origin());
         }
         return enums.orElseThrow();
@@ -181,14 +181,15 @@ final class DependencyPeers {
 
     /**
      * What an index that gives {@code type}, passed for {@code parameter}, the constants {@code claimed} contradicts,
-     * each constant as the {@code name} it is there.
+     * each constant made what {@code fromText} makes of its text.
      */
     private static <N> Optional<String> constants(MachineParameter parameter, TypeHeader type,
-            Function<String, N> name, List<N> claimed) {
-        List<N> declared = MachineHeaders.constants(type, name);
+            Function<String, N> fromText, List<N> claimed) {
+        List<N> declared = MachineHeaders.constants(type, fromText);
         return declared.equals(claimed)
                 ? Optional.empty()
-                : Optional.of(PublishedEntries.staleConstants(type.canonicalName(), parameter, claimed, declared));
+                : Optional.of(PublishedEntries.staleConstantsDescription(type.canonicalName(), parameter,
+                        claimed, declared));
     }
 
     /**
@@ -197,9 +198,9 @@ final class DependencyPeers {
      * whose class file carries {@code @GenerateGraphApi}, which javac reads there since the annotation is retained in
      * class files, is a machine of a dependency whose export index is missing or does not list it: {@code SG602},
      * naming the jar or directory of classes javac read it from and what its index lacks, as
-     * {@link PublishedEntries#unlisted} words it, or, when that entry cannot be told or its index lists the machine,
-     * saying that no index this compilation reads lists it, with the same remedy. Any other type, one read from
-     * {@code classesOutput} included, is {@link ApiEmitter#unknownPeer}.
+     * {@link PublishedEntries#unlistedReason} words it, or, when that entry cannot be told or its index lists the
+     * machine, saying that no index this compilation reads lists it, with the same remedy. Any other type, one read
+     * from {@code classesOutput} included, is {@link ApiEmitter#unknownPeer}.
      */
     private static CodegenException unresolved(DeclarationIndex index, TypeHeader peer, GraphDescriptor owner,
             Path classesOutput) {
@@ -213,7 +214,7 @@ final class DependencyPeers {
             return ApiEmitter.unknownPeer(name, owner);
         }
         String unlisted = entry
-                .flatMap((Path read) -> PublishedEntries.unlisted(read, name))
+                .flatMap((Path read) -> PublishedEntries.unlistedReason(read, name))
                 .orElse(" is a @GenerateGraphApi machine that no export index this compilation reads lists"
                         + PublishedEntries.REMEDY);
         return new CodegenException(DiagnosticCode.SG602,

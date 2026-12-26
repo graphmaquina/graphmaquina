@@ -15,7 +15,7 @@ public record BinaryName(@NonNull String value) {
 
     /** Where the class file of this type stands below its class output. */
     public RelativePath classFile() {
-        return RelativePath.of(value, FileKind.CLASS_FILE);
+        return new RelativePath(value.replace('.', '/') + FileKind.CLASS_FILE);
     }
 
     @Override

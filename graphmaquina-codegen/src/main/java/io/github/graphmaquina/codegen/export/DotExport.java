@@ -111,7 +111,7 @@ public final class DotExport {
         ToolVersion toolVersion = ToolVersion.current();
         if (!index.toolVersion().equals(toolVersion)) {
             throw new CodegenException(DiagnosticCode.SG602, "the StateGraph export index at " + published
-                + " was written by tool version " + index.toolVersion() + "; this tool is " + toolVersion);
+                + " was " + index.toolVersion().describeAsWriterFor(toolVersion));
         }
         return index;
     }

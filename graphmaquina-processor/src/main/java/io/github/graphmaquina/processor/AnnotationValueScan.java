@@ -90,7 +90,8 @@ final class AnnotationValueScan {
     private static boolean unresolved(TypeMirror declared, AnnotationValue value) {
         return switch (value.getValue()) {
             case String text -> !(declared instanceof DeclaredType type
-                    && ((TypeElement) type.asElement()).getQualifiedName().contentEquals("java.lang.String"))
+                    && ((TypeElement) type.asElement()).getQualifiedName()
+                            .contentEquals(String.class.getCanonicalName()))
                     || !value.toString().startsWith("\"");
             case AnnotationMirror nested -> unresolved(nested);
             case List<?> values -> declared instanceof ArrayType array && values.stream()

@@ -7,6 +7,7 @@ import com.sun.source.tree.MemberSelectTree;
 import com.sun.source.tree.ModifiersTree;
 import com.sun.source.tree.NewArrayTree;
 import com.sun.source.util.SourcePositions;
+import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.SpelledName;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,6 +18,9 @@ import java.util.Optional;
  * the name of each and its class literals, both as spelled.
  */
 final class SourceMarkers {
+
+    /** What javac reads after the dot of a class literal, {@code pay.Orders.class}, in the place of a member's name. */
+    private static final MemberName CLASS_LITERAL = new MemberName("class");
 
     private SourceMarkers() {
     }
@@ -50,7 +54,7 @@ final class SourceMarkers {
             }
             case MEMBER_SELECT -> {
                 MemberSelectTree select = (MemberSelectTree) expression;
-                if (select.getIdentifier().contentEquals("class")) {
+                if (new MemberName(select.getIdentifier().toString()).equals(CLASS_LITERAL)) {
                     classLiterals.add(TreeTypeUses.spelled(select.getExpression()));
                 }
             }

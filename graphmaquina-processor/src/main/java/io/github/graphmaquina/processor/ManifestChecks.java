@@ -208,7 +208,7 @@ final class ManifestChecks {
             }
         }
         if (!declared.equals(claimed)) {
-            return Optional.of(PublishedEntries.staleConstants(type, parameter, claimed, declared));
+            return Optional.of(PublishedEntries.staleConstantsDescription(type, parameter, claimed, declared));
         }
         return Optional.empty();
     }

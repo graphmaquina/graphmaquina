@@ -604,7 +604,7 @@ public final class DeclarationIndex implements AutoCloseable {
      * declaration from {@code type} outwards may be private, and each one that is not public must belong to
      * {@code packageName} (JLS 6.6.1); the reason names the first declaration that fails.
      */
-    Optional<String> inaccessibility(@NonNull TypeHeader type, @NonNull PackageName packageName) {
+    Optional<String> inaccessibilityReason(@NonNull TypeHeader type, @NonNull PackageName packageName) {
         for (Optional<TypeHeader> current = Optional.of(type); current.isPresent();
                 current = enclosingDeclaration(current.get())) {
             TypeHeader declaration = current.get();

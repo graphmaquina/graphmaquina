@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor.gen;
 
+import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.processor.model.Binding;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -47,7 +48,7 @@ public final class BoundInvocation {
     static final String EXCEPTION = "java.lang.Exception";
 
     /** What a lambda catches around a call that throws a checked throwable that is no exception. */
-    static final String THROWABLE = "java.lang.Throwable";
+    static final String THROWABLE = Throwable.class.getCanonicalName();
 
     /** The element utilities of the compilation, with which a generator also looks up a type by its qualified name. */
     @Getter(AccessLevel.PACKAGE)
@@ -189,7 +190,7 @@ public final class BoundInvocation {
         while (current instanceof DeclaredType declared && declared.asElement() instanceof TypeElement element) {
             if (element.getSimpleName().contentEquals(simple)
                     && element.getEnclosingElement() instanceof PackageElement owner
-                    && owner.getQualifiedName().contentEquals("java.lang")) {
+                    && owner.getQualifiedName().contentEquals(PackageName.JAVA_LANG.value())) {
                 return true;
             }
             current = element.getSuperclass();

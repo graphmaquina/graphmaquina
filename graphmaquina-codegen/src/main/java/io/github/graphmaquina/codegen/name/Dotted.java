@@ -15,7 +15,7 @@ final class Dotted {
         return Arrays.stream(text.split("\\.", -1)).map(SimpleName::new).toList();
     }
 
-    static String joined(List<SimpleName> segments) {
+    static String joinedText(List<SimpleName> segments) {
         return segments.stream().map(SimpleName::value).collect(Collectors.joining("."));
     }
 

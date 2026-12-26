@@ -17,7 +17,7 @@ public record TypeName(@NonNull String value) implements Comparable<TypeName> {
 
     /** The name {@code segments} spell, joined by dots. */
     public static TypeName of(@NonNull List<SimpleName> segments) {
-        return new TypeName(Dotted.joined(segments));
+        return new TypeName(Dotted.joinedText(segments));
     }
 
     /** The identifiers the dots separate, the package's and the types' alike. */
@@ -73,7 +73,7 @@ public record TypeName(@NonNull String value) implements Comparable<TypeName> {
 
     /** Where the source of this type, a top-level type, stands below its source root. */
     public RelativePath sourceFile() {
-        return RelativePath.of(value, FileKind.JAVA_SOURCE);
+        return new RelativePath(value.replace('.', '/') + FileKind.JAVA_SOURCE);
     }
 
     /** This name as {@link FoldedName} compares it. */

@@ -114,7 +114,7 @@ final class CompanionScope {
                 return Optional.of(written.roots().get(simple));
             }
             String type = written.simpleNames().get(simple);
-            return ("java.lang." + simple).equals(type)
+            return PackageName.JAVA_LANG.type(new SimpleName(simple)).value().equals(type)
                     ? Optional.of("the type " + type + " as " + simple) : Optional.empty();
         }
     }
@@ -225,7 +225,7 @@ final class CompanionScope {
             String name = root.getKey();
             Taker taker = first(name, typeScopes);
             if (taker == null && topLevelType(PackageName.JAVA_LANG, name) != null) {
-                taker = new Taker("the type java.lang." + name, "");
+                taker = new Taker("the type " + PackageName.JAVA_LANG.type(new SimpleName(name)), "");
             }
             if (taker != null) {
                 diagnostics.error(DiagnosticCode.SG603,

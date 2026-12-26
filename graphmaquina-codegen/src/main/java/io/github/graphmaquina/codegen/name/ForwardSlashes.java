@@ -9,7 +9,7 @@ final class ForwardSlashes {
     }
 
     /** The text of {@code path} with a forward slash for each separator of its file system. */
-    static String textOf(Path path) {
+    static String text(Path path) {
         return path.toString().replace(path.getFileSystem().getSeparator(), "/");
     }
 }

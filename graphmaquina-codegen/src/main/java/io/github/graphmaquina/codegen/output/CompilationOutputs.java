@@ -4,6 +4,7 @@ import io.github.graphmaquina.annotation.internal.GeneratedCompanion;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationFiles;
 import io.github.graphmaquina.codegen.GenerationRequest;
+import io.github.graphmaquina.codegen.SharedTypeNames;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.manifest.OwnedOutputs;
@@ -23,6 +24,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -65,7 +67,16 @@ import lombok.NonNull;
 public final class CompilationOutputs {
 
     /** What each source the annotation processor writes names, whether it imports the annotation or not. */
-    private static final TypeName COMPANION_MARK = TypeName.of(GeneratedCompanion.class);
+
+    /** What a build asks of a compilation, as a refusal words it. */
+    private enum Step {
+        PREPARE, COMPLETE;
+
+        @Override
+        public String toString() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
 
     private CompilationOutputs() {
     }
@@ -117,7 +128,7 @@ public final class CompilationOutputs {
      *     cannot be written, or a source or an output cannot be examined or removed
      */
     public static void prepare(@NonNull GenerationRequest request) throws IOException {
-        CompileManifest manifest = manifest(request, "prepare");
+        CompileManifest manifest = manifest(request, Step.PREPARE);
         Path work = Files.createDirectories(root(request.workDirectory()));
         Path classes = root(request.classesOutput());
         Path processorSources = root(request.processorSourcesOutput());
@@ -167,7 +178,7 @@ public final class CompilationOutputs {
      *     examined, written or removed
      */
     public static void complete(@NonNull GenerationRequest request) throws IOException {
-        CompileManifest manifest = manifest(request, "complete");
+        CompileManifest manifest = manifest(request, Step.COMPLETE);
         Path work = root(request.workDirectory());
         Path classes = root(request.classesOutput());
         Path processorSources = root(request.processorSourcesOutput());
@@ -216,7 +227,8 @@ public final class CompilationOutputs {
         for (RelativePath source : processorSourceFiles) {
             Path file = source.under(processorSources);
             if (Files.isRegularFile(file)
-                    && new String(Files.readAllBytes(file), encoding).contains(COMPANION_MARK.value())) {
+                    && new String(Files.readAllBytes(file), encoding)
+                            .contains(SharedTypeNames.GENERATED_COMPANION.value())) {
                 retired.add(file);
             }
         }
@@ -343,7 +355,7 @@ public final class CompilationOutputs {
     }
 
     /** The manifest of {@code request}, which is what says the generator ran for this very compilation. */
-    private static CompileManifest manifest(GenerationRequest request, String step) throws IOException {
+    private static CompileManifest manifest(GenerationRequest request, Step step) throws IOException {
         Path path = manifestPath(request);
         if (!Files.isRegularFile(path)) {
             throw new CodegenException(DiagnosticCode.SG602, "cannot " + step + " the compilation of "

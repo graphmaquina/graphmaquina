@@ -112,8 +112,8 @@ final class ClasspathDeclarations implements AutoCloseable {
         try {
             fileManager.setLocationFromPaths(StandardLocation.SOURCE_PATH, List.of());
             fileManager.setLocationFromPaths(StandardLocation.CLASS_PATH, classpath);
-            JavacTask task = (JavacTask) compiler.getTask(null, fileManager, diagnostics,
-                    List.of("-proc:none", "--release", Integer.toString(release)), null, List.of(probe()));
+            JavacTask task = SourceDeclarations.readingTask(compiler, fileManager, diagnostics, release,
+                    List.of(probe()));
             try {
                 task.analyze();
             } finally {

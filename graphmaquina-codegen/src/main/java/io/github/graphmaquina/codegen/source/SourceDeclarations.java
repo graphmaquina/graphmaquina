@@ -79,8 +79,7 @@ public final class SourceDeclarations {
             for (JavaFileObject source : fileManager.getJavaFileObjectsFromPaths(files)) {
                 sources.add(source);
             }
-            JavacTask task = (JavacTask) compiler.getTask(null, fileManager, diagnostics,
-                    List.of("-proc:none", "--release", Integer.toString(release)), null, sources);
+            JavacTask task = readingTask(compiler, fileManager, diagnostics, release, sources);
             try {
                 // javac parsed each distinct file object once, and two are equal exactly when their real paths are:
                 // the paths that lead to one file through symbolic links share its tree; each hard link has its own.
@@ -119,6 +118,16 @@ public final class SourceDeclarations {
             }
         }
         return List.copyOf(types);
+    }
+
+    /**
+     * A task of {@code compiler} that reads {@code sources} at {@code release} and runs no annotation processor, which
+     * would run on declarations the generator has yet to complete.
+     */
+    static JavacTask readingTask(JavaCompiler compiler, StandardJavaFileManager fileManager,
+            DiagnosticCollector<JavaFileObject> diagnostics, int release, List<JavaFileObject> sources) {
+        return (JavacTask) compiler.getTask(null, fileManager, diagnostics,
+                List.of("-proc:none", "--release", Integer.toString(release)), null, sources);
     }
 
     /**

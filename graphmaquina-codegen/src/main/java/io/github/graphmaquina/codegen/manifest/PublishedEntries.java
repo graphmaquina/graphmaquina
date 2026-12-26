@@ -117,15 +117,15 @@ public final class PublishedEntries {
      * @param name the canonical name of a machine or the qualified name of a symbol
      * @return the rest of the diagnostic, or empty
      */
-    public static Optional<String> unlisted(@NonNull Path entry, @NonNull TypeName name) {
+    public static Optional<String> unlistedReason(@NonNull Path entry, @NonNull TypeName name) {
         if (Files.isDirectory(entry)) {
-            return unlisted(entry, GenerationFiles.PUBLISHED_INDEX.under(entry), name);
+            return unlistedReason(entry, GenerationFiles.PUBLISHED_INDEX.under(entry), name);
         }
         if (!Files.isRegularFile(entry)) {
             return Optional.empty();
         }
         try (FileSystem archive = FileSystems.newFileSystem(entry)) {
-            return unlisted(entry, archive.getPath(GenerationFiles.PUBLISHED_INDEX.value()), name);
+            return unlistedReason(entry, archive.getPath(GenerationFiles.PUBLISHED_INDEX.value()), name);
         } catch (IOException | ProviderNotFoundException unreadable) {
             return Optional.empty();
         }
@@ -135,7 +135,7 @@ public final class PublishedEntries {
      * The same, for the index {@code entry} carries at {@code index}, read with the codec the generator reads it
      * with: an index there lists {@code name} when one of its machines or one of its symbols is named so.
      */
-    private static Optional<String> unlisted(Path entry, Path index, TypeName name) {
+    private static Optional<String> unlistedReason(Path entry, Path index, TypeName name) {
         if (!Files.isRegularFile(index)) {
             return Optional.of(" comes from " + entry + ", which carries no export index "
                     + GenerationFiles.PUBLISHED_INDEX + ", so no index this compilation reads lists it" + REMEDY);
@@ -151,21 +151,21 @@ public final class PublishedEntries {
                 || published.model().symbols().stream()
                         .anyMatch((SymbolDescriptor symbol) -> symbol.qualifiedName().equals(name));
         return listed ? Optional.empty()
-                : Optional.of(staleIndex(entry, "does not list it, so that index is stale or another build's"));
+                : Optional.of(staleIndexReason(entry, "does not list it, so that index is stale or another build's"));
     }
 
     /**
      * What a diagnostic says after naming a machine or a symbol that {@code entry}, a directory of classes or a jar,
-     * carries, when the export index of {@code entry} is stale about it in the way {@code staleness} words: that
-     * entry, its index, {@code staleness} and {@link #REMEDY}.
+     * carries, when the export index of {@code entry} is stale about it in the way {@code stalenessDescription} words:
+     * that entry, its index, {@code stalenessDescription} and {@link #REMEDY}.
      *
      * @param entry the jar or directory of classes whose export index is stale
-     * @param staleness what that index says, or fails to say, that the classes beside it contradict
+     * @param stalenessDescription what that index says, or fails to say, that the classes beside it contradict
      * @return the rest of the diagnostic
      */
-    public static String staleIndex(@NonNull Path entry, @NonNull String staleness) {
-        return " comes from " + entry + ", whose export index " + GenerationFiles.PUBLISHED_INDEX + " " + staleness
-                + REMEDY;
+    public static String staleIndexReason(@NonNull Path entry, @NonNull String stalenessDescription) {
+        return " comes from " + entry + ", whose export index " + GenerationFiles.PUBLISHED_INDEX + " "
+                + stalenessDescription + REMEDY;
     }
 
     /**
@@ -179,7 +179,7 @@ public final class PublishedEntries {
      * @param declared the constants it declares
      * @return what the index says that the enum contradicts
      */
-    public static <N> String staleConstants(@NonNull TypeName type, @NonNull MachineParameter parameter,
+    public static <N> String staleConstantsDescription(@NonNull TypeName type, @NonNull MachineParameter parameter,
             @NonNull List<N> claimed, @NonNull List<N> declared) {
         return "gives " + type + " the " + parameter + "s " + claimed + ", but that enum now declares " + declared;
     }

@@ -193,8 +193,8 @@ class DeclarationIndexTest {
             TypeHeader shop = index.find(new TypeName("fx.shop")).orElseThrow();
 
             assertEquals(Optional.of("fx.shop is not public and belongs to package fx"),
-                    index.inaccessibility(shop, new PackageName("app")));
-            assertEquals(Optional.empty(), index.inaccessibility(status, new PackageName("app")));
+                    index.inaccessibilityReason(shop, new PackageName("app")));
+            assertEquals(Optional.empty(), index.inaccessibilityReason(status, new PackageName("app")));
         }
     }
 

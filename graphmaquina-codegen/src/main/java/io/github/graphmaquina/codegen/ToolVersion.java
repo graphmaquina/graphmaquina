@@ -1,9 +1,11 @@
 package io.github.graphmaquina.codegen;
 
+import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.RelativePath;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.util.Properties;
 import lombok.NonNull;
 
@@ -19,7 +21,8 @@ import lombok.NonNull;
 public record ToolVersion(@NonNull String value) {
 
     /** Where the build stamps the version, beside this class. */
-    private static final RelativePath RESOURCE = new RelativePath("version.properties");
+    private static final RelativePath RESOURCE =
+            RelativePath.of(PackageName.of(ToolVersion.class), Path.of("version.properties"));
 
     /**
      * The version of the running generator.
@@ -30,26 +33,31 @@ public record ToolVersion(@NonNull String value) {
      */
     public static ToolVersion current() {
         Properties properties = new Properties();
-        try (InputStream resource = ToolVersion.class.getResourceAsStream(RESOURCE.value())) {
+        try (InputStream resource = ToolVersion.class.getResourceAsStream(RESOURCE.fileName().value())) {
             if (resource == null) {
-                throw new IllegalStateException("the StateGraph generator resource io/github/graphmaquina/codegen/"
-                    + RESOURCE + " is missing; this tool jar is incomplete");
+                throw new IllegalStateException("the StateGraph generator resource " + RESOURCE
+                    + " is missing; this tool jar is incomplete");
             }
             properties.load(resource);
         } catch (IOException failure) {
-            throw new UncheckedIOException("cannot read io/github/graphmaquina/codegen/" + RESOURCE, failure);
+            throw new UncheckedIOException("cannot read " + RESOURCE, failure);
         }
         String version = properties.getProperty("version");
         if (version == null || version.isBlank()) {
-            throw new IllegalStateException("the StateGraph generator resource io/github/graphmaquina/codegen/"
-                + RESOURCE + " declares no version; this tool jar is incomplete");
+            throw new IllegalStateException("the StateGraph generator resource " + RESOURCE
+                + " declares no version; this tool jar is incomplete");
         }
         if (version.contains("${")) {
-            throw new IllegalStateException("the StateGraph generator resource io/github/graphmaquina/codegen/"
-                + RESOURCE + " declares " + version + ", a placeholder its build never replaced, instead of a"
+            throw new IllegalStateException("the StateGraph generator resource " + RESOURCE
+                + " declares " + version + ", a placeholder its build never replaced, instead of a"
                 + " version; this tool runs from resources that carry no build stamp");
         }
         return new ToolVersion(version);
+    }
+
+    /** What a refusal says of a document that this version wrote and {@code reader}, another version, reads. */
+    public String describeAsWriterFor(@NonNull ToolVersion reader) {
+        return "written by tool version " + this + "; this tool is " + reader;
     }
 
     @Override

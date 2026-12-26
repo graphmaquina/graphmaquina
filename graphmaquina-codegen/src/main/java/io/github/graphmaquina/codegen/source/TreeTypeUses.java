@@ -97,7 +97,7 @@ final class TreeTypeUses {
 
     /** The name {@code tree}, the use of a type or an import, spells. */
     static SpelledName spelled(Tree tree) {
-        return new SpelledName(renderSpelling(tree));
+        return new SpelledName(rendered(tree).value());
     }
 
     /**
@@ -105,46 +105,42 @@ final class TreeTypeUses {
      * stays the same however often it is read.
      */
     static RenderedType rendered(Tree tree) {
-        return new RenderedType(renderSpelling(tree));
-    }
-
-    private static String renderSpelling(Tree tree) {
         switch (tree.getKind()) {
             case IDENTIFIER -> {
-                return ((IdentifierTree) tree).getName().toString();
+                return new RenderedType(((IdentifierTree) tree).getName().toString());
             }
             case MEMBER_SELECT -> {
                 MemberSelectTree select = (MemberSelectTree) tree;
-                return renderSpelling(select.getExpression()) + '.' + select.getIdentifier();
+                return rendered(select.getExpression()).member(new SimpleName(select.getIdentifier().toString()));
             }
             case PARAMETERIZED_TYPE -> {
                 ParameterizedTypeTree parameterized = (ParameterizedTypeTree) tree;
-                List<String> arguments = new ArrayList<>();
+                List<RenderedType> arguments = new ArrayList<>();
                 for (Tree argument : parameterized.getTypeArguments()) {
-                    arguments.add(renderSpelling(argument));
+                    arguments.add(rendered(argument));
                 }
-                return renderSpelling(parameterized.getType()) + '<' + String.join(", ", arguments) + '>';
+                return rendered(parameterized.getType()).withArguments(arguments);
             }
             case ARRAY_TYPE -> {
-                return renderSpelling(((ArrayTypeTree) tree).getType()) + "[]";
+                return rendered(((ArrayTypeTree) tree).getType()).array();
             }
             case PRIMITIVE_TYPE -> {
-                return new TypeUse.Primitive(((PrimitiveTypeTree) tree).getPrimitiveTypeKind()).render().value();
+                return new TypeUse.Primitive(((PrimitiveTypeTree) tree).getPrimitiveTypeKind()).render();
             }
             case EXTENDS_WILDCARD -> {
-                return "? extends " + renderSpelling(((WildcardTree) tree).getBound());
+                return rendered(((WildcardTree) tree).getBound()).asUpperBound();
             }
             case SUPER_WILDCARD -> {
-                return "? super " + renderSpelling(((WildcardTree) tree).getBound());
+                return rendered(((WildcardTree) tree).getBound()).asLowerBound();
             }
             case UNBOUNDED_WILDCARD -> {
-                return "?";
+                return RenderedType.WILDCARD;
             }
             case ANNOTATED_TYPE -> {
-                return renderSpelling(((AnnotatedTypeTree) tree).getUnderlyingType());
+                return rendered(((AnnotatedTypeTree) tree).getUnderlyingType());
             }
             default -> {
-                return tree.toString();
+                return new RenderedType(tree.toString());
             }
         }
     }

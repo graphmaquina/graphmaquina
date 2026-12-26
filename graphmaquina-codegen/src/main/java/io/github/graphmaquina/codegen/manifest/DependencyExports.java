@@ -117,7 +117,7 @@ public final class DependencyExports {
     private static ExportIndex compatible(ExportIndex index, Path entry, ToolVersion toolVersion) {
         if (!index.toolVersion().equals(toolVersion)) {
             throw new CodegenException(DiagnosticCode.SG602, "the StateGraph export index published by " + entry
-                + " was written by tool version " + index.toolVersion() + "; this tool is " + toolVersion);
+                + " was " + index.toolVersion().describeAsWriterFor(toolVersion));
         }
         return index;
     }

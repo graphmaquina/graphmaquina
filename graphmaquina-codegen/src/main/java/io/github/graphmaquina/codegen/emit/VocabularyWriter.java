@@ -2,6 +2,7 @@ package io.github.graphmaquina.codegen.emit;
 
 import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
+import io.github.graphmaquina.codegen.SharedTypeNames;
 import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.SpelledName;
@@ -10,6 +11,9 @@ import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Container;
 import io.github.graphmaquina.codegen.vocabulary.VocabularyAnnotation;
 import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 
@@ -27,7 +31,7 @@ final class VocabularyWriter {
     private final String ownerArguments;
 
     /** The type {@code type}, which plays the part {@code role} in a vocabulary, as an argument of its metadata. */
-    static String argument(AnnotationElement.GeneratedVocabulary role, TypeName type) {
+    static String argumentSource(AnnotationElement.GeneratedVocabulary role, TypeName type) {
         return role.memberName() + " = " + type + ".class";
     }
 
@@ -38,13 +42,14 @@ final class VocabularyWriter {
     void open(VocabularyAnnotation annotation, String... javadoc) {
         source.line("");
         source.javadoc(javadoc);
-        source.line("@" + GeneratedVocabulary.class.getName() + "(" + ownerArguments + ", "
-            + AnnotationElement.GeneratedVocabulary.VALUE.memberName() + " = " + VocabularyKind.class.getName() + "."
+        source.line("@" + TypeName.of(GeneratedVocabulary.class) + "(" + ownerArguments + ", "
+            + AnnotationElement.GeneratedVocabulary.VALUE.memberName() + " = " + TypeName.of(VocabularyKind.class) + "."
             + annotation.kind().name() + ")");
-        source.line("@java.lang.annotation.Target(" + targets(annotation) + ")");
-        source.line("@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)");
+        source.line("@" + TypeName.of(Target.class) + "(" + targets(annotation) + ")");
+        source.line("@" + TypeName.of(Retention.class) + "(" + TypeName.of(RetentionPolicy.class) + "."
+            + RetentionPolicy.CLASS.name() + ")");
         annotation.container().ifPresent((VocabularyAnnotation container) ->
-            source.line("@java.lang.annotation.Repeatable(" + reference(container) + ".class)"));
+            source.line("@" + SharedTypeNames.REPEATABLE + "(" + reference(container) + ".class)"));
         source.line("public @interface " + annotation.simpleName() + " {");
         source.indent();
     }
@@ -52,14 +57,13 @@ final class VocabularyWriter {
     /** The one target of {@code annotation}, or any other number of them inside braces. */
     private static String targets(VocabularyAnnotation annotation) {
         List<String> targets = annotation.targets().stream()
-                .map((ElementType target) -> ElementType.class.getName() + "." + target.name()).toList();
+                .map((ElementType target) -> TypeName.of(ElementType.class) + "." + target.name()).toList();
         return targets.size() == 1 ? targets.get(0) : "{" + String.join(", ", targets) + "}";
     }
 
     /** Closes the body of the annotation opened last. */
     void close() {
-        source.outdent();
-        source.line("}");
+        source.closeType();
     }
 
     /** Writes the container of {@code repeated}, whose declarations are the ones of {@code declarersText}. */

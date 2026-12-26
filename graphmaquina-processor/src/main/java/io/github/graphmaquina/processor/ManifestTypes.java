@@ -1,8 +1,9 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.processor.model.ElementNames;
 import java.util.List;
-import java.util.stream.Collectors;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
@@ -26,31 +27,28 @@ final class ManifestTypes {
     }
 
     static RenderedType render(TypeMirror type) {
-        return new RenderedType(rendered(type));
-    }
-
-    private static String rendered(TypeMirror type) {
         if (type instanceof DeclaredType declared) {
             TypeElement element = (TypeElement) declared.asElement();
-            String name = declared.getEnclosingType().getKind() == TypeKind.NONE
-                    ? element.getQualifiedName().toString()
-                    : rendered(declared.getEnclosingType()) + '.' + element.getSimpleName();
-            return declared.getTypeArguments().isEmpty() ? name : name + declared.getTypeArguments().stream()
-                    .map(ManifestTypes::rendered).collect(Collectors.joining(", ", "<", ">"));
+            RenderedType raw = declared.getEnclosingType().getKind() == TypeKind.NONE
+                    ? RenderedType.of(ElementNames.type(element))
+                    : render(declared.getEnclosingType()).member(new SimpleName(element.getSimpleName().toString()));
+            return declared.getTypeArguments().isEmpty() ? raw
+                    : raw.withArguments(declared.getTypeArguments().stream().map(ManifestTypes::render).toList());
         }
         if (type instanceof ArrayType array) {
-            return rendered(array.getComponentType()) + "[]";
+            return render(array.getComponentType()).array();
         }
         if (type instanceof TypeVariable variable) {
-            return variable.asElement().getSimpleName().toString();
+            return new RenderedType(variable.asElement().getSimpleName().toString());
         }
         if (type instanceof WildcardType wildcard) {
             if (wildcard.getExtendsBound() != null) {
-                return "? extends " + rendered(wildcard.getExtendsBound());
+                return render(wildcard.getExtendsBound()).asUpperBound();
             }
-            return wildcard.getSuperBound() == null ? "?" : "? super " + rendered(wildcard.getSuperBound());
+            return wildcard.getSuperBound() == null ? RenderedType.WILDCARD
+                    : render(wildcard.getSuperBound()).asLowerBound();
         }
         // The remaining declaration types are primitives or void; their kind omits any type annotations.
-        return type.getKind().name().toLowerCase(java.util.Locale.ROOT);
+        return new RenderedType(type.getKind().name().toLowerCase(java.util.Locale.ROOT));
     }
 }

@@ -76,11 +76,11 @@ class PublishedEntriesTest {
                 new ExportIndex(2, new ToolVersion("2.0.0-test"), new CompilationId("pay:actions:main"),
                 new GenerationModel(List.of(), List.of(symbol("Capture"), symbol("Refund"))), List.of()));
 
-        assertEquals(Optional.empty(), PublishedEntries.unlisted(classes,
+        assertEquals(Optional.empty(), PublishedEntries.unlistedReason(classes,
                 new TypeName("pay.PaymentActionsRefs.Refund")));
         assertEquals(Optional.of(" comes from " + classes + ", whose export index META-INF/graphmaquina/exports.json"
                 + " does not list it, so that index is stale or another build's" + PublishedEntries.REMEDY),
-                PublishedEntries.unlisted(classes, new TypeName("pay.PaymentActionsRefs.Cancel")));
+                PublishedEntries.unlistedReason(classes, new TypeName("pay.PaymentActionsRefs.Cancel")));
     }
 
     /** The class output of a compilation is one of the entries of its classpath, however that entry is spelled. */

@@ -16,6 +16,7 @@ import io.github.graphmaquina.annotation.internal.GeneratedSymbol;
 import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
 import io.github.graphmaquina.annotation.internal.GraphCompilation;
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.codegen.GenerationFiles;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
@@ -95,7 +96,7 @@ final class ManifestRegistry {
         String option = environment.getOptions().get(OPTION);
         if (option == null || option.isBlank()) {
             return failed("this compilation names no annotation manifest: run the StateGraph generator before"
-                    + " javac and pass -A" + OPTION + "=<its annotation-manifest.json>");
+                    + " javac and pass -A" + OPTION + "=<its " + GenerationFiles.MANIFEST + ">");
         }
         Path file;
         try {

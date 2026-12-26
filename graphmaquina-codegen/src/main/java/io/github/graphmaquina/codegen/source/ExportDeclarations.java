@@ -9,6 +9,7 @@ import io.github.graphmaquina.annotation.GraphLookup;
 import io.github.graphmaquina.annotation.GraphProperty;
 import io.github.graphmaquina.annotation.internal.SymbolKind;
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.codegen.SharedTypeNames;
 import io.github.graphmaquina.codegen.emit.SymbolNames;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.PropertyDescriptor;
@@ -61,7 +62,7 @@ public final class ExportDeclarations {
      */
     private static final List<SpelledName> CONTAINER_NAMES = List.of(
             new SpelledName(MachineHeaders.STATEGRAPH_PACKAGE.value()),
-            SpelledName.of(TypeName.of(SuppressWarnings.class)));
+            SpelledName.of(SharedTypeNames.SUPPRESS_WARNINGS));
     private static final Map<TypeName, SymbolKind> ROLES = roles();
 
     private ExportDeclarations() {
@@ -90,7 +91,7 @@ public final class ExportDeclarations {
             }
             TypeName container = container(host);
             PackageName packageName = host.scope().packageName();
-            Optional<String> inaccessible = index.inaccessibility(host, packageName);
+            Optional<String> inaccessible = index.inaccessibilityReason(host, packageName);
             if (inaccessible.isPresent()) {
                 throw new CodegenException(DiagnosticCode.SG604, "the host " + host.canonicalName()
                     + " is not accessible to its references container " + container + ": " + inaccessible.get(),

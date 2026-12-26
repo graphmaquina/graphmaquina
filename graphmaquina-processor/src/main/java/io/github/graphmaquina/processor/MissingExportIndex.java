@@ -56,7 +56,7 @@ final class MissingExportIndex {
         return entry(type)
                 .filter((Path entry) -> classOutput
                         .filter((Path output) -> PublishedEntries.sameFile(output, entry)).isEmpty())
-                .flatMap((Path entry) -> PublishedEntries.unlisted(entry, ElementNames.type(type)));
+                .flatMap((Path entry) -> PublishedEntries.unlistedReason(entry, ElementNames.type(type)));
     }
 
     /**

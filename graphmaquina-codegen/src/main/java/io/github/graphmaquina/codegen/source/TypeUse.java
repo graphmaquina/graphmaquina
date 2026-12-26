@@ -7,7 +7,6 @@ import io.github.graphmaquina.codegen.name.TypeParameterName;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.StringJoiner;
 import javax.lang.model.type.TypeKind;
 import lombok.NonNull;
 
@@ -45,20 +44,9 @@ public sealed interface TypeUse {
 
         @Override
         public RenderedType render() {
-            StringBuilder rendered = new StringBuilder();
-            if (owner.isPresent()) {
-                rendered.append(owner.get().render()).append('.').append(name.simpleName());
-            } else {
-                rendered.append(name);
-            }
-            if (!arguments.isEmpty()) {
-                StringJoiner joined = new StringJoiner(", ", "<", ">");
-                for (TypeUse argument : arguments) {
-                    joined.add(argument.render().value());
-                }
-                rendered.append(joined);
-            }
-            return new RenderedType(rendered.toString());
+            RenderedType raw = owner.map((TypeUse outer) -> outer.render().member(name.simpleName()))
+                    .orElseGet(() -> new RenderedType(name.value()));
+            return arguments.isEmpty() ? raw : raw.withArguments(arguments.stream().map(TypeUse::render).toList());
         }
     }
 
@@ -103,12 +91,12 @@ public sealed interface TypeUse {
         @Override
         public RenderedType render() {
             if (upperBound.isPresent()) {
-                return new RenderedType("? extends " + upperBound.get().render());
+                return upperBound.get().render().asUpperBound();
             }
             if (lowerBound.isPresent()) {
-                return new RenderedType("? super " + lowerBound.get().render());
+                return lowerBound.get().render().asLowerBound();
             }
-            return new RenderedType("?");
+            return RenderedType.WILDCARD;
         }
     }
 

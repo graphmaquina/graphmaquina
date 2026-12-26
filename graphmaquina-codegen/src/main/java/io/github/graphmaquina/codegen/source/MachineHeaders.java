@@ -3,6 +3,7 @@ package io.github.graphmaquina.codegen.source;
 import io.github.graphmaquina.annotation.GraphPeers;
 import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.codegen.SharedTypeNames;
 import io.github.graphmaquina.codegen.emit.ApiEmitter;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.MachineParameter;
@@ -38,10 +39,12 @@ import lombok.NonNull;
  */
 public final class MachineHeaders {
 
+    /** What a refusal says, between the two names, of a peer that its owner declares twice. */
+    public static final String REPEATED_PEER_STATEMENT = " is declared twice as a peer of ";
+
     /** The package that holds every package of the StateGraph types a generated source writes by qualified name. */
     static final PackageName STATEGRAPH_PACKAGE = new PackageName("io.github.graphmaquina");
 
-    private static final TypeName MACHINE = TypeName.of(Machine.class);
     private static final TypeName GRAPH_PEERS = TypeName.of(GraphPeers.class);
     /** The packages of the StateGraph and JDK types every vocabulary writes by qualified name. */
     private static final List<PackageName> VOCABULARY_PACKAGES = List.of(STATEGRAPH_PACKAGE, PackageName.JAVA_LANG);
@@ -90,7 +93,7 @@ public final class MachineHeaders {
         Binding binding = specialization(index, header, new Binding(Map.of(), Map.of()),
                         Collections.newSetFromMap(new IdentityHashMap<>()), new ArrayList<>())
                 .orElseThrow(() -> new CodegenException(DiagnosticCode.SG601,
-                        facade + " does not extend " + MACHINE, origin));
+                        facade + " does not extend " + SharedTypeNames.MACHINE, origin));
         TypeUse.Declared entity = declared(binding, MachineParameter.ENTITY, facade, origin);
         TypeUse.Declared state = declared(binding, MachineParameter.STATE, facade, origin);
 
@@ -122,9 +125,9 @@ public final class MachineHeaders {
                 header, stateHeader, transitionHeader, peers);
     }
 
-    /** The constants of the enum {@code type}, each as the {@code name} it is there. */
-    static <N> List<N> constants(TypeHeader type, Function<String, N> name) {
-        return type.constants().stream().map(MemberName::value).map(name).toList();
+    /** The constants of the enum {@code type}, each made what {@code fromText} makes of its text. */
+    static <N> List<N> constants(TypeHeader type, Function<String, N> fromText) {
+        return type.constants().stream().map(MemberName::value).map(fromText).toList();
     }
 
     /**
@@ -175,7 +178,7 @@ public final class MachineHeaders {
         GraphDescriptor graph = owner.graph();
         TypeName peer = peerFacade.canonicalName();
         for (TypeHeader named : List.of(peerFacade, peerState)) {
-            Optional<String> reason = index.inaccessibility(named, graph.packageName());
+            Optional<String> reason = index.inaccessibilityReason(named, graph.packageName());
             if (reason.isPresent()) {
                 throw new CodegenException(DiagnosticCode.SG608,
                         "the peer machine " + peer + " declared by "
@@ -253,7 +256,7 @@ public final class MachineHeaders {
 
     /** The key {@code parameter} is bound under. */
     private static TypeParameterKey key(MachineParameter parameter) {
-        return new TypeParameterKey(new TypeParameterKey.OfType(MACHINE), parameter.position());
+        return new TypeParameterKey(new TypeParameterKey.OfType(SharedTypeNames.MACHINE), parameter.position());
     }
 
     /**
@@ -278,7 +281,7 @@ public final class MachineHeaders {
     /** Refuses {@code type}, which the vocabulary generated in {@code packageName} names, when it cannot access it. */
     private static void requireAccessible(DeclarationIndex index, String description, TypeHeader type,
             PackageName packageName, SourceLocation origin) {
-        Optional<String> reason = index.inaccessibility(type, packageName);
+        Optional<String> reason = index.inaccessibilityReason(type, packageName);
         if (reason.isPresent()) {
             throw new CodegenException(DiagnosticCode.SG601,
                     description + " is not accessible to the vocabulary generated in "
@@ -309,7 +312,7 @@ public final class MachineHeaders {
             }
             TypeHeader superHeader = resolved.get();
             Binding bound = bind(index, header, superHeader, declared, binding);
-            if (MACHINE.equals(superHeader.canonicalName())) {
+            if (SharedTypeNames.MACHINE.equals(superHeader.canonicalName())) {
                 return Optional.of(bound);
             }
             Optional<Binding> found = specialization(index, superHeader, bound, visited, skipped);
@@ -370,7 +373,7 @@ public final class MachineHeaders {
                                 marker.origin().orElse(origin)));
                 if (peers.stream().anyMatch((TypeHeader declared) -> declared == peer)) {
                     throw new CodegenException(DiagnosticCode.SG608,
-                            peer.canonicalName() + " is declared twice as a peer of "
+                            peer.canonicalName() + REPEATED_PEER_STATEMENT
                             + header.canonicalName(), marker.origin().orElse(origin));
                 }
                 peers.add(peer);

@@ -16,7 +16,7 @@ public record PackageName(@NonNull String value) {
 
     /** The package {@code segments} name, joined by dots; none name the unnamed package. */
     public static PackageName of(@NonNull List<SimpleName> segments) {
-        return new PackageName(Dotted.joined(segments));
+        return new PackageName(Dotted.joinedText(segments));
     }
 
     /** The identifiers the dots separate, none for the unnamed package. */

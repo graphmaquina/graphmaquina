@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor.gen;
 
+import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -68,7 +69,7 @@ final class Names {
                 render(qualified, owner, false);
             } else if (topLevel && owner.equals(packageName)) {
                 render(qualified, owner, true);
-            } else if (topLevel && owner.equals("java.lang")) {
+            } else if (topLevel && owner.equals(PackageName.JAVA_LANG.value())) {
                 render(qualified, owner, !scope.packageTypes().test(simple));
             } else if (owner.isEmpty() || (packageName.isEmpty() && scope.packageTypes().test(simple))) {
                 render(qualified, owner, false);

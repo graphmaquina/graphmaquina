@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor.gen;
 
 import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.api.MachineObserver;
+import io.github.graphmaquina.codegen.SharedTypeNames;
 import io.github.graphmaquina.codegen.emit.SymbolNames;
 import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
@@ -54,13 +55,13 @@ import javax.lang.model.type.TypeMirror;
  */
 public final class SetGenerator {
 
-    private static final String MACHINE = Machine.class.getName();
+    private static final String MACHINE = SharedTypeNames.MACHINE.value();
     private static final String MACHINE_OBSERVER = MachineObserver.class.getName();
     private static final String MACHINE_REGISTRY = MachineRegistry.class.getName();
     private static final String STATE_MACHINES = StateMachines.class.getName();
     private static final String EXECUTOR = "java.util.concurrent.Executor";
     private static final String INSTANT_SOURCE = "java.time.InstantSource";
-    private static final String CLASS = "java.lang.Class";
+    private static final String CLASS = Class.class.getCanonicalName();
     private static final String ILLEGAL_STATE = "java.lang.IllegalStateException";
 
     /** The member types the set companion declares itself: its public {@code Builder}. */

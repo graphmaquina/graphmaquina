@@ -12,7 +12,7 @@ public record SourcePath(@NonNull String value) {
 
     /** {@code path} as it is, relative or absolute, with forward slashes. */
     public static SourcePath of(@NonNull Path path) {
-        return new SourcePath(ForwardSlashes.textOf(path));
+        return new SourcePath(ForwardSlashes.text(path));
     }
 
     @Override
