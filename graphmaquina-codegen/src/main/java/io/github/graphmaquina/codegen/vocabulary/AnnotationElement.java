@@ -1,7 +1,6 @@
 package io.github.graphmaquina.codegen.vocabulary;
 
 import io.github.graphmaquina.codegen.name.MemberName;
-import java.util.Locale;
 
 /**
  * An element of an annotation the processor reads. The generator writes the declarations of the vocabulary annotations,
@@ -16,12 +15,7 @@ public sealed interface AnnotationElement {
 
     /** The name the annotation declares the element under. */
     default MemberName memberName() {
-        StringBuilder name = new StringBuilder();
-        for (String word : ((Enum<?>) this).name().split("_")) {
-            name.append(name.isEmpty() ? word.toLowerCase(Locale.ROOT)
-                    : word.charAt(0) + word.substring(1).toLowerCase(Locale.ROOT));
-        }
-        return new MemberName(name.toString());
+        return MemberName.of((Enum<?>) this);
     }
 
     /** The elements of a machine's {@code Definition}. */

@@ -4,6 +4,12 @@ import com.google.gson.JsonObject;
 import com.google.gson.stream.JsonWriter;
 import io.github.graphmaquina.annotation.internal.SymbolKind;
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.codegen.manifest.JsonMember.Candidate;
+import io.github.graphmaquina.codegen.manifest.JsonMember.Graph;
+import io.github.graphmaquina.codegen.manifest.JsonMember.Model;
+import io.github.graphmaquina.codegen.manifest.JsonMember.Origin;
+import io.github.graphmaquina.codegen.manifest.JsonMember.Property;
+import io.github.graphmaquina.codegen.manifest.JsonMember.Symbol;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
@@ -35,14 +41,14 @@ final class GenerationModelJson {
 
     static void write(JsonWriter writer, GenerationModel model) throws IOException {
         writer.beginObject();
-        writer.name("graphs");
+        JsonSupport.name(writer, Model.GRAPHS);
         writer.beginArray();
         for (GraphDescriptor graph : model.graphs().stream()
                 .sorted(Comparator.comparing(GraphDescriptor::facade)).toList()) {
             writeGraph(writer, graph);
         }
         writer.endArray();
-        writer.name("symbols");
+        JsonSupport.name(writer, Model.SYMBOLS);
         writer.beginArray();
         for (SymbolDescriptor symbol : model.symbols().stream()
                 .sorted(Comparator.comparing(SymbolDescriptor::qualifiedName)).toList()) {
@@ -53,117 +59,117 @@ final class GenerationModelJson {
     }
 
     static GenerationModel read(JsonObject object, Path file) {
-        List<GraphDescriptor> graphs = JsonSupport.requireArray(object, "graphs", file).asList().stream()
+        List<GraphDescriptor> graphs = JsonSupport.requireArray(object, Model.GRAPHS, file).asList().stream()
             .map(element -> readGraph(JsonSupport.asObject(element, file), file)).toList();
-        List<SymbolDescriptor> symbols = JsonSupport.requireArray(object, "symbols", file).asList().stream()
+        List<SymbolDescriptor> symbols = JsonSupport.requireArray(object, Model.SYMBOLS, file).asList().stream()
             .map(element -> readSymbol(JsonSupport.asObject(element, file), file)).toList();
         return new GenerationModel(graphs, symbols);
     }
 
     private static void writeOrigin(JsonWriter writer, SourceLocation origin) throws IOException {
         writer.beginObject();
-        writer.name("path").value(origin.path());
-        writer.name("line").value(origin.line());
-        writer.name("column").value(origin.column());
+        JsonSupport.name(writer, Origin.PATH).value(origin.path());
+        JsonSupport.name(writer, Origin.LINE).value(origin.line());
+        JsonSupport.name(writer, Origin.COLUMN).value(origin.column());
         writer.endObject();
     }
 
     private static SourceLocation readOrigin(JsonObject object, Path file) {
-        String path = JsonSupport.requireString(object, "path", file);
-        long line = JsonSupport.requireLong(object, "line", file);
-        long column = JsonSupport.requireLong(object, "column", file);
+        String path = JsonSupport.requireString(object, Origin.PATH, file);
+        long line = JsonSupport.requireLong(object, Origin.LINE, file);
+        long column = JsonSupport.requireLong(object, Origin.COLUMN, file);
         return new SourceLocation(path, line, column);
     }
 
     private static void writeGraph(JsonWriter writer, GraphDescriptor graph) throws IOException {
         writer.beginObject();
-        writer.name("facade").value(graph.facade());
-        writer.name("packageName").value(graph.packageName());
-        writer.name("entityType").value(graph.entityType());
-        writer.name("stateType").value(graph.stateType());
-        writer.name("states");
+        JsonSupport.name(writer, Graph.FACADE).value(graph.facade());
+        JsonSupport.name(writer, Graph.PACKAGE_NAME).value(graph.packageName());
+        JsonSupport.name(writer, Graph.ENTITY_TYPE).value(graph.entityType());
+        JsonSupport.name(writer, Graph.STATE_TYPE).value(graph.stateType());
+        JsonSupport.name(writer, Graph.STATES);
         JsonSupport.writeStringArray(writer, graph.states());
-        writer.name("transitionType").value(graph.transitionType());
-        writer.name("transitions");
+        JsonSupport.name(writer, Graph.TRANSITION_TYPE).value(graph.transitionType());
+        JsonSupport.name(writer, Graph.TRANSITIONS);
         JsonSupport.writeStringArray(writer, graph.transitions());
-        writer.name("peers");
+        JsonSupport.name(writer, Graph.PEERS);
         JsonSupport.writeStringArray(writer, JsonSupport.sortedCopy(graph.peers()));
-        writer.name("origin");
+        JsonSupport.name(writer, Graph.ORIGIN);
         writeOrigin(writer, graph.origin());
         writer.endObject();
     }
 
     private static GraphDescriptor readGraph(JsonObject object, Path file) {
-        String facade = JsonSupport.requireString(object, "facade", file);
-        String packageName = JsonSupport.requireString(object, "packageName", file);
-        String entityType = JsonSupport.requireString(object, "entityType", file);
-        String stateType = JsonSupport.requireString(object, "stateType", file);
-        List<String> states = JsonSupport.requireStringArray(object, "states", file);
-        String transitionType = JsonSupport.requireString(object, "transitionType", file);
-        List<String> transitions = JsonSupport.requireStringArray(object, "transitions", file);
-        List<String> peers = JsonSupport.requireStringArray(object, "peers", file);
-        SourceLocation origin = readOrigin(JsonSupport.requireObject(object, "origin", file), file);
+        String facade = JsonSupport.requireString(object, Graph.FACADE, file);
+        String packageName = JsonSupport.requireString(object, Graph.PACKAGE_NAME, file);
+        String entityType = JsonSupport.requireString(object, Graph.ENTITY_TYPE, file);
+        String stateType = JsonSupport.requireString(object, Graph.STATE_TYPE, file);
+        List<String> states = JsonSupport.requireStringArray(object, Graph.STATES, file);
+        String transitionType = JsonSupport.requireString(object, Graph.TRANSITION_TYPE, file);
+        List<String> transitions = JsonSupport.requireStringArray(object, Graph.TRANSITIONS, file);
+        List<String> peers = JsonSupport.requireStringArray(object, Graph.PEERS, file);
+        SourceLocation origin = readOrigin(JsonSupport.requireObject(object, Graph.ORIGIN, file), file);
         return new GraphDescriptor(facade, packageName, entityType, stateType, states, transitionType,
             transitions, peers, origin);
     }
 
     private static void writeMember(JsonWriter writer, MemberDescriptor member) throws IOException {
         writer.beginObject();
-        writer.name("declaringType").value(member.declaringType());
-        writer.name("name").value(member.name());
-        writer.name("parameterTypes");
+        JsonSupport.name(writer, Candidate.DECLARING_TYPE).value(member.declaringType());
+        JsonSupport.name(writer, Candidate.NAME).value(member.name());
+        JsonSupport.name(writer, Candidate.PARAMETER_TYPES);
         JsonSupport.writeStringArray(writer, member.parameterTypes());
-        writer.name("returnType").value(member.returnType());
-        writer.name("role").value(member.role().name());
-        writer.name("staticMember").value(member.staticMember());
-        writer.name("origin");
+        JsonSupport.name(writer, Candidate.RETURN_TYPE).value(member.returnType());
+        JsonSupport.name(writer, Candidate.ROLE).value(member.role().name());
+        JsonSupport.name(writer, Candidate.STATIC_MEMBER).value(member.staticMember());
+        JsonSupport.name(writer, Candidate.ORIGIN);
         writeOrigin(writer, member.origin());
         writer.endObject();
     }
 
     private static MemberDescriptor readMember(JsonObject object, Path file) {
-        String declaringType = JsonSupport.requireString(object, "declaringType", file);
-        String name = JsonSupport.requireString(object, "name", file);
-        List<String> parameterTypes = JsonSupport.requireStringArray(object, "parameterTypes", file);
-        String returnType = JsonSupport.requireString(object, "returnType", file);
-        SymbolKind role = parseSymbolKind(JsonSupport.requireString(object, "role", file), file);
-        boolean staticMember = JsonSupport.requireBoolean(object, "staticMember", file);
-        SourceLocation origin = readOrigin(JsonSupport.requireObject(object, "origin", file), file);
+        String declaringType = JsonSupport.requireString(object, Candidate.DECLARING_TYPE, file);
+        String name = JsonSupport.requireString(object, Candidate.NAME, file);
+        List<String> parameterTypes = JsonSupport.requireStringArray(object, Candidate.PARAMETER_TYPES, file);
+        String returnType = JsonSupport.requireString(object, Candidate.RETURN_TYPE, file);
+        SymbolKind role = parseSymbolKind(JsonSupport.requireString(object, Candidate.ROLE, file), file);
+        boolean staticMember = JsonSupport.requireBoolean(object, Candidate.STATIC_MEMBER, file);
+        SourceLocation origin = readOrigin(JsonSupport.requireObject(object, Candidate.ORIGIN, file), file);
         return new MemberDescriptor(declaringType, name, parameterTypes, returnType, role, staticMember, origin);
     }
 
     private static void writeProperty(JsonWriter writer, PropertyDescriptor property) throws IOException {
         writer.beginObject();
-        writer.name("declaringType").value(property.declaringType());
-        writer.name("logicalName").value(property.logicalName());
-        writer.name("declarationName").value(property.declarationName());
-        writer.name("directGetter").value(property.directGetter());
-        writer.name("origin");
+        JsonSupport.name(writer, Property.DECLARING_TYPE).value(property.declaringType());
+        JsonSupport.name(writer, Property.LOGICAL_NAME).value(property.logicalName());
+        JsonSupport.name(writer, Property.DECLARATION_NAME).value(property.declarationName());
+        JsonSupport.name(writer, Property.DIRECT_GETTER).value(property.directGetter());
+        JsonSupport.name(writer, Property.ORIGIN);
         writeOrigin(writer, property.origin());
         writer.endObject();
     }
 
     private static PropertyDescriptor readProperty(JsonObject object, Path file) {
-        String declaringType = JsonSupport.requireString(object, "declaringType", file);
-        String logicalName = JsonSupport.requireString(object, "logicalName", file);
-        String declarationName = JsonSupport.requireString(object, "declarationName", file);
-        boolean directGetter = JsonSupport.requireBoolean(object, "directGetter", file);
-        SourceLocation origin = readOrigin(JsonSupport.requireObject(object, "origin", file), file);
+        String declaringType = JsonSupport.requireString(object, Property.DECLARING_TYPE, file);
+        String logicalName = JsonSupport.requireString(object, Property.LOGICAL_NAME, file);
+        String declarationName = JsonSupport.requireString(object, Property.DECLARATION_NAME, file);
+        boolean directGetter = JsonSupport.requireBoolean(object, Property.DIRECT_GETTER, file);
+        SourceLocation origin = readOrigin(JsonSupport.requireObject(object, Property.ORIGIN, file), file);
         return new PropertyDescriptor(declaringType, logicalName, declarationName, directGetter, origin);
     }
 
     private static void writeSymbol(JsonWriter writer, SymbolDescriptor symbol) throws IOException {
         writer.beginObject();
-        writer.name("qualifiedName").value(symbol.qualifiedName());
-        writer.name("host").value(symbol.host());
-        writer.name("member").value(symbol.member());
-        writer.name("kinds");
+        JsonSupport.name(writer, Symbol.QUALIFIED_NAME).value(symbol.qualifiedName());
+        JsonSupport.name(writer, Symbol.HOST).value(symbol.host());
+        JsonSupport.name(writer, Symbol.MEMBER).value(symbol.member());
+        JsonSupport.name(writer, Symbol.KINDS);
         writer.beginArray();
         for (SymbolKind kind : sortedKinds(symbol.kinds())) {
             writer.value(kind.name());
         }
         writer.endArray();
-        writer.name("candidates");
+        JsonSupport.name(writer, Symbol.CANDIDATES);
         writer.beginArray();
         for (MemberDescriptor candidate : symbol.candidates().stream()
                 .sorted(Comparator.comparing(MemberDescriptor::name)
@@ -173,29 +179,29 @@ final class GenerationModelJson {
         }
         writer.endArray();
         if (symbol.property().isPresent()) {
-            writer.name("property");
+            JsonSupport.name(writer, Symbol.PROPERTY);
             writeProperty(writer, symbol.property().get());
         }
-        writer.name("origin");
+        JsonSupport.name(writer, Symbol.ORIGIN);
         writeOrigin(writer, symbol.origin());
         writer.endObject();
     }
 
     private static SymbolDescriptor readSymbol(JsonObject object, Path file) {
-        String qualifiedName = JsonSupport.requireString(object, "qualifiedName", file);
-        String host = JsonSupport.requireString(object, "host", file);
-        String member = JsonSupport.requireString(object, "member", file);
+        String qualifiedName = JsonSupport.requireString(object, Symbol.QUALIFIED_NAME, file);
+        String host = JsonSupport.requireString(object, Symbol.HOST, file);
+        String member = JsonSupport.requireString(object, Symbol.MEMBER, file);
         Set<SymbolKind> kinds = EnumSet.noneOf(SymbolKind.class);
-        for (String kind : JsonSupport.requireStringArray(object, "kinds", file)) {
+        for (String kind : JsonSupport.requireStringArray(object, Symbol.KINDS, file)) {
             kinds.add(parseSymbolKind(kind, file));
         }
-        List<MemberDescriptor> candidates = JsonSupport.requireArray(object, "candidates", file).asList().stream()
+        List<MemberDescriptor> candidates = JsonSupport.requireArray(object, Symbol.CANDIDATES, file).asList().stream()
             .map(element -> readMember(JsonSupport.asObject(element, file), file)).toList();
-        JsonObject propertyObject = JsonSupport.optionalObject(object, "property", file);
+        JsonObject propertyObject = JsonSupport.optionalObject(object, Symbol.PROPERTY, file);
         Optional<PropertyDescriptor> property = propertyObject == null
             ? Optional.empty()
             : Optional.of(readProperty(propertyObject, file));
-        SourceLocation origin = readOrigin(JsonSupport.requireObject(object, "origin", file), file);
+        SourceLocation origin = readOrigin(JsonSupport.requireObject(object, Symbol.ORIGIN, file), file);
         return new SymbolDescriptor(qualifiedName, host, member, kinds, candidates, property, origin);
     }
 

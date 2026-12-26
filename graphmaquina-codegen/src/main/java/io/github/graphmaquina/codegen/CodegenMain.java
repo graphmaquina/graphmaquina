@@ -7,7 +7,9 @@ import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.output.CompilationOutputs;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.List;
+import java.util.Arrays;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * The command line the Gradle and Maven plugins drive the generator with: one operation and one request file
@@ -40,15 +42,9 @@ import java.util.List;
  */
 public final class CodegenMain {
 
-    private static final String GENERATE = "generate";
-    private static final String PREPARE = "prepare-compile";
-    private static final String COMPLETE = "complete-compile";
-    private static final String EXPORT = "export-dot";
-    private static final String LIST_EXPORTS = "list-exports";
-    private static final List<String> OPERATIONS = List.of(GENERATE, PREPARE, COMPLETE, EXPORT, LIST_EXPORTS);
-    private static final String REQUEST = "--request";
-    private static final String USAGE =
-        "usage: " + CodegenMain.class.getName() + " <" + String.join("|", OPERATIONS) + "> " + REQUEST + " <file>";
+    private static final String REQUEST_ARGUMENT = "--request";
+    private static final String USAGE = "usage: " + CodegenMain.class.getName() + " <" + operations("|") + "> "
+        + REQUEST_ARGUMENT + " <file>";
     private static final int FAILED = 1;
     private static final int MISUSED = 2;
 
@@ -56,8 +52,8 @@ public final class CodegenMain {
     }
 
     /** Runs {@link #run(String[])} and leaves its status to the build that started this process. */
-    public static void main(String[] args) {
-        System.exit(run(args));
+    public static void main(String[] arguments) {
+        System.exit(run(arguments));
     }
 
     /**
@@ -72,49 +68,52 @@ public final class CodegenMain {
      * {@link OutOfMemoryError}, after which the JVM cannot be trusted to report anything, propagates, and ends the
      * process with status {@code 1} all the same.</p>
      */
-    public static int run(String[] args) {
-        if (args.length != 3) {
-            return misused("expected one operation and " + REQUEST + " <file>, got "
-                + args.length + " argument(s): " + String.join(" ", args));
+    public static int run(String[] arguments) {
+        if (arguments.length != 3) {
+            return misused("expected one operation and " + REQUEST_ARGUMENT + " <file>, got "
+                + arguments.length + " argument(s): " + String.join(" ", arguments));
         }
-        String operation = args[0];
-        if (!OPERATIONS.contains(operation)) {
-            return misused("unknown operation '" + operation + "'; expected one of "
-                + String.join(", ", OPERATIONS));
+        Optional<Operation> operation = Operation.of(arguments[0]);
+        if (operation.isEmpty()) {
+            return misused("unknown operation '" + arguments[0] + "'; expected one of " + operations(", "));
         }
-        if (!REQUEST.equals(args[1])) {
-            return misused(operation + ": expected " + REQUEST + " as the second argument, got '"
-                + args[1] + "'");
+        if (!REQUEST_ARGUMENT.equals(arguments[1])) {
+            return misused(operation.get() + ": expected " + REQUEST_ARGUMENT + " as the second argument, got '"
+                + arguments[1] + "'");
         }
-        String requestFile = args[2];
+        String problem = operation.get() + " failed for " + arguments[2];
         try {
-            perform(operation, Path.of(requestFile));
+            perform(operation.get(), Path.of(arguments[2]));
             return 0;
         } catch (IOException | RuntimeException failure) {
-            return failed(operation, requestFile, failure);
+            return failed(problem, failure);
         } catch (Error failure) {
             // An exhausted heap or a broken JVM cannot be trusted to print anything; uncaught, it still exits 1.
             if (failure instanceof VirtualMachineError && !(failure instanceof StackOverflowError)) {
                 throw failure;
             }
-            return failed(operation, requestFile, failure);
+            return failed(problem, failure);
         }
     }
 
     /**
-     * Runs {@code operation}, one of {@link #OPERATIONS}, over the request in {@code requestFile}, printing the files
+     * Runs {@code operation} over the request in {@code requestFile}, printing the files
      * {@code export-dot} wrote and the report {@code list-exports} composed on the output stream, one per line.
      */
-    private static void perform(String operation, Path requestFile) throws IOException {
+    private static void perform(Operation operation, Path requestFile) throws IOException {
         switch (operation) {
-            case EXPORT -> print(DotExport.export(ManifestCodec.readExportRequest(requestFile)));
+            case EXPORT_DOT -> print(DotExport.export(ManifestCodec.readExportRequest(requestFile)));
             case LIST_EXPORTS -> print(ExportIndexReport.report(
                     ManifestCodec.readExportListRequest(requestFile).classpath()));
             case GENERATE -> StateGraphCodegen.generate(ManifestCodec.readRequest(requestFile));
-            case PREPARE -> CompilationOutputs.prepare(ManifestCodec.readRequest(requestFile));
-            case COMPLETE -> CompilationOutputs.complete(ManifestCodec.readRequest(requestFile));
-            default -> throw new IllegalStateException("unreachable operation: " + operation);
+            case PREPARE_COMPILE -> CompilationOutputs.prepare(ManifestCodec.readRequest(requestFile));
+            case COMPLETE_COMPILE -> CompilationOutputs.complete(ManifestCodec.readRequest(requestFile));
         }
+    }
+
+    /** The name of every operation, with {@code separator} between two of them. */
+    private static String operations(String separator) {
+        return Arrays.stream(Operation.values()).map(Operation::toString).collect(Collectors.joining(separator));
     }
 
     /** Prints each of {@code lines} on the output stream, one per line, in order. */
@@ -124,9 +123,9 @@ public final class CodegenMain {
         }
     }
 
-    /** Reports an operation that could not run and returns the status that says exactly that. */
-    private static int failed(String operation, String requestFile, Throwable failure) {
-        System.err.println("graphmaquina: " + operation + " failed for " + requestFile + ": " + describe(failure));
+    /** Reports {@code problem}, an operation that could not run, and returns the status that says exactly that. */
+    private static int failed(String problem, Throwable failure) {
+        System.err.println("graphmaquina: " + problem + ": " + describe(failure));
         return FAILED;
     }
 

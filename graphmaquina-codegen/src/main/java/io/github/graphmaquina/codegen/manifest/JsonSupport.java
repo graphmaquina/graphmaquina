@@ -201,65 +201,70 @@ final class JsonSupport {
         return escaped.toString();
     }
 
-    private static JsonElement requireMember(JsonObject object, String name, Path file) {
-        JsonElement element = object.get(name);
+    /** Writes the name of {@code member}, whose value the caller writes next. */
+    static JsonWriter name(JsonWriter writer, JsonMember member) throws IOException {
+        return writer.name(member.memberName().value());
+    }
+
+    private static JsonElement requireMember(JsonObject object, JsonMember member, Path file) {
+        JsonElement element = object.get(member.memberName().value());
         if (element == null || element.isJsonNull()) {
-            throw new CodegenException(DiagnosticCode.SG602, "missing member '" + name + "' in " + file);
+            throw new CodegenException(DiagnosticCode.SG602, "missing member '" + member.memberName() + "' in " + file);
         }
         return element;
     }
 
-    static String requireString(JsonObject object, String name, Path file) {
-        JsonElement element = requireMember(object, name, file);
+    static String requireString(JsonObject object, JsonMember member, Path file) {
+        JsonElement element = requireMember(object, member, file);
         if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
             throw new CodegenException(DiagnosticCode.SG602,
-                    "member '" + name + "' must be a string in " + file);
+                    "member '" + member.memberName() + "' must be a string in " + file);
         }
         return element.getAsString();
     }
 
     /** The member as an {@code int}, refusing a fraction or a value outside that range instead of truncating it. */
-    static int requireInt(JsonObject object, String name, Path file) {
-        BigDecimal value = requireNumber(object, name, file);
+    static int requireInt(JsonObject object, JsonMember member, Path file) {
+        BigDecimal value = requireNumber(object, member, file);
         try {
             return value.intValueExact();
         } catch (ArithmeticException inexact) {
             throw new CodegenException(DiagnosticCode.SG602,
-                "member '" + name + "' must be a 32-bit integer in " + file + ", but is " + value);
+                "member '" + member.memberName() + "' must be a 32-bit integer in " + file + ", but is " + value);
         }
     }
 
     /** The member as a {@code long}, refusing a fraction or a value outside that range instead of truncating it. */
-    static long requireLong(JsonObject object, String name, Path file) {
-        BigDecimal value = requireNumber(object, name, file);
+    static long requireLong(JsonObject object, JsonMember member, Path file) {
+        BigDecimal value = requireNumber(object, member, file);
         try {
             return value.longValueExact();
         } catch (ArithmeticException inexact) {
             throw new CodegenException(DiagnosticCode.SG602,
-                "member '" + name + "' must be a 64-bit integer in " + file + ", but is " + value);
+                "member '" + member.memberName() + "' must be a 64-bit integer in " + file + ", but is " + value);
         }
     }
 
-    private static BigDecimal requireNumber(JsonObject object, String name, Path file) {
-        JsonElement element = requireMember(object, name, file);
+    private static BigDecimal requireNumber(JsonObject object, JsonMember member, Path file) {
+        JsonElement element = requireMember(object, member, file);
         if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
             throw new CodegenException(DiagnosticCode.SG602,
-                    "member '" + name + "' must be a number in " + file);
+                    "member '" + member.memberName() + "' must be a number in " + file);
         }
         return element.getAsBigDecimal();
     }
 
-    static boolean requireBoolean(JsonObject object, String name, Path file) {
-        JsonElement element = requireMember(object, name, file);
+    static boolean requireBoolean(JsonObject object, JsonMember member, Path file) {
+        JsonElement element = requireMember(object, member, file);
         if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isBoolean()) {
             throw new CodegenException(DiagnosticCode.SG602,
-                    "member '" + name + "' must be a boolean in " + file);
+                    "member '" + member.memberName() + "' must be a boolean in " + file);
         }
         return element.getAsBoolean();
     }
 
-    static JsonObject requireObject(JsonObject object, String name, Path file) {
-        return asObject(requireMember(object, name, file), file);
+    static JsonObject requireObject(JsonObject object, JsonMember member, Path file) {
+        return asObject(requireMember(object, member, file), file);
     }
 
     static JsonObject asObject(JsonElement element, Path file) {
@@ -269,22 +274,22 @@ final class JsonSupport {
         return element.getAsJsonObject();
     }
 
-    static JsonArray requireArray(JsonObject object, String name, Path file) {
-        JsonElement element = requireMember(object, name, file);
+    static JsonArray requireArray(JsonObject object, JsonMember member, Path file) {
+        JsonElement element = requireMember(object, member, file);
         if (!element.isJsonArray()) {
             throw new CodegenException(DiagnosticCode.SG602,
-                    "member '" + name + "' must be an array in " + file);
+                    "member '" + member.memberName() + "' must be an array in " + file);
         }
         return element.getAsJsonArray();
     }
 
-    static List<String> requireStringArray(JsonObject object, String name, Path file) {
-        JsonArray array = requireArray(object, name, file);
+    static List<String> requireStringArray(JsonObject object, JsonMember member, Path file) {
+        JsonArray array = requireArray(object, member, file);
         List<String> values = new ArrayList<>(array.size());
         for (JsonElement element : array) {
             if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
                 throw new CodegenException(DiagnosticCode.SG602,
-                        "member '" + name + "' must contain only strings in " + file);
+                        "member '" + member.memberName() + "' must contain only strings in " + file);
             }
             values.add(element.getAsString());
         }
@@ -292,23 +297,23 @@ final class JsonSupport {
     }
 
     /** The member as {@link #requireInt} reads it, or empty when the member is absent or {@code null}. */
-    static OptionalInt optionalInt(JsonObject object, String name, Path file) {
-        JsonElement element = object.get(name);
+    static OptionalInt optionalInt(JsonObject object, JsonMember member, Path file) {
+        JsonElement element = object.get(member.memberName().value());
         return element == null || element.isJsonNull()
                 ? OptionalInt.empty()
-                : OptionalInt.of(requireInt(object, name, file));
+                : OptionalInt.of(requireInt(object, member, file));
     }
 
     /** The member as {@link #requireString} reads it, or empty when the member is absent or {@code null}. */
-    static Optional<String> optionalString(JsonObject object, String name, Path file) {
-        JsonElement element = object.get(name);
+    static Optional<String> optionalString(JsonObject object, JsonMember member, Path file) {
+        JsonElement element = object.get(member.memberName().value());
         return element == null || element.isJsonNull()
                 ? Optional.empty()
-                : Optional.of(requireString(object, name, file));
+                : Optional.of(requireString(object, member, file));
     }
 
-    static JsonObject optionalObject(JsonObject object, String name, Path file) {
-        JsonElement element = object.get(name);
+    static JsonObject optionalObject(JsonObject object, JsonMember member, Path file) {
+        JsonElement element = object.get(member.memberName().value());
         if (element == null || element.isJsonNull()) {
             return null;
         }
