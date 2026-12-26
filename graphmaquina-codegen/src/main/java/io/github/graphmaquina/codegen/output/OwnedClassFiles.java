@@ -256,7 +256,11 @@ final class OwnedClassFiles {
         int count = data.readUnsignedShort();
         for (int index = 0; index < count; index++) {
             String name = pool.utf8(data.readUnsignedShort(), file);
-            byte[] body = data.readNBytes((int) length(data, file));
+            int length = (int) length(data, file);
+            byte[] body = data.readNBytes(length);
+            if (body.length < length) {
+                throw new EOFException();
+            }
             switch (name) {
                 case "SourceFile" -> sourceFile = pool.utf8(shortAt(body, 0, file), file);
                 case "EnclosingMethod" -> enclosing = pool.className(shortAt(body, 0, file), file);

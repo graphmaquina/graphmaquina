@@ -207,13 +207,19 @@ class OwnedClassFilesTest {
                 OwnedClassFiles.enumerate(classes, Set.of("fx.Docs")));
     }
 
-    /** What a write that was cut short leaves is reported as such, with the file a build has to delete. */
+    /**
+     * What a write that was cut short leaves is reported as such, with the file a build has to delete, whether the
+     * attribute it ends in is one this tool reads or, as in the file javac writes for a class with members, not.
+     */
     @Test
     void namesAClassFileThatEndsInsideItsLastAttribute() throws IOException {
         byte[] whole = classFile("fx/Docs", "Docs.java", Map.of(), "");
+        byte[] ofJavac = Files.readAllBytes(compile(Map.of("fx.Docs",
+                "package fx;\nfinal class Docs { static final class Nested { } }\n")).resolve("fx/Docs.class"));
 
-        assertEquals("truncated class file attribute in " + unit(whole),
-                refusal(Arrays.copyOf(whole, whole.length - 1)));
+        for (byte[] bytes : List.of(whole, ofJavac)) {
+            assertEquals("truncated class file: " + unit(bytes), refusal(Arrays.copyOf(bytes, bytes.length - 1)));
+        }
     }
 
     /** An index one past the last constant names no constant, whether a string or a class is asked for. */
