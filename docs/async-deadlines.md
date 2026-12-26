@@ -283,7 +283,11 @@ shows them at work.
 Also cover hook failures and concurrent-entity policy in the application. The repository's
 [async runtime tests](../graphmaquina-core/src/test/java/io/github/graphmaquina/runtime/AsyncTest.java) and
 [context lifetime tests](../graphmaquina-core/src/test/java/io/github/graphmaquina/runtime/SingleMachineTest.java)
-provide focused examples of deadline and ownership behavior.
+provide focused examples of deadline and ownership behavior. Its
+[Fray tests](../graphmaquina-fray/src/test/java/io/github/graphmaquina/fray/AsyncCallFrayTest.java) run calls on
+distinct entities under [Fray](https://github.com/cmu-pasta/fray), which explores many thread schedules, against a
+completion, a timeout and a cancellation. They use an executor of platform threads, because Fray does not schedule
+the virtual threads of the default one.
 
 ---
 
