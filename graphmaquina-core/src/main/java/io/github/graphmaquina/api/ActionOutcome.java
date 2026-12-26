@@ -1,6 +1,7 @@
 package io.github.graphmaquina.api;
 
 import io.github.graphmaquina.internal.FailureTypes;
+import io.github.graphmaquina.internal.Messages;
 import java.util.Optional;
 import lombok.NonNull;
 
@@ -31,7 +32,7 @@ public sealed interface ActionOutcome permits ActionOutcome.Ok, ActionOutcome.Fa
             implements ActionOutcome {
         public Failed {
             if (reason.isBlank()) {
-                throw new IllegalArgumentException("reason must not be blank");
+                throw new IllegalArgumentException(Messages.BLANK_REASON_MESSAGE);
             }
             failureKind.ifPresent(FailureTypes::requireValidKind);
         }

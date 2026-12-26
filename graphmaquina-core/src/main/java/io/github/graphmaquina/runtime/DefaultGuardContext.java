@@ -8,6 +8,7 @@ import io.github.graphmaquina.api.MemoKey;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.error.StaleContextException;
+import io.github.graphmaquina.internal.Messages;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -108,7 +109,7 @@ final class DefaultGuardContext<E, S extends Enum<S>, T extends Enum<T>>
         }
         if (Thread.currentThread() != owner) {
             throw new WrongThreadException("the context of " + machine.key()
-                    + " can only be used from the thread running test(): " + owner.getName());
+                    + Messages.WRONG_THREAD_TEXT + "test(): " + owner.getName());
         }
     }
 

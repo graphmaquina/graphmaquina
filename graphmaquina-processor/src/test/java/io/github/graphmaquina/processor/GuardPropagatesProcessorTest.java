@@ -122,6 +122,10 @@ class GuardPropagatesProcessorTest {
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG302.name()), result.describe());
         assertTrue(result.errors().stream().anyMatch((String error) ->
-                error.contains("the guard kycReady propagates java.lang.RuntimeException")), result.describe());
+                error.contains("the guard kycReady propagates java.lang.RuntimeException, which it may not; only"
+                        + " throwable types foreign to the library, and never Throwable, Exception, RuntimeException,"
+                        + " an Error or a CancellationException, which are never domain failures, nor"
+                        + " CompletionException or ExecutionException, which are unwrapped before matching: declare the"
+                        + " type of their cause")), result.describe());
     }
 }

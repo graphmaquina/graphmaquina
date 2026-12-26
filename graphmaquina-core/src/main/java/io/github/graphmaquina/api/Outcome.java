@@ -1,6 +1,7 @@
 package io.github.graphmaquina.api;
 
 import io.github.graphmaquina.internal.FailureTypes;
+import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.name.GuardName;
 import java.util.List;
 import java.util.Optional;
@@ -361,15 +362,7 @@ public sealed interface Outcome<E, S extends Enum<S>, T extends Enum<T>>
             @NonNull Optional<GuardName> guard,
             @NonNull FlowView flow) implements Outcome<E, S, T> {
         public Rejected {
-            if (reason.isBlank()) {
-                throw new IllegalArgumentException("reason must not be blank");
-            }
-            if (kind != RejectionKind.GUARD && guard.isPresent()) {
-                throw new IllegalArgumentException("a " + kind + " rejection carries no guard");
-            }
-            if (kind == RejectionKind.GUARD && guard.isEmpty()) {
-                throw new IllegalArgumentException("a GUARD rejection names the guard that rejected");
-            }
+            Rejections.check(reason, kind, guard);
         }
 
         /** Builds a rejection whose flow is {@link FlowView#empty()}. */
@@ -448,7 +441,7 @@ public sealed interface Outcome<E, S extends Enum<S>, T extends Enum<T>>
          */
         public Failed {
             if (reason.isBlank()) {
-                throw new IllegalArgumentException("reason must not be blank");
+                throw new IllegalArgumentException(Messages.BLANK_REASON_MESSAGE);
             }
             failureKind.ifPresent(FailureTypes::requireValidKind);
             records = List.copyOf(records);

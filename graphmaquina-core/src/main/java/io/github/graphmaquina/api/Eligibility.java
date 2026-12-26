@@ -73,15 +73,7 @@ public sealed interface Eligibility<E, S extends Enum<S>, T extends Enum<T>>
             @NonNull RejectionKind kind,
             @NonNull Optional<GuardName> guard) implements Eligibility<E, S, T> {
         public Ineligible {
-            if (reason.isBlank()) {
-                throw new IllegalArgumentException("reason must not be blank");
-            }
-            if (kind != RejectionKind.GUARD && guard.isPresent()) {
-                throw new IllegalArgumentException("a " + kind + " rejection carries no guard");
-            }
-            if (kind == RejectionKind.GUARD && guard.isEmpty()) {
-                throw new IllegalArgumentException("a GUARD rejection names the guard that rejected");
-            }
+            Rejections.check(reason, kind, guard);
         }
 
         @Override

@@ -121,7 +121,7 @@ final class Submit {
         try {
             return Texts.show(thrown);
         } catch (Error fatal) {
-            return "<toString threw " + fatal.getClass().getName() + ">";
+            return Texts.describeUnprintable(fatal);
         }
     }
 }

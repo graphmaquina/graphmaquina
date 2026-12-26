@@ -19,6 +19,7 @@ import io.github.graphmaquina.error.WatchChainExceededException;
 import io.github.graphmaquina.internal.CallFailureFlows;
 import io.github.graphmaquina.internal.FrozenFlow;
 import io.github.graphmaquina.internal.Interrupts;
+import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.internal.Texts;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -106,8 +107,8 @@ final class Reevaluation {
             throw fatal;
         } catch (Throwable e) {
             Interrupts.keep(e);
-            throw unresolved(machine, entity, observed, request, origin, Optional.empty(), "reading the entity threw ",
-                    e);
+            throw unresolved(machine, entity, observed, request, origin, Optional.empty(),
+                    Messages.UNREAD_ENTITY_PREFIX, e);
         }
     }
 

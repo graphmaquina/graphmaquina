@@ -12,10 +12,14 @@ import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.internal.DiagnosticMessages;
+import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.FailureTypes;
+import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
+import io.github.graphmaquina.name.TransitionName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -160,7 +164,7 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
     private static List<Class<? extends Throwable>> copied(List<Class<? extends Throwable>> propagates) {
         List<Class<? extends Throwable>> types = new ArrayList<>(propagates);
         for (Class<? extends Throwable> type : types) {
-            Objects.requireNonNull(type, "propagates contains a null element");
+            Objects.requireNonNull(type, "propagates" + Messages.NULL_ELEMENT_SUFFIX);
         }
         return List.copyOf(types);
     }
@@ -235,7 +239,7 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
                                                      List<Class<? extends Throwable>> failsOn, boolean continueChain) {
         List<Class<? extends Throwable>> types = new ArrayList<>(failsOn);
         for (Class<? extends Throwable> type : types) {
-            Objects.requireNonNull(type, "failsOn contains a null element");
+            Objects.requireNonNull(type, "failsOn" + Messages.NULL_ELEMENT_SUFFIX);
         }
         requireOpen();
         graph.requireTransition(transition);
@@ -282,7 +286,7 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
     }
 
     private String where() {
-        return from.name() + " -" + transition.name() + "-> " + to.name();
+        return EdgeTexts.describe(from, transition, to);
     }
 
     /**
@@ -356,8 +360,8 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
         for (Class<? extends Throwable> type : failsOn) {
             if (FailureTypes.isForbiddenThrowable(type)) {
                 problems.add(DiagnosticCode.SG302,
-                        fromIndex, idIndex, edgeText + ": failsOn does not allow " + type.getSimpleName()
-                        + "; " + FailureTypes.FORBIDDEN_THROWABLE_RULE);
+                        fromIndex, idIndex, edgeText + ": "
+                        + FailureTypes.describeForbiddenFailsOn(type.getSimpleName()));
                 valid = false;
             }
         }
@@ -370,9 +374,8 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
         boolean valid = true;
         for (Class<? extends Throwable> type : propagates) {
             if (FailureTypes.isForbiddenThrowable(type)) {
-                problems.add(DiagnosticCode.SG302, fromIndex, idIndex, edgeText + ": the guard " + guard
-                        + " propagates " + type.getSimpleName() + ", which it may not; "
-                        + FailureTypes.FORBIDDEN_THROWABLE_RULE);
+                problems.add(DiagnosticCode.SG302, fromIndex, idIndex, edgeText + ": "
+                        + FailureTypes.describeForbiddenPropagation(guard, type.getSimpleName()));
                 valid = false;
             }
         }
@@ -418,7 +421,8 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
             valid = false;
         }
         if (!recoveries.isEmpty()) {
-            problems.add(DiagnosticCode.SG507, fromIndex, idIndex, edgeText + " declares recover without an action");
+            problems.add(DiagnosticCode.SG507, fromIndex, idIndex,
+                    edgeText + DiagnosticMessages.RECOVERY_WITHOUT_ACTION_SUFFIX);
             valid = false;
         }
         if (timeout.isPresent()) {
@@ -540,20 +544,19 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
                 }
             } else if (repeatedKinds.add(kind)) {
                 problems.add(DiagnosticCode.SG304, fromIndex, idIndex,
-                        edgeText + ": failure kind " + kind.getName() + " is declared by more than one recover");
+                        edgeText + ": " + FailureTypes.describeRepeatedKind(kind.getName()));
                 valid = false;
             }
             for (Class<? extends Throwable> type : recovery.failsOn()) {
                 if (FailureTypes.isForbiddenThrowable(type)) {
-                    problems.add(DiagnosticCode.SG302, fromIndex, idIndex, edgeText + ": recover(" + kind.getName()
-                            + ", " + recovery.transition().name() + ") does not allow " + type.getName() + "; "
-                            + FailureTypes.FORBIDDEN_THROWABLE_RULE);
+                    problems.add(DiagnosticCode.SG302, fromIndex, idIndex, edgeText + ": "
+                            + FailureTypes.describeForbiddenRecovery(kind.getName(),
+                                    TransitionName.of(recovery.transition()), type.getName()));
                     valid = false;
                 }
                 if ((!declared.add(type) || failsOnTypes.contains(type)) && repeatedTypes.add(type)) {
                     problems.add(DiagnosticCode.SG304, fromIndex, idIndex, edgeText + ": " + type.getName()
-                            + " is declared more than once across recover and failsOn; a throwable type selects a"
-                            + " single route");
+                            + FailureTypes.REPEATED_THROWABLE_SUFFIX);
                     valid = false;
                 }
             }

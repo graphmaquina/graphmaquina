@@ -1,6 +1,7 @@
 package io.github.graphmaquina.dsl;
 
 import io.github.graphmaquina.api.TransitionKind;
+import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import java.util.List;
@@ -63,6 +64,6 @@ public record TransitionOutline(@NonNull StateName from, @NonNull TransitionName
 
     /** {@code FROM -ID-> TO}, the form diagnostics use. */
     public String describe() {
-        return from + " -" + transition + "-> " + to;
+        return EdgeTexts.describe(from, transition, to);
     }
 }

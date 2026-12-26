@@ -6,6 +6,7 @@ import io.github.graphmaquina.api.WatchCondition;
 import io.github.graphmaquina.api.WatchRule;
 import io.github.graphmaquina.api.WatchSpec;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.internal.DiagnosticMessages;
 import io.github.graphmaquina.name.ConditionName;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -49,7 +50,7 @@ final class WatchDraft<E, S extends Enum<S>, T extends Enum<T>, P, Q extends Enu
         requireUnbuilt();
         if (label.isBlank()) {
             graph.problems().add(DiagnosticCode.SG107, state.ordinal(), -1,
-                    "a condition of the watch of " + state.name() + " has a blank name");
+                    "a condition of the watch of " + state.name() + DiagnosticMessages.BLANK_NAME_SUFFIX);
             return pend(new NamedCondition<>(UNNAMED, condition));
         }
         return pend(new NamedCondition<>(new ConditionName(label), condition));

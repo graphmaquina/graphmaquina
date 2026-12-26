@@ -2,6 +2,7 @@ package io.github.graphmaquina.error;
 
 import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.MachineCall;
+import io.github.graphmaquina.internal.Messages;
 import java.util.List;
 import java.util.Objects;
 import lombok.Getter;
@@ -20,7 +21,8 @@ public final class CascadeCycleException extends TransitionAbortedException {
     public CascadeCycleException(MachineCall call, AbortDetails details, List<String> routeTexts,
                                  Enum<?> inFlightTransition, Enum<?> requestedTransition) {
         super(call, CallPhase.ACTION, details,
-                "cascade cycle " + String.join(" → ", Objects.requireNonNull(routeTexts, "routeTexts"))
+                "cascade cycle " + String.join(Messages.ROUTE_SEPARATOR,
+                        Objects.requireNonNull(routeTexts, "routeTexts"))
                 + "; in flight running " + Objects.requireNonNull(inFlightTransition, "inFlightTransition").name()
                 + " and requested " + Objects.requireNonNull(requestedTransition, "requestedTransition").name());
         this.routeTexts = List.copyOf(routeTexts);

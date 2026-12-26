@@ -1,5 +1,6 @@
 package io.github.graphmaquina.api;
 
+import io.github.graphmaquina.internal.Messages;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NonNull;
@@ -54,7 +55,7 @@ public final class FlowKey<V> {
             throw new IllegalArgumentException("flow key name must not be blank");
         }
         if (type.isPrimitive()) {
-            throw new IllegalArgumentException("flow key type must be a reference type; use its wrapper class");
+            throw new IllegalArgumentException("flow key type" + Messages.PRIMITIVE_TYPE_SUFFIX);
         }
         return new FlowKey<>(label, type, visible);
     }

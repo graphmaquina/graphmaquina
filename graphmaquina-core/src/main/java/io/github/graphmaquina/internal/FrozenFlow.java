@@ -82,7 +82,7 @@ public final class FrozenFlow implements FlowView {
     @Override
     public <E> Optional<E> entity(@NonNull Class<E> type) {
         if (type.isPrimitive()) {
-            throw new IllegalArgumentException("entity type must be a reference type; use its wrapper class");
+            throw new IllegalArgumentException("entity type" + Messages.PRIMITIVE_TYPE_SUFFIX);
         }
         return entity.map(type::cast);
     }

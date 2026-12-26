@@ -13,6 +13,7 @@ import io.github.graphmaquina.error.CascadeException;
 import io.github.graphmaquina.error.StateMachineException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.internal.Interrupts;
+import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.internal.Texts;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -243,7 +244,7 @@ final class Cascades {
     private static <P> List<P> elementsOf(Collection<? extends P> peers) {
         List<P> elements = new ArrayList<>(peers);
         for (P peer : elements) {
-            Objects.requireNonNull(peer, "peers contains a null element");
+            Objects.requireNonNull(peer, "peers" + Messages.NULL_ELEMENT_SUFFIX);
         }
         return elements;
     }

@@ -1,6 +1,7 @@
 package io.github.graphmaquina.internal;
 
 import io.github.graphmaquina.api.CallRequest;
+import io.github.graphmaquina.api.MachineKey;
 import java.util.Locale;
 import lombok.NonNull;
 
@@ -38,8 +39,18 @@ public final class Texts {
             throw fatal;
         } catch (Throwable unprintable) {
             Interrupts.keep(unprintable);
-            return "<toString threw " + unprintable.getClass().getName() + ">";
+            return describeUnprintable(unprintable);
         }
+    }
+
+    /** {@code <toString threw <class name>>}, which stands for a value whose {@code toString()} threw {@code thrown}. */
+    public static String describeUnprintable(@NonNull Throwable thrown) {
+        return "<toString threw " + thrown.getClass().getName() + ">";
+    }
+
+    /** {@code key#id}, which names an entity by its machine and its identity, printed as {@link #showIdentity} does. */
+    public static String showEntity(@NonNull MachineKey<?, ?, ?> key, @NonNull Object id) {
+        return key + "#" + showIdentity(id);
     }
 
     /**
@@ -59,7 +70,7 @@ public final class Texts {
             throw fatal;
         } catch (Throwable unprintable) {
             Interrupts.keep(unprintable);
-            return "<toString threw " + unprintable.getClass().getName() + ">";
+            return describeUnprintable(unprintable);
         }
     }
 }

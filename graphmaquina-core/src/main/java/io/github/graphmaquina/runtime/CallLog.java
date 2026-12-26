@@ -6,6 +6,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.Reaction;
 import io.github.graphmaquina.error.EligibilityCheckException;
+import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.Interrupts;
 import io.github.graphmaquina.internal.Texts;
 import java.lang.System.Logger;
@@ -193,8 +194,8 @@ final class CallLog {
     void committed(List<LogEntry> entries) {
         for (int index = 0; index < entries.size(); index++) {
             switch (entries.get(index)) {
-                case LogEntry.Hop hop -> debug("committed " + show(hop.ref()) + " " + hop.from().name() + " -"
-                        + hop.spec().transition().name() + "-> " + hop.to().name() + " depth=" + hop.depth());
+                case LogEntry.Hop hop -> debug("committed " + show(hop.ref()) + " " + EdgeTexts.describe(hop.from(),
+                        hop.spec().transition(), hop.to()) + " depth=" + hop.depth());
                 case LogEntry.Start start -> debug("started " + show(start.ref()) + " " + start.previous().name()
                         + " -> " + start.initial().name() + " parent=" + show(start.parent()) + " node="
                         + start.node().name() + " depth=" + start.depth());

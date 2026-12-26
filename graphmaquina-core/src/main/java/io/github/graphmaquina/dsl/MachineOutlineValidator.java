@@ -5,6 +5,7 @@ import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.graph.Graph;
 import io.github.graphmaquina.graph.StrongComponents;
+import io.github.graphmaquina.internal.DiagnosticMessages;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
@@ -81,7 +82,7 @@ public final class MachineOutlineValidator {
             if (byKey.putIfAbsent(edge.key(), edge) != null) {
                 problems.add(DiagnosticCode.SG102,
                         index.stateIndex(edge.from()), index.transitionIndex(edge.transition()),
-                        "duplicate transition " + edge.key());
+                        DiagnosticMessages.DUPLICATE_TRANSITION_PREFIX + edge.key());
             }
         }
         return byKey;
@@ -93,18 +94,18 @@ public final class MachineOutlineValidator {
         for (PolicyOutline policy : outline.policies()) {
             if (!declared.add(policy.state())) {
                 problems.add(DiagnosticCode.SG102, index.stateIndex(policy.state()), -1,
-                        "the state " + policy.state() + " declares two policies");
+                        DiagnosticMessages.describeSecondPolicy(policy.state()));
                 continue;
             }
             if (policy.otherwiseReason().isBlank()) {
                 problems.add(DiagnosticCode.SG103, index.stateIndex(policy.state()), -1,
-                        "the policy of " + policy.state() + " has a blank reason");
+                        DiagnosticMessages.describeBlankPolicy(List.of(policy.state())));
             }
             for (Map.Entry<TransitionName, String> rejection : policy.rejectionReasons().entrySet()) {
                 if (rejection.getValue().isBlank()) {
                     problems.add(DiagnosticCode.SG103,
                             index.stateIndex(policy.state()), index.transitionIndex(rejection.getKey()),
-                            "the rejection of " + rejection.getKey() + " in " + policy.state() + " has a blank reason");
+                            DiagnosticMessages.describeBlankRejection(policy.state(), rejection.getKey()));
                 }
                 if (byKey.containsKey(new EdgeKey(policy.state(), rejection.getKey()))) {
                     problems.add(DiagnosticCode.SG702,
@@ -304,7 +305,7 @@ public final class MachineOutlineValidator {
                 if (!action) {
                     problems.add(DiagnosticCode.SG507,
                             index.stateIndex(edge.from()), index.transitionIndex(edge.transition()),
-                            edge.describe() + " declares recover without an action");
+                            edge.describe() + DiagnosticMessages.RECOVERY_WITHOUT_ACTION_SUFFIX);
                 } else {
                     for (TransitionName recovery : new LinkedHashSet<>(edge.recoveryTransitions())) {
                         requireRoute(edge, recovery, "recovery " + recovery, index, byKey, problems);
@@ -427,7 +428,8 @@ public final class MachineOutlineValidator {
             int count = declared.getOrDefault(terminal, 0);
             if (count == 0) {
                 problems.add(DiagnosticCode.SG801, node, -1,
-                        where + "the terminal " + terminal + " of " + submachine.child() + " has no exit");
+                        where + DiagnosticMessages.describeMissingExit(terminal.value(),
+                                submachine.child().value()));
             } else if (count > 1) {
                 problems.add(DiagnosticCode.SG801, node, -1,
                         where + "the terminal " + terminal + " of " + submachine.child() + " has more than one exit");
@@ -468,14 +470,14 @@ public final class MachineOutlineValidator {
         for (TransitionOutline edge : index.outgoing(state)) {
             for (TransitionName recovery : new LinkedHashSet<>(edge.recoveryTransitions())) {
                 if (reserved.contains(recovery)) {
-                    problems.add(DiagnosticCode.SG804, node, index.transitionIndex(recovery), where + recovery
-                            + " is an exit of its sub-machine and cannot be a recovery of " + edge.transition());
+                    problems.add(DiagnosticCode.SG804, node, index.transitionIndex(recovery), where
+                            + DiagnosticMessages.describeClaimedExit(recovery, "a recovery of " + edge.transition()));
                 }
             }
             if (edge.onFailure().isPresent() && reserved.contains(edge.onFailure().get())) {
                 TransitionName claimed = edge.onFailure().get();
-                problems.add(DiagnosticCode.SG804, node, index.transitionIndex(claimed), where + claimed
-                        + " is an exit of its sub-machine and cannot be the onFailure of " + edge.transition());
+                problems.add(DiagnosticCode.SG804, node, index.transitionIndex(claimed), where
+                        + DiagnosticMessages.describeClaimedExit(claimed, "the onFailure of " + edge.transition()));
             }
         }
         for (WatchOutline watch : outline.watches()) {
@@ -484,8 +486,8 @@ public final class MachineOutlineValidator {
             }
             for (TransitionName executed : new LinkedHashSet<>(watch.transitions())) {
                 if (reserved.contains(executed)) {
-                    problems.add(DiagnosticCode.SG804, node, index.transitionIndex(executed), where + executed
-                            + " is an exit of its sub-machine and cannot be executed by a watch rule");
+                    problems.add(DiagnosticCode.SG804, node, index.transitionIndex(executed), where
+                            + DiagnosticMessages.describeClaimedExit(executed, "executed by a watch rule"));
                 }
             }
         }

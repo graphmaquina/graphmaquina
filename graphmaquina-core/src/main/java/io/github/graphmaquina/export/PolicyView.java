@@ -1,11 +1,9 @@
 package io.github.graphmaquina.export;
 
+import io.github.graphmaquina.internal.Reasons;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Objects;
 import lombok.NonNull;
 
 /**
@@ -20,10 +18,6 @@ public record PolicyView(@NonNull StateName state, @NonNull String otherwiseReas
                          @NonNull Map<TransitionName, String> rejectionReasons) {
 
     public PolicyView {
-        Map<TransitionName, String> ordered = new LinkedHashMap<>();
-        rejectionReasons.forEach((TransitionName transition, String reason) -> ordered.put(
-                Objects.requireNonNull(transition, "rejected transition"),
-                Objects.requireNonNull(reason, "rejection reason")));
-        rejectionReasons = Collections.unmodifiableMap(ordered);
+        rejectionReasons = Reasons.orderedReasons(rejectionReasons);
     }
 }

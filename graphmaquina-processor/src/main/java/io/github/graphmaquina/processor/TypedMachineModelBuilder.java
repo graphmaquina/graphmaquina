@@ -273,7 +273,7 @@ final class TypedMachineModelBuilder {
             }
             if (reason.isBlank() && !states.get().isEmpty()) {
                 DiagnosticAnchor.of(type, policy, declaredReason.get()).report(diagnostics, DiagnosticCode.SG103,
-                        "the policy of " + String.join(", ", states.get()) + " has a blank reason");
+                        PolicyMessages.describeBlankPolicy(states.get()));
                 continue;
             }
             for (int index = 0; index < states.get().size(); index++) {
@@ -282,7 +282,7 @@ final class TypedMachineModelBuilder {
                     policies.add(new StatePolicyModel(state, reason));
                 } else {
                     DiagnosticAnchor.of(type, policy, values.get(index)).report(diagnostics, DiagnosticCode.SG102,
-                            "the state " + state + " declares two policies");
+                            PolicyMessages.describeSecondPolicy(state));
                 }
             }
         }
@@ -331,12 +331,12 @@ final class TypedMachineModelBuilder {
             }
             if (!declared.add(from.get() + "/" + transition.get())) {
                 DiagnosticAnchor.of(type, reject, declaredTransition.get()).report(diagnostics, DiagnosticCode.SG102,
-                        "the state " + from.get() + " rejects " + transition.get() + " twice");
+                        PolicyMessages.describeSecondRejection(from.get(), transition.get()));
                 continue;
             }
             if (reason.isBlank()) {
                 DiagnosticAnchor.of(type, reject, declaredReason.get()).report(diagnostics, DiagnosticCode.SG103,
-                        "the rejection of " + transition.get() + " in " + from.get() + " has a blank reason");
+                        PolicyMessages.describeBlankRejection(from.get(), transition.get()));
                 continue;
             }
             rejections.add(new RejectionModel(from.get(), transition.get(), reason));

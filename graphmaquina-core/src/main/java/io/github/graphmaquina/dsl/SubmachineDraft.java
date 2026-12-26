@@ -2,6 +2,7 @@ package io.github.graphmaquina.dsl;
 
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.SubmachineSpec;
+import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
@@ -61,7 +62,7 @@ final class SubmachineDraft<E, S extends Enum<S>, T extends Enum<T>, P, Q extend
     private void requireChildState(Q terminal) {
         Class<Q> states = child.key().states();
         if (!states.isInstance(terminal)) {
-            throw new IllegalArgumentException("state must belong to " + states.getName() + ": " + terminal.name());
+            throw new IllegalArgumentException(Messages.describeForeignState(states, terminal));
         }
     }
 

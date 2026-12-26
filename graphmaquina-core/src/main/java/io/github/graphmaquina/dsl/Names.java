@@ -1,6 +1,7 @@
 package io.github.graphmaquina.dsl;
 
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.internal.DiagnosticMessages;
 import io.github.graphmaquina.name.CallbackName;
 import java.util.Optional;
 import java.util.function.Function;
@@ -41,7 +42,7 @@ final class Names {
         if (label.isPresent()) {
             if (label.get().isBlank()) {
                 problems.add(DiagnosticCode.SG107, fromOrdinal, toOrdinal,
-                        callback.description + " of " + edgeText + " has a blank name");
+                        callback.description + " of " + edgeText + DiagnosticMessages.BLANK_NAME_SUFFIX);
                 return Optional.empty();
             }
             return label.map(fromLabel);

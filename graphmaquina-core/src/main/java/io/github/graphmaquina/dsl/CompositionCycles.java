@@ -4,6 +4,8 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.internal.DiagnosticMessages;
+import io.github.graphmaquina.name.MachineName;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -60,8 +62,7 @@ final class CompositionCycles {
             MachineKey<?, ?, ?> reached = visit.definition().key();
             if (reached.equals(key)) {
                 problems.add(DiagnosticCode.SG805,
-                        "the sub-machines of " + key + " contain " + key + " again: " + visit.pathText()
-                        + " -> " + key);
+                        DiagnosticMessages.describeComposition(new MachineName(key.toString()), visit.pathText()));
                 return;
             }
             if (!visit.ancestors().contains(reached) && expanded.computeIfAbsent(visit.definition(),

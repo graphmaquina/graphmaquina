@@ -5,6 +5,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.RecoveryRule;
 import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.api.TransitionSpec;
+import io.github.graphmaquina.internal.EdgeTexts;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashSet;
@@ -36,7 +37,7 @@ final class ImplicitAsyncEdges {
 
         /** {@code <Key>.<FROM> -<ID>->}, which names the edge in its graph. */
         String describe() {
-            return graph.key() + "." + edge.from().name() + " -" + edge.transition().name() + "->";
+            return graph.key() + "." + EdgeTexts.describeKey(edge.from(), edge.transition());
         }
     }
 

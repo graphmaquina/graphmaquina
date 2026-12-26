@@ -8,6 +8,7 @@ import io.github.graphmaquina.api.Eligibility;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StatesWritten;
+import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.internal.Texts;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -91,7 +92,7 @@ final class Choices {
     private static <T extends Enum<T>> List<T> accepted(MachineKey<?, ?, T> key, List<T> candidates) {
         List<T> copy = new ArrayList<>(candidates.size());
         for (T candidate : candidates) {
-            copy.add(Objects.requireNonNull(candidate, "candidates contains a null element"));
+            copy.add(Objects.requireNonNull(candidate, "candidates" + Messages.NULL_ELEMENT_SUFFIX));
         }
         if (copy.isEmpty()) {
             throw new IllegalArgumentException("candidates must not be empty");

@@ -5,6 +5,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.api.TransitionSpec;
+import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.test.internal.Checks;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -96,7 +97,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
      */
     public GraphAssert<E, S, T> hasNoTransition(@NonNull S from, @NonNull T transition) {
         Optional<?> none = Optional.empty();
-        String context = context() + " " + from.name() + " -" + transition.name() + "->";
+        String context = context() + " " + EdgeTexts.describeKey(from, transition);
         GraphDefinition<E, S, T> definition = Checks.subject(context, "transition", none, actual);
         requireDeclaredState(definition, from, "from");
         requireDeclaredTransition(definition.key().transitions(), transition);
@@ -152,7 +153,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
      * expectation on it reports that as an assertion failure.
      */
     public TransitionAssert<E, S, T> transition(@NonNull S from, @NonNull T transition) {
-        String context = context() + " " + from.name() + " -" + transition.name() + "->";
+        String context = context() + " " + EdgeTexts.describeKey(from, transition);
         if (actual == null) {
             return new TransitionAssert<>(context, null);
         }

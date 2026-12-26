@@ -2,7 +2,9 @@ package io.github.graphmaquina.error;
 
 import io.github.graphmaquina.api.ActionRecord;
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.JournalSnapshot;
+import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import java.util.List;
@@ -70,10 +72,10 @@ public record AbortDetails(@NonNull MachineKey<?, ?, ?> key, @NonNull Object ent
      * in place of a destination that was never selected.
      */
     public String describeEdge() {
-        String origin = from.map(Enum::name).orElse("?");
+        String origin = from.map(Enum::name).orElse(Messages.UNKNOWN_TEXT);
         if (transition.isEmpty()) {
             return origin;
         }
-        return origin + " -" + transition.get().name() + "-> " + to.map(Enum::name).orElse("?");
+        return EdgeTexts.describe(origin, transition.get().name(), to.map(Enum::name).orElse(Messages.UNKNOWN_TEXT));
     }
 }

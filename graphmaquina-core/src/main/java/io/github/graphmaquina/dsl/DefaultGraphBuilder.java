@@ -11,6 +11,9 @@ import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.api.WatchSpec;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
+import io.github.graphmaquina.internal.DiagnosticMessages;
+import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.internal.Reasons;
 import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
@@ -94,14 +97,13 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
 
     private void requireState(S state) {
         if (!key.states().isInstance(state)) {
-            throw new IllegalArgumentException("state must belong to " + key.states().getName() + ": " + state.name());
+            throw new IllegalArgumentException(Messages.describeForeignState(key.states(), state));
         }
     }
 
     void requireTransition(T transition) {
         if (!key.transitions().isInstance(transition)) {
-            throw new IllegalArgumentException("transition must belong to " + key.transitions().getName() + ": "
-                    + transition.name());
+            throw new IllegalArgumentException(Messages.describeForeignTransition(key.transitions(), transition));
         }
     }
 
@@ -146,7 +148,7 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
         requireState(state);
         if (otherwiseReasons.putIfAbsent(state, otherwiseReason) != null) {
             problems.add(DiagnosticCode.SG102,
-                    state.ordinal(), -1, "the state " + state.name() + " declares two policies");
+                    state.ordinal(), -1, DiagnosticMessages.describeSecondPolicy(StateName.of(state)));
         }
         return this;
     }
@@ -159,7 +161,7 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
         Map<T, String> forState = rejectionReasons.computeIfAbsent(state, (S ignored) -> new LinkedHashMap<>());
         if (forState.putIfAbsent(transition, reason) != null) {
             problems.add(DiagnosticCode.SG102, state.ordinal(), transition.ordinal(),
-                    "the state " + state.name() + " rejects " + transition.name() + " twice");
+                    DiagnosticMessages.describeSecondRejection(StateName.of(state), TransitionName.of(transition)));
         }
         return this;
     }
@@ -171,7 +173,7 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
         requireState(from);
         List<T> order = new ArrayList<>(transitions);
         for (T transition : order) {
-            Objects.requireNonNull(transition, "transitions contains a null element");
+            Objects.requireNonNull(transition, "transitions" + Messages.NULL_ELEMENT_SUFFIX);
             requireTransition(transition);
         }
         automaticOrders.add(new OrderDeclaration<>(from, List.copyOf(order)));
@@ -199,7 +201,7 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
         WatchDraft<E, S, T, P, Q, U> draft = new WatchDraft<>(this, state, peer, peersOf, ownerOf);
         if (watches.putIfAbsent(state, draft) != null) {
             problems.add(DiagnosticCode.SG403,
-                    state.ordinal(), -1, "the state " + state.name() + " declares two watches");
+                    state.ordinal(), -1, DiagnosticMessages.describeSecondWatch(StateName.of(state)));
         }
         return draft;
     }
@@ -242,7 +244,7 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
         for (TransitionSpec<E, S, T> transition : declared) {
             if (index.containsKey(transition.key())) {
                 problems.add(DiagnosticCode.SG102, transition.from().ordinal(), transition.transition().ordinal(),
-                        "duplicate transition " + transition.key());
+                        DiagnosticMessages.DUPLICATE_TRANSITION_PREFIX + transition.key());
             } else {
                 index.put(transition.key(), transition);
             }
@@ -305,21 +307,12 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
                 otherwise = Optional.of(PolicyOutline.terminalReason(StateName.of(state)));
             }
             Map<T, String> reasons = rejectionReasons.getOrDefault(state, Map.of());
-            if (otherwise.isEmpty() || otherwise.get().isBlank() || anyBlank(reasons.values())) {
+            if (otherwise.isEmpty() || otherwise.get().isBlank() || Reasons.anyBlank(reasons.values())) {
                 continue;
             }
             resolved.put(state, new StatePolicy<>(state, otherwise.get(), reasons));
         }
         return resolved;
-    }
-
-    private static boolean anyBlank(Collection<String> reasons) {
-        for (String reason : reasons) {
-            if (reason.isBlank()) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private Map<S, WatchSpec<E, S, T, ?, ?, ?>> resolveWatches() {

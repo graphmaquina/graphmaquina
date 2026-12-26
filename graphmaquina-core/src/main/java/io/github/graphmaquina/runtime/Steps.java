@@ -9,6 +9,7 @@ import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.error.StateMachineException;
+import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.Interrupts;
 import io.github.graphmaquina.internal.Texts;
 import io.github.graphmaquina.name.GuardName;
@@ -274,8 +275,8 @@ final class Steps {
      * {@code resolved <ref> <from> -<T>-> <to> kind=<kind>[ exit-of=<child>]}, the child only for an exit.
      */
     private static String resolved(EntityRef ref, TransitionSpec<?, ?, ?> edge, Optional<ExitOf> exitOf) {
-        return "resolved " + CallLog.show(ref) + " " + edge.from().name() + " -" + edge.transition().name() + "-> "
-                + edge.to().name() + " kind=" + edge.kind().name()
+        return "resolved " + CallLog.show(ref) + " " + EdgeTexts.describe(edge.from(), edge.transition(), edge.to())
+                + " kind=" + edge.kind().name()
                 + (exitOf.isPresent() ? " exit-of=" + CallLog.show(exitOf.get().child()) : "");
     }
 

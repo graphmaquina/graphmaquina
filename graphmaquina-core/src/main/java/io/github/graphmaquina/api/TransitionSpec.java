@@ -1,5 +1,7 @@
 package io.github.graphmaquina.api;
 
+import io.github.graphmaquina.internal.EdgeTexts;
+import io.github.graphmaquina.internal.Messages;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
@@ -78,31 +80,27 @@ public record TransitionSpec<E, S extends Enum<S>, T extends Enum<T>>(
         failsOn = List.copyOf(failsOn);
         recoveryRules = List.copyOf(recoveryRules);
         if (action.isEmpty() && (onFailure.isPresent() || !failsOn.isEmpty())) {
-            throw new IllegalArgumentException(where(from, transition, to)
+            throw new IllegalArgumentException(EdgeTexts.describe(from, transition, to)
                     + ": onFailure and failsOn are only allowed with an action");
         }
         if (onFailureContinues && onFailure.isEmpty()) {
-            throw new IllegalArgumentException(where(from, transition, to) + ": onFailureContinues needs an onFailure");
+            throw new IllegalArgumentException(EdgeTexts.describe(from, transition, to) + ": "
+                    + Messages.CONTINUATION_RULE);
         }
         if (action.isEmpty() && !recoveryRules.isEmpty()) {
-            throw new IllegalArgumentException(where(from, transition, to)
+            throw new IllegalArgumentException(EdgeTexts.describe(from, transition, to)
                     + ": recovery rules are only allowed with an action");
         }
         if (timeout.isPresent() && !(action.isPresent() && action.get().isAsync())) {
-            throw new IllegalArgumentException(where(from, transition, to)
-                    + ": timeout is only allowed on an asynchronous action");
+            throw new IllegalArgumentException(EdgeTexts.describe(from, transition, to)
+                    + ": " + Messages.TIMEOUT_RULE);
         }
         if (timeout.isPresent() && (timeout.get().isZero() || timeout.get().isNegative())) {
-            throw new IllegalArgumentException(where(from, transition, to) + ": timeout must be positive");
+            throw new IllegalArgumentException(EdgeTexts.describe(from, transition, to) + ": timeout must be positive");
         }
         if (!recoveryRules.isEmpty()) {
-            requireDistinctRules(where(from, transition, to), recoveryRules, failsOn);
+            requireDistinctRules(EdgeTexts.describe(from, transition, to), recoveryRules, failsOn);
         }
-    }
-
-    /** How a refusal names the edge: {@code FROM -ID-> TO}; built only when a refusal needs it. */
-    private static String where(Enum<?> from, Enum<?> transition, Enum<?> to) {
-        return from.name() + " -" + transition.name() + "-> " + to.name();
     }
 
     /**

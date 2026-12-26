@@ -5,6 +5,7 @@ import io.github.graphmaquina.api.FlowEntry;
 import io.github.graphmaquina.api.FlowKey;
 import io.github.graphmaquina.api.FlowView;
 import io.github.graphmaquina.error.StaleContextException;
+import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.name.HookName;
 import java.util.List;
 import java.util.Objects;
@@ -105,7 +106,7 @@ final class FlowHandle implements FlowContext {
         unit.get();
         Objects.requireNonNull(type, "type");
         if (type.isPrimitive()) {
-            throw new IllegalArgumentException("entity type must be a reference type; use its wrapper class");
+            throw new IllegalArgumentException("entity type" + Messages.PRIMITIVE_TYPE_SUFFIX);
         }
         return Optional.of(type.cast(rootEntity));
     }
@@ -192,7 +193,7 @@ final class FlowHandle implements FlowContext {
             }
             if (Thread.currentThread() != owner) {
                 throw new WrongThreadException("the flow of the hook " + hook
-                        + " can only be used from the thread running it: " + owner.getName());
+                        + Messages.WRONG_THREAD_TEXT + "it: " + owner.getName());
             }
             return uow;
         }
@@ -220,7 +221,7 @@ final class FlowHandle implements FlowContext {
             check();
             Objects.requireNonNull(type, "type");
             if (type.isPrimitive()) {
-                throw new IllegalArgumentException("entity type must be a reference type; use its wrapper class");
+                throw new IllegalArgumentException("entity type" + Messages.PRIMITIVE_TYPE_SUFFIX);
             }
             return Optional.of(type.cast(rootEntity));
         }

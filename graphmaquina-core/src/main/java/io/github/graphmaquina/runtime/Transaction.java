@@ -14,6 +14,7 @@ import io.github.graphmaquina.error.PoisonedUnitOfWorkException;
 import io.github.graphmaquina.error.StateMachineException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.internal.Interrupts;
+import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.internal.Texts;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
@@ -318,7 +319,7 @@ sealed class Transaction permits Transaction.Admission {
         Throwable cause = Unwrap.unwrap(error);
         AbortDetails details = new AbortDetails(machine.key(), entity, Optional.empty(), Optional.of(id),
                 Optional.empty(), Optional.empty(), uow.describePath(), uow.journal());
-        String message = "reading the entity threw " + Texts.show(cause);
+        String message = Messages.UNREAD_ENTITY_PREFIX + Texts.show(cause);
         aborted(message);
         return new TransitionAbortedException(call(), CallPhase.RESOLVE, details, message, cause);
     }
@@ -344,7 +345,7 @@ sealed class Transaction permits Transaction.Admission {
         AbortDetails details = new AbortDetails(callKey, callEntity, from, transition, to, Optional.empty(),
                 uow.describePath(), uow.journal());
         return new TransitionAbortedException(call(), phase, details,
-                "the engine could not go on: " + Texts.show(error), error);
+                Messages.ENGINE_STOPPED_PREFIX + Texts.show(error), error);
     }
 
     /** At depth greater than zero, the failure poisons the UoW: the parent cannot go on as if nothing happened. */
@@ -438,7 +439,7 @@ sealed class Transaction permits Transaction.Admission {
     static void requireTransition(MachineKey<?, ?, ?> key, Enum<?> id) {
         if (!key.transitions().isInstance(id)) {
             throw new IllegalArgumentException(
-                    "transition must belong to " + key.transitions().getName() + ": " + id.name());
+                    Messages.describeForeignTransition(key.transitions(), id));
         }
     }
 

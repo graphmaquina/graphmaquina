@@ -8,8 +8,10 @@ import io.github.graphmaquina.codegen.emit.SymbolNames;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.dsl.MachineOutlineValidator;
 import io.github.graphmaquina.error.InvalidGraphException;
-import io.github.graphmaquina.error.StateMachineException;
 import io.github.graphmaquina.internal.FailureTypes;
+import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.gen.ResultTypes;
 import io.github.graphmaquina.processor.model.Binding;
 import io.github.graphmaquina.processor.model.MachineModel;
@@ -60,10 +62,6 @@ final class StructuralChecks {
     private static final String FAILURE_KIND = FailureKind.class.getName();
 
     private static final String GRAPH_DEFINITION = GraphDefinition.class.getName();
-
-    /** What SG304 says after the binary name of a throwable type one edge declares twice. */
-    private static final String REPEATED_TYPE = " is declared more than once across recover and failsOn; a throwable"
-            + " type selects a single route";
 
     private final Signatures signatures;
     private final Diagnostics diagnostics;
@@ -282,11 +280,8 @@ final class StructuralChecks {
                       AnnotationMirror mirror) {
         for (int i = 0; i < failsOn.size(); i++) {
             if (isForbiddenFailsOn(failsOn.get(i))) {
-                diagnostics.error(DiagnosticCode.SG302, "failsOn does not allow " + failsOn.get(i)
-                        + "; only throwable types foreign to the library, and never Throwable, Exception,"
-                        + " RuntimeException, an Error or a CancellationException, which are never domain failures,"
-                        + " nor CompletionException or ExecutionException, which are unwrapped before matching:"
-                        + " declare the type of their cause",
+                diagnostics.error(DiagnosticCode.SG302,
+                        FailureTypes.describeForbiddenFailsOn(failsOn.get(i).toString()),
                         element, mirror, values.get(i));
             }
         }
@@ -302,10 +297,9 @@ final class StructuralChecks {
         boolean admitted = true;
         for (TypeMirror type : propagates) {
             if (isForbiddenFailsOn(type)) {
-                diagnostics.error(DiagnosticCode.SG302, "the guard " + guard + " propagates " + type
-                        + ", which it may not; only throwable types foreign to the library, and never Throwable,"
-                        + " Exception, RuntimeException, an Error or a CancellationException, nor CompletionException"
-                        + " or ExecutionException, which are unwrapped before matching", element, mirror, at);
+                diagnostics.error(DiagnosticCode.SG302,
+                        FailureTypes.describeForbiddenPropagation(new GuardName(guard), type.toString()),
+                        element, mirror, at);
                 admitted = false;
             }
         }
@@ -369,14 +363,14 @@ final class StructuralChecks {
                 kindAnchor.report(diagnostics, DiagnosticCode.SG303, kind + FailureTypes.INVALID_KIND_SUFFIX);
             }
             repeated(recovery.kind(), kinds, repeatedKinds, kindAnchor,
-                    "failure kind " + kind + " is declared by more than one recover");
+                    FailureTypes.describeRepeatedKind(kind));
             for (int at = 0; at < recovery.failsOn().size(); at++) {
                 TypeMirror type = recovery.failsOn().get(at);
                 DiagnosticAnchor anchor = DiagnosticAnchor.of(element, recovery.annotation(),
                         recovery.failsOnValues().get(at));
                 if (isForbiddenFailsOn(type)) {
-                    anchor.report(diagnostics, DiagnosticCode.SG302, "recover(" + kind + ", " + recovery.transition()
-                            + ") does not allow " + binaryName(type) + "; " + FailureTypes.FORBIDDEN_THROWABLE_RULE);
+                    anchor.report(diagnostics, DiagnosticCode.SG302, FailureTypes.describeForbiddenRecovery(kind,
+                            new TransitionName(recovery.transition()), binaryName(type)));
                 }
                 occurrences.add(new ThrowableOccurrence(type, anchor, diagnostics.sourceStart(anchor)));
             }
@@ -397,7 +391,7 @@ final class StructuralChecks {
         List<TypeMirror> repeatedTypes = new ArrayList<>();
         for (ThrowableOccurrence occurrence : occurrences) {
             repeated(occurrence.type(), types, repeatedTypes, occurrence.anchor(),
-                    binaryName(occurrence.type()) + REPEATED_TYPE);
+                    binaryName(occurrence.type()) + FailureTypes.REPEATED_THROWABLE_SUFFIX);
         }
     }
 
@@ -407,7 +401,7 @@ final class StructuralChecks {
     /** SG507 when a timeout is declared on an action that does not run asynchronously. */
     void checkAsyncTimeout(Optional<Duration> timeout, Optional<Binding> action, DiagnosticAnchor anchor) {
         if (timeout.isPresent() && action.isPresent() && !action.get().async()) {
-            anchor.report(diagnostics, DiagnosticCode.SG507, "timeout is only allowed on an asynchronous action");
+            anchor.report(diagnostics, DiagnosticCode.SG507, Messages.TIMEOUT_RULE);
         }
     }
 
@@ -506,13 +500,12 @@ final class StructuralChecks {
      * {@code IllegalStateException}, the supertype of {@code CancellationException}, stays allowed.
      */
     private boolean isForbiddenFailsOn(TypeMirror type) {
-        return signatures.erasureIs(type, "java.lang.Throwable") || signatures.erasureIs(type, "java.lang.Exception")
-                || signatures.erasureIs(type, "java.lang.RuntimeException")
-                || signatures.subtype(type, "java.lang.Error")
-                || signatures.subtype(type, StateMachineException.class.getName())
-                || signatures.subtype(type, "java.util.concurrent.CancellationException")
-                || signatures.erasureIs(type, "java.util.concurrent.CompletionException")
-                || signatures.erasureIs(type, "java.util.concurrent.ExecutionException");
+        return FailureTypes.forbiddenThemselves().stream()
+                        .anyMatch((Class<? extends Throwable> forbidden) ->
+                                signatures.erasureIs(type, forbidden.getName()))
+                || FailureTypes.forbiddenWithSubclasses().stream()
+                        .anyMatch((Class<? extends Throwable> forbidden) ->
+                                signatures.subtype(type, forbidden.getName()));
     }
 
     /**

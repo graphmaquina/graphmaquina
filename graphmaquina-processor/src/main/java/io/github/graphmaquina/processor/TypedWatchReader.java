@@ -2,6 +2,8 @@ package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.internal.DiagnosticMessages;
+import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.processor.model.Binding;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import io.github.graphmaquina.processor.model.Property;
@@ -105,7 +107,7 @@ final class TypedWatchReader {
         }
         if (!states.add(state.get())) {
             DiagnosticAnchor.of(facade, watch, declaredState.get()).report(diagnostics, DiagnosticCode.SG403,
-                    "the state " + state.get() + " declares two watches");
+                    DiagnosticMessages.describeSecondWatch(new StateName(state.get())));
         }
         Optional<Property> peersOf = TypedValues.symbol(declaredPeers.get()).flatMap((TypeMirror property) ->
                 properties.peers(property, machine, peer, DiagnosticAnchor.of(facade, watch, declaredPeers.get())));

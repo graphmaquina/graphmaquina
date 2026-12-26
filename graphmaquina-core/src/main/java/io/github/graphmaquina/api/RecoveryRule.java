@@ -1,6 +1,7 @@
 package io.github.graphmaquina.api;
 
 import io.github.graphmaquina.internal.FailureTypes;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -59,15 +60,15 @@ public record RecoveryRule<T extends Enum<T>>(@NonNull Class<? extends FailureKi
     public RecoveryRule {
         failsOn = List.copyOf(failsOn);
         FailureTypes.requireValidKind(kind);
-        String where = "recover(" + kind.getName() + ", " + transition.name() + ")";
         Set<Class<? extends Throwable>> declared = new HashSet<>();
         for (Class<? extends Throwable> type : failsOn) {
             if (FailureTypes.isForbiddenThrowable(type)) {
-                throw new IllegalArgumentException(where + " does not allow " + type.getName() + "; "
-                        + FailureTypes.FORBIDDEN_THROWABLE_RULE);
+                throw new IllegalArgumentException(FailureTypes.describeForbiddenRecovery(kind.getName(),
+                        TransitionName.of(transition), type.getName()));
             }
             if (!declared.add(type)) {
-                throw new IllegalArgumentException(where + " declares " + type.getName() + " more than once");
+                throw new IllegalArgumentException(FailureTypes.describeRecovery(kind.getName(),
+                        TransitionName.of(transition)) + " declares " + type.getName() + " more than once");
             }
         }
     }

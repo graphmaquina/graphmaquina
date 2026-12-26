@@ -6,6 +6,7 @@ import io.github.graphmaquina.error.AmbiguousIdentityException;
 import io.github.graphmaquina.error.AmbiguousParentException;
 import io.github.graphmaquina.error.CascadeDepthExceededException;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.internal.DiagnosticMessages;
 import io.github.graphmaquina.internal.Interrupts;
 import io.github.graphmaquina.internal.Texts;
 import java.util.ArrayList;
@@ -189,8 +190,9 @@ final class Submachines {
         Optional<C> exit = Optional.ofNullable(spec.exits().get(terminal));
         if (exit.isEmpty()) {
             throw tx.poisonIfNested(depth, Transaction.keepingOriginal(tx.unpoisonedAbort(machine, ref, from,
-                    Optional.of(last), Optional.of(reached), Optional.empty(), "the terminal " + terminal.name()
-                            + " of " + spec.childKey() + " has no exit in " + spec.state().name(), Optional.empty()),
+                    Optional.of(last), Optional.of(reached), Optional.empty(),
+                    DiagnosticMessages.describeMissingExit(terminal.name(), spec.childKey().toString()) + " in "
+                            + spec.state().name(), Optional.empty()),
                     original));
         }
         if (tx.log().trace()) {

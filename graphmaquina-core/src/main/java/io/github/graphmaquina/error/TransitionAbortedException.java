@@ -5,6 +5,7 @@ import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.StatesWritten;
+import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import java.util.List;
@@ -122,7 +123,7 @@ public class TransitionAbortedException extends CallFailedException {
     private static String describe(@NonNull AbortDetails details, @NonNull String message) {
         String path = details.cascadePathTexts().isEmpty()
                 ? ""
-                : " [route " + String.join(" → ", details.cascadePathTexts()) + "]";
+                : " [route " + String.join(Messages.ROUTE_SEPARATOR, details.cascadePathTexts()) + "]";
         return "transition aborted in " + details.key() + " " + details.describeEdge() + ": " + message + path;
     }
 }

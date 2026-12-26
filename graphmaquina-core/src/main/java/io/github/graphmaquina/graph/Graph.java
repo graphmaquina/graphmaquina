@@ -1,5 +1,6 @@
 package io.github.graphmaquina.graph;
 
+import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.name.StateName;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -92,7 +93,7 @@ public final class Graph<N> {
     int declarationIndex(N node) {
         Declaration<N> declaration = declarationIndex.get(node);
         if (declaration == null) {
-            throw new IllegalArgumentException("unknown node: " + node);
+            throw new IllegalArgumentException(Messages.describeUnknownNode(node));
         }
         return declaration.position();
     }
@@ -104,14 +105,14 @@ public final class Graph<N> {
     N declaredNode(N node) {
         Declaration<N> declaration = declarationIndex.get(node);
         if (declaration == null) {
-            throw new IllegalArgumentException("unknown node: " + node);
+            throw new IllegalArgumentException(Messages.describeUnknownNode(node));
         }
         return declaration.node();
     }
 
     public Set<N> reachableFrom(@NonNull N origin) {
         if (!nodes.contains(origin)) {
-            throw new IllegalArgumentException("unknown node: " + origin);
+            throw new IllegalArgumentException(Messages.describeUnknownNode(origin));
         }
         Set<N> visited = new LinkedHashSet<>();
         Deque<N> queue = new ArrayDeque<>();
@@ -129,10 +130,10 @@ public final class Graph<N> {
 
     public Optional<List<N>> shortestPath(@NonNull N from, @NonNull N to) {
         if (!nodes.contains(from)) {
-            throw new IllegalArgumentException("unknown node: " + from);
+            throw new IllegalArgumentException(Messages.describeUnknownNode(from));
         }
         if (!nodes.contains(to)) {
-            throw new IllegalArgumentException("unknown node: " + to);
+            throw new IllegalArgumentException(Messages.describeUnknownNode(to));
         }
         if (from.equals(to)) {
             return Optional.of(List.of(from));
@@ -298,7 +299,7 @@ public final class Graph<N> {
 
     private void requireNode(N node) {
         if (!nodes.contains(node)) {
-            throw new IllegalArgumentException("unknown node: " + node);
+            throw new IllegalArgumentException(Messages.describeUnknownNode(node));
         }
     }
 
