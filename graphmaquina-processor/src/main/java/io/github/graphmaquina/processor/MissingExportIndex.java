@@ -63,13 +63,8 @@ final class MissingExportIndex {
      * file system.
      */
     private Optional<Path> entry(TypeElement type) {
-        Optional<JavaFileObject> file;
-        try {
-            file = Optional.ofNullable(elements.getFileObjectOf(type));
-        } catch (UnsupportedOperationException unsupported) {
-            return Optional.empty();
-        }
-        return file.filter((JavaFileObject read) -> read.getKind() == JavaFileObject.Kind.CLASS)
+        return AwaitedTypes.file(elements, type)
+                .filter((JavaFileObject read) -> read.getKind() == JavaFileObject.Kind.CLASS)
                 .flatMap((JavaFileObject read) -> PublishedEntries.entry(read.toUri(),
                         elements.getBinaryName(type).toString()));
     }

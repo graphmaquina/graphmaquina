@@ -77,12 +77,19 @@ import javax.lang.model.util.ElementFilter;
  * machine whose vocabulary is misplaced, every other problem of its declarations is reported, but nothing is concluded
  * from its graph as a whole, which misses what that value declares, and neither it nor a set that holds it gets a
  * companion; nor is the index, which names it, published.</p>
+ *
+ * <p>A machine waits in the same way while a method of its facade takes a type javac could not resolve yet, whose
+ * qualified name the companion writes. So does every machine, with the check of the exports, while a host of this
+ * compilation extends such a type or declares an overload of an exported method that takes one, as
+ * {@link AwaitedTypes} tells: until a round brings that type, javac does not list the methods the host has. When none
+ * does, javac refuses that type, and nothing is said of the machines, which no round could read.</p>
  */
 public final class StateGraphProcessor extends AbstractProcessor {
 
     private ManifestRegistry manifests = ManifestRegistry.unloaded();
     private boolean reportedManifest;
     private boolean validatedExports;
+    private boolean awaitingHosts;
     private Set<String> invalidExports = Set.of();
     private Diagnostics diagnostics;
     private ExportValidator exports;
@@ -155,7 +162,7 @@ public final class StateGraphProcessor extends AbstractProcessor {
         reportManifestFailure();
         scope.checkLaterTypes();
         placement.ifPresent((VocabularyPlacement check) -> withheld.addAll(check.report(annotationTypes, round)));
-        validateExports();
+        validateExports(round);
         // Each scan visits every element of the round, so the facades and the sets are listed once for both readers.
         Set<? extends Element> facades = round.getElementsAnnotatedWith(GenerateGraphApi.class);
         Set<? extends Element> setDeclarations = round.getElementsAnnotatedWith(StateGraphs.class);
@@ -170,7 +177,7 @@ public final class StateGraphProcessor extends AbstractProcessor {
         List<TypeElement> declaredSets = waited(deferredSets);
         declaredSets.addAll(ElementFilter.typesIn(setDeclarations));
         for (TypeElement type : declaredSets) {
-            if (holdsDeferred(type)) {
+            if (awaitingHosts || holdsDeferred(type)) {
                 deferredSets.add(type.getQualifiedName().toString());
                 continue;
             }
@@ -245,9 +252,18 @@ public final class StateGraphProcessor extends AbstractProcessor {
      * declaration is still validated, so the build reports all its problems at once. Only a machine that uses such
      * an export is left out, without a word, since a graph built on it would only repeat at every use what the
      * export's own {@code SG604} already reported.</p>
+     *
+     * <p>While a type no round has brought hides which methods a host of this compilation has, the exports wait, and
+     * every machine and set waits with them.</p>
      */
-    private void validateExports() {
+    private void validateExports(RoundEnvironment round) {
         if (validatedExports) {
+            return;
+        }
+        AwaitedTypes types = new AwaitedTypes(signatures.members(), processingEnv.getTypeUtils());
+        awaitingHosts = manifests.manifest()
+                .filter((CompileManifest manifest) -> types.hide(manifest.local().model().symbols())).isPresent();
+        if (awaitingHosts) {
             return;
         }
         validatedExports = true;
@@ -294,9 +310,10 @@ public final class StateGraphProcessor extends AbstractProcessor {
      * machine from the classpath, which carries its companion in its own jar already, is built on demand for the
      * set that holds it. A handed machine whose declarations hold a value javac has not resolved is not built yet:
      * it waits for a later round, which may bring the type that value names, and is built in the first round that
-     * resolves it. One that the round ending processing still finds unresolved, like a machine from the classpath
-     * whose declarations hold such a value, is built as a machine whose vocabulary is misplaced is: javac refuses
-     * that value. A machine whose vocabulary is written where no builder reads it, or on the facade of another
+     * resolves it. So does one whose facade takes a type javac has not resolved. One that the round ending processing
+     * still finds unresolved, like a machine from the classpath whose declarations hold such a value, is built as a
+     * machine whose vocabulary is misplaced is: javac refuses that value. While the exports wait, no handed machine is
+     * built, not even in that round: what its hosts declare is not known. A machine whose vocabulary is written where no builder reads it, or on the facade of another
      * machine, is still built, so every other problem of its declarations is reported, but without the checks of
      * its graph as a whole, which misses that vocabulary, and it is never generated. Nor is a machine whose
      * companion name was refused, which is still built and checked like every other machine of the round.
@@ -310,8 +327,9 @@ public final class StateGraphProcessor extends AbstractProcessor {
             failed.add(name);
             return Optional.empty();
         }
-        boolean unresolved = AnnotationValueScan.holdsUnresolvedValue(type, manifests.supportedAnnotationTypes());
-        if (unresolved && handed.contains(name) && !round.processingOver()) {
+        boolean unresolved = AnnotationValueScan.holdsUnresolvedValue(type, manifests.supportedAnnotationTypes())
+                || handed.contains(name) && AwaitedTypes.taken(type);
+        if ((unresolved && !round.processingOver() || awaitingHosts) && handed.contains(name)) {
             deferred.add(name);
             return Optional.empty();
         }
@@ -360,14 +378,14 @@ public final class StateGraphProcessor extends AbstractProcessor {
 
     /**
      * Publishes the provisional index of this compilation, once, in the round that ends it, unless this processor
-     * reported an error or {@code round.errorRaised()} says the round before raised one: what a compilation that
-     * failed exports is not known. An error javac reports once processing is over, such as one in a generated
+     * reported an error, {@code round.errorRaised()} says the round before raised one or a type no round brought still
+     * hides what a host declares, which javac refuses: what a compilation that failed exports is not known. An error javac reports once processing is over, such as one in a generated
      * source or in a value of an annotation this processor does not claim, comes after the publication and does not
      * undo it; a value of a handed machine's own declarations that no round resolved kept that machine from being
      * verified, which keeps the index from being published.
      */
     private void publish(RoundEnvironment round) {
-        if (!round.processingOver() || round.errorRaised() || diagnostics.errors() > 0) {
+        if (!round.processingOver() || round.errorRaised() || diagnostics.errors() > 0 || awaitingHosts) {
             return;
         }
         manifests.manifest().ifPresent((CompileManifest manifest) ->

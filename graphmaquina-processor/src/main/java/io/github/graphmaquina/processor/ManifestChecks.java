@@ -149,7 +149,7 @@ final class ManifestChecks {
             }
         }
         for (SymbolDescriptor symbol : index.model().symbols()) {
-            Optional<String> problem = symbol(symbol, members, annotations);
+            Optional<String> problem = symbol(symbol, members, annotations, types);
             if (problem.isPresent()) {
                 return problem;
             }
@@ -263,7 +263,8 @@ final class ManifestChecks {
     }
 
     /** A symbol must exist, name the host and member the manifest gives it, and still resolve to a member. */
-    private static Optional<String> symbol(SymbolDescriptor symbol, MemberIndex members, Annotations annotations) {
+    private static Optional<String> symbol(SymbolDescriptor symbol, MemberIndex members, Annotations annotations,
+            Types types) {
         String hostPackage = CanonicalNames.packageOfMemberType(symbol.qualifiedName());
         Optional<TypeElement> element =
                 Optional.ofNullable(CanonicalNames.type(members, symbol.qualifiedName(), hostPackage));
@@ -300,17 +301,20 @@ final class ManifestChecks {
             return Optional.of("describes the symbol " + symbol.qualifiedName() + " on the host " + symbol.host()
                 + ", which this compilation does not declare");
         }
-        return originals(symbol, hostType.get(), members);
+        return originals(symbol, hostType.get(), members, new AwaitedTypes(members, types));
     }
 
     /**
      * The original declarations must still have the signatures the generator recorded; {@code host} is the host of
-     * {@code symbol}.
+     * {@code symbol}. One that {@code awaited} says javac may only list in a later round is not refused here:
+     * {@link ExportValidator} checks in that round whether its host still declares it.
      */
-    private static Optional<String> originals(SymbolDescriptor symbol, TypeElement host, MemberIndex members) {
+    private static Optional<String> originals(SymbolDescriptor symbol, TypeElement host, MemberIndex members,
+            AwaitedTypes awaited) {
         for (MemberDescriptor candidate : symbol.candidates()) {
             if (!declares(members, host, candidate.declaringType(), candidate.name(),
-                    (Element member) -> matches(member, candidate))) {
+                    (Element member) -> matches(member, candidate))
+                    && !awaited.hide(host, candidate.name(), candidate.parameterTypes().size())) {
                 return Optional.of("describes " + symbol.qualifiedName() + " over " + candidate.declaringType()
                     + '.' + candidate.name() + candidate.parameterTypes() + " returning " + candidate.returnType()
                     + ", which that type no longer declares with the same signature");
