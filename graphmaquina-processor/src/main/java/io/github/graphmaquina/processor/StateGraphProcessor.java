@@ -81,11 +81,14 @@ import javax.lang.model.util.ElementFilter;
  * qualified name the companion writes. So does every machine, with the check of the exports, while the entity of a
  * machine or a host of this compilation extends such a type, an overload of an exported method or of the writer of a
  * property takes one, or what an exported member answers is or extends one, as {@link AwaitedTypes} tells: until a
- * round brings that type, javac knows neither what the entity is nor the members the host has. The wait ends with the
- * first round to which no processor brought a type, which {@link GeneratedSources} asks javac for: javac refuses that type,
- * and the companions of the machines that can still be built are written in that round, so that javac refuses nothing
- * that names them. Of a compilation whose exports still wait then, this processor says nothing more, since its problems
- * could be that type's, and the index is not published.</p>
+ * round brings that type, javac knows neither what the entity is nor the members the host has. When none does, javac
+ * refuses that type and this processor says nothing of the machines, whose problems could be that type's.</p>
+ *
+ * <p>A companion written in the last round would come too late for the imports, the fields and the signatures that name
+ * it, so while a machine waits for a type this processor asks javac for one more round, as {@link GeneratedSources}
+ * does. When no processor brought a type to that round, the companions of the machines that wait are written ahead, as
+ * the declarations stand. Nothing else of them is kept or reported: they wait still, in case that type comes later, and
+ * a companion that would then be another one is reported.</p>
  */
 public final class StateGraphProcessor extends AbstractProcessor {
 
@@ -93,7 +96,7 @@ public final class StateGraphProcessor extends AbstractProcessor {
     private boolean reportedManifest;
     private boolean validatedExports;
     private boolean awaiting;
-    private boolean settled;
+    private boolean idle;
     private Set<String> invalidExports = Set.of();
     private Diagnostics diagnostics;
     private ExportValidator exports;
@@ -114,7 +117,7 @@ public final class StateGraphProcessor extends AbstractProcessor {
     private Set<String> handed;
     private Set<String> deferred;
     private Set<String> deferredSets;
-    private Set<String> generated;
+    private Map<String, String> generated;
     private Set<String> verified;
 
     @Override
@@ -143,7 +146,7 @@ public final class StateGraphProcessor extends AbstractProcessor {
         handed = new HashSet<>();
         deferred = new LinkedHashSet<>();
         deferredSets = new LinkedHashSet<>();
-        generated = new LinkedHashSet<>();
+        generated = new LinkedHashMap<>();
         verified = new LinkedHashSet<>();
         signatures = new Signatures(env.getElementUtils(), env.getTypeUtils());
         Annotations annotations = new Annotations(env.getElementUtils());
@@ -165,11 +168,11 @@ public final class StateGraphProcessor extends AbstractProcessor {
     @Override
     public boolean process(Set<? extends TypeElement> annotationTypes, RoundEnvironment round) {
         forgetMembers();
-        settled |= sources.idle(round) || round.processingOver();
+        idle = sources.idle(round);
         reportManifestFailure();
         scope.checkLaterTypes();
         placement.ifPresent((VocabularyPlacement check) -> withheld.addAll(check.report(annotationTypes, round)));
-        validateExports();
+        validateExports(round);
         // Each scan visits every element of the round, so the facades and the sets are listed once for both readers.
         Set<? extends Element> facades = round.getElementsAnnotatedWith(GenerateGraphApi.class);
         Set<? extends Element> setDeclarations = round.getElementsAnnotatedWith(StateGraphs.class);
@@ -184,24 +187,33 @@ public final class StateGraphProcessor extends AbstractProcessor {
         List<TypeElement> declaredSets = waited(deferredSets);
         declaredSets.addAll(ElementFilter.typesIn(setDeclarations));
         for (TypeElement type : declaredSets) {
-            if (awaiting && !settled || holdsDeferred(type)) {
+            if (awaiting && !round.processingOver() || holdsDeferred(type)) {
                 deferredSets.add(type.getQualifiedName().toString());
+                if (idle) {
+                    diagnostics.quietly(() -> generate(type, round));
+                }
                 continue;
             }
-            Optional<SetModel> set = sets.build(type, (TypeElement machine) -> held(machine, type, round));
-            Optional<Emitted> companion = set
-                    .filter((SetModel model) -> !runtimeNames.refused(type.getQualifiedName().toString()))
-                    .map((SetModel model) -> SetGenerator.emit(model, invocations));
-            if (companion.isPresent() && scope.admits(type, SymbolNames.runtimeName(set.get().setName()),
-                    SetGenerator.MEMBER_TYPES, Set.of(), companion.get().written()) && invalidExports.isEmpty()) {
-                write(SetGenerator.qualifiedName(set.get()), companion.get(), type);
-            }
+            generate(type, round);
         }
-        if (!settled && (awaiting || awaitsInput())) {
+        if (!idle && !round.processingOver() && (awaiting || awaitsInput())) {
             sources.askForRound();
         }
         publish(round);
         return true;
+    }
+
+    /** Builds the set {@code type} and writes its companion, unless either is refused; answers the model of the set. */
+    private Optional<SetModel> generate(TypeElement type, RoundEnvironment round) {
+        Optional<SetModel> set = sets.build(type, (TypeElement machine) -> held(machine, type, round));
+        Optional<Emitted> companion = set
+                .filter((SetModel model) -> !runtimeNames.refused(type.getQualifiedName().toString()))
+                .map((SetModel model) -> SetGenerator.emit(model, invocations));
+        if (companion.isPresent() && scope.admits(type, SymbolNames.runtimeName(set.get().setName()),
+                SetGenerator.MEMBER_TYPES, Set.of(), companion.get().written()) && invalidExports.isEmpty()) {
+            write(SetGenerator.qualifiedName(set.get()), companion.get(), type);
+        }
+        return set;
     }
 
     /** Whether a machine waits for the type of an input, not only for a value of its annotations. */
@@ -269,19 +281,18 @@ public final class StateGraphProcessor extends AbstractProcessor {
      * export's own {@code SG604} already reported.</p>
      *
      * <p>While a type no round has brought keeps javac from telling what the exports are checked for, they wait, and
-     * every machine and set waits with them. Once no round is going to bring it, javac is about to refuse that type:
-     * the exports are never checked, not even if a processor generates that type after it sees the companions, and
-     * nothing more is reported.</p>
+     * every machine and set waits with them. In the round that ends processing, javac is about to refuse that type:
+     * the exports are never checked, and nothing more is reported.</p>
      */
-    private void validateExports() {
-        if (validatedExports || diagnostics.muted()) {
+    private void validateExports(RoundEnvironment round) {
+        if (validatedExports) {
             return;
         }
         AwaitedTypes types = new AwaitedTypes(signatures.members(), processingEnv.getTypeUtils());
         awaiting = manifests.manifest()
                 .filter((CompileManifest manifest) -> types.hold(manifest.local().model())).isPresent();
         if (awaiting) {
-            if (settled) {
+            if (round.processingOver()) {
                 diagnostics.mute();
             }
             return;
@@ -307,7 +318,7 @@ public final class StateGraphProcessor extends AbstractProcessor {
      */
     private Optional<MachineModel> held(TypeElement machine, TypeElement set, RoundEnvironment round) {
         String name = machine.getQualifiedName().toString();
-        if (!models.containsKey(name) && !failed.contains(name) && (manifests.isLocal(name)
+        if (!handed.contains(name) && (manifests.isLocal(name)
                 || !manifests.isListed(name) && AwaitedTypes.fromSource(processingEnv.getElementUtils(), machine))) {
             diagnostics.error(DiagnosticCode.SG602,
                     set.getQualifiedName() + " holds " + name + ", which this compilation never"
@@ -330,14 +341,15 @@ public final class StateGraphProcessor extends AbstractProcessor {
      * its companion generated, and only such a machine counts as verified for the index; one that is not, a machine
      * from the classpath, which carries its companion in its own jar already, is built on demand for the set that holds
      * it. A handed machine whose declarations hold a value javac has not resolved is not built yet: it waits for a
-     * later round, which may bring the type that value names, and is built in the first round that resolves it. One
-     * that the round ending processing still finds unresolved, like a machine from the classpath whose declarations
-     * hold such a value, is built as a machine whose vocabulary is misplaced is: javac refuses that value. A handed
-     * machine waits too while the exports do or its facade takes a type javac has not resolved, until no round is going
-     * to bring that type; it is then built like any other. A machine whose vocabulary is written where no builder reads
-     * it, or on the facade of another machine, is still built, so every other problem of its declarations is reported,
-     * but without the checks of its graph as a whole, which misses that vocabulary, and it is never generated. Nor is a
-     * machine whose companion name was refused, which is still built and checked like every other machine of the round.
+     * later round, which may bring the type that value names, and is built in the first round that resolves it. So does
+     * one whose facade takes a type javac has not resolved. One that the round ending processing still finds
+     * unresolved, like a machine from the classpath whose declarations hold such a value, is built as a machine whose
+     * vocabulary is misplaced is: javac refuses that value or that type. While the exports wait, so does every handed
+     * machine. The companion of a machine that waits for a type is written ahead in a round to which no processor
+     * brought one. A machine whose vocabulary is written where no builder reads it, or on the facade of another
+     * machine, is still built, so every other problem of its declarations is reported, but without the checks of its
+     * graph as a whole, which misses that vocabulary, and it is never generated. Nor is a machine whose companion name
+     * was refused, which is still built and checked like every other machine of the round.
      */
     private Optional<MachineModel> resolve(TypeElement type, RoundEnvironment round) {
         String name = type.getQualifiedName().toString();
@@ -348,12 +360,32 @@ public final class StateGraphProcessor extends AbstractProcessor {
             failed.add(name);
             return Optional.empty();
         }
-        boolean unresolved = AnnotationValueScan.holdsUnresolvedValue(type, manifests.supportedAnnotationTypes());
-        boolean waits = unresolved && !round.processingOver() || !settled && (awaiting || AwaitedTypes.taken(type));
-        if (waits && handed.contains(name)) {
+        boolean value = AnnotationValueScan.holdsUnresolvedValue(type, manifests.supportedAnnotationTypes());
+        boolean unresolved = value || handed.contains(name) && AwaitedTypes.taken(type);
+        if ((unresolved || awaiting) && !round.processingOver() && handed.contains(name)) {
             deferred.add(name);
-            return Optional.empty();
+            return idle && !value ? diagnostics.quietly(() -> ahead(type, name)) : Optional.empty();
         }
+        return conclude(type, name, unresolved);
+    }
+
+    /**
+     * The model of a machine that waits still for a type, whose companion is written with what is known of it. Whether
+     * the machine is verified or failed is left for the round that resolves it, or for the last one.
+     */
+    private Optional<MachineModel> ahead(TypeElement type, String name) {
+        Optional<MachineModel> model = conclude(type, name, false);
+        models.remove(name);
+        failed.remove(name);
+        verified.remove(name);
+        return model;
+    }
+
+    /**
+     * Builds the machine {@code type} named {@code name} and keeps what comes of it: its model, or that it failed, as
+     * one with an {@code unresolved} part does.
+     */
+    private Optional<MachineModel> conclude(TypeElement type, String name, boolean unresolved) {
         Optional<MachineModel> model = build(type, !withheld.contains(name) && !unresolved);
         if (model.isEmpty() || withheld.contains(name) || runtimeNames.refused(name) || unresolved) {
             failed.add(name);
@@ -410,17 +442,24 @@ public final class StateGraphProcessor extends AbstractProcessor {
             return;
         }
         manifests.manifest().ifPresent((CompileManifest manifest) ->
-                indexes.publish(manifest, Set.copyOf(verified), Set.copyOf(handed), Set.copyOf(generated)));
+                indexes.publish(manifest, Set.copyOf(verified), Set.copyOf(handed),
+                        Set.copyOf(generated.keySet())));
     }
 
     /**
      * Writes one generated source, and only once: the Filer refuses a name it has already created a file for. Once
      * the source is written, the companion's scope checks what it writes against the types of its package that a
      * later round brings; a companion whose source could not be written is reported as {@code SG599}, and nothing
-     * is checked against it.
+     * is checked against it. One written ahead stands, and is reported as {@code SG599} if the type the machine waited
+     * for makes it another one.
      */
     private void write(String qualifiedName, Emitted companion, TypeElement origin) {
-        if (!generated.add(qualifiedName)) {
+        String ahead = generated.putIfAbsent(qualifiedName, companion.source());
+        if (ahead != null) {
+            if (!ahead.equals(companion.source())) {
+                diagnostics.error(DiagnosticCode.SG599, "could not write " + qualifiedName + " again: a type it depends"
+                        + " on came after it was written", origin);
+            }
             return;
         }
         try {

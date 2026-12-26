@@ -4,6 +4,7 @@ import com.sun.source.util.Trees;
 import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.function.Supplier;
 import javax.annotation.processing.Messager;
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.lang.model.element.AnnotationMirror;
@@ -30,7 +31,6 @@ final class Diagnostics {
     private final AnnotationSources sources;
     @Getter(AccessLevel.PACKAGE)
     private int errors;
-    @Getter(AccessLevel.PACKAGE)
     private boolean muted;
 
     Diagnostics(ProcessingEnvironment environment) {
@@ -67,6 +67,17 @@ final class Diagnostics {
      */
     void mute() {
         muted = true;
+    }
+
+    /** What {@code work} answers, with nothing it finds reported or counted. */
+    <T> T quietly(Supplier<T> work) {
+        boolean before = muted;
+        muted = true;
+        try {
+            return work.get();
+        } finally {
+            muted = before;
+        }
     }
 
     /** Reported without an anchor, for a failure of the compilation itself rather than of a declaration. */

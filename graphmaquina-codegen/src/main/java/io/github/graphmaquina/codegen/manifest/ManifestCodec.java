@@ -178,7 +178,7 @@ import java.util.List;
  * <pre>{@code
  * {
  *   "schemaVersion": <number, currently 2>,
- *   "generatedTypes": ["<string, qualified name of a source the processor generated>", ...]
+ *   "generatedTypes": ["<string, qualified name of a companion the processor wrote>", ...]
  * }
  * }</pre>
  */
@@ -438,7 +438,7 @@ public final class ManifestCodec {
     }
 
     /**
-     * Writes the qualified names of every source the annotation processor generated, sorted, to {@code path}.
+     * Writes the qualified names of every companion the annotation processor wrote, sorted, to {@code path}.
      *
      * <p>The processor calls this instead of encoding the document itself, so that this class stays the only
      * place that knows the format. The document ends with a newline, which the manifests above do not.</p>

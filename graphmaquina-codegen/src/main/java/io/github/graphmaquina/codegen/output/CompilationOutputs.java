@@ -38,7 +38,7 @@ import lombok.NonNull;
  * the manifest lists, or that the processor inventory names, so {@code fx/OldRefs$Manual.class} written by hand
  * survives a run that retires {@code fx/OldRefs.class}, and the class files of an application class {@code fx.My}
  * survive one that retires {@code fx/My$HostRefs.class}. It never removes a source without the mark the processor
- * writes in each of its own, such as one the generator wrote, which retires those of earlier generations itself,
+ * writes in each companion, such as one the generator wrote, which retires those of earlier generations itself,
  * through its own manifests, when it publishes the next one. It also removes the published index and the provisional
  * one, so no consumer and no packager can read what this compilation has not yet verified.</p>
  *

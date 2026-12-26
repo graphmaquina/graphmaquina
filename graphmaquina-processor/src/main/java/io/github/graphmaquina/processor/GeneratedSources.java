@@ -17,7 +17,8 @@ import lombok.RequiredArgsConstructor;
  * Writes the sources this processor generates: the companions, and the one that gets another round out of javac, which
  * starts one only after a processor generated a file. A companion written in the last round comes too late for the
  * imports, the fields and the signatures that name it, which javac resolves as that round starts. The source that asks
- * for a round has no type, so javac compiles nothing from it, and that round, which starts by reading it, deletes it.
+ * for a round has no type, so javac compiles nothing from it, and that round, which starts by reading it, deletes it
+ * with the folders it leaves empty.
  */
 @RequiredArgsConstructor
 final class GeneratedSources {
@@ -57,9 +58,15 @@ final class GeneratedSources {
 
     private static void delete(JavaFileObject source) {
         try {
-            Files.deleteIfExists(Path.of(source.toUri()));
+            Path deleted = Path.of(source.toUri());
+            Files.deleteIfExists(deleted);
+            for (String folder : GenerationFiles.CARRIER_PACKAGE.split("\\.")) {
+                deleted = deleted.getParent();
+                Files.delete(deleted);
+            }
         } catch (IOException | IllegalArgumentException | FileSystemNotFoundException | SecurityException kept) {
-            // The file declares nothing, so one that stays, or that a file manager keeps in memory, changes nothing.
+            // A folder that holds something else stays. So may the file, as one a file manager keeps in memory does: it
+            // declares nothing, so it changes nothing.
         }
     }
 }

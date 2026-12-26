@@ -83,6 +83,7 @@ three paths failed and includes the underlying error:
 | Message | Output and corrective action |
 | --- | --- |
 | `could not write <qualified type>` | A generated Java source could not be created or written through javac's `Filer`. Check the processor's generated-sources directory, write permissions and available space. If the error reports an attempt to recreate a file, resolve the competing generated type or processor output. |
+| `could not write <qualified type> again: a type it depends on came after it was written` | Another annotation processor generated a type that the machine, its entity or one of its hosts depends on after the companion was written, and with that type the companion would be a different one. Make that processor generate the type in its first round, or move the type to a module compiled before. |
 | `could not write META-INF/graphmaquina/pending-exports.json` | Encoding the provisional export index, staging its temporary file, or writing the resource under javac's class output failed. Inspect the underlying error and check both the class-output directory and the JVM temporary directory (`java.io.tmpdir`), including permissions and available space. |
 | `could not write the processor inventory <path>` | The manifest's `processorInventory` path is invalid, its parent could not be created, or the inventory could not be written. Correct the work-directory configuration or the filesystem condition named in the message; verify that a regular file is not occupying a required directory. |
 

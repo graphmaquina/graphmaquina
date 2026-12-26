@@ -22,7 +22,7 @@ import javax.tools.StandardLocation;
 
 /**
  * Writes what this compilation may publish once javac has accepted it: the provisional index of the local
- * exports and the inventory of the sources the processor generated.
+ * exports and the inventory of the companions the processor wrote.
  *
  * <p>Neither file is the published index. {@code META-INF/graphmaquina/pending-exports.json} carries exactly the
  * local index of the manifest — never the dependencies, which belong to the producers that published them — and
@@ -129,7 +129,7 @@ final class ExportIndexWriter {
     }
 
     /**
-     * The qualified names of every source the processor generated, at the path the manifest names. The build
+     * The qualified names of every companion the processor wrote, at the path the manifest names. The build
      * reads it to know which outputs of the compilation this processor owns, and the codec writes it, so the
      * format has exactly one definition.
      */

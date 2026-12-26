@@ -34,6 +34,14 @@ class AwaitedTypesTest {
     private static final Map<String, String> NOTICE =
             Map.of("fx.Notice", "package fx;\npublic final class Notice { }\n");
 
+    private static final String NOTICE_CLASS = "package fx;\npublic class Notice { }\n";
+
+    private static final String LIBRARY = "package fx;\n@io.github.graphmaquina.annotation.StateGraphs\n"
+            + "public interface Library extends io.github.graphmaquina.api.Machines { Docs docs(); }\n";
+
+    private static final List<String> BOTH_PROCESSORS = List.of("-processor",
+            StateGraphProcessor.class.getName() + "," + AnotherProcessor.class.getName());
+
     /** What a host that extends it inherits: an overload closer to what the companion passes to the condition. */
     private static final String OVERLOADS = """
             package fx.gen;
@@ -43,6 +51,24 @@ class AwaitedTypesTest {
                 public boolean ready(Doc doc, java.util.Collection<? extends Page> pages,
                         io.github.graphmaquina.api.PeerView<Page, PageStatus, PageTransition> view) {
                     selected = "the overload";
+                    return true;
+                }
+            }
+            """;
+
+    /** A host that extends it: the companion has to tell its condition from that overload. */
+    private static final String OVERLOADED = """
+            package fx;
+            import io.github.graphmaquina.annotation.*;
+            import io.github.graphmaquina.api.*;
+            public final class DocActions extends fx.gen.Overloads {
+                @GraphAction public ActionOutcome publish(TransitionContext<Doc, DocStatus, DocTransition> \
+                        context) {
+                    return ActionOutcome.ok();
+                }
+                @GraphCondition public boolean ready(Doc doc, Iterable<? extends Page> pages,
+                        PeerView<Page, PageStatus, PageTransition> view) {
+                    selected = "the condition";
                     return true;
                 }
             }
@@ -100,22 +126,7 @@ class AwaitedTypesTest {
     @ValueSource(booleans = {false, true})
     void aHostExtendsAGeneratedType(boolean generated) throws ReflectiveOperationException {
         Map<String, String> sources = TypedFixtures.watching();
-        sources.put("fx.DocActions", """
-                package fx;
-                import io.github.graphmaquina.annotation.*;
-                import io.github.graphmaquina.api.*;
-                public final class DocActions extends fx.gen.Overloads {
-                    @GraphAction public ActionOutcome publish(TransitionContext<Doc, DocStatus, DocTransition> \
-                context) {
-                        return ActionOutcome.ok();
-                    }
-                    @GraphCondition public boolean ready(Doc doc, Iterable<? extends Page> pages,
-                            PeerView<Page, PageStatus, PageTransition> view) {
-                        selected = "the condition";
-                        return true;
-                    }
-                }
-                """);
+        sources.put("fx.DocActions", OVERLOADED);
         sources.put("fx.Scenario", """
                 package fx;
                 public final class Scenario {
@@ -165,15 +176,19 @@ class AwaitedTypesTest {
     }
 
     /** The marked method is gone since the generator ran, which only the round that resolves the overload can tell. */
-    @Test
-    void sg604AMarkedMethodAnOverloadCouldHide() {
+    @ParameterizedTest
+    @ValueSource(strings = {"java.lang.Object", "fx.DocsRuntime"})
+    void sg604AMarkedMethodAnOverloadCouldHide(String awaited) {
         Map<String, String> sources = host(TypedFixtures.minimal().get("fx.DocActions")
                 .replace(ACTION, OVERLOAD + ACTION));
         Compilation.Prepared prepared = Compilation.prepare(sources);
         ManifestEdits.original(prepared, "fx.DocActions",
                 (String host) -> host.replace(ACTION, ACTION.replace("publish", "print")));
 
-        Compilation.Result result = compile(prepared, NOTICE);
+        AnotherProcessor.generates(Map.of());
+        AnotherProcessor.generatesAfter(awaited, "fx.Notice", NOTICE.get("fx.Notice"));
+
+        Compilation.Result result = compile(prepared);
 
         assertEquals(List.of("[" + DiagnosticCode.SG604 + "] fx.DocActionsRefs.Publish exports"
                 + " fx.DocActions.publish with 1 parameters, which that type no longer declares as a graph member"),
@@ -245,8 +260,7 @@ class AwaitedTypesTest {
     void aTypeNobodyGeneratesIsAllThatJavacRefuses(int errors, String declaration, String declared, String naming) {
         Map<String, String> sources = TypedFixtures.minimal();
         sources.compute(declaration, (String name, String source) -> source.replace(declared, naming));
-        sources.put("fx.Library", "package fx;\n@io.github.graphmaquina.annotation.StateGraphs\n"
-                + "public interface Library extends io.github.graphmaquina.api.Machines { Docs docs(); }\n");
+        sources.put("fx.Library", LIBRARY);
         sources.put("app.Uses", """
                 package app;
                 import fx.DocsRuntime;
@@ -296,36 +310,58 @@ class AwaitedTypesTest {
         assertTrue(result.hasGenerated("fx.DocsRuntime"), result.describe());
     }
 
-    /** What makes javac start the round in which the companions are written is gone once the compilation ends. */
+    /** Nothing is left of what makes javac start another round, neither the file nor its folders. */
     @Test
-    void waitingLeavesNoFileBehind() throws IOException {
+    void waitingLeavesNothingBehind() throws IOException {
         Map<String, String> sources = host(TypedFixtures.minimal().get("fx.DocActions")
                 .replace("class DocActions", "class DocActions extends Notice"));
 
-        Compilation.Result result = compile(sources, Map.of("fx.Notice", "package fx;\npublic class Notice { }\n"));
+        Compilation.Result result = compile(sources, Map.of("fx.Notice", NOTICE_CLASS));
 
         assertCompiles(result);
         try (Stream<Path> files = Files.walk(result.output())) {
-            assertEquals(Set.of("DocsRuntime.java", "Notice.java"), files.filter(Files::isRegularFile)
-                    .map((Path file) -> file.getFileName().toString()).collect(Collectors.toSet()));
+            assertEquals(Set.of("", "fx", "fx/DocsRuntime.java", "fx/Notice.java"), files
+                    .map((Path file) -> result.output().relativize(file).toString().replace('\\', '/'))
+                    .collect(Collectors.toSet()));
         }
     }
 
     /**
-     * The type comes only once its processor sees the companion, which was written without it: nothing vouches for
-     * that companion, so the compilation publishes no index, without which no build completes it.
+     * The type comes only once its processor sees the companion, which was written without it: the machine is then
+     * checked as if the type had been there from the start, and the build completes, again and again.
      */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"fx.Doc | class Doc { | class Doc extends Notice {",
+        "fx.DocActions | class DocActions { | class DocActions extends Notice {"})
+    void aTypeMayWaitForTheCompanion(String declaration, String declared, String naming) {
+        Map<String, String> sources = TypedFixtures.minimal();
+        sources.compute(declaration, (String name, String source) -> source.replace(declared, naming));
+        sources.put("fx.Library", LIBRARY);
+        Path project = Compilation.temporaryDirectory();
+        for (int build = 0; build < 2; build++) {
+            AnotherProcessor.generates(Map.of());
+            AnotherProcessor.generatesAfter("fx.DocsRuntime", "fx.Notice", NOTICE_CLASS);
+
+            Compilation.Prepared prepared = Compilation.prepare(project, sources);
+            assertCompiles(Compilation.compilePrepared(prepared, BOTH_PROCESSORS));
+
+            assertTrue(Files.exists(prepared.request().classesOutput().resolve(GenerationFiles.PUBLISHED_INDEX)));
+        }
+    }
+
+    /** The base that comes after the companion has an overload the companion would call instead of the condition. */
     @Test
-    void aTypeThatWaitsForTheCompanionLeavesNoIndex() {
-        Map<String, String> sources = host(TypedFixtures.minimal().get("fx.DocActions")
-                .replace("class DocActions", "class DocActions extends Notice"));
+    void sg599ACompanionThatALaterTypeWouldChange() {
+        Map<String, String> sources = TypedFixtures.watching();
+        sources.put("fx.DocActions", OVERLOADED);
         Compilation.Prepared prepared = Compilation.prepare(sources);
         AnotherProcessor.generates(Map.of());
-        AnotherProcessor.generatesAfter("fx.DocsRuntime", "fx.Notice", "package fx;\npublic class Notice { }\n");
+        AnotherProcessor.generatesAfter("fx.DocsRuntime", "fx.gen.Overloads", OVERLOADS);
 
-        assertCompiles(compile(prepared));
+        Compilation.Result result = compile(prepared);
 
-        assertFalse(Files.exists(prepared.request().classesOutput().resolve(GenerationFiles.PENDING_INDEX)));
+        assertEquals(List.of("[" + DiagnosticCode.SG599 + "] could not write fx.DocsRuntime again: a type it depends on"
+                + " came after it was written"), result.errors(), result.describe());
     }
 
     /** The minimal machine with {@code source} as the source of its host. */
@@ -350,8 +386,7 @@ class AwaitedTypesTest {
     }
 
     private static Compilation.Result compile(Compilation.Prepared prepared) {
-        return Compilation.compileWithoutLifecycle(prepared, List.of("-processor",
-                StateGraphProcessor.class.getName() + "," + AnotherProcessor.class.getName()));
+        return Compilation.compileWithoutLifecycle(prepared, BOTH_PROCESSORS);
     }
 
     private static void assertCompiles(Compilation.Result result) {
