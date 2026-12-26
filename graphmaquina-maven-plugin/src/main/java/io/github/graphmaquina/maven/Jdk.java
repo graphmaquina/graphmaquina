@@ -61,7 +61,7 @@ final class Jdk {
         Path path = Path.of(executable);
         Path found = path.isAbsolute() || path.getNameCount() > 1
             ? directory.resolve(path)
-            : onPath(executable).orElse(directory.resolve(path));
+            : onPath(executable, directory, windows).orElse(directory.resolve(path));
         Path name = found.getFileName();
         if (windows && name != null && name.toString().indexOf('.') < 0 && !Files.isRegularFile(found)) {
             Path exe = found.resolveSibling(name + ".exe");
@@ -123,19 +123,21 @@ final class Jdk {
     }
 
     /**
-     * The first regular file named {@code name}, or {@code name.exe}, in the entries of the {@code PATH}, taken in
-     * order, an empty entry or one that is no valid path skipped.
+     * The file a process start finds for the bare name {@code name}: the first one in the entries of the
+     * {@code PATH}, taken in order, one that is no valid path skipped. On Windows that is a regular file named
+     * {@code name} or {@code name.exe}, an empty entry skipped. On any other system it is an executable file named
+     * {@code name}, an entry that is empty or relative taken from {@code directory}, where the process starts.
      */
-    private static Optional<Path> onPath(String name) {
+    private static Optional<Path> onPath(String name, Path directory, boolean windows) {
         String search = System.getenv("PATH");
         if (search == null) {
             return Optional.empty();
         }
-        for (String entry : search.split(File.pathSeparator)) {
-            for (String candidate : List.of(name, name + ".exe")) {
+        for (String entry : search.split(File.pathSeparator, -1)) {
+            for (String candidate : windows ? List.of(name, name + ".exe") : List.of(name)) {
                 try {
-                    Path file = Path.of(entry, candidate);
-                    if (!entry.isEmpty() && Files.isRegularFile(file)) {
+                    Path file = directory.resolve(entry).resolve(candidate);
+                    if (Files.isRegularFile(file) && (windows ? !entry.isEmpty() : Files.isExecutable(file))) {
                         return Optional.of(file);
                     }
                 } catch (InvalidPathException unusable) {
