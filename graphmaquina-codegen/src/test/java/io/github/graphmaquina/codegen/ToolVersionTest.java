@@ -1,9 +1,12 @@
 package io.github.graphmaquina.codegen;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.URL;
@@ -11,17 +14,28 @@ import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Properties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Verifies how the generator reads its own version: a resource the build never stamped is refused instead of
- * being written into every manifest this tool produces.
+ * Verifies how the generator reads its own version: it is the one the build stamped, and a resource the build never
+ * stamped is refused instead of being written into every manifest this tool produces.
  */
 class ToolVersionTest {
 
     @TempDir
     Path resources;
+
+    @Test
+    void theVersionIsTheOneTheBuildStamped() throws IOException {
+        Properties stamp = new Properties();
+        try (InputStream resource = ToolVersion.class.getResourceAsStream("version.properties")) {
+            stamp.load(resource);
+        }
+
+        assertEquals(stamp.getProperty("version"), ToolVersion.current());
+    }
 
     /**
      * A tool run over its unfiltered resources, as an IDE may run it from the source tree, finds the placeholder
