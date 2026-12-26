@@ -1,16 +1,20 @@
 package io.github.graphmaquina.codegen.emit;
 
-import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
-import io.github.graphmaquina.annotation.internal.VocabularyKind;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Exit;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.GeneratedVocabulary;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Submachine;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Watch;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.When;
+import io.github.graphmaquina.codegen.vocabulary.VocabularyAnnotation;
 import io.github.graphmaquina.symbol.ConditionSymbol;
 import io.github.graphmaquina.symbol.LookupSymbol;
 import io.github.graphmaquina.symbol.PropertySymbol;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -38,8 +42,9 @@ import java.util.Set;
  */
 final class WatchVocabularyEmitter {
 
-    private static final List<String> ANNOTATIONS =
-        List.of("Watch", "Watches", "When", "Submachine", "Submachines", "Exit");
+    private static final List<VocabularyAnnotation> ANNOTATIONS = List.of(VocabularyAnnotation.WATCH,
+        VocabularyAnnotation.WATCHES, VocabularyAnnotation.WHEN, VocabularyAnnotation.SUBMACHINE,
+        VocabularyAnnotation.SUBMACHINES, VocabularyAnnotation.EXIT);
 
     private WatchVocabularyEmitter() {
     }
@@ -53,7 +58,8 @@ final class WatchVocabularyEmitter {
     /** The canonical names of the annotations the pair declares, in declaration order. */
     static List<String> annotationTypes(GraphDescriptor owner, GraphDescriptor peer) {
         String vocabulary = vocabularyName(owner, peer);
-        return ANNOTATIONS.stream().map((String name) -> vocabulary + '.' + name).toList();
+        return ANNOTATIONS.stream().map((VocabularyAnnotation annotation) ->
+            vocabulary + '.' + annotation.simpleName()).toList();
     }
 
     /**
@@ -67,7 +73,6 @@ final class WatchVocabularyEmitter {
     static GeneratedSource emit(GraphDescriptor owner, GraphDescriptor peer, Map<String, Set<String>> generated) {
         String vocabulary = vocabularyName(owner, peer);
         String simpleName = SymbolNames.nameWithin(owner.packageName(), vocabulary);
-        String pair = "machine = " + owner.facade() + ".class, peer = " + peer.facade() + ".class";
         requirePairTypesNameable(owner, peer, simpleName, generated);
 
         JavaSource source = new JavaSource();
@@ -83,12 +88,16 @@ final class WatchVocabularyEmitter {
         source.line("private " + simpleName + "() {");
         source.line("}");
 
-        watch(source, simpleName, pair, owner);
-        watches(source, simpleName, pair, owner, peer);
-        when(source, pair, owner, peer);
-        submachine(source, simpleName, pair, owner, peer);
-        submachines(source, simpleName, pair, owner, peer);
-        exit(source, simpleName, pair, owner, peer);
+        String machines = "{@link " + owner.facade() + "} over {@link " + peer.facade() + "}";
+        VocabularyWriter writer = new VocabularyWriter(source, new SimpleName(simpleName),
+            VocabularyWriter.argument(GeneratedVocabulary.MACHINE, owner.facade()) + ", "
+                + VocabularyWriter.argument(GeneratedVocabulary.PEER, peer.facade()));
+        watch(writer, owner);
+        writer.container(VocabularyAnnotation.WATCH, machines);
+        when(writer, owner, peer);
+        submachine(writer, owner, peer);
+        writer.container(VocabularyAnnotation.SUBMACHINE, machines);
+        exit(writer, owner, peer);
 
         source.outdent();
         source.line("}");
@@ -112,123 +121,74 @@ final class WatchVocabularyEmitter {
         named.put(owner.stateType(), "the state type " + owner.stateType() + " of " + owner.facade());
         named.put(owner.transitionType(), "the transition type " + owner.transitionType() + " of " + owner.facade());
         named.put(peer.stateType(), "the state type " + peer.stateType() + " of " + peer.facade());
-        Map<String, String> meanings = ApiEmitter.meanings(simpleName, owner.packageName(), ANNOTATIONS, generated);
+        Map<SimpleName, String> meanings = ApiEmitter.meanings(simpleName, owner.packageName(),
+            ANNOTATIONS.stream().map(VocabularyAnnotation::simpleName).toList(), generated);
         for (Map.Entry<String, String> name : named.entrySet()) {
             ApiEmitter.requireNameable(unit, meanings, name.getValue(), name.getKey(), owner.origin());
         }
     }
 
-    private static void watch(JavaSource source, String vocabulary, String pair, GraphDescriptor owner) {
-        describe(source, "Watches the peers of {@link " + owner.facade() + "} while it is in one state and",
+    private static void watch(VocabularyWriter writer, GraphDescriptor owner) {
+        writer.open(VocabularyAnnotation.WATCH,
+            "Watches the peers of {@link " + owner.facade() + "} while it is in one state and",
             "executes the transition of the first rule that holds.");
-        annotation(source, pair, "WATCH", "java.lang.annotation.ElementType.TYPE", Optional.of(vocabulary + ".Watches"),
-            "Watch");
         String property = MachineVocabularyEmitter.symbolClass(PropertySymbol.class);
-        element(source, owner.stateType() + " state();", "the state of the owner in which its peers are watched");
-        element(source, property + " peers();", "the property of the owner that reads its peers");
-        element(source, property + "[] owner() default {};", "the property of a peer that reads its owner, as an"
+        writer.element(owner.stateType(), Watch.STATE, "the state of the owner in which its peers are watched");
+        writer.element(property, Watch.PEERS, "the property of the owner that reads its peers");
+        writer.element(property + "[]", Watch.OWNER, "{}", "the property of a peer that reads its owner, as an"
             + " {@code Optional}, empty for a peer without one, or as the owner itself, never null; at most one, and a"
             + " watch declares exactly one of owner and ownerLookup");
-        element(source, MachineVocabularyEmitter.symbolClass(LookupSymbol.class) + "[] ownerLookup() default {};",
+        writer.element(MachineVocabularyEmitter.symbolClass(LookupSymbol.class) + "[]", Watch.OWNER_LOOKUP, "{}",
             "the exported lookup that finds the owner of a peer, {@code Optional<Owner> name(Peer)}, empty for a peer"
                 + " without one; at most one, and a watch declares exactly one of owner and ownerLookup");
-        element(source, vocabulary + ".When[] rules();", "the rules, in order: the first that holds is applied");
-        close(source);
+        writer.element(writer.reference(VocabularyAnnotation.WHEN) + "[]", Watch.RULES,
+            "the rules, in order: the first that holds is applied");
+        writer.close();
     }
 
-    private static void watches(JavaSource source, String vocabulary, String pair,
-            GraphDescriptor owner, GraphDescriptor peer) {
-        describe(source, "Holds the repeated {@link " + vocabulary + ".Watch} declarations of {@link "
-            + owner.facade() + "} over {@link " + peer.facade() + "}.");
-        annotation(source, pair, "WATCHES", "java.lang.annotation.ElementType.TYPE", Optional.empty(), "Watches");
-        element(source, vocabulary + ".Watch[] value();", "the repeated declarations");
-        close(source);
-    }
-
-    private static void when(JavaSource source, String pair, GraphDescriptor owner, GraphDescriptor peer) {
-        describe(source, "One watch rule: the condition or the filter over the peers' states that must hold,",
+    private static void when(VocabularyWriter writer, GraphDescriptor owner, GraphDescriptor peer) {
+        writer.open(VocabularyAnnotation.WHEN,
+            "One watch rule: the condition or the filter over the peers' states that must hold,",
             "and the transition of {@link " + owner.facade() + "} the entity executes.");
-        annotation(source, pair, "WHEN", "{}", Optional.empty(), "When");
-        element(source, MachineVocabularyEmitter.symbolClass(ConditionSymbol.class) + "[] condition() default {};",
+        writer.element(MachineVocabularyEmitter.symbolClass(ConditionSymbol.class) + "[]", When.CONDITION, "{}",
             "the condition that must hold, at most one; none by default");
-        element(source, peer.stateType() + "[] allIn() default {};",
+        writer.element(peer.stateType() + "[]", When.ALL_IN, "{}",
             "the state all the peers, at least one, must be in; none by default");
-        element(source, peer.stateType() + "[] anyIn() default {};",
+        writer.element(peer.stateType() + "[]", When.ANY_IN, "{}",
             "the state at least one peer must be in; none by default");
-        element(source, peer.stateType() + "[] noneIn() default {};",
+        writer.element(peer.stateType() + "[]", When.NONE_IN, "{}",
             "the state no peer may be in, which holds for no peers too; none by default");
-        element(source, owner.transitionType() + " transition();",
+        writer.element(owner.transitionType(), When.TRANSITION,
             "the transition the owner executes when the rule holds");
-        close(source);
+        writer.close();
     }
 
-    private static void submachine(JavaSource source, String vocabulary, String pair, GraphDescriptor owner,
-            GraphDescriptor peer) {
-        describe(source, "One sub-machine of {@link " + owner.facade() + "}: the state of {@link " + owner.facade()
+    private static void submachine(VocabularyWriter writer, GraphDescriptor owner, GraphDescriptor peer) {
+        writer.open(VocabularyAnnotation.SUBMACHINE,
+            "One sub-machine of {@link " + owner.facade() + "}: the state of {@link " + owner.facade()
                 + "} that holds a {@link " + peer.facade() + "},",
             "how to reach the child from the parent and back, and the transition of {@link " + owner.facade() + "}",
             "each terminal state of the child selects.");
-        annotation(source, pair, "SUBMACHINE", "java.lang.annotation.ElementType.TYPE",
-            Optional.of(vocabulary + ".Submachines"), "Submachine");
         String property = MachineVocabularyEmitter.symbolClass(PropertySymbol.class);
-        element(source, owner.stateType() + " state();", "the state of the parent that holds the child");
-        element(source, property + "[] child() default {};",
+        writer.element(owner.stateType(), Submachine.STATE, "the state of the parent that holds the child");
+        writer.element(property + "[]", Submachine.CHILD, "{}",
             "the property of the parent that reads the child, at most one; none by default");
-        element(source, property + "[] parent() default {};",
+        writer.element(property + "[]", Submachine.PARENT, "{}",
             "the property of the child that reads the parent, at most one; none by default");
-        element(source, MachineVocabularyEmitter.symbolClass(LookupSymbol.class) + "[] parentLookup() default {};",
+        writer.element(MachineVocabularyEmitter.symbolClass(LookupSymbol.class) + "[]", Submachine.PARENT_LOOKUP, "{}",
             "the lookup that finds the parent of a child, at most one; none by default");
-        element(source, vocabulary + ".Exit[] exits();", "the exits, one per terminal state of the child");
-        close(source);
+        writer.element(writer.reference(VocabularyAnnotation.EXIT) + "[]", Submachine.EXITS,
+            "the exits, one per terminal state of the child");
+        writer.close();
     }
 
-    private static void submachines(JavaSource source, String vocabulary, String pair,
-            GraphDescriptor owner, GraphDescriptor peer) {
-        describe(source, "Holds the repeated {@link " + vocabulary + ".Submachine} declarations of {@link "
-            + owner.facade() + "} over {@link " + peer.facade() + "}.");
-        annotation(source, pair, "SUBMACHINES", "java.lang.annotation.ElementType.TYPE", Optional.empty(),
-            "Submachines");
-        element(source, vocabulary + ".Submachine[] value();", "the repeated declarations");
-        close(source);
-    }
-
-    private static void exit(JavaSource source, String vocabulary, String pair, GraphDescriptor owner,
-            GraphDescriptor peer) {
-        describe(source, "One exit in the {@code exits} of a {@link " + vocabulary + ".Submachine}: a terminal state"
-                + " of {@link " + peer.facade() + "}",
+    private static void exit(VocabularyWriter writer, GraphDescriptor owner, GraphDescriptor peer) {
+        writer.open(VocabularyAnnotation.EXIT,
+            "One exit in the {@code exits} of a {@link " + writer.reference(VocabularyAnnotation.SUBMACHINE)
+                + "}: a terminal state of {@link " + peer.facade() + "}",
             "and the transition of {@link " + owner.facade() + "} it selects.");
-        annotation(source, pair, "EXIT", "{}", Optional.empty(), "Exit");
-        element(source, peer.stateType() + " on();", "the terminal state of the child");
-        element(source, owner.transitionType() + " transition();", "the transition of the parent that state selects");
-        close(source);
-    }
-
-    /** Writes one documented element of a nested annotation, as {@link MachineVocabularyEmitter#element} does. */
-    private static void element(JavaSource source, String declaration, String returns) {
-        MachineVocabularyEmitter.element(source, declaration, returns);
-    }
-
-    /** Writes the blank line and the documentation comment preceding one nested annotation. */
-    private static void describe(JavaSource source, String... javadoc) {
-        source.line("");
-        source.javadoc(javadoc);
-    }
-
-    /** Writes the metadata, target, retention and repeatability of one nested annotation and opens its body. */
-    private static void annotation(JavaSource source, String pair, String kind, String target,
-            Optional<String> container, String name) {
-        source.line("@" + GeneratedVocabulary.class.getName() + "(" + pair + ", value = "
-            + VocabularyKind.class.getName() + "." + kind + ")");
-        source.line("@java.lang.annotation.Target(" + target + ")");
-        source.line("@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)");
-        container.ifPresent((String repeated) ->
-            source.line("@java.lang.annotation.Repeatable(" + repeated + ".class)"));
-        source.line("public @interface " + name + " {");
-        source.indent();
-    }
-
-    private static void close(JavaSource source) {
-        source.outdent();
-        source.line("}");
+        writer.element(peer.stateType(), Exit.ON, "the terminal state of the child");
+        writer.element(owner.transitionType(), Exit.TRANSITION, "the transition of the parent that state selects");
+        writer.close();
     }
 }

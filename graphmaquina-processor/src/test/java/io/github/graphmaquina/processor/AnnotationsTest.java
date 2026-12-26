@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Definition;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -25,9 +26,9 @@ class AnnotationsTest {
                             .getAnnotationMirrors().get(0);
                     Annotations annotations = new Annotations(environment.getElementUtils());
                     refusals.add(assertThrows(IllegalArgumentException.class,
-                            () -> annotations.value(annotation, "values")).getMessage());
+                            () -> annotations.value(annotation, Definition.TERMINALS)).getMessage());
                 }));
 
-        assertEquals(List.of("java.lang.SuppressWarnings has no element values"), refusals, result.describe());
+        assertEquals(List.of("java.lang.SuppressWarnings has no element terminals"), refusals, result.describe());
     }
 }

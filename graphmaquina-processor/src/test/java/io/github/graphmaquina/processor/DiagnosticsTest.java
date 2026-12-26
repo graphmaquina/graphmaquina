@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Container;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,7 +50,7 @@ class DiagnosticsTest {
             starts.add(diagnostics.sourceStart(DiagnosticAnchor.of(type)));
             starts.add(diagnostics.sourceStart(DiagnosticAnchor.of(type, annotation)));
             starts.add(diagnostics.sourceStart(DiagnosticAnchor.of(type, annotation,
-                    new Annotations(environment.getElementUtils()).value(annotation, "value"))));
+                    new Annotations(environment.getElementUtils()).value(annotation, Container.VALUE))));
         }));
 
         assertEquals(List.of(OptionalLong.empty(), OptionalLong.empty(),

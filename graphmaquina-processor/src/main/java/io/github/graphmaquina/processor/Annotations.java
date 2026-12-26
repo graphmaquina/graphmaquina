@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import java.lang.annotation.Annotation;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,35 +29,37 @@ final class Annotations {
 
     /**
      * The values of one annotation mirror by element name, defaults included, as {@link #values} read them from javac,
-     * once. It answers for the one reader call that read it and is never kept.
+     * once. It answers for the one reader call that read it and is never kept, and for the elements {@code E} of the
+     * annotation that reader says it reads, so an element of another annotation does not compile.
      */
     @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
-    static final class Values {
+    static final class Values<E extends AnnotationElement> {
 
         private final AnnotationMirror mirror;
         private final Map<? extends ExecutableElement, ? extends AnnotationValue> read;
 
         /**
-         * The value of the element {@code name}, or empty when the mirror carries none: javac refuses an annotation
+         * The value of {@code element}, or empty when the mirror carries none: javac refuses an annotation
          * that omits an element without a default, and it leaves that element out of the mirror it hands over.
          */
-        Optional<AnnotationValue> find(String name) {
+        Optional<AnnotationValue> find(E element) {
             for (Map.Entry<? extends ExecutableElement, ? extends AnnotationValue> entry : read.entrySet()) {
-                if (entry.getKey().getSimpleName().contentEquals(name)) {
+                if (entry.getKey().getSimpleName().contentEquals(element.memberName().value())) {
                     return Optional.of(entry.getValue());
                 }
             }
             return Optional.empty();
         }
 
-        AnnotationValue value(String name) {
-            return find(name).orElseThrow(() ->
-                    new IllegalArgumentException(mirror.getAnnotationType() + " has no element " + name));
+        AnnotationValue value(E element) {
+            return find(element).orElseThrow(() ->
+                    new IllegalArgumentException(
+                            mirror.getAnnotationType() + " has no element " + element.memberName()));
         }
 
         /** The values of an array element; a single non-array value is returned as a one-element list. */
-        List<AnnotationValue> array(String name) {
-            AnnotationValue value = value(name);
+        List<AnnotationValue> array(E element) {
+            AnnotationValue value = value(element);
             List<AnnotationValue> values = new ArrayList<>();
             if (value.getValue() instanceof List<?> list) {
                 for (Object item : list) {
@@ -86,7 +89,7 @@ final class Annotations {
             if (is(mirror, single)) {
                 found.add(mirror);
             } else if (is(mirror, container)) {
-                found.addAll(annotations(mirror, "value"));
+                found.addAll(annotations(mirror, AnnotationElement.Container.VALUE));
             }
         }
         return found;
@@ -98,54 +101,54 @@ final class Annotations {
     }
 
     /** The values of {@code mirror}, defaults included, read from javac once for every lookup a reader makes. */
-    Values values(AnnotationMirror mirror) {
-        return new Values(mirror, elements.getElementValuesWithDefaults(mirror));
+    <E extends AnnotationElement> Values<E> values(AnnotationMirror mirror) {
+        return new Values<>(mirror, elements.getElementValuesWithDefaults(mirror));
     }
 
     /**
-     * The value of the element {@code name}, or empty when the mirror carries none: javac refuses an annotation
+     * The value of {@code element}, or empty when the mirror carries none: javac refuses an annotation
      * that omits an element without a default, and it leaves that element out of the mirror it hands over.
      */
-    Optional<AnnotationValue> find(AnnotationMirror mirror, String name) {
-        return values(mirror).find(name);
+    Optional<AnnotationValue> find(AnnotationMirror mirror, AnnotationElement element) {
+        return this.<AnnotationElement>values(mirror).find(element);
     }
 
-    AnnotationValue value(AnnotationMirror mirror, String name) {
-        return values(mirror).value(name);
+    AnnotationValue value(AnnotationMirror mirror, AnnotationElement element) {
+        return this.<AnnotationElement>values(mirror).value(element);
     }
 
-    String string(AnnotationMirror mirror, String name) {
-        return (String) value(mirror, name).getValue();
+    String string(AnnotationMirror mirror, AnnotationElement element) {
+        return (String) value(mirror, element).getValue();
     }
 
     /** The values of an array element; a single non-array value is returned as a one-element list. */
-    List<AnnotationValue> array(AnnotationMirror mirror, String name) {
-        return values(mirror).array(name);
+    List<AnnotationValue> array(AnnotationMirror mirror, AnnotationElement element) {
+        return this.<AnnotationElement>values(mirror).array(element);
     }
 
-    List<String> strings(AnnotationMirror mirror, String name) {
+    List<String> strings(AnnotationMirror mirror, AnnotationElement element) {
         List<String> strings = new ArrayList<>();
-        for (AnnotationValue value : array(mirror, name)) {
+        for (AnnotationValue value : array(mirror, element)) {
             strings.add((String) value.getValue());
         }
         return strings;
     }
 
-    TypeMirror type(AnnotationMirror mirror, String name) {
-        return (TypeMirror) value(mirror, name).getValue();
+    TypeMirror type(AnnotationMirror mirror, AnnotationElement element) {
+        return (TypeMirror) value(mirror, element).getValue();
     }
 
-    List<TypeMirror> types(AnnotationMirror mirror, String name) {
+    List<TypeMirror> types(AnnotationMirror mirror, AnnotationElement element) {
         List<TypeMirror> types = new ArrayList<>();
-        for (AnnotationValue value : array(mirror, name)) {
+        for (AnnotationValue value : array(mirror, element)) {
             types.add((TypeMirror) value.getValue());
         }
         return types;
     }
 
-    List<AnnotationMirror> annotations(AnnotationMirror mirror, String name) {
+    List<AnnotationMirror> annotations(AnnotationMirror mirror, AnnotationElement element) {
         List<AnnotationMirror> nested = new ArrayList<>();
-        for (AnnotationValue value : array(mirror, name)) {
+        for (AnnotationValue value : array(mirror, element)) {
             nested.add((AnnotationMirror) value.getValue());
         }
         return nested;

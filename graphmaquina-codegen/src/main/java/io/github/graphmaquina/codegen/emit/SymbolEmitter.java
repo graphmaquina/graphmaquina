@@ -6,6 +6,8 @@ import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.PropertyDescriptor;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import io.github.graphmaquina.symbol.ActionSymbol;
 import io.github.graphmaquina.symbol.ConditionSymbol;
 import io.github.graphmaquina.symbol.GuardSymbol;
@@ -89,7 +91,8 @@ final class SymbolEmitter {
         String packageName = lastDot < 0 ? "" : container.substring(0, lastDot);
         String simpleName = container.substring(lastDot + 1);
         String host = symbols.get(0).host();
-        List<String> symbolNames = symbols.stream().map(SymbolEmitter::simpleName).toList();
+        List<SimpleName> symbolNames = symbols.stream()
+            .map((SymbolDescriptor symbol) -> new SimpleName(simpleName(symbol))).toList();
         // A refusal is anchored at the symbol whose type takes the host's first segment, or else at the first one.
         SourceLocation anchor = symbols.stream()
             .filter((SymbolDescriptor symbol) -> simpleName(symbol).equals(ApiEmitter.firstSegment(host)))
@@ -127,8 +130,10 @@ final class SymbolEmitter {
         String name = simpleName(symbol);
         source.line("");
         source.javadoc(documentation(symbol));
-        source.line("@" + GeneratedSymbol.class.getName() + "(host = " + symbol.host()
-            + ".class, member = \"" + symbol.member() + "\", kinds = " + kinds(symbol) + ")");
+        source.line("@" + GeneratedSymbol.class.getName() + "(" + AnnotationElement.GeneratedSymbol.HOST.memberName()
+            + " = " + symbol.host() + ".class, " + AnnotationElement.GeneratedSymbol.MEMBER.memberName() + " = \""
+            + symbol.member() + "\", " + AnnotationElement.GeneratedSymbol.KINDS.memberName() + " = "
+            + kinds(symbol) + ")");
         source.line("public static final class " + name + " implements " + implemented(symbol) + " {");
         source.indent();
         source.line("");

@@ -6,6 +6,7 @@ import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.processor.gen.BoundInvocation;
 import io.github.graphmaquina.processor.model.Binding;
@@ -191,7 +192,8 @@ final class SymbolResolver {
                     + ", not " + ExportValidator.name(kind));
             return Optional.empty();
         }
-        if (!(TypedValues.classLiteral(annotations.value(metadata.get(), "host")) instanceof DeclaredType host)) {
+        if (!(TypedValues.classLiteral(annotations.value(metadata.get(), AnnotationElement.GeneratedSymbol.HOST))
+                instanceof DeclaredType host)) {
             anchor.report(diagnostics, DiagnosticCode.SG605,
                     name + " names no host to call " + descriptor.member() + " on");
             return Optional.empty();

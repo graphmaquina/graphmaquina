@@ -4,11 +4,12 @@ import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Container;
+import io.github.graphmaquina.codegen.vocabulary.VocabularyAnnotation;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import javax.lang.model.element.AnnotationMirror;
@@ -26,8 +27,6 @@ import javax.lang.model.util.Elements;
  */
 final class VocabularyRegistry {
 
-    private static final Map<VocabularyKind, VocabularyKind> CONTAINERS = containers();
-
     private final Set<String> generated;
     private final Annotations annotations;
 
@@ -41,7 +40,8 @@ final class VocabularyRegistry {
      * repeatable container of that kind alike, in declaration order.
      */
     List<AnnotationMirror> findAll(Element element, VocabularyKind kind) {
-        VocabularyKind container = CONTAINERS.get(kind);
+        Optional<VocabularyKind> container = VocabularyAnnotation.of(kind).container()
+                .map(VocabularyAnnotation::kind);
         List<AnnotationMirror> found = new ArrayList<>();
         for (AnnotationMirror mirror : element.getAnnotationMirrors()) {
             Optional<VocabularyKind> declared = kindOf(mirror);
@@ -50,8 +50,8 @@ final class VocabularyRegistry {
             }
             if (declared.get() == kind) {
                 found.add(mirror);
-            } else if (declared.get() == container) {
-                for (AnnotationMirror repeated : annotations.annotations(mirror, "value")) {
+            } else if (declared.equals(container)) {
+                for (AnnotationMirror repeated : annotations.annotations(mirror, Container.VALUE)) {
                     if (kindOf(repeated).filter(nested -> nested == kind).isPresent()) {
                         found.add(repeated);
                     }
@@ -69,7 +69,8 @@ final class VocabularyRegistry {
         }
         return annotations.find(type, GeneratedVocabulary.class)
                 .map(metadata -> VocabularyKind.valueOf(
-                        TypedValues.enumConstant(annotations.value(metadata, "value")).getSimpleName().toString()));
+                        TypedValues.enumConstant(annotations.value(metadata,
+                                AnnotationElement.GeneratedVocabulary.VALUE)).getSimpleName().toString()));
     }
 
     /** Every generated annotation type of the compilation: the ones it produces and the ones it depends on. */
@@ -79,17 +80,5 @@ final class VocabularyRegistry {
             types.addAll(dependency.annotationTypes());
         }
         return Set.copyOf(types);
-    }
-
-    /** The container each repeatable kind is held by; a kind that is not repeatable has none. */
-    private static Map<VocabularyKind, VocabularyKind> containers() {
-        Map<VocabularyKind, VocabularyKind> containers = new EnumMap<>(VocabularyKind.class);
-        containers.put(VocabularyKind.STATE_POLICY, VocabularyKind.STATE_POLICIES);
-        containers.put(VocabularyKind.TRANSITION, VocabularyKind.TRANSITIONS);
-        containers.put(VocabularyKind.REJECT, VocabularyKind.REJECTS);
-        containers.put(VocabularyKind.WATCH, VocabularyKind.WATCHES);
-        containers.put(VocabularyKind.SUBMACHINE, VocabularyKind.SUBMACHINES);
-        containers.put(VocabularyKind.AUTOMATIC_ORDER, VocabularyKind.AUTOMATIC_ORDERS);
-        return Map.copyOf(containers);
     }
 }

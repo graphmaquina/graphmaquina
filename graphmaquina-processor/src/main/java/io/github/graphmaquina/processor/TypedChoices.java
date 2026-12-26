@@ -1,6 +1,9 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Choice;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Transition;
+import io.github.graphmaquina.codegen.vocabulary.VocabularyAnnotation;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.processor.gen.ResultTypes;
 import io.github.graphmaquina.processor.model.ChoiceModel;
@@ -96,11 +99,11 @@ final class TypedChoices {
         List<ChoiceModel> choices = new ArrayList<>();
         for (ExecutableElement method : declared) {
             Optional<AnnotationMirror> choice = checks.own(method, VocabularyKind.CHOICE, facade).stream().findFirst();
-            if (choice.isEmpty() || annotations.find(choice.get(), "value").isEmpty()) {
+            if (choice.isEmpty() || annotations.find(choice.get(), Choice.VALUE).isEmpty()) {
                 // javac refuses a Choice that omits its candidates, and leaves them out.
                 continue;
             }
-            List<AnnotationValue> values = annotations.array(choice.get(), "value");
+            List<AnnotationValue> values = annotations.array(choice.get(), Choice.VALUE);
             Optional<List<String>> candidates = TypedValues.constantNames(values, types.transitionsElement());
             if (candidates.isEmpty()) {
                 // javac has already refused a candidate it could not read as a constant of this machine's own enum.
@@ -120,10 +123,10 @@ final class TypedChoices {
      * SG516 at {@code choice}, a {@code Choice} that {@code method} carries beside a vocabulary of another role,
      * {@code other}, a {@code Transition} or a {@code Check}: a choice is declared on a method of its own.
      */
-    void checkAlone(ExecutableElement method, AnnotationMirror choice, String other) {
+    void checkAlone(ExecutableElement method, AnnotationMirror choice, VocabularyAnnotation other) {
         DiagnosticAnchor.of(method, choice).report(diagnostics, DiagnosticCode.SG516, method.getSimpleName()
-                + " carries a Choice and a " + other + ": a Choice is declared on a method of its own, without a"
-                + " Transition or a Check");
+                + " carries a Choice and a " + other.simpleName() + ": a Choice is declared on a method of its own,"
+                + " without a Transition or a Check");
     }
 
     /**
@@ -270,7 +273,7 @@ final class TypedChoices {
             return true;
         }
         for (AnnotationMirror transition : checks.own(graph.facade(), VocabularyKind.TRANSITION, graph.facade())) {
-            Optional<String> named = annotations.find(transition, "id").flatMap((AnnotationValue value) ->
+            Optional<String> named = annotations.find(transition, Transition.ID).flatMap((AnnotationValue value) ->
                     TypedValues.constantName(value, graph.types().transitionsElement()));
             if (named.isPresent() && named.get().equals(candidate)) {
                 return true;

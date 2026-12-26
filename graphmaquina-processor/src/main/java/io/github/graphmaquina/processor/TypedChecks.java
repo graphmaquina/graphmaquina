@@ -3,6 +3,9 @@ package io.github.graphmaquina.processor;
 import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
 import io.github.graphmaquina.api.Eligibility;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Check;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Transition;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.processor.model.CheckModel;
 import io.github.graphmaquina.processor.model.MachineTypes;
@@ -77,7 +80,8 @@ final class TypedChecks {
         Map<String, ExecutableElement> checked = new LinkedHashMap<>();
         for (ExecutableElement method : declared) {
             Optional<AnnotationMirror> check = own(method, VocabularyKind.CHECK, facade).stream().findFirst();
-            Optional<AnnotationValue> id = check.flatMap((AnnotationMirror mirror) -> annotations.find(mirror, "id"));
+            Optional<AnnotationValue> id = check.flatMap((AnnotationMirror mirror) ->
+                    annotations.find(mirror, Check.ID));
             Optional<String> identifier = id.flatMap((AnnotationValue value) ->
                     TypedValues.constantName(value, types.transitionsElement()));
             if (identifier.isEmpty()) {
@@ -135,7 +139,7 @@ final class TypedChecks {
     boolean declaredOnAMethod(TypeElement facade, String identifier, MachineTypes types) {
         for (ExecutableElement method : ElementFilter.methodsIn(facade.getEnclosedElements())) {
             for (AnnotationMirror transition : own(method, VocabularyKind.TRANSITION, facade)) {
-                Optional<String> named = annotations.find(transition, "id").flatMap((AnnotationValue value) ->
+                Optional<String> named = annotations.find(transition, Transition.ID).flatMap((AnnotationValue value) ->
                         TypedValues.constantName(value, types.transitionsElement()));
                 if (named.isPresent() && named.get().equals(identifier)) {
                     return true;
@@ -151,7 +155,8 @@ final class TypedChecks {
         for (AnnotationMirror mirror : vocabulary.findAll(element, kind)) {
             TypeElement declaration = (TypeElement) mirror.getAnnotationType().asElement();
             AnnotationMirror metadata = annotations.find(declaration, GeneratedVocabulary.class).orElseThrow();
-            TypeMirror machine = TypedValues.classLiteral(annotations.value(metadata, "machine"));
+            TypeMirror machine = TypedValues.classLiteral(annotations.value(metadata,
+                    AnnotationElement.GeneratedVocabulary.MACHINE));
             if (machine instanceof DeclaredType declared && declared.asElement().equals(facade)) {
                 own.add(mirror);
             }

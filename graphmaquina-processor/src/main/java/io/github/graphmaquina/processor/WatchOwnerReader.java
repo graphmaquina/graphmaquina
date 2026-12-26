@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Watch;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.processor.model.Binding;
 import io.github.graphmaquina.processor.model.MachineTypes;
@@ -26,9 +27,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 final class WatchOwnerReader {
 
-    private static final String OWNER = "owner";
-    private static final String OWNER_LOOKUP = "ownerLookup";
-
     private final PropertyResolver properties;
     private final SymbolResolver symbols;
     private final Signatures signatures;
@@ -41,16 +39,16 @@ final class WatchOwnerReader {
      */
     Optional<WatchOwner> read(TypeElement facade, AnnotationMirror watch, String state, MachineTypes machine,
             MachineTypes peer) {
-        boolean owner = declares(watch, OWNER);
-        if (owner == declares(watch, OWNER_LOOKUP)) {
+        boolean owner = declares(watch, Watch.OWNER);
+        if (owner == declares(watch, Watch.OWNER_LOOKUP)) {
             DiagnosticAnchor.of(facade, watch).report(diagnostics, DiagnosticCode.SG405, "the watch of " + state
                     + " declares " + (owner ? "both owner and ownerLookup" : "neither owner nor ownerLookup")
                     + ": it declares exactly one of them");
             return Optional.empty();
         }
-        String name = owner ? OWNER : OWNER_LOOKUP;
-        Optional<AnnotationValue> value = TypedValues.optional(annotations.values(watch), name,
-                DiagnosticAnchor.of(facade, watch, annotations.value(watch, name)), diagnostics);
+        Watch element = owner ? Watch.OWNER : Watch.OWNER_LOOKUP;
+        Optional<AnnotationValue> value = TypedValues.optional(annotations.values(watch), element,
+                DiagnosticAnchor.of(facade, watch, annotations.value(watch, element)), diagnostics);
         Optional<TypeMirror> symbol = value.flatMap(TypedValues::symbol);
         if (symbol.isEmpty()) {
             return Optional.empty();
@@ -74,8 +72,8 @@ final class WatchOwnerReader {
                 .map((Binding binding) -> new WatchOwner.Lookup(binding));
     }
 
-    /** Whether the watch declares at least one value in the element {@code name}. */
-    private boolean declares(AnnotationMirror watch, String name) {
-        return annotations.find(watch, name).isPresent() && !annotations.array(watch, name).isEmpty();
+    /** Whether the watch declares at least one value in {@code element}. */
+    private boolean declares(AnnotationMirror watch, Watch element) {
+        return annotations.find(watch, element).isPresent() && !annotations.array(watch, element).isEmpty();
     }
 }

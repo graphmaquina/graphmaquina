@@ -5,6 +5,8 @@ import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
+import io.github.graphmaquina.codegen.vocabulary.VocabularyAnnotation;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -121,7 +123,8 @@ final class VocabularyPlacement {
     /** The machine {@code annotation} was generated for, as its {@code GeneratedVocabulary} metadata names it. */
     private Optional<String> machine(TypeElement annotation) {
         return annotations.find(annotation, GeneratedVocabulary.class)
-                .map((AnnotationMirror metadata) -> TypedValues.classLiteral(annotations.value(metadata, "machine")))
+                .map((AnnotationMirror metadata) -> TypedValues.classLiteral(annotations.value(metadata,
+                        AnnotationElement.GeneratedVocabulary.MACHINE)))
                 .filter((TypeMirror machine) -> machine instanceof DeclaredType)
                 .map((TypeMirror machine) -> ((TypeElement) ((DeclaredType) machine).asElement()).getQualifiedName()
                         .toString());
@@ -175,8 +178,8 @@ final class VocabularyPlacement {
      */
     private static String readOn(Optional<VocabularyKind> role, String facade) {
         if (role.equals(Optional.of(VocabularyKind.CHECK)) || role.equals(Optional.of(VocabularyKind.CHOICE))) {
-            return "a " + (role.get() == VocabularyKind.CHECK ? "Check" : "Choice") + " is declared on an abstract"
-                    + " method of " + facade;
+            return "a " + VocabularyAnnotation.of(role.get()).simpleName() + " is declared on an abstract method of "
+                    + facade;
         }
         return "an edge is declared on an abstract operation of " + facade + ", or on " + facade + " itself";
     }
@@ -185,7 +188,8 @@ final class VocabularyPlacement {
     private Optional<VocabularyKind> kindOf(TypeElement annotation) {
         return annotations.find(annotation, GeneratedVocabulary.class)
                 .map((AnnotationMirror metadata) -> VocabularyKind.valueOf(TypedValues.enumConstant(
-                        annotations.value(metadata, "value")).getSimpleName().toString()));
+                        annotations.value(metadata, AnnotationElement.GeneratedVocabulary.VALUE))
+                        .getSimpleName().toString()));
     }
 
     private boolean isFacade(TypeElement type) {

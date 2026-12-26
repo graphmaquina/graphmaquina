@@ -1,6 +1,8 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.StatePolicy;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Transition;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -100,7 +102,7 @@ public final class ManifestProcessors {
                 return;
             }
             for (AnnotationMirror policy : vocabulary.findAll(type, VocabularyKind.STATE_POLICY)) {
-                for (javax.lang.model.element.AnnotationValue state : values.array(policy, "state")) {
+                for (javax.lang.model.element.AnnotationValue state : values.array(policy, StatePolicy.STATE)) {
                     POLICIES.add(TypedValues.enumConstant(state).getSimpleName().toString());
                 }
             }
@@ -119,7 +121,7 @@ public final class ManifestProcessors {
         private static void recordActionsOfMethod(Annotations values, VocabularyRegistry vocabulary,
                 ExecutableElement method) {
             for (AnnotationMirror transition : vocabulary.findAll(method, VocabularyKind.TRANSITION)) {
-                for (javax.lang.model.element.AnnotationValue action : values.array(transition, "action")) {
+                for (javax.lang.model.element.AnnotationValue action : values.array(transition, Transition.ACTION)) {
                     ACTIONS.add(TypedValues.classLiteral(action).toString());
                 }
             }

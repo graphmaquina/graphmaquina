@@ -6,6 +6,7 @@ import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -192,15 +193,15 @@ public final class ApiEmitter {
      *
      * @param generated the simple names of the top-level types generated in each package
      */
-    static Map<String, String> meanings(String simpleName, String packageName, Collection<String> nested,
+    static Map<SimpleName, String> meanings(String simpleName, String packageName, Collection<SimpleName> nested,
             Map<String, Set<String>> generated) {
-        Map<String, String> meanings = new LinkedHashMap<>();
-        for (String type : nested) {
+        Map<SimpleName, String> meanings = new LinkedHashMap<>();
+        for (SimpleName type : nested) {
             meanings.put(type, "its own nested type " + simpleName + '.' + type);
         }
         for (String type : generated.getOrDefault(packageName, Set.of())) {
-            meanings.putIfAbsent(type, "the type " + SymbolNames.qualified(packageName, type) + " generated in "
-                + (packageName.isEmpty() ? "the unnamed package" : "package " + packageName));
+            meanings.putIfAbsent(new SimpleName(type), "the type " + SymbolNames.qualified(packageName, type)
+                + " generated in " + (packageName.isEmpty() ? "the unnamed package" : "package " + packageName));
         }
         return meanings;
     }
@@ -221,10 +222,10 @@ public final class ApiEmitter {
      * @param origin the declaration the refusal is anchored at
      * @throws CodegenException {@code SG603} anchored at {@code origin}
      */
-    static void requireNameable(String unit, Map<String, String> meanings, String described, String name,
+    static void requireNameable(String unit, Map<SimpleName, String> meanings, String described, String name,
             SourceLocation origin) {
         String first = firstSegment(name);
-        String meaning = meanings.get(first);
+        String meaning = meanings.get(new SimpleName(first));
         if (meaning != null) {
             throw new CodegenException(DiagnosticCode.SG603,
                 unit + " cannot name " + described + ": inside it, " + first

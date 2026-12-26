@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.time.Duration;
 import java.util.Optional;
@@ -34,9 +35,9 @@ final class TypedTimeouts {
      * empty too, with nothing reported, for a value javac has already refused.
      */
     Optional<Duration> read(AnnotationMirror timeout, DiagnosticAnchor anchor) {
-        Annotations.Values declared = annotations.values(timeout);
-        if (!(declared.value("seconds").getValue() instanceof Long seconds)
-                || !(declared.value("nanos").getValue() instanceof Integer nanos)) {
+        Annotations.Values<AnnotationElement.Timeout> declared = annotations.values(timeout);
+        if (!(declared.value(AnnotationElement.Timeout.SECONDS).getValue() instanceof Long seconds)
+                || !(declared.value(AnnotationElement.Timeout.NANOS).getValue() instanceof Integer nanos)) {
             // javac has already refused a value it could not read as the number the element declares.
             return Optional.empty();
         }

@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import io.github.graphmaquina.annotation.GenerateGraphApi;
 import io.github.graphmaquina.annotation.GraphPeers;
 import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import java.util.Collections;
@@ -65,7 +66,7 @@ final class TypedPairs {
         if (mirror.isEmpty()) {
             return new Peers(mirror, Map.of(), Set.of());
         }
-        for (AnnotationValue value : annotations.array(mirror.get(), "value")) {
+        for (AnnotationValue value : annotations.array(mirror.get(), AnnotationElement.GraphPeers.VALUE)) {
             Optional<TypeElement> peer = element(value);
             if (peer.isEmpty()) {
                 // javac has already refused a value it could not read as the machine the element declares.
@@ -160,13 +161,15 @@ final class TypedPairs {
 
     /** The one peer the pair of {@code declared} names, or empty when it names none or several. Reports nothing. */
     Optional<TypeElement> peerOf(AnnotationMirror declared) {
-        List<AnnotationValue> pair = annotations.array(metadata(declared), "peer");
+        List<AnnotationValue> pair = annotations.array(metadata(declared),
+                AnnotationElement.GeneratedVocabulary.PEER);
         return pair.size() == 1 ? element(pair.get(0)) : Optional.empty();
     }
 
     /** The machine the vocabulary {@code declared} was generated for, as its metadata names it. */
     private TypeMirror machine(AnnotationMirror declared) {
-        return TypedValues.classLiteral(annotations.value(metadata(declared), "machine"));
+        return TypedValues.classLiteral(annotations.value(metadata(declared),
+                AnnotationElement.GeneratedVocabulary.MACHINE));
     }
 
     private AnnotationMirror metadata(AnnotationMirror declared) {

@@ -2,6 +2,10 @@ package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.annotation.GraphGuard;
 import io.github.graphmaquina.api.TransitionKind;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Definition;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Recovery;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Transition;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.processor.model.Binding;
 import io.github.graphmaquina.processor.model.MachineTypes;
@@ -63,7 +67,7 @@ final class TypedTransitions {
      * {@code machine}.
      */
     Optional<String> identifier(AnnotationMirror mirror, MachineTypes machine) {
-        return annotations.find(mirror, "id")
+        return annotations.find(mirror, Transition.ID)
                 .flatMap((AnnotationValue value) -> TypedValues.constantName(value, machine.transitionsElement()));
     }
 
@@ -77,10 +81,10 @@ final class TypedTransitions {
     Optional<TransitionModel> read(Element element, AnnotationMirror mirror, MachineTypes machine,
             String operation, Optional<Binding> defaultAfterCommit) {
         int before = diagnostics.errors();
-        Annotations.Values declared = annotations.values(mirror);
-        Optional<AnnotationValue> declaredId = declared.find("id");
-        Optional<AnnotationValue> declaredFrom = declared.find("from");
-        Optional<AnnotationValue> declaredTo = declared.find("to");
+        Annotations.Values<Transition> declared = annotations.values(mirror);
+        Optional<AnnotationValue> declaredId = declared.find(Transition.ID);
+        Optional<AnnotationValue> declaredFrom = declared.find(Transition.FROM);
+        Optional<AnnotationValue> declaredTo = declared.find(Transition.TO);
         if (declaredId.isEmpty() || declaredFrom.isEmpty() || declaredTo.isEmpty()) {
             // javac refuses an annotation that omits an element it requires, and leaves that element out.
             return Optional.empty();
@@ -92,22 +96,23 @@ final class TypedTransitions {
             return Optional.empty();
         }
 
-        Optional<AnnotationValue> declaredAction = single(element, mirror, declared, "action");
+        Optional<AnnotationValue> declaredAction = single(element, mirror, declared, Transition.ACTION);
         Optional<Binding> action = declaredAction.flatMap((AnnotationValue value) ->
                 resolve(value, Bindings.Role.ACTION, element, mirror, machine));
         List<Binding> guards = guards(element, mirror, declared, machine);
-        Optional<AnnotationValue> declaredTimeout = single(element, mirror, declared, "timeout");
+        Optional<AnnotationValue> declaredTimeout = single(element, mirror, declared, Transition.TIMEOUT);
         Optional<Duration> timeout = declaredTimeout.flatMap((AnnotationValue value) ->
                 duration(value, element, mirror));
-        Optional<String> onFailure = single(element, mirror, declared, "onFailure")
+        Optional<String> onFailure = single(element, mirror, declared, Transition.ON_FAILURE)
                 .flatMap((AnnotationValue value) -> TypedValues.constantName(value, machine.transitionsElement()));
-        List<AnnotationValue> failsOnValues = classValues(declared.array("failsOn"));
+        List<AnnotationValue> failsOnValues = classValues(declared.array(Transition.FAILS_ON));
         List<TypeMirror> failsOn = classes(failsOnValues);
         structure.checkFailsOn(failsOn, failsOnValues, element, mirror);
         List<RecoveryModel> recoveries = recoveries(declared, machine);
         structure.checkRecoveries(recoveries, failsOn, failsOnValues, element, mirror);
-        Optional<Binding> afterCommit = afterCommit(element, mirror, declared, machine)
-                .or(() -> flag(declared, "gate") || flag(declared, "external") ? Optional.empty() : defaultAfterCommit);
+        Optional<Binding> afterCommit = afterCommit(element, mirror, declared, Transition.AFTER_COMMIT, machine)
+                .or(() -> flag(declared, Transition.GATE) || flag(declared, Transition.EXTERNAL) ? Optional.empty()
+                        : defaultAfterCommit);
 
         structure.checkActionRequired(declaredAction.isPresent(), onFailure, failsOn, timeout, "",
                 DiagnosticAnchor.of(element, mirror, declaredTo.get()));
@@ -115,20 +120,21 @@ final class TypedTransitions {
                 DiagnosticAnchor.of(element, mirror, declaredTo.get()));
         structure.checkAsyncTimeout(timeout, action,
                 DiagnosticAnchor.of(element, mirror, declaredTimeout.orElse(declaredTo.get())));
-        automaticChecks.checkContinuationHasRoute(flag(declared, "onFailureContinues"), onFailure, id.get(),
-                from.get(), to.get(), DiagnosticAnchor.of(element, mirror, declared.value("onFailureContinues")));
+        automaticChecks.checkContinuationHasRoute(flag(declared, Transition.ON_FAILURE_CONTINUES), onFailure,
+                id.get(), from.get(), to.get(),
+                DiagnosticAnchor.of(element, mirror, declared.value(Transition.ON_FAILURE_CONTINUES)));
         return diagnostics.errors() > before
                 ? Optional.empty()
                 : Optional.of(new TransitionModel(id.get(), from.get(), to.get(),
                         action.isPresent() ? TransitionKind.ACTION : TransitionKind.MOVE, label(action, operation),
                         action, guards, onFailure, failsOn, timeout, afterCommit, recoveries,
-                        flag(declared, "automatic"), flag(declared, "onFailureContinues"), flag(declared, "gate"),
-                        flag(declared, "external")));
+                        flag(declared, Transition.AUTOMATIC), flag(declared, Transition.ON_FAILURE_CONTINUES),
+                        flag(declared, Transition.GATE), flag(declared, Transition.EXTERNAL)));
     }
 
-    /** Whether the boolean element {@code name} of {@code declared} holds {@code true}, its default being false. */
-    private static boolean flag(Annotations.Values declared, String name) {
-        return declared.find(name).map(AnnotationValue::getValue).map(Boolean.TRUE::equals).orElse(false);
+    /** Whether the boolean {@code element} of {@code declared} holds {@code true}, its default being false. */
+    private static <E extends AnnotationElement> boolean flag(Annotations.Values<E> declared, E element) {
+        return declared.find(element).map(AnnotationValue::getValue).map(Boolean.TRUE::equals).orElse(false);
     }
 
     /**
@@ -136,29 +142,29 @@ final class TypedTransitions {
      * the states of {@code machine}, or empty when one of them is not, which javac has refused; {@code SG507} at
      * {@code declaredFrom}, the value of its {@code from}, when it declares none.
      */
-    private Optional<List<String>> origins(Element element, AnnotationMirror mirror, Annotations.Values declared,
-            AnnotationValue declaredFrom, MachineTypes machine) {
-        List<AnnotationValue> fromValues = declared.array("from");
+    private Optional<List<String>> origins(Element element, AnnotationMirror mirror,
+            Annotations.Values<Transition> declared, AnnotationValue declaredFrom, MachineTypes machine) {
+        List<AnnotationValue> fromValues = declared.array(Transition.FROM);
         structure.checkFrom(!fromValues.isEmpty(), DiagnosticAnchor.of(element, mirror, declaredFrom));
         return TypedValues.constantNames(fromValues, machine.statesElement());
     }
 
-    /** Resolves the optional hook on a definition or transition at its own declaration. */
+    /** Resolves the optional hook of the {@code Definition} {@code mirror} at its own declaration. */
     Optional<Binding> afterCommit(Element element, AnnotationMirror mirror, MachineTypes machine) {
-        return afterCommit(element, mirror, annotations.values(mirror), machine);
+        return afterCommit(element, mirror, annotations.values(mirror), Definition.AFTER_COMMIT, machine);
     }
 
-    /** The same, with {@code declared}, the values of {@code mirror}, read already. */
-    private Optional<Binding> afterCommit(Element element, AnnotationMirror mirror, Annotations.Values declared,
-            MachineTypes machine) {
-        return single(element, mirror, declared, "afterCommit")
+    /** The hook that {@code hook} names, an element of {@code declared}, the values of {@code mirror}. */
+    private <E extends AnnotationElement> Optional<Binding> afterCommit(Element element, AnnotationMirror mirror,
+            Annotations.Values<E> declared, E hook, MachineTypes machine) {
+        return single(element, mirror, declared, hook)
                 .flatMap((AnnotationValue value) -> resolve(value, Bindings.Role.HOOK, element, mirror, machine));
     }
 
-    /** The one value of the element {@code name} of {@code declared}, and empty when the element holds none. */
-    private Optional<AnnotationValue> single(Element element, AnnotationMirror mirror, Annotations.Values declared,
-            String name) {
-        return TypedValues.optional(declared, name, DiagnosticAnchor.of(element, mirror, declared.value(name)),
+    /** The one value {@code declared} holds in {@code read}, and empty when that element holds none. */
+    private <E extends AnnotationElement> Optional<AnnotationValue> single(Element element, AnnotationMirror mirror,
+            Annotations.Values<E> declared, E read) {
+        return TypedValues.optional(declared, read, DiagnosticAnchor.of(element, mirror, declared.value(read)),
                 diagnostics);
     }
 
@@ -167,12 +173,12 @@ final class TypedTransitions {
      * whose member has the simple name of an earlier one's: the generated guard is named by that simple name, which a
      * rejection reports, so two guards of one edge that shared it could not be told apart.
      */
-    private List<Binding> guards(Element element, AnnotationMirror mirror, Annotations.Values declared,
-            MachineTypes machine) {
+    private List<Binding> guards(Element element, AnnotationMirror mirror,
+            Annotations.Values<Transition> declared, MachineTypes machine) {
         List<Binding> guards = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
         Map<String, TypeMirror> named = new HashMap<>();
-        for (AnnotationValue value : declared.array("guards")) {
+        for (AnnotationValue value : declared.array(Transition.GUARDS)) {
             if (!(value.getValue() instanceof TypeMirror symbol)) {
                 continue;
             }
@@ -208,7 +214,8 @@ final class TypedTransitions {
      */
     private List<AnnotationValue> propagates(Binding guard) {
         return annotations.find(guard.method(), GraphGuard.class)
-                .map((AnnotationMirror marker) -> classValues(annotations.array(marker, "propagates")))
+                .map((AnnotationMirror marker) -> classValues(annotations.array(marker,
+                        AnnotationElement.GraphGuard.PROPAGATES)))
                 .orElse(List.of());
     }
 
@@ -231,9 +238,9 @@ final class TypedTransitions {
     }
 
     /** The recovery rules {@code declared} holds in its {@code recoveries}, in declaration order. */
-    private List<RecoveryModel> recoveries(Annotations.Values declared, MachineTypes machine) {
+    private List<RecoveryModel> recoveries(Annotations.Values<Transition> declared, MachineTypes machine) {
         List<RecoveryModel> recoveries = new ArrayList<>();
-        for (AnnotationValue value : declared.array("recoveries")) {
+        for (AnnotationValue value : declared.array(Transition.RECOVERIES)) {
             if (value.getValue() instanceof AnnotationMirror recovery) {
                 recovery(recovery, machine).ifPresent(recoveries::add);
             }
@@ -246,17 +253,17 @@ final class TypedTransitions {
      * a constant of {@code machine}'s own enum. A type of its failsOn javac could not read as a class is left out.
      */
     private Optional<RecoveryModel> recovery(AnnotationMirror recovery, MachineTypes machine) {
-        Annotations.Values declared = annotations.values(recovery);
-        Optional<AnnotationValue> declaredKind = declared.find("kind");
-        Optional<AnnotationValue> declaredTransition = declared.find("transition");
+        Annotations.Values<Recovery> declared = annotations.values(recovery);
+        Optional<AnnotationValue> declaredKind = declared.find(Recovery.KIND);
+        Optional<AnnotationValue> declaredTransition = declared.find(Recovery.TRANSITION);
         if (declaredKind.isEmpty() || declaredTransition.isEmpty()
                 || !(declaredKind.get().getValue() instanceof TypeMirror kind)) {
             return Optional.empty();
         }
         Optional<String> transition = TypedValues.constantName(declaredTransition.get(), machine.transitionsElement());
-        List<AnnotationValue> failsOnValues = classValues(declared.array("failsOn"));
+        List<AnnotationValue> failsOnValues = classValues(declared.array(Recovery.FAILS_ON));
         return transition.map((String identifier) -> new RecoveryModel(kind, identifier, classes(failsOnValues),
-                recovery, declaredKind.get(), failsOnValues, flag(declared, "continueChain")));
+                recovery, declaredKind.get(), failsOnValues, flag(declared, Recovery.CONTINUE_CHAIN)));
     }
 
     /** The exception types an array element names, skipping any value javac could not read as a class. */

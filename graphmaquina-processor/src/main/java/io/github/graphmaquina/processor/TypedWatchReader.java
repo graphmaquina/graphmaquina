@@ -1,6 +1,8 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Watch;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.When;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.processor.model.Binding;
 import io.github.graphmaquina.processor.model.MachineTypes;
@@ -39,7 +41,7 @@ import javax.lang.model.type.TypeMirror;
 final class TypedWatchReader {
 
     /** The four elements of a rule, exactly one of which a {@code When} declares. */
-    private static final List<String> ALTERNATIVES = List.of("condition", "allIn", "anyIn", "noneIn");
+    private static final List<When> ALTERNATIVES = List.of(When.CONDITION, When.ALL_IN, When.ANY_IN, When.NONE_IN);
 
     private final VocabularyRegistry vocabulary;
     private final TypedPairs pairs;
@@ -84,9 +86,9 @@ final class TypedWatchReader {
     private Optional<WatchModel> read(TypeElement facade, AnnotationMirror watch, MachineTypes machine,
             TypeElement peerElement, Set<String> states) {
         int before = diagnostics.errors();
-        Optional<AnnotationValue> declaredState = annotations.find(watch, "state");
-        Optional<AnnotationValue> declaredPeers = annotations.find(watch, "peers");
-        Optional<AnnotationValue> declaredRules = annotations.find(watch, "rules");
+        Optional<AnnotationValue> declaredState = annotations.find(watch, Watch.STATE);
+        Optional<AnnotationValue> declaredPeers = annotations.find(watch, Watch.PEERS);
+        Optional<AnnotationValue> declaredRules = annotations.find(watch, Watch.RULES);
         if (declaredState.isEmpty() || declaredPeers.isEmpty() || declaredRules.isEmpty()) {
             // javac refuses a Watch that omits an element it requires, and leaves that element out.
             return Optional.empty();
@@ -110,7 +112,7 @@ final class TypedWatchReader {
         Optional<Property> peersOf = TypedValues.symbol(declaredPeers.get()).flatMap((TypeMirror property) ->
                 properties.peers(property, machine, peer, DiagnosticAnchor.of(facade, watch, declaredPeers.get())));
         Optional<WatchOwner> owner = owners.read(facade, watch, state.get(), machine, peer);
-        List<AnnotationMirror> declared = annotations.annotations(watch, "rules");
+        List<AnnotationMirror> declared = annotations.annotations(watch, Watch.RULES);
         if (declared.isEmpty()) {
             DiagnosticAnchor.of(facade, watch, declaredRules.get()).report(diagnostics, DiagnosticCode.SG404,
                     "the watch of " + state.get() + " declares no rule");
@@ -155,31 +157,32 @@ final class TypedWatchReader {
     private Optional<RuleModel> rule(TypeElement facade, AnnotationMirror rule, MachineTypes machine,
             MachineTypes peer) {
         int before = diagnostics.errors();
-        Optional<AnnotationValue> declaredTransition = annotations.find(rule, "transition");
+        Optional<AnnotationValue> declaredTransition = annotations.find(rule, When.TRANSITION);
         if (declaredTransition.isEmpty()) {
             // javac refuses a When that omits the transition it requires, and leaves that element out.
             return Optional.empty();
         }
-        List<String> given = new ArrayList<>();
-        for (String alternative : ALTERNATIVES) {
+        List<When> given = new ArrayList<>();
+        for (When alternative : ALTERNATIVES) {
             if (!values(rule, alternative).isEmpty()) {
                 given.add(alternative);
             }
         }
         if (given.size() != 1) {
             DiagnosticAnchor.of(facade, rule).report(diagnostics, DiagnosticCode.SG508, "a rule declares exactly one of"
-                    + " condition, allIn, anyIn or noneIn; this one declares " + (given.isEmpty() ? "none" : given));
+                    + " condition, allIn, anyIn or noneIn; this one declares "
+                    + (given.isEmpty() ? "none" : given.stream().map(When::memberName).toList()));
             return Optional.empty();
         }
         Optional<String> executed = TypedValues.constantName(declaredTransition.get(), machine.transitionsElement());
-        String alternative = given.get(0);
+        When alternative = given.get(0);
         Optional<AnnotationValue> value = TypedValues.optional(annotations.values(rule), alternative,
                 DiagnosticAnchor.of(facade, rule), diagnostics);
         if (executed.isEmpty() || value.isEmpty()) {
             return Optional.empty();
         }
         DiagnosticAnchor anchor = DiagnosticAnchor.of(facade, rule, value.get());
-        Optional<RuleModel> read = alternative.equals("condition")
+        Optional<RuleModel> read = alternative == When.CONDITION
                 ? condition(value.get(), executed.get(), machine, peer, anchor)
                 : filter(value.get(), executed.get(), alternative, peer);
         return diagnostics.errors() > before ? Optional.empty() : read;
@@ -194,22 +197,23 @@ final class TypedWatchReader {
     }
 
     /** A rule that filters the peers' states; the constant is read against the peer's own enum. */
-    private Optional<RuleModel> filter(AnnotationValue value, String executed, String alternative, MachineTypes peer) {
+    private Optional<RuleModel> filter(AnnotationValue value, String executed, When alternative, MachineTypes peer) {
         return TypedValues.constantName(value, peer.statesElement())
                 .map((String argument) -> new RuleModel(kind(alternative), argument, Optional.empty(), executed));
     }
 
-    /** The values of an array element, and none when this annotation does not declare that element at all. */
-    private List<AnnotationValue> values(AnnotationMirror mirror, String name) {
-        return annotations.find(mirror, name).isEmpty() ? List.of() : annotations.array(mirror, name);
+    /** The values of an array element of {@code rule}, and none when it does not declare that element at all. */
+    private List<AnnotationValue> values(AnnotationMirror rule, When element) {
+        return annotations.find(rule, element).isEmpty() ? List.of() : annotations.array(rule, element);
     }
 
-    private static RuleKind kind(String alternative) {
+    private static RuleKind kind(When alternative) {
         return switch (alternative) {
-            case "allIn" -> RuleKind.ALL_IN;
-            case "anyIn" -> RuleKind.ANY_IN;
-            case "noneIn" -> RuleKind.NONE_IN;
-            default -> throw new IllegalArgumentException(alternative + " is not a filter of a watch rule");
+            case ALL_IN -> RuleKind.ALL_IN;
+            case ANY_IN -> RuleKind.ANY_IN;
+            case NONE_IN -> RuleKind.NONE_IN;
+            case CONDITION, TRANSITION -> throw new IllegalArgumentException(
+                    alternative.memberName() + " is not a filter of a watch rule");
         };
     }
 }

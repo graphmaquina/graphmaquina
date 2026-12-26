@@ -12,6 +12,7 @@ import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.PropertyDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -233,7 +234,8 @@ final class ManifestChecks {
             return Optional.of("lists " + type + " as generated vocabulary, but that type carries no"
                 + " @GeneratedVocabulary metadata");
         }
-        Optional<String> machine = typeName(annotations.value(metadata.get(), "machine"));
+        Optional<String> machine = typeName(annotations.value(metadata.get(),
+                AnnotationElement.GeneratedVocabulary.MACHINE));
         if (machine.isEmpty()) {
             return Optional.of("lists " + type + ", whose machine this compilation does not declare");
         }
@@ -241,7 +243,8 @@ final class ManifestChecks {
         if (graph.isEmpty()) {
             return Optional.of("lists " + type + ", whose machine " + machine.get() + " it does not describe");
         }
-        for (AnnotationValue peer : annotations.array(metadata.get(), "peer")) {
+        for (AnnotationValue peer : annotations.array(metadata.get(),
+                AnnotationElement.GeneratedVocabulary.PEER)) {
             Optional<String> name = typeName(peer);
             if (name.isEmpty()) {
                 return Optional.of("lists " + type + ", whose peer this compilation does not declare");
@@ -277,20 +280,21 @@ final class ManifestChecks {
             return Optional.of("describes " + symbol.qualifiedName() + " as a generated symbol, but that type"
                 + " carries no @GeneratedSymbol metadata");
         }
-        Optional<String> host = typeName(annotations.value(metadata.get(), "host"));
+        Optional<String> host = typeName(annotations.value(metadata.get(),
+                AnnotationElement.GeneratedSymbol.HOST));
         Optional<TypeElement> hostType =
                 Optional.ofNullable(CanonicalNames.type(members, symbol.host(), hostPackage));
         if (host.isPresent() && !host.get().equals(symbol.host())) {
             return Optional.of("describes " + symbol.qualifiedName() + " on the host " + symbol.host()
                 + ", but that type names " + host.get());
         }
-        String member = annotations.string(metadata.get(), "member");
+        String member = annotations.string(metadata.get(), AnnotationElement.GeneratedSymbol.MEMBER);
         if (!member.equals(symbol.member())) {
             return Optional.of("describes " + symbol.qualifiedName() + " as the member " + symbol.member()
                 + ", but that type names " + member);
         }
         Set<String> declared = new LinkedHashSet<>();
-        for (AnnotationValue kind : annotations.array(metadata.get(), "kinds")) {
+        for (AnnotationValue kind : annotations.array(metadata.get(), AnnotationElement.GeneratedSymbol.KINDS)) {
             declared.add(TypedValues.enumConstant(kind).getSimpleName().toString());
         }
         if (!declared.equals(names(symbol.kinds()))) {

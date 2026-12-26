@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.source.util.Trees;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Container;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Recovery;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Transition;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.processor.model.RecoveryModel;
 import java.io.File;
@@ -97,8 +100,8 @@ class AnnotationSourcesTest {
             int[] found = {0};
             inspect(sample, (Element element) -> {
                 for (AnnotationMirror annotation : element.getAnnotationMirrors()) {
-                    AnnotationValue array = annotations.value(annotation, "value");
-                    for (AnnotationValue value : annotations.array(annotation, "value")) {
+                    AnnotationValue array = annotations.value(annotation, Container.VALUE);
+                    for (AnnotationValue value : annotations.array(annotation, Container.VALUE)) {
                         Optional<AnnotationSources.Location> location = sources.find(element, annotation, value);
                         if (element.getSimpleName().contentEquals("omitted")) {
                             assertTrue(location.isEmpty());
@@ -148,7 +151,7 @@ class AnnotationSourcesTest {
                 }
             });
             AnnotationMirror annotation = sample.getAnnotationMirrors().getFirst();
-            AnnotationValue readable = annotations.array(annotation, "value").getFirst();
+            AnnotationValue readable = annotations.array(annotation, Container.VALUE).getFirst();
             assertEquals(source.indexOf("String.class"),
                     sources.find(sample, annotation, readable).orElseThrow().start());
         });
@@ -177,7 +180,7 @@ class AnnotationSourcesTest {
             TypeElement sample = environment.getElementUtils().getTypeElement("fx.Sample");
             inspect(sample, (Element element) -> {
                 for (AnnotationMirror annotation : element.getAnnotationMirrors()) {
-                    AnnotationValue value = annotations.value(annotation, "value");
+                    AnnotationValue value = annotations.value(annotation, Container.VALUE);
                     DiagnosticAnchor anchor = DiagnosticAnchor.of(element, annotation, value);
                     assertEquals(element.equals(sample), diagnostics.sourceStart(anchor).isPresent());
                     anchor.report(diagnostics, DiagnosticCode.SG102, element.getSimpleName().toString());
@@ -203,20 +206,20 @@ class AnnotationSourcesTest {
             Annotations annotations = new Annotations(environment.getElementUtils());
             TypeElement carrier = environment.getElementUtils().getTypeElement("fx.Carrier");
             AnnotationMirror edge = carrier.getAnnotationMirrors().getFirst();
-            AnnotationMirror rule = annotations.annotations(edge, "recoveries").getFirst();
-            List<AnnotationValue> ruleValues = annotations.array(rule, "failsOn");
-            AnnotationValue kind = annotations.value(rule, "kind");
+            AnnotationMirror rule = annotations.annotations(edge, Transition.RECOVERIES).getFirst();
+            List<AnnotationValue> ruleValues = annotations.array(rule, Recovery.FAILS_ON);
+            AnnotationValue kind = annotations.value(rule, Recovery.KIND);
             RecoveryModel recovery = new RecoveryModel((TypeMirror) kind.getValue(), "RETRY",
-                    annotations.types(rule, "failsOn"), rule, kind, ruleValues, false);
+                    annotations.types(rule, Recovery.FAILS_ON), rule, kind, ruleValues, false);
             for (AnnotationValue value : ruleValues) {
                 assertTrue(diagnostics.sourceStart(DiagnosticAnchor.of(carrier, rule, value)).isEmpty());
             }
-            for (AnnotationValue value : annotations.array(edge, "failsOn")) {
+            for (AnnotationValue value : annotations.array(edge, Transition.FAILS_ON)) {
                 assertTrue(diagnostics.sourceStart(DiagnosticAnchor.of(carrier, edge, value)).isEmpty());
             }
             new StructuralChecks(new Signatures(environment.getElementUtils(), environment.getTypeUtils()), diagnostics)
-                    .checkRecoveries(List.of(recovery), annotations.types(edge, "failsOn"),
-                            annotations.array(edge, "failsOn"), carrier, edge);
+                    .checkRecoveries(List.of(recovery), annotations.types(edge, Transition.FAILS_ON),
+                            annotations.array(edge, Transition.FAILS_ON), carrier, edge);
             assertEquals(2, diagnostics.errors());
         });
         Run result = compile("Trigger",
@@ -257,15 +260,15 @@ class AnnotationSourcesTest {
             TypeElement carrier = environment.getElementUtils().getTypeElement("fx.Carrier");
             AnnotationMirror edge = carrier.getAnnotationMirrors().getFirst();
             List<RecoveryModel> recoveries = new ArrayList<>();
-            for (AnnotationMirror rule : annotations.annotations(edge, "recoveries")) {
-                AnnotationValue kind = annotations.value(rule, "kind");
+            for (AnnotationMirror rule : annotations.annotations(edge, Transition.RECOVERIES)) {
+                AnnotationValue kind = annotations.value(rule, Recovery.KIND);
                 recoveries.add(new RecoveryModel((TypeMirror) kind.getValue(), "RETRY",
-                        annotations.types(rule, "failsOn"), rule, kind, annotations.array(rule, "failsOn"),
-                        false));
+                        annotations.types(rule, Recovery.FAILS_ON), rule, kind,
+                        annotations.array(rule, Recovery.FAILS_ON), false));
             }
             new StructuralChecks(new Signatures(environment.getElementUtils(), environment.getTypeUtils()), diagnostics)
-                    .checkRecoveries(recoveries, annotations.types(edge, "failsOn"),
-                            annotations.array(edge, "failsOn"), carrier, edge);
+                    .checkRecoveries(recoveries, annotations.types(edge, Transition.FAILS_ON),
+                            annotations.array(edge, Transition.FAILS_ON), carrier, edge);
             assertEquals(1, diagnostics.errors());
         });
         Run result = compile("Carrier", source, processor);

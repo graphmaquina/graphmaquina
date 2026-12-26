@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.ArrayList;
 import java.util.List;
@@ -85,16 +86,16 @@ final class TypedValues {
     }
 
     /**
-     * The one value of the array element {@code name} of {@code declared}, which is how an annotation declares
+     * The one value of the array {@code element} of {@code declared}, which is how an annotation declares
      * something the model holds at most once: none is empty, one is that value, and more is empty after reporting
      * {@code SG607}. Reading the first, or the last, of several would silently drop a declaration the author wrote.
      */
-    static Optional<AnnotationValue> optional(Annotations.Values declared, String name, DiagnosticAnchor anchor,
-            Diagnostics diagnostics) {
-        List<AnnotationValue> values = declared.array(name);
+    static <E extends AnnotationElement> Optional<AnnotationValue> optional(Annotations.Values<E> declared, E element,
+            DiagnosticAnchor anchor, Diagnostics diagnostics) {
+        List<AnnotationValue> values = declared.array(element);
         if (values.size() > 1) {
             anchor.report(diagnostics, DiagnosticCode.SG607,
-                    name + " declares " + values.size() + " values but holds one at most");
+                    element.memberName() + " declares " + values.size() + " values but holds one at most");
             return Optional.empty();
         }
         return values.isEmpty() ? Optional.empty() : Optional.of(values.get(0));

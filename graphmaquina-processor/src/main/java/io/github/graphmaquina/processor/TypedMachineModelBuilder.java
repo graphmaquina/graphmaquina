@@ -3,6 +3,12 @@ package io.github.graphmaquina.processor;
 import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
 import io.github.graphmaquina.api.AutomaticChain;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.AutomaticOrder;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Definition;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Reject;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.StatePolicy;
+import io.github.graphmaquina.codegen.vocabulary.VocabularyAnnotation;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.processor.model.AutomaticOrderModel;
 import io.github.graphmaquina.processor.model.Binding;
@@ -182,18 +188,18 @@ final class TypedMachineModelBuilder {
      */
     private Optional<MachineModel> model(TypeElement type, MachineTypes types, AnnotationMirror definition,
                                          int before) {
-        Optional<AnnotationValue> declaredInitial = annotations.find(definition, "initial");
-        Optional<AnnotationValue> declaredState = annotations.find(definition, "state");
-        Optional<AnnotationValue> declaredId = annotations.find(definition, "id");
+        Optional<AnnotationValue> declaredInitial = annotations.find(definition, Definition.INITIAL);
+        Optional<AnnotationValue> declaredState = annotations.find(definition, Definition.STATE);
+        Optional<AnnotationValue> declaredId = annotations.find(definition, Definition.ID);
         if (declaredInitial.isEmpty() || declaredState.isEmpty() || declaredId.isEmpty()) {
             // javac refuses a Definition that omits an element it requires, and leaves that element out.
             return Optional.empty();
         }
         Optional<String> initial = TypedValues.constantName(declaredInitial.get(), types.statesElement());
-        Optional<List<String>> terminals = TypedValues.constantNames(annotations.array(definition, "terminals"),
-                types.statesElement());
-        Optional<List<String>> cycleAllowed = TypedValues.constantNames(annotations.array(definition, "allowsCycle"),
-                types.statesElement());
+        Optional<List<String>> terminals = TypedValues.constantNames(
+                annotations.array(definition, Definition.TERMINALS), types.statesElement());
+        Optional<List<String>> cycleAllowed = TypedValues.constantNames(
+                annotations.array(definition, Definition.ALLOWS_CYCLE), types.statesElement());
         if (initial.isEmpty() || terminals.isEmpty() || cycleAllowed.isEmpty()) {
             return Optional.empty();
         }
@@ -245,7 +251,7 @@ final class TypedMachineModelBuilder {
      * not read the value, which it has already reported.
      */
     private String automaticChain(AnnotationMirror definition) {
-        return annotations.find(definition, "automaticChain")
+        return annotations.find(definition, Definition.AUTOMATIC_CHAIN)
                 .filter((AnnotationValue value) -> value.getValue() instanceof VariableElement)
                 .map((AnnotationValue value) -> TypedValues.enumConstant(value).getSimpleName().toString())
                 .orElse(AutomaticChain.AFTER_COMMIT.name());
@@ -261,12 +267,12 @@ final class TypedMachineModelBuilder {
         List<StatePolicyModel> policies = new ArrayList<>();
         Set<String> declared = new LinkedHashSet<>();
         for (AnnotationMirror policy : own(type, VocabularyKind.STATE_POLICY, type)) {
-            Optional<AnnotationValue> declaredReason = annotations.find(policy, "otherwise");
-            if (annotations.find(policy, "state").isEmpty() || declaredReason.isEmpty()) {
+            Optional<AnnotationValue> declaredReason = annotations.find(policy, StatePolicy.OTHERWISE);
+            if (annotations.find(policy, StatePolicy.STATE).isEmpty() || declaredReason.isEmpty()) {
                 // javac refuses a StatePolicy that omits an element it requires, and leaves that element out.
                 continue;
             }
-            List<AnnotationValue> values = annotations.array(policy, "state");
+            List<AnnotationValue> values = annotations.array(policy, StatePolicy.STATE);
             Optional<List<String>> states = TypedValues.constantNames(values, types.statesElement());
             if (states.isEmpty() || !(declaredReason.get().getValue() instanceof String reason)) {
                 continue;
@@ -297,14 +303,14 @@ final class TypedMachineModelBuilder {
     private List<AutomaticOrderModel> automaticOrders(TypeElement type, MachineTypes types) {
         List<AutomaticOrderModel> orders = new ArrayList<>();
         for (AnnotationMirror order : own(type, VocabularyKind.AUTOMATIC_ORDER, type)) {
-            Optional<AnnotationValue> declaredFrom = annotations.find(order, "from");
-            Optional<AnnotationValue> declaredTransitions = annotations.find(order, "transitions");
+            Optional<AnnotationValue> declaredFrom = annotations.find(order, AutomaticOrder.FROM);
+            Optional<AnnotationValue> declaredTransitions = annotations.find(order, AutomaticOrder.TRANSITIONS);
             if (declaredFrom.isEmpty() || declaredTransitions.isEmpty()) {
                 continue;
             }
             Optional<String> from = TypedValues.constantName(declaredFrom.get(), types.statesElement());
-            Optional<List<String>> identifiers = TypedValues.constantNames(annotations.array(order, "transitions"),
-                    types.transitionsElement());
+            Optional<List<String>> identifiers = TypedValues.constantNames(
+                    annotations.array(order, AutomaticOrder.TRANSITIONS), types.transitionsElement());
             if (from.isPresent() && identifiers.isPresent()) {
                 orders.add(new AutomaticOrderModel(from.get(), identifiers.get(), order));
             }
@@ -317,9 +323,9 @@ final class TypedMachineModelBuilder {
         List<RejectionModel> rejections = new ArrayList<>();
         Set<String> declared = new LinkedHashSet<>();
         for (AnnotationMirror reject : own(type, VocabularyKind.REJECT, type)) {
-            Optional<AnnotationValue> declaredFrom = annotations.find(reject, "from");
-            Optional<AnnotationValue> declaredTransition = annotations.find(reject, "transition");
-            Optional<AnnotationValue> declaredReason = annotations.find(reject, "reason");
+            Optional<AnnotationValue> declaredFrom = annotations.find(reject, Reject.FROM);
+            Optional<AnnotationValue> declaredTransition = annotations.find(reject, Reject.TRANSITION);
+            Optional<AnnotationValue> declaredReason = annotations.find(reject, Reject.REASON);
             if (declaredFrom.isEmpty() || declaredTransition.isEmpty() || declaredReason.isEmpty()) {
                 continue;
             }
@@ -401,7 +407,7 @@ final class TypedMachineModelBuilder {
                 checks.checkNotOnOperation(method, checked.get(0));
             }
             if (!chosen.isEmpty()) {
-                choices.checkAlone(method, chosen.get(0), "Transition");
+                choices.checkAlone(method, chosen.get(0), VocabularyAnnotation.TRANSITION);
             }
             operation(method, mirrors, types, defaultAfterCommit, owners).ifPresent(operations::add);
         }
@@ -421,7 +427,7 @@ final class TypedMachineModelBuilder {
         } else if (checked.isEmpty()) {
             choiceMethods.add(method);
         } else {
-            choices.checkAlone(method, chosen.get(0), "Check");
+            choices.checkAlone(method, chosen.get(0), VocabularyAnnotation.CHECK);
         }
     }
 
@@ -549,7 +555,8 @@ final class TypedMachineModelBuilder {
         }
         TypeElement declaration = (TypeElement) mirror.getAnnotationType().asElement();
         AnnotationMirror metadata = annotations.find(declaration, GeneratedVocabulary.class).orElseThrow();
-        TypeMirror machine = TypedValues.classLiteral(annotations.value(metadata, "machine"));
+        TypeMirror machine = TypedValues.classLiteral(annotations.value(metadata,
+                AnnotationElement.GeneratedVocabulary.MACHINE));
         DiagnosticAnchor.of(element, mirror).report(diagnostics, DiagnosticCode.SG606, declaration.getQualifiedName()
                 + " is the vocabulary of " + machine + ", not of " + facade.getQualifiedName());
         return false;
