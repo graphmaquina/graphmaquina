@@ -9,6 +9,7 @@ import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.PublishedEntries;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.codegen.model.MachineParameter;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.PropertyDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
@@ -29,7 +30,6 @@ import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
-import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
@@ -163,33 +163,34 @@ final class ManifestChecks {
      * enums declare them.
      */
     private static Optional<String> enums(GraphDescriptor graph, MemberIndex members, Types types) {
-        Optional<String> states = constants(graph, "state", 1, graph.stateType(), graph.states(), members, types);
+        Optional<String> states = constants(graph, MachineParameter.STATE, graph.stateType(), graph.states(),
+                members, types);
         if (states.isPresent()) {
             return states;
         }
-        return constants(graph, "transition", 2, graph.transitionType(), graph.transitions(), members, types);
+        return constants(graph, MachineParameter.TRANSITION, graph.transitionType(), graph.transitions(), members,
+                types);
     }
 
     /**
-     * One enum of {@code graph}, the {@code role} enum, which its facade passes to {@code Machine} at
-     * {@code position}: it must still be declared, still be an enum, and still declare {@code claimed}. An enum this
+     * One enum of {@code graph}, which its facade passes to {@code Machine} for {@code parameter}: it must still be declared, still be an enum, and still declare {@code claimed}. An enum this
      * compilation does not declare that the facade, as javac reads it, still passes to {@code Machine}, a type javac
      * cannot resolve spelled as the index names it, is missing from this compilation's classpath, which says nothing
      * of the index: that type may live in another artifact the classpath leaves out, or the producer's artifact may
      * have lost it.
      */
-    private static Optional<String> constants(GraphDescriptor graph, String role, int position, String type,
+    private static Optional<String> constants(GraphDescriptor graph, MachineParameter parameter, String type,
             List<String> claimed, MemberIndex members, Types types) {
         Optional<TypeElement> found = Optional.ofNullable(CanonicalNames.type(members, type, graph.packageName()));
-        if (found.isEmpty() && passesUnresolved(graph, position, type, members, types)) {
-            return Optional.of("describes the machine " + graph.facade() + " over the " + role + " enum " + type
+        if (found.isEmpty() && passesUnresolved(graph, parameter, type, members, types)) {
+            return Optional.of("describes the machine " + graph.facade() + " over the " + parameter + " enum " + type
                 + ", which that machine passes to Machine but this compilation's classpath does not declare"
                 + PublishedEntries.MISSING_TYPE_REMEDY);
         }
         Optional<TypeElement> declaration =
                 found.filter((TypeElement element) -> element.getKind() == ElementKind.ENUM);
         if (declaration.isEmpty()) {
-            return Optional.of("describes the machine " + graph.facade() + " over the " + role + " enum " + type
+            return Optional.of("describes the machine " + graph.facade() + " over the " + parameter + " enum " + type
                 + ", which this compilation does not declare");
         }
         List<String> declared = new ArrayList<>();
@@ -199,22 +200,21 @@ final class ManifestChecks {
             }
         }
         if (!declared.equals(claimed)) {
-            return Optional.of("gives " + type + " the " + role + "s " + claimed
-                + ", but that enum now declares " + declared);
+            return Optional.of(PublishedEntries.staleConstants(type, parameter, claimed, declared));
         }
         return Optional.empty();
     }
 
     /**
-     * Whether the facade of {@code graph}, as javac reads it, passes {@code Machine} at {@code position} a type javac
+     * Whether the facade of {@code graph}, as javac reads it, passes {@code Machine} for {@code parameter} a type javac
      * cannot resolve whose name is {@code type}.
      */
-    private static boolean passesUnresolved(GraphDescriptor graph, int position, String type, MemberIndex members,
-            Types types) {
+    private static boolean passesUnresolved(GraphDescriptor graph, MachineParameter parameter, String type,
+            MemberIndex members, Types types) {
         return Optional.ofNullable(CanonicalNames.type(members, graph.facade(), graph.packageName()))
                 .flatMap((TypeElement facade) -> StructuralChecks.findMachine(types, facade.asType()))
-                .filter((DeclaredType machine) -> machine.getTypeArguments().size() > position)
-                .map((DeclaredType machine) -> machine.getTypeArguments().get(position))
+                .filter((DeclaredType machine) -> machine.getTypeArguments().size() > parameter.position())
+                .map((DeclaredType machine) -> machine.getTypeArguments().get(parameter.position()))
                 .filter((TypeMirror argument) -> argument.getKind() == TypeKind.ERROR && name(argument).equals(type))
                 .isPresent();
     }

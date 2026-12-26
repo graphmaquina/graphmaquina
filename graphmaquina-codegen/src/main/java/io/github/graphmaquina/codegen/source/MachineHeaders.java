@@ -5,6 +5,7 @@ import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.emit.ApiEmitter;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.codegen.model.MachineParameter;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.ArrayList;
@@ -76,20 +77,16 @@ public final class MachineHeaders {
                         Collections.newSetFromMap(new IdentityHashMap<>()), new ArrayList<>())
                 .orElseThrow(() -> new CodegenException(DiagnosticCode.SG601,
                         facade + " does not extend " + MACHINE, origin));
-        Map<TypeParameterKey, TypeUse> arguments = binding.arguments();
-        TypeUse.Declared entity = declared(arguments.get(new TypeParameterKey(MACHINE, 0)),
-                "entity", facade, origin);
-        TypeUse.Declared state = declared(arguments.get(new TypeParameterKey(MACHINE, 1)),
-                "state", facade, origin);
+        TypeUse.Declared entity = declared(binding, MachineParameter.ENTITY, facade, origin);
+        TypeUse.Declared state = declared(binding, MachineParameter.STATE, facade, origin);
 
-        if (binding.type(new TypeParameterKey(MACHINE, 0)).isEmpty()) {
+        if (binding.type(key(MachineParameter.ENTITY)).isEmpty()) {
             throw new CodegenException(DiagnosticCode.SG601,
                     "the entity type " + entity.render() + " of " + facade + " is unresolved", origin);
         }
-        TypeHeader stateHeader = enumType(binding, 1, "state", state, facade, origin);
-        TypeUse.Declared transition = declared(arguments.get(new TypeParameterKey(MACHINE, 2)),
-            "transition", facade, origin);
-        TypeHeader transitionHeader = enumType(binding, 2, "transition", transition, facade, origin);
+        TypeHeader stateHeader = enumType(binding, MachineParameter.STATE, state, facade, origin);
+        TypeUse.Declared transition = declared(binding, MachineParameter.TRANSITION, facade, origin);
+        TypeHeader transitionHeader = enumType(binding, MachineParameter.TRANSITION, transition, facade, origin);
         if (transitionHeader == stateHeader) {
             throw new CodegenException(DiagnosticCode.SG601,
                     "the machine " + facade + " uses " + stateHeader.canonicalName()
@@ -179,10 +176,10 @@ public final class MachineHeaders {
     static Optional<Enums> enumsOf(@NonNull DeclarationIndex index, @NonNull TypeHeader facade) {
         Optional<Binding> binding = specialization(index, facade, new Binding(Map.of(), Map.of()),
                 Collections.newSetFromMap(new IdentityHashMap<>()), new ArrayList<>());
-        Optional<TypeHeader> state = binding.flatMap((Binding bound) -> bound.type(new TypeParameterKey(MACHINE, 1)))
+        Optional<TypeHeader> state = binding.flatMap((Binding bound) -> bound.type(key(MachineParameter.STATE)))
                 .filter((TypeHeader type) -> type.kind() == ElementKind.ENUM);
         Optional<TypeHeader> transition = binding
-                .flatMap((Binding bound) -> bound.type(new TypeParameterKey(MACHINE, 2)))
+                .flatMap((Binding bound) -> bound.type(key(MachineParameter.TRANSITION)))
                 .filter((TypeHeader type) -> type.kind() == ElementKind.ENUM);
         return state.flatMap((TypeHeader stateType) -> transition.map((TypeHeader transitionType) ->
                 new Enums(stateType, transitionType)));
@@ -199,7 +196,8 @@ public final class MachineHeaders {
     static Optional<String> undeclaredEnum(@NonNull DeclarationIndex index, @NonNull TypeHeader facade) {
         return specialization(index, facade, new Binding(Map.of(), Map.of()),
                         Collections.newSetFromMap(new IdentityHashMap<>()), new ArrayList<>())
-                .flatMap((Binding bound) -> undeclared(bound, 1, "state").or(() -> undeclared(bound, 2, "transition")));
+                .flatMap((Binding bound) -> undeclared(bound, MachineParameter.STATE)
+                        .or(() -> undeclared(bound, MachineParameter.TRANSITION)));
     }
 
     /**
@@ -224,12 +222,17 @@ public final class MachineHeaders {
         return arguments < 0 ? spelled : spelled.substring(0, arguments);
     }
 
-    /** The {@code role} type bound at {@code position} of {@code Machine}, if a declared type no header resolves. */
-    private static Optional<String> undeclared(Binding binding, int position, String role) {
-        TypeParameterKey parameter = new TypeParameterKey(MACHINE, position);
-        return binding.argument(parameter)
-                .filter((TypeUse argument) -> argument instanceof TypeUse.Declared && binding.type(parameter).isEmpty())
-                .map((TypeUse argument) -> "the " + role + " type " + argument.render());
+    /** The type bound to {@code parameter}, if a declared type no header resolves. */
+    private static Optional<String> undeclared(Binding binding, MachineParameter parameter) {
+        return binding.argument(key(parameter))
+                .filter((TypeUse argument) ->
+                        argument instanceof TypeUse.Declared && binding.type(key(parameter)).isEmpty())
+                .map((TypeUse argument) -> "the " + parameter + " type " + argument.render());
+    }
+
+    /** The key {@code parameter} is bound under. */
+    private static TypeParameterKey key(MachineParameter parameter) {
+        return new TypeParameterKey(MACHINE, parameter.position());
     }
 
     /**
@@ -356,29 +359,31 @@ public final class MachineHeaders {
         return peers;
     }
 
-    private static TypeUse.Declared declared(TypeUse use, String role, String facade, SourceLocation origin) {
+    private static TypeUse.Declared declared(Binding binding, MachineParameter parameter, String facade,
+            SourceLocation origin) {
+        TypeUse use = binding.arguments().get(key(parameter));
         if (use instanceof TypeUse.Declared value) {
             return value;
         }
         throw new CodegenException(DiagnosticCode.SG601,
-                "the " + role + " type of " + facade + " is not a declared type"
+                "the " + parameter + " type of " + facade + " is not a declared type"
                 + (use == null ? "" : ": " + use.render()), origin);
     }
 
     /**
-     * The enum the type argument of {@code Machine} at {@code position} names, the {@code role} type of
-     * {@code facade}, which that argument spells as {@code spelled}.
+     * The enum that {@code facade} passes to {@code Machine} for {@code parameter}, which its type argument spells as
+     * {@code spelled}.
      *
      * @throws CodegenException {@code SG601} if no header resolves the argument, or if the type it names is no enum
      */
-    private static TypeHeader enumType(Binding binding, int position, String role, TypeUse.Declared spelled,
+    private static TypeHeader enumType(Binding binding, MachineParameter parameter, TypeUse.Declared spelled,
             String facade, SourceLocation origin) {
-        TypeHeader type = binding.type(new TypeParameterKey(MACHINE, position))
+        TypeHeader type = binding.type(key(parameter))
                 .orElseThrow(() -> new CodegenException(DiagnosticCode.SG601,
-                        "the " + role + " type " + spelled.render() + " of " + facade + " is unresolved", origin));
+                        "the " + parameter + " type " + spelled.render() + " of " + facade + " is unresolved", origin));
         if (type.kind() != ElementKind.ENUM) {
             throw new CodegenException(DiagnosticCode.SG601,
-                    "the " + role + " type " + type.canonicalName() + " of "
+                    "the " + parameter + " type " + type.canonicalName() + " of "
                     + facade + " is not an enum", origin);
         }
         return type;

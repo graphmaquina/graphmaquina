@@ -5,6 +5,7 @@ import io.github.graphmaquina.codegen.emit.ApiEmitter;
 import io.github.graphmaquina.codegen.manifest.PublishedEntries;
 import io.github.graphmaquina.codegen.manifest.PublishedIndex;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.codegen.model.MachineParameter;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -164,8 +165,8 @@ final class DependencyPeers {
             return Optional.of(describedOver(descriptor) + ", but it extends Machine over " + state + " and "
                     + transition);
         }
-        return constants("state", enums.state(), descriptor.states())
-                .or(() -> constants("transition", enums.transition(), descriptor.transitions()));
+        return constants(MachineParameter.STATE, enums.state(), descriptor.states())
+                .or(() -> constants(MachineParameter.TRANSITION, enums.transition(), descriptor.transitions()));
     }
 
     /** What an index says of the enums it describes the machine of {@code descriptor} over. */
@@ -173,12 +174,12 @@ final class DependencyPeers {
         return "describes it over " + descriptor.stateType() + " and " + descriptor.transitionType();
     }
 
-    /** What an index that gives {@code type}, the {@code role} enum, the constants {@code claimed} contradicts. */
-    private static Optional<String> constants(String role, TypeHeader type, List<String> claimed) {
+    /** What an index that gives {@code type}, passed for {@code parameter}, the constants {@code claimed} contradicts. */
+    private static Optional<String> constants(MachineParameter parameter, TypeHeader type, List<String> claimed) {
         return type.constants().equals(claimed)
                 ? Optional.empty()
-                : Optional.of("gives " + type.canonicalName() + " the " + role + "s " + claimed
-                        + ", but that enum now declares " + type.constants());
+                : Optional.of(PublishedEntries.staleConstants(type.canonicalName(), parameter, claimed,
+                        type.constants()));
     }
 
     /**

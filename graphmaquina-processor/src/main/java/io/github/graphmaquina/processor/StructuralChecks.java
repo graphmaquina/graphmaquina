@@ -5,6 +5,7 @@ import io.github.graphmaquina.api.FailureKind;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.codegen.emit.SymbolNames;
+import io.github.graphmaquina.codegen.model.MachineParameter;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.dsl.MachineOutlineValidator;
 import io.github.graphmaquina.error.InvalidGraphException;
@@ -74,12 +75,12 @@ final class StructuralChecks {
             return Optional.empty();
         }
         Optional<DeclaredType> machine = findMachine(signatures.types(), type.asType());
-        if (machine.isEmpty() || machine.get().getTypeArguments().size() != 3) {
+        if (machine.isEmpty() || machine.get().getTypeArguments().size() != MachineParameter.values().length) {
             return Optional.empty();
         }
-        TypeMirror entity = machine.get().getTypeArguments().get(0);
-        TypeMirror states = machine.get().getTypeArguments().get(1);
-        TypeMirror transitions = machine.get().getTypeArguments().get(2);
+        TypeMirror entity = machine.get().getTypeArguments().get(MachineParameter.ENTITY.position());
+        TypeMirror states = machine.get().getTypeArguments().get(MachineParameter.STATE.position());
+        TypeMirror transitions = machine.get().getTypeArguments().get(MachineParameter.TRANSITION.position());
         if (!(entity instanceof DeclaredType entityType) || !(states instanceof DeclaredType statesType)
                 || !(transitions instanceof DeclaredType transitionsType)
                 || !signatures.isEnum(states) || !signatures.isEnum(transitions)

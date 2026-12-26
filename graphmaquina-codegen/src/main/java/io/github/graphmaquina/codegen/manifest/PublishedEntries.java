@@ -3,6 +3,7 @@ package io.github.graphmaquina.codegen.manifest;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationFiles;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.codegen.model.MachineParameter;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import java.io.IOException;
 import java.net.URI;
@@ -12,6 +13,7 @@ import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.ProviderNotFoundException;
+import java.util.List;
 import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.NonNull;
@@ -161,5 +163,20 @@ public final class PublishedEntries {
     public static String staleIndex(@NonNull Path entry, @NonNull String staleness) {
         return " comes from " + entry + ", whose export index " + GenerationFiles.PUBLISHED_INDEX + " " + staleness
                 + REMEDY;
+    }
+
+    /**
+     * What a diagnostic says of an index that gives the enum {@code type}, which a machine passes for
+     * {@code parameter}, constants that are not the ones it declares.
+     *
+     * @param type the canonical name of the enum
+     * @param parameter the parameter of {@code Machine} the enum is passed for
+     * @param claimed the constants the index gives it
+     * @param declared the constants it declares
+     * @return what the index says that the enum contradicts
+     */
+    public static String staleConstants(@NonNull String type, @NonNull MachineParameter parameter,
+            @NonNull List<String> claimed, @NonNull List<String> declared) {
+        return "gives " + type + " the " + parameter + "s " + claimed + ", but that enum now declares " + declared;
     }
 }
