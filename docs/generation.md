@@ -161,10 +161,12 @@ manifest matches the declarations javac accepted, resolves bindings, checks the 
 only: every other character of a name or a text is written as a `\uXXXX` escape, so javac writes them alike in any
 encoding. Completion publishes the validated export index and records ownership of generated outputs.
 
-Another annotation processor of the same compilation may generate types that your declarations use, such as the
-input of an operation or a superclass of an action host: GraphMaquina's processor waits for the round of javac that
-brings them. The source-reading step runs before javac and sees no such type, so a marked member that only a type
-generated there declares gets no symbol.
+Another annotation processor of the same compilation may generate types that your declarations use, such as the input
+of an operation or a superclass of an action host: GraphMaquina's processor waits for the round of javac that brings
+them. The source-reading step runs before javac and sees no such type, so a marked member that only a type generated
+there declares gets no symbol. Nor can the processor wait for a companion it writes itself, such as `DocsRuntime`: an
+exported method, or the writer of an exported property, can have no overload of as many parameters that takes one.
+Give that overload another name, or let it take the facade.
 
 ### Generated files
 
