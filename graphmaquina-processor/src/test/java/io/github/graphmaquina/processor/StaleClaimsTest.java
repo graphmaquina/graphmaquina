@@ -173,6 +173,32 @@ class StaleClaimsTest {
     }
 
     /**
+     * A marked method replaced by a field of its name and type is still declared, so the manifest holds, and the export
+     * itself is what is refused: a role is a method's.
+     */
+    @Test
+    void reportsAMethodReplacedByAFieldAsAnExportThatIsNoLongerOne() {
+        String original = """
+                package fx;
+                import java.util.Optional;
+                public final class Owners {
+                    @io.github.graphmaquina.annotation.GraphLookup
+                    public Optional<String> owner() { return Optional.empty(); }
+                }
+                """;
+        Compilation.Prepared prepared = Compilation.prepare(Map.of("fx.Owners", original));
+        ManifestEdits.original(prepared, "fx.Owners", (String source) -> source
+                .replace("    @io.github.graphmaquina.annotation.GraphLookup\n", "")
+                .replace("owner() { return Optional.empty(); }", "owner = Optional.empty();"));
+
+        Compilation.Result result = Compilation.compileWithoutLifecycle(prepared, List.of());
+
+        assertEquals(List.of("[" + DiagnosticCode.SG604 + "] fx.OwnersRefs.Owner exports fx.Owners.owner with 0"
+                + " parameters, which that type no longer declares as a graph member"), result.errors(),
+                result.describe());
+    }
+
+    /**
      * An enum javac cannot find that the facade still passes to {@code Machine} is told apart from one the facade
      * no longer uses, whatever annotations the facade writes on it.
      */
