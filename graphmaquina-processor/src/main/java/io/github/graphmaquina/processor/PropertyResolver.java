@@ -216,6 +216,7 @@ final class PropertyResolver {
      * The declaration a marked getter names, read as the member of {@code entity} that answers a call to it.
      * A getter the generated code could not call — one that is not public, or that is static and so is not
      * called on an entity at all — is no reader: the marker names it, so no other one stands in for it.
+     * Neither is one of a type the entity no longer extends or implements, which the entity has no such member of.
      * The type that declares the getter is taken among the entity and its supertypes, as
      * {@link CanonicalNames#declaring} takes it.
      */
@@ -223,25 +224,28 @@ final class PropertyResolver {
         Predicate<Element> getter = (Element member) -> member.getKind() == ElementKind.METHOD
                 && member.getSimpleName().contentEquals(property.declarationName())
                 && ((ExecutableElement) member).getParameters().isEmpty();
-        TypeElement declaring = CanonicalNames.declaring(signatures.members(), (TypeElement) entity.asElement(),
-                property.declaringType(), property.declarationName(), getter.and((Element member) ->
-                        annotations.find(member, GraphProperty.class).isPresent()));
-        if (declaring == null) {
+        Optional<TypeElement> declaring = Optional.ofNullable(CanonicalNames.declaring(signatures.members(),
+                (TypeElement) entity.asElement(), property.declaringType(), property.declarationName(),
+                getter.and((Element member) -> annotations.find(member, GraphProperty.class).isPresent())));
+        if (declaring.isEmpty()) {
             return Optional.empty();
         }
-        for (Element member : signatures.members().declared(declaring, property.declarationName())) {
+        for (Element member : signatures.members().declared(declaring.get(), property.declarationName())) {
             if (getter.test(member)) {
                 ExecutableElement method = (ExecutableElement) member;
                 return Accessors.isPublicInstance(method)
-                        ? Optional.of(effective(method, entity))
+                        ? effective(method, entity)
                         : Optional.empty();
             }
         }
         return Optional.empty();
     }
 
-    /** The member of {@code entity} a call to {@code declaration} runs: itself, or the override that hides it. */
-    private ExecutableElement effective(ExecutableElement declaration, DeclaredType entity) {
+    /**
+     * The member of {@code entity} a call to {@code declaration} runs: itself, or the override that hides it. Empty
+     * when {@code entity} has neither, since the type that declares {@code declaration} is no supertype of it.
+     */
+    private Optional<ExecutableElement> effective(ExecutableElement declaration, DeclaredType entity) {
         TypeElement element = (TypeElement) entity.asElement();
         for (Element member : signatures.members().all(element, declaration.getSimpleName())) {
             if (member.getKind() != ElementKind.METHOD) {
@@ -249,10 +253,10 @@ final class PropertyResolver {
             }
             ExecutableElement method = (ExecutableElement) member;
             if (method.equals(declaration) || signatures.elements().overrides(method, declaration, element)) {
-                return method;
+                return Optional.of(method);
             }
         }
-        return declaration;
+        return Optional.empty();
     }
 
     private static TypeMirror parameter(Property writer) {
