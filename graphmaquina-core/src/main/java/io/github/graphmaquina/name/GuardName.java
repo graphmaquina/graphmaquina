@@ -12,6 +12,17 @@ public record GuardName(@NonNull String value) implements CallbackName, Comparab
         }
     }
 
+    /** Written out, with {@link #hashCode()}, for the reason {@link StateName#equals} gives. */
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof GuardName that && value.equals(that.value);
+    }
+
+    @Override
+    public int hashCode() {
+        return value.hashCode();
+    }
+
     @Override
     public int compareTo(GuardName other) {
         return value.compareTo(other.value);
