@@ -139,7 +139,8 @@ class CompilationOutputsTest {
         write(classesOutput.resolve("fx/OldGraph$Policies.class"), manualBytes);
         write(classesOutput.resolve(PUBLISHED), "{}".getBytes(StandardCharsets.UTF_8));
         write(classesOutput.resolve(PENDING), "{}".getBytes(StandardCharsets.UTF_8));
-        write(processorSourcesOutput.resolve("fx/Docs_.java"), "class Docs_ {}".getBytes(StandardCharsets.UTF_8));
+        write(processorSourcesOutput.resolve("fx/Docs_.java"),
+                OutputRootsTest.companion("Docs_").getBytes(StandardCharsets.UTF_8));
 
         CompilationOutputs.prepare(request());
 
@@ -655,7 +656,7 @@ class CompilationOutputsTest {
         ManifestCodec.writeOwned(workDirectory.resolve(INVENTORY), new OwnedOutputs(2,
                 List.of("fx/Docs_.java"), List.of(), List.of(PUBLISHED), List.of()));
         Path stale = write(processorSourcesOutput.resolve("fx/Docs_.java"),
-                "package fx;\npublic class Docs_ { }\n".getBytes(StandardCharsets.UTF_8));
+                OutputRootsTest.companion("Docs_").getBytes(StandardCharsets.UTF_8));
 
         CompilationOutputs.prepare(request());
 
@@ -768,7 +769,7 @@ class CompilationOutputsTest {
         writeManifest(List.of(CARRIER_SOURCE, "fx/DocsGraph.java"));
         CompilationOutputs.prepare(request());
         List<Path> files = SourceFiles.write(processorSourcesOutput,
-                Map.of("fx." + simpleName, "package fx;\npublic final class " + simpleName + " { }\n"));
+                Map.of("fx." + simpleName, OutputRootsTest.companion(simpleName)));
         SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, classesOutput);
         assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
         assertTrue(Files.isRegularFile(classesOutput.resolve("fx/" + simpleName + ".class")));
@@ -860,6 +861,7 @@ class CompilationOutputsTest {
         List<Path> files = SourceFiles.write(processorSourcesOutput, Map.of(
                 "fx.Old_", """
                         package fx;
+                        @io.github.graphmaquina.annotation.internal.GeneratedCompanion
                         public final class Old_ {
                             private Old_() { }
                             public static final class Builder { }

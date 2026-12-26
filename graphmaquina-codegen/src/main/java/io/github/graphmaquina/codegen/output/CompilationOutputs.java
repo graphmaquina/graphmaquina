@@ -1,6 +1,7 @@
 package io.github.graphmaquina.codegen.output;
 
 import io.github.graphmaquina.annotation.internal.DiagnosticCode;
+import io.github.graphmaquina.annotation.internal.GeneratedCompanion;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationFiles;
 import io.github.graphmaquina.codegen.GenerationRequest;
@@ -8,6 +9,7 @@ import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.manifest.OwnedOutputs;
 import java.io.IOException;
+import java.nio.charset.Charset;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -15,9 +17,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -37,10 +37,10 @@ import lombok.NonNull;
  * processor inventory names and the class files that reading them attributes to a unit whose source an inventory or
  * the manifest lists, or that the processor inventory names, so {@code fx/OldRefs$Manual.class} written by hand
  * survives a run that retires {@code fx/OldRefs.class}, and the class files of an application class {@code fx.My}
- * survive one that retires {@code fx/My$HostRefs.class}. It never removes a source the generator wrote for the
- * current generation, whatever path names the directory it stands in: the generator retires the sources of earlier
- * generations itself, through its own manifests, when it publishes the next one. It also removes the published index
- * and the provisional one, so no consumer and no packager can read what this compilation has not yet verified.</p>
+ * survive one that retires {@code fx/My$HostRefs.class}. It never removes a source without the mark the processor
+ * writes in each of its own, such as one the generator wrote, which retires those of earlier generations itself,
+ * through its own manifests, when it publishes the next one. It also removes the published index and the provisional
+ * one, so no consumer and no packager can read what this compilation has not yet verified.</p>
  *
  * <p>Between the two steps the inventory of what is being retired lives in
  * {@code <workDirectory>/owned-outputs.pending.json}, written before the first deletion to a file beside it that
@@ -64,6 +64,9 @@ public final class CompilationOutputs {
     private static final String JAVA_SOURCE = ".java";
     private static final String CLASS_FILE = ".class";
 
+    /** What each source the annotation processor writes names, whether it imports the annotation or not. */
+    private static final String COMPANION_MARK = GeneratedCompanion.class.getName();
+
     private CompilationOutputs() {
     }
 
@@ -81,12 +84,13 @@ public final class CompilationOutputs {
      * with {@code SG603} before any output is changed; any other file it would take out, such as a source the
      * processor inventory names or an export index, is left alone. The binaries, the resources and the excluded
      * binaries of both inventories are removed from {@code classesOutput}. The sources of the sealed inventory, which
-     * are all the processor's, are removed from {@code processorSourcesOutput}, except one that is, by its file key
-     * where the file system has one and otherwise by its real path, a source the current generation writes under
-     * {@code sourcesOutput}, as when both source outputs are one directory, however each of them names it. No source
-     * is removed because the pending inventory lists it: its sources serve only to name the units a generation owned.
-     * Besides the processor's, copied from a sealed inventory, they list the generator's, which stand under
-     * {@code sourcesOutput}, where the generator retires them itself when it publishes the next generation.</p>
+     * are all the processor's, are removed from {@code processorSourcesOutput}, except one without the
+     * {@linkplain GeneratedCompanion mark} of a companion, which the processor did not write: a source of the current
+     * generation, when both source outputs are one directory, or somebody else's file, when the build moved that
+     * output. No source is removed because the pending inventory lists it: its sources serve only to name the units a
+     * generation owned. Besides the processor's, copied from a sealed inventory, they list the generator's, which
+     * stand under {@code sourcesOutput}, where the generator retires them itself when it publishes the next
+     * generation.</p>
      *
      * <p>When a pending inventory is already there, the cycle it belongs to was interrupted: javac may have
      * written class files for its units that no inventory could list, since only {@code complete} enumerates
@@ -136,8 +140,7 @@ public final class CompilationOutputs {
             union(previous.stream().map(OwnedOutputs::excludedBinaries).toList(), List.of()));
         replace(pendingInventory, retiring);
 
-        List<Path> retired = retiredSources(root(request.sourcesOutput()), manifest.ownedSources(), processorSources,
-                processorTypes, sealed);
+        List<Path> retired = retiredSources(processorSources, processorTypes, sealed, request.encoding());
         retired.addAll(retiredClassOutputs(classes, retiring));
         if (interrupted) {
             Set<String> owned = ownedTypes(retiring);
@@ -200,16 +203,11 @@ public final class CompilationOutputs {
 
     /**
      * The processor's sources {@link #prepare} removes from {@code processorSources}: the sources of
-     * {@code processorTypes}, then those of the {@code sealed} inventory, except each one that is, by its
-     * {@linkplain #identity identity}, one of {@code ownedSources}, which the current generation writes under
-     * {@code generatedSources}.
+     * {@code processorTypes}, then those of the {@code sealed} inventory, except each one that, read in
+     * {@code encoding}, the one javac writes them in, does not carry the mark of a companion.
      */
-    private static List<Path> retiredSources(Path generatedSources, List<String> ownedSources, Path processorSources,
-            List<String> processorTypes, List<OwnedOutputs> sealed) throws IOException {
-        Set<Object> generated = new HashSet<>();
-        for (String source : ownedSources) {
-            identity(resolve(generatedSources, source)).ifPresent(generated::add);
-        }
+    private static List<Path> retiredSources(Path processorSources, List<String> processorTypes,
+            List<OwnedOutputs> sealed, Charset encoding) throws IOException {
         List<String> processorSourceFiles = new ArrayList<>(sourceFiles(processorTypes));
         for (OwnedOutputs inventory : sealed) {
             processorSourceFiles.addAll(inventory.sources());
@@ -217,8 +215,8 @@ public final class CompilationOutputs {
         List<Path> retired = new ArrayList<>();
         for (String source : processorSourceFiles) {
             Path file = resolve(processorSources, source);
-            Optional<Object> identity = identity(file);
-            if (identity.isEmpty() || !generated.contains(identity.get())) {
+            if (Files.isRegularFile(file)
+                    && new String(Files.readAllBytes(file), encoding).contains(COMPANION_MARK)) {
                 retired.add(file);
             }
         }
@@ -534,20 +532,6 @@ public final class CompilationOutputs {
             entries.add(root.relativize(file).toString().replace(file.getFileSystem().getSeparator(), "/"));
         }
         return List.copyOf(entries);
-    }
-
-    /**
-     * What tells the file at {@code file} apart from every other file, whatever path leads to it: its file key where
-     * the file system has one, as POSIX file systems do with the device and the inode, and otherwise its real path,
-     * as {@link Path#toRealPath} derives it with every symbolic link resolved. Empty when no file stands there.
-     */
-    private static Optional<Object> identity(Path file) throws IOException {
-        try {
-            Object key = Files.readAttributes(file, BasicFileAttributes.class).fileKey();
-            return Optional.of(key != null ? key : file.toRealPath());
-        } catch (NoSuchFileException absent) {
-            return Optional.empty();
-        }
     }
 
     /** {@code entry} resolved segment by segment under {@code root}, whatever separator this system uses. */

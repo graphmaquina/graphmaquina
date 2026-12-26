@@ -17,12 +17,12 @@ import lombok.NonNull;
  * the compilation can tell which generation it was prepared for and, after an interrupted cycle, the next
  * preparation still knows the units that generation owned. Since that list mixes two roots, a preparation never
  * removes a source because a pending inventory lists it: it removes from {@code processorSourcesOutput} the sources
- * of the sealed inventory, all of them the processor's, but none that is, by its file key or else its real path, a
- * source the current generation writes, and the generator retires its own from {@code sourcesOutput}. Besides those
- * sources and the files the other lists name, the next preparation only removes the published and the pending export
- * index and, after an interrupted cycle, the sources of the types the processor inventory names, with the same
- * exception, and the class files it attributes, by reading them, to the types whose sources the inventories list and
- * the types the processor inventory names; any other file is never touched, whatever its name looks like.</p>
+ * of the sealed inventory, all of them the processor's, but none without the mark the processor writes in each of its
+ * own, and the generator retires its own from {@code sourcesOutput}. Besides those sources and the files the other
+ * lists name, the next preparation only removes the published and the pending export index and, after an interrupted
+ * cycle, the sources of the types the processor inventory names, with the same exception, and the class files it
+ * attributes, by reading them, to the types whose sources the inventories list and the types the processor inventory
+ * names; any other file is never touched, whatever its name looks like.</p>
  */
 public record OwnedOutputs(int schemaVersion, @NonNull List<String> sources,
         @NonNull List<String> binaries, @NonNull List<String> resources, @NonNull List<String> excludedBinaries) {

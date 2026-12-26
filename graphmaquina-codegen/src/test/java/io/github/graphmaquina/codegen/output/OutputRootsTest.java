@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import io.github.graphmaquina.annotation.internal.DiagnosticCode;
+import io.github.graphmaquina.annotation.internal.GeneratedCompanion;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.ToolVersion;
@@ -18,14 +18,16 @@ import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.codegen.source.SymbolicLinks;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Verifies that {@link CompilationOutputs} tells the files that really stand under an output root of a build from the
@@ -86,11 +88,9 @@ class OutputRootsTest {
     void keepsAHardLinkToASourceOfTheGeneration() throws IOException {
         Path generated = Files.createDirectory(request.sourcesOutput().resolve("fx")).resolve("DocsGraph.java");
         Files.writeString(generated, "// generated\n");
-        assumeTrue(Files.readAttributes(generated, BasicFileAttributes.class).fileKey() != null,
-                "only a file key tells that two hard links are one file");
         Path processor = Files.createDirectory(request.processorSourcesOutput().resolve("fx"));
         Path link = Files.createLink(processor.resolve("DocsGraph.java"), generated);
-        Path stale = Files.writeString(processor.resolve("Docs_.java"), "// the processor's\n");
+        Path stale = Files.writeString(processor.resolve("Docs_.java"), companion("Docs_"));
         sealSources("fx/DocsGraph.java", "fx/Docs_.java");
 
         CompilationOutputs.prepare(request);
@@ -98,6 +98,33 @@ class OutputRootsTest {
         assertEquals("// generated\n", Files.readString(link));
         assertEquals("// generated\n", Files.readString(generated));
         assertFalse(Files.exists(stale));
+    }
+
+    /**
+     * A build that moves the processor's source output without a clean leaves inventories that list files of the
+     * previous one. A file of the new one at a listed path, which does not carry the mark of a companion, is somebody
+     * else's and stays, whether the sealed inventory lists it or an interrupted compilation says that the processor
+     * generated its type.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void keepsAFileOfAMovedProcessorOutputThatIsNoCompanion(boolean interrupted) throws IOException {
+        Path packageDirectory = Files.createDirectory(request.processorSourcesOutput().resolve("fx"));
+        Path manual = Files.writeString(packageDirectory.resolve("DocsRuntime.java"), "// written by hand\n");
+        Path companion = Files.writeString(packageDirectory.resolve("OldRuntime.java"), companion("OldRuntime"));
+        if (interrupted) {
+            ManifestCodec.writeOwned(request.workDirectory().resolve(PENDING_INVENTORY),
+                    new OwnedOutputs(2, List.of(), List.of(), List.of(), List.of()));
+            ManifestCodec.writeProcessorInventory(request.workDirectory().resolve("processor-inventory.json"),
+                    List.of("fx.DocsRuntime", "fx.OldRuntime"));
+        } else {
+            sealSources("fx/DocsRuntime.java", "fx/OldRuntime.java");
+        }
+
+        CompilationOutputs.prepare(request);
+
+        assertEquals("// written by hand\n", Files.readString(manual));
+        assertFalse(Files.exists(companion));
     }
 
     /**
@@ -138,6 +165,27 @@ class OutputRootsTest {
         assertFalse(CompilationOutputs.standsUnder(missing.resolve("Docs.class"), classes));
         assertFalse(CompilationOutputs.standsUnder(classes.resolve("Docs.class"), missing));
         assertFalse(CompilationOutputs.standsUnder(volume, volume));
+    }
+
+    /** javac writes the companions in the encoding of the compilation, and so are they read. */
+    @Test
+    void retiresACompanionWrittenInTheEncodingOfTheCompilation() throws IOException {
+        GenerationRequest encoded = new GenerationRequest(request.projectDirectory(), request.sources(),
+                request.classpath(), request.sourcesOutput(), request.processorSourcesOutput(),
+                request.classesOutput(), request.workDirectory(), request.compilationId(), request.release(),
+                StandardCharsets.UTF_16);
+        Path companion = Files.writeString(encoded.processorSourcesOutput().resolve("Docs_.java"),
+                companion("Docs_"), StandardCharsets.UTF_16);
+        sealSources("Docs_.java");
+
+        CompilationOutputs.prepare(encoded);
+
+        assertFalse(Files.exists(companion));
+    }
+
+    /** The source of a companion {@code fx.<simpleName>}, with the mark the annotation processor writes in it. */
+    static String companion(String simpleName) {
+        return "package fx;\n@" + GeneratedCompanion.class.getName() + "\npublic final class " + simpleName + " { }\n";
     }
 
     /** Seals an inventory whose sources, the processor's, are {@code sources}. */
