@@ -4,7 +4,6 @@ import com.sun.source.util.Trees;
 import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import java.util.Optional;
 import java.util.OptionalLong;
-import java.util.function.Supplier;
 import javax.annotation.processing.Messager;
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.lang.model.element.AnnotationMirror;
@@ -69,12 +68,12 @@ final class Diagnostics {
         muted = true;
     }
 
-    /** What {@code work} answers, with nothing it finds reported or counted. */
-    <T> T quietly(Supplier<T> work) {
+    /** Does {@code work}, with nothing it finds reported or counted. */
+    void quietly(Runnable work) {
         boolean before = muted;
         muted = true;
         try {
-            return work.get();
+            work.run();
         } finally {
             muted = before;
         }

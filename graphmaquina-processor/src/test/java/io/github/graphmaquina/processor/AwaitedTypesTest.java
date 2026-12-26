@@ -293,11 +293,13 @@ class AwaitedTypesTest {
         assertEquals(3, AnotherProcessor.rounds());
     }
 
-    /** A file stands where the folder of the one that asks for a round goes: the last round writes the companion. */
+    /** A file stands where the folder of the one that asks for a round goes: the last round writes the companions. */
     @Test
-    void aRoundThatCannotBeAskedForLeavesTheCompanionToTheLastOne() throws IOException {
-        Compilation.Prepared prepared = Compilation.prepare(host(TypedFixtures.minimal().get("fx.DocActions")
-                .replace("class DocActions", "class DocActions extends Notice")));
+    void aRoundThatCannotBeAskedForLeavesTheCompanionsToTheLastOne() throws IOException {
+        Map<String, String> sources = host(TypedFixtures.minimal().get("fx.DocActions")
+                .replace("class DocActions", "class DocActions extends Notice"));
+        sources.put("fx.Library", LIBRARY);
+        Compilation.Prepared prepared = Compilation.prepare(sources);
         Path folder = prepared.request().processorSourcesOutput()
                 .resolve(GenerationFiles.CARRIER_PACKAGE.replace('.', '/'));
         Files.createDirectories(folder.getParent());
@@ -307,7 +309,8 @@ class AwaitedTypesTest {
 
         assertEquals(2, AnotherProcessor.rounds());
         assertEquals(1, result.errors().size(), result.describe());
-        assertTrue(result.hasGenerated("fx.DocsRuntime"), result.describe());
+        assertTrue(result.hasGenerated("fx.DocsRuntime") && result.hasGenerated("fx.LibraryRuntime"),
+                result.describe());
     }
 
     /** Nothing is left of what makes javac start another round, neither the file nor its folders. */

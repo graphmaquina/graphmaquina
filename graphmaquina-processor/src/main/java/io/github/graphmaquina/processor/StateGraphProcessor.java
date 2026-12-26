@@ -203,8 +203,8 @@ public final class StateGraphProcessor extends AbstractProcessor {
         return true;
     }
 
-    /** Builds the set {@code type} and writes its companion, unless either is refused; answers the model of the set. */
-    private Optional<SetModel> generate(TypeElement type, RoundEnvironment round) {
+    /** Builds the set {@code type} and writes its companion, unless either is refused. */
+    private void generate(TypeElement type, RoundEnvironment round) {
         Optional<SetModel> set = sets.build(type, (TypeElement machine) -> held(machine, type, round));
         Optional<Emitted> companion = set
                 .filter((SetModel model) -> !runtimeNames.refused(type.getQualifiedName().toString()))
@@ -213,7 +213,6 @@ public final class StateGraphProcessor extends AbstractProcessor {
                 SetGenerator.MEMBER_TYPES, Set.of(), companion.get().written()) && invalidExports.isEmpty()) {
             write(SetGenerator.qualifiedName(set.get()), companion.get(), type);
         }
-        return set;
     }
 
     /** Whether a machine waits for the type of an input, not only for a value of its annotations. */
@@ -364,18 +363,19 @@ public final class StateGraphProcessor extends AbstractProcessor {
         boolean unresolved = value || handed.contains(name) && AwaitedTypes.taken(type);
         if ((unresolved || awaiting) && !round.processingOver() && handed.contains(name)) {
             deferred.add(name);
-            return idle && !value ? diagnostics.quietly(() -> ahead(type, name)) : Optional.empty();
+            return idle && !value ? ahead(type, name) : Optional.empty();
         }
         return conclude(type, name, unresolved);
     }
 
     /**
-     * The model of a machine that waits still for a type, whose companion is written with what is known of it. Whether
-     * the machine is verified or failed is left for the round that resolves it, or for the last one.
+     * The model of a machine that waits still for a type, whose companion is written with what is known of it. What is
+     * wrong with the machine, and whether it is verified or failed, is left for the round that resolves it, or for the
+     * last one.
      */
     private Optional<MachineModel> ahead(TypeElement type, String name) {
-        Optional<MachineModel> model = conclude(type, name, false);
-        models.remove(name);
+        diagnostics.quietly(() -> conclude(type, name, false));
+        Optional<MachineModel> model = Optional.ofNullable(models.remove(name));
         failed.remove(name);
         verified.remove(name);
         return model;
