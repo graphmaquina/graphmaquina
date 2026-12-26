@@ -56,6 +56,33 @@ class DeclarationIndexTest {
                         "fx.Base<java.util.List<? super fx.Order>>.Inner"));
     }
 
+    /**
+     * In a hierarchy javac rejects as cyclic, the type an owner passes can be the type whose owner is being read. That
+     * one is owned by the raw type, so the walk ends with a type that still says what encloses it.
+     */
+    @Test
+    void takesTheOwnerInsideAnInheritanceCycleRaw() {
+        List<SourceUnit> units = SourceDeclarations.parse(directory, SourceFiles.write(directory, Map.of(
+                "fx.Base", "package fx; public class Base<T> { public class Inner {} }",
+                "fx.Host", "package fx; public class Host extends Host.Part { class Part extends Base<Inner> {} }")));
+        try (DeclarationIndex index = DeclarationIndex.open(units, List.of())) {
+            TypeUse raw = inner(TypeUse.Declared.of("fx.Base"));
+
+            assertEquals(inner(base(inner(base(raw)))), index.canonicalize(
+                    index.find("fx.Host.Part").orElseThrow(), TypeUse.Declared.of("Inner")));
+        }
+    }
+
+    /** The type {@code fx.Base.Inner} of {@code owner}. */
+    private static TypeUse inner(TypeUse owner) {
+        return new TypeUse.Declared("fx.Base.Inner", List.of(), Optional.of(owner));
+    }
+
+    /** The type {@code fx.Base} of {@code argument}. */
+    private static TypeUse base(TypeUse argument) {
+        return new TypeUse.Declared("fx.Base", List.of(argument), Optional.empty());
+    }
+
     @Test
     void readsTheBoundsOfAWildcardAsJavacDoes() {
         assertParameters("List<? extends Order> upper, List<? super Order> lower, List<?> any",

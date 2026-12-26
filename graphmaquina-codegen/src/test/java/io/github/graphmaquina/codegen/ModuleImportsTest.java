@@ -105,6 +105,17 @@ class ModuleImportsTest {
     }
 
     @Test
+    void importsNoTypeOfAnExportedPackageThatIsNotPublic() throws IOException {
+        // java.util.concurrent.atomic declares Striped64, a superclass of LongAdder, for itself, and javac refuses
+        // the name in any other package.
+        MemberDescriptor usable = usable("""
+            import module java.base;
+            """, "boolean", "Striped64 cells");
+
+        assertEquals(List.of("Striped64"), usable.parameterTypes());
+    }
+
+    @Test
     void leavesAModuleJavacCannotFindToJavac() throws IOException {
         MemberDescriptor usable = usable("""
             import module fx.missing;
