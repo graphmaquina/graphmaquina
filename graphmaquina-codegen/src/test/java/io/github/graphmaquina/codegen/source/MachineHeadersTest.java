@@ -155,6 +155,25 @@ class MachineHeadersTest {
         }
     }
 
+    /** A base in the body of a generic type names the member type that hides a type parameter of that one. */
+    @Test
+    void readsTheMemberTypeABaseNamesOverATypeParameter() {
+        Map<String, String> sources = machineOver("Order");
+        sources.put("fx.Orders", "package fx; public interface Orders extends Bases.Held {}");
+        sources.put("fx.Bases", """
+                package fx;
+                public class Bases<Change> {
+                    public enum Change { PUBLISH }
+                    public interface Held extends Base<Order, Status, Change> {}
+                }
+                """);
+        List<SourceUnit> units = SourceDeclarations.parse(directory, SourceFiles.write(directory, sources));
+
+        try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
+            assertEquals("fx.Bases.Change", MachineHeaders.resolve(index, "fx.Orders").transitionType());
+        }
+    }
+
     /** A peer no source and no classpath entry declares is reported at the annotation that names it. */
     @Test
     void reportsAPeerNoDeclarationResolves() {

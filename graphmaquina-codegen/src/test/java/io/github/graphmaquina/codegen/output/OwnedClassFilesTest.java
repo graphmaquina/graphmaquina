@@ -222,6 +222,16 @@ class OwnedClassFilesTest {
         }
     }
 
+    /** An attribute that says it is shorter than the value it holds names the file too. */
+    @Test
+    void namesAClassFileWhoseAttributeIsShorterThanItsValue() throws IOException {
+        byte[] whole = classFile("fx/Docs", "Docs.java", Map.of(), "");
+        byte[] shorter = Arrays.copyOf(whole, whole.length - 1);
+        shorter[whole.length - 3] = 1;
+
+        assertEquals("truncated class file attribute in " + unit(shorter), refusal(shorter));
+    }
+
     /** An index one past the last constant names no constant, whether a string or a class is asked for. */
     @Test
     void namesAClassFileThatRefersToAConstantItDoesNotHold() throws IOException {
