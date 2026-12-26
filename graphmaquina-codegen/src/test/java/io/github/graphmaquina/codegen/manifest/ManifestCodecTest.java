@@ -12,6 +12,7 @@ import com.google.gson.JsonParser;
 import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.annotation.internal.SymbolKind;
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.codegen.ExportListRequest;
 import io.github.graphmaquina.codegen.ExportRequest;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.model.GenerationModel;
@@ -281,6 +282,37 @@ class ManifestCodecTest {
             failure.getMessage());
     }
 
+    /** A control character belongs in no string of strict JSON unescaped, though a legacy reader takes it. */
+    @Test
+    void rejectsAStringThatHoldsAnUnescapedControlCharacter() throws IOException {
+        Path file = directory.resolve("processor-inventory.json");
+        Files.writeString(file, "{\"schemaVersion\": 2, \"generatedTypes\": [\"fx.\tDocs_\"]}\n");
+
+        CodegenException failure =
+            assertThrows(CodegenException.class, () -> ManifestCodec.readProcessorInventory(file));
+
+        assertEquals(DiagnosticCode.SG602.name(), failure.code());
+        assertTrue(failure.getMessage().startsWith("malformed JSON in " + file + ": Unescaped control characters"),
+            failure.getMessage());
+    }
+
+    @Test
+    void anExportListRequestRoundTripsKeepingTheOrderOfItsClasspath() throws IOException {
+        Path file = directory.resolve("list-exports-request.json");
+        ExportListRequest request = new ExportListRequest(List.of(Path.of("/z/core.jar"), Path.of("/a/lib.jar")));
+
+        ManifestCodec.writeExportListRequest(file, request);
+
+        assertEquals(request, ManifestCodec.readExportListRequest(file));
+        assertEquals("""
+            {
+              "classpath": [
+                "/z/core.jar",
+                "/a/lib.jar"
+              ]
+            }""", Files.readString(file));
+    }
+
     @Test
     void anExportRequestRoundTripsKeepingTheOrderOfItsClasspath() throws IOException {
         Path file = directory.resolve("export-request.json");
@@ -525,6 +557,21 @@ class ManifestCodecTest {
         assertEquals(DiagnosticCode.SG602.name(), onRead.code());
     }
 
+    /** The reader refuses such a manifest, so the writer does before it replaces the one the build holds. */
+    @Test
+    void refusesToWriteAnOwnedSourceThatIsNoJavaSource() {
+        Path file = directory.resolve("manifest.json");
+        CompileManifest manifest = new CompileManifest(2, "2.0.0-test", index("fx:demo:main"), List.of(),
+            "processor-inventory.json", List.of("fx/DocsGraph.java", "fx/notes.txt"));
+
+        CodegenException failure =
+            assertThrows(CodegenException.class, () -> ManifestCodec.writeCompile(file, manifest));
+
+        assertEquals(DiagnosticCode.SG602.name(), failure.code());
+        assertEquals("inventory path 'fx/notes.txt' names no Java source in " + file, failure.getMessage());
+        assertFalse(Files.exists(file));
+    }
+
     /**
      * The processor inventory is a file the processor writes and the build reads back, so one that no path can spell,
      * such as one holding the NUL character, is refused with {@code SG602} naming the manifest, both when a manifest
@@ -604,6 +651,18 @@ class ManifestCodecTest {
         Path written = directory.resolve("written.json");
         ManifestCodec.writeRequest(written, named);
         assertEquals(named, ManifestCodec.readRequest(written));
+    }
+
+    /** A build whose encoder writes {@code null} for what it does not know names neither member. */
+    @Test
+    void generationRequestReadsANullReleaseAndANullEncodingAsAbsentOnes() throws IOException {
+        Path file = Files.writeString(directory.resolve("request.json"),
+                requestJson(",\n  \"release\": null,\n  \"encoding\": null"), StandardCharsets.UTF_8);
+
+        GenerationRequest request = ManifestCodec.readRequest(file);
+
+        assertEquals(21, request.release());
+        assertEquals(StandardCharsets.UTF_8, request.encoding());
     }
 
     /** A release or an encoding the generator cannot use is refused as a malformed request, naming the member. */
@@ -752,6 +811,18 @@ class ManifestCodecTest {
             """);
 
         CodegenException failure = assertThrows(CodegenException.class, () -> ManifestCodec.readCompile(file));
+
+        assertEquals(DiagnosticCode.SG602.name(), failure.code());
+        assertEquals("unsupported schemaVersion 99 in " + file + "; expected 2", failure.getMessage());
+    }
+
+    @Test
+    void rejectsAProcessorInventoryOfAnotherSchema() throws IOException {
+        Path file = directory.resolve("processor-inventory.json");
+        Files.writeString(file, "{\"schemaVersion\": 99, \"generatedTypes\": [\"fx.Docs_\"]}\n");
+
+        CodegenException failure =
+            assertThrows(CodegenException.class, () -> ManifestCodec.readProcessorInventory(file));
 
         assertEquals(DiagnosticCode.SG602.name(), failure.code());
         assertEquals("unsupported schemaVersion 99 in " + file + "; expected 2", failure.getMessage());

@@ -28,7 +28,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The command line a build plugin drives, exercised the way a plugin drives it: a separate JVM, one operation
- * and one request file per invocation, an exit status the build can act on and directories that changed.
+ * and one request file per invocation, an exit status the build can act on and directories that changed. What does
+ * not depend on that JVM is verified on {@link CodegenMain#run} itself, whose result is that exit status.
  *
  * <p>Nothing is caught and continued: an operation that cannot run leaves a non-zero status and a message on
  * the error stream naming the operation, the request file and the cause, so a build never carries on with the
@@ -39,6 +40,8 @@ class CodegenMainTest {
     private static final String MAIN = "io.github.graphmaquina.codegen.CodegenMain";
     private static final String PUBLISHED = "META-INF/graphmaquina/exports.json";
     private static final String PENDING = "META-INF/graphmaquina/pending-exports.json";
+    private static final String USAGE = "usage: " + MAIN
+            + " <generate|prepare-compile|complete-compile|export-dot|list-exports> --request <file>";
     private static final String CARRIER_PACKAGE = "io/github/graphmaquina/generated/bootstrap";
 
     @TempDir
@@ -90,6 +93,43 @@ class CodegenMainTest {
         Invocation misspelled = launch(List.of("generate", "-request", request.toString()));
         assertEquals(2, misspelled.exitCode(), misspelled.errors());
         assertTrue(misspelled.errors().contains("--request"), misspelled.errors());
+    }
+
+    @Test
+    void saysWhatIsWrongWithTheArgumentsAndHowToCallTheTool() {
+        assertEquals(new CommandLine(2, List.of(), List.of("graphmaquina: expected one operation and --request <file>,"
+                + " got 2 argument(s): generate --request", USAGE)), CommandLine.run("generate", "--request"));
+        assertEquals(new CommandLine(2, List.of(), List.of("graphmaquina: unknown operation 'compile'; expected one of"
+                + " generate, prepare-compile, complete-compile, export-dot, list-exports", USAGE)),
+                CommandLine.run("compile", "--request", "request.json"));
+        assertEquals(new CommandLine(2, List.of(), List.of("graphmaquina: generate: expected --request as the second"
+                + " argument, got '-request'", USAGE)), CommandLine.run("generate", "-request", "request.json"));
+    }
+
+    /** The three steps print nothing and return 0, each only after it left on disk what the next one needs. */
+    @Test
+    void returnsZeroWhenAStepOfACompilationCompleted() throws IOException {
+        CommandLine completed = new CommandLine(0, List.of(), List.of());
+        String request = request().toString();
+
+        assertEquals(completed, CommandLine.run("generate", "--request", request));
+        assertTrue(Files.isRegularFile(directory.resolve("bootstrap/fx/DocsGraph.java")));
+        assertEquals(completed, CommandLine.run("prepare-compile", "--request", request));
+        assertTrue(Files.isRegularFile(directory.resolve("work/owned-outputs.pending.json")));
+        compile();
+        byte[] index = writeProvisionalIndex();
+        writeProcessorInventory();
+        assertEquals(completed, CommandLine.run("complete-compile", "--request", request));
+        assertArrayEquals(index, Files.readAllBytes(directory.resolve("classes").resolve(PUBLISHED)));
+    }
+
+    @Test
+    void returnsOneAndReportsAnOperationThatFailed() throws IOException {
+        Path request = directory.resolve("absent-request.json");
+
+        assertEquals(new CommandLine(1, List.of(), List.of("graphmaquina: generate failed for " + request
+                + ": java.nio.file.NoSuchFileException: " + request)),
+                CommandLine.run("generate", "--request", request.toString()));
     }
 
     @Test

@@ -1,7 +1,14 @@
 package io.github.graphmaquina.codegen.manifest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.annotation.internal.SymbolKind;
+import io.github.graphmaquina.codegen.model.GenerationModel;
+import io.github.graphmaquina.codegen.model.SourceLocation;
+import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.source.ProducerJars;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.URI;
@@ -10,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import javax.tools.JavaFileObject;
@@ -21,7 +29,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Verifies that the classpath entry of a class file is found from the URI javac gives it, for a jar and for a
- * directory of classes kept under a path that is not plain ASCII, as a home directory with an accented name is.
+ * directory of classes kept under a path that is not plain ASCII, as a home directory with an accented name is, and
+ * that a type is reported as missing from the index of its entry only when that index does not list it.
  */
 class PublishedEntriesTest {
 
@@ -52,6 +61,35 @@ class PublishedEntriesTest {
 
         assertEquals(Optional.of(classes.toAbsolutePath().normalize()),
                 PublishedEntries.entry(uriOf(classes), "pay.Payments"));
+    }
+
+    @Test
+    void reportsASymbolOnlyWhenTheIndexOfItsEntryDoesNotListIt() throws IOException {
+        Path classes = ProducerJars.published(directory.resolve("classes"), "exports.json",
+                new ExportIndex(2, "2.0.0-test", "pay:actions:main", new GenerationModel(List.of(),
+                        List.of(symbol("Capture"), symbol("Refund"))), List.of()));
+
+        assertEquals(Optional.empty(), PublishedEntries.unlisted(classes, "pay.PaymentActionsRefs.Refund"));
+        assertEquals(Optional.of(" comes from " + classes + ", whose export index META-INF/graphmaquina/exports.json"
+                + " does not list it, so that index is stale or another build's" + PublishedEntries.REMEDY),
+                PublishedEntries.unlisted(classes, "pay.PaymentActionsRefs.Cancel"));
+    }
+
+    /** The class output of a compilation is one of the entries of its classpath, however that entry is spelled. */
+    @Test
+    void tellsAnEntryFromTheClassOutputByTheFileItLocates() throws IOException {
+        Path output = Files.createDirectory(directory.resolve("classes"));
+        Path dependency = Files.createDirectory(directory.resolve("dependency"));
+
+        assertTrue(PublishedEntries.sameFile(dependency.resolve("../classes"), output));
+        assertFalse(PublishedEntries.sameFile(dependency, output));
+    }
+
+    /** An action of {@code pay.PaymentActions} exported as {@code name}. */
+    private static SymbolDescriptor symbol(String name) {
+        return new SymbolDescriptor("pay.PaymentActionsRefs." + name, "pay.PaymentActions", name.toLowerCase(),
+                Set.of(SymbolKind.ACTION), List.of(), Optional.empty(),
+                new SourceLocation("src/pay/PaymentActions.java", 1, 1));
     }
 
     /** The URI javac's own file manager gives {@code pay.Payments} on a classpath of {@code entry} alone. */

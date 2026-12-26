@@ -4,8 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.annotation.internal.SymbolKind;
+import io.github.graphmaquina.codegen.CommandLine;
+import io.github.graphmaquina.codegen.ExportListRequest;
 import io.github.graphmaquina.codegen.ToolVersion;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
+import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SourceLocation;
@@ -63,6 +66,21 @@ class ExportIndexReportTest {
                 "  tool version: " + ToolVersion.current(),
                 "  machines: fx.Orders",
                 "  symbols: none"), report);
+    }
+
+    @Test
+    void theCommandPrintsTheReportOfTheClasspathItsRequestNames() throws IOException {
+        Path orders = ProducerJars.published(directory.resolve("orders"), "exports.json",
+                index(ToolVersion.current(), "fx.Orders", List.of()));
+        Path request = directory.resolve("list-exports-request.json");
+        ManifestCodec.writeExportListRequest(request, new ExportListRequest(List.of(orders)));
+
+        assertEquals(new CommandLine(0, List.of(
+                "graphmaquina export index: " + orders.toAbsolutePath().normalize(),
+                "  tool version: " + ToolVersion.current(),
+                "  machines: fx.Orders",
+                "  symbols: none"), List.of()),
+                CommandLine.run("list-exports", "--request", request.toString()));
     }
 
     @Test

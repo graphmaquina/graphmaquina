@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.codegen.CommandLine;
 import io.github.graphmaquina.codegen.ExportRequest;
 import io.github.graphmaquina.codegen.GenerationFiles;
 import io.github.graphmaquina.codegen.ToolVersion;
@@ -54,6 +55,35 @@ class DotExportTest {
         Path diagram = directory.resolve("dot/p.Things.dot").toAbsolutePath();
         assertEquals(List.of(diagram), written);
         assertEquals(expected(classes, "p.ThingsRuntime"), Files.readString(diagram, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void theCommandPrintsThePathOfEachDiagramItWrote() throws Exception {
+        Path classes = compile(Map.of("p.ThingsRuntime", companion("p", "ThingsRuntime", "")));
+        publish(classes, List.of(graph("p.Things", "p")));
+
+        assertEquals(new CommandLine(0,
+                List.of(directory.resolve("dot/p.Things.dot").toAbsolutePath().toString()), List.of()),
+                command(classes));
+    }
+
+    /**
+     * An error of the JVM is reported like any other failure when the stack ran out, which leaves the JVM sound. Any
+     * other one, such as an exhausted heap or the internal error raised here, reaches the caller, since a JVM in that
+     * state cannot be trusted to report anything.
+     */
+    @Test
+    void theCommandReportsAStackOverflowAndLetsAnyOtherErrorOfTheJvmThrough() throws Exception {
+        Path broken = compile(Map.of("p.ThingsRuntime",
+                companion("p", "ThingsRuntime", throwing("InternalError"))));
+        publish(broken, List.of(graph("p.Things", "p")));
+        assertEquals("no init", assertThrows(InternalError.class, () -> command(broken)).getMessage());
+
+        Path overflowing = compile(Map.of("p.ThingsRuntime",
+                companion("p", "ThingsRuntime", throwing("StackOverflowError"))));
+        assertEquals(new CommandLine(1, List.of(), List.of("graphmaquina: export-dot failed for "
+                + directory.resolve("export-request.json") + ": java.lang.StackOverflowError: no init")),
+                command(overflowing));
     }
 
     @Test
@@ -138,9 +168,7 @@ class DotExportTest {
     void aCompanionThatCannotBeDrawnIsReportedWithItsCauseAndNothingIsWritten() throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("p.ThingsRuntime", companion("p", "ThingsRuntime", ""));
-        sources.put("q.BrokenRuntime", companion("q", "BrokenRuntime",
-                "    static { if (Boolean.parseBoolean(\"true\")) {\n"
-                        + "        throw new IllegalStateException(\"no init\");\n    } }\n"));
+        sources.put("q.BrokenRuntime", companion("q", "BrokenRuntime", throwing("IllegalStateException")));
         Path classes = compile(sources);
         publish(classes, List.of(graph("p.Things", "p"), graph("q.Broken", "q")));
 
@@ -206,6 +234,19 @@ class DotExportTest {
                     }
                 }
                 """.formatted(pkg, name, members);
+    }
+
+    /** A static initializer that throws a {@code thrown} of {@code java.lang} with the message {@code no init}. */
+    private static String throwing(String thrown) {
+        return "    static { if (Boolean.parseBoolean(\"true\")) {\n"
+                + "        throw new " + thrown + "(\"no init\");\n    } }\n";
+    }
+
+    /** Runs {@code export-dot} over the {@link #request} of {@code classes}. */
+    private CommandLine command(Path classes) throws IOException {
+        Path file = directory.resolve("export-request.json");
+        ManifestCodec.writeExportRequest(file, request(classes));
+        return CommandLine.run("export-dot", "--request", file.toString());
     }
 
     /** The index entry of the machine {@code facade}, declared in {@code pkg}. */
