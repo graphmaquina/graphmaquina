@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.processor.TypedProcessors.Use;
 import java.io.File;
 import java.io.IOException;
@@ -16,7 +17,10 @@ import java.nio.file.Files;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * A marked getter exports that reader and nothing else; a marked field exports the property its own name
@@ -78,6 +82,63 @@ class TypedPropertiesTest {
         assertTrue(result.success(), result.describe());
         assertEquals("status(): fx.DocStatus / setStatus(fx.DocStatus): void",
                 answer(result, "fx.DocRefs.Status", Use.STATE));
+    }
+
+    /**
+     * A marked getter that shares its name with the writer is told from it by its parameters, whichever of the two the
+     * entity declares first.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void readsTheMarkedGetterBesideAWriterOfTheSameName(boolean getterFirst) {
+        TypedProcessors.Resolving.reset();
+        TypedProcessors.Resolving.property("fx.DocRefs.Status", Use.STATE, "fx.Doc/fx.DocStatus/fx.DocTransition");
+        String getter = "    @GraphProperty public DocStatus status() { return status; }\n";
+        String writer = "    public void status(DocStatus value) { status = value; }\n";
+
+        Compilation.Result result = resolve(entity("""
+                package fx;
+                import io.github.graphmaquina.annotation.GraphProperty;
+                public final class Doc {
+                    private DocStatus status = DocStatus.DRAFT;
+                """ + (getterFirst ? getter + writer : writer + getter) + "}\n"));
+
+        assertTrue(result.success(), result.describe());
+        assertEquals("status(): fx.DocStatus / status(fx.DocStatus): void",
+                answer(result, "fx.DocRefs.Status", Use.STATE));
+    }
+
+    @Test
+    void refusesAStateNoPublicMethodWrites() {
+        TypedProcessors.Resolving.reset();
+        TypedProcessors.Resolving.property("fx.DocRefs.Status", Use.STATE, "fx.Doc/fx.DocStatus/fx.DocTransition");
+
+        Compilation.Result result = resolve(entity("""
+                package fx;
+                import io.github.graphmaquina.annotation.GraphProperty;
+                public final class Doc {
+                    @GraphProperty private DocStatus status = DocStatus.DRAFT;
+                    public DocStatus status() { return status; }
+                    void setStatus(DocStatus value) { status = value; }
+                }
+                """));
+
+        assertEquals(List.of("[" + DiagnosticCode.SG503 + "] Doc has no public writer for property 'status': expected"
+                + " setStatus(fx.DocStatus) or status(fx.DocStatus)"), result.errors(), result.describe());
+    }
+
+    /** A manifest that calls a symbol a property without saying which declaration it is names nothing to read. */
+    @Test
+    void refusesAPropertySymbolWhoseManifestNamesNoDeclaration() {
+        Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
+        ManifestEdits.symbol(prepared, "fx.DocRefs.Id", (SymbolDescriptor symbol) -> new SymbolDescriptor(
+                symbol.qualifiedName(), symbol.host(), symbol.member(), symbol.kinds(), symbol.candidates(),
+                Optional.empty(), symbol.origin()));
+
+        Compilation.Result result = Compilation.compileWithoutLifecycle(prepared, List.of());
+
+        assertEquals(List.of("[" + DiagnosticCode.SG605 + "] fx.DocRefs.Id names no property declaration"),
+                result.errors(), result.describe());
     }
 
     @Test

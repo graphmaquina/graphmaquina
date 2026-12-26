@@ -190,6 +190,25 @@ class ManifestDiscoveryTest {
                 result::describe);
     }
 
+    /** A path may hold anything but the character that ends a name for the operating system. */
+    @Test
+    void reportsAnOptionThatNoPathCanSpell() {
+        Compilation.Result result = Compilation.compileRaw(TypedFixtures.minimal(),
+                List.of("-A" + ManifestRegistry.OPTION + "=work/\0/annotation-manifest.json"));
+
+        assertFalse(result.success(), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG602.name()), result.describe());
+        assertTrue(result.errors().stream().anyMatch((String error) -> error.startsWith("[" + DiagnosticCode.SG602
+                + "] the annotation manifest work/\0/annotation-manifest.json is not a usable path: ")),
+                result::describe);
+    }
+
+    /** A tool may ask a processor what it supports before it initializes it, when no manifest has been read yet. */
+    @Test
+    void claimsTheFixedSetBeforeItIsInitialized() {
+        assertEquals(FIXED, new StateGraphProcessor().getSupportedAnnotationTypes());
+    }
+
     @Test
     void reportsAManifestWrittenByAnotherToolVersion() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
