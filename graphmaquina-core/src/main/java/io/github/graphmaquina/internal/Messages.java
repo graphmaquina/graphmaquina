@@ -38,8 +38,8 @@ public final class Messages {
 
     private Messages() { }
 
-    /** Refuses a node that a graph does not hold. */
-    public static String describeUnknownNode(@NonNull Object node) {
+    /** Refuses a node that a graph does not hold, null among them. */
+    public static String describeUnknownNode(Object node) {
         return "unknown node: " + node;
     }
 
