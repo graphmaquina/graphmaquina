@@ -225,6 +225,26 @@ class GraphvizExporterTest {
                 + "}\n", GraphvizExporter.render(view));
     }
 
+    /**
+     * Only a view built by hand binds a sub-machine to a terminal state of a child: the exit that names it leaves that
+     * state's cluster, by its anchor, as any other edge of a bound state does.
+     */
+    @Test
+    void anExitOfATerminalThatHoldsASubmachineLeavesItsCluster() {
+        GraphView leaf = new GraphView("Leaf", "L", Set.of("M"), List.of("L", "M"), List.of(move("L", "END", "M")),
+                List.of(), List.of());
+        GraphView child = new GraphView("Child", "C", Set.of("D"), List.of("C", "D"), List.of(move("C", "NEXT", "D")),
+                List.of(), List.of(), List.of(new SubmachineView("D", leaf, Map.of())));
+        GraphView parent = new GraphView("Parent", "A", Set.of("Z"), List.of("A", "Z"), List.of(move("A", "OUT", "Z")),
+                List.of(), List.of(), List.of(new SubmachineView("A", child, Map.of("D", "OUT"))));
+
+        String rendered = GraphvizExporter.render(parent);
+
+        assertTrue(rendered.contains("    s0_s0_anchor -> n1 [label=<<b>OUT</b>>, ltail=cluster_s0_s0];\n"), rendered);
+        assertTrue(rendered.contains(" s0_s0_anchor [shape=point, style=invis, label=\"\"];\n"), rendered);
+        assertFalse(rendered.contains(" s0_n1 "), rendered);
+    }
+
     @Test
     void initialCanAlsoBeTerminalWithoutAnyEdges() {
         String rendered = GraphvizExporter.render(

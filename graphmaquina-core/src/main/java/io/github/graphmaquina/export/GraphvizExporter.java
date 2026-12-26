@@ -115,7 +115,6 @@ public final class GraphvizExporter {
             }
             Map<String, Integer> bound = new LinkedHashMap<>();
             for (int j = 0; j < view.submachines().size(); j++) {
-                addState(nodes, view.submachines().get(j).state());
                 bound.putIfAbsent(view.submachines().get(j).state(), j);
             }
             Map<String, PolicyView> policies = new LinkedHashMap<>();
@@ -179,7 +178,8 @@ public final class GraphvizExporter {
 
         /**
          * The initial arrow, then every declared edge in the view's order: an exit from each terminal state that
-         * selects it, any other edge from its state or from the anchor of the cluster it leaves.
+         * selects it, any other edge from its state, and either from the anchor of the cluster it leaves when that
+         * state holds a sub-machine.
          */
         private void renderEdges(StringBuilder out, String indent) {
             arrow(out, indent, prefix + "initial", entry(view.initial()), Optional.empty(),
@@ -195,7 +195,10 @@ public final class GraphvizExporter {
                 if (!terminals.isEmpty()) {
                     Level child = child(from.get());
                     for (String terminal : terminals) {
-                        arrow(out, indent, child.node(terminal), head, from, to, attributes);
+                        Optional<Integer> held = Optional.ofNullable(child.bound().get(terminal));
+                        arrow(out, indent, held.map(child::anchor).orElseGet(() -> child.node(terminal)), head, from,
+                                to, held.map((Integer j) -> child.withTail(attributes, j, Optional.empty()))
+                                        .orElse(attributes));
                     }
                 } else if (from.isPresent()) {
                     arrow(out, indent, anchor(from.get()), head, from, to, withTail(attributes, from.get(), to));
