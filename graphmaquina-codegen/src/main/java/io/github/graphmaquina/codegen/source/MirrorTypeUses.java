@@ -31,19 +31,22 @@ final class MirrorTypeUses {
     private MirrorTypeUses() {
     }
 
-    /** The use {@code mirror} is; every type it names is added to {@code referenced}. */
+    /**
+     * The use {@code mirror} is; every type it names is added to {@code referenced}. A type missing from the classpath,
+     * which the class file names with its arguments and its owner all the same, is read like any other.
+     */
     static TypeUse use(TypeMirror mirror, Set<TypeElement> referenced) {
         switch (mirror.getKind()) {
-            case DECLARED -> {
+            case DECLARED, ERROR -> {
                 DeclaredType declared = (DeclaredType) mirror;
                 List<TypeUse> arguments = new ArrayList<>();
                 for (TypeMirror argument : declared.getTypeArguments()) {
                     arguments.add(use(argument, referenced));
                 }
                 TypeMirror enclosing = declared.getEnclosingType();
-                Optional<TypeUse> owner = enclosing.getKind() == TypeKind.DECLARED
-                        ? Optional.of(use(enclosing, referenced))
-                        : Optional.empty();
+                Optional<TypeUse> owner = enclosing.getKind() == TypeKind.NONE
+                        ? Optional.empty()
+                        : Optional.of(use(enclosing, referenced));
                 TypeElement type = (TypeElement) declared.asElement();
                 referenced.add(type);
                 return new TypeUse.Declared(typeName(declared), arguments, owner);
@@ -69,9 +72,6 @@ final class MirrorTypeUses {
             }
             case BOOLEAN, BYTE, SHORT, INT, LONG, CHAR, FLOAT, DOUBLE, VOID -> {
                 return new TypeUse.Primitive(primitiveName(mirror));
-            }
-            case ERROR -> {
-                return TypeUse.Declared.of(typeName((DeclaredType) mirror));
             }
             default -> {
                 return TypeUse.Declared.of(mirror.toString());
