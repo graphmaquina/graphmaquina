@@ -101,8 +101,8 @@ class GraphvizExporterTest {
         assertEquals(new TransitionName("SHIP"), ship.transition());
         assertEquals(Optional.of("Item: allIn PACKED"), ship.watchText());
         assertEquals(List.of(NamedViews.watch("PAID", Item.class, List.of("allIn PACKED → SHIP"))), view.watches());
-        assertEquals("cannot ship without payment", view.policies().get(0).otherwiseReason());
-        assertEquals("terminal state SHIPPED accepts no transitions", view.policies().get(3).otherwiseReason());
+        assertEquals("cannot ship without payment", view.policies().get(0).otherwise());
+        assertEquals("terminal state SHIPPED accepts no transitions", view.policies().get(3).otherwise());
     }
 
     /** A catalogue whose four terminal states follow OPEN in one order. */

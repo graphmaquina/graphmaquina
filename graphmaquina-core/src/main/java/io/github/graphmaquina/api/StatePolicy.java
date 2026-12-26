@@ -15,23 +15,23 @@ import lombok.NonNull;
  * @param <S> state enum
  * @param <T> transition identifier enum
  * @param state the state this policy describes
- * @param otherwiseReason the reason used for any identifier without its own
+ * @param otherwise the reason used for any identifier without its own
  * @param rejectionReasons reasons declared for specific identifiers, in the iteration order of the given map, which
  *     for the DSL is the order they were declared
  */
 public record StatePolicy<S extends Enum<S>, T extends Enum<T>>(@NonNull S state,
-                                                                @NonNull String otherwiseReason,
+                                                                @NonNull String otherwise,
                                                                 @NonNull Map<T, String> rejectionReasons) {
 
     public StatePolicy {
         rejectionReasons = Reasons.orderedReasons(rejectionReasons);
-        if (otherwiseReason.isBlank() || Reasons.anyBlank(rejectionReasons.values())) {
+        if (otherwise.isBlank() || Reasons.anyBlank(rejectionReasons.values())) {
             throw new IllegalArgumentException(DiagnosticMessages.describeBlankPolicy(List.of(StateName.of(state))));
         }
     }
 
     /** The reason a request for {@code transition}, which has no edge from the state, is rejected with. */
     public String reasonFor(@NonNull T transition) {
-        return rejectionReasons.getOrDefault(transition, otherwiseReason);
+        return rejectionReasons.getOrDefault(transition, otherwise);
     }
 }

@@ -93,7 +93,7 @@ class CompanionEncodingTest {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static String otherwise(Compilation.Result result) throws Exception {
         Enum draft = (Enum) result.load("fx.DocStatus").getEnumConstants()[0];
-        return ((GraphDefinition) graph(result)).policy(draft).otherwiseReason();
+        return ((GraphDefinition) graph(result)).policy(draft).otherwise();
     }
 
     /** The graph the companion builds, over a fresh instance of the action host. */

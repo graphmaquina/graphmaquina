@@ -97,7 +97,7 @@ public final class MachineOutlineValidator {
                         DiagnosticMessages.describeSecondPolicy(policy.state()));
                 continue;
             }
-            if (policy.otherwiseReason().isBlank()) {
+            if (policy.otherwise().isBlank()) {
                 problems.add(DiagnosticCode.SG103, index.stateIndex(policy.state()), -1,
                         DiagnosticMessages.describeBlankPolicy(List.of(policy.state())));
             }

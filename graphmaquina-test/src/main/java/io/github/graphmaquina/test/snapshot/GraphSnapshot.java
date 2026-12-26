@@ -227,7 +227,7 @@ public final class GraphSnapshot {
     private static <S extends Enum<S>, T extends Enum<T>> void capturePolicy(
             Map<SnapshotPath, String> fieldTexts, StatePolicy<S, T> policy) {
         SnapshotPath path = SnapshotPath.root(Segment.POLICIES).named(policy.state());
-        fieldTexts.put(path.child(Segment.OTHERWISE), policy.otherwiseReason());
+        fieldTexts.put(path.child(Segment.OTHERWISE), policy.otherwise());
         for (Map.Entry<T, String> rejection : policy.rejectionReasons().entrySet()) {
             fieldTexts.put(path.child(Segment.REJECTS).named(rejection.getKey()), rejection.getValue());
         }

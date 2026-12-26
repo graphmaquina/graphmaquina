@@ -11,7 +11,7 @@ import lombok.NonNull;
  * in the order they were declared. Both producers of an outline establish that order deliberately, so this
  * record keeps it rather than re-copying into an unspecified one.
  */
-public record PolicyOutline(@NonNull StateName state, @NonNull String otherwiseReason,
+public record PolicyOutline(@NonNull StateName state, @NonNull String otherwise,
                             @NonNull Map<TransitionName, String> rejectionReasons) {
 
     public PolicyOutline {

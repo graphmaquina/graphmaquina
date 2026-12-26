@@ -351,7 +351,7 @@ public final class GraphvizExporter {
 
     private static String tooltip(PolicyView policy) {
         List<String> parts = new ArrayList<>();
-        parts.add("otherwise: " + policy.otherwiseReason());
+        parts.add("otherwise: " + policy.otherwise());
         policy.rejectionReasons().forEach((TransitionName transition, String reason) ->
                 parts.add(transition + ": " + reason));
         return String.join("; ", parts);

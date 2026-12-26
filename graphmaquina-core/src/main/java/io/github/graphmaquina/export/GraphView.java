@@ -132,7 +132,7 @@ public record GraphView(@NonNull MachineName name, @NonNull StateName initial, @
             Map<TransitionName, String> rejectionReasons = new LinkedHashMap<>();
             policy.rejectionReasons().forEach((T transition, String reason) ->
                     rejectionReasons.put(TransitionName.of(transition), reason));
-            policies.add(new PolicyView(StateName.of(state), policy.otherwiseReason(), rejectionReasons));
+            policies.add(new PolicyView(StateName.of(state), policy.otherwise(), rejectionReasons));
         }
         return policies;
     }

@@ -88,7 +88,7 @@ final class BaselineOutlineValidator {
 
     private static void policyReasons(MachineOutline outline, Map<String, TransitionOutline> byKey,
             PolicyOutline policy, Problems problems) {
-        if (policy.otherwiseReason().isBlank()) {
+        if (policy.otherwise().isBlank()) {
             problems.add(DiagnosticCode.SG103, outline.indexOf(policy.state()), -1,
                     "the policy of " + policy.state() + " has a blank reason");
         }

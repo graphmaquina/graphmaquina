@@ -11,10 +11,10 @@ import lombok.NonNull;
  * a rejection is not an edge.
  *
  * @param state the state that declares it
- * @param otherwiseReason the reason used for any identifier without its own
+ * @param otherwise the reason used for any identifier without its own
  * @param rejectionReasons the reasons declared per identifier, in the order given; a null name or reason is refused
  */
-public record PolicyView(@NonNull StateName state, @NonNull String otherwiseReason,
+public record PolicyView(@NonNull StateName state, @NonNull String otherwise,
                          @NonNull Map<TransitionName, String> rejectionReasons) {
 
     public PolicyView {

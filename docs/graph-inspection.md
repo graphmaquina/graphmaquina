@@ -78,7 +78,7 @@ classDiagram
     }
     class StatePolicy {
         +state() S
-        +otherwiseReason() String
+        +otherwise() String
         +rejectionReasons() Map
         +reasonFor(id) String
     }
@@ -106,7 +106,7 @@ action and guards, its `onFailure`, `failsOn`, `recoveryRules()`, `timeout` and 
 true when the action or any guard is asynchronous. `automatic()` says the graph declares the edge
 [automatic](automatic-transitions.md), and `onFailureContinues()` that its `onFailure` route continues the chain of
 automatic attempts; so does a `RecoveryRule` whose `continueChain()` is true. `policy(state)` is never null: a
-`StatePolicy` holds the state's `otherwiseReason()` and its `rejectionReasons()` per identifier, and `reasonFor(id)`
+`StatePolicy` holds the state's `otherwise()` and its `rejectionReasons()` per identifier, and `reasonFor(id)`
 picks the one a request gets. `watch(state)` returns the state's `WatchSpec`, with the peer machine's key and its
 ordered `WatchRule`s, each a named condition and the identifier it executes, and `submachine(state)` the
 `SubmachineSpec` that binds a child, with its `child()` definition, `childKey()` and `exits()`.
@@ -259,7 +259,7 @@ identifier, kind, action, an `ActionName`, guards, `GuardName`s, whether it is a
 rendered watch rules (`watchText`) and its recovery rules, whether it is `automatic`, its `automaticPosition` in the
 order of its state when that state declares one, and whether its `onFailure` route continues (`failureContinues`); a
 `RecoveryView` the failure kind and the `failsOn` types as classes, the recovery identifier and whether the rule
-`continues`; a `PolicyView` the state, its `otherwiseReason` and its `rejectionReasons` per identifier; and a
+`continues`; a `PolicyView` the state, its `otherwise` and its `rejectionReasons` per identifier; and a
 `WatchView` the state, the peer's entity class, which the note shows by its simple name, and the rendered rules. The DOT
 text starts with `digraph "<name>"` and the `graph`, `node` and `edge` statements that hold the layout, `rankdir=LR`
 among it, the title, the fonts and the colors every element shares. Inside a cluster, node ids carry the prefix `s<j>_`,

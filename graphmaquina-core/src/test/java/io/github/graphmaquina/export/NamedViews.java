@@ -55,11 +55,11 @@ public final class NamedViews {
         return new RecoveryView(kind, new TransitionName(transition), failsOn, continues);
     }
 
-    static PolicyView policy(String state, String otherwiseReason, Map<String, String> rejectionReasons) {
+    static PolicyView policy(String state, String otherwise, Map<String, String> rejectionReasons) {
         Map<TransitionName, String> reasons = new LinkedHashMap<>();
         rejectionReasons.forEach((String transition, String reason) ->
                 reasons.put(new TransitionName(transition), reason));
-        return new PolicyView(new StateName(state), otherwiseReason, reasons);
+        return new PolicyView(new StateName(state), otherwise, reasons);
     }
 
     static WatchView watch(String state, Class<?> peerEntity, List<String> rules) {

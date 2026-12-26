@@ -94,7 +94,7 @@ class GraphExportTest {
         GraphView view = GraphView.of(graph);
         PolicyView open = view.policies().get(0);
         assertEquals(StateName.of(OPEN), open.state());
-        assertEquals("submit first", open.otherwiseReason());
+        assertEquals("submit first", open.otherwise());
         assertEquals(Map.of(TransitionName.of(APPROVE), "approval requires review"), open.rejectionReasons());
         String dot = GraphvizExporter.render(view);
         assertTrue(dot.contains("tooltip=\"otherwise: submit first; APPROVE: approval requires review\""), dot);
@@ -160,7 +160,7 @@ class GraphExportTest {
         GraphView view = GraphView.of(TicketMachineFixture.builder().build());
         PolicyView done = view.policies().get(2);
         assertEquals(StateName.of(DONE), done.state());
-        assertEquals("terminal state DONE accepts no transitions", done.otherwiseReason());
+        assertEquals("terminal state DONE accepts no transitions", done.otherwise());
         assertEquals(Map.of(), done.rejectionReasons());
     }
 

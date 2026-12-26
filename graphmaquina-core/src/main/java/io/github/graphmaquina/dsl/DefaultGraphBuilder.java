@@ -143,10 +143,10 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
     }
 
     @Override
-    public GraphBuilder<E, S, T> statePolicy(@NonNull S state, @NonNull String otherwiseReason) {
+    public GraphBuilder<E, S, T> statePolicy(@NonNull S state, @NonNull String otherwise) {
         requireUnbuilt();
         requireState(state);
-        if (otherwiseReasons.putIfAbsent(state, otherwiseReason) != null) {
+        if (otherwiseReasons.putIfAbsent(state, otherwise) != null) {
             problems.add(DiagnosticCode.SG102,
                     state.ordinal(), -1, DiagnosticMessages.describeSecondPolicy(StateName.of(state)));
         }
@@ -393,7 +393,7 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
                 continue;
             }
             String text = otherwise
-                    .or(() -> Optional.ofNullable(policies.get(state)).map(StatePolicy::otherwiseReason))
+                    .or(() -> Optional.ofNullable(policies.get(state)).map(StatePolicy::otherwise))
                     .orElseGet(() -> PolicyOutline.terminalReason(StateName.of(state)));
             Map<TransitionName, String> declaredRejections = new LinkedHashMap<>();
             for (Map.Entry<T, String> rejection : rejectionReasons.getOrDefault(state, Map.of()).entrySet()) {

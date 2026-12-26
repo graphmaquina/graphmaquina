@@ -71,10 +71,10 @@ final class NamedOutlines {
                 onFailureContinues, transitions(continuingRecoveries), gate, external, hooked);
     }
 
-    static PolicyOutline policy(String state, String otherwiseReason, Map<String, String> rejectionReasons) {
+    static PolicyOutline policy(String state, String otherwise, Map<String, String> rejectionReasons) {
         Map<TransitionName, String> reasons = new LinkedHashMap<>();
         rejectionReasons.forEach((String transition, String reason) -> reasons.put(transition(transition), reason));
-        return new PolicyOutline(state(state), otherwiseReason, reasons);
+        return new PolicyOutline(state(state), otherwise, reasons);
     }
 
     static WatchOutline watch(String state, List<String> transitions) {
