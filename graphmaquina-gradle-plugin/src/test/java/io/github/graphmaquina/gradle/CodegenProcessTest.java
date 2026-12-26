@@ -74,6 +74,52 @@ class CodegenProcessTest {
     }
 
     /**
+     * The whole text of a generation request: two spaces before each member and four before each entry of an array,
+     * an empty array on one line, and the release and the encoding last, when they are known.
+     */
+    @Test
+    void writesEachMemberOfTheRequestOnALineOfItsOwn() {
+        String members = """
+                {
+                  "projectDirectory": "/p q",
+                  "sources": [
+                    "/p q/src/main/java",
+                    "/p q/\\"a\\"\\\\b\\tc.java"
+                  ],
+                  "classpath": [],
+                  "sourcesOutput": "/p q/sources",
+                  "processorSourcesOutput": "/p q/annotations",
+                  "classesOutput": "/p q/classes",
+                  "workDirectory": "/p q/work ñ",
+                  "compilationId": "fx:main\
+                """;
+        List<String> sources = List.of("/p q/src/main/java", "/p q/\"a\"\\b\tc.java");
+
+        assertEquals(members + "\"\n}\n", CodegenProcess.encode(new CodegenProcess.Request("/p q", sources,
+                List.of(), "/p q/sources", "/p q/annotations", "/p q/classes", "/p q/work ñ", "fx:main")));
+        assertEquals(members + "\",\n  \"release\": 25,\n  \"encoding\": \"latin1\"\n}\n",
+                CodegenProcess.encode(new CodegenProcess.Request("/p q", sources, List.of(), "/p q/sources",
+                        "/p q/annotations", "/p q/classes", "/p q/work ñ", "fx:main", 25, "latin1")));
+    }
+
+    /** The request of {@code list-exports} holds the classpath alone, laid out as the other requests are. */
+    @Test
+    void writesTheClasspathOfAListExportsRequest() throws IOException {
+        Path file = tempDirectory.resolve("work/list-exports-request.json");
+
+        CodegenProcess.writeListExports(file, List.of("/p q/classes", "/r/\"core\".jar"));
+
+        assertEquals("""
+                {
+                  "classpath": [
+                    "/p q/classes",
+                    "/r/\\"core\\".jar"
+                  ]
+                }
+                """, Files.readString(file));
+    }
+
+    /**
      * The release and the encoding of the compilation follow the eight members when the build knows them: the
      * release as a number and the encoding as the name of its charset.
      */
