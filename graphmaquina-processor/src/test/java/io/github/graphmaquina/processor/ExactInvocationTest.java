@@ -100,13 +100,13 @@ class ExactInvocationTest {
     }
 
     /**
-     * The overloads of a host are read again in each round. {@code Pages} calls the host in the first one, where a
-     * third overload takes a type {@link AnotherProcessor} still has to generate, and javac lists none of the three:
-     * it takes a type it does not know for any other, so each overload seems to override the next. {@code Docs},
-     * which waits for the second round, has to see all of them to keep the marked one selected.
+     * A third overload takes a type {@link AnotherProcessor} still has to generate, and javac lists none of the three
+     * in the first round: it takes a type it does not know for any other, so each overload seems to override the next.
+     * {@code Pages} and {@code Docs}, which both call the host, are built in the second round, where the marked one
+     * stays selected.
      */
     @Test
-    void runsTheMarkedOverloadOfAHostAnEarlierRoundRead() throws Exception {
+    void runsTheMarkedOverloadBesideOneThatTakesAGeneratedType() throws Exception {
         Map<String, String> sources = TypedFixtures.watching();
         String host = sources.get("fx.DocActions");
         sources.put("fx.DocActions", host.substring(0, host.lastIndexOf('}')) + """

@@ -221,16 +221,24 @@ class AwaitedTypesTest {
         assertCompiles(compile(sources, depended));
     }
 
-    /** A misspelled supertype is one error, not one more for each use of a companion that was not written. */
+    /**
+     * The companions of a machine and of its set are still written when no round brings a supertype, a misspelled one,
+     * so a javac told to read the methods after an error refuses none that uses them. A field or a signature that names
+     * a companion is one error more: javac resolves it before the last round.
+     */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {"fx.Doc | class Doc { | class Doc extends Bse {",
         "fx.DocActions | class DocActions { | class DocActions extends Bse {"})
     void aMisspelledSupertypeKeepsNoCompanionFromBeingWritten(String declaration, String declared, String misspelled) {
         Map<String, String> sources = TypedFixtures.minimal();
         sources.compute(declaration, (String name, String source) -> source.replace(declared, misspelled));
-        sources.put("fx.Uses", "package fx;\nfinal class Uses { Docs docs() { return DocsRuntime.create(); } }\n");
+        sources.put("fx.Library", "package fx;\n@io.github.graphmaquina.annotation.StateGraphs\n"
+                + "public interface Library extends io.github.graphmaquina.api.Machines { Docs docs(); }\n");
+        sources.put("fx.Uses", "package fx;\nfinal class Uses {\n    Object docs() { return DocsRuntime.class; }\n"
+                + "    Object library() { return LibraryRuntime.class; }\n}\n");
 
-        Compilation.Result result = compile(sources, Map.of());
+        Compilation.Result result = Compilation.compileWithoutLifecycle(Compilation.prepare(sources), List.of(
+                "-processor", StateGraphProcessor.class.getName(), "--should-stop=ifError=FLOW"));
 
         assertEquals(1, result.errors().size(), result.describe());
         assertTrue(result.errors().get(0).startsWith("cannot find symbol\n  symbol: class Bse"), result.describe());

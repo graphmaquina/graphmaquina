@@ -57,6 +57,16 @@ class StaleClaimsTest {
     }
 
     @Test
+    void refusesAListedTypeThatIsNoAnnotation() {
+        Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
+        ManifestEdits.local(prepared, (ExportIndex index) -> ManifestEdits.index(index, index.model().graphs(),
+                index.model().symbols(), List.of("fx.Doc")));
+
+        assertRefused(prepared, "lists the annotation type fx.Doc, which this compilation does not declare as an"
+                + " annotation");
+    }
+
+    @Test
     void refusesAListedAnnotationNoGenerationWrote() {
         Map<String, String> sources = TypedFixtures.minimal();
         sources.put("fx.Own", "package fx;\npublic final class Own {\n    public @interface Mark { }\n}\n");

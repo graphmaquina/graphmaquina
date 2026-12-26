@@ -113,20 +113,23 @@ class MixedArtifactsTest {
      */
     @Test
     void sg602AMachineReadFromAJarOfSources() throws IOException {
-        Path sources = directory.resolve("sources.jar");
-        Compilation.Prepared producer = Compilation.prepare(TypedFixtures.minimal());
-        try (FileSystem archive = FileSystems.newFileSystem(sources, Map.of("create", "true"))) {
-            copy(producer.request().sources().get(0), archive);
-            copy(producer.request().sourcesOutput(), archive);
-        }
-
-        Compilation.Result result = Compilation.compileWithoutLifecycle(Compilation.prepare(SHELF),
-                List.of("-sourcepath", sources.toString(), "-implicit:class"));
+        Compilation.Result result = overAJarOfSources(SHELF);
 
         // Printing the errors with their positions would read the jar, which javac has closed by now.
         assertEquals(List.of("[" + DiagnosticCode.SG602 + "] cons.Shelf holds fx.Docs, which this compilation never"
                 + " processed, so neither gets a companion: javac does not process a source it compiles implicitly,"
                 + " from the source path, so pass every source of the compilation to javac"), result.errors());
+    }
+
+    /** Nor is a symbol read that way one of a producer that forgot its export index. */
+    @Test
+    void sg605ASymbolReadFromAJarOfSources() throws IOException {
+        Map<String, String> consumer = TypedFixtures.minimal();
+        consumer.remove("fx.DocActions");
+
+        assertEquals(List.of("[" + DiagnosticCode.SG605 + "] fx.DocActionsRefs.Publish is not a symbol this"
+                + " compilation exports or depends on; use one of the generated <Host>Refs types"),
+                overAJarOfSources(consumer).errors());
     }
 
     /**
@@ -205,6 +208,18 @@ class MixedArtifactsTest {
 
         assertEquals(List.of("[" + DiagnosticCode.SG602 + "] the annotation manifest "
                 + prepared.generation().annotationManifest() + " " + why), result.errors(), result.describe());
+    }
+
+    /** Compiles {@code consumer} with every source of the producer, generated ones too, in a jar of its source path. */
+    private Compilation.Result overAJarOfSources(Map<String, String> consumer) throws IOException {
+        Path sources = directory.resolve("sources.jar");
+        Compilation.Prepared producer = Compilation.prepare(TypedFixtures.minimal());
+        try (FileSystem archive = FileSystems.newFileSystem(sources, Map.of("create", "true"))) {
+            copy(producer.request().sources().get(0), archive);
+            copy(producer.request().sourcesOutput(), archive);
+        }
+        return Compilation.compileWithoutLifecycle(Compilation.prepare(consumer),
+                List.of("-sourcepath", sources.toString(), "-implicit:class"));
     }
 
     /** Puts the class file {@code entry} of the class output {@code classes} in the place of the one in {@code jar}. */
