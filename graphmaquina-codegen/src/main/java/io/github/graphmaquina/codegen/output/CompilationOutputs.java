@@ -1,6 +1,5 @@
 package io.github.graphmaquina.codegen.output;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.annotation.internal.GeneratedCompanion;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationFiles;
@@ -8,6 +7,7 @@ import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.manifest.OwnedOutputs;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -253,12 +253,12 @@ public final class CompilationOutputs {
     private static void requirePrepared(GenerationRequest request, CompileManifest manifest, Path work,
             Path pendingInventory) throws IOException {
         if (!Files.isRegularFile(pendingInventory)) {
-            throw new CodegenException(DiagnosticCode.SG602.name(), "cannot complete the compilation of "
+            throw new CodegenException(DiagnosticCode.SG602, "cannot complete the compilation of "
                 + request.compilationId() + ": there is no " + GenerationFiles.PENDING_INVENTORY + " in " + work
                 + ", so this compilation was never prepared");
         }
         if (!ManifestCodec.readOwned(pendingInventory).sources().containsAll(manifest.ownedSources())) {
-            throw new CodegenException(DiagnosticCode.SG602.name(), "cannot complete the compilation of "
+            throw new CodegenException(DiagnosticCode.SG602, "cannot complete the compilation of "
                 + request.compilationId() + ": " + pendingInventory
                 + " was written for another generation than the one " + manifestPath(request) + " describes");
         }
@@ -272,7 +272,7 @@ public final class CompilationOutputs {
      */
     private static void requireProvisionalIndex(GenerationRequest request, Path pendingIndex) {
         if (!Files.isRegularFile(pendingIndex)) {
-            throw new CodegenException(DiagnosticCode.SG602.name(), "cannot complete the compilation of "
+            throw new CodegenException(DiagnosticCode.SG602, "cannot complete the compilation of "
                 + request.compilationId() + ": " + pendingIndex + " does not exist, so the annotation"
                 + " processor published nothing for javac to promote");
         }
@@ -289,7 +289,7 @@ public final class CompilationOutputs {
             throws IOException {
         Path processorInventory = Path.of(manifest.processorInventory());
         if (!Files.isRegularFile(processorInventory)) {
-            throw new CodegenException(DiagnosticCode.SG602.name(), "cannot complete the compilation of "
+            throw new CodegenException(DiagnosticCode.SG602, "cannot complete the compilation of "
                 + request.compilationId() + ": the annotation processor wrote no inventory at "
                 + processorInventory);
         }
@@ -315,7 +315,7 @@ public final class CompilationOutputs {
         }
         List<Path> carrierBinaries = OwnedClassFiles.enumerate(classes, carrier);
         if (carrierBinaries.isEmpty()) {
-            throw new CodegenException(DiagnosticCode.SG602.name(), "cannot complete the compilation of "
+            throw new CodegenException(DiagnosticCode.SG602, "cannot complete the compilation of "
                 + request.compilationId() + ": no class file in " + classes + " belongs to the carrier "
                 + String.join(", ", carrier) + ", which every compilation of this generator produces."
                 + " StateGraph links a binary to the unit that declared it through the SourceFile attribute"
@@ -345,7 +345,7 @@ public final class CompilationOutputs {
     private static CompileManifest manifest(GenerationRequest request, String step) throws IOException {
         Path path = manifestPath(request);
         if (!Files.isRegularFile(path)) {
-            throw new CodegenException(DiagnosticCode.SG602.name(), "cannot " + step + " the compilation of "
+            throw new CodegenException(DiagnosticCode.SG602, "cannot " + step + " the compilation of "
                 + request.compilationId() + ": there is no manifest at " + path
                 + "; run the generator before the compiler");
         }
@@ -392,7 +392,7 @@ public final class CompilationOutputs {
         for (String entry : entries) {
             String fileName = entry.substring(entry.lastIndexOf('/') + 1);
             if (!fileName.endsWith(suffix) || fileName.length() == suffix.length()) {
-                throw new CodegenException(DiagnosticCode.SG603.name(),
+                throw new CodegenException(DiagnosticCode.SG603,
                     "the inventory " + inventory + " claims '" + entry
                     + "', which is not a " + kind + " under " + root);
             }
@@ -420,7 +420,7 @@ public final class CompilationOutputs {
                 inside = false;
             }
             if (!inside) {
-                throw new CodegenException(DiagnosticCode.SG603.name(),
+                throw new CodegenException(DiagnosticCode.SG603,
                     "the inventory " + inventory + " claims '" + entry
                     + "', which is not a file under " + root);
             }
@@ -440,7 +440,7 @@ public final class CompilationOutputs {
         for (String entry : entries) {
             Path file = resolve(root, entry);
             if (Files.isDirectory(file.getParent()) && !standsUnder(file, root)) {
-                throw new CodegenException(DiagnosticCode.SG603.name(),
+                throw new CodegenException(DiagnosticCode.SG603,
                     "the inventory " + inventory + " claims '" + entry
                     + "', which a symbolic link takes out of " + root);
             }

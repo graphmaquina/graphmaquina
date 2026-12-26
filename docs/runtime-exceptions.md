@@ -118,7 +118,8 @@ identifier, a recovery, an exit or the identifier a watch selected rather than t
 a guard, a rejection, the watch-chain limit and an abort raised for the caller of a cascade or a peer read; and
 `cascadePath()` lists the entities in flight, outermost first, as `key#identity`. A call failure's message names states
 and identifiers by `name()` and entities as `key#identity`, never through an entity's `toString()`. `InvalidGraphException`
-lists `problems()`, and `codes()`, by code, then origin state, then identifier, and its message reads
+lists `problems()`, and `codes()`, by code, then origin state, then identifier. A code is a constant of the enum
+`io.github.graphmaquina.diagnostic.DiagnosticCode`, so a code that does not exist does not compile. Its message reads
 `the graph <key> has <n> problem(s):` followed by one `[code] message` line per problem.
 
 A throwable from application code that the engine does not classify where it happens, such as an identity's

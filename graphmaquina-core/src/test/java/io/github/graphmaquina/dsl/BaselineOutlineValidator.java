@@ -1,7 +1,7 @@
 package io.github.graphmaquina.dsl;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.api.TransitionKind;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.graph.Graph;
 import io.github.graphmaquina.graph.GraphEdge;

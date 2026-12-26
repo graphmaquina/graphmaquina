@@ -1,6 +1,6 @@
 package io.github.graphmaquina.processor;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.processor.model.OperationModel;
 import io.github.graphmaquina.processor.model.TransitionModel;
 import java.util.List;

@@ -1,6 +1,7 @@
 package io.github.graphmaquina.codegen;
 
 import io.github.graphmaquina.codegen.model.SourceLocation;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.Optional;
 import lombok.Getter;
 import lombok.NonNull;
@@ -12,19 +13,19 @@ import lombok.NonNull;
 @Getter
 public final class CodegenException extends RuntimeException {
 
-    /** The SG error code identifying this failure, for example {@code "SG602"}. */
-    private final String code;
+    /** The code identifying this failure, for example {@code SG602}. */
+    private final DiagnosticCode code;
 
     /** The original source location this failure is anchored to, when one applies. */
     private final Optional<SourceLocation> location;
 
-    public CodegenException(@NonNull String code, String message) {
+    public CodegenException(@NonNull DiagnosticCode code, String message) {
         super(message);
         this.code = code;
         this.location = Optional.empty();
     }
 
-    public CodegenException(@NonNull String code, String message, SourceLocation location) {
+    public CodegenException(@NonNull DiagnosticCode code, String message, SourceLocation location) {
         super(message);
         this.code = code;
         this.location = Optional.of(location);

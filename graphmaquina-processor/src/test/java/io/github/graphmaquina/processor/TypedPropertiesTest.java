@@ -5,9 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.processor.TypedProcessors.Use;
 import java.io.File;
 import java.io.IOException;
@@ -274,7 +274,7 @@ class TypedPropertiesTest {
 
         CodegenException failure = assertThrows(CodegenException.class, () -> Compilation.prepare(sources));
 
-        assertEquals(DiagnosticCode.SG603.name(), failure.code());
+        assertEquals(DiagnosticCode.SG603, failure.code());
         assertTrue(failure.getMessage().contains("status"), failure::getMessage);
     }
 

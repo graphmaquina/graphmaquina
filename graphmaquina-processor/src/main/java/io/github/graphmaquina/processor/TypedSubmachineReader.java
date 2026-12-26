@@ -1,7 +1,7 @@
 package io.github.graphmaquina.processor;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.dsl.MachineOutlineValidator;
 import io.github.graphmaquina.processor.model.Binding;
 import io.github.graphmaquina.processor.model.MachineTypes;

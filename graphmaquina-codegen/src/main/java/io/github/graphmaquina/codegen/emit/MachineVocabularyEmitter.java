@@ -1,7 +1,6 @@
 package io.github.graphmaquina.codegen.emit;
 
 import io.github.graphmaquina.annotation.Timeout;
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
 import io.github.graphmaquina.api.FailureKind;
@@ -9,6 +8,7 @@ import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.SharedTypeNames;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.symbol.ActionSymbol;
 import io.github.graphmaquina.symbol.GuardSymbol;
 import io.github.graphmaquina.symbol.HookSymbol;
@@ -71,7 +71,7 @@ final class MachineVocabularyEmitter {
         try {
             return SymbolNames.hostName(SymbolNames.nameWithin(graph.packageName(), graph.facade()));
         } catch (IllegalArgumentException invalid) {
-            throw new CodegenException(DiagnosticCode.SG603.name(), "the machine " + graph.facade() + ": "
+            throw new CodegenException(DiagnosticCode.SG603, "the machine " + graph.facade() + ": "
                 + invalid.getMessage(), graph.origin());
         }
     }

@@ -14,7 +14,6 @@ import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.FailureKind;
 import io.github.graphmaquina.api.GuardContext;
@@ -23,6 +22,7 @@ import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.api.TransitionSpec;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
@@ -72,7 +72,7 @@ class AutomaticValidationTest {
     }
 
     private static List<InvalidGraphException.Problem> only(DiagnosticCode code, String message) {
-        return List.of(new InvalidGraphException.Problem(code.name(), message));
+        return List.of(new InvalidGraphException.Problem(code, message));
     }
 
     @Test
@@ -115,17 +115,17 @@ class AutomaticValidationTest {
     @Test
     void sg108OneOrderReportsEachWayItBreaksTheRule() {
         assertEquals(List.of(
-                new InvalidGraphException.Problem(DiagnosticCode.SG108.name(),
+                new InvalidGraphException.Problem(DiagnosticCode.SG108,
                         "the automaticOrder of DRAFT names RETOUCH, which is not an automatic transition from DRAFT"),
-                new InvalidGraphException.Problem(DiagnosticCode.SG108.name(),
+                new InvalidGraphException.Problem(DiagnosticCode.SG108,
                         "the automaticOrder of DRAFT does not name DISCARD"),
-                new InvalidGraphException.Problem(DiagnosticCode.SG108.name(),
+                new InvalidGraphException.Problem(DiagnosticCode.SG108,
                         "the automaticOrder of DRAFT names SUBMIT twice")),
                 problems(twoAutomaticFromDraft().automaticOrder(DRAFT, List.of(SUBMIT, RETOUCH, SUBMIT))));
         assertEquals(List.of(
-                new InvalidGraphException.Problem(DiagnosticCode.SG108.name(),
+                new InvalidGraphException.Problem(DiagnosticCode.SG108,
                         "the automaticOrder of DRAFT names RETOUCH, which is not an automatic transition from DRAFT"),
-                new InvalidGraphException.Problem(DiagnosticCode.SG108.name(),
+                new InvalidGraphException.Problem(DiagnosticCode.SG108,
                         "the automaticOrder of DRAFT does not name DISCARD")),
                 problems(twoAutomaticFromDraft().automaticOrder(DRAFT, List.of(SUBMIT, RETOUCH))));
     }
@@ -235,7 +235,7 @@ class AutomaticValidationTest {
                 .transition(SEND_BACK, REVIEW, DRAFT).automatic().endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition();
-        assertEquals(List.of(DiagnosticCode.SG204.name()),
+        assertEquals(List.of(DiagnosticCode.SG204),
                 problems(unallowed).stream().map(InvalidGraphException.Problem::code).toList());
     }
 
@@ -299,7 +299,7 @@ class AutomaticValidationTest {
                 .transition(SEND_BACK, REVIEW, DRAFT).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition();
-        assertEquals(List.of(DiagnosticCode.SG204.name()),
+        assertEquals(List.of(DiagnosticCode.SG204),
                 problems(unallowed).stream().map(InvalidGraphException.Problem::code).toList());
         GraphBuilder<Doc, DocStatus, DocTransition> allowed = docs().allowsCycle(DRAFT)
                 .transition(SUBMIT, DRAFT, REVIEW).automatic().endTransition()

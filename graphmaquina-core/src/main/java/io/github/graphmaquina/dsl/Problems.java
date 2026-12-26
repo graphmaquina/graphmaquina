@@ -1,6 +1,6 @@
 package io.github.graphmaquina.dsl;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -31,11 +31,11 @@ final class Problems {
 
     List<InvalidGraphException.Problem> sorted() {
         List<Entry> copy = new ArrayList<>(entries);
-        copy.sort(Comparator.comparing((Entry entry) -> entry.code().name()).thenComparingInt(Entry::from)
+        copy.sort(Comparator.comparing(Entry::code).thenComparingInt(Entry::from)
                 .thenComparingInt(Entry::to));
         List<InvalidGraphException.Problem> result = new ArrayList<>();
         for (Entry entry : copy) {
-            result.add(new InvalidGraphException.Problem(entry.code().name(), entry.message()));
+            result.add(new InvalidGraphException.Problem(entry.code(), entry.message()));
         }
         return List.copyOf(result);
     }

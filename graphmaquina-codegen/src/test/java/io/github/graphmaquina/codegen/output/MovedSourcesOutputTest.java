@@ -5,11 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.StateGraphCodegen;
 import io.github.graphmaquina.codegen.source.SourceFiles;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -56,7 +56,7 @@ class MovedSourcesOutputTest {
         CodegenException refused =
                 assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request("moved")));
 
-        assertEquals(DiagnosticCode.SG603.name(), refused.code());
+        assertEquals(DiagnosticCode.SG603, refused.code());
         assertEquals("the generated type fx.DocActionsRefs would overwrite the unowned file " + manual,
                 refused.getMessage());
         assertEquals(BY_HAND, Files.readString(manual));

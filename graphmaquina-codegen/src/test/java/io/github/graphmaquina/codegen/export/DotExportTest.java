@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.CommandLine;
@@ -20,6 +19,7 @@ import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.output.CaseFolding;
 import io.github.graphmaquina.codegen.source.SourceFiles;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.export.GraphView;
 import io.github.graphmaquina.export.GraphvizExporter;
 import java.io.IOException;
@@ -145,7 +145,7 @@ class DotExportTest {
 
         CodegenException refused = assertThrows(CodegenException.class, () -> DotExport.export(request(classes)));
 
-        assertEquals(DiagnosticCode.SG602.name(), refused.code());
+        assertEquals(DiagnosticCode.SG602, refused.code());
         assertTrue(refused.getMessage().contains("publishes no StateGraph index at "
                 + classes.resolve(GenerationFiles.PUBLISHED_INDEX)), refused.getMessage());
         assertFalse(Files.exists(directory.resolve("dot")));
@@ -159,7 +159,7 @@ class DotExportTest {
 
         CodegenException refused = assertThrows(CodegenException.class, () -> DotExport.export(request(classes)));
 
-        assertEquals(DiagnosticCode.SG602.name(), refused.code());
+        assertEquals(DiagnosticCode.SG602, refused.code());
         assertTrue(refused.getMessage().contains("was written by tool version 0.0.0-other; this tool is "
                 + ToolVersion.current()), refused.getMessage());
     }
@@ -205,7 +205,7 @@ class DotExportTest {
 
         CodegenException refused = assertThrows(CodegenException.class, () -> DotExport.export(request(classes)));
 
-        assertEquals(DiagnosticCode.SG603.name(), refused.code());
+        assertEquals(DiagnosticCode.SG603, refused.code());
         assertTrue(refused.getMessage().startsWith(
                 "the diagrams p.Outer.Things.dot and p.outer.Things.dot would take one file"), refused.getMessage());
         assertFalse(Files.exists(directory.resolve("dot")));

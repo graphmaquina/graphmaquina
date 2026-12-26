@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -109,7 +109,7 @@ class ClasspathDeclarationsTest {
         CodegenException failure = assertThrows(CodegenException.class,
                 () -> ClasspathDeclarations.open(List.of(corrupt)).close());
 
-        assertEquals(DiagnosticCode.SG601.name(), failure.code());
+        assertEquals(DiagnosticCode.SG601, failure.code());
         assertTrue(failure.getMessage().startsWith("the classpath headers cannot be read: "),
                 failure.getMessage());
         assertTrue(failure.getMessage().contains("corrupt.jar"), failure.getMessage());
@@ -220,7 +220,7 @@ class ClasspathDeclarationsTest {
         CodegenException failure = assertThrows(CodegenException.class,
                 () -> ClasspathDeclarations.open(List.of(files.watch(library()), corrupt)));
 
-        assertEquals(DiagnosticCode.SG601.name(), failure.code());
+        assertEquals(DiagnosticCode.SG601, failure.code());
         assertTrue(files.opened() > 0, "no jar was opened");
         assertEquals(files.opened(), files.closed());
         assertEquals(List.of(closing), List.of(failure.getSuppressed()));

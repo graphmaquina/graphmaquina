@@ -1,4 +1,4 @@
-package io.github.graphmaquina.annotation.internal;
+package io.github.graphmaquina.diagnostic;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -51,7 +51,7 @@ class DiagnosticCodeTest {
     private static final Set<Integer> RETIRED = Set.of(101, 104, 501, 506, 609);
     private static final List<String> SOURCE_TREES = List.of("src/main/java", "src/test/java");
     private static final String ENUM_SOURCE =
-            "graphmaquina-core/src/main/java/io/github/graphmaquina/annotation/internal/DiagnosticCode.java";
+            "graphmaquina-core/src/main/java/io/github/graphmaquina/diagnostic/DiagnosticCode.java";
     private static final Set<String> REGISTERED = registered();
     /** A registered code, assembled so that this file spells none itself. */
     private static final String HELD = "SG" + "602";
@@ -107,7 +107,7 @@ class DiagnosticCodeTest {
         for (String line : lines(
                 "assertEquals(\"[\" + DiagnosticCode.# + \"]\", message);",
                 "assertEquals(DiagnosticCode.#.name(), code);",
-                "assertEquals(io.github.graphmaquina.annotation.internal.DiagnosticCode.#.name(), code);",
+                "assertEquals(io.github.graphmaquina.diagnostic.DiagnosticCode.#.name(), code);",
                 "     * {@code #} is named in prose.",
                 "     * {@code #} is named in prose. */",
                 "     */",

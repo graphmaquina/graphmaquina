@@ -3,7 +3,7 @@ package io.github.graphmaquina.gradle;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import org.gradle.testkit.runner.BuildResult;
 import org.gradle.testkit.runner.TaskOutcome;
 import org.junit.jupiter.api.Test;

@@ -3,11 +3,11 @@ package io.github.graphmaquina.codegen;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.source.ProducerJars;
 import io.github.graphmaquina.codegen.source.SourceFiles;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -46,12 +46,12 @@ class StateGraphCodegenTest {
                         new GenerationModel(List.of(), List.of()), List.of()));
         CodegenException control = assertThrows(CodegenException.class,
                 () -> StateGraphCodegen.generate(request(root, List.of())));
-        assertEquals(DiagnosticCode.SG603.name(), control.code());
+        assertEquals(DiagnosticCode.SG603, control.code());
 
         CodegenException failure = assertThrows(CodegenException.class,
                 () -> StateGraphCodegen.generate(request(root, List.of(jar))));
 
-        assertEquals(DiagnosticCode.SG602.name(), failure.code());
+        assertEquals(DiagnosticCode.SG602, failure.code());
         assertEquals("the StateGraph export index published by " + jar.toAbsolutePath().normalize()
                 + " was written by tool version 0.0.0-other; this tool is " + ToolVersion.current(),
                 failure.getMessage());

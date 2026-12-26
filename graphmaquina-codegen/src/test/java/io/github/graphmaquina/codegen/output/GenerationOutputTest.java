@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.GenerationResult;
@@ -25,6 +24,7 @@ import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.codegen.source.SymbolicLinks;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -237,7 +237,7 @@ class GenerationOutputTest {
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
-        assertEquals(DiagnosticCode.SG603.name(), failure.code());
+        assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("the generated type fx.DocsGraph would stand at fx/DocsGraph.java below the generated source"
                 + " root, where the original source " + sources().resolve("fx/DocsGraph.java")
                 + " stands below its own", failure.getMessage());
@@ -268,7 +268,7 @@ class GenerationOutputTest {
         for (int attempt = 0; attempt < 2; attempt++) {
             CodegenException failure = assertThrows(CodegenException.class,
                     () -> StateGraphCodegen.generate(request()));
-            assertEquals(DiagnosticCode.SG603.name(), failure.code());
+            assertEquals(DiagnosticCode.SG603, failure.code());
             assertFalse(Files.exists(request().workDirectory().resolve("annotation-manifest.json")));
         }
         Files.delete(sources().resolve("fx/DocsGraph.java"));
@@ -373,7 +373,7 @@ class GenerationOutputTest {
         for (int attempt = 0; attempt < 2; attempt++) {
             CodegenException failure = assertThrows(CodegenException.class,
                     () -> StateGraphCodegen.generate(request()));
-            assertEquals(DiagnosticCode.SG603.name(), failure.code());
+            assertEquals(DiagnosticCode.SG603, failure.code());
             assertEquals(handwritten, Files.readString(manual));
         }
     }
@@ -396,7 +396,7 @@ class GenerationOutputTest {
             CodegenException failure = assertThrows(CodegenException.class,
                     () -> StateGraphCodegen.generate(request()));
 
-            assertEquals(DiagnosticCode.SG603.name(), failure.code());
+            assertEquals(DiagnosticCode.SG603, failure.code());
             assertEquals("the generated type fx.DocsGraph would overwrite the unowned file "
                     + output().resolve("fx/DocsGraph.java") + ": nothing in the work directory "
                     + request().workDirectory() + " records a file a previous generation wrote, as when that directory"
@@ -433,7 +433,7 @@ class GenerationOutputTest {
                     original.workDirectory(), original.compilationId());
             CodegenException failure = assertThrows(CodegenException.class,
                     () -> StateGraphCodegen.generate(withDependency));
-            assertEquals(DiagnosticCode.SG603.name(), failure.code());
+            assertEquals(DiagnosticCode.SG603, failure.code());
             assertTrue(failure.getMessage().contains("fx.DocsGraph"));
             assertTrue(failure.getMessage().contains(dependency.toString()));
         }
@@ -454,7 +454,7 @@ class GenerationOutputTest {
         for (int attempt = 0; attempt < 2; attempt++) {
             CodegenException failure =
                     assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
-            assertEquals(DiagnosticCode.SG602.name(), failure.code());
+            assertEquals(DiagnosticCode.SG602, failure.code());
             assertEquals("unsupported schemaVersion 99 in " + manifest + "; expected 2", failure.getMessage());
             assertEquals(unreadable, Files.readString(manifest));
         }
@@ -515,7 +515,7 @@ class GenerationOutputTest {
 
         CodegenException failure = assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
-        assertEquals(DiagnosticCode.SG603.name(), failure.code());
+        assertEquals(DiagnosticCode.SG603, failure.code());
         assertTrue(Files.isSymbolicLink(link));
         assertTrue(Files.isRegularFile(output().resolve("fx/DocsGraph.java")));
     }
@@ -561,7 +561,7 @@ class GenerationOutputTest {
 
         CodegenException failure = assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
-        assertEquals(DiagnosticCode.SG603.name(), failure.code());
+        assertEquals(DiagnosticCode.SG603, failure.code());
         assertTrue(failure.getMessage().contains("symbolic link"), failure.getMessage());
         assertEquals("// not generated\n", Files.readString(victim, StandardCharsets.UTF_8));
         assertFalse(Files.exists(outside.resolve("DocRefs.java")));
@@ -581,7 +581,7 @@ class GenerationOutputTest {
 
         CodegenException failure = assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
-        assertEquals(DiagnosticCode.SG603.name(), failure.code());
+        assertEquals(DiagnosticCode.SG603, failure.code());
         assertTrue(failure.getMessage().contains("symbolic link"), failure.getMessage());
         try (Stream<Path> written = Files.list(outside)) {
             assertEquals(List.of(), written.toList());
@@ -600,7 +600,7 @@ class GenerationOutputTest {
 
         CodegenException failure = assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
-        assertEquals(DiagnosticCode.SG603.name(), failure.code());
+        assertEquals(DiagnosticCode.SG603, failure.code());
         assertTrue(failure.getMessage().contains("fx.DocRefs"), failure.getMessage());
         assertTrue(failure.getMessage().contains("Helpers.java"), failure.getMessage());
         assertFalse(Files.exists(directory.resolve("work").resolve("annotation-manifest.json")));
@@ -618,7 +618,7 @@ class GenerationOutputTest {
 
         CodegenException failure = assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
-        assertEquals(DiagnosticCode.SG603.name(), failure.code());
+        assertEquals(DiagnosticCode.SG603, failure.code());
         assertTrue(failure.getMessage().contains("fx.DocRefs"), failure.getMessage());
     }
 
@@ -669,7 +669,7 @@ class GenerationOutputTest {
 
         CodegenException failure = assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
-        assertEquals(DiagnosticCode.SG603.name(), failure.code());
+        assertEquals(DiagnosticCode.SG603, failure.code());
         assertTrue(failure.getMessage().contains("fx.DocRefs"), failure.getMessage());
         assertTrue(failure.getMessage().contains("Helpers.java"), failure.getMessage());
     }
@@ -713,7 +713,7 @@ class GenerationOutputTest {
 
         CodegenException failure = assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
-        assertEquals(DiagnosticCode.SG603.name(), failure.code());
+        assertEquals(DiagnosticCode.SG603, failure.code());
         assertTrue(failure.getMessage().contains("fx.DocsGraph would stand at fx/DocsGraph.java below the generated"
                 + " source root, where the original source " + original.resolveSibling("DocsGraph.java")
                 + " stands below its own"), failure.getMessage());
@@ -748,7 +748,7 @@ class GenerationOutputTest {
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(withSources(listed)));
 
-        assertEquals(DiagnosticCode.SG603.name(), failure.code());
+        assertEquals(DiagnosticCode.SG603, failure.code());
         assertTrue(failure.getMessage().contains("where the original source " + sources().resolve("fx/DocsGraph.java")
                 + " stands below its own"), failure.getMessage());
     }
@@ -771,7 +771,7 @@ class GenerationOutputTest {
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(withSources(listed)));
 
-        assertEquals(DiagnosticCode.SG603.name(), failure.code());
+        assertEquals(DiagnosticCode.SG603, failure.code());
         assertTrue(failure.getMessage().contains("fx.DocsGraph would stand at fx/DocsGraph.java below the generated"
                 + " source root, where the original source " + original.toRealPath() + " stands below its own on a"
                 + " volume that does not tell names apart by case"), failure.getMessage());
@@ -795,7 +795,7 @@ class GenerationOutputTest {
 
         CodegenException failure = assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
-        assertEquals(DiagnosticCode.SG603.name(), failure.code());
+        assertEquals(DiagnosticCode.SG603, failure.code());
         assertTrue(failure.getMessage().contains("the generated type fx.DocsGraph differs only in case from"
                 + " fx.Docsgraph, which the original source sources/fx/Helpers.java declares"), failure.getMessage());
         assertFalse(Files.exists(directory.resolve("work").resolve("annotation-manifest.json")));
@@ -839,7 +839,7 @@ class GenerationOutputTest {
 
         CodegenException failure = assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
-        assertEquals(DiagnosticCode.SG603.name(), failure.code());
+        assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("the generated types fx.OuterInnerRefs and fx.OuterinnerRefs differ only in case, and the volume"
                 + " of the generated sources " + directory.resolve("generated") + " does not tell their files apart",
                 failure.getMessage());
@@ -862,7 +862,7 @@ class GenerationOutputTest {
 
         CodegenException failure = assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
-        assertEquals(DiagnosticCode.SG603.name(), failure.code());
+        assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("the generated symbols fx.ReviewsRefs.ApproveID, of fx.Reviews#approveID at"
                 + " sources/fx/Reviews.java:5, and fx.ReviewsRefs.ApproveId, of fx.Reviews#approveId at"
                 + " sources/fx/Reviews.java:4, differ only in case, and the volume of the class output "
@@ -947,7 +947,7 @@ class GenerationOutputTest {
             """));
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> GenerationOutput.publish(request, emitted, manifest));
-        assertEquals(DiagnosticCode.SG603.name(), failure.code());
+        assertEquals(DiagnosticCode.SG603, failure.code());
         assertTrue(failure.getMessage().contains("fx.DocRefs is already declared by the original source"),
                 failure.getMessage());
     }

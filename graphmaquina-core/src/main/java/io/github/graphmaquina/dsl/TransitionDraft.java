@@ -1,6 +1,5 @@
 package io.github.graphmaquina.dsl;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.api.ActionRef;
 import io.github.graphmaquina.api.AsyncTransitionAction;
 import io.github.graphmaquina.api.AsyncTransitionGuard;
@@ -12,6 +11,7 @@ import io.github.graphmaquina.api.RecoveryRule;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.api.TransitionSpec;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.internal.FailureTypes;
 import java.time.Duration;
 import java.util.ArrayList;

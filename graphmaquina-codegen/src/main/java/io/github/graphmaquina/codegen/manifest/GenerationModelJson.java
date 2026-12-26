@@ -2,7 +2,6 @@ package io.github.graphmaquina.codegen.manifest;
 
 import com.google.gson.JsonObject;
 import com.google.gson.stream.JsonWriter;
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.annotation.internal.SymbolKind;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.model.GenerationModel;
@@ -11,6 +10,7 @@ import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.PropertyDescriptor;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Comparator;
@@ -203,7 +203,7 @@ final class GenerationModelJson {
         try {
             return SymbolKind.valueOf(value);
         } catch (IllegalArgumentException cause) {
-            throw new CodegenException(DiagnosticCode.SG602.name(), "unknown symbol kind '" + value + "' in " + file);
+            throw new CodegenException(DiagnosticCode.SG602, "unknown symbol kind '" + value + "' in " + file);
         }
     }
 

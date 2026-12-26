@@ -1,6 +1,7 @@
 package io.github.graphmaquina.error;
 
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.Getter;
@@ -13,10 +14,10 @@ import lombok.NonNull;
 public final class InvalidGraphException extends StateMachineException {
 
     /** One problem found while validating a graph: a stable code paired with a human-readable message. */
-    public record Problem(@NonNull String code, @NonNull String message) {
+    public record Problem(@NonNull DiagnosticCode code, @NonNull String message) {
         public Problem {
-            if (code.isBlank() || message.isBlank()) {
-                throw new IllegalArgumentException("code and message must not be blank");
+            if (message.isBlank()) {
+                throw new IllegalArgumentException("message must not be blank");
             }
         }
     }
@@ -29,8 +30,8 @@ public final class InvalidGraphException extends StateMachineException {
         this.problems = List.copyOf(problems);
     }
 
-    public List<String> codes() {
-        List<String> codes = new ArrayList<>();
+    public List<DiagnosticCode> codes() {
+        List<DiagnosticCode> codes = new ArrayList<>();
         for (Problem problem : problems) {
             codes.add(problem.code());
         }

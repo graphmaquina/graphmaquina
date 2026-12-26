@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.api.ActionRecord;
 import io.github.graphmaquina.api.ActionStatus;
 import io.github.graphmaquina.api.CallOrigin;
@@ -19,6 +18,7 @@ import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.SubmachineStart;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.api.TransitionRecord;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.time.DayOfWeek;
 import java.time.Month;
 import java.util.ArrayList;
@@ -44,11 +44,18 @@ class ExceptionsTest {
     @Test
     void invalidGraphListsProblemsInMessageAndCodes() {
         InvalidGraphException error = new InvalidGraphException(KEY, List.of(
-                new InvalidGraphException.Problem(DiagnosticCode.SG102.name(), "duplicate transition"),
-                new InvalidGraphException.Problem(DiagnosticCode.SG201.name(), "no initial")));
-        assertEquals(List.of(DiagnosticCode.SG102.name(), DiagnosticCode.SG201.name()), error.codes());
+                new InvalidGraphException.Problem(DiagnosticCode.SG102, "duplicate transition"),
+                new InvalidGraphException.Problem(DiagnosticCode.SG201, "no initial")));
+        assertEquals(List.of(DiagnosticCode.SG102, DiagnosticCode.SG201), error.codes());
         assertTrue(error.getMessage().contains("[" + DiagnosticCode.SG102 + "] duplicate transition"));
         assertTrue(error.getMessage().startsWith("the graph String/DayOfWeek has 2 problem(s):"));
+    }
+
+    @Test
+    void aProblemRefusesNoCodeAndABlankMessage() {
+        assertThrows(NullPointerException.class, () -> new InvalidGraphException.Problem(null, "duplicate transition"));
+        assertEquals("message must not be blank", assertThrows(IllegalArgumentException.class,
+                () -> new InvalidGraphException.Problem(DiagnosticCode.SG102, " ")).getMessage());
     }
 
     @Test

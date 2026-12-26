@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.api.TransitionKind;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,8 +42,8 @@ class MachineOutlineValidatorTest {
         return policies;
     }
 
-    private static List<String> codes(List<InvalidGraphException.Problem> problems) {
-        List<String> codes = new ArrayList<>();
+    private static List<DiagnosticCode> codes(List<InvalidGraphException.Problem> problems) {
+        List<DiagnosticCode> codes = new ArrayList<>();
         for (InvalidGraphException.Problem problem : problems) {
             codes.add(problem.code());
         }
@@ -71,8 +71,8 @@ class MachineOutlineValidatorTest {
         List<InvalidGraphException.Problem> problems = MachineOutlineValidator.validate(outline);
         // SG202: PUBLISHED is terminal but declares ARCHIVE; SG205: ARCHIVED is in no cycle;
         // SG301: no ARCHIVE leaves REVIEW; SG401: no SUBMIT leaves ARCHIVED; SG402: ARCHIVED is terminal and watches.
-        assertEquals(List.of(DiagnosticCode.SG202.name(), DiagnosticCode.SG205.name(), DiagnosticCode.SG301.name(),
-                DiagnosticCode.SG401.name(), DiagnosticCode.SG402.name()), codes(problems));
+        assertEquals(List.of(DiagnosticCode.SG202, DiagnosticCode.SG205, DiagnosticCode.SG301,
+                DiagnosticCode.SG401, DiagnosticCode.SG402), codes(problems));
         assertTrue(problems.get(0).message().contains("PUBLISHED is terminal but declares [ARCHIVE]"));
     }
 
@@ -84,7 +84,7 @@ class MachineOutlineValidatorTest {
                         move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
                 policies("DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED"), List.of());
         List<InvalidGraphException.Problem> problems = MachineOutlineValidator.validate(outline);
-        assertEquals(List.of(DiagnosticCode.SG203.name(), DiagnosticCode.SG203.name(), DiagnosticCode.SG204.name()),
+        assertEquals(List.of(DiagnosticCode.SG203, DiagnosticCode.SG203, DiagnosticCode.SG204),
                 codes(problems));
         assertTrue(problems.get(0).message().startsWith("PUBLISHED is unreachable"));
         assertTrue(problems.get(2).message().contains("[DRAFT, REVIEW, DRAFT]"));
@@ -103,8 +103,8 @@ class MachineOutlineValidatorTest {
                         new PolicyOutline("PUBLISHED", "published", Map.of()),
                         new PolicyOutline("ARCHIVED", "archived", Map.of())),
                 List.of());
-        assertEquals(List.of(DiagnosticCode.SG102.name(), DiagnosticCode.SG102.name(), DiagnosticCode.SG103.name(),
-                DiagnosticCode.SG702.name()), codes(MachineOutlineValidator.validate(outline)));
+        assertEquals(List.of(DiagnosticCode.SG102, DiagnosticCode.SG102, DiagnosticCode.SG103,
+                DiagnosticCode.SG702), codes(MachineOutlineValidator.validate(outline)));
     }
 
     /**
@@ -121,7 +121,7 @@ class MachineOutlineValidatorTest {
                         move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
                 policies("DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED"), List.of());
         List<InvalidGraphException.Problem> problems = MachineOutlineValidator.validate(outline);
-        assertEquals(List.of(DiagnosticCode.SG507.name()), codes(problems));
+        assertEquals(List.of(DiagnosticCode.SG507), codes(problems));
         assertTrue(problems.get(0).message().contains("declares onFailure without an action"));
     }
 
@@ -142,7 +142,7 @@ class MachineOutlineValidatorTest {
         MachineOutline watched = new MachineOutline("M", states, catalog, "A", Set.of("END"), Set.of(),
                 List.of(move("A", "X/Y", "A/X"), move("A/X", "X/Y", "END")), policies,
                 List.of(new WatchOutline("A/X", List.of("Y"))));
-        assertEquals(List.of(DiagnosticCode.SG401.name()), codes(MachineOutlineValidator.validate(watched)));
+        assertEquals(List.of(DiagnosticCode.SG401), codes(MachineOutlineValidator.validate(watched)));
 
         MachineOutline rejecting = new MachineOutline("M", states, catalog, "A", Set.of("END"), Set.of(),
                 List.of(move("A", "GO", "A/X"), move("A/X", "Y", "END")),
@@ -153,12 +153,12 @@ class MachineOutlineValidatorTest {
 
         MachineOutline recovering = new MachineOutline("M", states, catalog, "A", Set.of("END"), Set.of(),
                 List.of(action("A", "GO", "A/X", "X/Y"), move("A/X", "Y", "END")), policies, List.of());
-        assertEquals(List.of(DiagnosticCode.SG301.name()), codes(MachineOutlineValidator.validate(recovering)));
+        assertEquals(List.of(DiagnosticCode.SG301), codes(MachineOutlineValidator.validate(recovering)));
 
         MachineOutline ruled = new MachineOutline("M", states, catalog, "A", Set.of("END"), Set.of(),
                 List.of(recovering("A", "GO", "A/X", TransitionKind.ACTION, null, "X/Y"), move("A/X", "Y", "END")),
                 policies, List.of());
-        assertEquals(List.of(DiagnosticCode.SG301.name()), codes(MachineOutlineValidator.validate(ruled)));
+        assertEquals(List.of(DiagnosticCode.SG301), codes(MachineOutlineValidator.validate(ruled)));
     }
 
     /** A rule and the onFailure may name the same recovery transition, as long as an edge with it leaves the origin. */
@@ -181,7 +181,7 @@ class MachineOutlineValidatorTest {
                         recovering("REVIEW", "PUBLISH", "PUBLISHED", TransitionKind.ACTION, null, "PUBLISH"),
                         move("REVIEW", "SEND_BACK", "DRAFT"), move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
                 policies("DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED"), List.of());
-        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG301.name(),
+        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG301,
                         "REVIEW -PUBLISH-> PUBLISHED declares recovery PUBLISH, which is its own key")),
                 MachineOutlineValidator.validate(outline));
     }
@@ -196,7 +196,7 @@ class MachineOutlineValidatorTest {
                         recovering("REVIEW", "PUBLISH", "PUBLISHED", TransitionKind.ACTION, null, "SEND_BACK"),
                         move("REVIEW", "SEND_BACK", "DRAFT"), move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
                 policies("DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED"), List.of());
-        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG301.name(),
+        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG301,
                         "DRAFT -PUBLISH-> PUBLISHED declares recovery SEND_BACK, but no transition SEND_BACK leaves"
                                 + " DRAFT")),
                 MachineOutlineValidator.validate(outline));
@@ -211,7 +211,7 @@ class MachineOutlineValidatorTest {
                         action("REVIEW", "PUBLISH", "PUBLISHED", null), move("REVIEW", "SEND_BACK", "DRAFT"),
                         move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
                 policies("DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED"), List.of());
-        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG507.name(),
+        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG507,
                         "DRAFT -SUBMIT-> REVIEW declares recover without an action")),
                 MachineOutlineValidator.validate(outline));
     }
@@ -225,7 +225,7 @@ class MachineOutlineValidatorTest {
                         recovering("REVIEW", "PUBLISH", "PUBLISHED", TransitionKind.ACTION, null, "ARCHIVE", "ARCHIVE"),
                         move("REVIEW", "SEND_BACK", "DRAFT"), move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
                 policies("DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED"), List.of());
-        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG301.name(),
+        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG301,
                         "REVIEW -PUBLISH-> PUBLISHED declares recovery ARCHIVE, but no transition ARCHIVE leaves"
                                 + " REVIEW")),
                 MachineOutlineValidator.validate(outline));
@@ -241,10 +241,10 @@ class MachineOutlineValidatorTest {
                         move("REVIEW", "SEND_BACK", "DRAFT"), move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
                 policies("DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED"), List.of());
         assertEquals(List.of(
-                        new InvalidGraphException.Problem(DiagnosticCode.SG301.name(),
+                        new InvalidGraphException.Problem(DiagnosticCode.SG301,
                                 "REVIEW -PUBLISH-> PUBLISHED declares recovery"
                                 + " ARCHIVE, but no transition ARCHIVE leaves REVIEW"),
-                        new InvalidGraphException.Problem(DiagnosticCode.SG301.name(),
+                        new InvalidGraphException.Problem(DiagnosticCode.SG301,
                                 "REVIEW -PUBLISH-> PUBLISHED declares onFailure ="
                                 + " ARCHIVE, but no transition ARCHIVE leaves REVIEW")),
                 MachineOutlineValidator.validate(outline));
@@ -261,13 +261,13 @@ class MachineOutlineValidatorTest {
                         move("REVIEW", "SEND_BACK", "DRAFT"), move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
                 policies("DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED"), List.of());
         assertEquals(List.of(
-                        new InvalidGraphException.Problem(DiagnosticCode.SG301.name(),
+                        new InvalidGraphException.Problem(DiagnosticCode.SG301,
                                 "REVIEW -PUBLISH-> PUBLISHED declares recovery"
                                 + " DISCARD, but no transition DISCARD leaves REVIEW"),
-                        new InvalidGraphException.Problem(DiagnosticCode.SG301.name(),
+                        new InvalidGraphException.Problem(DiagnosticCode.SG301,
                                 "REVIEW -PUBLISH-> PUBLISHED declares recovery"
                                 + " ARCHIVE, but no transition ARCHIVE leaves REVIEW"),
-                        new InvalidGraphException.Problem(DiagnosticCode.SG301.name(),
+                        new InvalidGraphException.Problem(DiagnosticCode.SG301,
                                 "REVIEW -PUBLISH-> PUBLISHED declares onFailure ="
                                 + " RETOUCH, but no transition RETOUCH leaves REVIEW")),
                 MachineOutlineValidator.validate(outline));
@@ -321,7 +321,7 @@ class MachineOutlineValidatorTest {
     void anUnauthorizedLargeCycleReportsOneWitnessPerComponent() {
         List<InvalidGraphException.Problem> problems =
                 MachineOutlineValidator.validate(CirculantOutlines.of(500, 8, false));
-        assertEquals(List.of(DiagnosticCode.SG204.name()), codes(problems));
+        assertEquals(List.of(DiagnosticCode.SG204), codes(problems));
         assertTrue(problems.get(0).message().startsWith("unauthorized cycle "));
     }
 
@@ -341,7 +341,7 @@ class MachineOutlineValidatorTest {
                 List.of(automatic("DRAFT", "SUBMIT", "REVIEW", false), automatic("DRAFT", "DISCARD", "ARCHIVED", false),
                         action("REVIEW", "PUBLISH", "PUBLISHED", "RETOUCH"), move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
                 List.of());
-        assertEquals(List.of(DiagnosticCode.SG301.name()), codes(MachineOutlineValidator.validate(outline)));
+        assertEquals(List.of(DiagnosticCode.SG301), codes(MachineOutlineValidator.validate(outline)));
     }
 
     @Test
@@ -368,6 +368,6 @@ class MachineOutlineValidatorTest {
                 Optional.empty(), List.of("DISCARD", "DISCARD"), false, false, false, List.of("DISCARD"));
         MachineOutline outline = withAutomatic(List.of(twice, move("DRAFT", "DISCARD", "ARCHIVED"),
                 move("REVIEW", "PUBLISH", "PUBLISHED"), move("PUBLISHED", "ARCHIVE", "ARCHIVED")), List.of());
-        assertEquals(List.of(DiagnosticCode.SG305.name()), codes(MachineOutlineValidator.validate(outline)));
+        assertEquals(List.of(DiagnosticCode.SG305), codes(MachineOutlineValidator.validate(outline)));
     }
 }

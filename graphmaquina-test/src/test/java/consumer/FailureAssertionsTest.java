@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.api.ActionRecord;
 import io.github.graphmaquina.api.ActionStatus;
 import io.github.graphmaquina.api.CallOrigin;
@@ -19,6 +18,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.api.TransitionRecord;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.AbortDetails;
 import io.github.graphmaquina.error.AfterCommitException;
 import io.github.graphmaquina.error.CallFailedException;
@@ -752,8 +752,8 @@ class FailureAssertionsTest {
     @Test
     void nullSubjectFailsHasCodesExactly() {
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> InvalidGraphAssert.assertThat(null).hasCodesExactly(DiagnosticCode.SG102.name())),
-                "invalid graph", "codes", List.of(DiagnosticCode.SG102.name()), null);
+                () -> InvalidGraphAssert.assertThat(null).hasCodesExactly(DiagnosticCode.SG102)),
+                "invalid graph", "codes", List.of(DiagnosticCode.SG102), null);
     }
 
     @Test
@@ -770,7 +770,7 @@ class FailureAssertionsTest {
         assertThrows(NullPointerException.class, () -> TransitionFailureAssert.assertThat(null).hasCause(null));
         assertThrows(NullPointerException.class, () -> TransitionFailureAssert.assertThat(null).hasCauseSameAs(null));
         assertThrows(NullPointerException.class,
-                () -> InvalidGraphAssert.assertThat(null).hasCodesExactly((String[]) null));
+                () -> InvalidGraphAssert.assertThat(null).hasCodesExactly((DiagnosticCode[]) null));
     }
 
     @Test

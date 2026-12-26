@@ -1,6 +1,6 @@
 package io.github.graphmaquina.processor;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.time.Duration;
 import java.util.Optional;
 import javax.lang.model.element.AnnotationMirror;

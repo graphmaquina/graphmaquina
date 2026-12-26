@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
@@ -62,7 +62,7 @@ class CrossModuleCharacterizationTest {
         Path jar = publishedProducer("payments.jar", UnaryOperator.identity());
         PublishedJars.stripIndex(jar);
 
-        assertRefused(DiagnosticCode.SG602.name(),
+        assertRefused(DiagnosticCode.SG602,
                 "the peer machine pay.Payments declared by book.Bookings comes from " + jar
                 + ", which carries no export index META-INF/graphmaquina/exports.json, so no index this compilation"
                 + " reads lists it: package the index the producer's StateGraph build publishes with its classes, or"
@@ -77,7 +77,7 @@ class CrossModuleCharacterizationTest {
     void aPeerFromAJarWithAStaleIndexIsReportedAtThatJar() throws Exception {
         Path jar = publishedProducer("payments.jar", RENAMES_A_STATE);
 
-        assertRefused(DiagnosticCode.SG602.name(),
+        assertRefused(DiagnosticCode.SG602,
                 "the peer machine pay.Payments declared by book.Bookings comes from " + jar
                 + ", whose export index META-INF/graphmaquina/exports.json gives pay.PaymentStatus the states"
                 + " [PENDING, CAPTURED, REFUSED], but that enum now declares [PENDING, CAPTURED, DECLINED]: package"
@@ -94,7 +94,7 @@ class CrossModuleCharacterizationTest {
         Path first = publishedProducer("a.jar", UnaryOperator.identity());
         Path second = publishedProducer("b.jar", UnaryOperator.identity());
 
-        assertRefused(DiagnosticCode.SG602.name(),
+        assertRefused(DiagnosticCode.SG602,
                 "the machine pay.Payments is described by the export indexes of " + first + " and "
                 + second + ": keep one artifact of its producer on the classpath", tree("consumer"),
                 List.of(first, second));
@@ -110,7 +110,7 @@ class CrossModuleCharacterizationTest {
         Path second = publishedProducer("b.jar", UnaryOperator.identity());
         assertCompiles(tree("shelf"), List.of(first));
 
-        assertRefused(DiagnosticCode.SG602.name(),
+        assertRefused(DiagnosticCode.SG602,
                 "the machine pay.Payments is described by the export indexes of " + first + " and "
                 + second + ": keep one artifact of its producer on the classpath", tree("shelf"),
                 List.of(first, second));
@@ -190,7 +190,7 @@ class CrossModuleCharacterizationTest {
         Map<String, String> sources = new LinkedHashMap<>(tree("consumer"));
         sources.putAll(tree("unresolvable"));
 
-        assertRefused(DiagnosticCode.SG601.name(),
+        assertRefused(DiagnosticCode.SG601,
                 "the peer machine nowhere.Missing declared by book.Bookings is unresolved", sources,
                 List.of(jar));
     }
@@ -201,7 +201,7 @@ class CrossModuleCharacterizationTest {
     }
 
     /** The generator stops on {@code sources} over {@code classpath} with {@code code} and {@code message}. */
-    private static void assertRefused(String code, String message, Map<String, String> sources,
+    private static void assertRefused(DiagnosticCode code, String message, Map<String, String> sources,
             List<Path> classpath) {
         CodegenException failure = assertThrows(CodegenException.class,
                 () -> Compilation.prepare(sources, classpath));

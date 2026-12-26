@@ -1,10 +1,10 @@
-package io.github.graphmaquina.annotation.internal;
+package io.github.graphmaquina.diagnostic;
 
 /**
  * Every diagnostic code the library reports, declared once, so that two changes cannot give one number two meanings
  * and no report prints a code that does not exist. A constant's name is the code as diagnostics print it, such as
- * {@code [SG603]}, and a public surface that carries a code, such as {@code InvalidGraphException.Problem}, carries
- * that name. The constants follow the numeric order, and {@code docs/diagnostics.md} documents each of them: a test
+ * {@code [SG603]}, and whatever carries a code, such as {@code InvalidGraphException.Problem}, carries the constant.
+ * The constants follow the numeric order, and {@code docs/diagnostics.md} documents each of them: a test
  * keeps the two in step and refuses the spelling of a code anywhere but here in the main and test sources of every
  * module, except on a line that is a comment.
  *

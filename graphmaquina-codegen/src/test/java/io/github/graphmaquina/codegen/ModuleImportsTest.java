@@ -8,12 +8,12 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -88,7 +88,7 @@ class ModuleImportsTest {
             import module java.desktop;
             """, "boolean", "List names"));
 
-        assertEquals(DiagnosticCode.SG601.name(), ambiguous.code(), ambiguous.getMessage());
+        assertEquals(DiagnosticCode.SG601, ambiguous.code(), ambiguous.getMessage());
         assertTrue(ambiguous.getMessage().contains("the type List is ambiguous between")
                 && ambiguous.getMessage().contains("java.util.List")
                 && ambiguous.getMessage().contains("java.awt.List"), ambiguous.getMessage());

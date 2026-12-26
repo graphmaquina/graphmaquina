@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.annotation.internal.GeneratedCompanion;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
@@ -17,6 +16,7 @@ import io.github.graphmaquina.codegen.manifest.OwnedOutputs;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.codegen.source.SymbolicLinks;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -76,7 +76,7 @@ class OutputRootsTest {
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> CompilationOutputs.prepare(request));
 
-        assertEquals(DiagnosticCode.SG603.name(), failure.code());
+        assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("the inventory " + INVENTORY + " claims 'link/Docs_.java', which a symbolic link takes out of "
                 + request.processorSourcesOutput(), failure.getMessage());
         assertEquals("// the application's\n", Files.readString(application));
@@ -146,7 +146,7 @@ class OutputRootsTest {
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> CompilationOutputs.complete(request));
 
-        assertEquals(DiagnosticCode.SG603.name(), failure.code());
+        assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("the inventory " + INVENTORY + " claims '/Docs_.java', which is not a file under "
                 + request.processorSourcesOutput(), failure.getMessage());
         assertFalse(Files.exists(request.workDirectory().resolve(INVENTORY)));

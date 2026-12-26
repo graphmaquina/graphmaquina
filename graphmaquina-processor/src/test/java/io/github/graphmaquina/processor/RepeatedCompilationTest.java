@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
@@ -15,6 +14,7 @@ import io.github.graphmaquina.codegen.manifest.OwnedOutputs;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.output.CompilationOutputs;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -171,7 +171,7 @@ class RepeatedCompilationTest {
 
         CodegenException failure = assertThrows(CodegenException.class, () -> Compilation.compilePrepared(prepared));
 
-        assertEquals(DiagnosticCode.SG602.name(), failure.code());
+        assertEquals(DiagnosticCode.SG602, failure.code());
         assertEquals("unsupported schemaVersion 99 in " + request.workDirectory().resolve("owned-outputs.json")
                 + "; expected 2", failure.getMessage());
         for (Map.Entry<Path, byte[]> entry : before.entrySet()) {

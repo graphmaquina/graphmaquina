@@ -5,13 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -404,7 +404,7 @@ class PublishedGraphsTest {
         CodegenException failure = assertThrows(CodegenException.class,
                 () -> Compilation.prepare(consumer(), List.of(jar)));
 
-        assertEquals(DiagnosticCode.SG602.name(), failure.code());
+        assertEquals(DiagnosticCode.SG602, failure.code());
         assertTrue(failure.getMessage().contains("compilationId"), failure.getMessage());
     }
 

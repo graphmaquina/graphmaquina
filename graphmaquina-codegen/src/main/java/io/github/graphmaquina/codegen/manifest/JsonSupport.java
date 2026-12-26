@@ -10,9 +10,9 @@ import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import com.google.gson.stream.JsonWriter;
 import com.google.gson.stream.MalformedJsonException;
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationFiles;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.Writer;
@@ -84,11 +84,11 @@ final class JsonSupport {
                 element = parseStrict(reader, path);
                 requireEndOfDocument(reader, path);
             } catch (MalformedJsonException | EOFException malformed) {
-                throw new CodegenException(DiagnosticCode.SG602.name(),
+                throw new CodegenException(DiagnosticCode.SG602,
                         "malformed JSON in " + path + ": " + describe(malformed));
             } catch (CharacterCodingException undecodable) {
                 // The reader decodes a whole buffer ahead of the token it reads, so no position would be exact.
-                throw new CodegenException(DiagnosticCode.SG602.name(),
+                throw new CodegenException(DiagnosticCode.SG602,
                         "malformed JSON in " + path + ": bytes that are not UTF-8 text");
             }
             return asObject(element, path);
@@ -107,7 +107,7 @@ final class JsonSupport {
             ended = false;
         }
         if (!ended) {
-            throw new CodegenException(DiagnosticCode.SG602.name(), "unexpected trailing content in " + file);
+            throw new CodegenException(DiagnosticCode.SG602, "unexpected trailing content in " + file);
         }
     }
 
@@ -132,7 +132,7 @@ final class JsonSupport {
                 while (reader.hasNext()) {
                     String name = paired(reader.nextName(), reader::getPath, file);
                     if (object.has(name)) {
-                        throw new CodegenException(DiagnosticCode.SG602.name(),
+                        throw new CodegenException(DiagnosticCode.SG602,
                                 "duplicate key '" + name + "' in " + file);
                     }
                     object.add(name, parseStrict(reader, file));
@@ -156,7 +156,7 @@ final class JsonSupport {
                     yield new JsonPrimitive(new BigDecimal(text));
                 } catch (NumberFormatException outOfRange) {
                     // Well-formed JSON all the same, such as 1e99999999999: no BigDecimal holds that exponent.
-                    throw new CodegenException(DiagnosticCode.SG602.name(),
+                    throw new CodegenException(DiagnosticCode.SG602,
                         "number with an exponent out of range in " + file + ": "
                         + text + " at path " + reader.getPreviousPath());
                 }
@@ -166,7 +166,7 @@ final class JsonSupport {
                 reader.nextNull();
                 yield JsonNull.INSTANCE;
             }
-            default -> throw new CodegenException(DiagnosticCode.SG602.name(),
+            default -> throw new CodegenException(DiagnosticCode.SG602,
                     "unexpected token " + token + " in " + file);
         };
     }
@@ -182,7 +182,7 @@ final class JsonSupport {
         while (index < text.length()) {
             int codePoint = text.codePointAt(index);
             if (Character.charCount(codePoint) == 1 && Character.isSurrogate((char) codePoint)) {
-                throw new CodegenException(DiagnosticCode.SG602.name(),
+                throw new CodegenException(DiagnosticCode.SG602,
                     "malformed JSON in " + file + ": an unpaired surrogate "
                     + escaped(Character.toString(codePoint)) + " at path " + escaped(path.get()));
             }
@@ -204,7 +204,7 @@ final class JsonSupport {
     private static JsonElement requireMember(JsonObject object, String name, Path file) {
         JsonElement element = object.get(name);
         if (element == null || element.isJsonNull()) {
-            throw new CodegenException(DiagnosticCode.SG602.name(), "missing member '" + name + "' in " + file);
+            throw new CodegenException(DiagnosticCode.SG602, "missing member '" + name + "' in " + file);
         }
         return element;
     }
@@ -212,7 +212,7 @@ final class JsonSupport {
     static String requireString(JsonObject object, String name, Path file) {
         JsonElement element = requireMember(object, name, file);
         if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
-            throw new CodegenException(DiagnosticCode.SG602.name(),
+            throw new CodegenException(DiagnosticCode.SG602,
                     "member '" + name + "' must be a string in " + file);
         }
         return element.getAsString();
@@ -224,7 +224,7 @@ final class JsonSupport {
         try {
             return value.intValueExact();
         } catch (ArithmeticException inexact) {
-            throw new CodegenException(DiagnosticCode.SG602.name(),
+            throw new CodegenException(DiagnosticCode.SG602,
                 "member '" + name + "' must be a 32-bit integer in " + file + ", but is " + value);
         }
     }
@@ -235,7 +235,7 @@ final class JsonSupport {
         try {
             return value.longValueExact();
         } catch (ArithmeticException inexact) {
-            throw new CodegenException(DiagnosticCode.SG602.name(),
+            throw new CodegenException(DiagnosticCode.SG602,
                 "member '" + name + "' must be a 64-bit integer in " + file + ", but is " + value);
         }
     }
@@ -243,7 +243,7 @@ final class JsonSupport {
     private static BigDecimal requireNumber(JsonObject object, String name, Path file) {
         JsonElement element = requireMember(object, name, file);
         if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
-            throw new CodegenException(DiagnosticCode.SG602.name(),
+            throw new CodegenException(DiagnosticCode.SG602,
                     "member '" + name + "' must be a number in " + file);
         }
         return element.getAsBigDecimal();
@@ -252,7 +252,7 @@ final class JsonSupport {
     static boolean requireBoolean(JsonObject object, String name, Path file) {
         JsonElement element = requireMember(object, name, file);
         if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isBoolean()) {
-            throw new CodegenException(DiagnosticCode.SG602.name(),
+            throw new CodegenException(DiagnosticCode.SG602,
                     "member '" + name + "' must be a boolean in " + file);
         }
         return element.getAsBoolean();
@@ -264,7 +264,7 @@ final class JsonSupport {
 
     static JsonObject asObject(JsonElement element, Path file) {
         if (!element.isJsonObject()) {
-            throw new CodegenException(DiagnosticCode.SG602.name(), "expected a JSON object in " + file);
+            throw new CodegenException(DiagnosticCode.SG602, "expected a JSON object in " + file);
         }
         return element.getAsJsonObject();
     }
@@ -272,7 +272,7 @@ final class JsonSupport {
     static JsonArray requireArray(JsonObject object, String name, Path file) {
         JsonElement element = requireMember(object, name, file);
         if (!element.isJsonArray()) {
-            throw new CodegenException(DiagnosticCode.SG602.name(),
+            throw new CodegenException(DiagnosticCode.SG602,
                     "member '" + name + "' must be an array in " + file);
         }
         return element.getAsJsonArray();
@@ -283,7 +283,7 @@ final class JsonSupport {
         List<String> values = new ArrayList<>(array.size());
         for (JsonElement element : array) {
             if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
-                throw new CodegenException(DiagnosticCode.SG602.name(),
+                throw new CodegenException(DiagnosticCode.SG602,
                         "member '" + name + "' must contain only strings in " + file);
             }
             values.add(element.getAsString());
@@ -321,7 +321,7 @@ final class JsonSupport {
      */
     static void requireSupportedSchema(int schemaVersion, Path file) {
         if (schemaVersion != GenerationFiles.SCHEMA_VERSION) {
-            throw new CodegenException(DiagnosticCode.SG602.name(),
+            throw new CodegenException(DiagnosticCode.SG602,
                 "unsupported schemaVersion " + schemaVersion + " in " + file + "; expected "
                     + GenerationFiles.SCHEMA_VERSION);
         }
@@ -335,7 +335,7 @@ final class JsonSupport {
         try {
             Path.of(value);
         } catch (InvalidPathException unspellable) {
-            throw new CodegenException(DiagnosticCode.SG602.name(),
+            throw new CodegenException(DiagnosticCode.SG602,
                     "processor inventory '" + value + "' is not a path in " + file);
         }
     }
@@ -351,21 +351,21 @@ final class JsonSupport {
         try {
             candidate = Path.of(value);
         } catch (InvalidPathException unspellable) {
-            throw new CodegenException(DiagnosticCode.SG602.name(),
+            throw new CodegenException(DiagnosticCode.SG602,
                     "inventory path '" + value + "' is not a path in " + file);
         }
         if (candidate.isAbsolute() || candidate.getRoot() != null) {
-            throw new CodegenException(DiagnosticCode.SG602.name(),
+            throw new CodegenException(DiagnosticCode.SG602,
                     "inventory path '" + value + "' must be relative in " + file);
         }
         for (Path segment : candidate) {
             if ("..".equals(segment.toString())) {
-                throw new CodegenException(DiagnosticCode.SG602.name(),
+                throw new CodegenException(DiagnosticCode.SG602,
                         "inventory path '" + value + "' escapes its root in " + file);
             }
         }
         if (candidate.normalize().toString().isEmpty()) {
-            throw new CodegenException(DiagnosticCode.SG602.name(),
+            throw new CodegenException(DiagnosticCode.SG602,
                     "inventory path '" + value + "' names no file in " + file);
         }
     }
@@ -377,7 +377,7 @@ final class JsonSupport {
     static void requireJavaSource(String value, Path file) {
         String fileName = value.substring(value.lastIndexOf('/') + 1);
         if (!fileName.endsWith(".java") || fileName.length() == ".java".length()) {
-            throw new CodegenException(DiagnosticCode.SG602.name(),
+            throw new CodegenException(DiagnosticCode.SG602,
                     "inventory path '" + value + "' names no Java source in " + file);
         }
     }

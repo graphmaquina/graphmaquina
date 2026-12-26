@@ -2,12 +2,12 @@ package io.github.graphmaquina.codegen.manifest;
 
 import com.google.gson.JsonObject;
 import com.google.gson.stream.JsonWriter;
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.ExportListRequest;
 import io.github.graphmaquina.codegen.ExportRequest;
 import io.github.graphmaquina.codegen.GenerationFiles;
 import io.github.graphmaquina.codegen.GenerationRequest;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.nio.charset.Charset;
@@ -220,7 +220,7 @@ public final class ManifestCodec {
         try {
             return Charset.forName(name);
         } catch (IllegalCharsetNameException | UnsupportedCharsetException unknown) {
-            throw new CodegenException(DiagnosticCode.SG602.name(),
+            throw new CodegenException(DiagnosticCode.SG602,
                 "member 'encoding' names no charset this JVM supports in " + file + ": " + name);
         }
     }

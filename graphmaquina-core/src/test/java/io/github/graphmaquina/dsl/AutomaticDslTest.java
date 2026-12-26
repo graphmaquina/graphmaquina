@@ -14,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.FailureKind;
 import io.github.graphmaquina.api.GraphDefinition;
@@ -24,6 +23,7 @@ import io.github.graphmaquina.api.RecoveryRule;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionSpec;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
@@ -116,7 +116,7 @@ class AutomaticDslTest {
     void sg507ASecondAutomaticMark() {
         InvalidGraphException error = refused(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.automatic().automatic());
-        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG507.name(),
+        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG507,
                 WHERE + " declares 2 automatic marks, but an edge has at most one")), error.problems());
     }
 
@@ -136,7 +136,7 @@ class AutomaticDslTest {
         InvalidGraphException error = refused(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> edge) -> edge.action("submit", SUCCEEDS)
                         .onFailure(DISCARD).onFailureAndContinue(DISCARD));
-        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG507.name(),
+        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG507,
                 WHERE + " declares 2 onFailure routes, but an edge has at most one")), error.problems());
     }
 

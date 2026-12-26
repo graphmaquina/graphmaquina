@@ -1,12 +1,12 @@
 package io.github.graphmaquina.codegen.export;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.ToolVersion;
 import io.github.graphmaquina.codegen.manifest.DependencyExports;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -28,7 +28,7 @@ import lombok.NonNull;
 public final class ExportIndexReport {
 
     private static final String HEADER = "graphmaquina export index: ";
-    private static final String REFUSED = "  refused by " + DiagnosticCode.SG602.name() + ": ";
+    private static final String REFUSED = "  refused by " + DiagnosticCode.SG602 + ": ";
     private static final String NONE = "graphmaquina: no classpath entry carries a StateGraph export index";
 
     private ExportIndexReport() {

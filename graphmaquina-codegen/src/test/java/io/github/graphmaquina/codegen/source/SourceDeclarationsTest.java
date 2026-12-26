@@ -6,8 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.source.tree.ClassTree;
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
@@ -80,7 +80,7 @@ class SourceDeclarationsTest {
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> SourceDeclarations.parse(directory, files));
 
-        assertEquals(DiagnosticCode.SG601.name(), failure.code());
+        assertEquals(DiagnosticCode.SG601, failure.code());
         assertEquals("the original sources cannot be read: fx/Orders.java:4: illegal start of type",
                 failure.getMessage());
         assertEquals("fx/Orders.java", failure.location().orElseThrow().path());

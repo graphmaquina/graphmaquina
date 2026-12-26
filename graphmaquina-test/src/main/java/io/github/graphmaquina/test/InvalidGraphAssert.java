@@ -1,5 +1,6 @@
 package io.github.graphmaquina.test;
 
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.test.internal.Checks;
 import java.util.List;
@@ -23,8 +24,8 @@ public final class InvalidGraphAssert {
     }
 
     /** The codes in the order the exception reports them, with their multiplicity: one entry per problem. */
-    public InvalidGraphAssert hasCodesExactly(String... expected) {
-        List<String> wanted = List.of(expected);
+    public InvalidGraphAssert hasCodesExactly(DiagnosticCode... expected) {
+        List<DiagnosticCode> wanted = List.of(expected);
         InvalidGraphException failure = Checks.subject(CONTEXT, "codes", wanted, actual);
         Checks.equal(CONTEXT, "codes", wanted, failure.codes());
         return this;

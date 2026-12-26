@@ -1,11 +1,11 @@
 package io.github.graphmaquina.dsl;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.NamedCondition;
 import io.github.graphmaquina.api.WatchCondition;
 import io.github.graphmaquina.api.WatchRule;
 import io.github.graphmaquina.api.WatchSpec;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;

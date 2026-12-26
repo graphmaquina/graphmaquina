@@ -4,10 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -160,7 +160,7 @@ class BootstrapTest {
             CodegenException failure = assertThrows(CodegenException.class,
                     () -> Bootstrap.read(request(List.of(root))));
 
-            assertEquals(DiagnosticCode.SG502.name(), failure.code());
+            assertEquals(DiagnosticCode.SG502, failure.code());
             assertEquals("the marker @" + declaration.getKey() + " is written on a local or anonymous class of"
                     + " fx.Holder, but a machine or a set must be a top-level interface: the generated companion lives"
                     + " next to it in the package", failure.getMessage());
@@ -245,7 +245,7 @@ class BootstrapTest {
         }
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> Bootstrap.read(request(refused)));
-        assertEquals(DiagnosticCode.SG502.name(), failure.code());
+        assertEquals(DiagnosticCode.SG502, failure.code());
         assertTrue(failure.getMessage().contains(" class of fx.First, "), failure::getMessage);
     }
 

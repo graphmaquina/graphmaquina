@@ -1,6 +1,6 @@
 package io.github.graphmaquina.dsl;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.Optional;
 
 /** Resolves the name used in diagnostics and rendering for an action or guard instance. */

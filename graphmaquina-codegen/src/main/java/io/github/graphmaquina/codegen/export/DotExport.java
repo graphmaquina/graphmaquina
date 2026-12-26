@@ -1,6 +1,5 @@
 package io.github.graphmaquina.codegen.export;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.annotation.internal.UnboundCollaborator;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.codegen.CodegenException;
@@ -12,6 +11,7 @@ import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.output.CaseFolding;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.export.GraphView;
 import io.github.graphmaquina.export.GraphvizExporter;
 import java.io.IOException;
@@ -100,14 +100,14 @@ public final class DotExport {
     private static ExportIndex index(Path classesOutput) throws IOException {
         Path published = classesOutput.resolve(GenerationFiles.PUBLISHED_INDEX);
         if (!Files.isRegularFile(published)) {
-            throw new CodegenException(DiagnosticCode.SG602.name(), "the compilation whose classes are in "
+            throw new CodegenException(DiagnosticCode.SG602, "the compilation whose classes are in "
                 + classesOutput + " publishes no StateGraph index at " + published
                 + ": run its StateGraph build, generation to completion, before exporting it");
         }
         ExportIndex index = ManifestCodec.readExports(published);
         String toolVersion = ToolVersion.current();
         if (!index.toolVersion().equals(toolVersion)) {
-            throw new CodegenException(DiagnosticCode.SG602.name(), "the StateGraph export index at " + published
+            throw new CodegenException(DiagnosticCode.SG602, "the StateGraph export index at " + published
                 + " was written by tool version " + index.toolVersion() + "; this tool is " + toolVersion);
         }
         return index;
@@ -139,7 +139,7 @@ public final class DotExport {
         for (String name : diagrams.keySet()) {
             String other = folded.putIfAbsent(CaseFolding.key(name), name);
             if (other != null) {
-                throw new CodegenException(DiagnosticCode.SG603.name(), "the diagrams " + other + " and " + name
+                throw new CodegenException(DiagnosticCode.SG603, "the diagrams " + other + " and " + name
                     + " would take one file in " + output + ", whose volume does not tell names apart by case:"
                     + " rename one of the two machines' facades");
             }

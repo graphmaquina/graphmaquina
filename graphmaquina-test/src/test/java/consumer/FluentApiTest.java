@@ -5,12 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.IgnoreReason;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.test.ActionOutcomeAssert;
@@ -102,7 +102,7 @@ class FluentApiTest {
         InvalidGraphException invalid = assertThrows(InvalidGraphException.class,
                 () -> StateGraph.define(TestDomain.KEY).build());
         InvalidGraphAssert view = GraphAssertions.assertThat(invalid);
-        assertSame(view, view.hasCodesExactly(DiagnosticCode.SG201.name()));
+        assertSame(view, view.hasCodesExactly(DiagnosticCode.SG201));
     }
 
     /**
@@ -114,7 +114,7 @@ class FluentApiTest {
     void aCapturedInvalidGraphIsReachedByNarrowingTheFailureView() {
         Throwable failure = GraphAssertions.captureFailure(
                 () -> StateGraph.define(TestDomain.KEY).build());
-        GraphAssertions.assertThat(failure).isInvalidGraph().hasCodesExactly(DiagnosticCode.SG201.name());
+        GraphAssertions.assertThat(failure).isInvalidGraph().hasCodesExactly(DiagnosticCode.SG201);
         IllegalStateException other = new IllegalStateException("boom");
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> GraphAssertions.assertThat(other).isInvalidGraph()),

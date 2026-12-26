@@ -1,12 +1,12 @@
 package io.github.graphmaquina.codegen.emit;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -145,7 +145,7 @@ public final class ApiEmitter {
      * @return {@code SG608} anchored at the owner, naming the peer
      */
     public static CodegenException unknownPeer(@NonNull String peer, @NonNull GraphDescriptor owner) {
-        return new CodegenException(DiagnosticCode.SG608.name(), "the peer machine " + peer + " declared by "
+        return new CodegenException(DiagnosticCode.SG608, "the peer machine " + peer + " declared by "
             + owner.facade() + " is not a @GenerateGraphApi machine of this compilation or of a dependency export"
             + " index", owner.origin());
     }
@@ -181,8 +181,8 @@ public final class ApiEmitter {
         String message = "the generated type " + source.qualifiedName() + " is claimed by " + previous.declaration()
             + " and by " + claim.declaration();
         Optional<SourceLocation> origin = previous.origin().or(claim::origin);
-        throw origin.map(location -> new CodegenException(DiagnosticCode.SG603.name(), message, location))
-                .orElseGet(() -> new CodegenException(DiagnosticCode.SG603.name(), message));
+        throw origin.map(location -> new CodegenException(DiagnosticCode.SG603, message, location))
+                .orElseGet(() -> new CodegenException(DiagnosticCode.SG603, message));
     }
 
     /**
@@ -226,7 +226,7 @@ public final class ApiEmitter {
         String first = firstSegment(name);
         String meaning = meanings.get(first);
         if (meaning != null) {
-            throw new CodegenException(DiagnosticCode.SG603.name(),
+            throw new CodegenException(DiagnosticCode.SG603,
                 unit + " cannot name " + described + ": inside it, " + first
                 + " means " + meaning, origin);
         }

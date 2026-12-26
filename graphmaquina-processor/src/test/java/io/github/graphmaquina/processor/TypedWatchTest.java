@@ -5,8 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -221,7 +221,7 @@ class TypedWatchTest {
 
         CodegenException failure = assertThrows(CodegenException.class, () -> Compilation.prepare(sources));
 
-        assertEquals(DiagnosticCode.SG608.name(), failure.code());
+        assertEquals(DiagnosticCode.SG608, failure.code());
         assertEquals("fx.Pages is declared twice as a peer of fx.Docs", failure.getMessage());
         assertEquals("originals/fx/Docs.java", failure.location().orElseThrow().path());
     }

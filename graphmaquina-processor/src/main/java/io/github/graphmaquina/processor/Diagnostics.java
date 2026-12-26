@@ -1,7 +1,7 @@
 package io.github.graphmaquina.processor;
 
 import com.sun.source.util.Trees;
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.Optional;
 import java.util.OptionalLong;
 import javax.annotation.processing.Messager;

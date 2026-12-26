@@ -1,10 +1,10 @@
 package io.github.graphmaquina.codegen.manifest;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationFiles;
 import io.github.graphmaquina.codegen.ToolVersion;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
@@ -108,14 +108,14 @@ public final class DependencyExports {
         try {
             return ManifestCodec.readExports(published);
         } catch (CodegenException failure) {
-            throw new CodegenException(DiagnosticCode.SG602.name(),
+            throw new CodegenException(DiagnosticCode.SG602,
                 "the StateGraph export index published by " + entry + " cannot be read: " + failure.getMessage());
         }
     }
 
     private static ExportIndex compatible(ExportIndex index, Path entry, String toolVersion) {
         if (!index.toolVersion().equals(toolVersion)) {
-            throw new CodegenException(DiagnosticCode.SG602.name(), "the StateGraph export index published by " + entry
+            throw new CodegenException(DiagnosticCode.SG602, "the StateGraph export index published by " + entry
                 + " was written by tool version " + index.toolVersion() + "; this tool is " + toolVersion);
         }
         return index;
@@ -126,7 +126,7 @@ public final class DependencyExports {
         for (GraphDescriptor graph : index.model().graphs()) {
             Path first = describedBy.computeIfAbsent(graph.facade(), (String facade) -> entry);
             if (!first.equals(entry)) {
-                throw new CodegenException(DiagnosticCode.SG602.name(), "the machine " + graph.facade()
+                throw new CodegenException(DiagnosticCode.SG602, "the machine " + graph.facade()
                     + " is described by the export indexes of " + first + " and " + entry
                     + ": keep one artifact of its producer on the classpath");
             }

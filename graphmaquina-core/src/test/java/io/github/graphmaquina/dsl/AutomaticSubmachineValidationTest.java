@@ -14,7 +14,7 @@ import static io.github.graphmaquina.fixtures.OrderTransition.SHIP;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.fixtures.Order;
 import io.github.graphmaquina.fixtures.OrderStatus;
@@ -65,13 +65,13 @@ class AutomaticSubmachineValidationTest {
 
     @Test
     void sg807AutomaticExitOfTheBoundSubmachine() {
-        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG807.name(),
+        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG807,
                 "the automatic transition CHARGE leaves NEW, which holds a sub-machine")), problems(orders(CHARGE)));
     }
 
     @Test
     void sg807AutomaticNonExitFromABoundState() {
-        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG807.name(),
+        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG807,
                 "the automatic transition DECLINE leaves NEW, which holds a sub-machine")), problems(orders(DECLINE)));
     }
 

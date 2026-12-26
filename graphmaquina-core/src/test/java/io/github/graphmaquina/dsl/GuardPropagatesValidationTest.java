@@ -12,12 +12,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardRef;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.TransitionGuard;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.Doc;
@@ -65,7 +65,7 @@ class GuardPropagatesValidationTest {
         InvalidGraphException refused = assertThrows(InvalidGraphException.class,
                 () -> declaring(List.of(type)).build());
 
-        assertEquals(List.of(DiagnosticCode.SG302.name()), refused.codes());
+        assertEquals(List.of(DiagnosticCode.SG302), refused.codes());
         assertTrue(refused.problems().get(0).message().contains("propagates " + type.getSimpleName()),
                 refused.problems().get(0).message());
     }

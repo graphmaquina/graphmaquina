@@ -2,8 +2,8 @@ package io.github.graphmaquina.dsl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.api.TransitionKind;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -37,11 +37,11 @@ class OutlineValidationDifferentialTest {
      * Every code the frozen validator can report, which is every structural code but the five of the automatic
      * vocabulary; the corpus is worthless if it does not reach all of them.
      */
-    private static final List<String> EVERY_CODE = List.of(DiagnosticCode.SG102.name(), DiagnosticCode.SG103.name(),
-            DiagnosticCode.SG202.name(), DiagnosticCode.SG203.name(), DiagnosticCode.SG204.name(),
-            DiagnosticCode.SG205.name(), DiagnosticCode.SG301.name(), DiagnosticCode.SG401.name(),
-            DiagnosticCode.SG402.name(), DiagnosticCode.SG507.name(), DiagnosticCode.SG701.name(),
-            DiagnosticCode.SG702.name());
+    private static final List<DiagnosticCode> EVERY_CODE = List.of(DiagnosticCode.SG102, DiagnosticCode.SG103,
+            DiagnosticCode.SG202, DiagnosticCode.SG203, DiagnosticCode.SG204,
+            DiagnosticCode.SG205, DiagnosticCode.SG301, DiagnosticCode.SG401,
+            DiagnosticCode.SG402, DiagnosticCode.SG507, DiagnosticCode.SG701,
+            DiagnosticCode.SG702);
 
     private static final List<String> STATES = List.of("A", "B", "C");
     private static final List<String> CATALOG = catalog();
@@ -65,7 +65,7 @@ class OutlineValidationDifferentialTest {
 
     @Test
     void theCorpusReachesEveryStructuralCode() {
-        Set<String> codes = new LinkedHashSet<>();
+        Set<DiagnosticCode> codes = new LinkedHashSet<>();
         for (MachineOutline outline : CORPUS) {
             for (InvalidGraphException.Problem problem : MachineOutlineValidator.validate(outline)) {
                 codes.add(problem.code());

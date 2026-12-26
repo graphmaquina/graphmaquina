@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.api.FlowEntry;
 import io.github.graphmaquina.api.FlowView;
 import io.github.graphmaquina.api.Machine;
@@ -16,6 +15,7 @@ import io.github.graphmaquina.api.MachineObserver;
 import io.github.graphmaquina.api.Machines;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.Reaction;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.time.Duration;

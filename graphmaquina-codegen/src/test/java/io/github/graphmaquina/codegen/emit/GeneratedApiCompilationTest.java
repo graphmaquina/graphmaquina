@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
 
 import io.github.graphmaquina.codegen.GenerationRequest;
@@ -15,6 +14,7 @@ import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -530,7 +530,7 @@ class GeneratedApiCompilationTest {
                     public interface Tickets extends Machine<Doc, Timeout, Transition> {}
                     """));
         CodegenException vocabulary = assertThrows(CodegenException.class, () -> ApiEmitter.emit(tickets, "tickets"));
-        assertEquals(DiagnosticCode.SG603.name(), vocabulary.code());
+        assertEquals(DiagnosticCode.SG603, vocabulary.code());
         assertEquals("the vocabulary TicketsGraph cannot name the transition type Transition of Tickets: inside it,"
                 + " Transition means its own nested type TicketsGraph.Transition", vocabulary.getMessage());
         assertEquals("tickets/Tickets.java", vocabulary.location().orElseThrow().path());
@@ -544,7 +544,7 @@ class GeneratedApiCompilationTest {
                 }
                 """));
         CodegenException container = assertThrows(CodegenException.class, () -> ApiEmitter.emit(item, "item"));
-        assertEquals(DiagnosticCode.SG603.name(), container.code());
+        assertEquals(DiagnosticCode.SG603, container.code());
         assertEquals("the references container ItemRefs cannot name its host Item: inside it, Item means its own"
                 + " nested type ItemRefs.Item", container.getMessage());
         assertEquals("item/Item.java", container.location().orElseThrow().path());
@@ -758,7 +758,7 @@ class GeneratedApiCompilationTest {
             SourceFiles.classpath(), directory.resolve("generated"), directory.resolve("processor-generated"),
             directory.resolve("classes"), directory.resolve("work"), "invalid"));
         CodegenException failure = assertThrows(CodegenException.class, () -> ApiEmitter.emit(model, "invalid"));
-        assertEquals(DiagnosticCode.SG603.name(), failure.code());
+        assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("sources/fx/_1machine.java", failure.location().orElseThrow().path());
         assertTrue(failure.getMessage().contains("_1machine"), failure.getMessage());
     }
@@ -897,7 +897,7 @@ class GeneratedApiCompilationTest {
             String path) {
         GenerationModel model = inspect(id, originals);
         CodegenException failure = assertThrows(CodegenException.class, () -> ApiEmitter.emit(model, id));
-        assertEquals(DiagnosticCode.SG603.name(), failure.code());
+        assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals(message, failure.getMessage());
         assertEquals(path, failure.location().orElseThrow().path());
     }

@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -161,7 +161,7 @@ class InheritedExportsTest {
                     @io.github.graphmaquina.annotation.GraphHook
                     public void run(Object entity) {}
                 """));
-        assertEquals(DiagnosticCode.SG604.name(), failure.code());
+        assertEquals(DiagnosticCode.SG604, failure.code());
         assertEquals("the member run of fx.Base declares more than one graph role: ACTION and HOOK",
                 failure.getMessage());
         assertEquals("fx/Host.java", failure.location().orElseThrow().path());

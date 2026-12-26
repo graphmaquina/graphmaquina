@@ -5,13 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.source.SourceFiles;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -269,7 +269,7 @@ class CodegenMainTest {
     void describesEveryCauseOfAWrappedFailure() {
         String described = CodegenMain.describe(new UncheckedIOException("cannot read the original sources",
                 new IOException("classes/fx is a directory",
-                        new CodegenException(DiagnosticCode.SG603.name(),
+                        new CodegenException(DiagnosticCode.SG603,
                                 "the inventory claims a file it does not own"))));
 
         assertEquals("java.io.UncheckedIOException: cannot read the original sources"
@@ -280,7 +280,7 @@ class CodegenMainTest {
     /** A diagnostic anchored to an original source carries that anchor onto the line the build prints. */
     @Test
     void describesTheSourceLocationADiagnosticIsAnchoredTo() {
-        String described = CodegenMain.describe(new CodegenException(DiagnosticCode.SG601.name(),
+        String described = CodegenMain.describe(new CodegenException(DiagnosticCode.SG601,
                 "the type Status is ambiguous between a.Status and b.Status",
                 new SourceLocation("src/fx/Docs.java", 8, 1)));
 

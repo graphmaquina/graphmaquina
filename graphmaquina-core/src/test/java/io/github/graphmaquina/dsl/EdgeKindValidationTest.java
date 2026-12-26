@@ -13,13 +13,13 @@ import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionKind;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
@@ -55,7 +55,7 @@ class EdgeKindValidationTest {
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition());
     }
 
-    private static List<String> codes(GraphBuilder<Doc, DocStatus, DocTransition> builder) {
+    private static List<DiagnosticCode> codes(GraphBuilder<Doc, DocStatus, DocTransition> builder) {
         return assertThrows(InvalidGraphException.class, builder::build).codes();
     }
 
@@ -67,8 +67,8 @@ class EdgeKindValidationTest {
         return problems.get(0).code() + ": " + problems.get(0).message();
     }
 
-    private static final List<String> GATE_FAULT = List.of(DiagnosticCode.SG111.name());
-    private static final List<String> EXTERNAL_FAULT = List.of(DiagnosticCode.SG112.name());
+    private static final List<DiagnosticCode> GATE_FAULT = List.of(DiagnosticCode.SG111);
+    private static final List<DiagnosticCode> EXTERNAL_FAULT = List.of(DiagnosticCode.SG112);
 
     @Test
     void sg111AGateThatIsNoSelfLoop() {
@@ -144,7 +144,7 @@ class EdgeKindValidationTest {
 
     @Test
     void sg113AnIdentifierOfTwoKinds() {
-        assertEquals(List.of(DiagnosticCode.SG113.name()), codes(with(
+        assertEquals(List.of(DiagnosticCode.SG113), codes(with(
                 (GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
                         .transition(RETOUCH, REVIEW, REVIEW).gate().endTransition()
                         .transition(RETOUCH, DRAFT, PUBLISHED).endTransition())));
@@ -166,7 +166,7 @@ class EdgeKindValidationTest {
      * DRAFT submits, REVIEW is gated by RETOUCH and finishes, DONE is terminal; {@code watches} and
      * {@code submachines} are the rules under test.
      */
-    private static List<String> outlineCodes(List<WatchOutline> watches, List<SubmachineOutline> submachines) {
+    private static List<DiagnosticCode> outlineCodes(List<WatchOutline> watches, List<SubmachineOutline> submachines) {
         TransitionOutline gate = new TransitionOutline("REVIEW", "RETOUCH", "REVIEW", TransitionKind.MOVE,
                 Optional.empty(), List.of(), false, false, false, List.of(), true, false, false);
         MachineOutline outline = new MachineOutline("docs", List.of("DRAFT", "REVIEW", "DONE"),
@@ -180,7 +180,7 @@ class EdgeKindValidationTest {
         return MachineOutlineValidator.validate(outline).stream().map(InvalidGraphException.Problem::code).toList();
     }
 
-    private static final List<String> UNTAKEABLE = List.of(DiagnosticCode.SG114.name());
+    private static final List<DiagnosticCode> UNTAKEABLE = List.of(DiagnosticCode.SG114);
 
     @Test
     void sg114AWatchRuleThatExecutesAGate() {
@@ -243,7 +243,7 @@ class EdgeKindValidationTest {
 
     @Test
     void aStateWhoseOnlyEdgeIsAGateIsStillSg202() {
-        assertEquals(List.of(DiagnosticCode.SG202.name()), codes(docs()
+        assertEquals(List.of(DiagnosticCode.SG202), codes(docs()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(RETOUCH, REVIEW, REVIEW).gate().endTransition()
                 .transition(PUBLISH, DRAFT, PUBLISHED).endTransition()
@@ -252,21 +252,21 @@ class EdgeKindValidationTest {
 
     @Test
     void aGateOnATerminalIsSg202() {
-        assertEquals(List.of(DiagnosticCode.SG202.name()), codes(with(
+        assertEquals(List.of(DiagnosticCode.SG202), codes(with(
                 (GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
                         .transition(RETOUCH, ARCHIVED, ARCHIVED).gate().endTransition())));
     }
 
     @Test
     void anExternalEdgeCountsForCycles() {
-        assertEquals(List.of(DiagnosticCode.SG204.name()), codes(with(
+        assertEquals(List.of(DiagnosticCode.SG204), codes(with(
                 (GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
                         .transition(SEND_BACK, PUBLISHED, DRAFT).external().endTransition())));
     }
 
     @Test
     void aSecondGateMarkIsSg507() {
-        assertEquals(List.of(DiagnosticCode.SG507.name()), codes(with(
+        assertEquals(List.of(DiagnosticCode.SG507), codes(with(
                 (GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
                         .transition(RETOUCH, REVIEW, REVIEW).gate().gate().endTransition())));
     }

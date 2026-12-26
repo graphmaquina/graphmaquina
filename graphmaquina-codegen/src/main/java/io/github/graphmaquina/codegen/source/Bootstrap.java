@@ -2,12 +2,12 @@ package io.github.graphmaquina.codegen.source;
 
 import io.github.graphmaquina.annotation.GenerateGraphApi;
 import io.github.graphmaquina.annotation.StateGraphs;
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.manifest.PublishedIndex;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.FileSystemLoopException;
@@ -166,7 +166,7 @@ public final class Bootstrap {
             for (TypeHeader.LocalMarker local : declaration.localMarkers()) {
                 if (index.marksInLocalClass(declaration, local, GENERATE_GRAPH_API)
                         || index.marksInLocalClass(declaration, local, STATE_GRAPHS)) {
-                    throw new CodegenException(DiagnosticCode.SG502.name(),
+                    throw new CodegenException(DiagnosticCode.SG502,
                             "the marker @" + local.marker().name() + " is written on a"
                             + " local or anonymous class of " + declaration.canonicalName() + ", but a machine or a set"
                             + " must be a top-level interface: the generated companion lives next to it in the package",
@@ -188,7 +188,7 @@ public final class Bootstrap {
             TypeHeader first = facades.get(at - 1);
             TypeHeader second = facades.get(at);
             if (first.canonicalName().equals(second.canonicalName())) {
-                throw new CodegenException(DiagnosticCode.SG603.name(),
+                throw new CodegenException(DiagnosticCode.SG603,
                         "the machines " + index.describe(first) + " and "
                         + index.describe(second) + " share one canonical name, which is all a manifest names a machine"
                         + " by; rename one of them", first.origin().orElseThrow());

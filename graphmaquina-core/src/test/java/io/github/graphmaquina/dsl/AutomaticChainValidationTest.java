@@ -12,13 +12,13 @@ import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.api.FailureKind;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
@@ -94,7 +94,7 @@ class AutomaticChainValidationTest {
 
     @Test
     void onAdvanceWithoutAnAutomaticEdgeIsRefused() {
-        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG110.name(),
+        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG110,
                 "automaticChain is ON_ADVANCE but the graph declares no automatic edge: declare one, or drop the "
                         + "setting")),
                 problems(allManual().automaticChain(AutomaticChain.ON_ADVANCE)));
@@ -105,7 +105,7 @@ class AutomaticChainValidationTest {
         String message = "DRAFT -SUBMIT-> REVIEW: a failure route that continues the chain on a manual edge never "
                 + "chains, since the machine chains only on advance";
         for (boolean viaRecovery : new boolean[] {true, false}) {
-            assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG306.name(), message)),
+            assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG306, message)),
                     problems(withRoute(AutomaticChain.ON_ADVANCE, false, viaRecovery)));
         }
     }

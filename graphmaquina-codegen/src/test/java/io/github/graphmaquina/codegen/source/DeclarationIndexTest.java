@@ -6,8 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.source.util.JavacTask;
 import io.github.graphmaquina.annotation.GraphAction;
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -136,7 +136,7 @@ class DeclarationIndexTest {
             TypeHeader torn = header("lib.Torn",
                     new TypeHeader.Scope("lib", List.of(), List.of("java.util", "java.awt"), List.of()));
             CodegenException ambiguous = assertThrows(CodegenException.class, () -> index.resolve(torn, "List"));
-            assertEquals(DiagnosticCode.SG601.name(), ambiguous.code());
+            assertEquals(DiagnosticCode.SG601, ambiguous.code());
             assertEquals("the type List is ambiguous between java.util.List and java.awt.List",
                     ambiguous.getMessage());
             assertEquals(Optional.empty(), ambiguous.location());
@@ -160,7 +160,7 @@ class DeclarationIndexTest {
             CodegenException failure = assertThrows(CodegenException.class,
                     () -> index.marks(base, marker, GraphAction.class.getName()));
 
-            assertEquals(DiagnosticCode.SG601.name(), failure.code());
+            assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("the marker @" + GraphAction.class.getName() + " in lib.Base cannot be recognized: "
                     + GraphAction.class.getName() + " is not on the generator classpath", failure.getMessage());
             assertEquals(Optional.empty(), failure.location());

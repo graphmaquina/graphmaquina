@@ -18,7 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.api.FailureKind;
@@ -30,6 +29,7 @@ import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.api.WatchCondition;
 import io.github.graphmaquina.api.WatchSpec;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.error.InvalidGraphException.Problem;
 import io.github.graphmaquina.fixtures.Item;
@@ -261,7 +261,7 @@ class SubmachineDslTest {
         GraphBuilder<Order, OrderStatus, OrderTransition> builder = orders();
         SubmachineBuilder<Order, OrderStatus, OrderTransition, Payment, PaymentStatus, PaymentTransition> stage =
                 builder.submachine(NEW, payments(), PAYMENT_OF, ORDER_OF).exit(PaymentStatus.CAPTURED, CHARGE);
-        assertEquals(List.of(DiagnosticCode.SG801.name(), DiagnosticCode.SG801.name()),
+        assertEquals(List.of(DiagnosticCode.SG801, DiagnosticCode.SG801),
                 assertThrows(InvalidGraphException.class, builder::build).codes());
         IllegalStateException late = assertThrows(IllegalStateException.class,
                 () -> stage.exit(PaymentStatus.DECLINED, DECLINE));
@@ -313,13 +313,13 @@ class SubmachineDslTest {
     @Test
     void sg801ATerminalWithoutExactlyOneExitAndAnExitOnAStateThatIsNotTerminal() {
         assertEquals(List.of(
-                        new Problem(DiagnosticCode.SG801.name(),
+                        new Problem(DiagnosticCode.SG801,
                                 "Order/OrderStatus.NEW: the terminal CAPTURED of Payment/PaymentStatus has"
                                 + " more than one exit"),
-                        new Problem(DiagnosticCode.SG801.name(),
+                        new Problem(DiagnosticCode.SG801,
                                 "Order/OrderStatus.NEW: the terminal VOIDED of Payment/PaymentStatus has"
                                 + " no exit"),
-                        new Problem(DiagnosticCode.SG801.name(),
+                        new Problem(DiagnosticCode.SG801,
                                 "Order/OrderStatus.NEW: the exit on AUTHORIZING names no terminal of"
                                 + " Payment/PaymentStatus")),
                 problems(orders().submachine(NEW, payments(), PAYMENT_OF, ORDER_OF)
@@ -330,7 +330,7 @@ class SubmachineDslTest {
 
     @Test
     void sg802AnExitWhoseIdentifierHasNoEdgeFromTheNode() {
-        assertEquals(List.of(new Problem(DiagnosticCode.SG802.name(),
+        assertEquals(List.of(new Problem(DiagnosticCode.SG802,
                 "Order/OrderStatus.NEW: the exit on CAPTURED names SHIP, which has no"
                         + " edge from NEW")),
                 problems(orders().submachine(NEW, payments(), PAYMENT_OF, ORDER_OF)
@@ -341,7 +341,7 @@ class SubmachineDslTest {
 
     @Test
     void sg803ATerminalNodeAndANodeWithTwoBindings() {
-        assertEquals(List.of(new Problem(DiagnosticCode.SG803.name(),
+        assertEquals(List.of(new Problem(DiagnosticCode.SG803,
                 "Order/OrderStatus.NEW holds more than one sub-machine")),
                 problems(orders()
                         .submachine(NEW, payments(), PAYMENT_OF, ORDER_OF)
@@ -352,13 +352,13 @@ class SubmachineDslTest {
                             .exit(CheckStatus.CLEARED, CHARGE).exit(CheckStatus.FLAGGED, CANCEL)
                             .endSubmachine()));
         assertEquals(List.of(
-                        new Problem(DiagnosticCode.SG802.name(),
+                        new Problem(DiagnosticCode.SG802,
                                 "Order/OrderStatus.SHIPPED: the exit on CLEARED names SHIP, which has no"
                                 + " edge from SHIPPED"),
-                        new Problem(DiagnosticCode.SG802.name(),
+                        new Problem(DiagnosticCode.SG802,
                                 "Order/OrderStatus.SHIPPED: the exit on FLAGGED names CANCEL, which has no"
                                 + " edge from SHIPPED"),
-                        new Problem(DiagnosticCode.SG803.name(),
+                        new Problem(DiagnosticCode.SG803,
                                 "Order/OrderStatus.SHIPPED is terminal and cannot hold a sub-machine")),
                 problems(orders().submachine(SHIPPED, checks())
                         .exit(CheckStatus.CLEARED, SHIP).exit(CheckStatus.FLAGGED, CANCEL)
@@ -390,13 +390,13 @@ class SubmachineDslTest {
                     .exit(PaymentStatus.VOIDED, CANCEL)
                     .endSubmachine();
         assertEquals(List.of(
-                        new Problem(DiagnosticCode.SG804.name(),
+                        new Problem(DiagnosticCode.SG804,
                                 "Order/OrderStatus.NEW: DECLINE is an exit of its sub-machine and cannot"
                                 + " be the onFailure of CHARGE"),
-                        new Problem(DiagnosticCode.SG804.name(),
+                        new Problem(DiagnosticCode.SG804,
                                 "Order/OrderStatus.NEW: CANCEL is an exit of its sub-machine and cannot be"
                                 + " a recovery of CHARGE"),
-                        new Problem(DiagnosticCode.SG804.name(),
+                        new Problem(DiagnosticCode.SG804,
                                 "Order/OrderStatus.NEW: CANCEL is an exit of its sub-machine and cannot be"
                                 + " executed by a watch rule")),
                 problems(builder));
@@ -405,7 +405,7 @@ class SubmachineDslTest {
     /** A second definition under the parent's own key is the only way the DSL can make a machine contain itself. */
     @Test
     void sg805AChildThatIsTheParentsOwnMachine() {
-        assertEquals(List.of(new Problem(DiagnosticCode.SG805.name(),
+        assertEquals(List.of(new Problem(DiagnosticCode.SG805,
                 "the sub-machines of Order/OrderStatus contain Order/OrderStatus"
                         + " again: Order/OrderStatus.NEW -> Order/OrderStatus")),
                 problems(orders().submachine(NEW, orders().build())
@@ -416,7 +416,7 @@ class SubmachineDslTest {
     /** A child that binds, in one of its own states, a definition under the parent's key. */
     @Test
     void sg805AParentReachedAgainThroughTheSubmachinesOfItsChild() {
-        assertEquals(List.of(new Problem(DiagnosticCode.SG805.name(),
+        assertEquals(List.of(new Problem(DiagnosticCode.SG805,
                 "the sub-machines of Order/OrderStatus contain Order/OrderStatus"
                         + " again: Order/OrderStatus.NEW -> Payment/PaymentStatus.AUTHORIZING -> Order/OrderStatus")),
                 problems(orders().submachine(NEW, paymentsBindingOrders(), PAYMENT_OF, ORDER_OF)
@@ -428,7 +428,7 @@ class SubmachineDslTest {
     /** Distinct definitions of one child key are checked along each binding's own path. */
     @Test
     void sg805ChecksDistinctDefinitionsOfTheSameChildKey() {
-        assertEquals(List.of(new Problem(DiagnosticCode.SG805.name(),
+        assertEquals(List.of(new Problem(DiagnosticCode.SG805,
                 "the sub-machines of Order/OrderStatus contain Order/OrderStatus"
                         + " again: Order/OrderStatus.PAYMENT_DECLINED -> Payment/PaymentStatus.AUTHORIZING"
                         + " -> Order/OrderStatus")),
@@ -446,7 +446,7 @@ class SubmachineDslTest {
     /** NEW leads back in two steps and PAYMENT_DECLINED in one: the shorter path is the one reported. */
     @Test
     void sg805ReportsOneShortestPath() {
-        assertEquals(List.of(new Problem(DiagnosticCode.SG805.name(),
+        assertEquals(List.of(new Problem(DiagnosticCode.SG805,
                 "the sub-machines of Order/OrderStatus contain Order/OrderStatus"
                         + " again: Order/OrderStatus.PAYMENT_DECLINED -> Order/OrderStatus")),
                 problems(orders()
@@ -462,7 +462,7 @@ class SubmachineDslTest {
     /** Two bindings lead back in one step each: the one of the first state is reported, though declared last. */
     @Test
     void sg805ReportsTheFirstStateAmongPathsOfOneLength() {
-        assertEquals(List.of(new Problem(DiagnosticCode.SG805.name(),
+        assertEquals(List.of(new Problem(DiagnosticCode.SG805,
                 "the sub-machines of Order/OrderStatus contain Order/OrderStatus"
                         + " again: Order/OrderStatus.NEW -> Order/OrderStatus")),
                 problems(orders()
@@ -518,7 +518,7 @@ class SubmachineDslTest {
                 rung(Inner.class, Optional.of(bindsTop), Optional.empty()).build();
         GraphDefinition<Outer, Rung, RungMove> outer = rung(Outer.class, Optional.of(inner), Optional.empty()).build();
         Rebound<Reused> rebound = new Rebound<>(rung(Reused.class, Optional.empty(), Optional.empty()).build(), outer);
-        assertEquals(List.of(new Problem(DiagnosticCode.SG805.name(),
+        assertEquals(List.of(new Problem(DiagnosticCode.SG805,
                 "the sub-machines of Top/Rung contain Top/Rung again: Top/Rung.C"
                         + " -> Outer/Rung.B -> Inner/Rung.B -> Reused/Rung.B -> Top/Rung")),
                 problems(rung(Top.class, Optional.of(rebound), Optional.of(outer))));

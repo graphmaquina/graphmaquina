@@ -1,11 +1,11 @@
 package io.github.graphmaquina.processor;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.annotation.internal.UnboundCollaborator;
 import io.github.graphmaquina.api.FailureKind;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.codegen.emit.SymbolNames;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.dsl.MachineOutlineValidator;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.error.StateMachineException;
@@ -414,7 +414,7 @@ final class StructuralChecks {
     /** Every problem the full outline of {@code model} has, reported where its graph is declared. */
     void checkOutline(MachineModel model, DiagnosticAnchor anchor) {
         for (InvalidGraphException.Problem problem : MachineOutlineValidator.validate(Outlines.of(model))) {
-            anchor.report(diagnostics, DiagnosticCode.valueOf(problem.code()), problem.message());
+            anchor.report(diagnostics, problem.code(), problem.message());
         }
     }
 

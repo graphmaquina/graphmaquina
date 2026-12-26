@@ -1,12 +1,12 @@
 package io.github.graphmaquina.codegen.source;
 
 import io.github.graphmaquina.annotation.GraphPeers;
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.emit.ApiEmitter;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SourceLocation;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -47,7 +47,7 @@ public final class MachineHeaders {
      */
     public static GraphDescriptor resolve(@NonNull DeclarationIndex index, @NonNull String facade) {
         return resolveDeclaration(index, index.find(facade).orElseThrow(() -> new CodegenException(
-                DiagnosticCode.SG601.name(), "the machine interface " + facade + " is not declared"))).graph();
+                DiagnosticCode.SG601, "the machine interface " + facade + " is not declared"))).graph();
     }
 
     /**
@@ -59,12 +59,12 @@ public final class MachineHeaders {
      */
     static Resolved resolveDeclaration(DeclarationIndex index, TypeHeader header) {
         String facade = header.canonicalName();
-        SourceLocation origin = header.origin().orElseThrow(() -> new CodegenException(DiagnosticCode.SG601.name(),
+        SourceLocation origin = header.origin().orElseThrow(() -> new CodegenException(DiagnosticCode.SG601,
                 "the machine interface " + facade + " is not an original source declaration"));
         if (!header.typeParameters().isEmpty()) {
             // The vocabulary names its machine by a class literal, and a raw literal of a generic type is not a
             // Class<? extends Machine<?, ?, ?>>, so nothing generated for such a facade could compile.
-            throw new CodegenException(DiagnosticCode.SG601.name(),
+            throw new CodegenException(DiagnosticCode.SG601,
                     "the machine " + facade + " declares the type parameters <"
                     + String.join(", ", header.typeParameters()) + ">; a @GenerateGraphApi machine cannot be generic",
                     origin);
@@ -74,7 +74,7 @@ public final class MachineHeaders {
 
         Binding binding = specialization(index, header, new Binding(Map.of(), Map.of()),
                         Collections.newSetFromMap(new IdentityHashMap<>()), new ArrayList<>())
-                .orElseThrow(() -> new CodegenException(DiagnosticCode.SG601.name(),
+                .orElseThrow(() -> new CodegenException(DiagnosticCode.SG601,
                         facade + " does not extend " + MACHINE, origin));
         Map<TypeParameterKey, TypeUse> arguments = binding.arguments();
         TypeUse.Declared entity = declared(arguments.get(new TypeParameterKey(MACHINE, 0)),
@@ -83,7 +83,7 @@ public final class MachineHeaders {
                 "state", facade, origin);
 
         if (binding.type(new TypeParameterKey(MACHINE, 0)).isEmpty()) {
-            throw new CodegenException(DiagnosticCode.SG601.name(),
+            throw new CodegenException(DiagnosticCode.SG601,
                     "the entity type " + entity.render() + " of " + facade + " is unresolved", origin);
         }
         TypeHeader stateHeader = enumType(binding, 1, "state", state, facade, origin);
@@ -91,7 +91,7 @@ public final class MachineHeaders {
             "transition", facade, origin);
         TypeHeader transitionHeader = enumType(binding, 2, "transition", transition, facade, origin);
         if (transitionHeader == stateHeader) {
-            throw new CodegenException(DiagnosticCode.SG601.name(),
+            throw new CodegenException(DiagnosticCode.SG601,
                     "the machine " + facade + " uses " + stateHeader.canonicalName()
                     + " as both its state type and its transition type; states and transitions require distinct"
                     + " enum types", origin);
@@ -159,7 +159,7 @@ public final class MachineHeaders {
         for (TypeHeader named : List.of(peerFacade, peerState)) {
             Optional<String> reason = index.inaccessibility(named, graph.packageName());
             if (reason.isPresent()) {
-                throw new CodegenException(DiagnosticCode.SG608.name(),
+                throw new CodegenException(DiagnosticCode.SG608,
                         "the peer machine " + peer + " declared by "
                         + graph.facade() + " cannot be named from " + where(graph.packageName())
                         + ", where its pair vocabulary is generated: " + reason.get(), graph.origin());
@@ -253,7 +253,7 @@ public final class MachineHeaders {
             String packageName, SourceLocation origin) {
         Optional<String> reason = index.inaccessibility(type, packageName);
         if (reason.isPresent()) {
-            throw new CodegenException(DiagnosticCode.SG601.name(),
+            throw new CodegenException(DiagnosticCode.SG601,
                     described + " is not accessible to the vocabulary generated in "
                     + where(packageName) + ": " + reason.get(), origin);
         }
@@ -341,12 +341,12 @@ public final class MachineHeaders {
             }
             for (String literal : marker.classLiterals()) {
                 TypeHeader peer = index.resolveInHeader(header, literal)
-                        .orElseThrow(() -> new CodegenException(DiagnosticCode.SG601.name(),
+                        .orElseThrow(() -> new CodegenException(DiagnosticCode.SG601,
                                 "the peer machine " + literal
                                 + " declared by " + header.canonicalName() + " is unresolved",
                                 marker.origin().orElse(origin)));
                 if (peers.stream().anyMatch((TypeHeader declared) -> declared == peer)) {
-                    throw new CodegenException(DiagnosticCode.SG608.name(),
+                    throw new CodegenException(DiagnosticCode.SG608,
                             peer.canonicalName() + " is declared twice as a peer of "
                             + header.canonicalName(), marker.origin().orElse(origin));
                 }
@@ -360,7 +360,7 @@ public final class MachineHeaders {
         if (use instanceof TypeUse.Declared value) {
             return value;
         }
-        throw new CodegenException(DiagnosticCode.SG601.name(),
+        throw new CodegenException(DiagnosticCode.SG601,
                 "the " + role + " type of " + facade + " is not a declared type"
                 + (use == null ? "" : ": " + use.render()), origin);
     }
@@ -374,10 +374,10 @@ public final class MachineHeaders {
     private static TypeHeader enumType(Binding binding, int position, String role, TypeUse.Declared spelled,
             String facade, SourceLocation origin) {
         TypeHeader type = binding.type(new TypeParameterKey(MACHINE, position))
-                .orElseThrow(() -> new CodegenException(DiagnosticCode.SG601.name(),
+                .orElseThrow(() -> new CodegenException(DiagnosticCode.SG601,
                         "the " + role + " type " + spelled.render() + " of " + facade + " is unresolved", origin));
         if (type.kind() != ElementKind.ENUM) {
-            throw new CodegenException(DiagnosticCode.SG601.name(),
+            throw new CodegenException(DiagnosticCode.SG601,
                     "the " + role + " type " + type.canonicalName() + " of "
                     + facade + " is not an enum", origin);
         }

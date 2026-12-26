@@ -198,7 +198,7 @@ The entry-point table names each view's main expectations. These complete them:
 | Commit failure | `hasAppliedExactly(entities...)`, `hasPendingExactly(entities...)`, `hasFailedEntity(entity)`, `hasNoFailedEntity()` |
 | After-commit failure | `hasHookNamed(name)`, `at(key, entity, from, id, to)` for the hop the hook ran for |
 | Any failure | `isCommitFailure()` and `isInvalidGraph()` narrow it, as `isAbort()`, `isCascadeAbort()`, `isAfterCommit()` and `isCallFailure()` do |
-| Invalid graph | `hasCodesExactly(codes...)`, in order and with repeats, `hasProblemCount(n)` |
+| Invalid graph | `hasCodesExactly(codes...)`, constants of `DiagnosticCode`, in order and with repeats, `hasProblemCount(n)` |
 | Action and guard results | `isOk()`, `isPass()` |
 
 `captureFailure` takes a `ThrowingRunnable`, whose `run()` may throw any exception, so the body can call code that

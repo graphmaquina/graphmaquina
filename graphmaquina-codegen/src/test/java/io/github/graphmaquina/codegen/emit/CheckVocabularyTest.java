@@ -5,13 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -201,7 +201,7 @@ class CheckVocabularyTest {
 
         CodegenException failure = assertThrows(CodegenException.class, () -> ApiEmitter.emit(unnamed, "unnamed"));
 
-        assertEquals(DiagnosticCode.SG603.name(), failure.code());
+        assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("the vocabulary TicketsGraph cannot name the transition type Check of Tickets: inside it,"
                 + " Check means its own nested type TicketsGraph.Check", failure.getMessage());
         assertEquals("unnamed/Tickets.java", failure.location().orElseThrow().path());
