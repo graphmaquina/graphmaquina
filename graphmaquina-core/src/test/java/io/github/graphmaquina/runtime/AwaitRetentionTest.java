@@ -79,7 +79,7 @@ class AwaitRetentionTest {
     }
 
     /** A plain future's subclass that counts its handle registrations and refuses every read of its own state. */
-    private static final class CountingFuture<T> extends CompletableFuture<T> {
+    private static class CountingFuture<T> extends CompletableFuture<T> {
         private volatile int registrations;
 
         @Override
@@ -364,6 +364,22 @@ class AwaitRetentionTest {
         shared.complete(ActionOutcome.ok());
         applies(machine);
         assertEquals(2, shared.registrations, "a complete stage is read through one registration of its own");
+    }
+
+    /** A stage that refuses to say whether it is complete, as the JDK's minimal stage does, keeps its registration. */
+    @Test
+    void aStageThatRefusesToSayWhetherItIsCompleteIsRegisteredOnce() {
+        CountingFuture<ActionOutcome> shared = new CountingFuture<>() {
+            @Override
+            public boolean isDone() {
+                throw new UnsupportedOperationException();
+            }
+        };
+        StateMachine<Doc, DocStatus, DocTransition> machine = acting(shared);
+        for (int call = 0; call < CALLS; call++) {
+            aborted(machine, "timed out");
+        }
+        assertEquals(1, shared.registrations);
     }
 
     @Test
