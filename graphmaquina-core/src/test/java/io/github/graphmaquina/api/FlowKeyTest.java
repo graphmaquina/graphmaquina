@@ -20,10 +20,10 @@ class FlowKeyTest {
     void aKeyKeepsItsNameItsTypeAndWhetherItIsVisible() {
         FlowKey<String> hidden = FlowKey.of("batch", String.class);
         FlowKey<String> shown = FlowKey.visible("batch", String.class);
-        assertEquals("batch", hidden.label());
+        assertEquals("batch", hidden.name());
         assertSame(String.class, hidden.type());
         assertFalse(hidden.visible());
-        assertEquals("batch", shown.label());
+        assertEquals("batch", shown.name());
         assertSame(String.class, shown.type());
         assertTrue(shown.visible());
     }

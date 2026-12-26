@@ -255,7 +255,7 @@ class CallFlowTest {
     private static List<String> names(Set<FlowKey<?>> keys) {
         List<String> names = new ArrayList<>();
         for (FlowKey<?> key : keys) {
-            names.add(key.label());
+            names.add(key.name());
         }
         return names;
     }

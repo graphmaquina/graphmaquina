@@ -21,7 +21,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class FlowKey<V> {
 
-    private final String label;
+    private final String name;
     private final Class<V> type;
 
     /** Whether the runtime log prints the value of a put made with this key. */
@@ -63,17 +63,17 @@ public final class FlowKey<V> {
     /** Equal to another key with an equal name and the same type, whatever the visibility of either. */
     @Override
     public boolean equals(Object other) {
-        return other instanceof FlowKey<?> that && label.equals(that.label) && type == that.type;
+        return other instanceof FlowKey<?> that && name.equals(that.name) && type == that.type;
     }
 
     @Override
     public int hashCode() {
-        return 31 * label.hashCode() + type.hashCode();
+        return 31 * name.hashCode() + type.hashCode();
     }
 
     /** {@code name:SimpleType}, the simple name of the key's type. */
     @Override
     public String toString() {
-        return label + ":" + type.getSimpleName();
+        return name + ":" + type.getSimpleName();
     }
 }
