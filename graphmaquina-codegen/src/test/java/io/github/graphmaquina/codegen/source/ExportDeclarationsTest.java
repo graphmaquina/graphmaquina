@@ -513,6 +513,31 @@ class ExportDeclarationsTest {
         assertEquals("fx/Outer.java", failure.location().orElseThrow().path());
     }
 
+    /** Which of the two hosts of one container is named first does not depend on which file is read first. */
+    @Test
+    void namesTheHostsOfASharedContainerInTheOrderOfTheirNames() {
+        List<Path> files = new ArrayList<>(SourceFiles.write(directory, Map.of(
+                "fx.Outer", """
+                    package fx;
+                    import io.github.graphmaquina.annotation.GraphHook;
+                    public class Outer {
+                        public static class Inner { @GraphHook public void run(Order order) {} }
+                    }
+                    """,
+                "fx.OuterInner", """
+                    package fx;
+                    import io.github.graphmaquina.annotation.GraphHook;
+                    public class OuterInner { @GraphHook public void run(Order order) {} }
+                    """)));
+        Collections.reverse(files);
+
+        CodegenException failure = assertThrows(CodegenException.class, () -> collect(files));
+
+        assertEquals("the references container fx.OuterInnerRefs is generated for both fx.Outer.Inner at "
+                + "fx/Outer.java:4 and fx.OuterInner at fx/OuterInner.java:3", failure.getMessage());
+        assertEquals("fx/Outer.java", failure.location().orElseThrow().path());
+    }
+
     @Test
     void rejectsAFlatHostThatNormalizesToTheSameNameAsANestedHost() {
         CodegenException failure = assertThrows(CodegenException.class, () -> collect(Map.of(
@@ -878,6 +903,47 @@ class ExportDeclarationsTest {
                     }
                 }
                 """)));
+    }
+
+    /**
+     * The marker is refused on any member, at any depth of the local class, and also when its class has a supertype
+     * whose member type of the marker's name the class does not inherit: one that is private, or that has package
+     * access in another package. javac compiles each of these bodies, reading the marker as the import does.
+     */
+    @Test
+    void refusesAMarkerOfALocalClassThatNoMemberTypeTakesOver() {
+        String member = " @GraphProperty String label = null; ";
+        Map<String, String> bodies = new LinkedHashMap<>();
+        bodies.put("on a field", "class Handlers {" + member + "}");
+        bodies.put("in a member class", "class Handlers { class Inner {" + member + "} }");
+        bodies.put("below a parameterized supertype", "class Handlers extends Box<String> {" + member + "}");
+        bodies.put("below a private annotation type", "class Handlers extends Closed {" + member + "}");
+        bodies.put("below one of another package", "class Handlers extends lib.Closed {" + member + "}");
+        bodies.put("below an inherited member type",
+                "new Box<String>() { class Handlers extends Nested {" + member + "} };");
+        for (Map.Entry<String, String> body : bodies.entrySet()) {
+            Path root = directory.resolve(body.getKey().replace(' ', '-'));
+            List<Path> files = SourceFiles.write(root, Map.of(
+                    "fx.Box", "package fx; public class Box<T> { public static class Nested {} }",
+                    "fx.Closed", "package fx; public class Closed { private @interface GraphProperty {} }",
+                    "lib.Closed", "package lib; public class Closed { @interface GraphProperty {} }",
+                    "fx.Shop", """
+                        package fx;
+                        import io.github.graphmaquina.annotation.GraphProperty;
+                        public class Shop {
+                            public static void handlers() {
+                                %s
+                            }
+                        }
+                        """.formatted(body.getValue())));
+            SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, root.resolve("classes"));
+            assertTrue(compilation.success(), () -> body.getKey() + ": " + compilation.messages());
+
+            CodegenException failure = assertThrows(CodegenException.class, () -> collect(files), body.getKey());
+
+            assertEquals(DiagnosticCode.SG604.name(), failure.code(), body.getKey());
+            assertEquals(5L, failure.location().orElseThrow().line(), body.getKey());
+        }
     }
 
     /**
