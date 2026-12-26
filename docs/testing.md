@@ -193,7 +193,7 @@ The entry-point table names each view's main expectations. These complete them:
 | One transition record | `hasKind(kind)`, `hasNoAction()` |
 | Reactions | `hasNoAborted()`, which looks at this list alone, not at the reactions' own reactions |
 | Journal | `hasEntry(key, entity, from, id, to, action, depth, status)`, with the entity compared by reference |
-| Abort | `at(key, entity, from, id, to)` for the edge that was running; `atUnresolved(...)`, `atUnread(...)` and `atUnreadState(...)` for an abort before the edge, the identifier or the state was read; `hasActionNamed(name)`, given an `ActionName`, `hasNoAction()`, `hasCascadePathExactly(route)` |
+| Abort | `at(key, entity, from, id, to)` for the edge that was running; `atUnresolved(...)`, `atUnread(...)` and `atUnreadState(...)` for an abort before the edge, the identifier or the state was read; `hasActionNamed(name)`, given an `ActionName`, `hasNoAction()`, `hasCascadePathExactly(steps)`, given the `CascadeStep` of each entity in flight, outermost first |
 | Cascade abort | `error(i)`, the abort of the i-th failed element, counted among the failures rather than among the cascaded entities |
 | Commit failure | `hasAppliedExactly(entities...)`, `hasPendingExactly(entities...)`, `hasFailedEntity(entity)`, `hasNoFailedEntity()` |
 | After-commit failure | `hasHookNamed(name)`, given the hook symbol's `NAME`, `at(key, entity, from, id, to)` for the hop the hook ran for |

@@ -434,22 +434,25 @@ class FailureAssertionsTest {
     }
 
     @Test
-    void theCascadePathIsComparedByTheTextsItsStepsPrint() {
+    void theCascadePathIsComparedStepByStepAndPrintedInTheFailure() {
+        CascadeStep first = new CascadeStep(TestDomain.KEY, Optional.of("p1"));
+        CascadeStep second = new CascadeStep(OTHERS, Optional.empty());
         AbortAssert view = TransitionFailureAssert.assertThat(new TransitionAbortedException(CALL, CallPhase.ACTION,
                 new AbortDetails(TestDomain.KEY, new Entity("e", State.NEW), Optional.of(State.NEW),
                         Optional.of(Id.PREPARE), Optional.of(State.READY), Optional.empty(),
-                        List.of(new CascadeStep(TestDomain.KEY, Optional.of("p1")),
-                                new CascadeStep(OTHERS, Optional.empty())),
-                        List.of()), "no")).isAbort();
-        assertSame(view, view.hasCascadePathExactly(List.of("Entity/State#p1", "Other/Flag")));
+                        List.of(first, second), List.of()), "no")).isAbort();
+        assertSame(view, view.hasCascadePathExactly(List.of(first, second)));
+        GraphAssertionError swapped = assertThrows(GraphAssertionError.class,
+                () -> view.hasCascadePathExactly(List.of(second, first)));
+        assertFailure(swapped, "abort", "cascade path", List.of(second, first), List.of(first, second));
+        assertEquals("abort: cascade path expected <[Other/Flag, Entity/State#p1]>"
+                + " but was <[Entity/State#p1, Other/Flag]>", swapped.getMessage());
+        assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasCascadePathExactly(List.of(first))),
+                "abort", "cascade path", List.of(first), List.of(first, second));
+        CascadeStep otherIdentity = new CascadeStep(TestDomain.KEY, Optional.of("p2"));
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> view.hasCascadePathExactly(List.of("Other/Flag", "Entity/State#p1"))),
-                "abort", "cascade path", List.of("Other/Flag", "Entity/State#p1"),
-                List.of("Entity/State#p1", "Other/Flag"));
-        assertFailure(assertThrows(GraphAssertionError.class,
-                () -> view.hasCascadePathExactly(List.of("Entity/State#p1"))),
-                "abort", "cascade path", List.of("Entity/State#p1"),
-                List.of("Entity/State#p1", "Other/Flag"));
+                () -> view.hasCascadePathExactly(List.of(otherIdentity, second))),
+                "abort", "cascade path", List.of(otherIdentity, second), List.of(first, second));
     }
 
     @Test

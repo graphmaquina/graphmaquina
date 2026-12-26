@@ -18,6 +18,7 @@ import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.error.CascadeStep;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.error.WatchChainExceededException;
 import io.github.graphmaquina.name.ActionName;
@@ -210,7 +211,7 @@ class EngineFailureAssertionsTest {
             CascadeAbortAssert view = TransitionFailureAssert.assertThat(failure).isCascadeAbort();
             assertSame(view, view.hasErrorCount(2).hasNoCause());
             view.error(0).atUnresolved(LABELS, first, LabelStatus.VOID, Printing.PRINT).hasNoAction()
-                    .hasCascadePathExactly(List.of("Parcel/ParcelStatus#p1"));
+                    .hasCascadePathExactly(List.of(new CascadeStep(PARCELS, Optional.of("p1"))));
             view.error(1).atUnresolved(LABELS, second, LabelStatus.VOID, Printing.PRINT).hasNoAction();
             view.journal().hasActionsExactly(new ActionName("Send")).hasStatusesExactly(ActionStatus.THREW);
             TransitionFailureAssert.assertThat(failure).isAbort()
@@ -255,7 +256,8 @@ class EngineFailureAssertionsTest {
                     () -> registry.of(PARCELS).execute(parcel, Delivery.SEND));
             TransitionFailureAssert.assertThat(failure).isAbort()
                     .at(PARCELS, parcel, ParcelStatus.HELD, Delivery.SEND, ParcelStatus.SENT)
-                    .hasActionNamed(new ActionName("Send")).hasCascadePathExactly(List.of("Parcel/ParcelStatus#p1"))
+                    .hasActionNamed(new ActionName("Send"))
+                    .hasCascadePathExactly(List.of(new CascadeStep(PARCELS, Optional.of("p1"))))
                     .journal().hasActionsExactly(new ActionName("Send")).hasStatusesExactly(ActionStatus.FAILED);
             assertEquals(ParcelStatus.HELD, parcel.status());
         }

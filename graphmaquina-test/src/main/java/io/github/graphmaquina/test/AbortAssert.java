@@ -12,8 +12,8 @@ import lombok.NonNull;
 /**
  * Chainable assertion over a {@link TransitionAbortedException}: the transaction was discarded, so nothing
  * moved and there are no committed hops to read. This view reads what was being attempted, how far the cascade
- * had gone, and which actions had already run. The cascade route is compared as the list of literal strings the
- * engine wrote; no expectation here takes it apart to recover a state or an identity.
+ * had gone, and which actions had already run. The cascade route is compared step by step, each a
+ * {@link CascadeStep} of a machine and the text its entity's identity printed.
  *
  * <p>{@link #at(MachineKey, Object, Enum, Enum, Enum)} describes an abort that had already resolved its
  * edge; {@link #atUnresolved(MachineKey, Object, Enum, Enum)} describes one raised before an edge was
@@ -118,13 +118,11 @@ public final class AbortAssert extends BaseCallFailureAssert<AbortAssert> {
     }
 
     /**
-     * Order and multiplicity included, each step by the text it prints: {@code Order/OrderStatus#o1}, or the machine
-     * key alone for a step with no identity.
+     * Order and multiplicity included, each step by its machine and the text its identity printed. The failure prints
+     * a step as {@code Order/OrderStatus#o1}, or as the machine key alone when it has no identity.
      */
-    public AbortAssert hasCascadePathExactly(@NonNull List<String> expectedTexts) {
-        List<String> wanted = List.copyOf(expectedTexts);
-        Checks.equal(context, FixedProperty.CASCADE_PATH, wanted,
-                abort.cascadePath().stream().map(CascadeStep::toString).toList());
+    public AbortAssert hasCascadePathExactly(@NonNull List<CascadeStep> expected) {
+        Checks.equal(context, FixedProperty.CASCADE_PATH, List.copyOf(expected), abort.cascadePath());
         return this;
     }
 }
