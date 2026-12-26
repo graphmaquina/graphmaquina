@@ -1,6 +1,6 @@
 package io.github.graphmaquina.processor;
 
-import io.github.graphmaquina.annotation.internal.UnboundCollaborator;
+import io.github.graphmaquina.annotation.internal.CompanionMethod;
 import io.github.graphmaquina.api.FailureKind;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Machine;
@@ -441,23 +441,23 @@ final class StructuralChecks {
             takes = "the definition of each machine it binds as a sub-machine, then every class with instance members"
                     + " the machine binds";
         }
-        refuseClash(model, UnboundCollaborator.GRAPH_SPELLING, parameters, takes);
-        refuseClash(model, UnboundCollaborator.STRUCTURE_SPELLING, List.of(), "no parameter");
+        refuseClash(model, CompanionMethod.GRAPH, parameters, takes);
+        refuseClash(model, CompanionMethod.STRUCTURE, List.of(), "no parameter");
     }
 
     /**
-     * SG504 for the first instance method of the facade of {@code model} that the static method {@code name} of its
+     * SG504 for the first instance method of the facade of {@code model} that the static method {@code declared} of its
      * companion, which takes {@code parameters} and is described as taking {@code takes}, would clash with: at the
      * first such method the facade declares, or else at the facade, naming the interface it inherits the first one
      * from. Nothing when none clashes.
      */
-    private void refuseClash(MachineModel model, String name, List<TypeMirror> parameters, String takes) {
+    private void refuseClash(MachineModel model, CompanionMethod declared, List<TypeMirror> parameters, String takes) {
         TypeElement facade = model.types().facade();
-        List<ExecutableElement> clashing = signatures.clashing(facade, name, parameters);
+        List<ExecutableElement> clashing = signatures.clashing(facade, declared.toString(), parameters);
         if (clashing.isEmpty()) {
             return;
         }
-        String factory = factory(name, parameters);
+        String factory = factory(declared.toString(), parameters);
         String companion = companion(model.facadeName());
         for (ExecutableElement method : clashing) {
             if (method.getEnclosingElement().equals(facade)) {

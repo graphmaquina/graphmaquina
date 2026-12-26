@@ -1,6 +1,6 @@
 package io.github.graphmaquina.codegen.export;
 
-import io.github.graphmaquina.annotation.internal.UnboundCollaborator;
+import io.github.graphmaquina.annotation.internal.CompanionMethod;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.ExportRequest;
@@ -181,7 +181,7 @@ public final class DotExport {
         String render(String facade, String companion, ClassLoader loader) {
             try {
                 Method structure = Class.forName(companion, true, loader)
-                        .getMethod(UnboundCollaborator.STRUCTURE_SPELLING);
+                        .getMethod(CompanionMethod.STRUCTURE.toString());
                 return (String) render.invoke(null, view.invoke(null, structure.invoke(null)));
             } catch (InvocationTargetException failed) {
                 throw new IllegalStateException(cannotDraw(facade, companion), failed.getCause());
@@ -192,7 +192,7 @@ public final class DotExport {
 
         private static String cannotDraw(String facade, String companion) {
             return "cannot draw the machine " + facade + " through " + companion + "."
-                + UnboundCollaborator.STRUCTURE_SPELLING + "()";
+                + CompanionMethod.STRUCTURE + "()";
         }
     }
 }
