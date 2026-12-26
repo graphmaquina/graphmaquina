@@ -14,6 +14,7 @@ import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
@@ -269,13 +270,13 @@ class WatchVocabularyTest {
         GraphDescriptor owner = new GraphDescriptor(new TypeName("fx.Docs"), new PackageName("fx"),
                 new RenderedType("fx.Doc"), new TypeName("fx.DocStatus"), List.of(new StateName("DRAFT")),
                 new TypeName("fx.DocTransition"), List.of(new TransitionName("SUBMIT")),
-                List.of(new TypeName("other.Bills")), new SourceLocation("fx/Docs.java", 7L, 1L));
+                List.of(new TypeName("other.Bills")), new SourceLocation(new SourcePath("fx/Docs.java"), 7L, 1L));
         CodegenException failure = assertThrows(CodegenException.class,
                 () -> ApiEmitter.emit(new GenerationModel(List.of(owner), List.of()),
                 new CompilationId("io.github.graphmaquina:test:main")));
 
         assertEquals(DiagnosticCode.SG608, failure.code());
-        assertEquals("fx/Docs.java", failure.location().orElseThrow().path());
+        assertEquals(new SourcePath("fx/Docs.java"), failure.location().orElseThrow().path());
         assertEquals("the peer machine other.Bills declared by fx.Docs is not a @GenerateGraphApi machine of this"
                 + " compilation or of a dependency export index", failure.getMessage());
     }
@@ -292,7 +293,7 @@ class WatchVocabularyTest {
                 new RenderedType("other.Bill"), new TypeName("other.BillStatus"),
                 List.of(new StateName("OPEN"), new StateName("PAID")), new TypeName("other.BillTransition"),
                 List.of(new TransitionName("PAY")), List.of(),
-                new SourceLocation("src/main/java/other/Bills.java", 3L, 1L));
+                new SourceLocation(new SourcePath("src/main/java/other/Bills.java"), 3L, 1L));
         GenerationModel model = new GenerationModel(List.of(owner), List.of());
 
         List<GeneratedSource> emitted = ApiEmitter.emit(model, List.of(bills),
@@ -329,7 +330,7 @@ class WatchVocabularyTest {
                 new RenderedType("fx." + name + "Entity"), new TypeName("fx." + name + "Status"),
                 List.of(new StateName("OPEN")), new TypeName("fx." + name + "Transition"),
                 List.of(new TransitionName("CLOSE")), peers.stream().map(TypeName::new).toList(),
-                new SourceLocation("fx/" + name + ".java", 1L, 1L));
+                new SourceLocation(new SourcePath("fx/" + name + ".java"), 1L, 1L));
     }
 
     private GenerationModel model() {

@@ -348,7 +348,7 @@ class AwaitedTypesTest {
             Compilation.Prepared prepared = Compilation.prepare(project, sources);
             assertCompiles(Compilation.compilePrepared(prepared, BOTH_PROCESSORS));
 
-            assertTrue(Files.exists(prepared.request().classesOutput().resolve(GenerationFiles.PUBLISHED_INDEX)));
+            assertTrue(Files.exists(GenerationFiles.PUBLISHED_INDEX.under(prepared.request().classesOutput())));
         }
     }
 

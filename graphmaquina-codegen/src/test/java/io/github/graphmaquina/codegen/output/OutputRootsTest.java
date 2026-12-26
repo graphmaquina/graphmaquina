@@ -15,6 +15,7 @@ import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.manifest.OwnedOutputs;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.RelativePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.codegen.source.SymbolicLinks;
@@ -25,6 +26,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -58,7 +60,7 @@ class OutputRootsTest {
         ManifestCodec.writeCompile(request.workDirectory().resolve("annotation-manifest.json"),
                 new CompileManifest(2, ToolVersion.current(), local, List.of(),
                 request.workDirectory().resolve("processor-inventory.json"),
-                List.of(CARRIER.replace('.', '/') + ".java", "fx/DocsGraph.java")));
+                List.of(new RelativePath(CARRIER.replace('.', '/') + ".java"), new RelativePath("fx/DocsGraph.java"))));
     }
 
     /**
@@ -73,7 +75,7 @@ class OutputRootsTest {
         sealSources("link/Docs_.java");
         Path kept = Files.write(request.classesOutput().resolve("Docs.class"), new byte[] {1});
         ManifestCodec.writeOwned(request.workDirectory().resolve(PENDING_INVENTORY),
-                new OwnedOutputs(2, List.of(), List.of("Docs.class"), List.of(), List.of()));
+                new OwnedOutputs(2, List.of(), List.of(new RelativePath("Docs.class")), List.of(), List.of()));
 
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> CompilationOutputs.prepare(request));
@@ -193,7 +195,8 @@ class OutputRootsTest {
     /** Seals an inventory whose sources, the processor's, are {@code sources}. */
     private void sealSources(String... sources) throws IOException {
         ManifestCodec.writeOwned(request.workDirectory().resolve(INVENTORY),
-                new OwnedOutputs(2, List.of(sources), List.of(), List.of(), List.of()));
+                new OwnedOutputs(2, Stream.of(sources).map(RelativePath::new).toList(), List.of(), List.of(),
+                List.of()));
     }
 
     /** The index of a compilation that declares no machine and no symbol. */

@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.net.URI;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -14,9 +16,10 @@ import org.junit.jupiter.api.Test;
 
 class NamesTest {
 
-    private static final List<Function<String, Record>> NAMES = List.of(TypeName::new, SpelledName::new,
-            BinaryName::new, SimpleName::new, PackageName::new, ModuleName::new, MemberName::new,
-            TypeParameterName::new, VariableName::new, CompilationId::new, RenderedType::new, FoldedName::new);
+    private static final List<Function<String, Record>> NAMES =
+            List.of(TypeName::new, SpelledName::new, BinaryName::new, SimpleName::new, PackageName::new,
+            ModuleName::new, MemberName::new, TypeParameterName::new, VariableName::new, CompilationId::new,
+            RenderedType::new, FoldedName::new, RelativePath::new, SourcePath::new);
 
     @Test
     void everyNamePrintsItsTextAlone() {
@@ -151,4 +154,66 @@ class NamesTest {
     }
 
     private enum Sample { UNNAMED_MODULE }
+
+    /** The published lists hold a type and its nested ones, whose files sort the other way round than their names. */
+    @Test
+    void relativePathsFollowTheOrderOfTheirTexts() {
+        RelativePath type = new BinaryName("fx.Docs").classFile();
+        RelativePath nested = new BinaryName("fx.Docs$Definition").classFile();
+
+        assertEquals(List.of(nested, type), List.of(type, nested).stream().sorted().toList());
+        assertTrue(new RelativePath("fx/\uD840\uDC00").compareTo(new RelativePath("fx/\uFF21")) < 0);
+    }
+
+    @Test
+    void aRelativePathGoesFromATypeToItsFilesAndBack() {
+        TypeName type = new TypeName("pay.Orders");
+
+        assertEquals(new RelativePath("pay/Orders.java"), type.sourceFile());
+        assertEquals(type, type.sourceFile().type());
+        assertEquals(new RelativePath("Orders.java"), new TypeName("Orders").sourceFile());
+        assertEquals(new RelativePath("pay/Orders$Line.class"), new BinaryName("pay.Orders$Line").classFile());
+        assertEquals(new RelativePath("Orders.java"), type.sourceFile().fileName());
+        assertEquals(type.sourceFile(), RelativePath.of(new PackageName("pay"), Path.of("Orders.java")));
+        assertEquals(new RelativePath("Orders.java"), RelativePath.of(PackageName.UNNAMED, Path.of("Orders.java")));
+    }
+
+    @Test
+    void aRelativePathStaysUnderItsRootWhateverItStartsWith() {
+        Path root = Path.of("out");
+
+        assertEquals(root.resolve("pay").resolve("Orders.java"), new RelativePath("pay/Orders.java").under(root));
+        assertEquals(root.resolve("etc").resolve("hosts"), new RelativePath("/etc//hosts").under(root));
+        assertEquals(root, new RelativePath("").under(root));
+    }
+
+    @Test
+    void aRelativePathTellsWhereItStands() {
+        RelativePath path = new RelativePath("pay/Orders.java");
+
+        assertTrue(path.isBeside(new RelativePath("pay/Refunds.java")));
+        assertFalse(path.isBeside(new RelativePath("Pay/Refunds.java")));
+        assertFalse(path.isBeside(new RelativePath("Orders.java")));
+        assertTrue(path.isBelow(new PackageName("pay")));
+        assertFalse(new RelativePath("payments/Orders.java").isBelow(new PackageName("pay")));
+        assertEquals(path.folded(), new RelativePath("PAY/orders.JAVA").folded());
+        assertNotEquals(path.folded(), new RelativePath("pay/Order.java").folded());
+    }
+
+    @Test
+    void aFileIsOfAKindWhenItsNameHasMoreThanTheSuffix() {
+        assertTrue(new RelativePath("fx/Docs.class").isA(FileKind.CLASS_FILE));
+        assertFalse(new RelativePath("fx/.class").isA(FileKind.CLASS_FILE));
+        assertFalse(new RelativePath("fx/Docs.java").isA(FileKind.CLASS_FILE));
+        assertTrue(FileKind.JAVA_SOURCE.endsNameOf(Path.of("fx", ".java")));
+        assertFalse(FileKind.JAVA_SOURCE.endsNameOf(Path.of("fx.java", "Docs.class")));
+    }
+
+    @Test
+    void aSchemeIsReadInAnyCase() {
+        assertTrue(UriScheme.JAR.isOf(URI.create("JAR:file:/a.jar!/b")));
+        assertTrue(UriScheme.FILE.isOf(URI.create("file:/a")));
+        assertFalse(UriScheme.FILE.isOf(URI.create("a/b")));
+        assertFalse(UriScheme.FILE.isOf(URI.create("mem:/a")));
+    }
 }

@@ -6,7 +6,7 @@ import lombok.NonNull;
 public record FoldedName(@NonNull String value) {
 
     /** {@code text} with every character in one case, as {@link String#equalsIgnoreCase} compares characters. */
-    public static FoldedName of(@NonNull String text) {
+    static FoldedName of(String text) {
         StringBuilder folded = new StringBuilder(text.length());
         text.codePoints().forEach((int codePoint) ->
                 folded.appendCodePoint(Character.toLowerCase(Character.toUpperCase(codePoint))));

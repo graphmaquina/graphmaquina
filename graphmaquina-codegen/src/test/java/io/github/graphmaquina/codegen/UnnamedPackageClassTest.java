@@ -12,6 +12,7 @@ import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.DeclarationIndex;
@@ -366,7 +367,7 @@ class UnnamedPackageClassTest {
         assertEquals("the machines shop.Orders of the unnamed package at sources/shop.java:8 and shop.Orders of package"
                 + " shop at sources/shop/Orders.java:4 share one canonical name, which is all a manifest names a"
                 + " machine by; rename one of them", refused.getMessage());
-        assertEquals("sources/shop.java", refused.location().orElseThrow().path());
+        assertEquals(new SourcePath("sources/shop.java"), refused.location().orElseThrow().path());
     }
 
     /**
@@ -1068,7 +1069,8 @@ class UnnamedPackageClassTest {
                 assertEquals(DiagnosticCode.SG608, refused.code(), layout);
                 assertEquals("the peer machine shop.Docs declared by shop.Orders is not a @GenerateGraphApi machine of"
                         + " this compilation or of a dependency export index", refused.getMessage(), layout);
-                assertEquals("sources/shop/Orders.java", refused.location().orElseThrow().path(), layout);
+                assertEquals(new SourcePath("sources/shop/Orders.java"), refused.location().orElseThrow().path(),
+                        layout);
             });
         }
         assertAll(checks);

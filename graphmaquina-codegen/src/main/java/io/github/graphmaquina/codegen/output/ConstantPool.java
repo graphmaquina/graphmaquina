@@ -9,10 +9,11 @@ import java.nio.file.Path;
  * The constant pool of one class file, kept only as far as this reader needs it: the UTF-8 entries and,
  * for every {@code CONSTANT_Class}, the index of the UTF-8 entry naming it.
  *
- * @param utf8 the UTF-8 entries, indexed by constant pool index
+ * @param texts the UTF-8 entries, indexed by constant pool index: names, descriptors and literals alike, which only
+ *     the entry or the attribute that refers to one tells apart
  * @param classNameIndex for a {@code CONSTANT_Class} entry, the index of the UTF-8 entry naming it
  */
-record ConstantPool(String[] utf8, int[] classNameIndex) {
+record ConstantPool(String[] texts, int[] classNameIndex) {
 
     private static final int UTF8 = 1;
     private static final int INTEGER = 3;
@@ -35,12 +36,12 @@ record ConstantPool(String[] utf8, int[] classNameIndex) {
     /** Reads the pool, honouring that a {@code Long} or a {@code Double} takes two of its slots. */
     static ConstantPool read(DataInputStream data, Path file) throws IOException {
         int count = data.readUnsignedShort();
-        String[] utf8 = new String[count];
+        String[] texts = new String[count];
         int[] classNameIndex = new int[count];
         for (int index = 1; index < count; index++) {
             int tag = data.readUnsignedByte();
             switch (tag) {
-                case UTF8 -> utf8[index] = data.readUTF();
+                case UTF8 -> texts[index] = data.readUTF();
                 case CLASS -> classNameIndex[index] = data.readUnsignedShort();
                 case STRING, METHOD_TYPE, MODULE, PACKAGE -> data.skipNBytes(2);
                 case INTEGER, FLOAT, FIELD_REF, METHOD_REF, INTERFACE_METHOD_REF, NAME_AND_TYPE,
@@ -54,15 +55,15 @@ record ConstantPool(String[] utf8, int[] classNameIndex) {
                     "unknown constant pool tag " + tag + " at entry " + index + " in " + file);
             }
         }
-        return new ConstantPool(utf8, classNameIndex);
+        return new ConstantPool(texts, classNameIndex);
     }
 
     /** The UTF-8 entry at {@code index}. */
-    String utf8(int index, Path file) throws IOException {
-        if (index <= 0 || index >= utf8.length || utf8[index] == null) {
+    String text(int index, Path file) throws IOException {
+        if (index <= 0 || index >= texts.length || texts[index] == null) {
             throw new IOException("constant pool entry " + index + " is not a string in " + file);
         }
-        return utf8[index];
+        return texts[index];
     }
 
     /**
@@ -73,6 +74,6 @@ record ConstantPool(String[] utf8, int[] classNameIndex) {
         if (index <= 0 || index >= classNameIndex.length || classNameIndex[index] == 0) {
             throw new IOException("constant pool entry " + index + " is not a class in " + file);
         }
-        return new BinaryName(utf8(classNameIndex[index], file).replace('/', '.'));
+        return new BinaryName(text(classNameIndex[index], file).replace('/', '.'));
     }
 }

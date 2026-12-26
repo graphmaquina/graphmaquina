@@ -88,14 +88,14 @@ public final class DependencyExports {
 
     private static Optional<ExportIndex> read(Path entry) throws IOException {
         if (Files.isDirectory(entry)) {
-            Path published = entry.resolve(GenerationFiles.PUBLISHED_INDEX);
+            Path published = GenerationFiles.PUBLISHED_INDEX.under(entry);
             return Files.isRegularFile(published) ? Optional.of(readIndex(published, entry)) : Optional.empty();
         }
         if (!Files.isRegularFile(entry)) {
             return Optional.empty();
         }
         try (FileSystem archive = FileSystems.newFileSystem(entry)) {
-            Path published = archive.getPath(GenerationFiles.PUBLISHED_INDEX);
+            Path published = archive.getPath(GenerationFiles.PUBLISHED_INDEX.value());
             return Files.isRegularFile(published)
                 ? Optional.of(readIndex(published, entry))
                 : Optional.empty();

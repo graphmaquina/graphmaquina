@@ -22,6 +22,7 @@ import io.github.graphmaquina.codegen.manifest.OwnedOutputs;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.RelativePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
@@ -143,9 +144,10 @@ class GenerationOutputTest {
         assertEquals(List.of(), manifest.dependencies());
         assertEquals(directory.resolve("work").resolve("processor-inventory.json").toAbsolutePath(),
                 manifest.processorInventory());
-        assertTrue(manifest.ownedSources().contains("fx/DocsGraph.java"), manifest.ownedSources().toString());
-        assertTrue(manifest.ownedSources().stream().anyMatch(
-                owned -> owned.startsWith("io/github/graphmaquina/generated/bootstrap/GraphCompilation")),
+        assertTrue(manifest.ownedSources().contains(new RelativePath("fx/DocsGraph.java")),
+                manifest.ownedSources().toString());
+        assertTrue(manifest.ownedSources().stream().anyMatch(owned ->
+                owned.value().startsWith("io/github/graphmaquina/generated/bootstrap/GraphCompilation")),
                 manifest.ownedSources().toString());
         assertTrue(manifest.local().annotationTypes().contains(new TypeName("fx.DocsGraph.Transitions")),
                 manifest.local().annotationTypes().toString());
@@ -182,7 +184,7 @@ class GenerationOutputTest {
         assertEquals(manualBefore, Files.readString(manual, StandardCharsets.UTF_8));
         assertEquals(originalBefore, Files.readString(original, StandardCharsets.UTF_8));
         assertFalse(ManifestCodec.readCompile(request().workDirectory().resolve("annotation-manifest.json"))
-                .ownedSources().contains("fx/DocActionsRefs.java"));
+                .ownedSources().contains(new RelativePath("fx/DocActionsRefs.java")));
     }
 
     @Test
@@ -196,8 +198,8 @@ class GenerationOutputTest {
             """));
         GenerationResult initial = StateGraphCodegen.generate(request());
         CompileManifest current = ManifestCodec.readCompile(initial.annotationManifest());
-        String carrier = current.ownedSources().stream().filter(path -> path.contains("GraphCompilation"))
-            .findFirst().orElseThrow();
+        String carrier = current.ownedSources().stream().map(RelativePath::value)
+                .filter(path -> path.contains("GraphCompilation")).findFirst().orElseThrow();
         String oldCarrier = carrier.replace("GraphCompilation", "GraphCompilation_");
         String oldCarrierType = oldCarrier.substring(oldCarrier.lastIndexOf('/') + 1).replace(".java", "");
         for (Path generated : initial.generatedSources()) {
@@ -279,7 +281,8 @@ class GenerationOutputTest {
 
         assertFalse(Files.exists(output().resolve("fx/DocActionsRefs.java")));
         assertEquals(handwritten, Files.readString(manual));
-        assertEquals(published().stream().filter(name -> !name.equals("fx/Handwritten.java")).toList(),
+        assertEquals(published().stream()
+                        .filter(name -> !name.equals(new RelativePath("fx/Handwritten.java"))).toList(),
                 ManifestCodec.readCompile(result.annotationManifest()).ownedSources().stream().sorted().toList());
     }
 
@@ -496,9 +499,9 @@ class GenerationOutputTest {
         GenerationResult result = StateGraphCodegen.generate(request());
 
         assertEquals(List.of("HTMLDocsGraph.java"), vocabularies());
-        List<String> owned = ManifestCodec.readCompile(result.annotationManifest()).ownedSources();
-        assertTrue(owned.contains("fx/HTMLDocsGraph.java"), owned.toString());
-        assertFalse(owned.contains("fx/HtmlDocsGraph.java"), owned.toString());
+        List<RelativePath> owned = ManifestCodec.readCompile(result.annotationManifest()).ownedSources();
+        assertTrue(owned.contains(new RelativePath("fx/HTMLDocsGraph.java")), owned.toString());
+        assertFalse(owned.contains(new RelativePath("fx/HtmlDocsGraph.java")), owned.toString());
     }
 
     /**
@@ -531,8 +534,8 @@ class GenerationOutputTest {
         SourceFiles.write(sources(), ORIGINALS);
         GenerationResult first = StateGraphCodegen.generate(request());
         CompileManifest manifest = ManifestCodec.readCompile(first.annotationManifest());
-        List<String> owned = new ArrayList<>(manifest.ownedSources());
-        owned.add("link/x.java");
+        List<RelativePath> owned = new ArrayList<>(manifest.ownedSources());
+        owned.add(new RelativePath("link/x.java"));
         ManifestCodec.writeCompile(first.annotationManifest(), new CompileManifest(manifest.schemaVersion(),
                 manifest.toolVersion(), manifest.local(), manifest.dependencies(), manifest.processorInventory(),
                 owned));
@@ -1013,11 +1016,12 @@ class GenerationOutputTest {
             String oldCarrier) throws IOException {
         ManifestCodec.writeCompile(initial.annotationManifest(), new CompileManifest(current.schemaVersion(),
             new ToolVersion("2.0.0-test"), current.local(), current.dependencies(), current.processorInventory(),
-            List.of("fx/Outer_InnerRefs.java", oldCarrier)));
+            List.of(new RelativePath("fx/Outer_InnerRefs.java"), new RelativePath(oldCarrier))));
         ManifestCodec.writeOwned(request().workDirectory().resolve("owned-outputs.json"), new OwnedOutputs(2,
-            List.of("fx/Outer_InnerRefs.java", oldCarrier),
-            List.of("fx/Outer_InnerRefs.class", "fx/Outer_InnerRefs$__id.class"), List.of(),
-            List.of(oldCarrier.replace(".java", ".class"))));
+            List.of(new RelativePath("fx/Outer_InnerRefs.java"), new RelativePath(oldCarrier)),
+            List.of(new RelativePath("fx/Outer_InnerRefs.class"), new RelativePath("fx/Outer_InnerRefs$__id.class")),
+            List.of(),
+            List.of(new RelativePath(oldCarrier.replace(".java", ".class")))));
     }
 
     /** The request of {@link #request()} with {@code sources} as its sources instead. */
@@ -1080,10 +1084,10 @@ class GenerationOutputTest {
     }
 
     /** Every published file, relative to the generated source root, with forward slashes. */
-    private List<String> published() throws IOException {
+    private List<RelativePath> published() throws IOException {
         try (Stream<Path> walk = Files.walk(output())) {
             return walk.filter(Files::isRegularFile)
-                    .map(file -> output().relativize(file).toString().replace('\\', '/'))
+                    .map(file -> new RelativePath(output().relativize(file).toString().replace('\\', '/')))
                     .sorted().toList();
         }
     }
@@ -1091,8 +1095,8 @@ class GenerationOutputTest {
     /** Every published file with its text. */
     private Map<String, String> texts() throws IOException {
         Map<String, String> texts = new TreeMap<>();
-        for (String name : published()) {
-            texts.put(name, Files.readString(output().resolve(name), StandardCharsets.UTF_8));
+        for (RelativePath name : published()) {
+            texts.put(name.value(), Files.readString(name.under(output()), StandardCharsets.UTF_8));
         }
         return texts;
     }
@@ -1109,9 +1113,9 @@ class GenerationOutputTest {
     /** Every published file with its text, and the manifest, so two runs can be compared as a whole. */
     private Map<String, String> contents() throws IOException {
         Map<String, String> contents = new TreeMap<>();
-        for (String name : published()) {
+        for (RelativePath name : published()) {
             try {
-                contents.put(name, Files.readString(output().resolve(name), StandardCharsets.UTF_8));
+                contents.put(name.value(), Files.readString(name.under(output()), StandardCharsets.UTF_8));
             } catch (IOException failure) {
                 throw new UncheckedIOException(failure);
             }

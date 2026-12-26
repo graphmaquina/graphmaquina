@@ -19,6 +19,7 @@ import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.name.StateName;
@@ -75,14 +76,14 @@ final class GenerationModelJson {
 
     private static void writeOrigin(JsonWriter writer, SourceLocation origin) throws IOException {
         writer.beginObject();
-        JsonSupport.name(writer, Origin.PATH).value(origin.path());
+        JsonSupport.name(writer, Origin.PATH).value(origin.path().value());
         JsonSupport.name(writer, Origin.LINE).value(origin.line());
         JsonSupport.name(writer, Origin.COLUMN).value(origin.column());
         writer.endObject();
     }
 
     private static SourceLocation readOrigin(JsonObject object, Path file) {
-        String path = JsonSupport.requireString(object, Origin.PATH, file);
+        SourcePath path = JsonSupport.requireString(object, Origin.PATH, SourcePath::new, file);
         long line = JsonSupport.requireLong(object, Origin.LINE, file);
         long column = JsonSupport.requireLong(object, Origin.COLUMN, file);
         return new SourceLocation(path, line, column);
@@ -107,12 +108,12 @@ final class GenerationModelJson {
     }
 
     private static GraphDescriptor readGraph(JsonObject object, Path file) {
-        TypeName facade = new TypeName(JsonSupport.requireString(object, Graph.FACADE, file));
-        PackageName packageName = new PackageName(JsonSupport.requireString(object, Graph.PACKAGE_NAME, file));
-        RenderedType entityType = new RenderedType(JsonSupport.requireString(object, Graph.ENTITY_TYPE, file));
-        TypeName stateType = new TypeName(JsonSupport.requireString(object, Graph.STATE_TYPE, file));
+        TypeName facade = JsonSupport.requireString(object, Graph.FACADE, TypeName::new, file);
+        PackageName packageName = JsonSupport.requireString(object, Graph.PACKAGE_NAME, PackageName::new, file);
+        RenderedType entityType = JsonSupport.requireString(object, Graph.ENTITY_TYPE, RenderedType::new, file);
+        TypeName stateType = JsonSupport.requireString(object, Graph.STATE_TYPE, TypeName::new, file);
         List<StateName> states = JsonSupport.requireStringArray(object, Graph.STATES, StateName::new, file);
-        TypeName transitionType = new TypeName(JsonSupport.requireString(object, Graph.TRANSITION_TYPE, file));
+        TypeName transitionType = JsonSupport.requireString(object, Graph.TRANSITION_TYPE, TypeName::new, file);
         List<TransitionName> transitions = JsonSupport.requireStringArray(object, Graph.TRANSITIONS,
             TransitionName::new, file);
         List<TypeName> peers = JsonSupport.requireStringArray(object, Graph.PEERS, TypeName::new, file);
@@ -136,12 +137,13 @@ final class GenerationModelJson {
     }
 
     private static MemberDescriptor readMember(JsonObject object, Path file) {
-        TypeName declaringType = new TypeName(JsonSupport.requireString(object, Candidate.DECLARING_TYPE, file));
-        MemberName name = new MemberName(JsonSupport.requireString(object, Candidate.NAME, file));
+        TypeName declaringType = JsonSupport.requireString(object, Candidate.DECLARING_TYPE, TypeName::new, file);
+        MemberName name = JsonSupport.requireString(object, Candidate.NAME, MemberName::new, file);
         List<RenderedType> parameterTypes = JsonSupport.requireStringArray(object, Candidate.PARAMETER_TYPES,
             RenderedType::new, file);
-        RenderedType returnType = new RenderedType(JsonSupport.requireString(object, Candidate.RETURN_TYPE, file));
-        SymbolKind role = parseSymbolKind(JsonSupport.requireString(object, Candidate.ROLE, file), file);
+        RenderedType returnType = JsonSupport.requireString(object, Candidate.RETURN_TYPE, RenderedType::new, file);
+        SymbolKind role = JsonSupport.requireString(object, Candidate.ROLE,
+            (String spelling) -> parseSymbolKind(spelling, file), file);
         boolean staticMember = JsonSupport.requireBoolean(object, Candidate.STATIC_MEMBER, file);
         SourceLocation origin = readOrigin(JsonSupport.requireObject(object, Candidate.ORIGIN, file), file);
         return new MemberDescriptor(declaringType, name, parameterTypes, returnType, role, staticMember, origin);
@@ -159,10 +161,10 @@ final class GenerationModelJson {
     }
 
     private static PropertyDescriptor readProperty(JsonObject object, Path file) {
-        TypeName declaringType = new TypeName(JsonSupport.requireString(object, Property.DECLARING_TYPE, file));
-        MemberName logicalName = new MemberName(JsonSupport.requireString(object, Property.LOGICAL_NAME, file));
-        MemberName declarationName = new MemberName(
-            JsonSupport.requireString(object, Property.DECLARATION_NAME, file));
+        TypeName declaringType = JsonSupport.requireString(object, Property.DECLARING_TYPE, TypeName::new, file);
+        MemberName logicalName = JsonSupport.requireString(object, Property.LOGICAL_NAME, MemberName::new, file);
+        MemberName declarationName = JsonSupport.requireString(object, Property.DECLARATION_NAME,
+            MemberName::new, file);
         boolean directGetter = JsonSupport.requireBoolean(object, Property.DIRECT_GETTER, file);
         SourceLocation origin = readOrigin(JsonSupport.requireObject(object, Property.ORIGIN, file), file);
         return new PropertyDescriptor(declaringType, logicalName, declarationName, directGetter, origin);
@@ -199,9 +201,9 @@ final class GenerationModelJson {
     }
 
     private static SymbolDescriptor readSymbol(JsonObject object, Path file) {
-        TypeName qualifiedName = new TypeName(JsonSupport.requireString(object, Symbol.QUALIFIED_NAME, file));
-        TypeName host = new TypeName(JsonSupport.requireString(object, Symbol.HOST, file));
-        MemberName member = new MemberName(JsonSupport.requireString(object, Symbol.MEMBER, file));
+        TypeName qualifiedName = JsonSupport.requireString(object, Symbol.QUALIFIED_NAME, TypeName::new, file);
+        TypeName host = JsonSupport.requireString(object, Symbol.HOST, TypeName::new, file);
+        MemberName member = JsonSupport.requireString(object, Symbol.MEMBER, MemberName::new, file);
         Set<SymbolKind> kinds = EnumSet.noneOf(SymbolKind.class);
         kinds.addAll(JsonSupport.requireStringArray(object, Symbol.KINDS,
             (String spelling) -> parseSymbolKind(spelling, file), file));

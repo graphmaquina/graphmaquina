@@ -12,6 +12,7 @@ import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.BinaryName;
 import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.ProducerJars;
 import java.io.IOException;
@@ -96,7 +97,7 @@ class PublishedEntriesTest {
     private static SymbolDescriptor symbol(String name) {
         return new SymbolDescriptor(new TypeName("pay.PaymentActionsRefs." + name), new TypeName("pay.PaymentActions"),
                 new MemberName(name.toLowerCase()), Set.of(SymbolKind.ACTION), List.of(), Optional.empty(),
-                new SourceLocation("src/pay/PaymentActions.java", 1, 1));
+                new SourceLocation(new SourcePath("src/pay/PaymentActions.java"), 1, 1));
     }
 
     /** The URI javac's own file manager gives {@code pay.Payments} on a classpath of {@code entry} alone. */

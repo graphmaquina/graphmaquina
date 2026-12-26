@@ -6,6 +6,7 @@ import com.sun.source.util.Trees;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.manifest.PublishedEntries;
 import io.github.graphmaquina.codegen.name.BinaryName;
+import io.github.graphmaquina.codegen.name.FileKind;
 import io.github.graphmaquina.codegen.name.ModuleName;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.SimpleName;
@@ -349,7 +350,7 @@ final class ClasspathDeclarations implements AutoCloseable {
     }
 
     private static JavaFileObject probe() {
-        return new SimpleJavaFileObject(URI.create("string:///" + PROBE_NAME + ".java"),
+        return new SimpleJavaFileObject(URI.create("string:///" + PROBE_NAME + FileKind.JAVA_SOURCE),
                 JavaFileObject.Kind.SOURCE) {
 
             @Override

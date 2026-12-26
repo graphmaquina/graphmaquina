@@ -16,6 +16,7 @@ import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.ProducerJars;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -48,11 +49,11 @@ class ExportIndexReportTest {
         GraphDescriptor graph = new GraphDescriptor(new TypeName(facade), new PackageName("fx"),
                 new RenderedType("fx.Document"), new TypeName("fx." + name + "Status"), List.of(new StateName("DRAFT")),
                 new TypeName("fx." + name + "Event"), List.of(new TransitionName("PUBLISH")), List.of(),
-                new SourceLocation("src/fx/" + name + ".java", 1, 1));
+                new SourceLocation(new SourcePath("src/fx/" + name + ".java"), 1, 1));
         List<SymbolDescriptor> described = symbols.stream().map((String symbol) ->
                 new SymbolDescriptor(new TypeName(symbol), new TypeName("fx." + name + "Guards"),
                 new MemberName("ready"), Set.of(SymbolKind.GUARD), List.of(), Optional.empty(),
-                new SourceLocation("src/fx/" + name + "Guards.java", 1, 1))).toList();
+                new SourceLocation(new SourcePath("src/fx/" + name + "Guards.java"), 1, 1))).toList();
         return new ExportIndex(2, toolVersion, new CompilationId("io.github.graphmaquina:" + name.toLowerCase()
                 + ":main"), new GenerationModel(List.of(graph), described),
                 List.of(new TypeName(facade + "Graph.Transition")));

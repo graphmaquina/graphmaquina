@@ -7,7 +7,9 @@ import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.manifest.PublishedIndex;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
-import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.FileKind;
+import io.github.graphmaquina.codegen.name.RelativePath;
+import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
@@ -27,6 +29,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.NonNull;
 
 /**
@@ -53,9 +57,10 @@ public final class Bootstrap {
      * The names the default excludes of Ant 1.10 name outright: the files and directories of version control systems,
      * and the {@code .DS_Store} of macOS.
      */
-    private static final Set<String> EXCLUDED_NAMES = Set.of("CVS", ".cvsignore", "SCCS", "vssver.scc", ".svn",
-            ".git", ".gitattributes", ".gitignore", ".gitmodules", ".hg", ".hgignore", ".hgsub", ".hgsubstate",
-            ".hgtags", ".bzr", ".bzrignore", ".DS_Store");
+    private static final Set<RelativePath> EXCLUDED_NAMES = Stream.of("CVS", ".cvsignore", "SCCS", "vssver.scc", ".svn",
+                    ".git", ".gitattributes", ".gitignore", ".gitmodules", ".hg", ".hgignore", ".hgsub", ".hgsubstate",
+                    ".hgtags", ".bzr", ".bzrignore", ".DS_Store")
+            .map(RelativePath::new).collect(Collectors.toUnmodifiableSet());
 
     private Bootstrap() {
     }
@@ -258,15 +263,15 @@ public final class Bootstrap {
                         @Override
                         public FileVisitResult preVisitDirectory(Path visited, BasicFileAttributes attributes) {
                             return !visited.equals(directory)
-                                    && excludedByDefault(visited.getFileName().toString())
+                                    && excludedByDefault(visited.getFileName())
                                     ? FileVisitResult.SKIP_SUBTREE
                                     : FileVisitResult.CONTINUE;
                         }
 
                         @Override
                         public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
-                            String name = file.getFileName().toString();
-                            if (attributes.isRegularFile() && name.endsWith(".java") && !excludedByDefault(name)) {
+                            if (attributes.isRegularFile() && FileKind.JAVA_SOURCE.endsNameOf(file)
+                                    && !excludedByDefault(file.getFileName())) {
                                 files.add(file);
                             }
                             return FileVisitResult.CONTINUE;
@@ -288,12 +293,13 @@ public final class Bootstrap {
     }
 
     /**
-     * Whether a file or a directory named {@code name} is one the default excludes of Ant 1.10 name: {@code ._*},
+     * Whether a file or a directory named {@code fileName} is one the default excludes of Ant 1.10 name: {@code ._*},
      * {@code *~}, {@code #*#}, {@code .#*}, {@code %*%} or one of {@link #EXCLUDED_NAMES}.
      */
-    private static boolean excludedByDefault(String name) {
+    private static boolean excludedByDefault(Path fileName) {
+        String name = fileName.toString();
         return name.startsWith("._")
-                || EXCLUDED_NAMES.contains(name)
+                || EXCLUDED_NAMES.contains(new RelativePath(name))
                 || name.endsWith("~")
                 || (name.length() > 1 && name.startsWith("#") && name.endsWith("#"))
                 || name.startsWith(".#")
@@ -330,14 +336,10 @@ public final class Bootstrap {
          * Where the file stands below its source root: below the directory it was reached under, or, for a file
          * the request names itself, in the directories of the package {@code unit} declares, under its own name.
          */
-        String path(SourceUnit unit) {
-            if (directory.isPresent()) {
-                Path relative = directory.get().relativize(file);
-                return SourceDeclarations.portable(relative.toString(), relative.getFileSystem().getSeparator());
-            }
-            PackageName packageName = SourceDeclarations.packageName(unit);
-            String name = file.getFileName().toString();
-            return packageName.isUnnamed() ? name : packageName.value().replace('.', '/') + '/' + name;
+        RelativePath path(SourceUnit unit) {
+            return directory.isPresent()
+                    ? RelativePath.of(directory.get().relativize(file))
+                    : RelativePath.of(SourceDeclarations.packageName(unit), file.getFileName());
         }
     }
 
@@ -373,7 +375,7 @@ public final class Bootstrap {
      *     the package it declares, which is where javac and every build place it
      * @param types the canonical names of the top-level types the file declares, in declaration order
      */
-    public record OriginalSource(@NonNull Path file, @NonNull String origin, @NonNull String path,
+    public record OriginalSource(@NonNull Path file, @NonNull SourcePath origin, @NonNull RelativePath path,
             List<TypeName> types) {
 
         /** Copies the list, so a source never reflects a later change of the list it was built from. */

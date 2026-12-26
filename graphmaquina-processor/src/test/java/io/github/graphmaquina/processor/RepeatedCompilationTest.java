@@ -13,6 +13,7 @@ import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.manifest.OwnedOutputs;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.RelativePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.output.CompilationOutputs;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -156,10 +157,10 @@ class RepeatedCompilationTest {
                 "-proc:none", "--release", "21", "-d", request.classesOutput().toString(),
                 oldMachine.toString(), oldSet.toString(), manual.toString()));
         Path manualBinary = request.classesOutput().resolve("fx/Docs_Helper.class");
-        ManifestCodec.writeOwned(request.workDirectory().resolve("owned-outputs.json"), new OwnedOutputs(99,
-                List.of("fx/Docs_.java", "fx/Library_.java"),
-                List.of("fx/Docs_.class", "fx/Library_.class", "fx/Library_$Builder.class"),
-                List.of(), List.of()));
+        ManifestCodec.writeOwned(request.workDirectory().resolve("owned-outputs.json"),
+                new OwnedOutputs(99, List.of(new RelativePath("fx/Docs_.java"), new RelativePath("fx/Library_.java")),
+                List.of(new RelativePath("fx/Docs_.class"), new RelativePath("fx/Library_.class"),
+                new RelativePath("fx/Library_$Builder.class")), List.of(), List.of()));
 
         Map<Path, byte[]> before = new LinkedHashMap<>();
         for (Path file : List.of(oldMachine, oldSet, manual, manualBinary,
@@ -293,7 +294,7 @@ class RepeatedCompilationTest {
         OwnedOutputs owned = ManifestCodec.readOwned(request.workDirectory().resolve("owned-outputs.json"));
         assertEquals(List.of(), owned.sources());
         assertEquals(List.of(), owned.binaries());
-        assertEquals(List.of(PUBLISHED), owned.resources());
+        assertEquals(List.of(new RelativePath(PUBLISHED)), owned.resources());
         assertEquals(1, owned.excludedBinaries().size(), owned.excludedBinaries().toString());
         assertFalse(Files.exists(request.workDirectory().resolve("owned-outputs.pending.json")));
     }

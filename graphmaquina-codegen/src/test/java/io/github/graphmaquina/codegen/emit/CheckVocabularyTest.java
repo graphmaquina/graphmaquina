@@ -10,6 +10,7 @@ import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
@@ -205,7 +206,7 @@ class CheckVocabularyTest {
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("the vocabulary TicketsGraph cannot name the transition type Check of Tickets: inside it,"
                 + " Check means its own nested type TicketsGraph.Check", failure.getMessage());
-        assertEquals("unnamed/Tickets.java", failure.location().orElseThrow().path());
+        assertEquals(new SourcePath("unnamed/Tickets.java"), failure.location().orElseThrow().path());
     }
 
     /** The units emitted for {@link #ORIGINALS}. */

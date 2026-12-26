@@ -13,6 +13,11 @@ public record BinaryName(@NonNull String value) {
         return new BinaryName(type.getName());
     }
 
+    /** Where the class file of this type stands below its class output. */
+    public RelativePath classFile() {
+        return RelativePath.of(value, FileKind.CLASS_FILE);
+    }
+
     @Override
     public String toString() {
         return value;

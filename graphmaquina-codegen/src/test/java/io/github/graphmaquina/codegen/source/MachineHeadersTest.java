@@ -13,6 +13,7 @@ import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.name.TypeParameterName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -89,7 +90,7 @@ class MachineHeadersTest {
             assertEquals(List.of(new TransitionName("SUBMIT"), new TransitionName("PUBLISH"),
                     new TransitionName("ARCHIVE")), descriptor.transitions());
             assertEquals(List.of(), descriptor.peers());
-            assertEquals("fx/Orders.java", descriptor.origin().path());
+            assertEquals(new SourcePath("fx/Orders.java"), descriptor.origin().path());
             assertEquals(3L, descriptor.origin().line());
         }
     }
@@ -146,7 +147,7 @@ class MachineHeadersTest {
 
             assertEquals(DiagnosticCode.SG608, failure.code());
             assertEquals("fx.Bills is declared twice as a peer of fx.Orders", failure.getMessage());
-            assertEquals("fx/Orders.java", failure.location().orElseThrow().path());
+            assertEquals(new SourcePath("fx/Orders.java"), failure.location().orElseThrow().path());
             assertEquals(5L, failure.location().orElseThrow().line());
         }
     }
@@ -406,7 +407,7 @@ class MachineHeadersTest {
                     MachineHeaders.resolve(index, new TypeName("fx.Orders")));
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("the type Status is ambiguous between a.Status and b.Status", failure.getMessage());
-            assertEquals("fx/Orders.java", failure.location().orElseThrow().path());
+            assertEquals(new SourcePath("fx/Orders.java"), failure.location().orElseThrow().path());
         }
     }
 
@@ -548,7 +549,7 @@ class MachineHeadersTest {
                     MachineHeaders.resolve(index, new TypeName("fx.Orders")));
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("the state type fx.Status of fx.Orders is not an enum", failure.getMessage());
-            assertEquals("fx/Orders.java", failure.location().orElseThrow().path());
+            assertEquals(new SourcePath("fx/Orders.java"), failure.location().orElseThrow().path());
         }
     }
 
@@ -573,7 +574,7 @@ class MachineHeadersTest {
                     MachineHeaders.resolve(index, new TypeName("fx.Orders")));
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("the transition type fx.DocTransition of fx.Orders is not an enum", failure.getMessage());
-            assertEquals("fx/Orders.java", failure.location().orElseThrow().path());
+            assertEquals(new SourcePath("fx/Orders.java"), failure.location().orElseThrow().path());
         }
     }
 
@@ -598,7 +599,7 @@ class MachineHeadersTest {
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("the machine fx.Orders uses fx.Status as both its state type and its transition type; "
                     + "states and transitions require distinct enum types", failure.getMessage());
-            assertEquals("fx/Orders.java", failure.location().orElseThrow().path());
+            assertEquals(new SourcePath("fx/Orders.java"), failure.location().orElseThrow().path());
         }
     }
 
@@ -622,7 +623,7 @@ class MachineHeadersTest {
                     MachineHeaders.resolve(index, new TypeName("fx.Orders")));
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("the transition type DocTransition of fx.Orders is unresolved", failure.getMessage());
-            assertEquals("fx/Orders.java", failure.location().orElseThrow().path());
+            assertEquals(new SourcePath("fx/Orders.java"), failure.location().orElseThrow().path());
         }
     }
 
@@ -649,7 +650,7 @@ class MachineHeadersTest {
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("the machine fx.Docs declares the type parameters <X, Y>; a @GenerateGraphApi machine "
                     + "cannot be generic", failure.getMessage());
-            assertEquals("fx/Docs.java", failure.location().orElseThrow().path());
+            assertEquals(new SourcePath("fx/Docs.java"), failure.location().orElseThrow().path());
         }
     }
 
@@ -704,7 +705,7 @@ class MachineHeadersTest {
                 assertEquals(shop[1] + (shop[1].startsWith("the machine") ? "" : " of " + shop[0])
                         + " is not accessible to the vocabulary generated in package fx: " + shop[2]
                         + " is private", failure.getMessage());
-                assertEquals("fx/Shop.java", failure.location().orElseThrow().path());
+                assertEquals(new SourcePath("fx/Shop.java"), failure.location().orElseThrow().path());
             }
         }
     }
@@ -749,7 +750,7 @@ class MachineHeadersTest {
         assertEquals("the peer machine stock.Stocks declared by shop.Orders cannot be named from package shop,"
                 + " where its pair vocabulary is generated: stock.StockState is not public and belongs to package"
                 + " stock", failure.getMessage());
-        assertEquals("src/shop/Orders.java", failure.location().orElseThrow().path());
+        assertEquals(new SourcePath("src/shop/Orders.java"), failure.location().orElseThrow().path());
     }
 
     /**
@@ -786,7 +787,7 @@ class MachineHeadersTest {
                 assertEquals("the vocabulary generated for the machine fx.Docs in package fx cannot name "
                         + obscured[3] + ": the type " + obscured[0] + " obscures the package "
                         + obscured[3].substring(0, obscured[3].indexOf('.')) + " there", failure.getMessage());
-                assertEquals("fx/Docs.java", failure.location().orElseThrow().path());
+                assertEquals(new SourcePath("fx/Docs.java"), failure.location().orElseThrow().path());
             }
         }
     }
@@ -816,7 +817,7 @@ class MachineHeadersTest {
             assertEquals(DiagnosticCode.SG603, failure.code());
             assertEquals("the vocabulary generated for the machine fx.Docs in package fx cannot name String.Doc.Status:"
                     + " the type java.lang.String obscures the package String there", failure.getMessage());
-            assertEquals("fx/Docs.java", failure.location().orElseThrow().path());
+            assertEquals(new SourcePath("fx/Docs.java"), failure.location().orElseThrow().path());
         }
     }
 
@@ -859,7 +860,7 @@ class MachineHeadersTest {
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("the pair vocabulary generated for the machine fx.Docs over shop.Orders in package fx cannot"
                 + " name shop.Orders: the type fx.shop obscures the package shop there", failure.getMessage());
-        assertEquals("src/fx/Docs.java", failure.location().orElseThrow().path());
+        assertEquals(new SourcePath("src/fx/Docs.java"), failure.location().orElseThrow().path());
     }
 
     @Test

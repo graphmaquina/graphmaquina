@@ -24,7 +24,9 @@ import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.RelativePath;
 import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.name.StateName;
@@ -60,7 +62,7 @@ class ManifestCodecTest {
     Path directory;
 
     private static SourceLocation origin() {
-        return new SourceLocation("fx/Orders.java", 10, 5);
+        return new SourceLocation(new SourcePath("fx/Orders.java"), 10, 5);
     }
 
     @Test
@@ -89,10 +91,12 @@ class ManifestCodecTest {
         ManifestCodec.writeExports(exports, index("fx:demo:main"));
         Path compile = directory.resolve("compile.json");
         ManifestCodec.writeCompile(compile, new CompileManifest(2, TOOL, index("fx:demo:main"),
-            List.of(index("fx:peer:main")), Path.of("processor-inventory.json"), List.of("fx/DocsGraph.java")));
+            List.of(index("fx:peer:main")), Path.of("processor-inventory.json"),
+            List.of(new RelativePath("fx/DocsGraph.java"))));
         Path owned = directory.resolve("owned-outputs.json");
-        ManifestCodec.writeOwned(owned, new OwnedOutputs(2, List.of("fx/Docs_.java"), List.of("fx/Docs_.class"),
-            List.of("META-INF/graphmaquina/exports.json"), List.of()));
+        ManifestCodec.writeOwned(owned, new OwnedOutputs(2, List.of(new RelativePath("fx/Docs_.java")),
+            List.of(new RelativePath("fx/Docs_.class")),
+            List.of(new RelativePath("META-INF/graphmaquina/exports.json")), List.of()));
         Path processor = directory.resolve("processor-inventory.json");
         ManifestCodec.writeProcessorInventory(processor, List.of(new TypeName("fx.Docs_")));
 
@@ -500,7 +504,7 @@ class ManifestCodecTest {
 
         ManifestCodec.writeCompile(file, new CompileManifest(2, TOOL, index("fx:demo:main"),
             List.of(index("fx:zeta:main"), index("fx:alpha:main")), Path.of("processor-inventory.json"),
-            List.of("fx/ZetaGraph.java", "fx/AlphaGraph.java")));
+            List.of(new RelativePath("fx/ZetaGraph.java"), new RelativePath("fx/AlphaGraph.java"))));
 
         JsonObject manifest = parse(file);
         assertEquals(List.of("fx:alpha:main", "fx:zeta:main"),
@@ -515,9 +519,11 @@ class ManifestCodecTest {
         Path owned = directory.resolve("owned-outputs.json");
         Path processor = directory.resolve("processor-inventory.json");
 
-        ManifestCodec.writeOwned(owned, new OwnedOutputs(2, List.of("fx/Zeta_.java", "fx/Alpha_.java"),
-            List.of("fx/Zeta_.class", "fx/Alpha_.class"), List.of("META-INF/z.json", "META-INF/a.json"),
-            List.of("fx/Zeta.class", "fx/Alpha.class")));
+        ManifestCodec.writeOwned(owned, new OwnedOutputs(2, List.of(new RelativePath("fx/Zeta_.java"),
+            new RelativePath("fx/Alpha_.java")), List.of(new RelativePath("fx/Zeta_.class"),
+            new RelativePath("fx/Alpha_.class")), List.of(new RelativePath("META-INF/z.json"),
+            new RelativePath("META-INF/a.json")), List.of(new RelativePath("fx/Zeta.class"),
+            new RelativePath("fx/Alpha.class"))));
         ManifestCodec.writeProcessorInventory(processor, List.of(new TypeName("fx.Zeta_"), new TypeName("fx.Alpha_")));
 
         JsonObject inventory = parse(owned);
@@ -536,7 +542,7 @@ class ManifestCodecTest {
         ExportIndex dependency = new ExportIndex(2, TOOL, new CompilationId("fx:peer:main"),
             new GenerationModel(List.of(), List.of()), List.of());
         CompileManifest manifest = new CompileManifest(2, TOOL, local, List.of(dependency),
-            Path.of("META-INF/graphmaquina/pending-exports.json"), List.of("fx/Authorize.java"));
+            Path.of("META-INF/graphmaquina/pending-exports.json"), List.of(new RelativePath("fx/Authorize.java")));
 
         Path file = directory.resolve("compile.json");
         ManifestCodec.writeCompile(file, manifest);
@@ -547,7 +553,7 @@ class ManifestCodecTest {
     void rejectsOwnedSourcePathEscapingRootOnWrite() {
         ExportIndex local = new ExportIndex(2, TOOL, DEMO, new GenerationModel(List.of(), List.of()), List.of());
         CompileManifest manifest = new CompileManifest(2, TOOL, local, List.of(),
-            Path.of("META-INF/graphmaquina/pending-exports.json"), List.of("../Escaped.java"));
+            Path.of("META-INF/graphmaquina/pending-exports.json"), List.of(new RelativePath("../Escaped.java")));
         Path file = directory.resolve("escaping.json");
         assertThrows(CodegenException.class, () -> ManifestCodec.writeCompile(file, manifest));
     }
@@ -566,13 +572,13 @@ class ManifestCodecTest {
 
         CodegenException onWrite = assertThrows(CodegenException.class,
             () -> ManifestCodec.writeCompile(written, new CompileManifest(2, TOOL, index("fx:demo:main"), List.of(),
-            Path.of("processor-inventory.json"), List.of(ownedSource))));
+            Path.of("processor-inventory.json"), List.of(new RelativePath(ownedSource)))));
 
         assertEquals(DiagnosticCode.SG602, onWrite.code());
         assertFalse(Files.exists(written));
         Path valid = directory.resolve("valid.json");
         ManifestCodec.writeCompile(valid, new CompileManifest(2, TOOL, index("fx:demo:main"), List.of(),
-            Path.of("processor-inventory.json"), List.of("fx/Valid.java")));
+            Path.of("processor-inventory.json"), List.of(new RelativePath("fx/Valid.java"))));
         Path read = Files.writeString(directory.resolve("read.json"), Files.readString(valid, StandardCharsets.UTF_8)
             .replace("fx/Valid.java", entry.equals("NUL") ? "fx/X\\u0000.java" : entry), StandardCharsets.UTF_8);
         CodegenException onRead = assertThrows(CodegenException.class, () -> ManifestCodec.readCompile(read));
@@ -584,7 +590,8 @@ class ManifestCodecTest {
     void refusesToWriteAnOwnedSourceThatIsNoJavaSource() {
         Path file = directory.resolve("manifest.json");
         CompileManifest manifest = new CompileManifest(2, TOOL, index("fx:demo:main"), List.of(),
-            Path.of("processor-inventory.json"), List.of("fx/DocsGraph.java", "fx/notes.txt"));
+            Path.of("processor-inventory.json"), List.of(new RelativePath("fx/DocsGraph.java"),
+            new RelativePath("fx/notes.txt")));
 
         CodegenException failure =
             assertThrows(CodegenException.class, () -> ManifestCodec.writeCompile(file, manifest));
@@ -603,7 +610,7 @@ class ManifestCodecTest {
         String inventory = "work/inventory\u0000.json";
         Path valid = directory.resolve("valid.json");
         ManifestCodec.writeCompile(valid, new CompileManifest(2, TOOL, index("fx:demo:main"), List.of(),
-            Path.of("work/inventory.json"), List.of("fx/Valid.java")));
+            Path.of("work/inventory.json"), List.of(new RelativePath("fx/Valid.java"))));
         Path read = Files.writeString(directory.resolve("read.json"), Files.readString(valid, StandardCharsets.UTF_8)
             .replace("work/inventory.json", "work/inventory\\u0000.json"), StandardCharsets.UTF_8);
         CodegenException onRead = assertThrows(CodegenException.class, () -> ManifestCodec.readCompile(read));

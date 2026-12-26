@@ -10,6 +10,7 @@ import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
@@ -313,7 +314,7 @@ class RecoveryVocabularyTest {
         assertEquals(DiagnosticCode.SG603, transition.code());
         assertEquals("the vocabulary TicketsGraph cannot name the transition type Recovery of Tickets: inside it,"
                 + " Recovery means its own nested type TicketsGraph.Recovery", transition.getMessage());
-        assertEquals("unnamed/Tickets.java", transition.location().orElseThrow().path());
+        assertEquals(new SourcePath("unnamed/Tickets.java"), transition.location().orElseThrow().path());
 
         GenerationModel packaged = inspect("packaged", Map.of(
                 "Recovery.Doc",
@@ -337,7 +338,7 @@ class RecoveryVocabularyTest {
         assertEquals(DiagnosticCode.SG603, state.code());
         assertEquals("the vocabulary DocsGraph cannot name the state type Recovery.Doc.Status of fx.Docs: inside it,"
                 + " Recovery means its own nested type DocsGraph.Recovery", state.getMessage());
-        assertEquals("packaged/fx/Docs.java", state.location().orElseThrow().path());
+        assertEquals(new SourcePath("packaged/fx/Docs.java"), state.location().orElseThrow().path());
     }
 
     /** The units emitted for {@link #ORIGINALS}. */

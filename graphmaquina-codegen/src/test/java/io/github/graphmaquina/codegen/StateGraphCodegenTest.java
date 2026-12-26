@@ -42,7 +42,7 @@ class StateGraphCodegenTest {
             @GenerateGraphApi
             public interface _1machine extends Machine<String, Thread.State, java.time.DayOfWeek> {}
             """));
-        Path jar = ProducerJars.archived(project.resolve("libs/other.jar"), GenerationFiles.PUBLISHED_INDEX,
+        Path jar = ProducerJars.archived(project.resolve("libs/other.jar"), GenerationFiles.PUBLISHED_INDEX.value(),
                 new ExportIndex(GenerationFiles.SCHEMA_VERSION, new ToolVersion("0.0.0-other"),
                 new CompilationId("other:lib:main"), new GenerationModel(List.of(), List.of()), List.of()));
         CodegenException control = assertThrows(CodegenException.class,

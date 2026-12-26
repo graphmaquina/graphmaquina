@@ -7,6 +7,7 @@ import io.github.graphmaquina.codegen.model.MachineParameter;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.BinaryName;
 import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.name.UriScheme;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.FileSystem;
@@ -61,7 +62,7 @@ public final class PublishedEntries {
      */
     public static Optional<Path> entry(@NonNull URI classFile, @NonNull BinaryName binaryName) {
         try {
-            if ("jar".equalsIgnoreCase(classFile.getScheme())) {
+            if (UriScheme.JAR.isOf(classFile)) {
                 String location = classFile.getRawSchemeSpecificPart();
                 int separator = location.indexOf("!/");
                 if (separator < 0) {
@@ -72,11 +73,11 @@ public final class PublishedEntries {
                 URI archive = URI.create(URI.create(location.substring(0, separator)).toASCIIString());
                 return Optional.of(Path.of(archive).toAbsolutePath().normalize());
             }
-            if (!"file".equalsIgnoreCase(classFile.getScheme())) {
+            if (!UriScheme.FILE.isOf(classFile)) {
                 return Optional.empty();
             }
             Path file = Path.of(classFile).toAbsolutePath().normalize();
-            Path relative = Path.of(binaryName.value().replace('.', '/') + ".class");
+            Path relative = binaryName.classFile().toPath();
             if (!file.endsWith(relative)) {
                 return Optional.empty();
             }
@@ -118,13 +119,13 @@ public final class PublishedEntries {
      */
     public static Optional<String> unlisted(@NonNull Path entry, @NonNull TypeName name) {
         if (Files.isDirectory(entry)) {
-            return unlisted(entry, entry.resolve(GenerationFiles.PUBLISHED_INDEX), name);
+            return unlisted(entry, GenerationFiles.PUBLISHED_INDEX.under(entry), name);
         }
         if (!Files.isRegularFile(entry)) {
             return Optional.empty();
         }
         try (FileSystem archive = FileSystems.newFileSystem(entry)) {
-            return unlisted(entry, archive.getPath(GenerationFiles.PUBLISHED_INDEX), name);
+            return unlisted(entry, archive.getPath(GenerationFiles.PUBLISHED_INDEX.value()), name);
         } catch (IOException | ProviderNotFoundException unreadable) {
             return Optional.empty();
         }

@@ -15,6 +15,7 @@ import io.github.graphmaquina.codegen.manifest.JsonMember.Manifest;
 import io.github.graphmaquina.codegen.manifest.JsonMember.ProcessorInventory;
 import io.github.graphmaquina.codegen.manifest.JsonMember.Request;
 import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.RelativePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
@@ -27,7 +28,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
-import java.util.function.Function;
 
 /**
  * Reads and writes the generator's manifests as deterministic UTF-8 JSON, indented by two spaces with LF line
@@ -209,19 +209,19 @@ public final class ManifestCodec {
      */
     public static GenerationRequest readRequest(Path path) throws IOException {
         JsonObject object = JsonSupport.readObject(path);
-        Path projectDirectory = Path.of(JsonSupport.requireString(object, Request.PROJECT_DIRECTORY, path));
+        Path projectDirectory = JsonSupport.requireString(object, Request.PROJECT_DIRECTORY, Path::of, path);
         List<Path> sources = JsonSupport.requireStringArray(object, Request.SOURCES, Path::of, path);
         List<Path> classpath = JsonSupport.requireStringArray(object, Request.CLASSPATH, Path::of, path);
-        Path sourcesOutput = Path.of(JsonSupport.requireString(object, Request.SOURCES_OUTPUT, path));
-        Path processorSourcesOutput = Path.of(
-            JsonSupport.requireString(object, Request.PROCESSOR_SOURCES_OUTPUT, path));
-        Path classesOutput = Path.of(JsonSupport.requireString(object, Request.CLASSES_OUTPUT, path));
-        Path workDirectory = Path.of(JsonSupport.requireString(object, Request.WORK_DIRECTORY, path));
-        CompilationId compilationId = new CompilationId(
-            JsonSupport.requireString(object, Request.COMPILATION_ID, path));
+        Path sourcesOutput = JsonSupport.requireString(object, Request.SOURCES_OUTPUT, Path::of, path);
+        Path processorSourcesOutput = JsonSupport.requireString(object, Request.PROCESSOR_SOURCES_OUTPUT,
+            Path::of, path);
+        Path classesOutput = JsonSupport.requireString(object, Request.CLASSES_OUTPUT, Path::of, path);
+        Path workDirectory = JsonSupport.requireString(object, Request.WORK_DIRECTORY, Path::of, path);
+        CompilationId compilationId = JsonSupport.requireString(object, Request.COMPILATION_ID,
+            CompilationId::new, path);
         int release = JsonSupport.optionalInt(object, Request.RELEASE, path).orElse(GenerationRequest.DEFAULT_RELEASE);
-        Charset encoding = JsonSupport.optionalString(object, Request.ENCODING, path)
-            .map((String spelling) -> charset(spelling, path))
+        Charset encoding = JsonSupport.optionalString(object, Request.ENCODING,
+                (String spelling) -> charset(spelling, path), path)
             .orElse(GenerationRequest.DEFAULT_ENCODING);
         return new GenerationRequest(projectDirectory, sources, classpath, sourcesOutput,
             processorSourcesOutput, classesOutput, workDirectory, compilationId, release, encoding);
@@ -273,9 +273,9 @@ public final class ManifestCodec {
      */
     public static ExportRequest readExportRequest(Path path) throws IOException {
         JsonObject object = JsonSupport.readObject(path);
-        return new ExportRequest(Path.of(JsonSupport.requireString(object, Request.CLASSES_OUTPUT, path)),
+        return new ExportRequest(JsonSupport.requireString(object, Request.CLASSES_OUTPUT, Path::of, path),
             JsonSupport.requireStringArray(object, Request.CLASSPATH, Path::of, path),
-            Path.of(JsonSupport.requireString(object, Request.OUTPUT_DIRECTORY, path)));
+            JsonSupport.requireString(object, Request.OUTPUT_DIRECTORY, Path::of, path));
     }
 
     /**
@@ -350,16 +350,16 @@ public final class ManifestCodec {
         JsonObject object = JsonSupport.readObject(path);
         int schemaVersion = JsonSupport.requireInt(object, Header.SCHEMA_VERSION, path);
         JsonSupport.requireSupportedSchema(schemaVersion, path);
-        ToolVersion toolVersion = new ToolVersion(JsonSupport.requireString(object, Header.TOOL_VERSION, path));
+        ToolVersion toolVersion = JsonSupport.requireString(object, Header.TOOL_VERSION, ToolVersion::new, path);
         ExportIndex local = readExportIndex(JsonSupport.requireObject(object, Manifest.LOCAL, path), path);
         List<ExportIndex> dependencies = JsonSupport.requireArray(object, Manifest.DEPENDENCIES, path).asList().stream()
             .map(element -> readExportIndex(JsonSupport.asObject(element, path), path))
             .toList();
-        Path processorInventory = JsonSupport.processorInventory(
-            JsonSupport.requireString(object, Manifest.PROCESSOR_INVENTORY, path), path);
-        List<String> ownedSources = JsonSupport.requireStringArray(object, Manifest.OWNED_SOURCES,
-            Function.identity(), path);
-        for (String ownedSource : ownedSources) {
+        Path processorInventory = JsonSupport.requireString(object, Manifest.PROCESSOR_INVENTORY,
+            (String spelling) -> JsonSupport.processorInventory(spelling, path), path);
+        List<RelativePath> ownedSources = JsonSupport.requireStringArray(object, Manifest.OWNED_SOURCES,
+            RelativePath::new, path);
+        for (RelativePath ownedSource : ownedSources) {
             JsonSupport.requireRelativeInventoryPath(ownedSource, path);
             JsonSupport.requireJavaSource(ownedSource, path);
         }
@@ -375,7 +375,7 @@ public final class ManifestCodec {
      * @throws IOException if {@code path} cannot be written
      */
     public static void writeCompile(Path path, CompileManifest manifest) throws IOException {
-        for (String ownedSource : manifest.ownedSources()) {
+        for (RelativePath ownedSource : manifest.ownedSources()) {
             JsonSupport.requireRelativeInventoryPath(ownedSource, path);
             JsonSupport.requireJavaSource(ownedSource, path);
         }
@@ -395,7 +395,7 @@ public final class ManifestCodec {
             JsonSupport.name(writer, Manifest.PROCESSOR_INVENTORY).value(manifest.processorInventory().toString());
             JsonSupport.name(writer, Manifest.OWNED_SOURCES);
             JsonSupport.writeStringArray(writer, JsonSupport.sortedCopy(manifest.ownedSources()),
-                Function.identity());
+                RelativePath::value);
             writer.endObject();
         }
     }
@@ -410,10 +410,10 @@ public final class ManifestCodec {
         int schemaVersion = JsonSupport.requireInt(object, Header.SCHEMA_VERSION, path);
         JsonSupport.requireSupportedSchema(schemaVersion, path);
         return new OwnedOutputs(schemaVersion,
-            JsonSupport.requireStringArray(object, Inventory.SOURCES, Function.identity(), path),
-            JsonSupport.requireStringArray(object, Inventory.BINARIES, Function.identity(), path),
-            JsonSupport.requireStringArray(object, Inventory.RESOURCES, Function.identity(), path),
-            JsonSupport.requireStringArray(object, Inventory.EXCLUDED_BINARIES, Function.identity(), path));
+            JsonSupport.requireStringArray(object, Inventory.SOURCES, RelativePath::new, path),
+            JsonSupport.requireStringArray(object, Inventory.BINARIES, RelativePath::new, path),
+            JsonSupport.requireStringArray(object, Inventory.RESOURCES, RelativePath::new, path),
+            JsonSupport.requireStringArray(object, Inventory.EXCLUDED_BINARIES, RelativePath::new, path));
     }
 
     /**
@@ -426,14 +426,14 @@ public final class ManifestCodec {
             writer.beginObject();
             JsonSupport.name(writer, Header.SCHEMA_VERSION).value(owned.schemaVersion());
             JsonSupport.name(writer, Inventory.SOURCES);
-            JsonSupport.writeStringArray(writer, JsonSupport.sortedCopy(owned.sources()), Function.identity());
+            JsonSupport.writeStringArray(writer, JsonSupport.sortedCopy(owned.sources()), RelativePath::value);
             JsonSupport.name(writer, Inventory.BINARIES);
-            JsonSupport.writeStringArray(writer, JsonSupport.sortedCopy(owned.binaries()), Function.identity());
+            JsonSupport.writeStringArray(writer, JsonSupport.sortedCopy(owned.binaries()), RelativePath::value);
             JsonSupport.name(writer, Inventory.RESOURCES);
-            JsonSupport.writeStringArray(writer, JsonSupport.sortedCopy(owned.resources()), Function.identity());
+            JsonSupport.writeStringArray(writer, JsonSupport.sortedCopy(owned.resources()), RelativePath::value);
             JsonSupport.name(writer, Inventory.EXCLUDED_BINARIES);
             JsonSupport.writeStringArray(writer, JsonSupport.sortedCopy(owned.excludedBinaries()),
-                Function.identity());
+                RelativePath::value);
             writer.endObject();
         }
     }
@@ -477,9 +477,8 @@ public final class ManifestCodec {
     private static ExportIndex readExportIndex(JsonObject object, Path file) {
         int schemaVersion = JsonSupport.requireInt(object, Header.SCHEMA_VERSION, file);
         JsonSupport.requireSupportedSchema(schemaVersion, file);
-        ToolVersion toolVersion = new ToolVersion(JsonSupport.requireString(object, Header.TOOL_VERSION, file));
-        CompilationId compilationId = new CompilationId(
-            JsonSupport.requireString(object, Index.COMPILATION_ID, file));
+        ToolVersion toolVersion = JsonSupport.requireString(object, Header.TOOL_VERSION, ToolVersion::new, file);
+        CompilationId compilationId = JsonSupport.requireString(object, Index.COMPILATION_ID, CompilationId::new, file);
         return new ExportIndex(schemaVersion, toolVersion, compilationId,
             GenerationModelJson.read(JsonSupport.requireObject(object, Index.MODEL, file), file),
             JsonSupport.requireStringArray(object, Index.ANNOTATION_TYPES, TypeName::new, file));

@@ -16,6 +16,7 @@ import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.name.StateName;
@@ -129,7 +130,7 @@ class ExportDeclarationsTest {
                 risky.candidates().stream().map(MemberDescriptor::declaringType).toList());
         assertEquals(List.of(SymbolKind.HOOK, SymbolKind.GUARD),
                 risky.candidates().stream().map(MemberDescriptor::role).toList());
-        assertEquals("fx/BaseActions.java",
+        assertEquals(new SourcePath("fx/BaseActions.java"),
                 risky.candidates().get(1).origin().path());
     }
 
@@ -228,7 +229,7 @@ class ExportDeclarationsTest {
             assertEquals(SymbolKind.ACTION, inherited.role());
             assertEquals(List.of(new RenderedType("E")), inherited.parameterTypes());
             assertEquals(new RenderedType("void"), inherited.returnType());
-            assertEquals("fx/ConcreteActions.java", inherited.origin().path());
+            assertEquals(new SourcePath("fx/ConcreteActions.java"), inherited.origin().path());
             assertEquals(3L, inherited.origin().line());
         }
     }
@@ -251,7 +252,7 @@ class ExportDeclarationsTest {
         assertEquals(DiagnosticCode.SG604, failure.code());
         assertEquals("the member authorize of fx.PaymentActions declares more than one graph role: "
                 + "ACTION and GUARD", failure.getMessage());
-        assertEquals("fx/PaymentActions.java",
+        assertEquals(new SourcePath("fx/PaymentActions.java"),
                 failure.location().orElseThrow().path());
         assertEquals(5L, failure.location().orElseThrow().line());
     }
@@ -341,7 +342,7 @@ class ExportDeclarationsTest {
         assertEquals(new MemberName("status"), property.logicalName());
         assertEquals(new MemberName("status"), property.declarationName());
         assertFalse(property.directGetter());
-        assertEquals("fx/Order.java", property.origin().path());
+        assertEquals(new SourcePath("fx/Order.java"), property.origin().path());
         assertEquals(4L, property.origin().line());
     }
 
@@ -503,7 +504,7 @@ class ExportDeclarationsTest {
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("the references container fx.OuterInnerRefs is generated for both fx.Outer.Inner at "
                 + "fx/Outer.java:4 and fx.Outer_Inner at fx/Outer_Inner.java:3", failure.getMessage());
-        assertEquals("fx/Outer.java", failure.location().orElseThrow().path());
+        assertEquals(new SourcePath("fx/Outer.java"), failure.location().orElseThrow().path());
     }
 
     /** Which of the two hosts of one container is named first does not depend on which file is read first. */
@@ -528,7 +529,7 @@ class ExportDeclarationsTest {
 
         assertEquals("the references container fx.OuterInnerRefs is generated for both fx.Outer.Inner at "
                 + "fx/Outer.java:4 and fx.OuterInner at fx/OuterInner.java:3", failure.getMessage());
-        assertEquals("fx/Outer.java", failure.location().orElseThrow().path());
+        assertEquals(new SourcePath("fx/Outer.java"), failure.location().orElseThrow().path());
     }
 
     @Test
@@ -549,7 +550,7 @@ class ExportDeclarationsTest {
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertTrue(failure.getMessage().contains("fx.Outer.Inner"), failure.getMessage());
         assertTrue(failure.getMessage().contains("fx.OuterInner"), failure.getMessage());
-        assertEquals("fx/Outer.java", failure.location().orElseThrow().path());
+        assertEquals(new SourcePath("fx/Outer.java"), failure.location().orElseThrow().path());
     }
 
     @Test
@@ -889,7 +890,7 @@ class ExportDeclarationsTest {
             assertEquals("the marker @" + shop.getKey() + " is written in a local or anonymous class of fx.Shop,"
                     + " which no references container can name, so it exports nothing: mark a member of a top-level"
                     + " or member class instead", failure.getMessage());
-            assertEquals("fx/Shop.java", failure.location().orElseThrow().path());
+            assertEquals(new SourcePath("fx/Shop.java"), failure.location().orElseThrow().path());
             assertEquals(lines.get(shop.getKey()), failure.location().orElseThrow().line());
         }
 
@@ -1086,7 +1087,7 @@ class ExportDeclarationsTest {
                         + obscurer.getValue() + ": the type " + obscurer.getKey() + " obscures the package "
                         + obscurer.getValue().substring(0, obscurer.getValue().indexOf('.')) + " there",
                         failure.getMessage());
-                assertEquals("fx/Shop.java", failure.location().orElseThrow().path());
+                assertEquals(new SourcePath("fx/Shop.java"), failure.location().orElseThrow().path());
             }
         }
     }
@@ -1111,7 +1112,7 @@ class ExportDeclarationsTest {
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("the references container generated for the host String.Shop in package String cannot name"
                 + " String.Shop: the type java.lang.String obscures the package String there", failure.getMessage());
-        assertEquals("String/Shop.java", failure.location().orElseThrow().path());
+        assertEquals(new SourcePath("String/Shop.java"), failure.location().orElseThrow().path());
     }
 
     @Test
@@ -1191,7 +1192,7 @@ class ExportDeclarationsTest {
                 new TransitionName("ARCHIVE")), model.graphs().get(0).transitions());
         assertEquals(List.of(new TypeName("fx.PaymentActionsRefs.Authorize")), model.symbols().stream()
                 .map(SymbolDescriptor::qualifiedName).toList());
-        assertEquals("src/fx/PaymentActions.java",
+        assertEquals(new SourcePath("src/fx/PaymentActions.java"),
                 model.symbols().get(0).origin().path());
     }
 
@@ -1235,7 +1236,7 @@ class ExportDeclarationsTest {
                     model.graphs().stream().map(GraphDescriptor::facade).toList());
             assertEquals(List.of(new TypeName("fx.PaymentActionsRefs.Authorize")),
                     model.symbols().stream().map(SymbolDescriptor::qualifiedName).toList());
-            assertEquals(directory.relativize(sources).toString() + "/fx/PaymentActions.java",
+            assertEquals(new SourcePath(directory.relativize(sources).toString() + "/fx/PaymentActions.java"),
                     model.symbols().get(0).origin().path());
         }
     }
@@ -1265,7 +1266,7 @@ class ExportDeclarationsTest {
 
         assertEquals(List.of(new TypeName("fx.PaymentActionsRefs.Authorize")),
                 model.symbols().stream().map(SymbolDescriptor::qualifiedName).toList());
-        assertEquals("src/fx/PaymentActions.java", model.symbols().get(0).origin().path());
+        assertEquals(new SourcePath("src/fx/PaymentActions.java"), model.symbols().get(0).origin().path());
     }
 
     /**
@@ -1606,7 +1607,7 @@ class ExportDeclarationsTest {
         assertEquals(new RenderedType("void"), inherited.returnType());
         assertEquals(SymbolKind.ACTION, inherited.role());
         assertFalse(inherited.staticMember());
-        assertEquals("fx/BaseActions.java", inherited.origin().path());
+        assertEquals(new SourcePath("fx/BaseActions.java"), inherited.origin().path());
         assertEquals(4L, inherited.origin().line());
     }
 
@@ -1698,7 +1699,7 @@ class ExportDeclarationsTest {
             assertEquals(DiagnosticCode.SG604, failure.code());
             assertTrue(failure.getMessage().startsWith("the host fx.Shop."), failure.getMessage());
             assertTrue(failure.getMessage().endsWith(": " + host.getKey() + " is private"), failure.getMessage());
-            assertEquals("fx/Shop.java", failure.location().orElseThrow().path());
+            assertEquals(new SourcePath("fx/Shop.java"), failure.location().orElseThrow().path());
         }
     }
 }

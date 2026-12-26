@@ -8,6 +8,9 @@ import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.FoldedName;
+import io.github.graphmaquina.codegen.name.RelativePath;
+import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -70,11 +73,8 @@ import lombok.NonNull;
  */
 public final class GenerationOutput {
 
-    private static final String PENDING = "annotation-manifest.pending.json";
-    private static final String STAGING = "generated-staging";
-
-    /** What the path of a carrier below the generated source root starts with. */
-    private static final String CARRIERS = GenerationFiles.CARRIER_PACKAGE.value().replace('.', '/') + '/';
+    private static final RelativePath PENDING = new RelativePath("annotation-manifest.pending.json");
+    private static final RelativePath STAGING = new RelativePath("generated-staging");
 
     private GenerationOutput() {
     }
@@ -127,15 +127,15 @@ public final class GenerationOutput {
             @NonNull CompileManifest manifest, @NonNull List<Bootstrap.OriginalSource> originals) throws IOException {
         Path work = Files.createDirectories(request.workDirectory().toAbsolutePath());
         Path manifestPath = manifestPath(request);
-        Path pending = work.resolve(PENDING);
-        Path staging = work.resolve(STAGING);
+        Path pending = PENDING.under(work);
+        Path staging = STAGING.under(work);
         // Read outside the failure path below: a previous manifest this run cannot read stays where it is, so the
         // refusal repeats until the user cleans the build instead of the files it owned turning unowned.
-        Set<String> listed = ownedSources(List.of(manifestPath, pending));
+        Set<RelativePath> listed = ownedSources(List.of(manifestPath, pending));
         // Every generation the generator publishes owns its carrier, so a manifest that owns nothing records none: at
         // most a run that failed before it published, as each run after the work directory was deleted does.
         boolean recorded = !listed.isEmpty() || CompilationOutputs.holdsInventory(work);
-        Set<String> previouslyOwned = describes(listed, request.sourcesOutput()) ? listed : Set.of();
+        Set<RelativePath> previouslyOwned = describes(listed, request.sourcesOutput()) ? listed : Set.of();
         // Save the last generation before anything that can fail invalidates its active manifest. A failure to save it
         // leaves that manifest in place, since no source has changed yet.
         remember(pending, manifest, listed);
@@ -145,7 +145,7 @@ public final class GenerationOutput {
             requireDistinctInCase(request, sources, manifest.local().model().symbols());
             List<Path> staged = stage(request, sources, staging, previouslyOwned, recorded, originals);
             Path output = Files.createDirectories(request.sourcesOutput().toAbsolutePath());
-            Set<String> publishing = new TreeSet<>(previouslyOwned);
+            Set<RelativePath> publishing = new TreeSet<>(previouslyOwned);
             publishing.addAll(manifest.ownedSources());
             // Only claim new targets after stage has established that none belongs to somebody else.
             remember(pending, manifest, publishing);
@@ -166,12 +166,12 @@ public final class GenerationOutput {
      * know the generator ran for this very compilation before javac did.
      */
     static Path manifestPath(GenerationRequest request) {
-        return request.workDirectory().toAbsolutePath().resolve(GenerationFiles.MANIFEST);
+        return GenerationFiles.MANIFEST.under(request.workDirectory().toAbsolutePath());
     }
 
     /** The sources the manifests at {@code manifests} own, sorted; a manifest that is not a regular file owns none. */
-    private static Set<String> ownedSources(List<Path> manifests) throws IOException {
-        Set<String> owned = new TreeSet<>();
+    private static Set<RelativePath> ownedSources(List<Path> manifests) throws IOException {
+        Set<RelativePath> owned = new TreeSet<>();
         for (Path manifest : manifests) {
             if (Files.isRegularFile(manifest)) {
                 owned.addAll(ManifestCodec.readCompile(manifest).ownedSources());
@@ -184,9 +184,9 @@ public final class GenerationOutput {
      * Whether {@code listed}, the sources the manifests list, are paths below {@code output}: whether a carrier among
      * them stands there.
      */
-    private static boolean describes(Set<String> listed, Path output) {
-        return listed.stream().anyMatch((String source) -> source.startsWith(CARRIERS)
-                && Files.isRegularFile(output.resolve(source)));
+    private static boolean describes(Set<RelativePath> listed, Path output) {
+        return listed.stream().anyMatch((RelativePath source) -> source.isBelow(GenerationFiles.CARRIER_PACKAGE)
+                && Files.isRegularFile(source.under(output)));
     }
 
     /**
@@ -195,10 +195,10 @@ public final class GenerationOutput {
      * {@linkplain CompilationOutputs#standsUnder stands under} it, so a symbolic link inside the output never takes
      * a removal out of it.
      */
-    private static void deletePreviouslyOwned(Path output, Set<String> previouslyOwned) throws IOException {
+    private static void deletePreviouslyOwned(Path output, Set<RelativePath> previouslyOwned) throws IOException {
         Path root = output.normalize();
-        for (String owned : previouslyOwned) {
-            Path target = output.resolve(owned);
+        for (RelativePath owned : previouslyOwned) {
+            Path target = owned.under(output);
             Path resolved = target.normalize();
             if (resolved.startsWith(root) && !resolved.equals(root)
                     && CompilationOutputs.standsUnder(target, output)) {
@@ -217,7 +217,7 @@ public final class GenerationOutput {
      * there, so it is never overwritten.
      */
     private static List<Path> stage(GenerationRequest request, List<GeneratedSource> sources, Path staging,
-            Set<String> previouslyOwned, boolean recorded, List<Bootstrap.OriginalSource> originals)
+            Set<RelativePath> previouslyOwned, boolean recorded, List<Bootstrap.OriginalSource> originals)
             throws IOException {
         List<Path> directories = new ArrayList<>();
         for (Path source : request.sources()) {
@@ -226,23 +226,23 @@ public final class GenerationOutput {
             }
         }
         // Keyed by name in one case, so the names that differ from a generated one only in case are found as well.
-        Map<String, List<Bootstrap.OriginalSource>> standing = new HashMap<>();
-        Map<String, List<Declared>> declaring = new HashMap<>();
+        Map<FoldedName, List<Bootstrap.OriginalSource>> standing = new HashMap<>();
+        Map<FoldedName, List<Declared>> declaring = new HashMap<>();
         for (Bootstrap.OriginalSource original : originals) {
-            standing.computeIfAbsent(CaseFolding.key(original.path()), (String key) -> new ArrayList<>()).add(original);
+            standing.computeIfAbsent(original.path().folded(), (FoldedName path) -> new ArrayList<>()).add(original);
             for (TypeName type : original.types()) {
-                declaring.computeIfAbsent(CaseFolding.key(type.value()), (String key) -> new ArrayList<>())
+                declaring.computeIfAbsent(type.folded(), (FoldedName name) -> new ArrayList<>())
                         .add(new Declared(type, original.origin()));
             }
         }
         List<Path> staged = new ArrayList<>();
         for (GeneratedSource source : sources) {
-            String relative = source.type().value().replace('.', '/') + ".java";
+            RelativePath relative = source.type().sourceFile();
             requireNoOriginal(source.type(), relative, directories,
-                    standing.getOrDefault(CaseFolding.key(relative), List.of()),
-                    declaring.getOrDefault(CaseFolding.key(source.type().value()), List.of()),
+                    standing.getOrDefault(relative.folded(), List.of()),
+                    declaring.getOrDefault(source.type().folded(), List.of()),
                     request.classesOutput());
-            Path target = request.sourcesOutput().resolve(relative);
+            Path target = relative.under(request.sourcesOutput());
             if (!writesUnder(request.sourcesOutput(), target)) {
                 throw new CodegenException(DiagnosticCode.SG603, "the generated type " + source.type()
                     + " would be written through a symbolic link that leads out of " + request.sourcesOutput()
@@ -255,7 +255,7 @@ public final class GenerationOutput {
                     + " generation wrote, as when that directory was deleted; if one wrote this file, run clean, or"
                     + " delete the generated sources, then build again"));
             }
-            Path file = staging.resolve(relative);
+            Path file = relative.under(staging);
             Files.createDirectories(file.getParent());
             Files.write(file, encoded(source.content(), request.encoding()));
             staged.add(file);
@@ -315,14 +315,14 @@ public final class GenerationOutput {
      * case; that file is still the previous generation's own when the name it carries on disk is one it listed.
      * Symbolic links are left unresolved, so a link somebody placed there stays somebody else's file.
      */
-    private static boolean ownedBefore(Path root, Path target, String relative, Set<String> previouslyOwned)
+    private static boolean ownedBefore(Path root, Path target, RelativePath relative, Set<RelativePath> previouslyOwned)
             throws IOException {
         if (previouslyOwned.contains(relative)) {
             return true;
         }
         Path onDisk = root.toRealPath(LinkOption.NOFOLLOW_LINKS)
                 .relativize(target.toRealPath(LinkOption.NOFOLLOW_LINKS));
-        return previouslyOwned.contains(onDisk.toString().replace(onDisk.getFileSystem().getSeparator(), "/"));
+        return previouslyOwned.contains(RelativePath.of(onDisk));
     }
 
     /**
@@ -359,33 +359,33 @@ public final class GenerationOutput {
      * @throws IOException if an original source found under another case, or the class output or a directory
      *     above it, cannot be examined
      */
-    private static void requireNoOriginal(TypeName qualifiedName, String relative, List<Path> directories,
+    private static void requireNoOriginal(TypeName qualifiedName, RelativePath relative, List<Path> directories,
             List<Bootstrap.OriginalSource> standing, List<Declared> declaring, Path classesOutput)
             throws IOException {
         for (Path directory : directories) {
-            Path original = directory.resolve(relative);
+            Path original = relative.under(directory);
             if (Files.isRegularFile(original)) {
                 throw new CodegenException(DiagnosticCode.SG603,
-                        sharedPath(qualifiedName, relative, original.toString()));
+                        sharedPath(qualifiedName, relative, original));
             }
         }
         for (Bootstrap.OriginalSource original : standing) {
             if (original.path().equals(relative)) {
                 throw new CodegenException(DiagnosticCode.SG603,
-                        sharedPath(qualifiedName, relative, original.file().toString()));
+                        sharedPath(qualifiedName, relative, original.file()));
             }
         }
-        String fileName = relative.substring(relative.lastIndexOf('/') + 1);
+        RelativePath fileName = relative.fileName();
         for (Bootstrap.OriginalSource original : standing) {
-            if (!directories(original.path()).equals(directories(relative))) {
+            if (!original.path().isBeside(relative)) {
                 // The lookup asks the volume about the file name alone, and an original whose directories differ
                 // in case may carry the generated file name itself, which the lookup finds on any volume.
                 continue;
             }
-            Path underGeneratedName = original.file().resolveSibling(fileName);
+            Path underGeneratedName = original.file().resolveSibling(fileName.value());
             if (Files.exists(underGeneratedName) && Files.isSameFile(underGeneratedName, original.file())) {
                 throw new CodegenException(DiagnosticCode.SG603, sharedPath(qualifiedName, relative,
-                    original.file().toRealPath().toString()) + " on a volume that does not tell names apart by case");
+                    original.file().toRealPath()) + " on a volume that does not tell names apart by case");
             }
         }
         for (Declared declared : declaring) {
@@ -409,7 +409,7 @@ public final class GenerationOutput {
      * source root, so the generated file would overwrite nothing; javac would report a duplicate class where the
      * original declares the generated type.
      */
-    private static String sharedPath(TypeName qualifiedName, String relative, String original) {
+    private static String sharedPath(TypeName qualifiedName, RelativePath relative, Path original) {
         return "the generated type " + qualifiedName + " would stand at " + relative + " below the generated source"
             + " root, where the original source " + original + " stands below its own";
     }
@@ -428,9 +428,9 @@ public final class GenerationOutput {
      */
     private static void requireDistinctInCase(GenerationRequest request, List<GeneratedSource> sources,
             List<SymbolDescriptor> symbols) throws IOException {
-        Map<String, TypeName> types = new HashMap<>();
+        Map<FoldedName, TypeName> types = new HashMap<>();
         for (GeneratedSource source : sources) {
-            TypeName previous = types.putIfAbsent(CaseFolding.key(source.type().value()), source.type());
+            TypeName previous = types.putIfAbsent(source.type().folded(), source.type());
             if (previous == null || previous.equals(source.type())) {
                 continue;
             }
@@ -446,9 +446,9 @@ public final class GenerationOutput {
                 }
             }
         }
-        Map<String, SymbolDescriptor> nested = new HashMap<>();
+        Map<FoldedName, SymbolDescriptor> nested = new HashMap<>();
         for (SymbolDescriptor symbol : symbols) {
-            SymbolDescriptor previous = nested.putIfAbsent(CaseFolding.key(symbol.qualifiedName().value()), symbol);
+            SymbolDescriptor previous = nested.putIfAbsent(symbol.qualifiedName().folded(), symbol);
             if (previous != null && !previous.qualifiedName().equals(symbol.qualifiedName())
                     && CaseFolding.folds(request.classesOutput())) {
                 throw new CodegenException(DiagnosticCode.SG603,
@@ -465,18 +465,13 @@ public final class GenerationOutput {
         return symbol.host() + "#" + symbol.member() + " at " + symbol.origin().path() + ':' + symbol.origin().line();
     }
 
-    /** The directories of {@code path}, a path separated by {@code /}, with the last separator; empty for none. */
-    private static String directories(String path) {
-        return path.substring(0, path.lastIndexOf('/') + 1);
-    }
-
     /**
      * A top-level type an original source declares.
      *
      * @param type the qualified name of the type
      * @param origin the original source that declares it, as diagnostics name it
      */
-    private record Declared(TypeName type, String origin) {
+    private record Declared(TypeName type, SourcePath origin) {
     }
 
     /**
@@ -495,14 +490,14 @@ public final class GenerationOutput {
             }
             if (Files.isDirectory(entry)) {
                 for (GeneratedSource source : sources) {
-                    if (Files.isRegularFile(entry.resolve(source.type().value().replace('.', '/') + ".class"))) {
+                    if (Files.isRegularFile(classFile(source).under(entry))) {
                         throw classpathCollision(source, entry);
                     }
                 }
             } else if (Files.isRegularFile(entry)) {
                 try (JarFile jar = new JarFile(entry.toFile(), false, ZipFile.OPEN_READ, Runtime.version())) {
                     for (GeneratedSource source : sources) {
-                        if (jar.getJarEntry(source.type().value().replace('.', '/') + ".class") != null) {
+                        if (jar.getJarEntry(classFile(source).value()) != null) {
                             throw classpathCollision(source, entry);
                         }
                     }
@@ -511,6 +506,11 @@ public final class GenerationOutput {
                 }
             }
         }
+    }
+
+    /** Where javac writes the class file of the type {@code source} declares. */
+    private static RelativePath classFile(GeneratedSource source) {
+        return source.type().topLevelBinaryName().classFile();
     }
 
     private static CodegenException classpathCollision(GeneratedSource source, Path entry) {
@@ -522,7 +522,7 @@ public final class GenerationOutput {
      * Retains ownership in the pending manifest, which {@link #replace} moves into place atomically where the file
      * system supports that, without making an incomplete generation usable by the compiler.
      */
-    private static void remember(Path pending, CompileManifest manifest, Set<String> owned) throws IOException {
+    private static void remember(Path pending, CompileManifest manifest, Set<RelativePath> owned) throws IOException {
         replace(pending, new CompileManifest(manifest.schemaVersion(), manifest.toolVersion(),
             manifest.local(), manifest.dependencies(), manifest.processorInventory(), List.copyOf(owned)));
     }
@@ -558,15 +558,15 @@ public final class GenerationOutput {
      * path each of them was staged at. The carrier is moved first, before anything is removed, so whenever this stops
      * a carrier the pending manifest lists stands in {@code output}, or nothing there has changed yet.
      */
-    private static List<Path> publish(Path staging, List<Path> staged, Path output, Set<String> previouslyOwned)
+    private static List<Path> publish(Path staging, List<Path> staged, Path output, Set<RelativePath> previouslyOwned)
             throws IOException {
-        Set<String> retired = new TreeSet<>(previouslyOwned);
+        Set<RelativePath> retired = new TreeSet<>(previouslyOwned);
         Map<Path, Path> targets = new LinkedHashMap<>();
         for (Path file : staged) {
-            String relative = staging.relativize(file).toString().replace(file.getFileSystem().getSeparator(), "/");
-            Path target = output.resolve(relative);
+            RelativePath relative = RelativePath.of(staging.relativize(file));
+            Path target = relative.under(output);
             targets.put(file, target);
-            if (relative.startsWith(CARRIERS)) {
+            if (relative.isBelow(GenerationFiles.CARRIER_PACKAGE)) {
                 move(file, target);
                 retired.remove(relative);
             }

@@ -7,6 +7,8 @@ import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.manifest.OwnedOutputs;
+import io.github.graphmaquina.codegen.name.FileKind;
+import io.github.graphmaquina.codegen.name.RelativePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
@@ -62,11 +64,8 @@ import lombok.NonNull;
  */
 public final class CompilationOutputs {
 
-    private static final String JAVA_SOURCE = ".java";
-    private static final String CLASS_FILE = ".class";
-
     /** What each source the annotation processor writes names, whether it imports the annotation or not. */
-    private static final String COMPANION_MARK = GeneratedCompanion.class.getCanonicalName();
+    private static final TypeName COMPANION_MARK = TypeName.of(GeneratedCompanion.class);
 
     private CompilationOutputs() {
     }
@@ -123,14 +122,14 @@ public final class CompilationOutputs {
         Path classes = root(request.classesOutput());
         Path processorSources = root(request.processorSourcesOutput());
 
-        Path pendingInventory = work.resolve(GenerationFiles.PENDING_INVENTORY);
+        Path pendingInventory = GenerationFiles.PENDING_INVENTORY.under(work);
         boolean interrupted = Files.isRegularFile(pendingInventory);
-        List<OwnedOutputs> sealed = readInventory(work.resolve(GenerationFiles.INVENTORY), classes, processorSources);
+        List<OwnedOutputs> sealed = readInventory(work, GenerationFiles.INVENTORY, classes, processorSources);
         for (OwnedOutputs inventory : sealed) {
             requireStaysInside(inventory.sources(), processorSources, GenerationFiles.INVENTORY);
         }
         List<OwnedOutputs> previous = new ArrayList<>(sealed);
-        previous.addAll(readInventory(pendingInventory, classes, processorSources));
+        previous.addAll(readInventory(work, GenerationFiles.PENDING_INVENTORY, classes, processorSources));
         List<TypeName> processorTypes = interrupted
                 ? processorTypes(manifest.processorInventory())
                 : List.of();
@@ -153,8 +152,8 @@ public final class CompilationOutputs {
 
     /** Whether {@code work}, a work directory, holds a sealed or a pending inventory of the outputs a cycle owned. */
     static boolean holdsInventory(Path work) {
-        return Files.exists(work.resolve(GenerationFiles.INVENTORY), LinkOption.NOFOLLOW_LINKS)
-                || Files.exists(work.resolve(GenerationFiles.PENDING_INVENTORY), LinkOption.NOFOLLOW_LINKS);
+        return Files.exists(GenerationFiles.INVENTORY.under(work), LinkOption.NOFOLLOW_LINKS)
+                || Files.exists(GenerationFiles.PENDING_INVENTORY.under(work), LinkOption.NOFOLLOW_LINKS);
     }
 
     /**
@@ -173,15 +172,15 @@ public final class CompilationOutputs {
         Path classes = root(request.classesOutput());
         Path processorSources = root(request.processorSourcesOutput());
 
-        Path pendingInventory = work.resolve(GenerationFiles.PENDING_INVENTORY);
+        Path pendingInventory = GenerationFiles.PENDING_INVENTORY.under(work);
         requirePrepared(request, manifest, work, pendingInventory);
-        Path pendingIndex = resolve(classes, GenerationFiles.PENDING_INDEX);
+        Path pendingIndex = GenerationFiles.PENDING_INDEX.under(classes);
         requireProvisionalIndex(request, pendingIndex);
         List<TypeName> generatedTypes = requireGeneratedTypes(request, manifest);
 
         Set<TypeName> owned = new TreeSet<>(generatedTypes);
-        for (String source : manifest.ownedSources()) {
-            owned.add(typeName(source));
+        for (RelativePath source : manifest.ownedSources()) {
+            owned.add(source.type());
         }
         List<Path> carrierBinaries = requireCarrierBinaries(request, classes, owned);
         List<Path> binaries = new ArrayList<>(OwnedClassFiles.enumerate(classes, owned));
@@ -191,14 +190,14 @@ public final class CompilationOutputs {
             sourceFiles(generatedTypes), relative(classes, binaries), List.of(GenerationFiles.PUBLISHED_INDEX),
             relative(classes, carrierBinaries));
         requireInside(sealed.sources(), processorSources, GenerationFiles.INVENTORY);
-        for (List<String> removed : List.of(sealed.binaries(), sealed.resources(), sealed.excludedBinaries())) {
+        for (List<RelativePath> removed : List.of(sealed.binaries(), sealed.resources(), sealed.excludedBinaries())) {
             requireInside(removed, classes, GenerationFiles.INVENTORY);
             requireStaysInside(removed, classes, GenerationFiles.INVENTORY);
         }
 
         delete(carrierBinaries, List.of(classes));
         promote(pendingIndex, classes);
-        replace(work.resolve(GenerationFiles.INVENTORY), sealed);
+        replace(GenerationFiles.INVENTORY.under(work), sealed);
         Files.delete(pendingInventory);
     }
 
@@ -209,15 +208,15 @@ public final class CompilationOutputs {
      */
     private static List<Path> retiredSources(Path processorSources, List<TypeName> processorTypes,
             List<OwnedOutputs> sealed, Charset encoding) throws IOException {
-        List<String> processorSourceFiles = new ArrayList<>(sourceFiles(processorTypes));
+        List<RelativePath> processorSourceFiles = new ArrayList<>(sourceFiles(processorTypes));
         for (OwnedOutputs inventory : sealed) {
             processorSourceFiles.addAll(inventory.sources());
         }
         List<Path> retired = new ArrayList<>();
-        for (String source : processorSourceFiles) {
-            Path file = resolve(processorSources, source);
+        for (RelativePath source : processorSourceFiles) {
+            Path file = source.under(processorSources);
             if (Files.isRegularFile(file)
-                    && new String(Files.readAllBytes(file), encoding).contains(COMPANION_MARK)) {
+                    && new String(Files.readAllBytes(file), encoding).contains(COMPANION_MARK.value())) {
                 retired.add(file);
             }
         }
@@ -230,17 +229,17 @@ public final class CompilationOutputs {
      */
     private static List<Path> retiredClassOutputs(Path classes, OwnedOutputs retiring) {
         List<Path> retired = new ArrayList<>();
-        for (String binary : retiring.binaries()) {
-            retired.add(resolve(classes, binary));
+        for (RelativePath binary : retiring.binaries()) {
+            retired.add(binary.under(classes));
         }
-        for (String resource : retiring.resources()) {
-            retired.add(resolve(classes, resource));
+        for (RelativePath resource : retiring.resources()) {
+            retired.add(resource.under(classes));
         }
-        for (String excluded : retiring.excludedBinaries()) {
-            retired.add(resolve(classes, excluded));
+        for (RelativePath excluded : retiring.excludedBinaries()) {
+            retired.add(excluded.under(classes));
         }
-        retired.add(resolve(classes, GenerationFiles.PUBLISHED_INDEX));
-        retired.add(resolve(classes, GenerationFiles.PENDING_INDEX));
+        retired.add(GenerationFiles.PUBLISHED_INDEX.under(classes));
+        retired.add(GenerationFiles.PENDING_INDEX.under(classes));
         return retired;
     }
 
@@ -332,7 +331,7 @@ public final class CompilationOutputs {
      * Copies the provisional index {@code pendingIndex} to the published one under {@code classes}, then removes it.
      */
     private static void promote(Path pendingIndex, Path classes) throws IOException {
-        Path published = resolve(classes, GenerationFiles.PUBLISHED_INDEX);
+        Path published = GenerationFiles.PUBLISHED_INDEX.under(classes);
         Files.createDirectories(published.getParent());
         Files.copy(pendingIndex, published, StandardCopyOption.REPLACE_EXISTING);
         Files.delete(pendingIndex);
@@ -359,44 +358,43 @@ public final class CompilationOutputs {
     }
 
     /**
-     * The inventory at {@code path} when it exists, with its sources checked against {@code processorSources} and
-     * its other paths against {@code classes}, which they are removed from, so they must also
-     * {@linkplain #requireStaysInside stay inside} it. Whether its sources must is left to the caller: those of a
+     * The inventory {@code name} of {@code work} when it exists, with its sources checked against
+     * {@code processorSources} and its other paths against {@code classes}, which they are removed from, so they must
+     * also {@linkplain #requireStaysInside stay inside} it. Whether its sources must is left to the caller: those of a
      * pending inventory are never removed. Each source must be a Java source and each binary and excluded binary a
      * class file, as {@link #requireKind} checks them.
      */
-    private static List<OwnedOutputs> readInventory(Path path, Path classes, Path processorSources)
-            throws IOException {
+    private static List<OwnedOutputs> readInventory(Path work, RelativePath name, Path classes,
+            Path processorSources) throws IOException {
+        Path path = name.under(work);
         if (!Files.isRegularFile(path)) {
             return List.of();
         }
         OwnedOutputs inventory = ManifestCodec.readOwned(path);
-        String name = path.getFileName().toString();
         requireInside(inventory.sources(), processorSources, name);
-        requireKind(inventory.sources(), JAVA_SOURCE, "source file", processorSources, name);
-        for (List<String> removed
+        requireKind(inventory.sources(), FileKind.JAVA_SOURCE, processorSources, name);
+        for (List<RelativePath> removed
                 : List.of(inventory.binaries(), inventory.resources(), inventory.excludedBinaries())) {
             requireInside(removed, classes, name);
             requireStaysInside(removed, classes, name);
         }
-        requireKind(inventory.binaries(), CLASS_FILE, "class file", classes, name);
-        requireKind(inventory.excludedBinaries(), CLASS_FILE, "class file", classes, name);
+        requireKind(inventory.binaries(), FileKind.CLASS_FILE, classes, name);
+        requireKind(inventory.excludedBinaries(), FileKind.CLASS_FILE, classes, name);
         return List.of(inventory);
     }
 
     /**
-     * Refuses an entry whose file name is not a name followed by {@code suffix}, which is how the type of each unit
-     * an inventory names is read from it.
+     * Refuses an entry whose file name is not a name followed by the suffix of {@code kind}, which is how the type of
+     * each unit an inventory names is read from it.
      *
      * @throws CodegenException {@code SG603} naming the inventory and the entry
      */
-    private static void requireKind(List<String> entries, String suffix, String kind, Path root, String inventory) {
-        for (String entry : entries) {
-            String fileName = entry.substring(entry.lastIndexOf('/') + 1);
-            if (!fileName.endsWith(suffix) || fileName.length() == suffix.length()) {
+    private static void requireKind(List<RelativePath> entries, FileKind kind, Path root, RelativePath inventory) {
+        for (RelativePath entry : entries) {
+            if (!entry.isA(kind)) {
                 throw new CodegenException(DiagnosticCode.SG603,
                     "the inventory " + inventory + " claims '" + entry
-                    + "', which is not a " + kind + " under " + root);
+                    + "', which is not a " + kind.description() + " under " + root);
             }
         }
     }
@@ -410,13 +408,13 @@ public final class CompilationOutputs {
      * @throws CodegenException {@code SG603} naming the entry, since an inventory may only claim files the
      *     compilation itself produced under its own output roots
      */
-    private static void requireInside(List<String> entries, Path root, String inventory) {
-        for (String entry : entries) {
+    private static void requireInside(List<RelativePath> entries, Path root, RelativePath inventory) {
+        for (RelativePath entry : entries) {
             boolean inside;
             try {
-                Path spelled = Path.of(entry);
-                Path resolved = resolve(root, entry).normalize();
-                inside = !entry.isBlank() && !spelled.isAbsolute() && spelled.getRoot() == null
+                Path spelled = entry.toPath();
+                Path resolved = entry.under(root).normalize();
+                inside = !entry.value().isBlank() && !spelled.isAbsolute() && spelled.getRoot() == null
                         && !resolved.equals(root) && resolved.startsWith(root);
             } catch (InvalidPathException unspellable) {
                 inside = false;
@@ -438,9 +436,10 @@ public final class CompilationOutputs {
      * @throws CodegenException {@code SG603} naming the entry
      * @throws IOException if the directory of an entry or {@code root} cannot be examined
      */
-    private static void requireStaysInside(List<String> entries, Path root, String inventory) throws IOException {
-        for (String entry : entries) {
-            Path file = resolve(root, entry);
+    private static void requireStaysInside(List<RelativePath> entries, Path root, RelativePath inventory)
+            throws IOException {
+        for (RelativePath entry : entries) {
+            Path file = entry.under(root);
             if (Files.isDirectory(file.getParent()) && !standsUnder(file, root)) {
                 throw new CodegenException(DiagnosticCode.SG603,
                     "the inventory " + inventory + " claims '" + entry
@@ -482,9 +481,9 @@ public final class CompilationOutputs {
     }
 
     /** Every distinct entry of {@code lists} and of {@code extra}, sorted. */
-    private static List<String> union(List<List<String>> lists, List<String> extra) {
-        Set<String> all = new TreeSet<>();
-        for (List<String> list : lists) {
+    private static List<RelativePath> union(List<List<RelativePath>> lists, List<RelativePath> extra) {
+        Set<RelativePath> all = new TreeSet<>();
+        for (List<RelativePath> list : lists) {
             all.addAll(list);
         }
         all.addAll(extra);
@@ -492,10 +491,10 @@ public final class CompilationOutputs {
     }
 
     /** The source file each generated type was written to, relative to the processor's source output. */
-    private static List<String> sourceFiles(List<TypeName> generatedTypes) {
-        Set<String> files = new TreeSet<>();
+    private static List<RelativePath> sourceFiles(List<TypeName> generatedTypes) {
+        Set<RelativePath> files = new TreeSet<>();
         for (TypeName type : generatedTypes) {
-            files.add(type.value().replace('.', '/') + ".java");
+            files.add(type.sourceFile());
         }
         return List.copyOf(files);
     }
@@ -510,35 +509,19 @@ public final class CompilationOutputs {
      */
     private static Set<TypeName> ownedTypes(OwnedOutputs inventory) {
         Set<TypeName> types = new TreeSet<>();
-        for (String source : inventory.sources()) {
-            types.add(typeName(source));
+        for (RelativePath source : inventory.sources()) {
+            types.add(source.type());
         }
         return types;
     }
 
-    /** The canonical name of the type a source path relative to its source root declares. */
-    private static TypeName typeName(String source) {
-        return new TypeName(source.substring(0, source.length() - ".java".length()).replace('/', '.'));
-    }
-
     /** {@code files} as inventory entries relative to {@code root}, with forward slashes, sorted. */
-    private static List<String> relative(Path root, List<Path> files) {
-        Set<String> entries = new TreeSet<>();
+    private static List<RelativePath> relative(Path root, List<Path> files) {
+        Set<RelativePath> entries = new TreeSet<>();
         for (Path file : files) {
-            entries.add(root.relativize(file).toString().replace(file.getFileSystem().getSeparator(), "/"));
+            entries.add(RelativePath.of(root.relativize(file)));
         }
         return List.copyOf(entries);
-    }
-
-    /** {@code entry} resolved segment by segment under {@code root}, whatever separator this system uses. */
-    private static Path resolve(Path root, String entry) {
-        Path resolved = root;
-        for (String segment : entry.split("/")) {
-            if (!segment.isEmpty()) {
-                resolved = resolved.resolve(segment);
-            }
-        }
-        return resolved;
     }
 
     /**

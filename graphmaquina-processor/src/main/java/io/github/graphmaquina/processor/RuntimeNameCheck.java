@@ -131,7 +131,7 @@ final class RuntimeNameCheck {
             }
             return false;
         }
-        TypeName twin = runtimeCases.putIfAbsent(FoldedName.of(name.value()), name);
+        TypeName twin = runtimeCases.putIfAbsent(name.folded(), name);
         Optional<String> volume = twin == null ? Optional.empty() : caseBlindVolume();
         if (volume.isPresent()) {
             diagnostics.error(DiagnosticCode.SG603, "the generated runtimes " + twin + " of "

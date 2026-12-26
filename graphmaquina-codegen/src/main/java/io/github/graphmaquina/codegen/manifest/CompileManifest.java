@@ -1,6 +1,7 @@
 package io.github.graphmaquina.codegen.manifest;
 
 import io.github.graphmaquina.codegen.ToolVersion;
+import io.github.graphmaquina.codegen.name.RelativePath;
 import java.nio.file.Path;
 import java.util.List;
 import lombok.NonNull;
@@ -12,7 +13,7 @@ import lombok.NonNull;
  */
 public record CompileManifest(int schemaVersion, @NonNull ToolVersion toolVersion,
         @NonNull ExportIndex local, @NonNull List<ExportIndex> dependencies,
-        @NonNull Path processorInventory, @NonNull List<String> ownedSources) {
+        @NonNull Path processorInventory, @NonNull List<RelativePath> ownedSources) {
 
     public CompileManifest {
         dependencies = List.copyOf(dependencies);

@@ -68,7 +68,7 @@ public final class ProducerJars {
         Path staged = Files.createDirectories(workDirectory.resolve("staged")).resolve("exports.json");
         ManifestCodec.writeExports(staged, index);
         try (FileSystem archive = FileSystems.newFileSystem(jar)) {
-            Path published = archive.getPath(GenerationFiles.PUBLISHED_INDEX);
+            Path published = archive.getPath(GenerationFiles.PUBLISHED_INDEX.value());
             Files.createDirectories(published.getParent());
             Files.copy(staged, published);
         }

@@ -7,6 +7,7 @@ import io.github.graphmaquina.codegen.emit.ApiEmitter;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.codegen.name.RelativePath;
 import java.nio.file.Path;
 import java.util.List;
 import lombok.NonNull;
@@ -23,7 +24,7 @@ import lombok.NonNull;
  */
 public final class ManifestAssembler {
 
-    private static final String PROCESSOR_INVENTORY = "processor-inventory.json";
+    private static final RelativePath PROCESSOR_INVENTORY = new RelativePath("processor-inventory.json");
 
     private ManifestAssembler() {
     }
@@ -38,15 +39,15 @@ public final class ManifestAssembler {
         ToolVersion toolVersion = ToolVersion.current();
         ExportIndex local = new ExportIndex(GenerationFiles.SCHEMA_VERSION, toolVersion, request.compilationId(), model,
             ApiEmitter.annotationTypes(model, dependencyPeers));
-        Path processorInventory = request.workDirectory().resolve(PROCESSOR_INVENTORY).toAbsolutePath();
+        Path processorInventory = PROCESSOR_INVENTORY.under(request.workDirectory()).toAbsolutePath();
         return new CompileManifest(GenerationFiles.SCHEMA_VERSION, toolVersion, local, dependencies, processorInventory,
             ownedSources(sources));
     }
 
     /** The generated files, relative to the generated source root and always written with forward slashes. */
-    private static List<String> ownedSources(List<GeneratedSource> sources) {
+    private static List<RelativePath> ownedSources(List<GeneratedSource> sources) {
         return sources.stream()
-                .map(source -> source.type().value().replace('.', '/') + ".java")
+                .map(source -> source.type().sourceFile())
                 .sorted()
                 .toList();
     }

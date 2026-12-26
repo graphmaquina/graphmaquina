@@ -12,6 +12,8 @@ import com.google.gson.stream.JsonWriter;
 import com.google.gson.stream.MalformedJsonException;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationFiles;
+import io.github.graphmaquina.codegen.name.FileKind;
+import io.github.graphmaquina.codegen.name.RelativePath;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.EOFException;
 import java.io.IOException;
@@ -46,6 +48,9 @@ final class JsonSupport {
     /** What a strict reader says about syntax only its lenient mode accepts. */
     private static final String LENIENT_ADVICE =
         "Use JsonReader.setStrictness(Strictness.LENIENT) to accept malformed JSON";
+
+    /** The segment that leads out of a directory. */
+    private static final Path PARENT = Path.of("..");
 
     private JsonSupport() {
     }
@@ -173,19 +178,20 @@ final class JsonSupport {
     }
 
     /**
-     * {@code text}, a string or a name read at the place {@code path} describes, refused when it holds a surrogate
-     * that is not half of a pair: strict JSON can escape one, but no UTF-8 file can hold it, so the tools could not
-     * write it back. The place is named with such a surrogate escaped, as the message itself must be text. It is
-     * asked for only then, before the reader moves on, since the reader builds a new text each time it describes one.
+     * {@code text}, a string or a name read at the place {@code placeDescription} names, refused when it holds a
+     * surrogate that is not half of a pair: strict JSON can escape one, but no UTF-8 file can hold it, so the tools
+     * could not write it back. The place is named with such a surrogate escaped, as the message itself must be text. It
+     * is asked for only then, before the reader moves on, since the reader builds a new text each time it describes
+     * one.
      */
-    private static String paired(String text, Supplier<String> path, Path file) {
+    private static String paired(String text, Supplier<String> placeDescription, Path file) {
         int index = 0;
         while (index < text.length()) {
             int codePoint = text.codePointAt(index);
             if (Character.charCount(codePoint) == 1 && Character.isSurrogate((char) codePoint)) {
                 throw new CodegenException(DiagnosticCode.SG602,
                     "malformed JSON in " + file + ": an unpaired surrogate "
-                    + escaped(Character.toString(codePoint)) + " at path " + escaped(path.get()));
+                    + escaped(Character.toString(codePoint)) + " at path " + escaped(placeDescription.get()));
             }
             index += Character.charCount(codePoint);
         }
@@ -215,13 +221,14 @@ final class JsonSupport {
         return element;
     }
 
-    static String requireString(JsonObject object, JsonMember member, Path file) {
+    /** The string the member holds, made what {@code fromText} makes of it, such as a name. */
+    static <T> T requireString(JsonObject object, JsonMember member, Function<String, T> fromText, Path file) {
         JsonElement element = requireMember(object, member, file);
         if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
             throw new CodegenException(DiagnosticCode.SG602,
                     "member '" + member.memberName() + "' must be a string in " + file);
         }
-        return element.getAsString();
+        return fromText.apply(element.getAsString());
     }
 
     /** The member as an {@code int}, refusing a fraction or a value outside that range instead of truncating it. */
@@ -285,10 +292,11 @@ final class JsonSupport {
     }
 
     /**
-     * The strings the member holds, each made what {@code type} makes of it, such as a name. All of them are known to
-     * be strings before the first is made anything, so what the document gets wrong is reported before what they say.
+     * The strings the member holds, each made what {@code fromText} makes of it, such as a name. All of them are known
+     * to be strings before the first is made anything, so what the document gets wrong is reported before what they
+     * say.
      */
-    static <T> List<T> requireStringArray(JsonObject object, JsonMember member, Function<String, T> type,
+    static <T> List<T> requireStringArray(JsonObject object, JsonMember member, Function<String, T> fromText,
             Path file) {
         JsonArray array = requireArray(object, member, file);
         List<String> texts = new ArrayList<>(array.size());
@@ -299,7 +307,7 @@ final class JsonSupport {
             }
             texts.add(element.getAsString());
         }
-        return texts.stream().map(type).toList();
+        return texts.stream().map(fromText).toList();
     }
 
     /** The member as {@link #requireInt} reads it, or empty when the member is absent or {@code null}. */
@@ -311,11 +319,12 @@ final class JsonSupport {
     }
 
     /** The member as {@link #requireString} reads it, or empty when the member is absent or {@code null}. */
-    static Optional<String> optionalString(JsonObject object, JsonMember member, Path file) {
+    static <T> Optional<T> optionalString(JsonObject object, JsonMember member, Function<String, T> fromText,
+            Path file) {
         JsonElement element = object.get(member.memberName().value());
         return element == null || element.isJsonNull()
                 ? Optional.empty()
-                : Optional.of(requireString(object, member, file));
+                : Optional.of(requireString(object, member, fromText, file));
     }
 
     static JsonObject optionalObject(JsonObject object, JsonMember member, Path file) {
@@ -357,27 +366,27 @@ final class JsonSupport {
      * a path outside that directory, one that holds a {@code ..} segment, whether or not that segment leads out of its
      * root, and one that names its root itself, as {@code .} and the empty path do.
      */
-    static void requireRelativeInventoryPath(String value, Path file) {
+    static void requireRelativeInventoryPath(RelativePath claimed, Path file) {
         Path candidate;
         try {
-            candidate = Path.of(value);
+            candidate = claimed.toPath();
         } catch (InvalidPathException unspellable) {
             throw new CodegenException(DiagnosticCode.SG602,
-                    "inventory path '" + value + "' is not a path in " + file);
+                    "inventory path '" + claimed + "' is not a path in " + file);
         }
         if (candidate.isAbsolute() || candidate.getRoot() != null) {
             throw new CodegenException(DiagnosticCode.SG602,
-                    "inventory path '" + value + "' must be relative in " + file);
+                    "inventory path '" + claimed + "' must be relative in " + file);
         }
         for (Path segment : candidate) {
-            if ("..".equals(segment.toString())) {
+            if (segment.equals(PARENT)) {
                 throw new CodegenException(DiagnosticCode.SG602,
-                        "inventory path '" + value + "' escapes its root in " + file);
+                        "inventory path '" + claimed + "' escapes its root in " + file);
             }
         }
         if (candidate.normalize().toString().isEmpty()) {
             throw new CodegenException(DiagnosticCode.SG602,
-                    "inventory path '" + value + "' names no file in " + file);
+                    "inventory path '" + claimed + "' names no file in " + file);
         }
     }
 
@@ -385,11 +394,10 @@ final class JsonSupport {
      * Rejects an owned source whose file name is not a name followed by {@code .java}: every source a generation
      * owns is a Java source, and the type it declares is read from its path.
      */
-    static void requireJavaSource(String value, Path file) {
-        String fileName = value.substring(value.lastIndexOf('/') + 1);
-        if (!fileName.endsWith(".java") || fileName.length() == ".java".length()) {
+    static void requireJavaSource(RelativePath claimed, Path file) {
+        if (!claimed.isA(FileKind.JAVA_SOURCE)) {
             throw new CodegenException(DiagnosticCode.SG602,
-                    "inventory path '" + value + "' names no Java source in " + file);
+                    "inventory path '" + claimed + "' names no Java source in " + file);
         }
     }
 

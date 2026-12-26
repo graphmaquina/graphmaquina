@@ -8,6 +8,8 @@ import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.RelativePath;
+import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
@@ -46,10 +48,11 @@ class BootstrapTest {
 
         List<Bootstrap.OriginalSource> sources = Bootstrap.read(request(List.of(root))).sources();
 
-        assertEquals(List.of(new Bootstrap.OriginalSource(root.resolve("fx/Helpers.java"), "src/fx/Helpers.java",
-                "fx/Helpers.java", List.of(new TypeName("fx.Helpers"), new TypeName("fx.DocRefs"))),
-                new Bootstrap.OriginalSource(root.resolve("fx/Order.java"), "src/fx/Order.java", "fx/Order.java",
-                List.of(new TypeName("fx.Order")))), sources);
+        assertEquals(List.of(new Bootstrap.OriginalSource(root.resolve("fx/Helpers.java"),
+                new SourcePath("src/fx/Helpers.java"), new RelativePath("fx/Helpers.java"),
+                List.of(new TypeName("fx.Helpers"), new TypeName("fx.DocRefs"))),
+                new Bootstrap.OriginalSource(root.resolve("fx/Order.java"), new SourcePath("src/fx/Order.java"),
+                new RelativePath("fx/Order.java"), List.of(new TypeName("fx.Order")))), sources);
     }
 
     /** A source root that is itself a link is walked through, as javac reads the files behind it. */
@@ -61,8 +64,9 @@ class BootstrapTest {
 
         List<Bootstrap.OriginalSource> sources = Bootstrap.read(request(List.of(root))).sources();
 
-        assertEquals(List.of(new Bootstrap.OriginalSource(root.resolve("fx/Helpers.java"), "src/fx/Helpers.java",
-                "fx/Helpers.java", List.of(new TypeName("fx.Helpers"), new TypeName("fx.DocRefs")))), sources);
+        assertEquals(List.of(new Bootstrap.OriginalSource(root.resolve("fx/Helpers.java"),
+                new SourcePath("src/fx/Helpers.java"), new RelativePath("fx/Helpers.java"),
+                List.of(new TypeName("fx.Helpers"), new TypeName("fx.DocRefs")))), sources);
     }
 
     /** A package directory that is a link inside a real source root is walked through as well. */
@@ -75,8 +79,9 @@ class BootstrapTest {
 
         List<Bootstrap.OriginalSource> sources = Bootstrap.read(request(List.of(root))).sources();
 
-        assertEquals(List.of(new Bootstrap.OriginalSource(root.resolve("fx/Helpers.java"), "src/fx/Helpers.java",
-                "fx/Helpers.java", List.of(new TypeName("fx.Helpers"), new TypeName("fx.DocRefs")))), sources);
+        assertEquals(List.of(new Bootstrap.OriginalSource(root.resolve("fx/Helpers.java"),
+                new SourcePath("src/fx/Helpers.java"), new RelativePath("fx/Helpers.java"),
+                List.of(new TypeName("fx.Helpers"), new TypeName("fx.DocRefs")))), sources);
     }
 
     /**
@@ -91,8 +96,9 @@ class BootstrapTest {
 
         List<Bootstrap.OriginalSource> sources = Bootstrap.read(request(List.of(root))).sources();
 
-        assertEquals(List.of(new Bootstrap.OriginalSource(root.resolve("fx/Helpers.java"), "src/fx/Helpers.java",
-                "fx/Helpers.java", List.of(new TypeName("fx.Helpers"), new TypeName("fx.DocRefs")))), sources);
+        assertEquals(List.of(new Bootstrap.OriginalSource(root.resolve("fx/Helpers.java"),
+                new SourcePath("src/fx/Helpers.java"), new RelativePath("fx/Helpers.java"),
+                List.of(new TypeName("fx.Helpers"), new TypeName("fx.DocRefs")))), sources);
     }
 
     /**
@@ -111,8 +117,8 @@ class BootstrapTest {
 
         List<Bootstrap.OriginalSource> sources = Bootstrap.read(request(List.of(legacy, misplaced, loose))).sources();
 
-        assertEquals(List.of("legacy/fx/DocsGraph.java", "fx/Odd.java", "Loose.java"),
-                sources.stream().map(Bootstrap.OriginalSource::path).toList());
+        assertEquals(List.of(new RelativePath("legacy/fx/DocsGraph.java"), new RelativePath("fx/Odd.java"),
+                new RelativePath("Loose.java")), sources.stream().map(Bootstrap.OriginalSource::path).toList());
         assertEquals(List.of(List.of(new TypeName("legacy.fx.DocsGraph")), List.of(new TypeName("fx.Odd")),
                 List.of(new TypeName("Loose"))), sources.stream().map(Bootstrap.OriginalSource::types).toList());
     }
@@ -128,8 +134,8 @@ class BootstrapTest {
 
         List<Bootstrap.OriginalSource> sources = Bootstrap.read(request(List.of(second, first))).sources();
 
-        assertEquals(List.of("second/bb/Middle.java", "first/aa/First.java", "first/zz/Last.java"),
-                sources.stream().map(Bootstrap.OriginalSource::origin).toList());
+        assertEquals(List.of(new SourcePath("second/bb/Middle.java"), new SourcePath("first/aa/First.java"),
+                new SourcePath("first/zz/Last.java")), sources.stream().map(Bootstrap.OriginalSource::origin).toList());
     }
 
     /**

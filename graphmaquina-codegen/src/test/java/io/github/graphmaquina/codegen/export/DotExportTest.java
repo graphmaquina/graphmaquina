@@ -20,6 +20,7 @@ import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.output.CaseFolding;
 import io.github.graphmaquina.codegen.source.SourceFiles;
@@ -153,7 +154,7 @@ class DotExportTest {
 
         assertEquals(DiagnosticCode.SG602, refused.code());
         assertTrue(refused.getMessage().contains("publishes no StateGraph index at "
-                + classes.resolve(GenerationFiles.PUBLISHED_INDEX)), refused.getMessage());
+                + GenerationFiles.PUBLISHED_INDEX.under(classes)), refused.getMessage());
         assertFalse(Files.exists(directory.resolve("dot")));
     }
 
@@ -261,7 +262,7 @@ class DotExportTest {
         return new GraphDescriptor(new TypeName(facade), new PackageName(pkg), new RenderedType(pkg + ".Thing"),
                 new TypeName(pkg + ".Status"), List.of(new StateName("NEW"), new StateName("DONE")),
                 new TypeName(pkg + ".Change"), List.of(new TransitionName("FINISH")), List.of(),
-                new SourceLocation("src/" + facade + ".java", 1, 1));
+                new SourceLocation(new SourcePath("src/" + facade + ".java"), 1, 1));
     }
 
     private Path compile(Map<String, String> sources) {
@@ -302,7 +303,7 @@ class DotExportTest {
         }
 
         static void write(Path classes, ExportIndex index) throws IOException {
-            Path published = classes.resolve(GenerationFiles.PUBLISHED_INDEX);
+            Path published = GenerationFiles.PUBLISHED_INDEX.under(classes);
             Files.createDirectories(published.getParent());
             ManifestCodec.writeExports(published, index);
         }

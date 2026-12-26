@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.nio.file.Path;
@@ -153,7 +154,7 @@ class InheritedExportsTest {
                 """).get(0);
         assertEquals(new TypeName("fx.HostRefs.Label"), label.qualifiedName());
         assertEquals(new TypeName("fx.Base"), label.property().orElseThrow().declaringType());
-        assertEquals("fx/Host.java", label.origin().path());
+        assertEquals(new SourcePath("fx/Host.java"), label.origin().path());
         assertEquals(3L, label.origin().line());
         assertEquals(label.origin(), label.property().orElseThrow().origin());
 
@@ -165,7 +166,7 @@ class InheritedExportsTest {
         assertEquals(DiagnosticCode.SG604, failure.code());
         assertEquals("the member run of fx.Base declares more than one graph role: ACTION and HOOK",
                 failure.getMessage());
-        assertEquals("fx/Host.java", failure.location().orElseThrow().path());
+        assertEquals(new SourcePath("fx/Host.java"), failure.location().orElseThrow().path());
         assertEquals(3L, failure.location().orElseThrow().line());
     }
 

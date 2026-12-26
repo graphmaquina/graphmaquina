@@ -11,6 +11,7 @@ import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
@@ -283,7 +284,7 @@ class CodegenMainTest {
     void describesTheSourceLocationADiagnosticIsAnchoredTo() {
         String described = CodegenMain.describe(new CodegenException(DiagnosticCode.SG601,
                 "the type Status is ambiguous between a.Status and b.Status",
-                new SourceLocation("src/fx/Docs.java", 8, 1)));
+                new SourceLocation(new SourcePath("src/fx/Docs.java"), 8, 1)));
 
         assertEquals("[" + DiagnosticCode.SG601
                 + "] the type Status is ambiguous between a.Status and b.Status (at src/fx/Docs.java:8:1)",

@@ -1,28 +1,19 @@
 package io.github.graphmaquina.codegen.output;
 
+import io.github.graphmaquina.codegen.name.FoldedName;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 
 /**
- * Tells names that differ only in case apart, and the volumes that do not. The generator and the annotation processor
- * both refuse two names a volume would take for one file, where that volume holds their files, and only there.
+ * Tells which volumes do not tell names apart by case, as {@link FoldedName} compares them. The generator and the
+ * annotation processor both refuse two names a volume would take for one file, where that volume holds their files, and
+ * only there.
  */
 public final class CaseFolding {
 
     private CaseFolding() {
-    }
-
-    /**
-     * {@code name} with every character in one case, as {@link String#equalsIgnoreCase} compares characters, so
-     * two names that differ only in case have the same key.
-     */
-    public static String key(String name) {
-        StringBuilder key = new StringBuilder(name.length());
-        name.codePoints().forEach((int codePoint) ->
-                key.appendCodePoint(Character.toLowerCase(Character.toUpperCase(codePoint))));
-        return key.toString();
     }
 
     /**
@@ -39,7 +30,7 @@ public final class CaseFolding {
         while (probed != null) {
             Path name = probed.getFileName();
             if (name != null && Files.exists(probed)) {
-                Optional<String> otherCase = otherCase(name.toString());
+                Optional<Path> otherCase = otherCase(name);
                 if (otherCase.isPresent()) {
                     Path other = probed.resolveSibling(otherCase.get());
                     return Files.exists(other) && Files.isSameFile(other, probed);
@@ -50,13 +41,15 @@ public final class CaseFolding {
         return false;
     }
 
-    /** {@code name} with its first letter that has another case in that case; empty when no letter has one. */
-    private static Optional<String> otherCase(String name) {
+    /** {@code fileName}, a name alone, with its first letter that has another case in that case; empty when no letter has one. */
+    private static Optional<Path> otherCase(Path fileName) {
+        String name = fileName.toString();
         for (int index = 0; index < name.length(); index++) {
             char letter = name.charAt(index);
             char other = Character.isUpperCase(letter) ? Character.toLowerCase(letter) : Character.toUpperCase(letter);
             if (other != letter) {
-                return Optional.of(name.substring(0, index) + other + name.substring(index + 1));
+                return Optional.of(fileName.resolveSibling(
+                        name.substring(0, index) + other + name.substring(index + 1)));
             }
         }
         return Optional.empty();

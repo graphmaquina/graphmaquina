@@ -11,7 +11,9 @@ import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.name.UriScheme;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -139,7 +141,7 @@ public final class SourceDeclarations {
         Diagnostic<? extends JavaFileObject> first = errors.get(0);
         Optional<SourceLocation> location = location(first, project);
         StringBuilder message = new StringBuilder(problem).append(": ")
-                .append(location.map(anchor -> anchor.path() + ':' + anchor.line() + ": ").orElse(""))
+                .append(location.map(anchor -> anchor.path().value() + ':' + anchor.line() + ": ").orElse(""))
                 .append(first.getMessage(Locale.ROOT));
         if (errors.size() > 1) {
             message.append(" (and ").append(errors.size() - 1).append(" further javac error")
@@ -153,7 +155,7 @@ public final class SourceDeclarations {
     private static Optional<SourceLocation> location(Diagnostic<? extends JavaFileObject> diagnostic,
             Optional<Path> project) {
         JavaFileObject source = diagnostic.getSource();
-        if (source == null || project.isEmpty() || !"file".equals(source.toUri().getScheme())) {
+        if (source == null || project.isEmpty() || !UriScheme.FILE.isOf(source.toUri())) {
             return Optional.empty();
         }
         return Optional.of(new SourceLocation(relative(project.get(), Path.of(source.toUri())),
@@ -174,7 +176,7 @@ public final class SourceDeclarations {
      * export index that publishes it does not depend on the machine that built it. A file the project directory
      * cannot be relativized against, such as one on another drive, keeps its absolute path.
      */
-    static String relative(Path project, Path file) {
+    static SourcePath relative(Path project, Path file) {
         Path target = file.toAbsolutePath().normalize();
         Path shown;
         try {
@@ -182,11 +184,6 @@ public final class SourceDeclarations {
         } catch (IllegalArgumentException differentRoot) {
             shown = target;
         }
-        return portable(shown.toString(), shown.getFileSystem().getSeparator());
-    }
-
-    /** {@code path} with every {@code separator} of the file system it was read from replaced by a forward slash. */
-    static String portable(String path, String separator) {
-        return path.replace(separator, "/");
+        return SourcePath.of(shown);
     }
 }

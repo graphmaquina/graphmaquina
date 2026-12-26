@@ -1,5 +1,6 @@
 package io.github.graphmaquina.codegen.manifest;
 
+import io.github.graphmaquina.codegen.name.RelativePath;
 import java.util.List;
 import lombok.NonNull;
 
@@ -24,8 +25,9 @@ import lombok.NonNull;
  * attributes, by reading them, to the types whose sources the inventories list and the types the processor inventory
  * names; any other file is never touched, whatever its name looks like.</p>
  */
-public record OwnedOutputs(int schemaVersion, @NonNull List<String> sources,
-        @NonNull List<String> binaries, @NonNull List<String> resources, @NonNull List<String> excludedBinaries) {
+public record OwnedOutputs(int schemaVersion, @NonNull List<RelativePath> sources,
+        @NonNull List<RelativePath> binaries, @NonNull List<RelativePath> resources,
+        @NonNull List<RelativePath> excludedBinaries) {
 
     public OwnedOutputs {
         sources = List.copyOf(sources);

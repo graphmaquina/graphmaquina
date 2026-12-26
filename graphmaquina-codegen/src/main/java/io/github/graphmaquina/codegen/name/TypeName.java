@@ -71,6 +71,16 @@ public record TypeName(@NonNull String value) implements Comparable<TypeName> {
         return new BinaryName(value);
     }
 
+    /** Where the source of this type, a top-level type, stands below its source root. */
+    public RelativePath sourceFile() {
+        return RelativePath.of(value, FileKind.JAVA_SOURCE);
+    }
+
+    /** This name as {@link FoldedName} compares it. */
+    public FoldedName folded() {
+        return FoldedName.of(value);
+    }
+
     @Override
     public int compareTo(TypeName other) {
         return value.compareTo(other.value);

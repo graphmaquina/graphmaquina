@@ -107,7 +107,7 @@ final class ExportIndexWriter {
         try {
             byte[] encoded = encode(index);
             FileObject resource = environment.getFiler()
-                    .createResource(StandardLocation.CLASS_OUTPUT, "", GenerationFiles.PENDING_INDEX);
+                    .createResource(StandardLocation.CLASS_OUTPUT, "", GenerationFiles.PENDING_INDEX.value());
             try (OutputStream out = resource.openOutputStream()) {
                 out.write(encoded);
             }

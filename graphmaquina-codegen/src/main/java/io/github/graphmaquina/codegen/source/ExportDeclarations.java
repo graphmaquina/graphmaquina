@@ -490,7 +490,7 @@ public final class ExportDeclarations {
     }
 
     private static String at(SourceLocation origin) {
-        return origin.path() + ':' + origin.line();
+        return origin.path().value() + ':' + origin.line();
     }
 
     private static Map<TypeName, SymbolKind> roles() {

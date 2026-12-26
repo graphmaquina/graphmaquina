@@ -12,6 +12,7 @@ import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.ProducerJars;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -215,7 +216,7 @@ class DependencyExportsTest {
         GraphDescriptor graph = new GraphDescriptor(new TypeName(facade), new PackageName("fx"),
                 new RenderedType("fx.Document"), new TypeName("fx." + name + "Status"), List.of(new StateName("DRAFT")),
                 new TypeName("fx." + name + "Event"), List.of(new TransitionName("PUBLISH")), List.of(),
-                new SourceLocation("src/fx/" + name + ".java", 1, 1));
+                new SourceLocation(new SourcePath("src/fx/" + name + ".java"), 1, 1));
         return new ExportIndex(2, ToolVersion.current(), new CompilationId(compilationId),
                 new GenerationModel(List.of(graph), List.of()), List.of(new TypeName(facade + "Graph.Transition")));
     }

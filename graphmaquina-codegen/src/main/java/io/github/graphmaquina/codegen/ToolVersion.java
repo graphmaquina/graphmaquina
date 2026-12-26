@@ -1,5 +1,6 @@
 package io.github.graphmaquina.codegen;
 
+import io.github.graphmaquina.codegen.name.RelativePath;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -17,7 +18,8 @@ import lombok.NonNull;
  */
 public record ToolVersion(@NonNull String value) {
 
-    private static final String RESOURCE = "version.properties";
+    /** Where the build stamps the version, beside this class. */
+    private static final RelativePath RESOURCE = new RelativePath("version.properties");
 
     /**
      * The version of the running generator.
@@ -28,7 +30,7 @@ public record ToolVersion(@NonNull String value) {
      */
     public static ToolVersion current() {
         Properties properties = new Properties();
-        try (InputStream resource = ToolVersion.class.getResourceAsStream(RESOURCE)) {
+        try (InputStream resource = ToolVersion.class.getResourceAsStream(RESOURCE.value())) {
             if (resource == null) {
                 throw new IllegalStateException("the StateGraph generator resource io/github/graphmaquina/codegen/"
                     + RESOURCE + " is missing; this tool jar is incomplete");

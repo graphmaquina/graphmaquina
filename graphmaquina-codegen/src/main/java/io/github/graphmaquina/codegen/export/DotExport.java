@@ -11,6 +11,9 @@ import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.name.BinaryName;
+import io.github.graphmaquina.codegen.name.FileKind;
+import io.github.graphmaquina.codegen.name.FoldedName;
+import io.github.graphmaquina.codegen.name.RelativePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.output.CaseFolding;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -32,6 +35,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import lombok.NonNull;
 
 /**
@@ -57,9 +61,6 @@ import lombok.NonNull;
  */
 public final class DotExport {
 
-    /** The extension of a diagram's file. */
-    private static final String EXTENSION = ".dot";
-
     private DotExport() {
     }
 
@@ -75,24 +76,24 @@ public final class DotExport {
      */
     public static List<Path> export(@NonNull ExportRequest request) throws IOException {
         ExportIndex index = index(request.classesOutput());
-        Map<String, String> diagrams = new LinkedHashMap<>();
+        Map<RelativePath, String> diagrams = new LinkedHashMap<>();
         if (!index.model().graphs().isEmpty()) {
             try (URLClassLoader loader = new URLClassLoader(urls(request.classpath()),
                     ClassLoader.getPlatformClassLoader())) {
                 Renderer renderer = Renderer.of(loader);
                 for (GraphDescriptor graph : index.model().graphs()) {
-                    diagrams.put(graph.facade() + EXTENSION,
+                    diagrams.put(new RelativePath(graph.facade().value() + FileKind.DOT_DIAGRAM),
                             renderer.render(graph.facade(), companion(graph), loader));
                 }
             }
         }
         Path output = request.outputDirectory();
-        refuseFoldedNames(diagrams, output);
+        refuseFoldedNames(diagrams.keySet(), output);
         Files.createDirectories(output);
         removeDiagrams(output);
         List<Path> written = new ArrayList<>();
-        for (Map.Entry<String, String> diagram : diagrams.entrySet()) {
-            written.add(Files.writeString(output.resolve(diagram.getKey()), diagram.getValue(), StandardCharsets.UTF_8)
+        for (Map.Entry<RelativePath, String> diagram : diagrams.entrySet()) {
+            written.add(Files.writeString(diagram.getKey().under(output), diagram.getValue(), StandardCharsets.UTF_8)
                     .toAbsolutePath());
         }
         return List.copyOf(written);
@@ -100,7 +101,7 @@ public final class DotExport {
 
     /** The index {@code classesOutput} publishes, refused when it is missing or another tool version wrote it. */
     private static ExportIndex index(Path classesOutput) throws IOException {
-        Path published = classesOutput.resolve(GenerationFiles.PUBLISHED_INDEX);
+        Path published = GenerationFiles.PUBLISHED_INDEX.under(classesOutput);
         if (!Files.isRegularFile(published)) {
             throw new CodegenException(DiagnosticCode.SG602, "the compilation whose classes are in "
                 + classesOutput + " publishes no StateGraph index at " + published
@@ -133,13 +134,13 @@ public final class DotExport {
      * Refuses two diagrams whose file names differ only in case, where the volume of {@code output} does not tell
      * names apart.
      */
-    private static void refuseFoldedNames(Map<String, String> diagrams, Path output) throws IOException {
+    private static void refuseFoldedNames(Set<RelativePath> diagrams, Path output) throws IOException {
         if (!CaseFolding.folds(output)) {
             return;
         }
-        Map<String, String> folded = new HashMap<>();
-        for (String name : diagrams.keySet()) {
-            String other = folded.putIfAbsent(CaseFolding.key(name), name);
+        Map<FoldedName, RelativePath> folded = new HashMap<>();
+        for (RelativePath name : diagrams) {
+            RelativePath other = folded.putIfAbsent(name.folded(), name);
             if (other != null) {
                 throw new CodegenException(DiagnosticCode.SG603, "the diagrams " + other + " and " + name
                     + " would take one file in " + output + ", whose volume does not tell names apart by case:"
@@ -151,7 +152,7 @@ public final class DotExport {
     /** Deletes the {@code .dot} entries directly in {@code output} that are no directory. */
     private static void removeDiagrams(Path output) throws IOException {
         List<Path> diagrams = new ArrayList<>();
-        try (DirectoryStream<Path> entries = Files.newDirectoryStream(output, "*" + EXTENSION)) {
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(output, "*" + FileKind.DOT_DIAGRAM)) {
             for (Path entry : entries) {
                 if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
                     diagrams.add(entry);
