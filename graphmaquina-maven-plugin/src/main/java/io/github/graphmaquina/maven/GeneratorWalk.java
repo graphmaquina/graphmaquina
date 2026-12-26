@@ -11,23 +11,12 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * How the generator walks a source root it is handed whole, where that differs from what the scanner of the compiler
  * selects under it.
  */
 final class GeneratorWalk {
-
-    /**
-     * The directories the generator's walk of a whole root leaves out that the scanner of the compiler leaves out with
-     * everything inside them as well, since an exclude ending in {@code /**} names each: those of the version control
-     * systems both lists name. Nothing below one is read on either side.
-     */
-    private static final Set<PathName> PRUNED_ALIKE = Stream.of("CVS", "SCCS", ".svn", ".bzr", ".hg", ".git")
-        .map(PathName::new).collect(Collectors.toUnmodifiableSet());
 
     private GeneratorWalk() {
     }
@@ -56,8 +45,7 @@ final class GeneratorWalk {
 
                 @Override
                 public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) {
-                    return !directory.equals(root)
-                            && PRUNED_ALIKE.contains(new PathName(directory.getFileName().toString()))
+                    return !directory.equals(root) && prunedAlike(new PathName(directory.getFileName().toString()))
                         ? FileVisitResult.SKIP_SUBTREE
                         : FileVisitResult.CONTINUE;
                 }
@@ -88,6 +76,15 @@ final class GeneratorWalk {
         return !differences.isEmpty();
     }
 
+    /**
+     * Whether the generator's walk of a whole root leaves out a directory named {@code directory} that the scanner of
+     * the compiler leaves out with everything inside it as well: those of the version control systems both lists name.
+     * Nothing below one is read on either side.
+     */
+    private static boolean prunedAlike(PathName directory) {
+        return GeneratorContract.walkExcludes(directory) && SourcePatterns.leavesOutEverythingIn(directory);
+    }
+
     /** The names of the path from {@code root} to {@code path}; a single empty name for {@code root} itself. */
     private static List<PathName> names(Path root, Path path) {
         List<PathName> names = new ArrayList<>();
@@ -102,21 +99,6 @@ final class GeneratorWalk {
      * whether one of the names before its last one is.
      */
     private static boolean insideWhatTheWalkExcludes(List<PathName> names) {
-        return names.subList(0, names.size() - 1).stream().anyMatch(GeneratorWalk::walkExcludes);
-    }
-
-    /**
-     * Whether the generator's walk of a whole root leaves out a directory named {@code directory}, with everything
-     * inside it: whether a default exclude of Ant names it, as {@code ._*}, {@code *~}, {@code #*#}, {@code .#*},
-     * {@code %*%} or one of {@link GeneratorContract#WALK_EXCLUDED_NAMES}.
-     */
-    private static boolean walkExcludes(PathName directory) {
-        String name = directory.value();
-        return name.startsWith("._")
-            || GeneratorContract.WALK_EXCLUDED_NAMES.contains(directory)
-            || name.endsWith("~")
-            || (name.length() > 1 && name.startsWith("#") && name.endsWith("#"))
-            || name.startsWith(".#")
-            || (name.length() > 1 && name.startsWith("%") && name.endsWith("%"));
+        return names.subList(0, names.size() - 1).stream().anyMatch(GeneratorContract::walkExcludes);
     }
 }

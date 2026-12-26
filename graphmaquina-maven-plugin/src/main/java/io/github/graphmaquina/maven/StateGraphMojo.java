@@ -751,5 +751,10 @@ public abstract class StateGraphMojo extends AbstractMojo {
 
         /** The packaging of a parent and of an aggregator, which binds no compiler. */
         private static final Packaging POM = new Packaging("pom");
+
+        @Override
+        public String toString() {
+            return value;
+        }
     }
 }

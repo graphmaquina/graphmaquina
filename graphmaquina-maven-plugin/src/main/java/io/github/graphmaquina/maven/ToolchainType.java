@@ -11,4 +11,9 @@ record ToolchainType(@NonNull String value) {
 
     /** The type a compilation of Java sources selects, and the generator runs on. */
     static final ToolchainType JDK = new ToolchainType("jdk");
+
+    @Override
+    public String toString() {
+        return value;
+    }
 }

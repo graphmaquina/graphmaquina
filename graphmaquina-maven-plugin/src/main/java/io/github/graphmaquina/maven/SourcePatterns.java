@@ -120,6 +120,14 @@ final class SourcePatterns {
     }
 
     /**
+     * Whether a default exclude that ends in {@code /**} names {@code directory}, so that the scanner of the compiler
+     * reads nothing inside it, rather than leaving out only the files of that name.
+     */
+    static boolean leavesOutEverythingIn(PathName directory) {
+        return DEFAULT_EXCLUDES.contains(new SourcePattern("**/" + directory + "/**"));
+    }
+
+    /**
      * Whether these patterns narrow the sources of a root at all. When they do not, javac compiles every Java
      * source under the root that the default excludes of its scanner leave. A root the execution does not narrow
      * is handed to the generator whole, unless javac compiles a source under it that the generator's walk leaves out
@@ -399,6 +407,11 @@ final class SourcePatterns {
 
         /** The name that stands for any number of names, none included, rather than for one. */
         static final NamePattern ANY_NAMES = new NamePattern("**");
+
+        @Override
+        public String toString() {
+            return value;
+        }
 
         /**
          * Whether one name of a path matches this one, as {@code SelectorUtils.match} of plexus-utils

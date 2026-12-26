@@ -51,9 +51,9 @@ final class GeneratorContract {
      * version control systems, and the {@code .DS_Store} of macOS. Owner:
      * {@code io.github.graphmaquina.codegen.source.Bootstrap}.
      */
-    static final Set<PathName> WALK_EXCLUDED_NAMES = Stream.of("CVS", ".cvsignore", "SCCS", "vssver.scc", ".svn",
-        ".git", ".gitattributes", ".gitignore", ".gitmodules", ".hg", ".hgignore", ".hgsub", ".hgsubstate", ".hgtags",
-        ".bzr", ".bzrignore", ".DS_Store").map(PathName::new).collect(Collectors.toUnmodifiableSet());
+    private static final Set<PathName> WALK_EXCLUDED_NAMES = Stream.of("CVS", ".cvsignore", "SCCS", "vssver.scc",
+        ".svn", ".git", ".gitattributes", ".gitignore", ".gitmodules", ".hg", ".hgignore", ".hgsub", ".hgsubstate",
+        ".hgtags", ".bzr", ".bzrignore", ".DS_Store").map(PathName::new).collect(Collectors.toUnmodifiableSet());
 
     /** The annotation processor, as a dependency names it. Owner: the build of {@code graphmaquina-processor}. */
     static final Coordinates PROCESSOR = new Coordinates(Coordinates.STATEGRAPH_PLUGIN.group(),
@@ -86,6 +86,22 @@ final class GeneratorContract {
             throw new IllegalStateException("this Java runtime provides no SHA-256, which every Java runtime must",
                 absent);
         }
+    }
+
+    /**
+     * Whether the generator's walk of a whole root leaves out a directory named {@code directory}, with everything
+     * inside it: whether a default exclude of Ant names it, as {@code ._*}, {@code *~}, {@code #*#}, {@code .#*},
+     * {@code %*%} or one of {@link #WALK_EXCLUDED_NAMES}. Owner:
+     * {@code io.github.graphmaquina.codegen.source.Bootstrap}.
+     */
+    static boolean walkExcludes(PathName directory) {
+        String name = directory.value();
+        return name.startsWith("._")
+            || WALK_EXCLUDED_NAMES.contains(directory)
+            || name.endsWith("~")
+            || (name.length() > 1 && name.startsWith("#") && name.endsWith("#"))
+            || name.startsWith(".#")
+            || (name.length() > 1 && name.startsWith("%") && name.endsWith("%"));
     }
 
     /** The operations of the generator this plugin runs, as its command line names them. Owner: {@code CodegenMain}. */

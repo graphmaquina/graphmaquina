@@ -207,5 +207,10 @@ final class CompilerExecutionOrder {
      * @param value the id, as Maven names the lifecycle
      */
     private record LifecycleId(@NonNull String value) {
+
+        @Override
+        public String toString() {
+            return value;
+        }
     }
 }
