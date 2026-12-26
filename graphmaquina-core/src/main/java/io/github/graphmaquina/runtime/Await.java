@@ -60,6 +60,12 @@ import lombok.RequiredArgsConstructor;
  * single-flight cache hands its in-flight load to every caller, carries one registration, not one per call. A latch
  * wait that times out or is interrupted unlinks its own queue node, so the shared bridge grows with nothing. Nothing is
  * remembered for a stage that completes within its budget, and the lookup allocates nothing while the table is empty.
+ *
+ * <p>A stage found complete although its remembered bridge is not gets a bridge of its own, which handle completes at
+ * once. The JDK runs the dependents of a stage from the last registered to the first, so a wait made inside a dependent
+ * that the application registered after the remembered bridge would block on a callback that runs only once that
+ * dependent returns. Only a CompletableFuture says whether it is complete without another registration: a wait made
+ * that way on a stage that is none, or on the JDK's minimal stage, which refuses to say, lasts until its deadline.
  */
 final class Await {
 
@@ -250,11 +256,27 @@ final class Await {
     }
 
     /**
-     * Blocks on the bridge {@code pending} remembers for {@code stage}, or on a new one registered with a single handle
-     * call, which {@code pending} remembers if the wait ends before the stage completes.
+     * Whether {@code stage} says that it is complete. Only a hint, which chooses the bridge to wait on: the outcome is
+     * read through handle whatever a subclass answers here.
+     */
+    private static boolean saysComplete(CompletionStage<?> stage) {
+        try {
+            return stage instanceof CompletableFuture<?> future && future.isDone();
+        } catch (UnsupportedOperationException refused) {
+            return false;
+        }
+    }
+
+    /**
+     * Blocks on the bridge {@code pending} remembers for {@code stage}, unless the stage says that it is complete, or
+     * on a new one registered with a single handle call, which {@code pending} remembers if the wait ends before the
+     * stage completes.
      */
     static <T> T await(Pending pending, CompletionStage<T> stage, long deadlineNanos) {
         Optional<Bridge<T>> remembered = pending.find(stage);
+        if (remembered.isPresent() && saysComplete(stage)) {
+            remembered = Optional.empty();
+        }
         Bridge<T> bridge = remembered.orElseGet(Bridge::new);
         if (remembered.isEmpty()) {
             stage.handle(bridge);

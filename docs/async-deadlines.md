@@ -92,6 +92,12 @@ a new wrapper of a shared future on each call, such as `shared.thenApply(...)`, 
 which the engine remembers too, until the shared future completes. A `CompletionStage` implementation of your own
 keeps whatever its own `handle` keeps.
 
+A stage that is complete when a later wait on it begins is taken at once, also inside a callback that the stage's own
+completion runs, as when `shared.thenAccept(...)` calls a machine whose action returns `shared` again. The engine
+asks `isDone()` for that, which only a `CompletableFuture` answers. After an earlier wait on it gave up, do not make
+such a call inside a callback of a `CompletionStage` implementation of your own or of `minimalCompletionStage()`: its
+wait lasts until the deadline.
+
 ![After an engine wait times out, graph state does not commit. The user stage and external service can finish later, but that completion does not resume the aborted graph transaction.](images/async-late-completion.svg)
 
 The same story as a sequence, for an action whose service answers after the wait gave up:

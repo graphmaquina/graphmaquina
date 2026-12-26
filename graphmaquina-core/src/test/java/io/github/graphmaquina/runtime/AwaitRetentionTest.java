@@ -570,4 +570,41 @@ class AwaitRetentionTest {
         assertInstanceOf(Outcome.Applied.class, called.join());
         assertEquals(REVIEW, doc.status());
     }
+
+    /**
+     * How a call ends whose action returns {@code stage}, made in a dependent of {@code stage} as {@code completion}
+     * completes it, after an earlier wait on it timed out; {@code machine} lets the call wait two seconds.
+     */
+    private static String endInADependent(CompletableFuture<ActionOutcome> stage, Runnable completion) {
+        aborted(acting(stage), "timed out");
+        StateMachine<Doc, DocStatus, DocTransition> machine = acting(
+                (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> stage, Optional.empty(),
+                Duration.ofSeconds(2));
+        AtomicReference<String> end = new AtomicReference<>();
+        stage.whenComplete((ActionOutcome ok, Throwable error) -> {
+            try {
+                end.set(machine.execute(new Doc("dependent", DRAFT), SUBMIT).status().name());
+            } catch (TransitionAbortedException abort) {
+                end.set("aborted by " + abort.getCause());
+            }
+        });
+        completion.run();
+        return end.get();
+    }
+
+    /** The same call takes a remembered stage's failure at once too: the stage is complete when the wait begins. */
+    @Test
+    void aCallInADependentOfARememberedStageTakesItsFailure() {
+        CompletableFuture<ActionOutcome> shared = new CompletableFuture<>();
+        IllegalStateException failure = new IllegalStateException("the load failed");
+        assertEquals("aborted by " + failure,
+                endInADependent(shared, () -> shared.completeExceptionally(failure)));
+    }
+
+    /** So it does the value of a subclass of CompletableFuture, which it asks only whether it is complete. */
+    @Test
+    void aCallInADependentOfARememberedSubclassStageTakesItsValue() {
+        CountingFuture<ActionOutcome> shared = new CountingFuture<>();
+        assertEquals("APPLIED", endInADependent(shared, () -> shared.complete(ActionOutcome.ok())));
+    }
 }
