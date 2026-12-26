@@ -9,8 +9,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Verifies that a host builds when it inherits a marked method from a class file whose types carry type annotations,
- * as those of Jakarta Validation are. From Java 22 on javac gives the types of a class file with their annotations, so
- * these tests tell the generator and the processor apart only on a recent JDK.
+ * as those of Jakarta Validation are. The compiler of Java 25 gives the types of a class file with their annotations and
+ * the one of Java 21 without them, so this test can only fail on the newer one; {@code TypeUsesTest} of the generator
+ * covers the same reading on both.
  */
 class AnnotatedBinaryTypesTest {
 
