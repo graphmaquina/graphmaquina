@@ -44,7 +44,7 @@ final class Submachines {
      * <ul>
      *   <li>When that state holds a sub-machine in the step's own graph, the step has just entered it, and
      *       {@link #exitEntered} runs the node's exit if the child it started already stands in a terminal state.</li>
-     *   <li>Unless that exit ran, or the exit of a descendant moved the entity on, {@link #exitParent} runs the
+     *   <li>Unless that exit, or the exit of a descendant, moved the entity on, {@link #exitParent} runs the
      *       parent's exit when the binding check found the binding that holds the stepping entity and the state is
      *       terminal in the entity's graph.</li>
      * </ul>
@@ -76,9 +76,12 @@ final class Submachines {
         S current = machine.key().states().cast(tx.uow().pendingState(ref).orElseThrow());
         if (machine.bindsSubmachines()) {
             Optional<SubmachineSpec<E, S, T, ?, ?, ?>> bound = machine.definition().submachine(current);
-            if (bound.isPresent() && (exitEntered(tx, machine, ref, entity, bound.get(), depth, machine, ref,
-                    result.from(), last, reached, original) || tx.uow().pendingState(ref).orElseThrow() != current)) {
-                return result;
+            if (bound.isPresent()) {
+                exitEntered(tx, machine, ref, entity, bound.get(), depth, machine, ref, result.from(), last, reached,
+                        original);
+                if (tx.uow().pendingState(ref).orElseThrow() != current) {
+                    return result;
+                }
             }
         }
         if (holder.isPresent() && machine.definition().terminals().contains(current)) {
@@ -99,9 +102,8 @@ final class Submachines {
      * the exit runs only if its state, read again, is terminal. The position of the log at the selection marks what
      * came after; starts are never compared by value. {@code original} is the throwable that selected the failure
      * route of that entering step, if one did, for {@link #exit}.
-     * Returns whether the node's own exit ran.
      */
-    private static <E, S extends Enum<S>, T extends Enum<T>, P, Q extends Enum<Q>, U extends Enum<U>> boolean
+    private static <E, S extends Enum<S>, T extends Enum<T>, P, Q extends Enum<Q>, U extends Enum<U>> void
             exitEntered(Transaction tx, DefaultStateMachine<E, S, T> machine, EntityRef ref, E entity,
                         SubmachineSpec<E, S, T, P, Q, U> spec, int depth, DefaultStateMachine<?, ?, ?> origin,
                         EntityRef originRef, Enum<?> from, Enum<?> last, Enum<?> reached,
@@ -110,7 +112,7 @@ final class Submachines {
         Optional<LogEntry.Start> selected = uow.lastStartUnder(ref);
         if (selected.isEmpty() || selected.get().node() != spec.state()
                 || !selected.get().ref().key().equals(spec.childKey())) {
-            return false;
+            return;
         }
         LogEntry.Start start = selected.get();
         int selectedAt = uow.savepoint();
@@ -128,14 +130,12 @@ final class Submachines {
         if (uow.inFlight(ref).isPresent() || uow.pendingState(ref).orElseThrow() != spec.state()
                 || (reentry.isPresent() && reentry.get().node() == spec.state()
                         && !reentry.get().ref().equals(start.ref()))) {
-            return false;
+            return;
         }
         state = spec.childKey().states().cast(uow.pendingState(start.ref()).orElseThrow());
-        if (!childMachine.definition().terminals().contains(state)) {
-            return false;
+        if (childMachine.definition().terminals().contains(state)) {
+            exit(tx, machine, ref, spec, start.ref(), state, origin, originRef, from, last, reached, depth, original);
         }
-        exit(tx, machine, ref, spec, start.ref(), state, origin, originRef, from, last, reached, depth, original);
-        return true;
     }
 
     /**
