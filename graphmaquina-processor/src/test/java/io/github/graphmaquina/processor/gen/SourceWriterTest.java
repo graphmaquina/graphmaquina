@@ -1,0 +1,83 @@
+package io.github.graphmaquina.processor.gen;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The text of a generated file as {@link SourceWriter} answers it: its lines at their indentation, its documentation
+ * comments within the width it promises, and nothing but printable ASCII.
+ */
+class SourceWriterTest {
+
+    /** A documentation text of exactly the width one line takes. */
+    private static final String FULL_LINE = "word ".repeat(19) + "words";
+
+    /** Every call answers the writer, so a file is written as one chain. */
+    @Test
+    void aFileIsWrittenAsOneChain() {
+        String source = new SourceWriter()
+                .packageDeclaration("fx")
+                .javadoc("A type.", List.of())
+                .open("interface Type")
+                .javadoc("An operation.", List.of("@param text the text", "@return the answer"))
+                .line("String answer(String text);")
+                .close()
+                .blank()
+                .line("// end")
+                .toString();
+
+        assertEquals("""
+                package fx;
+
+                /** A type. */
+                interface Type {
+                    /**
+                     * An operation.
+                     *
+                     * @param text the text
+                     * @return the answer
+                     */
+                    String answer(String text);
+                }
+
+                // end
+                """, source);
+    }
+
+    @Test
+    void theUnnamedPackageIsNotDeclared() {
+        assertEquals("class Type;\n", new SourceWriter().packageDeclaration("").line("class Type;").toString());
+    }
+
+    @Test
+    void aDocumentationTextTakesOneLineUpToItsWidth() {
+        assertEquals(100, FULL_LINE.length());
+
+        assertEquals("/** " + FULL_LINE + " */\n", new SourceWriter().javadoc(FULL_LINE, List.of()).toString());
+        assertEquals("/**\n * " + FULL_LINE.substring(0, 94) + "\n * wordsy\n */\n",
+                new SourceWriter().javadoc(FULL_LINE + "y", List.of()).toString());
+    }
+
+    @Test
+    void aWrappedLineIsFilledUpToTheWidth() {
+        assertEquals("/**\n * " + FULL_LINE + "\n * more\n */\n",
+                new SourceWriter().javadoc(FULL_LINE + " more", List.of()).toString());
+    }
+
+    /** A long name cannot be broken, so it takes a line of its own, with no empty one before it. */
+    @Test
+    void aWordWiderThanALineTakesItsOwn() {
+        String name = "n".repeat(101);
+
+        assertEquals("/**\n * " + name + "\n * is long\n */\n",
+                new SourceWriter().javadoc(name + " is long", List.of()).toString());
+    }
+
+    /** The space and the tilde are the first and the last printable characters; the next one is escaped. */
+    @Test
+    void onlyPrintableAsciiIsWrittenAsItIs() {
+        assertEquals("a ~ \\u007f \\u00e9 \\u001f\n", new SourceWriter().line("a ~ \u007f \u00e9 \u001f").toString());
+    }
+}
