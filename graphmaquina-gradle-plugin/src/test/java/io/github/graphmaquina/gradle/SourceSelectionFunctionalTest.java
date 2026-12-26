@@ -489,9 +489,9 @@ class SourceSelectionFunctionalTest {
 
     /**
      * Gradle leaves out of a source directory, with everything inside it, every directory a default exclude names,
-     * not only the directory of a version control system: one named like an editor's backup or lock file, such as
-     * {@code old~} or {@code .#old}, like an AppleDouble companion or like a file of a version control system, such
-     * as {@code .gitignore}. javac never compiles a file inside one, and the generator, handed the source directory
+     * the directory of a version control system, such as {@code .git}, and one named like an editor's backup or lock
+     * file, such as {@code old~} or {@code .#old}, like an AppleDouble companion or like a file of a version control
+     * system, such as {@code .gitignore}. javac never compiles a file inside one, and the generator, handed the source directory
      * whole, never reads one either.
      */
     @Test
@@ -501,7 +501,7 @@ class SourceSelectionFunctionalTest {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
         for (String directory : List.of("~", "old~", "#old#", ".#old", "%old%", "._old", ".DS_Store", ".cvsignore",
                 "vssver.scc", ".gitattributes", ".gitignore", ".gitmodules", ".hgignore", ".hgsub", ".hgsubstate",
-                ".hgtags", ".bzrignore")) {
+                ".hgtags", ".bzrignore", "CVS", "SCCS", ".svn", ".git", ".hg", ".bzr")) {
             fixture.writeFile("src/main/java/fx/" + directory + "/Junk.java", junk);
         }
 
