@@ -300,16 +300,16 @@ final class ClasspathDeclarations implements AutoCloseable {
         }
         ModuleElement unnamed = elements.getModuleOf(obscuring);
         for (int top = segments.size() - 1; top > 0; top--) {
-            String packageText = PackageName.of(segments.subList(0, top)).value();
-            PackageElement owner = unnamed == null ? elements.getPackageElement(packageText)
-                    : elements.getPackageElement(unnamed, packageText);
+            PackageName packageName = PackageName.of(segments.subList(0, top));
+            PackageElement owner = unnamed == null ? elements.getPackageElement(packageName.value())
+                    : elements.getPackageElement(unnamed, packageName.value());
             if (owner == null) {
                 continue;
             }
             ModuleElement module = elements.getModuleOf(owner);
-            String typeText = TypeName.of(segments.subList(0, top + 1)).value();
-            TypeElement found = members(topLevel(module == null ? elements.getTypeElement(typeText)
-                    : elements.getTypeElement(module, typeText), segments, top), segments, top);
+            TypeName candidate = TypeName.of(segments.subList(0, top + 1));
+            TypeElement found = members(topLevel(module == null ? elements.getTypeElement(candidate.value())
+                    : elements.getTypeElement(module, candidate.value()), segments, top), segments, top);
             if (found != null) {
                 return found;
             }

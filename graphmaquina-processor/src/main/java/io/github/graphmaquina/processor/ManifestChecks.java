@@ -181,14 +181,14 @@ final class ManifestChecks {
 
     /**
      * One enum of {@code graph}, which its facade passes to {@code Machine} for {@code parameter}: it must still be
-     * declared, still be an enum, and still declare {@code claimed}, whose names {@code named} reads. An enum this
-     * compilation does not declare that the facade, as javac reads it, still passes to {@code Machine}, a type javac
-     * cannot resolve spelled as the index names it, is missing from this compilation's classpath, which says nothing
-     * of the index: that type may live in another artifact the classpath leaves out, or the producer's artifact may
-     * have lost it.
+     * declared, still be an enum, and still declare {@code claimed}, each made what {@code fromText} makes of
+     * its text. An enum this compilation does not declare that the facade, as javac reads it, still passes to
+     * {@code Machine}, a type javac cannot resolve spelled as the index names it, is missing from this compilation's
+     * classpath, which says nothing of the index: that type may live in another artifact the classpath leaves out, or
+     * the producer's artifact may have lost it.
      */
     private static <N> Optional<String> constants(GraphDescriptor graph, MachineParameter parameter, TypeName type,
-            List<N> claimed, Function<String, N> named, MemberIndex members, Types types) {
+            List<N> claimed, Function<String, N> fromText, MemberIndex members, Types types) {
         Optional<TypeElement> found = Optional.ofNullable(CanonicalNames.type(members, type, graph.packageName()));
         if (found.isEmpty() && passesUnresolved(graph, parameter, type, members, types)) {
             return Optional.of("describes the machine " + graph.facade() + " over the " + parameter + " enum " + type
@@ -204,7 +204,7 @@ final class ManifestChecks {
         List<N> declared = new ArrayList<>();
         for (Element member : declaration.get().getEnclosedElements()) {
             if (member.getKind() == ElementKind.ENUM_CONSTANT) {
-                declared.add(named.apply(member.getSimpleName().toString()));
+                declared.add(fromText.apply(member.getSimpleName().toString()));
             }
         }
         if (!declared.equals(claimed)) {

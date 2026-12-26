@@ -59,7 +59,7 @@ final class CompilationMarkerEmitter {
             "StateGraph Gradle plugin also keeps this source out of the sources jar and the API documentation of its",
             "source set; under Maven, a sources or javadoc plugin may still pick it up from the generated source",
             "root. " + JavaSource.NOTICE_TEXT + "</p>");
-        source.line("@GraphCompilation(\"" + escaped(compilationId.value()) + "\")");
+        source.line("@GraphCompilation(\"" + escaped(compilationId) + "\")");
         source.openHolder(simpleName);
         source.closeType();
         return new GeneratedSource(carrier, source.toString());
@@ -78,11 +78,12 @@ final class CompilationMarkerEmitter {
     }
 
     /**
-     * {@code text} as the body of a Java string literal, so any quoting it carries survives: a quote and a
-     * backslash are escaped, and every control character, U+0000 to U+001F, U+007F and U+0080 to U+009F, becomes
+     * {@code compilationId} as the body of a Java string literal, so any quoting it carries survives: a quote and
+     * a backslash are escaped, and every control character, U+0000 to U+001F, U+007F and U+0080 to U+009F, becomes
      * an octal escape, since a line break would end the literal and none of them belongs in source text.
      */
-    private static String escaped(String text) {
+    private static String escaped(CompilationId compilationId) {
+        String text = compilationId.value();
         StringBuilder literal = new StringBuilder(text.length());
         for (int index = 0; index < text.length(); index++) {
             char character = text.charAt(index);
