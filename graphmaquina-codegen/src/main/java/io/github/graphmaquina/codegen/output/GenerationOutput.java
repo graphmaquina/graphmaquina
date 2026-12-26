@@ -50,7 +50,10 @@ import lombok.NonNull;
  * would take out of the root is refused, whether it would replace a file there, even one the previous generation
  * listed, or create one. A separate pending manifest retains ownership across failures, including a partially
  * published generation, so the next run can retire its files: before it touches any source, a publication records
- * there the sources the previous manifests list. A publication that fails after that deletes the manifest, so no
+ * there the sources the previous manifests list. Both list paths below the generated source root without naming it,
+ * so what they list is this root's only while a carrier they list stands in it: every publication puts its carrier in
+ * place before any other source, and a root without it is another directory than the one they describe, as after the
+ * build moved the root, where a file at a listed path is somebody else's. A publication that fails after that deletes the manifest, so no
  * build ever reads a manifest that does not describe the sources on disk. One that fails before it, as when a
  * previous manifest cannot be read or the first write of the pending manifest fails, leaves the manifest in place,
  * since no source has changed yet. A previous manifest that cannot be read at all, such as one of a schema this
@@ -66,6 +69,9 @@ public final class GenerationOutput {
 
     private static final String PENDING = "annotation-manifest.pending.json";
     private static final String STAGING = "generated-staging";
+
+    /** What the path of a carrier below the generated source root starts with. */
+    private static final String CARRIERS = GenerationFiles.CARRIER_PACKAGE.replace('.', '/') + '/';
 
     private GenerationOutput() {
     }
@@ -122,13 +128,14 @@ public final class GenerationOutput {
         Path staging = work.resolve(STAGING);
         // Read outside the failure path below: a previous manifest this run cannot read stays where it is, so the
         // refusal repeats until the user cleans the build instead of the files it owned turning unowned.
-        Set<String> previouslyOwned = ownedSources(List.of(manifestPath, pending));
+        Set<String> listed = ownedSources(List.of(manifestPath, pending));
         // Every generation the generator publishes owns its carrier, so a manifest that owns nothing records none: at
         // most a run that failed before it published, as each run after the work directory was deleted does.
-        boolean recorded = !previouslyOwned.isEmpty() || CompilationOutputs.holdsInventory(work);
+        boolean recorded = !listed.isEmpty() || CompilationOutputs.holdsInventory(work);
+        Set<String> previouslyOwned = describes(listed, request.sourcesOutput()) ? listed : Set.of();
         // Save the last generation before anything that can fail invalidates its active manifest. A failure to save it
         // leaves that manifest in place, since no source has changed yet.
-        remember(pending, manifest, previouslyOwned);
+        remember(pending, manifest, listed);
         try {
             delete(staging);
             requireNoClasspathCollision(request, sources);
@@ -139,8 +146,7 @@ public final class GenerationOutput {
             publishing.addAll(manifest.ownedSources());
             // Only claim new targets after stage has established that none belongs to somebody else.
             remember(pending, manifest, publishing);
-            deletePreviouslyOwned(output, previouslyOwned);
-            List<Path> published = publish(staging, staged, output);
+            List<Path> published = publish(staging, staged, output, previouslyOwned);
             replace(manifestPath, manifest);
             Files.delete(pending);
             return new GenerationResult(published, manifestPath);
@@ -169,6 +175,15 @@ public final class GenerationOutput {
             }
         }
         return owned;
+    }
+
+    /**
+     * Whether {@code listed}, the sources the manifests list, are paths below {@code output}: whether a carrier among
+     * them stands there.
+     */
+    private static boolean describes(Set<String> listed, Path output) {
+        return listed.stream().anyMatch((String source) -> source.startsWith(CARRIERS)
+                && Files.isRegularFile(output.resolve(source)));
     }
 
     /**
@@ -535,16 +550,36 @@ public final class GenerationOutput {
         }
     }
 
-    /** Moves the staged files into {@code output}, keeping the package path each of them was staged at. */
-    private static List<Path> publish(Path staging, List<Path> staged, Path output) throws IOException {
-        List<Path> published = new ArrayList<>();
+    /**
+     * Replaces the sources {@code previouslyOwned} lists in {@code output} with the staged files, keeping the package
+     * path each of them was staged at. The carrier is moved first, before anything is removed, so whenever this stops
+     * a carrier the pending manifest lists stands in {@code output}, or nothing there has changed yet.
+     */
+    private static List<Path> publish(Path staging, List<Path> staged, Path output, Set<String> previouslyOwned)
+            throws IOException {
+        Set<String> retired = new TreeSet<>(previouslyOwned);
+        Map<Path, Path> targets = new LinkedHashMap<>();
         for (Path file : staged) {
-            Path target = output.resolve(staging.relativize(file).toString());
-            Files.createDirectories(target.getParent());
-            Files.move(file, target, StandardCopyOption.REPLACE_EXISTING);
-            published.add(target);
+            String relative = staging.relativize(file).toString().replace(file.getFileSystem().getSeparator(), "/");
+            Path target = output.resolve(relative);
+            targets.put(file, target);
+            if (relative.startsWith(CARRIERS)) {
+                move(file, target);
+                retired.remove(relative);
+            }
         }
-        return List.copyOf(published);
+        deletePreviouslyOwned(output, retired);
+        for (Map.Entry<Path, Path> target : targets.entrySet()) {
+            if (Files.exists(target.getKey())) {
+                move(target.getKey(), target.getValue());
+            }
+        }
+        return List.copyOf(targets.values());
+    }
+
+    private static void move(Path file, Path target) throws IOException {
+        Files.createDirectories(target.getParent());
+        Files.move(file, target, StandardCopyOption.REPLACE_EXISTING);
     }
 
     /** Removes {@code directory} and everything below it, deepest entry first. */
