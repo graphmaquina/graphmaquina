@@ -40,7 +40,7 @@ final class ManifestEdits {
                 manifest.processorInventory(), manifest.ownedSources()));
     }
 
-    /** Adds {@code dependency} to the indexes the manifest carries for the classpath. */
+    /** Makes what {@code dependency} turns the local index into the only index the manifest carries for the classpath. */
     static void dependency(Compilation.Prepared prepared, UnaryOperator<ExportIndex> dependency) {
         manifest(prepared, (CompileManifest manifest) -> new CompileManifest(manifest.schemaVersion(),
                 manifest.toolVersion(), manifest.local(), List.of(dependency.apply(manifest.local())),

@@ -11,10 +11,10 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * Two machines built in different rounds that share an entity or a host: {@code Docs} in the first round, and
- * {@code Pages} in the second, which brings the text its policy names. javac enters every source again in between, and
- * knows only then what another processor generated, so {@code Pages} is read from the members of its own round, never
- * from those listed for {@code Docs}.
+ * Two machines built in different rounds that share an entity or a host: one in the first round and the other in the
+ * second, which brings a text its declarations name. javac enters every source again in between, and knows only then
+ * what another processor generated, so the second machine is read from the members of its own round, never from those
+ * listed for the first.
  */
 class LaterRoundMembersTest {
 
