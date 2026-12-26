@@ -479,6 +479,9 @@ can verify the new behavior. Include regression coverage and documented consumer
 support already expresses the behavior, demonstrate it with an executable consumer test. Public test APIs
 must also be exercised against the staged artifacts by `:graphmaquina-test:publishedArtifactTest`.
 
+In a checkout of GraphMaquina, `./gradlew :graphmaquina-test:pitest` changes this module's classes one instruction at a
+time with [PIT](https://github.com/hcoles/pitest) and reports the changes that its tests do not notice.
+
 ---
 
 Next: [Testing samples: graphs, outcomes, probes and async](testing-samples.md). Back to the [documentation index](README.md).

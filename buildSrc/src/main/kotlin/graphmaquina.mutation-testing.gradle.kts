@@ -50,5 +50,9 @@ tasks.register<JavaExec>("pitest") {
         temporary.deleteRecursively()
         temporary.mkdirs()
     }
-    doLast { check(report.resolve("mutations.xml").isFile) { "PIT analyzed nothing; its output above says why" } }
+    doLast {
+        // PIT kills its workers, so what their tests delete as the JVM exits is left behind: 25 GB for the processor.
+        temporary.deleteRecursively()
+        check(report.resolve("mutations.xml").isFile) { "PIT analyzed nothing; its output above says why" }
+    }
 }
