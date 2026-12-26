@@ -620,4 +620,18 @@ class AdvanceTest {
         assertEquals(List.of("Done APPLIED GO_FAST FAST"), StepTexts.described(outcome.automaticSteps()));
         assertEquals(LaneStatus.FAST, lane.status());
     }
+
+    /** A lane its holder holds is advanced as any other: when no candidate is admitted, neither of them moves. */
+    @Test
+    void aHeldLaneWhoseCandidatesRejectStaysAndSoDoesItsHolder() {
+        Lane lane = new Lane("l1", LaneStatus.READY);
+        Holder holder = new Holder("h1", HolderStatus.HOLDING, lane);
+        try (MachineRegistry registry = held(holder, lanes(rejecting("the fast lane is closed"),
+                rejecting("the slow lane is closed"), new GuardProbe<>(), false))) {
+            Outcome<Lane, LaneStatus, LaneTransition> outcome = registry.of(LANES).advance(lane);
+            assertEquals(IgnoreReason.NO_CANDIDATE_ADMITTED, outcome.asIgnored().orElseThrow().reason());
+            assertEquals(LaneStatus.READY, lane.status());
+            assertEquals(HolderStatus.HOLDING, holder.status());
+        }
+    }
 }

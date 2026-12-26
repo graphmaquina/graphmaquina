@@ -26,6 +26,7 @@ import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
+import io.github.graphmaquina.error.PoisonedUnitOfWorkException;
 import io.github.graphmaquina.error.StateMachineException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.error.UnknownFacadeException;
@@ -663,5 +664,79 @@ class PoisonTest {
                 peers.remove(first);
             }
         }
+    }
+
+    /** Once the call is poisoned, cascadeAll by facade refuses before it reads the collection. */
+    @Test
+    void aCascadeAllByFacadeOfAPoisonedCallIsRefusedBeforeItsElementsAreRead() {
+        AtomicReference<Throwable> first = new AtomicReference<>();
+        submit.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+            first.set(assertThrows(TransitionAbortedException.class,
+                    () -> ctx.cascade(DOCS, new Doc("2", DRAFT), PUBLISH)));
+            PoisonedUnitOfWorkException refused = assertThrows(PoisonedUnitOfWorkException.class,
+                    () -> ctx.cascadeAll(Facades.Docs.class, Arrays.asList((Doc) null), PUBLISH,
+                            CascadePolicy.FAIL_FAST));
+            assertSame(first.get(), refused.original());
+            return ActionOutcome.ok();
+        };
+        assertSame(assertThrows(TransitionAbortedException.class,
+                () -> machine(false).execute(new Doc("1", DRAFT), SUBMIT)), first.get());
+    }
+
+    /**
+     * A guard of a peer that cascades through the context its caller's action kept, and lets the failure of that
+     * cascade through, ends its own step in that very failure, not in an abort of the guard that wraps it.
+     */
+    @Test
+    void aGuardThatLetsAFailureOfTheCallThroughEndsItsStepInThatFailure() {
+        AtomicReference<TransitionContext<Doc, DocStatus, DocTransition>> kept = new AtomicReference<>();
+        AtomicReference<Throwable> inner = new AtomicReference<>();
+        inStock.verdict = (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+            try {
+                kept.get().cascade(DOCS, new Doc("3", DRAFT), PUBLISH);
+            } catch (TransitionAbortedException aborted) {
+                inner.set(aborted);
+                throw aborted;
+            }
+            return GuardResult.pass();
+        };
+        AtomicReference<Throwable> caught = new AtomicReference<>();
+        swallowing(caught, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+            kept.set(ctx);
+            ctx.cascade(DOCS, new Doc("2", REVIEW), PUBLISH);
+        });
+        TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
+                () -> machine(false).execute(new Doc("1", DRAFT), SUBMIT));
+        assertInstanceOf(TransitionAbortedException.class, inner.get());
+        assertSame(inner.get(), caught.get());
+        assertSame(inner.get(), error);
+    }
+
+    /**
+     * A guard's context kept until the call is poisoned refuses a peer read with an abort of the guard's own step:
+     * the machine, the entity and the edge it guarded, not those of the action that asks.
+     */
+    @Test
+    void aKeptGuardContextRefusesAPeerReadOfAPoisonedCallNamingItsOwnStep() {
+        Doc doc = new Doc("1", DRAFT);
+        Doc peer = new Doc("2", REVIEW);
+        AtomicReference<GuardContext<Doc, DocStatus, DocTransition>> kept = new AtomicReference<>();
+        inStock.verdict = (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+            kept.set(ctx);
+            return GuardResult.pass();
+        };
+        AtomicReference<PoisonedUnitOfWorkException> refused = new AtomicReference<>();
+        submit.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+            ctx.cascade(DOCS, peer, PUBLISH);
+            assertThrows(TransitionAbortedException.class, () -> ctx.cascade(DOCS, new Doc("3", DRAFT), PUBLISH));
+            refused.set(assertThrows(PoisonedUnitOfWorkException.class, () -> kept.get().peer(DOCS)));
+            return ActionOutcome.ok();
+        };
+        assertThrows(TransitionAbortedException.class, () -> machine(false).execute(doc, SUBMIT));
+        assertEquals(DOCS, refused.get().key());
+        assertSame(peer, refused.get().entity());
+        assertEquals(Optional.of(REVIEW), refused.get().from());
+        assertEquals(Optional.of(PUBLISH), refused.get().transition());
+        assertEquals(Optional.of(PUBLISHED), refused.get().to());
     }
 }

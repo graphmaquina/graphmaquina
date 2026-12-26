@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.ActionOutcome;
+import io.github.graphmaquina.api.AsyncTransitionAction;
 import io.github.graphmaquina.api.CallFailure;
 import io.github.graphmaquina.api.CascadePolicy;
 import io.github.graphmaquina.api.GraphDefinition;
@@ -24,6 +25,7 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.error.PoisonedUnitOfWorkException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.Cell;
@@ -44,7 +46,10 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.spi.ToolProvider;
@@ -374,6 +379,102 @@ class CascadeVirtualMachineErrorTest {
         assertEquals("Doc/DocStatus REVIEW -PUBLISH-> PUBLISHED of Doc#peer, cause null, lost cascade",
                 described(abort));
         assertEquals(DRAFT, doc.status());
+    }
+
+    /**
+     * The recovery action of a nested step catches the Error of its cascade and then throws another failure: the call
+     * ends in the abort of the recovery's step that the lost Error left, not in the one that carries that failure.
+     */
+    @Test
+    void aNestedRecoveryActionThatCatchesTheErrorAndThrowsAnotherFailureEndsInTheAbortOfItsStep() {
+        archive.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+            throw new InternalError("jvm");
+        };
+        submit.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+            throw new GatewayException("down");
+        };
+        discard.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+            assertThrows(InternalError.class, () -> ctx.cascade(DOCS, new Doc("q", PUBLISHED), ARCHIVE));
+            throw new IllegalStateException("went on");
+        };
+        publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+            ctx.cascade(DOCS, new Doc("peer", DRAFT), SUBMIT);
+            return ActionOutcome.ok();
+        };
+        TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
+                () -> machine().execute(new Doc("root", REVIEW), PUBLISH));
+        assertEquals("Doc/DocStatus DRAFT -DISCARD-> ARCHIVED of Doc#peer, cause null, lost cascade",
+                described(abort));
+    }
+
+    /** A root's recovery action that catches the Error of its cascade and returns null ends in the same abort. */
+    @Test
+    void aRecoveryActionThatCatchesTheErrorAndReturnsNullEndsInTheAbortOfItsStep() {
+        publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+            throw new InternalError("jvm");
+        };
+        submit.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+            throw new GatewayException("down");
+        };
+        discard.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+            assertThrows(InternalError.class, () -> ctx.cascade(DOCS, new Doc("peer", REVIEW), PUBLISH));
+            return null;
+        };
+        TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
+                () -> machine().execute(new Doc("root", DRAFT), SUBMIT));
+        assertEquals("Doc/DocStatus DRAFT -DISCARD-> ARCHIVED of Doc#root, cause null, lost cascade",
+                described(abort));
+    }
+
+    /** What SUBMIT throws when its action and its recovery action DISCARD are these asynchronous ones. */
+    private TransitionAbortedException abortOf(AsyncTransitionAction<Doc, DocStatus, DocTransition> submitting,
+                                               AsyncTransitionAction<Doc, DocStatus, DocTransition> discarding) {
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS)
+                .initial(DRAFT).terminal(ARCHIVED).terminal(PUBLISHED)
+                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x")
+                .transition(SUBMIT, DRAFT, REVIEW).asyncAction("Submit", submitting)
+                    .failsOn(GatewayException.class).onFailure(DISCARD).endTransition()
+                .transition(PUBLISH, REVIEW, PUBLISHED).action("Publish", publish).endTransition()
+                .transition(DISCARD, DRAFT, ARCHIVED).asyncAction("Discard", discarding).endTransition()
+                .build();
+        StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(graph)
+                .state(Doc::status, Doc::setStatus).identity(Doc::id).asyncTimeout(Duration.ofSeconds(30)).build();
+        return assertThrows(TransitionAbortedException.class, () -> machine.execute(new Doc("root", DRAFT), SUBMIT));
+    }
+
+    /** A stage written by hand whose handle throws {@code failure}. */
+    private static CompletionStage<ActionOutcome> throwingFromHandle(CallFailedException failure) {
+        return new CompletableFuture<>() {
+            @Override
+            public <U> CompletableFuture<U> handle(BiFunction<? super ActionOutcome, Throwable, ? extends U> done) {
+                throw failure;
+            }
+        };
+    }
+
+    /**
+     * An asynchronous action, an edge's or a recovery's, that catches the Error of its cascade and returns a stage
+     * whose handle throws the failure of another call ends in the abort of its step that the lost Error left.
+     */
+    @Test
+    void anActionThatCatchesTheErrorAndReturnsAStageThatRefusesHandleEndsInTheAbortOfItsStep() {
+        publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+            throw new InternalError("jvm");
+        };
+        AsyncTransitionAction<Doc, DocStatus, DocTransition> failing =
+                (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        CompletableFuture.failedFuture(new GatewayException("down"));
+        TransitionAbortedException foreign = abortOf((TransitionContext<Doc, DocStatus, DocTransition> ctx) -> null,
+                failing);
+        AsyncTransitionAction<Doc, DocStatus, DocTransition> losing =
+                (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    assertThrows(InternalError.class, () -> ctx.cascade(DOCS, new Doc("peer", REVIEW), PUBLISH));
+                    return throwingFromHandle(foreign);
+                };
+        assertEquals("Doc/DocStatus DRAFT -SUBMIT-> REVIEW of Doc#root, cause null, lost cascade",
+                described(abortOf(losing, failing)));
+        assertEquals("Doc/DocStatus DRAFT -DISCARD-> ARCHIVED of Doc#root, cause null, lost cascade",
+                described(abortOf(failing, losing)));
     }
 
     /**
