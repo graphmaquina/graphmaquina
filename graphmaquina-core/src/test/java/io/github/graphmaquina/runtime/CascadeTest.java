@@ -22,6 +22,7 @@ import io.github.graphmaquina.error.AmbiguousIdentityException;
 import io.github.graphmaquina.error.CascadeCycleException;
 import io.github.graphmaquina.error.CascadeDepthExceededException;
 import io.github.graphmaquina.error.CascadeException;
+import io.github.graphmaquina.error.CascadeStep;
 import io.github.graphmaquina.error.PoisonedUnitOfWorkException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.error.UnhandledFailureException;
@@ -200,8 +201,8 @@ class CascadeTest {
             StateMachine<Order, OrderStatus, OrderTransition> orders = registry(10).of(ORDERS);
             CascadeCycleException error = assertThrows(CascadeCycleException.class,
                     () -> orders.execute(order, OrderTransition.SHIP));
-            assertEquals(List.of("Order/OrderStatus#o1", "Item/ItemStatus#i1", "Order/OrderStatus#o1"),
-                    error.routeTexts());
+            assertEquals(List.of(new CascadeStep(ORDERS, Optional.of("o1")), new CascadeStep(ITEMS, Optional.of("i1")),
+                    new CascadeStep(ORDERS, Optional.of("o1"))), error.route());
             assertEquals(OrderTransition.SHIP, error.inFlightTransition());
             assertEquals(nested, error.requestedTransition());
             assertEquals(OrderStatus.PAID, order.status());

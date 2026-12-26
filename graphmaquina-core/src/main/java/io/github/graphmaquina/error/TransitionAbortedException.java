@@ -5,7 +5,6 @@ import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.StatesWritten;
-import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import java.util.List;
@@ -111,7 +110,8 @@ public class TransitionAbortedException extends CallFailedException {
     @Override
     public Optional<Throwable> guardFailure() { return details.guardFailure(); }
 
-    public List<String> cascadePathTexts() { return details.cascadePathTexts(); }
+    /** The entities in flight, outermost first, as {@link AbortDetails#cascadePath()} says. */
+    public List<CascadeStep> cascadePath() { return details.cascadePath(); }
 
     private static CallPhase beforeTheCommit(@NonNull CallPhase phase) {
         if (phase != CallPhase.RESOLVE && phase != CallPhase.GUARD && phase != CallPhase.ACTION) {
@@ -121,9 +121,9 @@ public class TransitionAbortedException extends CallFailedException {
     }
 
     private static String describe(@NonNull AbortDetails details, @NonNull String message) {
-        String path = details.cascadePathTexts().isEmpty()
+        String path = details.cascadePath().isEmpty()
                 ? ""
-                : " [route " + String.join(Messages.ROUTE_SEPARATOR, details.cascadePathTexts()) + "]";
+                : " [route " + CascadeStep.joinRoute(details.cascadePath()) + "]";
         return "transition aborted in " + details.key() + " " + details.describeEdge() + ": " + message + path;
     }
 }

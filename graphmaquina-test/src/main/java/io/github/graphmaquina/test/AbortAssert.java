@@ -1,6 +1,7 @@
 package io.github.graphmaquina.test;
 
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.error.CascadeStep;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.test.internal.Checks;
@@ -116,10 +117,14 @@ public final class AbortAssert extends BaseCallFailureAssert<AbortAssert> {
         return this;
     }
 
-    /** Order and multiplicity included, compared against the engine's own strings. */
-    public AbortAssert hasCascadePathExactly(@NonNull List<String> expected) {
-        List<String> wanted = List.copyOf(expected);
-        Checks.equal(context, "cascade path", wanted, abort.cascadePathTexts());
+    /**
+     * Order and multiplicity included, each step by the text it prints: {@code Order/OrderStatus#o1}, or the machine
+     * key alone for a step with no identity.
+     */
+    public AbortAssert hasCascadePathExactly(@NonNull List<String> expectedTexts) {
+        List<String> wanted = List.copyOf(expectedTexts);
+        Checks.equal(context, "cascade path", wanted,
+                abort.cascadePath().stream().map(CascadeStep::toString).toList());
         return this;
     }
 }

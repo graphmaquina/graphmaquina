@@ -10,6 +10,7 @@ import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.error.CascadeCycleException;
 import io.github.graphmaquina.error.CascadeDepthExceededException;
 import io.github.graphmaquina.error.CascadeException;
+import io.github.graphmaquina.error.CascadeStep;
 import io.github.graphmaquina.error.StateMachineException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.internal.Interrupts;
@@ -194,8 +195,8 @@ final class Cascades {
     /** The cascade path plus the entity that was re-entered, with the identifier in flight and the one requested. */
     private static CascadeCycleException cascadeCycle(Transaction tx, ContextHandle caller, InFlight flight,
                                                       Enum<?> requested) {
-        List<String> route = new ArrayList<>(tx.uow().describePath());
-        route.add(flight.ref().toString());
+        List<CascadeStep> route = new ArrayList<>(tx.uow().path());
+        route.add(flight.ref().step());
         return new CascadeCycleException(tx.call(), tx.details(caller), route, flight.transition(), requested);
     }
 

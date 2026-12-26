@@ -33,9 +33,6 @@ public final class Messages {
     /** Comes, in a refusal of a thread, between what was used and what its own thread is running. */
     public static final String WRONG_THREAD_TEXT = " can only be used from the thread running ";
 
-    /** Separates the entities of a route of cascades. */
-    public static final String ROUTE_SEPARATOR = " → ";
-
     /** Stands for a state that was not read and for a destination that was never selected. */
     public static final String UNKNOWN_TEXT = "?";
 

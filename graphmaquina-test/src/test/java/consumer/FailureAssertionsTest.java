@@ -23,6 +23,7 @@ import io.github.graphmaquina.error.AbortDetails;
 import io.github.graphmaquina.error.AfterCommitException;
 import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.error.CascadeException;
+import io.github.graphmaquina.error.CascadeStep;
 import io.github.graphmaquina.error.CommitFailedException;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.error.TransitionAbortedException;
@@ -433,20 +434,22 @@ class FailureAssertionsTest {
     }
 
     @Test
-    void theCascadePathIsComparedAsTheLiteralListTheEngineWrote() {
+    void theCascadePathIsComparedByTheTextsItsStepsPrint() {
         AbortAssert view = TransitionFailureAssert.assertThat(new TransitionAbortedException(CALL, CallPhase.ACTION,
                 new AbortDetails(TestDomain.KEY, new Entity("e", State.NEW), Optional.of(State.NEW),
                         Optional.of(Id.PREPARE), Optional.of(State.READY), Optional.empty(),
-                        List.of("Parcel/ParcelStatus#p1", "Label/LabelStatus#l1"), List.of()), "no")).isAbort();
-        assertSame(view, view.hasCascadePathExactly(List.of("Parcel/ParcelStatus#p1", "Label/LabelStatus#l1")));
+                        List.of(new CascadeStep(TestDomain.KEY, Optional.of("p1")),
+                                new CascadeStep(OTHERS, Optional.empty())),
+                        List.of()), "no")).isAbort();
+        assertSame(view, view.hasCascadePathExactly(List.of("Entity/State#p1", "Other/Flag")));
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> view.hasCascadePathExactly(List.of("Label/LabelStatus#l1", "Parcel/ParcelStatus#p1"))),
-                "abort", "cascade path", List.of("Label/LabelStatus#l1", "Parcel/ParcelStatus#p1"),
-                List.of("Parcel/ParcelStatus#p1", "Label/LabelStatus#l1"));
+                () -> view.hasCascadePathExactly(List.of("Other/Flag", "Entity/State#p1"))),
+                "abort", "cascade path", List.of("Other/Flag", "Entity/State#p1"),
+                List.of("Entity/State#p1", "Other/Flag"));
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> view.hasCascadePathExactly(List.of("Parcel/ParcelStatus#p1"))),
-                "abort", "cascade path", List.of("Parcel/ParcelStatus#p1"),
-                List.of("Parcel/ParcelStatus#p1", "Label/LabelStatus#l1"));
+                () -> view.hasCascadePathExactly(List.of("Entity/State#p1"))),
+                "abort", "cascade path", List.of("Entity/State#p1"),
+                List.of("Entity/State#p1", "Other/Flag"));
     }
 
     @Test

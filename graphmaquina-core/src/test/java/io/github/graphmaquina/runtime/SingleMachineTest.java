@@ -36,6 +36,7 @@ import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.api.TransitionRecord;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
+import io.github.graphmaquina.error.CascadeStep;
 import io.github.graphmaquina.error.CommitFailedException;
 import io.github.graphmaquina.error.ReentrantTransitionException;
 import io.github.graphmaquina.error.StaleContextException;
@@ -288,8 +289,8 @@ class SingleMachineTest {
         assertEquals(new ActionName("Submit"), record.action());
         assertEquals(SUBMIT, record.transition());
         assertEquals(ActionStatus.THREW, record.status());
-        assertEquals(List.of("Doc/DocStatus#@" + Integer.toHexString(System.identityHashCode(doc))),
-                error.cascadePathTexts());
+        assertEquals(List.of(new CascadeStep(DOCS,
+                Optional.of("@" + Integer.toHexString(System.identityHashCode(doc))))), error.cascadePath());
     }
 
     @Test

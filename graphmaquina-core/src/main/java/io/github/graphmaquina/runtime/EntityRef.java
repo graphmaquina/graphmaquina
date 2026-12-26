@@ -1,8 +1,10 @@
 package io.github.graphmaquina.runtime;
 
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.error.CascadeStep;
 import io.github.graphmaquina.internal.Texts;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Identity of an entity within a transaction: (machine, id). The instance does not take part in equals. */
 record EntityRef(MachineKey<?, ?, ?> key, Object id, Object instance) {
@@ -15,6 +17,11 @@ record EntityRef(MachineKey<?, ?, ?> key, Object id, Object instance) {
     @Override
     public int hashCode() {
         return 31 * (31 + Objects.hashCode(key)) + Objects.hashCode(id);
+    }
+
+    /** This entity in a cascade path, its identity printed now as {@link #toString} prints it. */
+    CascadeStep step() {
+        return new CascadeStep(key, Optional.of(Texts.showIdentity(id)));
     }
 
     /**

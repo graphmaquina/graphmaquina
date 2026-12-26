@@ -8,6 +8,7 @@ import io.github.graphmaquina.api.SubmachineStart;
 import io.github.graphmaquina.api.TransitionRecord;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.error.AmbiguousIdentityException;
+import io.github.graphmaquina.error.CascadeStep;
 import io.github.graphmaquina.error.StateMachineException;
 import io.github.graphmaquina.internal.JournalSnapshot;
 import java.time.Instant;
@@ -500,19 +501,20 @@ final class UnitOfWork {
         return index.positions;
     }
 
-    List<String> describePath() {
-        List<String> path = new ArrayList<>();
+    /** The entities in flight, outermost first, each printed now. */
+    List<CascadeStep> path() {
+        List<CascadeStep> path = new ArrayList<>();
         for (InFlight flight : inFlight) {
-            path.add(flight.ref().toString());
+            path.add(flight.ref().step());
         }
         return List.copyOf(path);
     }
 
     /** The machine of each entity in flight, outermost first: a path that prints no identity. */
-    List<String> describeMachines() {
-        List<String> path = new ArrayList<>();
+    List<CascadeStep> machinePath() {
+        List<CascadeStep> path = new ArrayList<>();
         for (InFlight flight : inFlight) {
-            path.add(flight.ref().key().toString());
+            path.add(new CascadeStep(flight.ref().key(), Optional.empty()));
         }
         return List.copyOf(path);
     }

@@ -50,7 +50,12 @@ public final class Texts {
 
     /** {@code key#id}, which names an entity by its machine and its identity, printed as {@link #showIdentity} does. */
     public static String showEntity(@NonNull MachineKey<?, ?, ?> key, @NonNull Object id) {
-        return key + "#" + showIdentity(id);
+        return joinEntity(key, showIdentity(id));
+    }
+
+    /** {@code key#identityText}, for an identity that is printed already. */
+    public static String joinEntity(@NonNull MachineKey<?, ?, ?> key, @NonNull String identityText) {
+        return key + "#" + identityText;
     }
 
     /**

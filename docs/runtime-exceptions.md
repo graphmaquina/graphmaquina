@@ -84,7 +84,7 @@ each exception exposes what identifies its cause:
 | Exception | Accessors |
 | --- | --- |
 | Every `StateMachineException` | `guardFailure()`, what a guard threw or completed its stage with, empty for any other failure, the engine's reasons for a guard included, such as a null verdict or a timed-out wait; `uninitializedState()`, the exception itself when it is an `UninitializedStateException`, else its cause when that is one |
-| `TransitionAbortedException` and its subtypes | `key()`, `entity()`, `from()`, `transition()`, `to()`, `action()`, `cascadePathTexts()`, `guard()`, the guard whose failure `guardFailure()` reports, and `details()`, an `AbortDetails` whose `describeEdge()` prints `FROM -ID-> TO` |
+| `TransitionAbortedException` and its subtypes | `key()`, `entity()`, `from()`, `transition()`, `to()`, `action()`, `cascadePath()`, `guard()`, the guard whose failure `guardFailure()` reports, and `details()`, an `AbortDetails` whose `describeEdge()` prints `FROM -ID-> TO` |
 | `UnhandledFailureException` | `reason()`, the reason of the failure no route took |
 | `CascadeException` | `errors()`, the aborts of the elements, in element order |
 | `CascadeCycleException` | `route()`, `inFlightTransition()`, `requestedTransition()` |
@@ -116,8 +116,9 @@ in a terminal state as its parent entered the bound state, the step that entered
 such as a rejection inside the exit, describes the parent's exit step. In `AbortDetails`, `transition()` is the
 identifier of the step the abort describes, which can be a cascaded identifier, a recovery, an exit or the identifier a
 watch selected rather than the call's own; `action()` is empty for a guard, a rejection, the watch-chain limit and an
-abort raised for the caller of a cascade or a peer read; and `cascadePathTexts()` lists the entities in flight,
-outermost first, as `key#identity`. A call failure's message names states and identifiers by `name()` and entities as
+abort raised for the caller of a cascade or a peer read; and `cascadePath()` lists the entities in flight,
+outermost first, each a `CascadeStep`: its `key()`, its `identityText()`, the identity as it printed when the call
+failed, and a `toString()` of `key#identity`. A call failure's message names states and identifiers by `name()` and entities as
 `key#identity`, never through an entity's `toString()`. `InvalidGraphException` lists `problems()`, and `codes()`, by
 code, then origin state, then identifier. A code is a constant of the enum
 `io.github.graphmaquina.diagnostic.DiagnosticCode`, so a code that does not exist does not compile. Its message reads

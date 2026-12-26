@@ -40,10 +40,14 @@ class ExceptionsTest {
             new ActionRecord(KEY, "e", DayOfWeek.MONDAY, Month.JANUARY, DayOfWeek.TUESDAY, new ActionName("A"), 0,
             ActionStatus.OK);
 
+    private static CascadeStep step(String identity) {
+        return new CascadeStep(KEY, Optional.of(identity));
+    }
+
     private static AbortDetails details() {
         return new AbortDetails(KEY, "e", Optional.of(DayOfWeek.MONDAY), Optional.of(Month.JANUARY),
-                Optional.of(DayOfWeek.TUESDAY), Optional.of(new ActionName("A")), List.of("String/DayOfWeek#e"),
-                List.of(RAN));
+                Optional.of(DayOfWeek.TUESDAY), Optional.of(new ActionName("A")),
+                List.of(step("e")), List.of(RAN));
     }
 
     @Test
@@ -125,9 +129,12 @@ class ExceptionsTest {
         UnhandledFailureException unhandled = new UnhandledFailureException(CALL, details(), "declined");
         assertEquals("declined", unhandled.reason());
         assertEquals(CallPhase.ACTION, unhandled.phase());
-        CascadeCycleException cycle =
-                new CascadeCycleException(CALL, details(), List.of("a", "b", "a"), Month.MAY, Month.JULY);
-        assertTrue(cycle.getMessage().contains("a → b → a"));
+        CascadeCycleException cycle = new CascadeCycleException(CALL, details(),
+                List.of(step("a"), step("b"), step("a")), Month.MAY, Month.JULY);
+        assertEquals("transition aborted in String/DayOfWeek MONDAY -JANUARY-> TUESDAY: cascade cycle "
+                + "String/DayOfWeek#a → String/DayOfWeek#b → String/DayOfWeek#a; in flight running MAY and requested "
+                + "JULY [route String/DayOfWeek#e]", cycle.getMessage());
+        assertEquals(List.of(step("a"), step("b"), step("a")), cycle.route());
         assertEquals(Month.MAY, cycle.inFlightTransition());
         assertEquals(Month.JULY, cycle.requestedTransition());
         assertEquals(CallPhase.ACTION, cycle.phase());

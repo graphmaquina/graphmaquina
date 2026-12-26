@@ -26,6 +26,7 @@ import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.error.CascadeException;
+import io.github.graphmaquina.error.CascadeStep;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
@@ -34,6 +35,7 @@ import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import lombok.AccessLevel;
@@ -259,8 +261,8 @@ class UnprintableFailurePoisonTest {
                 }, Doc::setStatus).identity((Doc doc) -> doc == root ? rootId : doc.id())).build()) {
             TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(DOCS).execute(root, SUBMIT));
-            assertEquals(List.of("Doc/DocStatus#<toString threw java.lang.IllegalStateException>"),
-                    thrown.cascadePathTexts());
+            assertEquals(List.of(new CascadeStep(DOCS,
+                    Optional.of("<toString threw java.lang.IllegalStateException>"))), thrown.cascadePath());
             assertEquals(List.of(thrown), caught);
         }
         assertEquals(List.of(DRAFT, REVIEW), List.of(root.status(), peer.status()));
@@ -290,7 +292,7 @@ class UnprintableFailurePoisonTest {
                 }, Doc::setStatus).identity((Doc doc) -> doc == root ? rootId : doc.id())).build()) {
             TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(DOCS).execute(root, SUBMIT));
-            assertEquals(List.of("Doc/DocStatus"), thrown.cascadePathTexts());
+            assertEquals(List.of(new CascadeStep(DOCS, Optional.empty())), thrown.cascadePath());
             assertInstanceOf(IllegalStateException.class, thrown.getCause());
         }
         assertEquals(List.of(fatal), caught);
@@ -321,7 +323,7 @@ class UnprintableFailurePoisonTest {
                 .state(Doc::status, Doc::setStatus).identity((Doc doc) -> doc == root ? rootId : doc.id())).build()) {
             CascadeException thrown = assertThrows(CascadeException.class,
                     () -> registry.of(DOCS).execute(root, SUBMIT));
-            assertEquals(List.of("Doc/DocStatus"), thrown.cascadePathTexts());
+            assertEquals(List.of(new CascadeStep(DOCS, Optional.empty())), thrown.cascadePath());
             assertEquals(1, thrown.errors().size());
         }
         assertEquals(List.of(fatal), caught);
