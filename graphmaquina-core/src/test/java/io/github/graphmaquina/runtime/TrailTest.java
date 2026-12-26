@@ -2,6 +2,7 @@ package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
+import static io.github.graphmaquina.fixtures.Billing.RISKS;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
@@ -520,5 +521,27 @@ class TrailTest {
         assertEquals("clock", assertThrows(NullPointerException.class, () -> builder.clock(null)).getMessage());
         Outcome<Doc, DocStatus, DocTransition> outcome = builder.build().execute(new Doc("1", DRAFT), SUBMIT);
         assertSame(FlowView.empty(), outcome.flow());
+    }
+
+    /**
+     * A hop into a node whose child starts in a node of its own logs two starts, the child's and the grandchild's: the
+     * trail lists each once, in the order they were logged.
+     */
+    @Test
+    void aHopThatStartsAChildAndItsChildListsBothStarts() {
+        Billing billing = Billing.withRiskCheck();
+        Booking booking = new Booking("b1", BookingStatus.REQUESTED)
+                .attachDeposit(new Payment("d1", PaymentStatus.AUTHORIZING));
+        Outcome<Booking, BookingStatus, BookingTransition> outcome;
+        try (MachineRegistry registry = MachineRegistry.builder()
+                .add(billing.bookingMachine().clock(new TickingClock()).recordTrail()).add(billing.paymentMachine())
+                .add(billing.riskMachine()).build()) {
+            outcome = registry.of(BOOKINGS).execute(booking, BookingTransition.BOOK);
+        }
+        assertEquals(List.of(PAYMENTS, RISKS),
+                List.of(outcome.starts().get(0).key(), outcome.starts().get(1).key()));
+        assertEquals(List.of(new FlowEntry.Hop(outcome.records().get(0), Optional.empty(), TickingClock.at(1)),
+                new FlowEntry.Start(outcome.starts().get(0), TickingClock.at(2)),
+                new FlowEntry.Start(outcome.starts().get(1), TickingClock.at(3))), outcome.flow().trail());
     }
 }

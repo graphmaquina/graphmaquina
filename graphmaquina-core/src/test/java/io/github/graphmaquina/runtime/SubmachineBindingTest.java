@@ -289,6 +289,31 @@ class SubmachineBindingTest {
         }
     }
 
+    /**
+     * The payment is both deposit and balance, and the exit DEPOSIT_PAID takes the booking from one node to the other;
+     * its action has a ledger settle the payment too, then cascades into it. The two parents are ambiguous, and the
+     * booking holds the payment in BALANCE, the node it enters, not in the one it leaves.
+     */
+    @Test
+    void aParentBetweenTwoNodesOfTheSameChildIsAmbiguousInTheNodeItEnters() {
+        Payment payment = new Payment("p1", PaymentStatus.AUTHORIZING);
+        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(payment).attachBalance(payment);
+        billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
+            Ledger ledger = new Ledger("l1", LedgerStatus.SETTLING);
+            ledger.settlement = Optional.of(payment);
+            ledgers.add(ledger);
+            ctx.cascade(PAYMENTS, payment, PaymentTransition.HOLD);
+            return ActionOutcome.ok();
+        };
+        try (MachineRegistry registry = registryWithLedgers()) {
+            TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
+                    () -> registry.of(PAYMENTS).execute(payment, PaymentTransition.CAPTURE));
+            AmbiguousParentException cause = assertInstanceOf(AmbiguousParentException.class, error.getCause());
+            assertEquals(List.of(BOOKINGS, LEDGERS), cause.parents());
+            assertEquals(List.of(BookingStatus.BALANCE, LedgerStatus.SETTLING), cause.nodes());
+        }
+    }
+
     /** No binding finds a parent: the child is a free machine. */
     @Test
     void aFreeChildStepsAsAnyMachine() {

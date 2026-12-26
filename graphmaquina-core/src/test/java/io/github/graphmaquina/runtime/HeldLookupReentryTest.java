@@ -243,6 +243,59 @@ class HeldLookupReentryTest {
                 .endTransition().build();
     }
 
+    /**
+     * The identity runs its cascade as the lookup compares it with the first entry of a long log, the root's own hop:
+     * the entry that adds is compared all the same, so the node it cascades is held, and only that one.
+     */
+    @Test
+    void aCascadeAtTheFirstEntryOfALongLogIsComparedByTheRestOfTheLookup() {
+        Node x = new Node(2000);
+        assertEquals("HELD_CHECK", runFromANode(x, x));
+        assertEquals("Eligible", runFromANode(new Node(2000), new Node(5000)));
+    }
+
+    /**
+     * What a guard's check of {@code x} answers in the call of a node that keeps its context and cascades GO to forty
+     * nodes, then to the guarded one. {@code x}'s identity is compared with the root's twice, in flight and then as the
+     * first entry of the log, and that second time cascades {@code cascaded} through the kept context.
+     */
+    private static String runFromANode(Node x, Node cascaded) {
+        Node root = new Node(1);
+        Node guarded = new Node(1000);
+        List<String> seen = new ArrayList<>();
+        AtomicReference<TransitionContext<Node, Status, Step>> kept = new AtomicReference<>();
+        AtomicReference<StateMachine<Node, Status, Step>> nodes = new AtomicReference<>();
+        x.id.trigger = Optional.of(root.id);
+        x.id.onCompare = Optional.of(() ->
+                x.id.onCompare = Optional.of(() -> kept.get().cascade(NODES, cascaded, Step.GO)));
+        GraphDefinition<Node, Status, Step> graph = StateGraph.define(NODES).initial(Status.A)
+                .terminal(Status.B).statePolicy(Status.A, "a node only goes")
+                .transition(Step.GO, Status.A, Status.B)
+                .guard("checks", (GuardContext<Node, Status, Step> ctx) -> {
+                    if (ctx.entity() == guarded) {
+                        seen.add(answer(nodes.get(), x));
+                    }
+                    return GuardResult.pass();
+                })
+                .action("cascades", (TransitionContext<Node, Status, Step> ctx) -> {
+                    if (ctx.entity() == root) {
+                        kept.set(ctx);
+                        for (int value = 100; value < 140; value++) {
+                            ctx.cascade(NODES, new Node(value), Step.GO);
+                        }
+                        ctx.cascade(NODES, guarded, Step.GO);
+                    }
+                    return ActionOutcome.ok();
+                })
+                .endTransition().build();
+        nodes.set(StateMachines.from(graph).state((Node n) -> n.status, (Node n, Status s) -> n.status = s)
+                .identity((Node n) -> n.id).build());
+        assertEquals("APPLIED", nodes.get().execute(root, Step.GO).status().name());
+        assertEquals(Status.B, cascaded.status);
+        assertEquals(1, seen.size());
+        return seen.get(0);
+    }
+
     /** The registry of {@code nodeGraph} and of the parent, whose action keeps its context in {@code kept}. */
     private static MachineRegistry registry(GraphDefinition<Node, Status, Step> nodeGraph, Node guarded,
             AtomicReference<TransitionContext<Parent, ParentStatus, ParentStep>> kept) {

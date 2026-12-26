@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.CallFailure;
 import io.github.graphmaquina.api.CallOrigin;
+import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.CallRequest;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardContext;
@@ -37,6 +38,7 @@ import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
+import io.github.graphmaquina.error.AbortDetails;
 import io.github.graphmaquina.error.ReentrantTransitionException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.error.WatchChainExceededException;
@@ -627,5 +629,29 @@ class ObserverTest {
                 assertSame(recorder.calls.get(events.get(0)), recorder.calls.get(events.get(1)));
             }
         }
+    }
+
+    /**
+     * An abort of the call that its own action builds, with the call an observer handed over and an earlier phase, ends
+     * the call as it is: the observers hear of its phase, not of the one the call was in.
+     */
+    @Test
+    void anAbortOfTheCallKeepsItsOwnPhase() {
+        Recorder recorder = new Recorder();
+        Doc doc = new Doc("1", DRAFT);
+        AtomicReference<Throwable> thrown = new AtomicReference<>();
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Refuse",
+                        (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                            thrown.set(new TransitionAbortedException(recorder.calls.get(0), CallPhase.GUARD,
+                                    new AbortDetails(DOCS, doc, Optional.of(DRAFT), Optional.of(SUBMIT),
+                                            Optional.of(REVIEW), Optional.empty(), List.of(), List.of()), "late"));
+                            throw (TransitionAbortedException) thrown.get();
+                        }));
+        try (MachineRegistry registry = registry(graph, Doc::setStatus, recorder)) {
+            assertSame(assertThrows(TransitionAbortedException.class, () -> registry.of(DOCS).execute(doc, SUBMIT)),
+                    thrown.get());
+        }
+        assertEquals("failed Doc/DocStatus SUBMIT GUARD NONE TransitionAbortedException", recorder.events.get(1));
     }
 }

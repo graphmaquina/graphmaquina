@@ -175,4 +175,20 @@ class UnitOfWorkRecordsTest {
         assertEquals(List.of(), work.starts());
         assertEquals(1, work.records().size());
     }
+
+    /** A start logged at the very position asked for, a size the log had just before it, is found; an earlier one is not. */
+    @Test
+    void theLastStartSinceAPositionCountsTheEntryAtThatPosition() {
+        UnitOfWork work = new UnitOfWork(100, Long.MAX_VALUE);
+        LogEntry.Hop entered = move(new Object(), 0);
+        work.append(entered);
+        int position = work.savepoint();
+        MachineKey<String, OtherState, OtherTransition> childKey =
+                MachineKey.of(String.class, OtherState.class, OtherTransition.class);
+        LogEntry.Start start = new LogEntry.Start(new EntityRef(childKey, "c", "child"), OtherState.AFTER,
+                OtherState.BEFORE, entered.ref(), State.B, 0);
+        work.appendStart(start);
+        assertEquals(Optional.of(start), work.lastStartUnderSince(entered.ref(), position));
+        assertEquals(Optional.empty(), work.lastStartUnderSince(entered.ref(), work.savepoint()));
+    }
 }

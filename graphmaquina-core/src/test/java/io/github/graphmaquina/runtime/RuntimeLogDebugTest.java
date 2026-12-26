@@ -671,6 +671,52 @@ class RuntimeLogDebugTest {
         }
     }
 
+    /** Nor does a reevaluation or an advance that an action asks for: only the call that runs logs its lines. */
+    @Test
+    void aReevaluationOrAnAdvanceRefusedInsideACallLogsNothing() {
+        AtomicReference<Optional<StateMachine<Doc, DocStatus, DocTransition>>> machine =
+                new AtomicReference<>(Optional.empty());
+        GraphDefinition<Doc, DocStatus, DocTransition> reentrant = docs(
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Again",
+                        (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                            assertThrows(ReentrantTransitionException.class,
+                                    () -> machine.get().orElseThrow().reevaluate(ctx.entity()));
+                            assertThrows(ReentrantTransitionException.class,
+                                    () -> machine.get().orElseThrow().advance(ctx.entity()));
+                            return ActionOutcome.ok();
+                        }));
+        try (MachineRegistry registry = registry(reentrant); LibraryLog log = LibraryLog.runtime(Level.FINE)) {
+            machine.set(Optional.of(registry.of(DOCS)));
+            machine.get().orElseThrow().execute(new Doc("1", DRAFT), SUBMIT);
+            assertEquals(List.of(
+                    "FINE call=A start Doc/DocStatus SUBMIT",
+                    "FINE call=A committed Doc/DocStatus#1 DRAFT -SUBMIT-> REVIEW depth=0",
+                    "FINE call=A end code=APPLIED state=REVIEW entity=Doc/DocStatus#1 records=1 starts=0 reactions=0"
+                            + " aborted=0 automatic=0 elapsed=<us>"), lines(log));
+        }
+    }
+
+    /** An automatic attempt names its trigger as a reaction does: none when the call it follows logged nothing. */
+    @Test
+    void anAttemptThatFollowsACallThatLoggedNothingNamesNoTrigger() {
+        GraphDefinition<Doc, DocStatus, DocTransition> chaining = StateGraph.define(DOCS)
+                .initial(DRAFT).terminal(ARCHIVED)
+                .statePolicy(DRAFT, "a draft is submitted").statePolicy(REVIEW, "a review is published")
+                .statePolicy(PUBLISHED, "a publication is archived")
+                .transition(SUBMIT, DRAFT, REVIEW)
+                    .action("Raise", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        Logger.getLogger(CallLog.LOGGER_NAME).setLevel(Level.FINE);
+                        return ActionOutcome.ok();
+                    }).endTransition()
+                .transition(PUBLISH, REVIEW, PUBLISHED).automatic().endTransition()
+                .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
+                .build();
+        try (MachineRegistry registry = registry(chaining); LibraryLog log = LibraryLog.runtime(Level.INFO)) {
+            registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
+            assertEquals("FINE call=A start Doc/DocStatus advance", lines(log).get(0));
+        }
+    }
+
     /**
      * The observers hear of a call before its first line and after its last: onStarted before the start line, so the
      * clock the observers measure from is read just before onStarted, and the end event after the end or failed line,

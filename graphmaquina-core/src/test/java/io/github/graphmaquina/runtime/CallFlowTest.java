@@ -327,4 +327,14 @@ class CallFlowTest {
         uow.rollbackTo(0);
         assertEquals(List.of(), List.copyOf(flow.keys()));
     }
+
+    /** The first write of a flow is replaced by the next one of its key at the same position, as any later one is. */
+    @Test
+    void aWriteReplacesTheFirstWriteOfTheFlowToo() {
+        CallFlow flow = new CallFlow(new Object());
+        flow.put(BATCH, "b-1", 1);
+        flow.put(BATCH, "b-2", 1);
+        assertEquals(1, flow.writeCount());
+        assertEquals(Optional.of("b-2"), flow.get(BATCH));
+    }
 }

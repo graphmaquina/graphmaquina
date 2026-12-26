@@ -238,4 +238,65 @@ class SubmachineAsyncDescendantTest {
             assertEquals(Set.of(firstKey, secondKey, childKey), registry.keys());
         }
     }
+
+    /** States of the host, which holds a step in FIRST and the child in SECOND. */
+    enum HostState { FIRST, SECOND, DONE }
+
+    /** The host's exits: the end of the step, then the end of the child. */
+    enum HostId { NEXT, FINISH }
+
+    /** States of the step. */
+    enum StepState { RUNNING, ENDED }
+
+    /** The one identifier of the step. */
+    enum StepId { END }
+
+    /**
+     * The end of the step takes its host into a node whose child starts holding a completed leaf, so the step runs that
+     * leaf's asynchronous exit implicitly, two machines away: the registry refuses the step without an asyncTimeout.
+     */
+    @Test
+    void aTerminalWhoseExitEntersANodeWithACompletedLeafRequiresTheTimeoutOfTheMachineThatEnds() {
+        GraphDefinition<Nested, LeafState, LeafId> leaf = StateGraph.define(LEAVES)
+                .initial(LeafState.DONE).terminal(LeafState.DONE).build();
+        GraphDefinition<Nested, ChildState, ChildId> child = StateGraph.define(CHILDREN)
+                .initial(ChildState.WAIT).terminal(ChildState.DONE)
+                .statePolicy(ChildState.WAIT, "wait for the initial leaf")
+                .transition(ChildId.FINISH, ChildState.WAIT, ChildState.DONE)
+                    .asyncAction("FinishChild", (TransitionContext<Nested, ChildState, ChildId> ctx) ->
+                            CompletableFuture.completedFuture(ActionOutcome.ok())).endTransition()
+                .submachine(ChildState.WAIT, leaf).exit(LeafState.DONE, ChildId.FINISH).endSubmachine().build();
+        GraphDefinition<Nested, StepState, StepId> step = StateGraph.define(
+                        MachineKey.of(Nested.class, StepState.class, StepId.class))
+                .initial(StepState.RUNNING).terminal(StepState.ENDED).statePolicy(StepState.RUNNING, "it ends")
+                .transition(StepId.END, StepState.RUNNING, StepState.ENDED).endTransition().build();
+        GraphDefinition<Nested, HostState, HostId> host = StateGraph.define(
+                        MachineKey.of(Nested.class, HostState.class, HostId.class))
+                .initial(HostState.FIRST).terminal(HostState.DONE)
+                .statePolicy(HostState.FIRST, "wait for the step").statePolicy(HostState.SECOND, "wait for the child")
+                .transition(HostId.NEXT, HostState.FIRST, HostState.SECOND).endTransition()
+                .transition(HostId.FINISH, HostState.SECOND, HostState.DONE).endTransition()
+                .submachine(HostState.FIRST, step).exit(StepState.ENDED, HostId.NEXT).endSubmachine()
+                .submachine(HostState.SECOND, child).exit(ChildState.DONE, HostId.FINISH).endSubmachine().build();
+        StateMachines.Builder<Nested, StepState, StepId> steps = StateMachines.from(step)
+                .state((Nested entity) -> StepState.RUNNING, (Nested entity, StepState state) -> { })
+                .identity((Nested entity) -> "one");
+        MachineRegistry.Builder registry = MachineRegistry.builder().add(steps)
+                .add(StateMachines.from(host).asyncTimeout(HOUR)
+                        .state((Nested entity) -> HostState.FIRST, (Nested entity, HostState state) -> { })
+                        .identity((Nested entity) -> "one"))
+                .add(StateMachines.from(child).asyncTimeout(HOUR)
+                        .state((Nested entity) -> entity.child, (Nested entity, ChildState state) -> { })
+                        .identity((Nested entity) -> "one"))
+                .add(StateMachines.from(leaf).asyncTimeout(HOUR)
+                        .state((Nested entity) -> entity.leaf, (Nested entity, LeafState state) -> { })
+                        .identity((Nested entity) -> "one"));
+        assertEquals("the machine Nested/StepState can run the asynchronous edge Nested/ChildState.WAIT -FINISH->"
+                + " implicitly and does not declare asyncTimeout(...)",
+                assertThrows(IllegalStateException.class, registry::build).getMessage());
+        steps.asyncTimeout(HOUR);
+        try (MachineRegistry built = registry.build()) {
+            assertEquals(4, built.keys().size());
+        }
+    }
 }

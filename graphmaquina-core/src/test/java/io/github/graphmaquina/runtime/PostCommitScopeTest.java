@@ -14,6 +14,7 @@ import io.github.graphmaquina.fixtures.CellChains;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.fixtures.Sneaky;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -184,5 +185,31 @@ class PostCommitScopeTest {
             }
         });
         assertEquals(null, thrown);
+    }
+
+    /**
+     * An identity whose hashCode is interrupted.
+     *
+     * @param value the id
+     */
+    record Interrupting(String value) {
+
+        @Override
+        public int hashCode() {
+            throw Sneaky.raise(new InterruptedException("hashing " + value));
+        }
+    }
+
+    /** The lookup of another entity sets aside the one whose hashCode was interrupted, and keeps the interrupt. */
+    @Test
+    void anIdentityInterruptedAsAScopeIndexesItLeavesTheThreadInterrupted() {
+        PostCommitScope scope = PostCommitScope.open();
+        PostCommitScope.report(List.of(new EntityRef(DOCS, new Interrupting("d1"), new Doc("d1", DocStatus.DRAFT)),
+                ref("d2")));
+        scope.close();
+        assertTrue(scope.movedBelow(ref("d2")));
+        assertTrue(Thread.interrupted());
+        assertFalse(scope.movedBelow(ref("d3")));
+        assertFalse(Thread.interrupted());
     }
 }

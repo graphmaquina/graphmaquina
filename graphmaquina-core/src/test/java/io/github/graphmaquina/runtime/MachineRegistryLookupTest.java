@@ -10,6 +10,8 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.UnknownPeerMachineException;
 import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -84,6 +86,17 @@ class MachineRegistryLookupTest {
             assertSame(unknown, refused.requested());
             assertEquals(registry.keys(), refused.registered());
             assertThrows(UnknownPeerMachineException.class, () -> registry.of(unknown));
+        }
+    }
+
+    /** A registry of no machine refuses a key as any other registry does, listing none. */
+    @Test
+    void aRegistryWithoutMachinesRefusesEveryKey() {
+        MachineKey<String, Phase, Move> key = MachineKey.of(String.class, Phase.class, Move.class);
+        try (MachineRegistry registry = MachineRegistry.builder().build()) {
+            UnknownPeerMachineException refused =
+                    assertThrows(UnknownPeerMachineException.class, () -> registry.of(key));
+            assertEquals(Set.of(), refused.registered());
         }
     }
 }

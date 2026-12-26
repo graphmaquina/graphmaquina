@@ -65,6 +65,8 @@ import io.github.graphmaquina.fixtures.OrderMachines;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import io.github.graphmaquina.fixtures.Probe;
+import io.github.graphmaquina.fixtures.Sneaky;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -1055,6 +1057,31 @@ class RuntimeLogTraceTest {
                             + " error=java.lang.IllegalStateException: no owner index",
                     "FINE call=A end code=APPLIED state=REVIEW entity=Doc/DocStatus#1 records=1 starts=0 reactions=1"
                             + " aborted=1 automatic=0 elapsed=<us>"), lines(log));
+        }
+    }
+
+    /** A lookup that throws a checked exception, which the reaction wraps, is traced with that exception all the same. */
+    @Test
+    void aWatchLookupThatThrowsACheckedExceptionIsTracedWithIt() {
+        GraphDefinition<Doc, DocStatus, DocTransition> watching = StateGraph.define(DOCS)
+                .initial(DRAFT).terminal(ARCHIVED)
+                .statePolicy(DRAFT, "a draft is submitted").statePolicy(REVIEW, "a review is published")
+                .statePolicy(PUBLISHED, "a publication is archived")
+                .transition(SUBMIT, DRAFT, REVIEW).endTransition()
+                .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
+                .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
+                .watch(DRAFT, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> {
+                    throw Sneaky.raise(new IOException("no owner index"));
+                })
+                    .when("always", (Doc owner, Collection<? extends Doc> peers,
+                            PeerView<Doc, DocStatus, DocTransition> view) -> true)
+                        .execute(SUBMIT)
+                    .endWatch()
+                .build();
+        try (MachineRegistry registry = registry(watching); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
+            registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
+            assertEquals("FINER call=A watch-lookup-threw watcher=Doc/DocStatus moved=Doc/DocStatus#1"
+                    + " error=java.io.IOException: no owner index", lines(log).get(5));
         }
     }
 
