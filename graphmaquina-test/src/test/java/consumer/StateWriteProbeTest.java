@@ -68,6 +68,18 @@ class StateWriteProbeTest {
     }
 
     @Test
+    void theFirstCallIsTheOneArmedByTheOrdinalOne() {
+        Entity entity = new Entity("e", State.NEW);
+        IllegalStateException boom = new IllegalStateException("setter down");
+        StateWriteProbe<Entity, State> writes =
+                StateWriteProbe.<Entity, State>wrapping(Entity::setState).failOnCall(1, boom);
+        assertSame(boom, assertThrows(IllegalStateException.class, () -> writes.accept(entity, State.READY)));
+        assertEquals(State.NEW, entity.state());
+        writes.accept(entity, State.DONE);
+        assertEquals(State.DONE, entity.state());
+    }
+
+    @Test
     void onlyTheArmedCallIsFailedAndEveryCallIsRecordedAsItWasEntered() {
         IllegalStateException boom = new IllegalStateException("setter down");
         List<String> delegated = new ArrayList<>();

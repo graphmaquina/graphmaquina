@@ -12,6 +12,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.test.AutomaticEdgesAssert;
 import io.github.graphmaquina.test.GraphAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.fixtures.AutomaticDomain;
@@ -350,6 +351,12 @@ class GraphAssertionsTest {
         graph.automaticFrom(State.NEW).containsExactly(Id.PREPARE);
         graph.automaticFrom(State.READY).containsExactly(Id.FINISH, Id.ABANDON);
         graph.automaticFrom(State.FAILED).containsExactly(Id.FINISH);
+    }
+
+    @Test
+    void aMatchOfTheAutomaticEdgesReturnsItsOwnView() {
+        AutomaticEdgesAssert<Id> edges = GraphAssert.assertThat(AutomaticDomain.graph()).automaticFrom(State.READY);
+        assertSame(edges, edges.containsExactly(Id.FINISH, Id.ABANDON));
     }
 
     @Test

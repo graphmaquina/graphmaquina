@@ -321,6 +321,24 @@ class ValueAssertionsTest {
         assertTrue(interrupted, "the thread lost its interrupt");
     }
 
+    @Test
+    void aFailureWhosePrintingIsInterruptedStillFailsAsAnAssertionAndKeepsTheInterrupt() {
+        Rendered expected = new Rendered(() -> {
+            throw new InterruptedFailure();
+        });
+        GraphAssertionError error;
+        boolean interrupted;
+        try {
+            error = assertThrows(GraphAssertionError.class,
+                    () -> Checks.same("entity", "identity", expected, new Rendered(() -> "actual")));
+        } finally {
+            interrupted = Thread.interrupted();
+        }
+        assertTrue(error.getMessage().contains("(toString() threw " + InterruptedFailure.class.getName() + ")"),
+                error.getMessage());
+        assertTrue(interrupted, "the thread lost its interrupt");
+    }
+
     /**
      * {@code String.valueOf(value)} is null when {@code value.toString()} returns null, so a rendering that
      * trusted it threw a {@link NullPointerException} while it compared the two renderings of a failed check.
@@ -426,6 +444,15 @@ class ValueAssertionsTest {
         @Override
         public String getMessage() {
             throw new IllegalStateException("the message cannot be read");
+        }
+    }
+
+    /** A failure whose own rendering is interrupted. */
+    private static final class InterruptedFailure extends RuntimeException {
+
+        @Override
+        public String toString() {
+            throw ValueAssertionsTest.<RuntimeException>sneaky(new InterruptedException("interrupted"));
         }
     }
 

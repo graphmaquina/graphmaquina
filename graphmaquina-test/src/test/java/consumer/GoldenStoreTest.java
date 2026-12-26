@@ -167,6 +167,15 @@ class GoldenStoreTest {
         }
     }
 
+    /** A text may hold no ASCII character at all, not even a line feed, and is UTF-8 like any other. */
+    @Test
+    void aGoldenWithoutOneAsciiCharacterIsReadAsUtf8(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("x.dot"), "\u00e9\u2603", StandardCharsets.UTF_8);
+        try (URLClassLoader loader = loader(root)) {
+            GoldenStore.assertMatches("x.dot", "\u00e9\u2603", GoldenOptions.readOnly(loader), DIFF);
+        }
+    }
+
     @Test
     void aResourceThatIsNotUtf8NamesTheResourceAndKeepsTheCause(@TempDir Path root) throws Exception {
         Files.write(root.resolve("x.dot"), new byte[] {(byte) 0xC3, (byte) 0x28, (byte) 0x0A});
@@ -335,6 +344,19 @@ class GoldenStoreTest {
                 () -> GoldenStore.assertMatches("golden/../../x.dot", "a\n",
                         GoldenOptions.readOnly(GoldenStoreTest.class.getClassLoader()), DIFF))
                 .getMessage().contains("relative segment"));
+    }
+
+    /** A separator or a NUL is refused in the first place of a name too, and so is a drive prefix on its own. */
+    @Test
+    void aNameThatStartsWithAForbiddenCharacterOrIsADriveAloneIsRejected() {
+        GoldenOptions options = GoldenOptions.readOnly(GoldenStoreTest.class.getClassLoader());
+        for (String resource : List.of("\\x.dot", (char) 0 + "x.dot")) {
+            assertEquals("the resource <" + resource + "> must use / as its only separator and carry no NUL",
+                    assertThrows(IllegalArgumentException.class,
+                            () -> GoldenStore.assertMatches(resource, "a\n", options, DIFF)).getMessage());
+        }
+        assertEquals("the resource <C:> carries a drive prefix", assertThrows(IllegalArgumentException.class,
+                () -> GoldenStore.assertMatches("C:", "a\n", options, DIFF)).getMessage());
     }
 
     @Test

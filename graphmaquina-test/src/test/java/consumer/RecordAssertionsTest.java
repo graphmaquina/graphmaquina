@@ -355,6 +355,20 @@ class RecordAssertionsTest {
                 + " but was " + List.of(Flag.OFF, Flag.ON), error.getMessage());
     }
 
+    @Test
+    void aRecordWhoseIdentifierDoesNotMatchTheKeyIsNeverCast() {
+        @SuppressWarnings("unchecked")
+        MachineKey<Entity, State, Switch> disguised =
+                (MachineKey<Entity, State, Switch>) (MachineKey<?, ?, ?>) TestDomain.KEY;
+        TransitionRecord<Entity, State, Switch> corrupt = new TransitionRecord<>(disguised,
+                new Entity("e", State.NEW), State.NEW, Switch.FLIP, State.READY, TransitionKind.MOVE,
+                Optional.empty(), 0);
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> CheckedTypes.record(TestDomain.KEY, corrupt));
+        assertEquals("record does not belong to the machine: transitions expected " + Id.class
+                + " but was " + Switch.FLIP, error.getMessage());
+    }
+
     // --- a subject built by hand may hold a null element --------------------------------------------
 
     /** A list the engine produced never holds a null; a list of records built by hand that holds one is refused. */

@@ -240,6 +240,14 @@ class GraphSnapshotsTest {
         assertNull(error.actual());
     }
 
+    /** A malformed name is an error of the calling test, which a null definition does not hide. */
+    @Test
+    void aMalformedNameIsReportedBeforeANullDefinition() {
+        assertEquals("the resource <../x.graph> carries an empty or relative segment",
+                assertThrows(IllegalArgumentException.class,
+                        () -> GraphSnapshots.assertMatches(null, "../x.graph", READ_ONLY)).getMessage());
+    }
+
     @Test
     void nullArgumentsAreProgrammingErrors() {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(Duration.ofSeconds(1));

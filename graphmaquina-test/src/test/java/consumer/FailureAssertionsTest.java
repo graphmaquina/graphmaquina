@@ -237,6 +237,21 @@ class FailureAssertionsTest {
                 "abort", "to", Optional.of(Flag.ON), Optional.empty());
     }
 
+    @Test
+    void anAbortBeforeAnyEdgeWasResolvedIsLocatedByItsMachineAndByItsEntityByReference() {
+        Other entity = new Other("o");
+        Other twin = new Other("o");
+        AbortAssert view = TransitionFailureAssert.assertThat(new TransitionAbortedException(CALL, CallPhase.ACTION,
+                new AbortDetails(OTHERS, entity, Optional.of(Flag.OFF), Optional.of(Switch.FLIP), Optional.empty(),
+                        Optional.empty(), List.of(), List.of()), "no edge")).isAbort();
+        assertFailure(assertThrows(GraphAssertionError.class,
+                () -> view.atUnresolved(TestDomain.KEY, new Entity("e", State.NEW), State.NEW, Id.PREPARE)),
+                "abort", "key", TestDomain.KEY, OTHERS);
+        assertFailure(assertThrows(GraphAssertionError.class,
+                () -> view.atUnresolved(OTHERS, twin, Flag.OFF, Switch.FLIP)),
+                "abort", "entity", twin, entity);
+    }
+
     /**
      * An abort can be raised before any identifier was read, so that it names neither an identifier nor a
      * destination. {@code at} and {@code atUnresolved} both compare the identifier, which is why
@@ -257,6 +272,17 @@ class FailureAssertionsTest {
                 "abort", "entity", twin, entity);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.atUnread(OTHERS, entity, Flag.ON)),
                 "abort", "from", Optional.of(Flag.ON), Optional.of(Flag.OFF));
+    }
+
+    /** {@code atUnread} requires both the identifier and the destination absent, so a destination alone fails it. */
+    @Test
+    void anAbortThatNamesADestinationWasNotRaisedBeforeAnyIdentifierWasRead() {
+        Other entity = new Other("o");
+        AbortAssert view = TransitionFailureAssert.assertThat(new TransitionAbortedException(CALL, CallPhase.ACTION,
+                new AbortDetails(OTHERS, entity, Optional.of(Flag.OFF), Optional.empty(), Optional.of(Flag.ON),
+                        Optional.empty(), List.of(), List.of()), "no")).isAbort();
+        assertFailure(assertThrows(GraphAssertionError.class, () -> view.atUnread(OTHERS, entity, Flag.OFF)),
+                "abort", "to", Optional.empty(), Optional.of(Flag.ON));
     }
 
     @Test

@@ -124,6 +124,13 @@ class TransitionAssertionsTest {
         graph.transition(State.READY, Id.FINISH).isMove().hasTarget(State.DONE).hasNoAction().hasNoGuards();
     }
 
+    @Test
+    void anEdgeWithoutGuardsKeepsTheChainOnTheSameView() {
+        TransitionAssert<Entity, State, Id> edge =
+                GraphAssert.assertThat(TestDomain.graph(TIMEOUT)).transition(State.NEW, Id.RECOVER);
+        assertSame(edge, edge.hasNoGuards());
+    }
+
     /**
      * Two identifiers may leave the same state for the same destination, so the destination alone never
      * selects an edge: each one is read through its own identifier and carries its own action.

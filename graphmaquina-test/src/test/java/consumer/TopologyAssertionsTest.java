@@ -219,6 +219,16 @@ class TopologyAssertionsTest {
     }
 
     @Test
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    void ofTwoNodesOutsideTheGraphTheOriginIsTheOneReported() {
+        TopologyAssert raw = GraphAssert.assertThat(TestDomain.graph(TIMEOUT)).topology();
+        assertEquals("unknown node: OTHER", assertThrows(IllegalArgumentException.class,
+                () -> raw.hasNoPath(Foreign.OTHER, Loop.A)).getMessage());
+        assertEquals("unknown node: OTHER", assertThrows(IllegalArgumentException.class,
+                () -> raw.hasShortestPath(Foreign.OTHER, Loop.A, List.of())).getMessage());
+    }
+
+    @Test
     void aNullRequiredArgumentIsAnArgumentErrorNotAnAssertionFailure() {
         TopologyAssert<State> topology = topology();
         assertEquals("expected is marked non-null but is null", assertThrows(NullPointerException.class,

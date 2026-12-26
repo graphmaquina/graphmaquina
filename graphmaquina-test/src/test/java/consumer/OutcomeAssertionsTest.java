@@ -215,6 +215,13 @@ class OutcomeAssertionsTest {
     }
 
     @Test
+    void theEntityStateAndTheAbsenceOfAnExplanationKeepTheChainOnTheSameView() {
+        OutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(applied(new Entity("e", State.NEW)));
+        assertSame(view, view.hasEntityState(Entity::state, State.NEW));
+        assertSame(view, view.hasNoExplanation());
+    }
+
+    @Test
     void entityStateReportsWhatTheGetterReturned() {
         Entity entity = new Entity("e", State.DONE);
         assertFailure(assertThrows(GraphAssertionError.class,

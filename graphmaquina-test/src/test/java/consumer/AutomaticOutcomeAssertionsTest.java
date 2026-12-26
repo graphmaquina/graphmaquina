@@ -341,6 +341,33 @@ class AutomaticOutcomeAssertionsTest {
         assertTrue(error.getMessage().contains("states"), error.getMessage());
     }
 
+    /** Two machines can share both enums and differ in the class of their entity alone. */
+    @Test
+    void aFailureOfAnotherEntityClassOverTheSameEnumsIsNotTheMachinesOwn() {
+        Entity entity = new Entity("e", State.READY);
+        MachineKey<String, State, Id> namesake = MachineKey.of(String.class, State.class, Id.class);
+        Outcome<String, State, Id> foreign = new Outcome.Failed<>("p", State.READY, Id.FINISH, State.DONE, Id.RECOVER,
+                State.FAILED, "boom", Optional.empty(), List.of(), List.of());
+        OutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(withSteps(entity,
+                new AutomaticStep.Done(namesake, "p", foreign)));
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, view::automaticFailure);
+        assertTrue(error.getMessage().contains("entity expected " + Entity.class + " but was p"), error.getMessage());
+    }
+
+    /** The identifiers of a blocked attempt are those of its rejections: it carries no other. */
+    @Test
+    void aBlockOverOtherIdentifiersOfTheSameEntityAndStatesIsNotTheMachinesOwn() {
+        Entity entity = new Entity("e", State.READY);
+        Outcome<Entity, State, Id2> foreign = new Outcome.Ignored<>(entity, State.READY,
+                IgnoreReason.NO_CANDIDATE_ADMITTED, List.of(new Eligibility.Ineligible<>(entity, State.READY,
+                        Id2.FINISH, "no", RejectionKind.GUARD, Optional.of("siblingGuard"))));
+        OutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(withSteps(entity,
+                new AutomaticStep.Done(SIBLING, entity, foreign)));
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, view::automaticBlock);
+        assertTrue(error.getMessage().contains("transitions expected " + Id2.class), error.getMessage());
+        view.automaticBlock(SIBLING).rejections().single().isRejectedByGuardNamed("siblingGuard");
+    }
+
     @Test
     void aKeyedSearchFailsClearlyWhenThatMachineHasNoSuchStep() {
         Entity entity = new Entity("e", State.READY);
