@@ -81,10 +81,10 @@ import javax.lang.model.util.ElementFilter;
  * <p>A machine waits in the same way while a method of its facade takes a type javac could not resolve yet, whose
  * qualified name the companion writes. So does every machine, with the check of the exports, while the entity
  * of a machine or a host of this compilation extends such a type, an overload of an exported method or of the writer of
- * a property takes one, or what an exported member answers is or extends one, as {@link AwaitedTypes} tells: until a round brings that type, javac
- * knows neither what the entity is nor the members the host has. When none does, javac refuses that type and this
- * processor says nothing of the machines, whose problems could be that type's; the companions of those it can still
- * build are written, so that javac does not refuse each use of them too.</p>
+ * a property takes one, or what an exported member answers is or extends one, as {@link AwaitedTypes} tells: until a
+ * round brings that type, javac knows neither what the entity is nor the members the host has. When none does, javac
+ * refuses that type and this processor says nothing of the machines, whose problems could be that type's; the
+ * companions of those it can still build are written, so that javac does not refuse each use of them too.</p>
  */
 public final class StateGraphProcessor extends AbstractProcessor {
 
@@ -287,9 +287,9 @@ public final class StateGraphProcessor extends AbstractProcessor {
      * The model of {@code machine}, which the set {@code set} holds. A machine the index of this compilation names, or
      * that javac read from a source no index lists, that no round handed to this processor, which is what javac does
      * with a source it compiles implicitly, from the source path, has no companion, and the set's companion could not
-     * build it without one: that is reported as {@code SG602} at the set, whose companion is not generated either. So is a machine that no index lists and
-     * that comes from a dependency whose export index is missing or does not list it: its vocabulary is read only
-     * where an index lists it.
+     * build it without one: that is reported as {@code SG602} at the set, whose companion is not generated either. So
+     * is a machine that no index lists and that comes from a dependency whose export index is missing or does not list
+     * it: its vocabulary is read only where an index lists it.
      */
     private Optional<MachineModel> held(TypeElement machine, TypeElement set, RoundEnvironment round) {
         String name = machine.getQualifiedName().toString();
@@ -388,8 +388,8 @@ public final class StateGraphProcessor extends AbstractProcessor {
      * reported an error, {@code round.errorRaised()} says the round before raised one or the exports still wait for a
      * type no round brought, which javac refuses: what a compilation that failed exports is not known. An error javac
      * reports once processing is over, such as one in a generated source or in a value of an annotation this processor
-     * does not claim, comes after the publication and does not undo it; a value of a handed machine's own declarations that no round resolved kept that machine from being
-     * verified, which keeps the index from being published.
+     * does not claim, comes after the publication and does not undo it; a value of a handed machine's own declarations
+     * that no round resolved kept that machine from being verified, which keeps the index from being published.
      */
     private void publish(RoundEnvironment round) {
         if (!round.processingOver() || round.errorRaised() || diagnostics.errors() > 0 || awaiting) {

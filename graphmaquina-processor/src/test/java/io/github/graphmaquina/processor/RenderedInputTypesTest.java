@@ -28,7 +28,9 @@ class RenderedInputTypesTest {
                 .map((Annotation annotation) -> annotation.annotationType().getName()).toList());
     }
 
-    /** The method of the companion that implements an operation whose input is a {@code type}, erased to {@code raw}. */
+    /**
+     * The method of the companion that implements an operation whose input is a {@code type}, erased to {@code raw}.
+     */
     private static Method publish(String type, Class<?> raw) throws ReflectiveOperationException {
         Map<String, String> sources = TypedFixtures.minimal();
         sources.put("fx.Mark", """

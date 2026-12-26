@@ -141,8 +141,8 @@ class LaterRoundMembersTest {
     }
 
     /**
-     * The host of both machines extends a class another processor generates, which overloads the condition of one with a
-     * parameter closer to what the companion passes: the companion, written in the round that knows the overload,
+     * The host of both machines extends a class another processor generates, which overloads the condition of one with
+     * a parameter closer to what the companion passes: the companion, written in the round that knows the overload,
      * still calls the condition.
      */
     @Test

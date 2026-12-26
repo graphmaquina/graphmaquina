@@ -176,7 +176,10 @@ class UnitOfWorkRecordsTest {
         assertEquals(1, work.records().size());
     }
 
-    /** A start logged at the very position asked for, a size the log had just before it, is found; an earlier one is not. */
+    /**
+     * A start logged at the very position asked for, a size the log had just before it, is found; an earlier one is
+     * not.
+     */
     @Test
     void theLastStartSinceAPositionCountsTheEntryAtThatPosition() {
         UnitOfWork work = new UnitOfWork(100, Long.MAX_VALUE);

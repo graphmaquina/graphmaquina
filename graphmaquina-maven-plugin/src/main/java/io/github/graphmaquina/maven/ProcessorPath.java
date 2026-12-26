@@ -102,8 +102,8 @@ final class ProcessorPath {
     }
 
     /**
-     * Whether {@code jar} holds {@code file} for {@code release}, read as a multi-release jar when its manifest declares
-     * it one. A jar that cannot be opened holds nothing.
+     * Whether {@code jar} holds {@code file} for {@code release}, read as a multi-release jar when its manifest
+     * declares it one. A jar that cannot be opened holds nothing.
      */
     private static boolean holds(File jar, String file, Runtime.Version release) {
         try (JarFile read = new JarFile(jar, true, ZipFile.OPEN_READ, release)) {

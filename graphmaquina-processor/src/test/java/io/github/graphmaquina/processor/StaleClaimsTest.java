@@ -118,7 +118,9 @@ class StaleClaimsTest {
                 "describes " + PUBLISH + " on the host fx.DocActions, but that type names fx.Doc");
     }
 
-    /** A host is a class: a type that is none is named as Java spells it, so the diagnostic still says what is wrong. */
+    /**
+     * A host is a class: a type that is none is named as Java spells it, so the diagnostic still says what is wrong.
+     */
     @Test
     void refusesASymbolWhoseTypeNamesAHostThatIsNoClass() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
@@ -242,7 +244,9 @@ class StaleClaimsTest {
                 graph.states(), graph.transitionType(), graph.transitions(), List.of(), graph.origin());
     }
 
-    /** Compiles {@code prepared} and expects one diagnostic of this processor: its manifest, refused for {@code why}. */
+    /**
+     * Compiles {@code prepared} and expects one diagnostic of this processor: its manifest, refused for {@code why}.
+     */
     private static void assertRefused(Compilation.Prepared prepared, String why) {
         Compilation.Result result = Compilation.compileWithoutLifecycle(prepared, List.of());
 

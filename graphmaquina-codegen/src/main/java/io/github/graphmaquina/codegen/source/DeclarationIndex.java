@@ -209,8 +209,8 @@ public final class DeclarationIndex implements AutoCloseable {
     /**
      * The name of {@code variable} as the use of a member type, where the source of {@code context} spells it and javac
      * reads it as one: a member type the declaration of the type parameter declares itself, or one a declaration nested
-     * in that one, from {@code context} outwards, declares or inherits. Empty where the name is the variable's: the type
-     * parameter of a method is never hidden, nor is one of {@code context} in its own header, and a binary holds a
+     * in that one, from {@code context} outwards, declares or inherits. Empty where the name is the variable's: the
+     * type parameter of a method is never hidden, nor is one of {@code context} in its own header, and a binary holds a
      * variable only where javac read one.
      */
     private Optional<TypeUse> memberTypeNamed(TypeHeader context, TypeUse.Variable variable, boolean header) {

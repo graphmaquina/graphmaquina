@@ -112,7 +112,9 @@ class SourceDeclarationsTest {
         return failure.getMessage().substring(first.length());
     }
 
-    /** javac warns that a release it still reads is obsolete; a warning leaves every tree whole, so it is no refusal. */
+    /**
+     * javac warns that a release it still reads is obsolete; a warning leaves every tree whole, so it is no refusal.
+     */
     @Test
     void readsSourcesThatJavacOnlyWarnsAbout() throws IOException {
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();

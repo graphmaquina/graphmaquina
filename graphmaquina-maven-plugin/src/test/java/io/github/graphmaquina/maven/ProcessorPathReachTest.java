@@ -19,8 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link ProcessorPath} reaches the processor on every path on which javac runs it, however the path or the
- * {@code Class-Path} of a manifest names its jar: a path it did not reach would refuse a build javac compiles. Each test
- * first runs the javac of this JVM on the path, then asks the plugin.
+ * {@code Class-Path} of a manifest names its jar: a path it did not reach would refuse a build javac compiles. Each
+ * test first runs the javac of this JVM on the path, then asks the plugin.
  */
 class ProcessorPathReachTest {
 

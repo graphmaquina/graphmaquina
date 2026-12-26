@@ -1084,7 +1084,9 @@ class RuntimeLogTraceTest {
         }
     }
 
-    /** A lookup that throws a checked exception, which the reaction wraps, is traced with that exception all the same. */
+    /**
+     * A lookup that throws a checked exception, which the reaction wraps, is traced with that exception all the same.
+     */
     @Test
     void aWatchLookupThatThrowsACheckedExceptionIsTracedWithIt() {
         GraphDefinition<Doc, DocStatus, DocTransition> watching = StateGraph.define(DOCS)

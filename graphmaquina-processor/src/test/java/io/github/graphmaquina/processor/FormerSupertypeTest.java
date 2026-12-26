@@ -11,7 +11,9 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** An entity whose identity is a getter it inherits stops extending the type that declares it after the generator ran. */
+/**
+ * An entity whose identity is a getter it inherits stops extending the type that declares it after the generator ran.
+ */
 class FormerSupertypeTest {
 
     @Test

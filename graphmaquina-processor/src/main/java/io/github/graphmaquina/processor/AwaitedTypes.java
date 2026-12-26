@@ -54,8 +54,8 @@ final class AwaitedTypes {
     }
 
     /**
-     * Whether javac cannot tell yet something {@code local}, what this compilation declares, is checked for: which types
-     * the entity of a machine is or, as {@link #hide} says, which members a symbol stands for.
+     * Whether javac cannot tell yet something {@code local}, what this compilation declares, is checked for: which
+     * types the entity of a machine is or, as {@link #hide} says, which members a symbol stands for.
      */
     boolean hold(GenerationModel local) {
         for (GraphDescriptor graph : local.graphs()) {
