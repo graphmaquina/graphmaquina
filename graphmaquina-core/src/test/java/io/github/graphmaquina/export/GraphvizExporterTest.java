@@ -358,8 +358,9 @@ class GraphvizExporterTest {
      */
     @Test
     void everyColorComesFromItsRoleInTheTheme() {
-        GraphvizTheme theme = new GraphvizTheme("#000001", "#000002", "#000003", "#000004", "#000005", "#000006",
-                "#000007", "#000008", "#000009");
+        GraphvizTheme theme = new GraphvizTheme(new Color("#000001"), new Color("#000002"), new Color("#000003"),
+                new Color("#000004"), new Color("#000005"), new Color("#000006"), new Color("#000007"),
+                new Color("#000008"), new Color("#000009"));
         GraphView child = NamedViews.graph("Child/ChildStatus", "C", Set.of("D"), List.of("C", "D"),
                 List.of(move("C", "END", "D")), List.of(), List.of());
         TransitionView automatic = NamedViews.edge("A", "GO", "B", TransitionKind.ACTION,

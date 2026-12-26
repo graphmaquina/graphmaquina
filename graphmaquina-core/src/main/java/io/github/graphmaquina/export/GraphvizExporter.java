@@ -81,16 +81,16 @@ public final class GraphvizExporter {
     /** Every declared edge, parallels included, in the view's order, and every sub-machine as a cluster. */
     public static String render(@NonNull GraphView view, @NonNull GraphvizTheme theme) {
         StringBuilder out = new StringBuilder("digraph ").append(quote(view.name().value())).append(" {\n");
-        out.append("    graph [rankdir=LR, bgcolor=").append(quote(theme.canvasText()))
+        out.append("    graph [rankdir=LR, bgcolor=").append(quote(theme.canvas()))
                 .append(", pad=\"0.3\", nodesep=\"0.45\", ranksep=\"0.7\", ").append(FONT_DECLARATION)
-                .append(", fontsize=12, fontcolor=").append(quote(theme.inkText()))
+                .append(", fontsize=12, fontcolor=").append(quote(theme.ink()))
                 .append(", labelloc=t, labeljust=l, label=<").append(bold(view.name().value())).append(">];\n");
-        out.append("    node [shape=box, style=\"rounded,filled\", color=").append(quote(theme.inkText()))
-                .append(", fillcolor=").append(quote(theme.stateFillText())).append(", fontcolor=")
-                .append(quote(theme.inkText())).append(", ").append(FONT_DECLARATION)
+        out.append("    node [shape=box, style=\"rounded,filled\", color=").append(quote(theme.ink()))
+                .append(", fillcolor=").append(quote(theme.stateFill())).append(", fontcolor=")
+                .append(quote(theme.ink())).append(", ").append(FONT_DECLARATION)
                 .append(", fontsize=12, penwidth=1.2, margin=\"0.18,0.06\"];\n");
-        out.append("    edge [color=").append(quote(theme.mutedText())).append(", fontcolor=")
-                .append(quote(theme.inkText())).append(", ").append(FONT_DECLARATION)
+        out.append("    edge [color=").append(quote(theme.muted())).append(", fontcolor=")
+                .append(quote(theme.ink())).append(", ").append(FONT_DECLARATION)
                 .append(", fontsize=10, penwidth=1.1, arrowsize=0.7];\n");
         if (!view.submachines().isEmpty()) {
             out.append("    compound=true;\n");
@@ -148,15 +148,15 @@ public final class GraphvizExporter {
 
         void render(StringBuilder out, String indent) {
             out.append(indent).append(initial()).append(" [shape=point, width=0.14, height=0.14, fillcolor=")
-                    .append(quote(theme.inkText())).append(", label=\"\"];\n");
+                    .append(quote(theme.ink())).append(", label=\"\"];\n");
             nodes.forEach((StateName state, DotId id) -> {
                 if (bound.containsKey(state)) {
                     return;
                 }
                 out.append(indent).append(prefix).append(id).append(" [label=").append(quote(state.value()));
                 if (view.terminals().contains(state)) {
-                    out.append(", peripheries=2, fillcolor=").append(quote(theme.inkText())).append(", fontcolor=")
-                            .append(quote(theme.stateFillText()));
+                    out.append(", peripheries=2, fillcolor=").append(quote(theme.ink())).append(", fontcolor=")
+                            .append(quote(theme.stateFill()));
                 }
                 Optional<PolicyView> policy = policy(state);
                 if (policy.isPresent()) {
@@ -179,11 +179,11 @@ public final class GraphvizExporter {
                 SubmachineView submachine = view.submachines().get(j);
                 out.append(indent).append("subgraph ").append(cluster(j)).append(" {\n");
                 out.append(inner).append("label=<").append(bold(submachine.state().value())).append("<font color=")
-                        .append(quote(theme.mutedText())).append(">: ").append(html(submachine.child().name().value()))
+                        .append(quote(theme.muted())).append(">: ").append(html(submachine.child().name().value()))
                         .append("</font>>;\n");
                 out.append(inner).append("graph [style=\"rounded,filled\", color=")
-                        .append(quote(theme.clusterBorderText())).append(", fillcolor=")
-                        .append(quote(theme.clusterFillText())).append(", fontsize=11, penwidth=1.2];\n");
+                        .append(quote(theme.clusterBorder())).append(", fillcolor=")
+                        .append(quote(theme.clusterFill())).append(", fontsize=11, penwidth=1.2];\n");
                 Optional<PolicyView> policy = policy(submachine.state());
                 if (policy.isPresent()) {
                     out.append(inner).append("tooltip=").append(quote(tooltip(policy.get()))).append(";\n");
@@ -232,11 +232,11 @@ public final class GraphvizExporter {
                 WatchView watch = view.watches().get(i);
                 DotId note = new DotId(prefix + "watch" + i);
                 out.append(indent).append(note).append(" [shape=note, style=filled, color=")
-                        .append(quote(theme.watchText())).append(", fillcolor=").append(quote(theme.watchFillText()))
-                        .append(", fontcolor=").append(quote(theme.watchText())).append(", label=")
+                        .append(quote(theme.watch())).append(", fillcolor=").append(quote(theme.watchFill()))
+                        .append(", fontcolor=").append(quote(theme.watch())).append(", label=")
                         .append(quote("watches " + watch.peerEntity().getSimpleName())).append("];\n");
                 Optional<Integer> at = Optional.ofNullable(bound.get(watch.state()));
-                List<String> dashed = List.of("style=dashed", "arrowhead=none", "color=" + quote(theme.watchText()));
+                List<String> dashed = List.of("style=dashed", "arrowhead=none", "color=" + quote(theme.watch()));
                 if (at.isPresent()) {
                     arrow(out, indent, anchor(at.get()), note, Optional.empty(), Optional.empty(),
                             withTail(dashed, at.get(), Optional.empty()));
@@ -259,8 +259,8 @@ public final class GraphvizExporter {
                 attributes.add("style=dashed");
             }
             if (transition.automatic()) {
-                attributes.add("color=" + quote(theme.automaticText()));
-                attributes.add("fontcolor=" + quote(theme.automaticText()));
+                attributes.add("color=" + quote(theme.automatic()));
+                attributes.add("fontcolor=" + quote(theme.automatic()));
             }
             return attributes;
         }
@@ -345,6 +345,10 @@ public final class GraphvizExporter {
                 .replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\n") + "\"";
     }
 
+    private static String quote(Color color) {
+        return quote(color.value());
+    }
+
     private static String tooltip(PolicyView policy) {
         List<String> parts = new ArrayList<>();
         parts.add("otherwise: " + policy.otherwiseReason());
@@ -385,7 +389,7 @@ public final class GraphvizExporter {
         transition.watchText().ifPresent((String rule) -> parts.add("[watches " + rule + "]"));
         StringBuilder label = new StringBuilder("<").append(bold(transition.transition().value()));
         if (!parts.isEmpty()) {
-            label.append(LINE).append("<font color=").append(quote(theme.mutedText())).append(">");
+            label.append(LINE).append("<font color=").append(quote(theme.muted())).append(">");
             parts.forEach((String text) -> label.append(html(text)).append(LINE));
             label.append("</font>");
         }

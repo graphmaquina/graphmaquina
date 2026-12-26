@@ -277,27 +277,28 @@ running set, or through [`TicketsRuntime.structure()`](#a-definition-without-col
 is nine colors, one per role. Pass your own to `render(view, theme)`:
 
 ```java
+import io.github.graphmaquina.export.Color;
 import io.github.graphmaquina.export.GraphView;
 import io.github.graphmaquina.export.GraphvizExporter;
 import io.github.graphmaquina.export.GraphvizTheme;
 
 GraphvizTheme dark = GraphvizTheme.defaults()
-        .withCanvas("#1b1f3a")
-        .withInk("#f3f4fb")
-        .withMuted("#b8bedb")
-        .withStateFill("#222747")
-        .withAutomatic("#8bb6ff")
-        .withClusterFill("#242a4b")
-        .withClusterBorder("#3a416a")
-        .withWatch("#ffcf8a")
-        .withWatchFill("#2b2a45");
+        .withCanvas(new Color("#1b1f3a"))
+        .withInk(new Color("#f3f4fb"))
+        .withMuted(new Color("#b8bedb"))
+        .withStateFill(new Color("#222747"))
+        .withAutomatic(new Color("#8bb6ff"))
+        .withClusterFill(new Color("#242a4b"))
+        .withClusterBorder(new Color("#3a416a"))
+        .withWatch(new Color("#ffcf8a"))
+        .withWatchFill(new Color("#2b2a45"));
 String diagram = GraphvizExporter.render(GraphView.of(tickets.definition()), dark);
 ```
 
 This is a fragment, like the one above. Each `with` method returns a copy with that one role changed, so change only
-the roles you need. A color is `#RRGGBB` or `#RRGGBBAA` in hexadecimal, in either case; an alpha of `00` makes the
-role transparent, such as `withCanvas("#ffffff00")` for a diagram with no background. Any other value throws
-`IllegalArgumentException` naming the role, and `null` throws `NullPointerException`.
+the roles you need. A `Color` is `#RRGGBB` or `#RRGGBBAA` in hexadecimal, in either case; an alpha of `00` makes the
+role transparent, such as `withCanvas(new Color("#ffffff00"))` for a diagram with no background. Any other text throws
+`IllegalArgumentException` where the `Color` is created, and `null` throws `NullPointerException`.
 
 | Role | Default | What it colors |
 |------|---------|----------------|

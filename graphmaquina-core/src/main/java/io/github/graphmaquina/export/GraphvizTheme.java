@@ -1,128 +1,84 @@
 package io.github.graphmaquina.export;
 
-import java.util.regex.Pattern;
 import lombok.NonNull;
-import lombok.RequiredArgsConstructor;
 
 /**
- * The colors {@link GraphvizExporter} draws with, by role. Each color is a hex {@code #RRGGBB} or {@code #RRGGBBAA}
- * value, in either case; an alpha of {@code 00} makes a role transparent. Start from {@link #defaults()} and change
- * the roles you need with their {@code with} methods, each of which returns a copy with that one role changed:
+ * The colors {@link GraphvizExporter} draws with, by role. Start from {@link #defaults()} and change the roles
+ * you need with their {@code with} methods, each of which returns a copy with that one role changed:
  *
  * <pre>{@code
- * GraphvizTheme green = GraphvizTheme.defaults().withInk("#0b3d2e").withAutomatic("#087a62");
+ * GraphvizTheme green = GraphvizTheme.defaults()
+ *         .withInk(new Color("#0b3d2e")).withAutomatic(new Color("#087a62"));
  * }</pre>
  *
  * <p>The defaults are the light palette of graphmaquina.dev. Fonts, sizes and spacing are not part of a theme.
  *
- * @param canvasText the background
- * @param inkText state names and outlines, the initial dot, the fill of terminal states, edge identifiers and titles
- * @param mutedText the arrows of edges that are not automatic and the initial arrow, the text under an edge
- *     identifier, and the child machine in a sub-machine's title
- * @param stateFillText the body of a state that is not terminal, and the names written on terminal states
- * @param automaticText the arrow and identifier of an automatic edge
- * @param clusterFillText the body of the region that holds a sub-machine
- * @param clusterBorderText the outline of that region
- * @param watchText the outline and text of a watch note, and its dashed line
- * @param watchFillText the body of a watch note
+ * @param canvas the background
+ * @param ink state names and outlines, the initial dot, the fill of terminal states, edge identifiers and titles
+ * @param muted the arrows of edges that are not automatic and the initial arrow, the text under an edge identifier,
+ *     and the child machine in a sub-machine's title
+ * @param stateFill the body of a state that is not terminal, and the names written on terminal states
+ * @param automatic the arrow and identifier of an automatic edge
+ * @param clusterFill the body of the region that holds a sub-machine
+ * @param clusterBorder the outline of that region
+ * @param watch the outline and text of a watch note, and its dashed line
+ * @param watchFill the body of a watch note
  */
-public record GraphvizTheme(@NonNull String canvasText, @NonNull String inkText, @NonNull String mutedText,
-                            @NonNull String stateFillText, @NonNull String automaticText,
-                            @NonNull String clusterFillText, @NonNull String clusterBorderText,
-                            @NonNull String watchText, @NonNull String watchFillText) {
+public record GraphvizTheme(@NonNull Color canvas, @NonNull Color ink, @NonNull Color muted,
+                            @NonNull Color stateFill, @NonNull Color automatic, @NonNull Color clusterFill,
+                            @NonNull Color clusterBorder, @NonNull Color watch, @NonNull Color watchFill) {
 
-    /** What a color is drawn on, in the word the refusal of a text that is no color uses. */
-    @RequiredArgsConstructor
-    private enum Role {
-        CANVAS("canvas"),
-        INK("ink"),
-        MUTED("muted"),
-        STATE_FILL("stateFill"),
-        AUTOMATIC("automatic"),
-        CLUSTER_FILL("clusterFill"),
-        CLUSTER_BORDER("clusterBorder"),
-        WATCH("watch"),
-        WATCH_FILL("watchFill");
-
-        private final String description;
-    }
-
-    private static final Pattern COLOR = Pattern.compile("#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?");
-
-    private static final GraphvizTheme DEFAULTS = new GraphvizTheme("#ffffff", "#1b1f3a", "#4f5677", "#ffffff",
-            "#2457d6", "#f5f6fb", "#d4d8ea", "#a85a00", "#fff6e5");
-
-    /**
-     * Checks every role, in declaration order.
-     *
-     * @throws IllegalArgumentException naming the first role whose color is not {@code #RRGGBB} or {@code #RRGGBBAA}
-     */
-    public GraphvizTheme {
-        requireColor(Role.CANVAS, canvasText);
-        requireColor(Role.INK, inkText);
-        requireColor(Role.MUTED, mutedText);
-        requireColor(Role.STATE_FILL, stateFillText);
-        requireColor(Role.AUTOMATIC, automaticText);
-        requireColor(Role.CLUSTER_FILL, clusterFillText);
-        requireColor(Role.CLUSTER_BORDER, clusterBorderText);
-        requireColor(Role.WATCH, watchText);
-        requireColor(Role.WATCH_FILL, watchFillText);
-    }
+    private static final GraphvizTheme DEFAULTS = new GraphvizTheme(new Color("#ffffff"), new Color("#1b1f3a"),
+            new Color("#4f5677"), new Color("#ffffff"), new Color("#2457d6"), new Color("#f5f6fb"),
+            new Color("#d4d8ea"), new Color("#a85a00"), new Color("#fff6e5"));
 
     /** The light palette of graphmaquina.dev: indigo ink on white, blue automatic edges, amber watches. */
     public static GraphvizTheme defaults() {
         return DEFAULTS;
     }
 
-    public GraphvizTheme withCanvas(String colorText) {
-        return new GraphvizTheme(colorText, inkText, mutedText, stateFillText, automaticText,
-                clusterFillText, clusterBorderText, watchText, watchFillText);
+    public GraphvizTheme withCanvas(Color canvas) {
+        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
+                watchFill);
     }
 
-    public GraphvizTheme withInk(String colorText) {
-        return new GraphvizTheme(canvasText, colorText, mutedText, stateFillText, automaticText,
-                clusterFillText, clusterBorderText, watchText, watchFillText);
+    public GraphvizTheme withInk(Color ink) {
+        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
+                watchFill);
     }
 
-    public GraphvizTheme withMuted(String colorText) {
-        return new GraphvizTheme(canvasText, inkText, colorText, stateFillText, automaticText,
-                clusterFillText, clusterBorderText, watchText, watchFillText);
+    public GraphvizTheme withMuted(Color muted) {
+        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
+                watchFill);
     }
 
-    public GraphvizTheme withStateFill(String colorText) {
-        return new GraphvizTheme(canvasText, inkText, mutedText, colorText, automaticText,
-                clusterFillText, clusterBorderText, watchText, watchFillText);
+    public GraphvizTheme withStateFill(Color stateFill) {
+        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
+                watchFill);
     }
 
-    public GraphvizTheme withAutomatic(String colorText) {
-        return new GraphvizTheme(canvasText, inkText, mutedText, stateFillText, colorText,
-                clusterFillText, clusterBorderText, watchText, watchFillText);
+    public GraphvizTheme withAutomatic(Color automatic) {
+        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
+                watchFill);
     }
 
-    public GraphvizTheme withClusterFill(String colorText) {
-        return new GraphvizTheme(canvasText, inkText, mutedText, stateFillText, automaticText,
-                colorText, clusterBorderText, watchText, watchFillText);
+    public GraphvizTheme withClusterFill(Color clusterFill) {
+        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
+                watchFill);
     }
 
-    public GraphvizTheme withClusterBorder(String colorText) {
-        return new GraphvizTheme(canvasText, inkText, mutedText, stateFillText, automaticText,
-                clusterFillText, colorText, watchText, watchFillText);
+    public GraphvizTheme withClusterBorder(Color clusterBorder) {
+        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
+                watchFill);
     }
 
-    public GraphvizTheme withWatch(String colorText) {
-        return new GraphvizTheme(canvasText, inkText, mutedText, stateFillText, automaticText,
-                clusterFillText, clusterBorderText, colorText, watchFillText);
+    public GraphvizTheme withWatch(Color watch) {
+        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
+                watchFill);
     }
 
-    public GraphvizTheme withWatchFill(String colorText) {
-        return new GraphvizTheme(canvasText, inkText, mutedText, stateFillText, automaticText,
-                clusterFillText, clusterBorderText, watchText, colorText);
-    }
-
-    private static void requireColor(Role role, String colorText) {
-        if (!COLOR.matcher(colorText).matches()) {
-            throw new IllegalArgumentException(
-                    role.description + " must be a #RRGGBB or #RRGGBBAA color: \"" + colorText + "\"");
-        }
+    public GraphvizTheme withWatchFill(Color watchFill) {
+        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
+                watchFill);
     }
 }
