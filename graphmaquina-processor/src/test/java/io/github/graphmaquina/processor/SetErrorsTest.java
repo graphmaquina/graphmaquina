@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.annotation.internal.DiagnosticCode;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -54,6 +55,23 @@ class SetErrorsTest {
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.hasError(DiagnosticCode.SG502.name()), result.describe());
         assertFalse(result.hasGenerated("fx.LibraryRuntime"), result.describe());
+    }
+
+    /** A set of the wrong shape is refused for its shape alone, not also for holding no machine. */
+    @Test
+    void sg502ASetOfTheWrongShapeIsNotAlsoReportedAsEmpty() {
+        String set = "@io.github.graphmaquina.annotation.StateGraphs public interface Library";
+
+        Compilation.Result noMachines = Compilation.compileTyped(Map.of("fx.Library",
+                "package fx;\n" + set + " { }\n"));
+        Compilation.Result nested = Compilation.compileTyped(Map.of("fx.Holder",
+                "package fx;\npublic final class Holder {\n    " + set
+                        + " extends io.github.graphmaquina.api.Machines { }\n}\n"));
+
+        assertEquals(List.of("[" + DiagnosticCode.SG502 + "] Library must be an interface extending Machines"),
+                noMachines.errors(), noMachines.describe());
+        assertEquals(List.of("[" + DiagnosticCode.SG502 + "] Library must be a top-level interface extending Machines:"
+                + " the generated companion lives next to it in the package"), nested.errors(), nested.describe());
     }
 
     @Test
@@ -125,6 +143,42 @@ class SetErrorsTest {
         Compilation.Result identical = Compilation.compileTyped(same);
         assertEquals(1, identical.countError(DiagnosticCode.SG510.name()), identical.describe());
         assertFalse(identical.hasGenerated("fx.DeskRuntime"), identical.describe());
+    }
+
+    /**
+     * The second machine over an entity and state enum is refused for that alone: the peer it watches is not asked
+     * of a set that will not hold it.
+     */
+    @Test
+    void sg510ASecondMachineOverTheSameStateIsNotAskedForItsPeers() {
+        Map<String, String> sources = TypedFixtures.watching();
+        sources.put("fx.Drafts", """
+                package fx;
+                import io.github.graphmaquina.annotation.GenerateGraphApi;
+                import io.github.graphmaquina.api.Machine;
+                import io.github.graphmaquina.api.Outcome;
+                import static fx.DocStatus.*;
+                import static fx.DocTransition.*;
+                @GenerateGraphApi
+                @DraftsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
+                    state = DocRefs.Status.class, id = DocRefs.Id.class)
+                @DraftsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
+                @DraftsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published")
+                public interface Drafts extends Machine<Doc, DocStatus, DocTransition> {
+                    @DraftsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
+                    Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
+                    @DraftsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED)
+                    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
+                }
+                """);
+        sources.put("fx.Library", Fixtures.LIBRARY.replace("    Docs docs();\n    Pages pages();\n",
+                "    Drafts drafts();\n    Docs docs();\n"));
+
+        Compilation.Result result = Compilation.compileTyped(sources);
+
+        assertEquals(List.of("[" + DiagnosticCode.SG510 + "] docs holds Docs, which writes the state of Doc with"
+                + " DocStatus as drafts already does: a registry holds one machine per entity and state enum, whatever"
+                + " its transitions"), result.errors(), result.describe());
     }
 
     /**

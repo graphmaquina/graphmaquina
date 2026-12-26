@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -144,6 +145,65 @@ class AccessibilityTest {
         assertEquals(1, result.countError(DiagnosticCode.SG509.name()), result.describe());
         assertTrue(result.errors().get(0).contains("pages.Page"), result.describe());
         assertFalse(result.hasGenerated("docs.DocsRuntime"), result.describe());
+    }
+
+    /**
+     * A machine the set's package cannot build is refused for that alone, naming the one class to make public: the
+     * peer it watches is not asked of a set that will not hold it.
+     */
+    @Test
+    void sg510AMachineTheSetCannotBuildIsNotAskedForItsPeers() {
+        Map<String, String> sources = TypedFixtures.watching();
+        sources.put("fx.DocActions", sources.get("fx.DocActions")
+                .replace("public final class DocActions", "final class DocActions"));
+        sources.put("app.Shelf", """
+                package app;
+                import io.github.graphmaquina.annotation.StateGraphs;
+                import io.github.graphmaquina.api.Machines;
+                import fx.Docs;
+                @StateGraphs
+                public interface Shelf extends Machines {
+                    Docs docs();
+                }
+                """);
+        sources.remove("fx.Library");
+
+        Compilation.Result result = Compilation.compileTyped(sources);
+
+        assertEquals(List.of("[" + DiagnosticCode.SG510 + "] docs holds fx.Docs, which the companion of Shelf builds"
+                + " with fx.DocActions, which package app, where that companion is generated, cannot access: make it"
+                + " public, or declare the set in the package of Docs"), result.errors(), result.describe());
+    }
+
+    /**
+     * An action whose host the companion cannot name is refused for that alone, naming the one class to make public:
+     * the timeout of its edge is not judged against an action that was not bound.
+     */
+    @Test
+    void sg505AnInaccessibleHostIsTheOnlyProblemOfAnEdgeWithATimeout() {
+        Map<String, String> sources = shop("billing.ChargesRefs.Charge.class,\n"
+                + "        timeout = @io.github.graphmaquina.annotation.Timeout(seconds = 5)");
+        sources.put("billing.Charges", """
+                package billing;
+                import io.github.graphmaquina.annotation.GraphAction;
+                import io.github.graphmaquina.api.ActionOutcome;
+                import io.github.graphmaquina.api.TransitionContext;
+                import shop.Order;
+                import shop.OrderStatus;
+                import shop.OrderTransition;
+                final class Charges {
+                    @GraphAction public ActionOutcome charge(TransitionContext<Order, OrderStatus, OrderTransition> \
+                context) {
+                        return ActionOutcome.ok();
+                    }
+                }
+                """);
+
+        Compilation.Result result = Compilation.compileTyped(sources);
+
+        assertEquals(List.of("[" + DiagnosticCode.SG505 + "] billing.ChargesRefs.Charge makes the companion of Orders"
+                + " name billing.Charges, which package shop, where that companion is generated, cannot access: make it"
+                + " public"), result.errors(), result.describe());
     }
 
     /** The package {@code pages}: a document with its states, and a package-private page with its machine. */

@@ -89,6 +89,25 @@ class GeneratedNamingTest {
     }
 
     /**
+     * A companion name a written class already has is refused to the first set that claims it. The second is told only
+     * that the first claims it: it would not get the name without that class either.
+     */
+    @Test
+    void aNameTwoSetsClaimIsReportedAsTakenOnlyToTheFirst() {
+        Map<String, String> sources = TypedFixtures.minimal();
+        sources.put("fx.Library", LIBRARY);
+        sources.put("fx._Library", LIBRARY.replace("interface Library ", "interface _Library "));
+        sources.put("fx.LibraryRuntime", "package fx;\npublic final class LibraryRuntime { }\n");
+
+        Compilation.Result result = Compilation.compileTyped(sources);
+
+        assertEquals(List.of("[" + DiagnosticCode.SG603 + "] the generated runtime fx.LibraryRuntime for fx.Library"
+                + " conflicts with existing type fx.LibraryRuntime", "[" + DiagnosticCode.SG603
+                + "] the generated runtime fx.LibraryRuntime is claimed by both fx.Library and fx._Library"),
+                result.errors(), result.describe());
+    }
+
+    /**
      * Two sets whose companions differ only in case, {@code LibraryRuntime} and {@code LIBRARYRuntime}, would have one
      * companion file, and one class file, on a volume that does not tell names apart by case, where javac writes the
      * second companion over the first. There the second set is refused, naming both, and the first keeps its
@@ -117,6 +136,29 @@ class GeneratedNamingTest {
                 result.describe());
         String companion = result.generated("fx.LibraryRuntime");
         assertTrue(companion.contains("public final class LibraryRuntime implements Library"), companion);
+    }
+
+    /** The set refused there for the case of its companion's name is not refused again for a class of that name. */
+    @Test
+    void aSetRefusedForTheCaseOfItsRuntimeIsNotRefusedForAnExistingTypeToo() throws IOException {
+        assumeTrue(caseInsensitiveTemporaryVolume(), "only a case-insensitive volume holds two such files as one");
+        Map<String, String> sources = TypedFixtures.minimal();
+        sources.put("fx.Library", LIBRARY);
+        sources.put("fx.Sets", """
+                package fx;
+                import io.github.graphmaquina.annotation.StateGraphs;
+                import io.github.graphmaquina.api.Machines;
+                final class Sets { }
+                final class LIBRARYRuntime { }
+                @StateGraphs interface LIBRARY extends Machines { Docs docs(); }
+                """);
+
+        Compilation.Result result = Compilation.compileTyped(sources);
+
+        assertEquals(1, result.errors().size(), result.describe());
+        assertTrue(result.errors().get(0).startsWith("[" + DiagnosticCode.SG603
+                + "] the generated runtimes fx.LibraryRuntime of fx.Library and fx.LIBRARYRuntime of fx.LIBRARY differ"
+                + " only in case"), result.describe());
     }
 
     /** On a volume that tells names apart by case, the same two sets each get their own companion. */
