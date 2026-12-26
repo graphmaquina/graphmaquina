@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
@@ -20,11 +21,15 @@ import java.util.stream.Stream;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Dependencies put together from pieces that do not belong together, as a hand-made assembly step leaves them: a jar
  * that lost a class its export index describes, or that carries another build's class of the same name, a machine in
- * another jar than its index, and a jar of sources. The producer is {@link TypedFixtures#minimal()}.
+ * another jar than its index, a facade compiled against another vocabulary, and a jar of sources. The producer is
+ * {@link TypedFixtures#minimal()}.
  */
 class MixedArtifactsTest {
 
@@ -63,7 +68,7 @@ class MixedArtifactsTest {
     @Test
     void refusesAJarWhoseStateEnumIsAnotherBuildsClass() throws IOException {
         Path jar = producer();
-        Path other = compiled(Map.of("fx/DocStatus.java", "package fx;\npublic final class DocStatus { }\n"));
+        Path other = compiled(Map.of("fx/DocStatus.java", "package fx;\npublic final class DocStatus { }\n"), "");
         replace(jar, "fx/DocStatus.class", other);
 
         assertRefused(jar, "describes the machine fx.Docs over the state enum fx.DocStatus, which this compilation"
@@ -83,7 +88,7 @@ class MixedArtifactsTest {
                 "fx/Doc.java", "package fx;\npublic final class Doc { }\n",
                 "fx/DocStatus.java", "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED }\n",
                 "fx/Docs.java", "package fx;\npublic interface Docs"
-                        + " extends io.github.graphmaquina.api.Machine<Doc, DocStatus> { }\n"));
+                        + " extends io.github.graphmaquina.api.Machine<Doc, DocStatus> { }\n"), "");
         replace(jar, "fx/Docs.class", other);
         PublishedJars.moved(jar, "fx/DocTransition.class", directory.resolve("lost.jar"));
 
@@ -126,6 +131,68 @@ class MixedArtifactsTest {
         assertFalse(result.hasError(DiagnosticCode.SG602.name()), errors);
     }
 
+    /**
+     * A facade another build compiled, whose vocabulary took any class where this one takes a symbol of one role or a
+     * failure kind: javac reads the values from the class file as they are, so the set that holds the machine refuses
+     * each of them.
+     */
+    @ParameterizedTest
+    @MethodSource("foreignValues")
+    void refusesAValueTheVocabularyOfAnotherBuildLetThrough(String action, DiagnosticCode code, String why)
+            throws IOException {
+        Path jar = producer();
+        replace(jar, "fx/Docs.class", anotherBuild(Map.of(), (String facade) ->
+                facade.replace("DocActionsRefs.Publish.class", action)));
+
+        Compilation.Result result = Compilation.compileTyped(SHELF, List.of(jar));
+
+        assertEquals(1, result.errors().size(), result.describe());
+        assertTrue(result.errors().get(0).startsWith("[" + code + "] " + why), result.describe());
+    }
+
+    /** What the other build wrote as the action of the edge, the code that refuses it and how its message starts. */
+    static List<Arguments> foreignValues() {
+        return List.of(
+                Arguments.of("int.class", DiagnosticCode.SG605, "int is not a generated symbol"),
+                Arguments.of("DocRefs.Id.class", DiagnosticCode.SG605, "fx.DocRefs.Id exports property, not a"),
+                Arguments.of("DocActionsRefs.Publish.class, recoveries ="
+                        + " @DocsGraph.Recovery(kind = int.class, transition = PUBLISH)", DiagnosticCode.SG303,
+                        "int is not a failure kind; "));
+    }
+
+    /** A facade compiled against a {@code Machine} that asked for no enums names no states this one can use. */
+    @Test
+    void refusesAFacadeOfAnotherBuildWhoseStatesAreNoEnum() throws IOException {
+        Path jar = producer();
+        replace(jar, "fx/Docs.class", anotherBuild(Map.of("io/github/graphmaquina/api/Machine.java",
+                "package io.github.graphmaquina.api;\npublic interface Machine<E, S, T> { }\n"), (String facade) ->
+                facade.replace("Machine<Doc, DocStatus,", "Machine<Doc, String,")));
+
+        Compilation.Result result = Compilation.compileTyped(SHELF, List.of(jar));
+
+        assertEquals(List.of("[" + DiagnosticCode.SG601 + "] Docs does not resolve Machine<E, S, T> to a concrete"
+                + " entity type and two distinct enum types for its states and its transition identifiers"),
+                result.errors(), result.describe());
+    }
+
+    /**
+     * The class output of the producer with its facade edited by {@code facade}, a vocabulary whose elements take any
+     * class, and {@code library}, sources given by path, in the place of the classes of this library they declare.
+     */
+    private Path anotherBuild(Map<String, String> library, UnaryOperator<String> facade) throws IOException {
+        Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
+        ManifestEdits.generated(prepared, "fx.DocsGraph", (String source) ->
+                source.replaceAll("Class<\\? extends [^>]*>", "Class<?>"));
+        ManifestEdits.original(prepared, "fx.Docs", facade);
+        Map<String, String> sources = new LinkedHashMap<>(library);
+        for (Path root : List.of(prepared.request().sources().get(0), prepared.request().sourcesOutput())) {
+            for (Path file : files(root)) {
+                sources.put(root.relativize(file).toString(), Files.readString(file, StandardCharsets.UTF_8));
+            }
+        }
+        return compiled(sources, System.getProperty("java.class.path"));
+    }
+
     /** The producer, packaged as its build publishes it. */
     private Path producer() throws IOException {
         return PublishedJars.publish(TypedFixtures.minimal(), directory.resolve("producer.jar"),
@@ -149,11 +216,12 @@ class MixedArtifactsTest {
         }
     }
 
-    /** The class output of {@code sources}, given by path, compiled on their own and without this library. */
-    private Path compiled(Map<String, String> sources) throws IOException {
+    /** The class output of {@code sources}, given by path, compiled over {@code classpath} without any processor. */
+    private Path compiled(Map<String, String> sources, String classpath) throws IOException {
         Path root = directory.resolve("other");
         Path classes = Files.createDirectories(root.resolve("classes"));
-        List<String> arguments = new ArrayList<>(List.of("-proc:none", "-d", classes.toString(), "-classpath", ""));
+        List<String> arguments = new ArrayList<>(List.of("-proc:none", "-d", classes.toString(), "-classpath",
+                classpath));
         for (Map.Entry<String, String> source : sources.entrySet()) {
             Path file = root.resolve(source.getKey());
             Files.createDirectories(file.getParent());
@@ -167,12 +235,17 @@ class MixedArtifactsTest {
 
     /** Copies every source under {@code root} into {@code archive}, at the path it has under {@code root}. */
     private static void copy(Path root, FileSystem archive) throws IOException {
+        for (Path file : files(root)) {
+            Path entry = archive.getPath("/").resolve(root.relativize(file).toString().replace('\\', '/'));
+            Files.createDirectories(entry.getParent());
+            Files.copy(file, entry);
+        }
+    }
+
+    /** Every source under {@code root}. */
+    private static List<Path> files(Path root) throws IOException {
         try (Stream<Path> walk = Files.walk(root)) {
-            for (Path file : walk.filter(Files::isRegularFile).toList()) {
-                Path entry = archive.getPath("/").resolve(root.relativize(file).toString().replace('\\', '/'));
-                Files.createDirectories(entry.getParent());
-                Files.copy(file, entry);
-            }
+            return walk.filter((Path file) -> file.toString().endsWith(".java")).sorted().toList();
         }
     }
 }
