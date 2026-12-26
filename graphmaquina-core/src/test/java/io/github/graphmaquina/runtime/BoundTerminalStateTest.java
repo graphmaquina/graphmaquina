@@ -10,8 +10,11 @@ import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.HandWrittenGraph;
 import io.github.graphmaquina.fixtures.Probe;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -33,13 +36,13 @@ class BoundTerminalStateTest {
     enum MiddleState { OUTSIDE, NODE, AFTER, CLOSED }
 
     /** Identifiers of the middle machine; the end of the inner machine selects LEAVE. */
-    enum MiddleId { ENTER, LEAVE, CLOSE }
+    enum MiddleId { ENTER, SKIP, LEAVE, CLOSE }
 
     /** States of the inner machine. */
     enum InnerState { RUNNING, PAUSED, DONE }
 
     /** Identifiers of the inner machine. */
-    enum InnerId { FINISH, PAUSE, RETRY }
+    enum InnerId { FINISH, PAUSE, GIVE_UP, RETRY }
 
     /** The only state of the leaf, its initial and terminal one. */
     enum LeafState { ENDED }
@@ -65,6 +68,12 @@ class BoundTerminalStateTest {
             MachineKey.of(Nest.class, LeafState.class, LeafId.class);
 
     private final Probe<Nest, InnerState, InnerId> retry = new Probe<>();
+    private final Probe<Nest, InnerState, InnerId> finish = new Probe<>();
+    private final Probe<Nest, OuterState, OuterId> outerExit = new Probe<>();
+    /** Where NODE's own exit leaves the middle machine. */
+    private MiddleState left = MiddleState.AFTER;
+    /** The parent the middle machine finds. */
+    private Function<Nest, Optional<Nest>> parentOfMiddle = Optional::of;
     private final GraphDefinition<Nest, LeafState, LeafId> leaf =
             StateGraph.define(LEAF).initial(LeafState.ENDED).terminal(LeafState.ENDED).build();
 
@@ -74,7 +83,9 @@ class BoundTerminalStateTest {
                 .initial(InnerState.RUNNING).terminal(InnerState.DONE).allowsCycle(InnerState.PAUSED)
                 .statePolicy(InnerState.RUNNING, "it finishes or pauses")
                 .statePolicy(InnerState.PAUSED, "it retries or finishes")
-                .transition(InnerId.FINISH, InnerState.RUNNING, InnerState.DONE).endTransition()
+                .transition(InnerId.FINISH, InnerState.RUNNING, InnerState.DONE).action("Finish", finish)
+                    .onFailure(InnerId.GIVE_UP).endTransition()
+                .transition(InnerId.GIVE_UP, InnerState.RUNNING, InnerState.PAUSED).endTransition()
                 .transition(InnerId.PAUSE, InnerState.RUNNING, InnerState.PAUSED).endTransition()
                 .transition(InnerId.RETRY, InnerState.PAUSED, InnerState.PAUSED).action("Retry", retry).endTransition()
                 .transition(InnerId.FINISH, InnerState.PAUSED, InnerState.DONE).endTransition();
@@ -84,6 +95,29 @@ class BoundTerminalStateTest {
         return graph.build();
     }
 
+    /** NODE holds {@code inner}, which finds no parent when {@code free}. */
+    private GraphDefinition<Nest, MiddleState, MiddleId> middle(GraphDefinition<Nest, InnerState, InnerId> inner,
+                                                                boolean free) {
+        GraphBuilder<Nest, MiddleState, MiddleId> graph = StateGraph.define(MIDDLE)
+                .initial(MiddleState.OUTSIDE).terminal(MiddleState.CLOSED)
+                .statePolicy(MiddleState.OUTSIDE, "it enters the node").statePolicy(MiddleState.NODE, "it leaves")
+                .statePolicy(MiddleState.AFTER, "it closes")
+                .transition(MiddleId.ENTER, MiddleState.OUTSIDE, MiddleState.NODE).endTransition()
+                .transition(MiddleId.SKIP, MiddleState.OUTSIDE, MiddleState.AFTER).endTransition()
+                .transition(MiddleId.LEAVE, MiddleState.NODE, left).endTransition()
+                .transition(MiddleId.CLOSE, MiddleState.AFTER, MiddleState.CLOSED).endTransition()
+                .submachine(MiddleState.NODE, inner, (Nest nest) -> Optional.of(nest),
+                        (Nest nest) -> free ? Optional.<Nest>empty() : Optional.of(nest))
+                    .exit(InnerState.DONE, MiddleId.LEAVE).endSubmachine();
+        if (left == MiddleState.NODE) {
+            graph.allowsCycle(MiddleState.NODE);
+        }
+        return new HandWrittenGraph<>(graph.build()) {
+            @Override
+            public Set<MiddleState> terminals() { return Set.of(MiddleState.NODE, MiddleState.CLOSED); }
+        };
+    }
+
     /**
      * Runs {@code id} on {@code key} for a new entity of the four machines, NODE holding {@code inner}, and answers
      * where the outer, middle and inner machines ended. When {@code free}, the inner machine finds no parent, so a
@@ -91,24 +125,13 @@ class BoundTerminalStateTest {
      */
     private <S extends Enum<S>, T extends Enum<T>> String ends(GraphDefinition<Nest, InnerState, InnerId> inner,
                                                                boolean free, MachineKey<Nest, S, T> key, T id) {
-        GraphDefinition<Nest, MiddleState, MiddleId> middle = new HandWrittenGraph<>(StateGraph.define(MIDDLE)
-                .initial(MiddleState.OUTSIDE).terminal(MiddleState.CLOSED)
-                .statePolicy(MiddleState.OUTSIDE, "it enters the node").statePolicy(MiddleState.NODE, "it leaves")
-                .statePolicy(MiddleState.AFTER, "it closes")
-                .transition(MiddleId.ENTER, MiddleState.OUTSIDE, MiddleState.NODE).endTransition()
-                .transition(MiddleId.LEAVE, MiddleState.NODE, MiddleState.AFTER).endTransition()
-                .transition(MiddleId.CLOSE, MiddleState.AFTER, MiddleState.CLOSED).endTransition()
-                .submachine(MiddleState.NODE, inner, (Nest nest) -> Optional.of(nest),
-                        (Nest nest) -> free ? Optional.<Nest>empty() : Optional.of(nest))
-                    .exit(InnerState.DONE, MiddleId.LEAVE).endSubmachine().build()) {
-            @Override
-            public Set<MiddleState> terminals() { return Set.of(MiddleState.NODE, MiddleState.CLOSED); }
-        };
+        GraphDefinition<Nest, MiddleState, MiddleId> middle = middle(inner, free);
         GraphDefinition<Nest, OuterState, OuterId> outer = StateGraph.define(OUTER)
                 .initial(OuterState.HOLDING).terminal(OuterState.DONE)
                 .statePolicy(OuterState.HOLDING, "it waits for the middle machine")
-                .transition(OuterId.FINISH, OuterState.HOLDING, OuterState.DONE).endTransition()
-                .submachine(OuterState.HOLDING, middle)
+                .transition(OuterId.FINISH, OuterState.HOLDING, OuterState.DONE).action("Exit", outerExit)
+                    .endTransition()
+                .submachine(OuterState.HOLDING, middle, Optional::of, parentOfMiddle)
                     .exit(MiddleState.NODE, OuterId.FINISH).exit(MiddleState.CLOSED, OuterId.FINISH).endSubmachine()
                 .build();
         Nest nest = new Nest();
@@ -155,5 +178,35 @@ class BoundTerminalStateTest {
             return ActionOutcome.ok();
         };
         assertEquals("DONE NODE PAUSED", ends(inner(Optional.of(InnerId.PAUSE)), true, INNER, InnerId.RETRY));
+    }
+
+    /**
+     * NODE's own exit leads back to NODE, where the inner machine only pauses, so the middle machine ends its step
+     * where it entered: the outer exit runs, once.
+     */
+    @Test
+    void anExitThatComesBackToTheNodeRunsTheOuterExitOnce() {
+        assertEquals("DONE NODE PAUSED", endsOfALoop());
+        assertEquals(1, outerExit.calls.size());
+    }
+
+    /** The step that entered NODE found the outer machine, so its exit runs even if NODE's own exit finds none. */
+    @Test
+    void theOuterExitIsTheOneOfTheParentTheEnteringStepFound() {
+        List<Nest> asked = new ArrayList<>();
+        parentOfMiddle = (Nest nest) -> {
+            asked.add(nest);
+            return asked.size() == 1 ? Optional.of(nest) : Optional.empty();
+        };
+        assertEquals("DONE NODE PAUSED", endsOfALoop());
+        assertEquals(2, asked.size());
+    }
+
+    /** Enters NODE, whose own exit leads back to it; the inner machine finishes the first time and pauses the next. */
+    private String endsOfALoop() {
+        left = MiddleState.NODE;
+        finish.behaviour = (TransitionContext<Nest, InnerState, InnerId> ctx) ->
+                finish.calls.size() == 1 ? ActionOutcome.ok() : ActionOutcome.failed("it does not finish twice");
+        return ends(inner(Optional.of(InnerId.FINISH)), true, MIDDLE, MiddleId.ENTER);
     }
 }
