@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.annotation.internal.DiagnosticCode;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -71,6 +72,19 @@ class AwaitedTypesTest {
         sources.put("fx.Notices", "package fx;\npublic class Notices {\n" + OVERLOAD + "}\n");
 
         assertCompiles(compile(sources, NOTICE));
+    }
+
+    /** Nor does an overload keep the writer of the state from being found, wherever the entity declares it. */
+    @Test
+    void anOverloadOfAWriterTakesAGeneratedType() {
+        String entity = TypedFixtures.minimal().get("fx.Doc");
+        String overload = "    public void status(Notice notice) { }\n";
+        String writer = "    public void status(DocStatus";
+        for (String overloaded : List.of(entity.replace(writer, overload + writer), ended(entity, overload))) {
+            Map<String, String> sources = TypedFixtures.minimal();
+            sources.put("fx.Doc", overloaded);
+            assertCompiles(compile(sources, NOTICE));
+        }
     }
 
     /** Whether the base is written by hand or generated, the companion calls the condition its symbol names. */
@@ -159,17 +173,67 @@ class AwaitedTypesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"fx.Docs", "fx.DocActions"})
-    void aTypeNobodyGeneratesIsLeftToJavac(String declaration) {
+    @CsvSource(delimiter = '|', value = {"fx.Docs | publish(Doc doc) | publish(Doc doc, Notice notice)",
+        "fx.DocActions | @GraphAction | public void publish(Notice notice) { } @GraphAction",
+        "fx.DocActions | @GraphAction public ActionOutcome | @GraphAction public Notice"})
+    void aTypeNobodyGeneratesIsLeftToJavac(String declaration, String declared, String naming) {
         Map<String, String> sources = TypedFixtures.minimal();
-        sources.compute(declaration, (String name, String source) -> source
-                .replace("publish(Doc doc)", "publish(Doc doc, Notice notice)").replace(ACTION, OVERLOAD + ACTION));
+        sources.compute(declaration, (String name, String source) -> source.replace(declared, naming));
 
         Compilation.Result result = compile(sources, Map.of());
 
         assertEquals(1, result.errors().size(), result.describe());
         assertTrue(result.errors().get(0).startsWith("cannot find symbol\n  symbol:   class Notice"),
                 result.describe());
+    }
+
+    /**
+     * What the entity of a peer is depends on a type it extends, and what an action returns or a property holds may be
+     * such a type itself, or a class that extends one.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "class Page { | class Page extends fx.gen.Base { | Iterable<? extends Page> | Iterable<? extends Noticed>",
+        "Collection<Page> pages() | fx.gen.Items<Page> pages() | List<Page> pages = new ArrayList<>()"
+            + " | fx.gen.Items<Page> pages = new fx.gen.Items<>()",
+        "Collection<Page> pages() | Kept<Page> pages() | List<Page> pages = new ArrayList<>()"
+            + " | Kept<Page> pages = new Kept<>()",
+        "@GraphAction public ActionOutcome | @GraphAction public fx.gen.Stage<ActionOutcome>"
+            + " | return ActionOutcome.ok() | return new fx.gen.Stage<>()",
+        "@GraphAction public ActionOutcome | @GraphAction public Later<ActionOutcome>"
+            + " | return ActionOutcome.ok() | return new Later<>()"})
+    void aSignatureDependsOnAGeneratedType(String declared, String depending, String used, String using) {
+        Map<String, String> sources = TypedFixtures.watching();
+        sources.replaceAll((String name, String source) -> source.replace(declared, depending).replace(used, using));
+        sources.put("fx.Noticed", "package fx;\npublic interface Noticed { }\n");
+        sources.put("fx.Kept", "package fx;\npublic class Kept<T> extends fx.gen.Items<T> { }\n");
+        sources.put("fx.Later", "package fx;\npublic class Later<T> extends fx.gen.Stage<T> { }\n");
+
+        Map<String, String> depended = Map.of(
+                "fx.gen.Base", "package fx.gen;\npublic class Base implements fx.Noticed { }\n",
+                "fx.gen.Items", "package fx.gen;\npublic class Items<T> extends java.util.ArrayList<T> { }\n",
+                "fx.gen.Stage", "package fx.gen;\npublic class Stage<T> extends"
+                        + " java.util.concurrent.CompletableFuture<T> { }\n");
+        Map<String, String> written = new LinkedHashMap<>(sources);
+        written.putAll(depended);
+        assertCompiles(compile(written, Map.of()));
+
+        assertCompiles(compile(sources, depended));
+    }
+
+    /** A misspelled supertype is one error, not one more for each use of a companion that was not written. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"fx.Doc | class Doc { | class Doc extends Bse {",
+        "fx.DocActions | class DocActions { | class DocActions extends Bse {"})
+    void aMisspelledSupertypeKeepsNoCompanionFromBeingWritten(String declaration, String declared, String misspelled) {
+        Map<String, String> sources = TypedFixtures.minimal();
+        sources.compute(declaration, (String name, String source) -> source.replace(declared, misspelled));
+        sources.put("fx.Uses", "package fx;\nfinal class Uses { Docs docs() { return DocsRuntime.create(); } }\n");
+
+        Compilation.Result result = compile(sources, Map.of());
+
+        assertEquals(1, result.errors().size(), result.describe());
+        assertTrue(result.errors().get(0).startsWith("cannot find symbol\n  symbol: class Bse"), result.describe());
     }
 
     /** The minimal machine with {@code source} as the source of its host. */

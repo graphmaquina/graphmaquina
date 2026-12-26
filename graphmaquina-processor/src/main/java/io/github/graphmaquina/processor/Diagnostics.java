@@ -30,6 +30,7 @@ final class Diagnostics {
     private final AnnotationSources sources;
     @Getter(AccessLevel.PACKAGE)
     private int errors;
+    private boolean muted;
 
     Diagnostics(ProcessingEnvironment environment) {
         messager = environment.getMessager();
@@ -59,24 +60,44 @@ final class Diagnostics {
         return location.isPresent() ? OptionalLong.of(location.get().start()) : OptionalLong.empty();
     }
 
+    /**
+     * Reports and counts nothing from here on. For a compilation that javac refuses over a type it could not resolve,
+     * where what this processor would say may rest on that type.
+     */
+    void mute() {
+        muted = true;
+    }
+
     /** Reported without an anchor, for a failure of the compilation itself rather than of a declaration. */
     void error(DiagnosticCode code, String message) {
+        if (muted) {
+            return;
+        }
         errors++;
         messager.printMessage(Diagnostic.Kind.ERROR, "[" + code.name() + "] " + message);
     }
 
     void error(DiagnosticCode code, String message, Element element) {
+        if (muted) {
+            return;
+        }
         errors++;
         messager.printMessage(Diagnostic.Kind.ERROR, "[" + code.name() + "] " + message, element);
     }
 
     void error(DiagnosticCode code, String message, Element element, AnnotationMirror mirror) {
+        if (muted) {
+            return;
+        }
         errors++;
         messager.printMessage(Diagnostic.Kind.ERROR, "[" + code.name() + "] " + message, element, mirror);
     }
 
     /** Reports once at the exact expression when bound, otherwise at Messager's best available anchor. */
     void error(DiagnosticCode code, String message, Element element, AnnotationMirror mirror, AnnotationValue value) {
+        if (muted) {
+            return;
+        }
         errors++;
         String formatted = "[" + code.name() + "] " + message;
         Optional<AnnotationSources.Location> location = sources.find(element, mirror, value);

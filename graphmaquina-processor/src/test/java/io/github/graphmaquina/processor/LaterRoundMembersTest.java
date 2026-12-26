@@ -11,10 +11,10 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * Two machines built in different rounds that share an entity or a host: one in the first round and the other in the
- * second, which brings a text its declarations name. javac enters every source again in between, and knows only then
- * what another processor generated, so the second machine is read from the members of its own round, never from those
- * listed for the first.
+ * Two machines that share an entity or a host, the second of which names a text that another processor generates in the
+ * first round. javac enters every source again for the next round, and knows only then what was generated, so a machine
+ * built there is read from the members of that round, never from those listed in the first: the second machine always,
+ * and the first one too when the host of both waits for a type generated beside the text.
  */
 class LaterRoundMembersTest {
 
@@ -89,8 +89,8 @@ class LaterRoundMembersTest {
     }
 
     /**
-     * The hook of both machines takes an interface another processor generates: javac knows it in the round that
-     * builds {@code Pages}, where it is not the entity of that machine.
+     * The hook of both machines takes an interface another processor generates: both wait for the round that knows it,
+     * where it is not the entity of {@code Pages}.
      */
     @Test
     void judgesAHookByTheParameterTypeTheRoundOfTheMachineKnows() {
@@ -115,8 +115,35 @@ class LaterRoundMembersTest {
     }
 
     /**
-     * The host of both machines extends a class another processor generates, which overloads the condition of the
-     * second with a parameter closer to what the companion passes: the companion still calls the condition.
+     * The hook of both machines throws an exception another processor generates, which nothing waits for: the first
+     * companion catches whatever the hook throws, and the second the exceptions it is known to throw by then.
+     */
+    @Test
+    void readsWhatAHookThrowsInTheRoundOfTheMachine() {
+        Map<String, String> sources = machines("Page", ", afterCommit = HooksRefs.Closed.class",
+                ", afterCommit = HooksRefs.Notified.class");
+        putEntities(sources);
+        sources.put("fx.Hooks", """
+                package fx;
+                import io.github.graphmaquina.annotation.GraphHook;
+                public final class Hooks {
+                    @GraphHook public void closed(Doc doc) throws fx.gen.Unsent { }
+                    @GraphHook public void notified(Page page) throws fx.gen.Unsent { }
+                }
+                """);
+
+        Compilation.Result result = compile(sources,
+                Map.of("fx.gen.Unsent", "package fx.gen;\npublic class Unsent extends Exception { }\n"));
+
+        assertTrue(result.success(), result.describe());
+        assertTrue(result.generated("fx.DocsRuntime").contains("catch (Throwable "), result.describe());
+        assertTrue(result.generated("fx.PagesRuntime").contains("catch (Exception "), result.describe());
+    }
+
+    /**
+     * The host of both machines extends a class another processor generates, which overloads the condition of one with a
+     * parameter closer to what the companion passes: the companion, written in the round that knows the overload,
+     * still calls the condition.
      */
     @Test
     void keepsAConditionSelectedBesideAnOverloadTheRoundOfTheMachineBrings() throws Exception {

@@ -1,7 +1,11 @@
 package io.github.graphmaquina.processor;
 
+import java.util.List;
 import java.util.stream.Collectors;
+import javax.lang.model.element.Element;
+import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
+import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeKind;
@@ -13,6 +17,12 @@ import javax.lang.model.type.WildcardType;
 final class ManifestTypes {
 
     private ManifestTypes() { }
+
+    /** The parameter types of {@code member}, none for a field. */
+    static List<String> parameters(Element member) {
+        return member instanceof ExecutableElement method ? method.getParameters().stream()
+                .map((VariableElement parameter) -> render(parameter.asType())).toList() : List.of();
+    }
 
     static String render(TypeMirror type) {
         if (type instanceof DeclaredType declared) {

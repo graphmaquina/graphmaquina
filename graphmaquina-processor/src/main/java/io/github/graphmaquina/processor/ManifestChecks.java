@@ -314,7 +314,7 @@ final class ManifestChecks {
         for (MemberDescriptor candidate : symbol.candidates()) {
             if (!declares(members, host, candidate.declaringType(), candidate.name(),
                     (Element member) -> matches(member, candidate))
-                    && !awaited.hide(host, candidate.name(), candidate.parameterTypes().size())) {
+                    && !awaited.hide(host, candidate)) {
                 return Optional.of("describes " + symbol.qualifiedName() + " over " + candidate.declaringType()
                     + '.' + candidate.name() + candidate.parameterTypes() + " returning " + candidate.returnType()
                     + ", which that type no longer declares with the same signature");
@@ -338,9 +338,7 @@ final class ManifestChecks {
             return false;
         }
         if (member instanceof ExecutableElement method) {
-            return method.getParameters().stream()
-                    .map((VariableElement parameter) -> ManifestTypes.render(parameter.asType())).toList()
-                    .equals(candidate.parameterTypes())
+            return ManifestTypes.parameters(method).equals(candidate.parameterTypes())
                     && ManifestTypes.render(method.getReturnType()).equals(candidate.returnType());
         }
         return member.getKind() == ElementKind.FIELD && candidate.parameterTypes().isEmpty()
