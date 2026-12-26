@@ -49,6 +49,7 @@ class LoanDslTest {
     void theDslDeclaresTheAnnotatedGraph() {
         GraphDefinition<Loan, LoanStatus, LoanTransition> dsl = graph(new LoanGuards(new FakeReservations()));
 
-        assertEquals(GraphSnapshot.capture(LoansRuntime.structure()).fields(), GraphSnapshot.capture(dsl).fields());
+        assertEquals(GraphSnapshot.capture(LoansRuntime.structure()).fieldTexts(),
+                GraphSnapshot.capture(dsl).fieldTexts());
     }
 }

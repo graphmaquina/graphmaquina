@@ -3,6 +3,7 @@ package io.github.graphmaquina.test.snapshot;
 import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardRef;
+import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.RecoveryRule;
 import io.github.graphmaquina.api.StatePolicy;
 import io.github.graphmaquina.api.SubmachineSpec;
@@ -62,11 +63,11 @@ import lombok.Getter;
 @Getter
 public final class GraphSnapshot {
 
-    private final Map<String, String> fields;
+    private final Map<SnapshotPath, String> fieldTexts;
 
-    /** {@code fields} becomes the snapshot's own: every caller hands over a map that nothing else keeps. */
-    private GraphSnapshot(TreeMap<String, String> fields) {
-        this.fields = Collections.unmodifiableMap(fields);
+    /** {@code fieldTexts} becomes the snapshot's own: every caller hands over a map that nothing else keeps. */
+    private GraphSnapshot(TreeMap<SnapshotPath, String> fieldTexts) {
+        this.fieldTexts = Collections.unmodifiableMap(fieldTexts);
     }
 
     /** Reads the definition's own accessors only: no callback of the graph is ever invoked. */
@@ -80,60 +81,59 @@ public final class GraphSnapshot {
      * @throws IllegalArgumentException if the text is not a well-formed snapshot of the current version
      */
     public static GraphSnapshot parse(String text) {
-        return new GraphSnapshot(new TreeMap<>(SnapshotCodec.decode(Objects.requireNonNull(text, "text"))));
+        return new GraphSnapshot(new TreeMap<>(SnapshotCodec.parseFieldTexts(Objects.requireNonNull(text, "text"))));
     }
 
     public String serialize() {
-        return SnapshotCodec.encode(fields);
+        return SnapshotCodec.renderDocument(fieldTexts);
     }
 
     private static <E, S extends Enum<S>, T extends Enum<T>> GraphSnapshot captureTyped(
             GraphDefinition<E, S, T> definition) {
-        TreeMap<String, String> fields = new TreeMap<>();
-        fields.put("/machine/entity", definition.key().entity().getName());
-        fields.put("/machine/states", definition.key().states().getName());
-        fields.put("/machine/transitions", definition.key().transitions().getName());
-        fields.put("/initial", definition.initial().name());
-        fields.put("/hasAsync", Boolean.toString(definition.hasAsync()));
+        TreeMap<SnapshotPath, String> fieldTexts = new TreeMap<>();
+        putKey(fieldTexts, SnapshotPath.root(Segment.MACHINE), definition.key());
+        fieldTexts.put(SnapshotPath.root(Segment.INITIAL), definition.initial().name());
+        fieldTexts.put(SnapshotPath.root(Segment.HAS_ASYNC), Boolean.toString(definition.hasAsync()));
         if (definition.automaticChain() == AutomaticChain.ON_ADVANCE) {
-            fields.put("/automaticChain", AutomaticChain.ON_ADVANCE.name());
+            fieldTexts.put(SnapshotPath.root(Segment.AUTOMATIC_CHAIN), AutomaticChain.ON_ADVANCE.name());
         }
         List<S> states = definition.graph().nodes();
-        fields.put("/states/count", Integer.toString(states.size()));
+        putCount(fieldTexts, SnapshotPath.root(Segment.STATES), states.size());
         for (int index = 0; index < states.size(); index++) {
-            fields.put("/states/" + index, states.get(index).name());
+            fieldTexts.put(SnapshotPath.root(Segment.STATES).at(index), states.get(index).name());
         }
         T[] catalog = definition.key().transitions().getEnumConstants();
-        fields.put("/catalog/count", Integer.toString(catalog.length));
+        putCount(fieldTexts, SnapshotPath.root(Segment.CATALOG), catalog.length);
         for (int index = 0; index < catalog.length; index++) {
-            fields.put("/catalog/" + index, catalog[index].name());
+            fieldTexts.put(SnapshotPath.root(Segment.CATALOG).at(index), catalog[index].name());
         }
         for (S terminal : definition.terminals()) {
-            fields.put("/terminals/" + terminal.name(), "true");
+            putMark(fieldTexts, SnapshotPath.root(Segment.TERMINALS).named(terminal));
         }
         for (TransitionSpec<E, S, T> transition : definition.transitions()) {
-            captureTransition(fields, transition);
+            captureTransition(fieldTexts, transition);
         }
         for (S state : states) {
-            captureAutomaticOrder(fields, definition, state);
-            capturePolicy(fields, definition.policy(state));
-            definition.watch(state).ifPresent(watch -> captureWatch(fields, watch));
+            captureAutomaticOrder(fieldTexts, definition, state);
+            capturePolicy(fieldTexts, definition.policy(state));
+            definition.watch(state).ifPresent(watch -> captureWatch(fieldTexts, watch));
             definition.submachine(state).ifPresent(
-                    (SubmachineSpec<E, S, T, ?, ?, ?> submachine) -> captureSubmachine(fields, submachine));
+                    (SubmachineSpec<E, S, T, ?, ?, ?> submachine) -> captureSubmachine(fieldTexts, submachine));
         }
-        return new GraphSnapshot(fields);
+        return new GraphSnapshot(fieldTexts);
     }
 
     /** One declared edge under {@code /transitions/<from>/<id>}: its destination, kind, fallback, callbacks and marks. */
     private static <E, S extends Enum<S>, T extends Enum<T>> void captureTransition(
-            Map<String, String> fields, TransitionSpec<E, S, T> transition) {
-        String path = "/transitions/" + transition.from().name() + "/" + transition.transition().name();
-        fields.put(path + "/to", transition.to().name());
-        fields.put(path + "/kind", transition.kind().name());
-        transition.onFailure().ifPresent(id -> fields.put(path + "/onFailure", id.name()));
-        captureCallbacks(fields, transition, path);
-        captureRecoveries(fields, transition.recoveryRules(), path);
-        captureMarks(fields, transition, path);
+            Map<SnapshotPath, String> fieldTexts, TransitionSpec<E, S, T> transition) {
+        SnapshotPath path = SnapshotPath.root(Segment.TRANSITIONS)
+                .named(transition.from()).named(transition.transition());
+        fieldTexts.put(path.child(Segment.TO), transition.to().name());
+        fieldTexts.put(path.child(Segment.KIND), transition.kind().name());
+        transition.onFailure().ifPresent(id -> fieldTexts.put(path.child(Segment.ON_FAILURE), id.name()));
+        captureCallbacks(fieldTexts, transition, path);
+        captureRecoveries(fieldTexts, transition.recoveryRules(), path);
+        captureMarks(fieldTexts, transition, path);
     }
 
     /**
@@ -141,23 +141,25 @@ public final class GraphSnapshot {
      * timeout of the edge: nothing here is ever invoked.
      */
     private static <E, S extends Enum<S>, T extends Enum<T>> void captureCallbacks(
-            Map<String, String> fields, TransitionSpec<E, S, T> transition, String path) {
+            Map<SnapshotPath, String> fieldTexts, TransitionSpec<E, S, T> transition, SnapshotPath path) {
         transition.action().ifPresent(action -> {
-            fields.put(path + "/action/name", action.name().value());
-            fields.put(path + "/action/async", Boolean.toString(action.isAsync()));
+            fieldTexts.put(path.child(Segment.ACTION).child(Segment.NAME), action.name().value());
+            fieldTexts.put(path.child(Segment.ACTION).child(Segment.ASYNC), Boolean.toString(action.isAsync()));
         });
-        fields.put(path + "/guards/count", Integer.toString(transition.guards().size()));
+        putCount(fieldTexts, path.child(Segment.GUARDS), transition.guards().size());
         for (int index = 0; index < transition.guards().size(); index++) {
             GuardRef<E, S, T> guard = transition.guards().get(index);
-            fields.put(path + "/guards/" + index + "/name", guard.name().value());
-            fields.put(path + "/guards/" + index + "/async", Boolean.toString(guard.isAsync()));
+            fieldTexts.put(path.child(Segment.GUARDS).at(index).child(Segment.NAME), guard.name().value());
+            fieldTexts.put(path.child(Segment.GUARDS).at(index).child(Segment.ASYNC),
+                    Boolean.toString(guard.isAsync()));
         }
-        fields.put(path + "/failsOn/count", Integer.toString(transition.failsOn().size()));
+        putCount(fieldTexts, path.child(Segment.FAILS_ON), transition.failsOn().size());
         for (int index = 0; index < transition.failsOn().size(); index++) {
-            fields.put(path + "/failsOn/" + index, transition.failsOn().get(index).getName());
+            fieldTexts.put(path.child(Segment.FAILS_ON).at(index), transition.failsOn().get(index).getName());
         }
-        transition.timeout().ifPresent(value -> fields.put(path + "/timeout", value.toString()));
-        transition.afterCommit().ifPresent(value -> fields.put(path + "/afterCommit", value.name().value()));
+        transition.timeout().ifPresent(value -> fieldTexts.put(path.child(Segment.TIMEOUT), value.toString()));
+        transition.afterCommit().ifPresent(value ->
+                fieldTexts.put(path.child(Segment.AFTER_COMMIT), value.name().value()));
     }
 
     /**
@@ -165,18 +167,18 @@ public final class GraphSnapshot {
      * each written as {@code true} only when it is set, so a graph that declares none has the paths it always had.
      */
     private static <E, S extends Enum<S>, T extends Enum<T>> void captureMarks(
-            Map<String, String> fields, TransitionSpec<E, S, T> transition, String path) {
+            Map<SnapshotPath, String> fieldTexts, TransitionSpec<E, S, T> transition, SnapshotPath path) {
         if (transition.automatic()) {
-            fields.put(path + "/automatic", "true");
+            putMark(fieldTexts, path.child(Segment.AUTOMATIC));
         }
         if (transition.onFailureContinues()) {
-            fields.put(path + "/onFailureContinues", "true");
+            putMark(fieldTexts, path.child(Segment.ON_FAILURE_CONTINUES));
         }
         if (transition.gate()) {
-            fields.put(path + "/gate", "true");
+            putMark(fieldTexts, path.child(Segment.GATE));
         }
         if (transition.external()) {
-            fields.put(path + "/external", "true");
+            putMark(fieldTexts, path.child(Segment.EXTERNAL));
         }
     }
 
@@ -187,73 +189,87 @@ public final class GraphSnapshot {
      * more, so a graph without such a state never calls it.
      */
     private static <E, S extends Enum<S>, T extends Enum<T>> void captureAutomaticOrder(
-            Map<String, String> fields, GraphDefinition<E, S, T> definition, S state) {
+            Map<SnapshotPath, String> fieldTexts, GraphDefinition<E, S, T> definition, S state) {
         long marked = definition.outgoingFrom(state).stream().filter(TransitionSpec::automatic).count();
         if (marked < 2) {
             return;
         }
         List<TransitionSpec<E, S, T>> automatic = definition.automaticFrom(state);
-        String path = "/automaticOrder/" + state.name();
-        fields.put(path + "/count", Integer.toString(automatic.size()));
+        SnapshotPath path = SnapshotPath.root(Segment.AUTOMATIC_ORDER).named(state);
+        putCount(fieldTexts, path, automatic.size());
         for (int index = 0; index < automatic.size(); index++) {
-            fields.put(path + "/" + index, automatic.get(index).transition().name());
+            fieldTexts.put(path.at(index), automatic.get(index).transition().name());
         }
     }
 
     /** The recovery rules of an edge, indexed in declaration order; an edge without rules records nothing here. */
     private static <T extends Enum<T>> void captureRecoveries(
-            Map<String, String> fields, List<RecoveryRule<T>> rules, String path) {
+            Map<SnapshotPath, String> fieldTexts, List<RecoveryRule<T>> rules, SnapshotPath path) {
         if (rules.isEmpty()) {
             return;
         }
-        fields.put(path + "/recoveries/count", Integer.toString(rules.size()));
+        putCount(fieldTexts, path.child(Segment.RECOVERIES), rules.size());
         for (int index = 0; index < rules.size(); index++) {
             RecoveryRule<T> rule = rules.get(index);
-            String rulePath = path + "/recoveries/" + index;
-            fields.put(rulePath + "/kind", rule.kind().getName());
-            fields.put(rulePath + "/transition", rule.transition().name());
+            SnapshotPath rulePath = path.child(Segment.RECOVERIES).at(index);
+            fieldTexts.put(rulePath.child(Segment.KIND), rule.kind().getName());
+            fieldTexts.put(rulePath.child(Segment.TRANSITION), rule.transition().name());
             if (rule.continueChain()) {
-                fields.put(rulePath + "/continues", "true");
+                putMark(fieldTexts, rulePath.child(Segment.CONTINUES));
             }
-            fields.put(rulePath + "/failsOn/count", Integer.toString(rule.failsOn().size()));
+            putCount(fieldTexts, rulePath.child(Segment.FAILS_ON), rule.failsOn().size());
             for (int type = 0; type < rule.failsOn().size(); type++) {
-                fields.put(rulePath + "/failsOn/" + type, rule.failsOn().get(type).getName());
+                fieldTexts.put(rulePath.child(Segment.FAILS_ON).at(type), rule.failsOn().get(type).getName());
             }
         }
     }
 
     private static <S extends Enum<S>, T extends Enum<T>> void capturePolicy(
-            Map<String, String> fields, StatePolicy<S, T> policy) {
-        String path = "/policies/" + policy.state().name();
-        fields.put(path + "/otherwise", policy.otherwiseReason());
+            Map<SnapshotPath, String> fieldTexts, StatePolicy<S, T> policy) {
+        SnapshotPath path = SnapshotPath.root(Segment.POLICIES).named(policy.state());
+        fieldTexts.put(path.child(Segment.OTHERWISE), policy.otherwiseReason());
         for (Map.Entry<T, String> rejection : policy.rejectionReasons().entrySet()) {
-            fields.put(path + "/rejects/" + rejection.getKey().name(), rejection.getValue());
+            fieldTexts.put(path.child(Segment.REJECTS).named(rejection.getKey()), rejection.getValue());
         }
     }
 
     /** The child machine of a sub-machine, by its key's three types, and the exit of each terminal state. */
     private static <E, S extends Enum<S>, T extends Enum<T>, P, Q extends Enum<Q>, U extends Enum<U>>
-            void captureSubmachine(Map<String, String> fields, SubmachineSpec<E, S, T, P, Q, U> submachine) {
-        String path = "/submachines/" + submachine.state().name();
-        fields.put(path + "/child/entity", submachine.childKey().entity().getName());
-        fields.put(path + "/child/states", submachine.childKey().states().getName());
-        fields.put(path + "/child/transitions", submachine.childKey().transitions().getName());
+            void captureSubmachine(Map<SnapshotPath, String> fieldTexts, SubmachineSpec<E, S, T, P, Q, U> submachine) {
+        SnapshotPath path = SnapshotPath.root(Segment.SUBMACHINES).named(submachine.state());
+        putKey(fieldTexts, path.child(Segment.CHILD), submachine.childKey());
         for (Map.Entry<Q, T> exit : submachine.exits().entrySet()) {
-            fields.put(path + "/exits/" + exit.getKey().name(), exit.getValue().name());
+            fieldTexts.put(path.child(Segment.EXITS).named(exit.getKey()), exit.getValue().name());
         }
     }
 
     private static <E, S extends Enum<S>, T extends Enum<T>> void captureWatch(
-            Map<String, String> fields, WatchSpec<E, S, T, ?, ?, ?> watch) {
-        String path = "/watches/" + watch.state().name();
-        fields.put(path + "/peer/entity", watch.peer().entity().getName());
-        fields.put(path + "/peer/states", watch.peer().states().getName());
-        fields.put(path + "/peer/transitions", watch.peer().transitions().getName());
-        fields.put(path + "/rules/count", Integer.toString(watch.rules().size()));
+            Map<SnapshotPath, String> fieldTexts, WatchSpec<E, S, T, ?, ?, ?> watch) {
+        SnapshotPath path = SnapshotPath.root(Segment.WATCHES).named(watch.state());
+        putKey(fieldTexts, path.child(Segment.PEER), watch.peer());
+        putCount(fieldTexts, path.child(Segment.RULES), watch.rules().size());
         for (int index = 0; index < watch.rules().size(); index++) {
             WatchRule<E, S, T, ?, ?, ?> rule = watch.rules().get(index);
-            fields.put(path + "/rules/" + index + "/condition", rule.condition().name().value());
-            fields.put(path + "/rules/" + index + "/transition", rule.transition().name());
+            fieldTexts.put(path.child(Segment.RULES).at(index).child(Segment.CONDITION),
+                    rule.condition().name().value());
+            fieldTexts.put(path.child(Segment.RULES).at(index).child(Segment.TRANSITION), rule.transition().name());
         }
+    }
+
+    /** How many elements the list at {@code path} holds. */
+    private static void putCount(Map<SnapshotPath, String> fieldTexts, SnapshotPath path, int count) {
+        fieldTexts.put(path.child(Segment.COUNT), Integer.toString(count));
+    }
+
+    /** The three classes of a machine's key, under {@code path}. */
+    private static void putKey(Map<SnapshotPath, String> fieldTexts, SnapshotPath path, MachineKey<?, ?, ?> key) {
+        fieldTexts.put(path.child(Segment.ENTITY), key.entity().getName());
+        fieldTexts.put(path.child(Segment.STATES), key.states().getName());
+        fieldTexts.put(path.child(Segment.TRANSITIONS), key.transitions().getName());
+    }
+
+    /** Records something that is only written when it holds, as a terminal state or a mark of an edge is. */
+    private static void putMark(Map<SnapshotPath, String> fieldTexts, SnapshotPath path) {
+        fieldTexts.put(path, "true");
     }
 }

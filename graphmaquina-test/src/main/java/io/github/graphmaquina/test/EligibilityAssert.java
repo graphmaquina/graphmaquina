@@ -79,8 +79,8 @@ public final class EligibilityAssert<E, S extends Enum<S>, T extends Enum<T>> {
     }
 
     /** The reason of the refusal, compared by value: the graph author's text or the library's fixed one. */
-    public EligibilityAssert<E, S, T> hasReason(@NonNull String expected) {
-        Checks.equal(CONTEXT, FixedProperty.REASON, expected, ineligible().reason());
+    public EligibilityAssert<E, S, T> hasReason(@NonNull String expectedReason) {
+        Checks.equal(CONTEXT, FixedProperty.REASON, expectedReason, ineligible().reason());
         return this;
     }
 

@@ -89,10 +89,10 @@ public final class GoldenOptions {
 
     private static boolean readUpdate() {
         String value = System.getProperty(UPDATE_PROPERTY);
-        if (value == null || "false".equals(value)) {
+        if (value == null || Boolean.FALSE.toString().equals(value)) {
             return false;
         }
-        if ("true".equals(value)) {
+        if (Boolean.TRUE.toString().equals(value)) {
             return true;
         }
         throw new IllegalArgumentException("the system property " + UPDATE_PROPERTY

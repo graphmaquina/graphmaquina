@@ -23,6 +23,7 @@ import io.github.graphmaquina.test.fixtures.SnapshotGraphs.Verdict;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.snapshot.GraphDiff;
 import io.github.graphmaquina.test.snapshot.GraphSnapshot;
+import io.github.graphmaquina.test.snapshot.SnapshotPath;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -142,12 +143,12 @@ class GraphSnapshotTest {
         expected.put("/transitions/NEW/PREPARE/to", "READY");
         assertEquals(expected, under(snapshot, "/transitions/NEW/PREPARE/"));
         assertEquals("io.github.graphmaquina.test.fixtures.TestDomain$Entity",
-                snapshot.fields().get("/machine/entity"));
+                snapshot.fieldTexts().get(new SnapshotPath("/machine/entity")));
         assertEquals("io.github.graphmaquina.test.fixtures.TestDomain$State",
-                snapshot.fields().get("/machine/states"));
+                snapshot.fieldTexts().get(new SnapshotPath("/machine/states")));
         assertEquals("io.github.graphmaquina.test.fixtures.TestDomain$Id",
-                snapshot.fields().get("/machine/transitions"));
-        assertEquals("true", snapshot.fields().get("/hasAsync"));
+                snapshot.fieldTexts().get(new SnapshotPath("/machine/transitions")));
+        assertEquals("true", snapshot.fieldTexts().get(new SnapshotPath("/hasAsync")));
     }
 
     @Test
@@ -168,7 +169,7 @@ class GraphSnapshotTest {
         assertEquals(Map.of(), under(snapshot, "/transitions/NEW/ABANDON/"));
         assertEquals(Map.of(), under(snapshot, "/transitions/READY/PREPARE/"));
         assertEquals(Map.of(), under(snapshot, "/transitions/DONE/"));
-        assertEquals("ABANDON", snapshot.fields().get("/catalog/3"));
+        assertEquals("ABANDON", snapshot.fieldTexts().get(new SnapshotPath("/catalog/3")));
     }
 
     @Test
@@ -203,28 +204,28 @@ class GraphSnapshotTest {
     @Test
     void anOnAdvanceGraphRecordsItsChain() {
         GraphSnapshot onAdvance = GraphSnapshot.capture(AutomaticDomain.onAdvanceGraph());
-        assertEquals("ON_ADVANCE", onAdvance.fields().get("/automaticChain"));
+        assertEquals("ON_ADVANCE", onAdvance.fieldTexts().get(new SnapshotPath("/automaticChain")));
         GraphSnapshot afterCommit = GraphSnapshot.capture(AutomaticDomain.graph());
-        assertFalse(afterCommit.fields().containsKey("/automaticChain"));
+        assertFalse(afterCommit.fieldTexts().containsKey(new SnapshotPath("/automaticChain")));
         assertEquals("/automaticChain: expected <absent> but was \"ON_ADVANCE\"\n",
                 GraphDiff.compare(afterCommit, onAdvance).render());
-        assertEquals(afterCommit.fields().size() + 1, onAdvance.fields().size());
+        assertEquals(afterCommit.fieldTexts().size() + 1, onAdvance.fieldTexts().size());
     }
 
     @Test
     void capturingNeverRunsACallbackOfTheGraph() {
         // Every action, guard, hook and condition of the fixture throws AssertionError when invoked.
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.variant().build());
-        assertEquals("prepare", snapshot.fields().get("/transitions/NEW/PREPARE/action/name"));
+        assertEquals("prepare", snapshot.fieldTexts().get(new SnapshotPath("/transitions/NEW/PREPARE/action/name")));
     }
 
     @Test
     void aSynchronousActionIsRecordedAsSuchAndLeavesTheGraphSynchronous() {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.cycleGraph(Step.A));
-        assertEquals("ACTION", snapshot.fields().get("/transitions/A/ADVANCE/kind"));
-        assertEquals("advance", snapshot.fields().get("/transitions/A/ADVANCE/action/name"));
-        assertEquals("false", snapshot.fields().get("/transitions/A/ADVANCE/action/async"));
-        assertEquals("false", snapshot.fields().get("/hasAsync"));
+        assertEquals("ACTION", snapshot.fieldTexts().get(new SnapshotPath("/transitions/A/ADVANCE/kind")));
+        assertEquals("advance", snapshot.fieldTexts().get(new SnapshotPath("/transitions/A/ADVANCE/action/name")));
+        assertEquals("false", snapshot.fieldTexts().get(new SnapshotPath("/transitions/A/ADVANCE/action/async")));
+        assertEquals("false", snapshot.fieldTexts().get(new SnapshotPath("/hasAsync")));
     }
 
     @Test
@@ -240,19 +241,19 @@ class GraphSnapshotTest {
         expected.put("/transitions/A/ADVANCE/kind", "ACTION");
         expected.put("/transitions/A/ADVANCE/to", "B");
         assertEquals(expected, under(snapshot, "/transitions/A/ADVANCE/"));
-        assertEquals("true", snapshot.fields().get("/hasAsync"));
+        assertEquals("true", snapshot.fieldTexts().get(new SnapshotPath("/hasAsync")));
     }
 
     @Test
     void theStatesKeepTheirDeclarationOrderAndTheTerminalsAreFlagged() {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.branchGraph(true));
-        assertEquals("A", snapshot.fields().get("/states/0"));
-        assertEquals("B", snapshot.fields().get("/states/1"));
-        assertEquals("C", snapshot.fields().get("/states/2"));
-        assertEquals("3", snapshot.fields().get("/states/count"));
+        assertEquals("A", snapshot.fieldTexts().get(new SnapshotPath("/states/0")));
+        assertEquals("B", snapshot.fieldTexts().get(new SnapshotPath("/states/1")));
+        assertEquals("C", snapshot.fieldTexts().get(new SnapshotPath("/states/2")));
+        assertEquals("3", snapshot.fieldTexts().get(new SnapshotPath("/states/count")));
         assertEquals(Map.of("/terminals/B", "true", "/terminals/C", "true"),
                 under(snapshot, "/terminals/"));
-        assertEquals("A", snapshot.fields().get("/initial"));
+        assertEquals("A", snapshot.fieldTexts().get(new SnapshotPath("/initial")));
     }
 
     @Test
@@ -270,9 +271,9 @@ class GraphSnapshotTest {
     @Test
     void twoIdentifiersLeavingTheSameStateAreTwoEntries() {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.variant().build());
-        assertEquals("READY", snapshot.fields().get("/transitions/NEW/PREPARE/to"));
-        assertEquals("DONE", snapshot.fields().get("/transitions/NEW/FINISH/to"));
-        assertEquals("DONE", snapshot.fields().get("/transitions/READY/FINISH/to"));
+        assertEquals("READY", snapshot.fieldTexts().get(new SnapshotPath("/transitions/NEW/PREPARE/to")));
+        assertEquals("DONE", snapshot.fieldTexts().get(new SnapshotPath("/transitions/NEW/FINISH/to")));
+        assertEquals("DONE", snapshot.fieldTexts().get(new SnapshotPath("/transitions/READY/FINISH/to")));
     }
 
     // --- recovery rules ---------------------------------------------------------------------------------
@@ -305,9 +306,9 @@ class GraphSnapshotTest {
         expected.put(PUBLISH + "/to", "PUBLISHED");
         assertEquals(expected, under(snapshot, PUBLISH + "/"));
         assertEquals(List.copyOf(expected.keySet()), List.copyOf(under(snapshot, PUBLISH + "/").keySet()));
-        assertTrue(snapshot.fields().keySet().stream()
-                        .filter((String path) -> path.contains("/recoveries/"))
-                        .allMatch((String path) -> path.startsWith(PUBLISH + "/recoveries/")),
+        assertTrue(snapshot.fieldTexts().keySet().stream()
+                        .filter((SnapshotPath path) -> path.value().contains("/recoveries/"))
+                        .allMatch((SnapshotPath path) -> path.value().startsWith(PUBLISH + "/recoveries/")),
                 snapshot.serialize());
     }
 
@@ -419,7 +420,8 @@ class GraphSnapshotTest {
     void anEdgeWithoutRulesSerializesWithoutAnyRecoveriesPath() {
         assertEquals(SIMPLE, GraphSnapshot.capture(TestDomain.graph(Duration.ofSeconds(1))).serialize());
         GraphSnapshot withoutRules = GraphSnapshot.capture(SnapshotGraphs.publication().rules(List.of()).build());
-        assertTrue(withoutRules.fields().keySet().stream().noneMatch((String path) -> path.contains("/recoveries")),
+        assertTrue(withoutRules.fieldTexts().keySet().stream()
+                        .noneMatch((SnapshotPath path) -> path.value().contains("/recoveries")),
                 withoutRules.serialize());
     }
 
@@ -472,7 +474,7 @@ class GraphSnapshotTest {
     void theWholeSerializedFormIsTheVersionedLineContract() {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.minimalGraph());
         assertEquals(MINIMAL, snapshot.serialize());
-        assertEquals(snapshot.fields(), GraphSnapshot.parse(MINIMAL).fields());
+        assertEquals(snapshot.fieldTexts(), GraphSnapshot.parse(MINIMAL).fieldTexts());
     }
 
     @Test
@@ -482,22 +484,36 @@ class GraphSnapshotTest {
         assertTrue(snapshot.serialize().contains(
                         "/policies/READY/otherwise\tback\\\\slash\\ttab\\nline\\rreturn ñ 世界\n"),
                 snapshot.serialize());
-        assertEquals(snapshot.fields(), GraphSnapshot.parse(snapshot.serialize()).fields());
+        assertEquals(snapshot.fieldTexts(), GraphSnapshot.parse(snapshot.serialize()).fieldTexts());
         assertEquals("back\\slash\ttab\nline\rreturn ñ 世界",
-                GraphSnapshot.parse(snapshot.serialize()).fields().get("/policies/READY/otherwise"));
+                GraphSnapshot.parse(snapshot.serialize()).fieldTexts()
+                        .get(new SnapshotPath("/policies/READY/otherwise")));
     }
 
     @Test
     void theFieldsAreSortedWhateverOrderTheyArrivedIn() {
         GraphSnapshot snapshot = GraphSnapshot.parse(HEADER + "/states/1\tCLOSED\n/initial\tOPEN\n");
-        assertEquals(List.of("/initial", "/states/1"), List.copyOf(snapshot.fields().keySet()));
+        assertEquals(List.of(new SnapshotPath("/initial"), new SnapshotPath("/states/1")),
+                List.copyOf(snapshot.fieldTexts().keySet()));
         assertEquals(HEADER + "/initial\tOPEN\n/states/1\tCLOSED\n", snapshot.serialize());
+    }
+
+    /** The order of a path is the order of its text, so an index of two digits stands between those of one. */
+    @Test
+    void thePathsSortAsTheirTexts() {
+        List<String> texts = List.of(
+                "/states/10", "/states/2", "/states/1", "/states", "", "/Z", "/a b", "/states/count");
+        List<SnapshotPath> paths = texts.stream().map(SnapshotPath::new).sorted().toList();
+        assertEquals(texts.stream().sorted().toList(), paths.stream().map(SnapshotPath::value).toList());
+        assertEquals(texts.stream().sorted().toList(), paths.stream().map(SnapshotPath::toString).toList());
+        assertEquals("value is marked non-null but is null",
+                assertThrows(NullPointerException.class, () -> new SnapshotPath(null)).getMessage());
     }
 
     @Test
     void theFieldsCannotBeChangedThroughTheSnapshot() {
-        Map<String, String> fields = GraphSnapshot.capture(SnapshotGraphs.minimalGraph()).fields();
-        assertThrows(UnsupportedOperationException.class, () -> fields.put("/initial", "CLOSED"));
+        Map<SnapshotPath, String> fields = GraphSnapshot.capture(SnapshotGraphs.minimalGraph()).fieldTexts();
+        assertThrows(UnsupportedOperationException.class, () -> fields.put(new SnapshotPath("/initial"), "CLOSED"));
     }
 
     // --- what parse rejects -------------------------------------------------------------------------
@@ -563,7 +579,7 @@ class GraphSnapshotTest {
                 GraphSnapshot.capture(SnapshotGraphs.publication().build()),
                 GraphSnapshot.capture(SnapshotGraphs.publication().republished(true).build()),
                 GraphSnapshot.capture(SnapshotGraphs.submachineGraph(Verdict.DROP)))) {
-            assertEquals(snapshot.fields(), GraphSnapshot.parse(snapshot.serialize()).fields());
+            assertEquals(snapshot.fieldTexts(), GraphSnapshot.parse(snapshot.serialize()).fieldTexts());
             assertEquals(snapshot.serialize(), GraphSnapshot.parse(snapshot.serialize()).serialize());
         }
     }
@@ -576,9 +592,9 @@ class GraphSnapshotTest {
 
     private static Map<String, String> under(GraphSnapshot snapshot, String prefix) {
         Map<String, String> selected = new LinkedHashMap<>();
-        for (Map.Entry<String, String> entry : snapshot.fields().entrySet()) {
-            if (entry.getKey().startsWith(prefix)) {
-                selected.put(entry.getKey(), entry.getValue());
+        for (Map.Entry<SnapshotPath, String> entry : snapshot.fieldTexts().entrySet()) {
+            if (entry.getKey().value().startsWith(prefix)) {
+                selected.put(entry.getKey().value(), entry.getValue());
             }
         }
         return selected;
@@ -598,14 +614,14 @@ class GraphSnapshotTest {
     }
 
     private static GraphDiff.Change change(String path, String expected, String actual) {
-        return new GraphDiff.Change(path, Optional.of(expected), Optional.of(actual));
+        return new GraphDiff.Change(new SnapshotPath(path), Optional.of(expected), Optional.of(actual));
     }
 
     private static GraphDiff.Change removed(String path, String expected) {
-        return new GraphDiff.Change(path, Optional.of(expected), Optional.empty());
+        return new GraphDiff.Change(new SnapshotPath(path), Optional.of(expected), Optional.empty());
     }
 
     private static GraphDiff.Change added(String path, String actual) {
-        return new GraphDiff.Change(path, Optional.empty(), Optional.of(actual));
+        return new GraphDiff.Change(new SnapshotPath(path), Optional.empty(), Optional.of(actual));
     }
 }

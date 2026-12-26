@@ -76,8 +76,8 @@ public final class FailedOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>>
         return this;
     }
 
-    public FailedOutcomeAssert<E, S, T> hasReason(@NonNull String expected) {
-        Checks.equal(context, FixedProperty.REASON, expected, failed.reason());
+    public FailedOutcomeAssert<E, S, T> hasReason(@NonNull String expectedReason) {
+        Checks.equal(context, FixedProperty.REASON, expectedReason, failed.reason());
         return this;
     }
 

@@ -16,6 +16,7 @@ import io.github.graphmaquina.test.fixtures.SnapshotGraphs.Step;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.snapshot.GraphDiff;
 import io.github.graphmaquina.test.snapshot.GraphSnapshot;
+import io.github.graphmaquina.test.snapshot.SnapshotPath;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -39,9 +40,9 @@ class GraphDiffTest {
         GraphSnapshot before = GraphSnapshot.capture(TestDomain.graph(Duration.ofSeconds(1)));
         GraphSnapshot after = GraphSnapshot.capture(TestDomain.graph(Duration.ofSeconds(30)));
         GraphDiff diff = GraphDiff.compare(before, after);
-        assertEquals(List.of(new GraphDiff.Change("/transitions/NEW/PREPARE/timeout",
+        assertEquals(List.of(new GraphDiff.Change(new SnapshotPath("/transitions/NEW/PREPARE/timeout"),
                 Optional.of("PT1S"), Optional.of("PT30S"))), diff.changes());
-        assertEquals(before.fields(), GraphSnapshot.parse(before.serialize()).fields());
+        assertEquals(before.fieldTexts(), GraphSnapshot.parse(before.serialize()).fieldTexts());
     }
 
     /**
@@ -224,7 +225,7 @@ class GraphDiffTest {
                 GraphSnapshot.parse("graphmaquina-snapshot-v1\n/a\t\n/b\tkept\n"),
                 GraphSnapshot.parse("graphmaquina-snapshot-v1\n/b\tkept\n"));
         assertFalse(diff.isEmpty());
-        assertEquals(List.of(new GraphDiff.Change("/a", Optional.of(""), Optional.empty())),
+        assertEquals(List.of(new GraphDiff.Change(new SnapshotPath("/a"), Optional.of(""), Optional.empty())),
                 diff.changes());
         assertEquals("/a: expected \"\" but was <absent>\n", diff.render());
     }
@@ -280,9 +281,9 @@ class GraphDiffTest {
         assertThrows(NullPointerException.class,
                 () -> new GraphDiff.Change(null, Optional.of("a"), Optional.of("b")));
         assertThrows(NullPointerException.class,
-                () -> new GraphDiff.Change("/a", null, Optional.of("b")));
+                () -> new GraphDiff.Change(new SnapshotPath("/a"), null, Optional.of("b")));
         assertThrows(NullPointerException.class,
-                () -> new GraphDiff.Change("/a", Optional.of("a"), null));
+                () -> new GraphDiff.Change(new SnapshotPath("/a"), Optional.of("a"), null));
     }
 
     private static void assertInvisibleToTheDiagram(GraphDefinition<?, ?, ?> before,
@@ -302,14 +303,14 @@ class GraphDiffTest {
     }
 
     private static GraphDiff.Change change(String path, String expected, String actual) {
-        return new GraphDiff.Change(path, Optional.of(expected), Optional.of(actual));
+        return new GraphDiff.Change(new SnapshotPath(path), Optional.of(expected), Optional.of(actual));
     }
 
     private static GraphDiff.Change removed(String path, String expected) {
-        return new GraphDiff.Change(path, Optional.of(expected), Optional.empty());
+        return new GraphDiff.Change(new SnapshotPath(path), Optional.of(expected), Optional.empty());
     }
 
     private static GraphDiff.Change added(String path, String actual) {
-        return new GraphDiff.Change(path, Optional.empty(), Optional.of(actual));
+        return new GraphDiff.Change(new SnapshotPath(path), Optional.empty(), Optional.of(actual));
     }
 }

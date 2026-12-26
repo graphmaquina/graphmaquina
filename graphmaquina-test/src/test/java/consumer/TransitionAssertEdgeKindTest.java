@@ -16,6 +16,7 @@ import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
 import io.github.graphmaquina.test.fixtures.TestDomain.State;
 import io.github.graphmaquina.test.snapshot.GraphSnapshot;
+import io.github.graphmaquina.test.snapshot.SnapshotPath;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -70,13 +71,13 @@ class TransitionAssertEdgeKindTest {
 
     @Test
     void aSnapshotRecordsTheMarksOnlyWhereTheGraphDeclaresThem() {
-        Map<String, String> fields = GraphSnapshot.capture(graph()).fields();
+        Map<SnapshotPath, String> fields = GraphSnapshot.capture(graph()).fieldTexts();
 
-        assertEquals("true", fields.get("/transitions/READY/RECOVER/gate"));
-        assertEquals("true", fields.get("/transitions/READY/ABANDON/external"));
-        assertFalse(fields.containsKey("/transitions/READY/RECOVER/external"));
-        assertFalse(fields.containsKey("/transitions/READY/ABANDON/gate"));
-        assertFalse(fields.containsKey("/transitions/NEW/PREPARE/gate"));
-        assertFalse(fields.containsKey("/transitions/NEW/PREPARE/external"));
+        assertEquals("true", fields.get(new SnapshotPath("/transitions/READY/RECOVER/gate")));
+        assertEquals("true", fields.get(new SnapshotPath("/transitions/READY/ABANDON/external")));
+        assertFalse(fields.containsKey(new SnapshotPath("/transitions/READY/RECOVER/external")));
+        assertFalse(fields.containsKey(new SnapshotPath("/transitions/READY/ABANDON/gate")));
+        assertFalse(fields.containsKey(new SnapshotPath("/transitions/NEW/PREPARE/gate")));
+        assertFalse(fields.containsKey(new SnapshotPath("/transitions/NEW/PREPARE/external")));
     }
 }

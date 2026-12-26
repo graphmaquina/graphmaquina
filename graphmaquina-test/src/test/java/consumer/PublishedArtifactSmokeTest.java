@@ -89,6 +89,7 @@ class PublishedArtifactSmokeTest {
             import io.github.graphmaquina.test.snapshot.GoldenOptions;
             import io.github.graphmaquina.test.snapshot.GraphDiff;
             import io.github.graphmaquina.test.snapshot.GraphSnapshot;
+            import io.github.graphmaquina.test.snapshot.SnapshotPath;
             import java.net.URL;
             import java.net.URLClassLoader;
             import java.nio.file.Path;
@@ -127,7 +128,8 @@ class PublishedArtifactSmokeTest {
                                 "the published snapshot must start with the graphmaquina-snapshot-v1 line");
                     }
                     GraphDiff diff = GraphDiff.compare(snapshot, GraphSnapshot.capture(graph("complete")));
-                    if (!List.of(new GraphDiff.Change("/transitions/NEW/FINISH/action/name",
+                    if (!List.of(new GraphDiff.Change(
+                            new SnapshotPath("/transitions/NEW/FINISH/action/name"),
                             Optional.of("finish"), Optional.of("complete"))).equals(diff.changes())) {
                         throw new AssertionError("the action change must be detected structurally");
                     }
@@ -312,6 +314,7 @@ class PublishedArtifactSmokeTest {
             import io.github.graphmaquina.test.probe.ControlledAsyncAction;
             import io.github.graphmaquina.test.probe.PendingInvocation;
             import io.github.graphmaquina.test.snapshot.GraphSnapshot;
+            import io.github.graphmaquina.test.snapshot.SnapshotPath;
             import java.time.Duration;
             import java.util.List;
             import java.util.Map;
@@ -418,7 +421,8 @@ class PublishedArtifactSmokeTest {
                             .build();
                 }
 
-                private static void expect(Map<String, String> fields, String path, String value) {
+                private static void expect(Map<SnapshotPath, String> fields, String pathText, String value) {
+                    SnapshotPath path = new SnapshotPath(pathText);
                     if (!value.equals(fields.get(path))) {
                         throw new AssertionError(path + ": expected " + value + " but was " + fields.get(path));
                     }
@@ -519,7 +523,7 @@ class PublishedArtifactSmokeTest {
 
                     // The snapshot carries the rules by index, and an edge without rules adds no subtree.
                     GraphSnapshot snapshot = GraphSnapshot.capture(definition);
-                    Map<String, String> fields = snapshot.fields();
+                    Map<SnapshotPath, String> fields = snapshot.fieldTexts();
                     String recoveries = "/transitions/READY/PUBLISH/recoveries/";
                     expect(fields, recoveries + "count", "2");
                     expect(fields, recoveries + "0/kind", PublicationFailures.Unavailable.class.getName());
@@ -531,14 +535,14 @@ class PublishedArtifactSmokeTest {
                     expect(fields, recoveries + "1/failsOn/count", "1");
                     expect(fields, recoveries + "1/failsOn/0", ProviderRejectedException.class.getName());
                     int recoveryPaths = 0;
-                    for (String path : fields.keySet()) {
-                        if (path.startsWith(recoveries)) {
+                    for (SnapshotPath path : fields.keySet()) {
+                        if (path.value().startsWith(recoveries)) {
                             recoveryPaths++;
-                        } else if (path.contains("/recoveries/")) {
+                        } else if (path.value().contains("/recoveries/")) {
                             throw new AssertionError("an edge without rules must add no recoveries subtree: " + path);
                         }
                     }
-                    if (recoveryPaths != 9 || !GraphSnapshot.parse(snapshot.serialize()).fields().equals(fields)) {
+                    if (recoveryPaths != 9 || !GraphSnapshot.parse(snapshot.serialize()).fieldTexts().equals(fields)) {
                         throw new AssertionError("the snapshot must hold and read back the two rules: " + fields);
                     }
 

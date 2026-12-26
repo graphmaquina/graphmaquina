@@ -30,9 +30,9 @@ public final class StatePolicyAssert<S extends Enum<S>, T extends Enum<T>> {
     private final Function<T, Optional<S>> transitionTarget;
 
     /** The reason given for every identifier the policy does not name on its own. */
-    public StatePolicyAssert<S, T> hasDefaultReason(@NonNull String expected) {
-        StatePolicy<S, T> policy = Checks.subject(context, FixedProperty.DEFAULT_REASON, expected, actual);
-        Checks.equal(context, FixedProperty.DEFAULT_REASON, expected, policy.otherwiseReason());
+    public StatePolicyAssert<S, T> hasDefaultReason(@NonNull String expectedReason) {
+        StatePolicy<S, T> policy = Checks.subject(context, FixedProperty.DEFAULT_REASON, expectedReason, actual);
+        Checks.equal(context, FixedProperty.DEFAULT_REASON, expectedReason, policy.otherwiseReason());
         return this;
     }
 
@@ -44,14 +44,14 @@ public final class StatePolicyAssert<S extends Enum<S>, T extends Enum<T>> {
      * at all is a different matter: it would fall back to the default without ever having been declarable,
      * so it is refused as a programming error rather than quietly accepted.
      */
-    public StatePolicyAssert<S, T> rejects(@NonNull T transition, @NonNull String expected) {
+    public StatePolicyAssert<S, T> rejects(@NonNull T transition, @NonNull String expectedReason) {
         if (transitions != null) {
             GraphAssert.requireDeclaredTransition(transitions, transition);
         }
         ViewContext where = context.about(transition);
-        StatePolicy<S, T> policy = Checks.subject(where, FixedProperty.REASON, expected, actual);
+        StatePolicy<S, T> policy = Checks.subject(where, FixedProperty.REASON, expectedReason, actual);
         Checks.equal(where, FixedProperty.TRANSITION, Optional.empty(), transitionTarget.apply(transition));
-        Checks.equal(where, FixedProperty.REASON, expected, policy.reason(transition));
+        Checks.equal(where, FixedProperty.REASON, expectedReason, policy.reason(transition));
         return this;
     }
 }

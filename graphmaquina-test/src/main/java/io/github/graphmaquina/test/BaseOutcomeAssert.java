@@ -117,8 +117,8 @@ public abstract class BaseOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>,
      * terminal state that declares no policy and for a detached sub-machine or a reserved exit, or, for an advance or
      * a choice that admitted no candidate, the text that joins the rejection of each one it tried.
      */
-    public SELF hasExplanation(@NonNull String expected) {
-        Optional<String> wanted = Optional.of(expected);
+    public SELF hasExplanation(@NonNull String expectedExplanation) {
+        Optional<String> wanted = Optional.of(expectedExplanation);
         Outcome<E, S, T> outcome = Checks.subject(context, FixedProperty.EXPLANATION, wanted, actual);
         Checks.equal(context, FixedProperty.EXPLANATION, wanted, outcome.explanation());
         return self();

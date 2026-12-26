@@ -209,8 +209,8 @@ take an `onCall(consumer)` side effect too, which runs when the engine enters th
 fails and the handle is never delivered. A `PendingInvocation` of a
 controlled asynchronous fixture can also `cancelStage()`, and `isCancelled()` says whether it did. `GraphSnapshot`
 exposes `capture(definition)`, `serialize()` and `parse(text)`, and `GraphDiff.compare(expected, actual)` returns
-the path-by-path differences of two snapshots, each a `GraphDiff.Change` of a path with its expected and actual
-values, `render()`ed as the lines a failing `GraphSnapshots.assertMatches` prints.
+the path-by-path differences of two snapshots, each a `GraphDiff.Change` of a `SnapshotPath` with its `expectedText()`
+and its `actualText()`, `render()`ed as the lines a failing `GraphSnapshots.assertMatches` prints.
 
 ## Goldens and structural snapshots
 
@@ -243,9 +243,9 @@ well as from `graph(...)` over the fakes of a test.
 
 Snapshots are `graphmaquina-snapshot-v1` documents; `GraphSnapshot.parse` refuses any other header. After that
 version line comes one `path TAB value` line per field, each ending in a line feed, with backslash, tab, line feed and
-carriage return escaped; `GraphSnapshot.fields()` returns the path-to-value map in that canonical order. Fields live
-under `/machine/…`, `/states/<i>`, `/catalog/<i>`, `/transitions/<from>/<id>/…`, with recovery rules under
-`recoveries/<i>/kind`, `transition` and `failsOn`, `/policies/…`, `/watches/…` and
+carriage return escaped; `GraphSnapshot.fieldTexts()` returns the map from each `SnapshotPath` to its value in that
+canonical order. Fields live under `/machine/…`, `/states/<i>`, `/catalog/<i>`, `/transitions/<from>/<id>/…`, with
+recovery rules under `recoveries/<i>/kind`, `transition` and `failsOn`, `/policies/…`, `/watches/…` and
 `/submachines/<state>/{child/…, exits/<terminal>}`; a missing edge has no path at all. An automatic edge adds
 `/transitions/<from>/<id>/automatic`, a continuing `onFailure` route `onFailureContinues` and a continuing rule
 `recoveries/<i>/continues`, each `true` and written only when set, and a state with two or more automatic edges the
