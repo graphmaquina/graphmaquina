@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 class RefusedMembersTest {
 
     private static final String HEADER = """
-            @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED, allowsCycle = REVIEW,
+            @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                 state = DocRefs.Status.class, id = DocRefs.Id.class)
             @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is submitted")
             @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published")
