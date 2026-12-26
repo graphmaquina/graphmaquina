@@ -36,8 +36,7 @@ final class CompilerLauncher implements JavaLauncher {
      */
     static CompilerLauncher of(JavaCompiler compiler) {
         JavaInstallationMetadata metadata = compiler.getMetadata();
-        return new CompilerLauncher(metadata,
-                metadata.getInstallationPath().file("bin/" + CodegenProcess.executableName("java")));
+        return new CompilerLauncher(metadata, JdkTool.JAVA.in(metadata.getInstallationPath()));
     }
 
     @Override

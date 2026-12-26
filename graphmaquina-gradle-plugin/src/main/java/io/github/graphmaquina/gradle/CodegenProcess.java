@@ -18,8 +18,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Runs one operation of the StateGraph generator as a separate process and writes the request it reads.
@@ -39,10 +39,10 @@ import java.util.Objects;
  * are written as UTF-8 text with only the escapes JSON requires — a quote, a backslash and every character below
  * {@code U+0020} — so a path carrying spaces, quotes, backslashes or non-ASCII characters round-trips exactly.</p>
  */
-public final class CodegenProcess {
+final class CodegenProcess {
 
-    /** The generator's entry point, as its command-line contract names it. */
-    private static final String MAIN_CLASS = "io.github.graphmaquina.codegen.CodegenMain";
+    /** The generator's entry point; its name is a copy, which {@code graphmaquina-codegen} owns. */
+    private static final ClassName MAIN_CLASS = new ClassName("io.github.graphmaquina.codegen.CodegenMain");
 
     /** The lowest Java feature release the generator and the compilation it prepares are supported on. */
     private static final int MINIMUM_LANGUAGE_VERSION = 21;
@@ -102,18 +102,18 @@ public final class CodegenProcess {
      * Runs {@code operation} over {@code requestFile}. What a completed operation wrote on its error stream is
      * logged as a warning.
      *
-     * @param operation one of {@code generate}, {@code prepare-compile}, {@code complete-compile},
-     *        {@code export-dot} and {@code list-exports}
+     * @param operation the operation to run
      * @param requestFile the request the generator reads
      * @throws GradleException if the generator left a nonzero status, carrying what it reported
      */
-    public void run(@NonNull String operation, @NonNull Path requestFile) {
+    public void run(@NonNull GeneratorOperation operation, @NonNull Path requestFile) {
         ByteArrayOutputStream diagnostics = new ByteArrayOutputStream();
         ExecResult result = execOperations.javaexec(spec -> {
             spec.setExecutable(executable);
-            spec.getMainClass().set(MAIN_CLASS);
+            spec.getMainClass().set(MAIN_CLASS.toString());
             spec.classpath(generatorClasspath);
-            spec.args(operation, "--request", requestFile.toString());
+            // The name of the option is a copy: CodegenMain, in graphmaquina-codegen, owns it.
+            spec.args(operation.toString(), "--request", requestFile.toString());
             spec.setErrorOutput(diagnostics);
             spec.setIgnoreExitValue(true);
         });
@@ -141,39 +141,35 @@ public final class CodegenProcess {
     public static void write(@NonNull Path file, Request request) {
         try {
             Files.createDirectories(file.getParent());
-            Files.writeString(file, encode(request), StandardCharsets.UTF_8);
+            Files.writeString(file, render(request), StandardCharsets.UTF_8);
         } catch (IOException failure) {
             throw new UncheckedIOException("cannot write the StateGraph request " + file, failure);
         }
     }
 
     /**
-     * Encodes {@code request} as the flat JSON object documented by the generator's manifest codec: the eight
+     * Renders {@code request} as the flat JSON object documented by the generator's manifest codec: the eight
      * members every request carries, then the release and the encoding of the compilation when they are known, in
      * the order the codec lists them.
      *
      * @param request the values of the request
      * @return the JSON document, ending with a newline
      */
-    public static String encode(@NonNull Request request) {
+    public static String render(@NonNull Request request) {
         StringBuilder json = new StringBuilder(512);
         json.append("{\n");
-        member(json, "projectDirectory", request.projectDirectory()).append(",\n");
-        array(json, "sources", request.sources()).append(",\n");
-        array(json, "classpath", request.classpath()).append(",\n");
-        member(json, "sourcesOutput", request.sourcesOutput()).append(",\n");
-        member(json, "processorSourcesOutput", request.processorSourcesOutput()).append(",\n");
-        member(json, "classesOutput", request.classesOutput()).append(",\n");
-        member(json, "workDirectory", request.workDirectory()).append(",\n");
-        member(json, "compilationId", request.compilationId());
-        if (request.release() != null) {
-            json.append(",\n  ");
-            string(json, "release").append(": ").append(request.release().intValue());
-        }
-        if (request.encoding() != null) {
-            json.append(",\n");
-            member(json, "encoding", request.encoding());
-        }
+        path(json, RequestMember.PROJECT_DIRECTORY, request.projectDirectory()).append(",\n");
+        paths(json, RequestMember.SOURCES, request.sources()).append(",\n");
+        paths(json, RequestMember.CLASSPATH, request.classpath()).append(",\n");
+        path(json, RequestMember.SOURCES_OUTPUT, request.sourcesOutput()).append(",\n");
+        path(json, RequestMember.PROCESSOR_SOURCES_OUTPUT, request.processorSourcesOutput()).append(",\n");
+        path(json, RequestMember.CLASSES_OUTPUT, request.classesOutput()).append(",\n");
+        path(json, RequestMember.WORK_DIRECTORY, request.workDirectory()).append(",\n");
+        string(member(json, RequestMember.COMPILATION_ID), request.compilationId().toString());
+        request.release().ifPresent((Integer release) ->
+                member(json.append(",\n"), RequestMember.RELEASE).append(release.intValue()));
+        request.encoding().ifPresent((EncodingName encoding) ->
+                string(member(json.append(",\n"), RequestMember.ENCODING), encoding.toString()));
         json.append("\n}\n");
         return json.toString();
     }
@@ -189,25 +185,25 @@ public final class CodegenProcess {
     public static void writeExport(@NonNull Path file, ExportRequest request) {
         try {
             Files.createDirectories(file.getParent());
-            Files.writeString(file, encodeExport(request), StandardCharsets.UTF_8);
+            Files.writeString(file, renderExport(request), StandardCharsets.UTF_8);
         } catch (IOException failure) {
             throw new UncheckedIOException("cannot write the StateGraph export request " + file, failure);
         }
     }
 
     /**
-     * Encodes {@code request} as the flat JSON object documented by the generator's manifest codec: its three
+     * Renders {@code request} as the flat JSON object documented by the generator's manifest codec: its three
      * members, in the order the codec lists them.
      *
      * @param request the values of the request
      * @return the JSON document, ending with a newline
      */
-    public static String encodeExport(@NonNull ExportRequest request) {
+    public static String renderExport(@NonNull ExportRequest request) {
         StringBuilder json = new StringBuilder(256);
         json.append("{\n");
-        member(json, "classesOutput", request.classesOutput()).append(",\n");
-        array(json, "classpath", request.classpath()).append(",\n");
-        member(json, "outputDirectory", request.outputDirectory());
+        path(json, RequestMember.CLASSES_OUTPUT, request.classesOutput()).append(",\n");
+        paths(json, RequestMember.CLASSPATH, request.classpath()).append(",\n");
+        path(json, RequestMember.OUTPUT_DIRECTORY, request.outputDirectory());
         json.append("\n}\n");
         return json.toString();
     }
@@ -218,13 +214,13 @@ public final class CodegenProcess {
      * operation reports.
      *
      * @param file the request file to write
-     * @param classpath the absolute paths of the classpath entries
+     * @param classpath the classpath entries, each an absolute path
      * @throws UncheckedIOException if the file cannot be written
      */
-    public static void writeListExports(@NonNull Path file, List<String> classpath) {
+    public static void writeListExports(@NonNull Path file, List<File> classpath) {
         StringBuilder json = new StringBuilder(256);
         json.append("{\n");
-        array(json, "classpath", List.copyOf(Objects.requireNonNull(classpath, "classpath")));
+        paths(json, RequestMember.CLASSPATH, List.copyOf(Objects.requireNonNull(classpath, "classpath")));
         json.append("\n}\n");
         try {
             Files.createDirectories(file.getParent());
@@ -234,31 +230,34 @@ public final class CodegenProcess {
         }
     }
 
-    private static StringBuilder member(StringBuilder json, String name, String value) {
+    /** Appends the name of {@code member}, up to where its value starts. */
+    private static StringBuilder member(StringBuilder json, RequestMember member) {
         json.append("  ");
-        string(json, name).append(": ");
-        return string(json, value);
+        return string(json, member.toString()).append(": ");
     }
 
-    private static StringBuilder array(StringBuilder json, String name, List<String> values) {
-        json.append("  ");
-        string(json, name).append(": [");
-        for (int index = 0; index < values.size(); index++) {
+    private static StringBuilder path(StringBuilder json, RequestMember member, File file) {
+        return string(member(json, member), file.getPath());
+    }
+
+    private static StringBuilder paths(StringBuilder json, RequestMember member, List<File> files) {
+        member(json, member).append("[");
+        for (int index = 0; index < files.size(); index++) {
             json.append(index == 0 ? "\n    " : ",\n    ");
-            string(json, values.get(index));
+            string(json, files.get(index).getPath());
         }
-        return json.append(values.isEmpty() ? "]" : "\n  ]");
+        return json.append(files.isEmpty() ? "]" : "\n  ]");
     }
 
     /**
-     * Appends {@code value} as a JSON string. Only what JSON forbids unescaped is escaped: the quote, the
+     * Appends {@code text} as a JSON string. Only what JSON forbids unescaped is escaped: the quote, the
      * backslash and every character below {@code U+0020}; everything else, non-ASCII included, is written as
      * itself and carried by the UTF-8 encoding of the file.
      */
-    private static StringBuilder string(StringBuilder json, String value) {
+    private static StringBuilder string(StringBuilder json, String text) {
         json.append('"');
-        for (int index = 0; index < value.length(); index++) {
-            char character = value.charAt(index);
+        for (int index = 0; index < text.length(); index++) {
+            char character = text.charAt(index);
             switch (character) {
                 case '"' -> json.append("\\\"");
                 case '\\' -> json.append("\\\\");
@@ -281,14 +280,7 @@ public final class CodegenProcess {
 
     /** The compiler executable of {@code metadata}'s installation, whose absence means a runtime, not a JDK. */
     private static File compilerOf(JavaInstallationMetadata metadata) {
-        return new File(new File(metadata.getInstallationPath().getAsFile(), "bin"), executableName("javac"));
-    }
-
-    /** The file name of the executable {@code tool} of a JDK on this platform: {@code tool.exe} on Windows. */
-    static String executableName(String tool) {
-        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows")
-            ? tool + ".exe"
-            : tool;
+        return JdkTool.JAVAC.in(metadata.getInstallationPath()).getAsFile();
     }
 
     private static List<File> toList(Iterable<File> files) {
@@ -300,15 +292,15 @@ public final class CodegenProcess {
     }
 
     /**
-     * The values of one export request, as the generator's flat JSON object carries them. Every path is an absolute
-     * execution path, written exactly as the build resolved it.
+     * The values of one export request, as the generator's flat JSON object carries them. Every file is an absolute
+     * execution path, written exactly as the build resolved it: a {@link File} keeps that text, which a {@link Path}
+     * may normalize or refuse.
      *
      * @param classesOutput where javac wrote the classes of the source set, its published index among them
      * @param classpath the runtime classpath of the source set, its class output and {@code graphmaquina-core} included
      * @param outputDirectory where the diagrams are written
      */
-    public record ExportRequest(@NonNull String classesOutput, List<String> classpath,
-            @NonNull String outputDirectory) {
+    public record ExportRequest(@NonNull File classesOutput, List<File> classpath, @NonNull File outputDirectory) {
 
         /** Copies the classpath, so a request never reflects a later change of the collection it was built from. */
         public ExportRequest {
@@ -317,8 +309,8 @@ public final class CodegenProcess {
     }
 
     /**
-     * The values of one generation request, as the generator's flat JSON object carries them. Every path is an
-     * absolute execution path, written exactly as the build resolved it.
+     * The values of one generation request, as the generator's flat JSON object carries them. Every file is an
+     * absolute execution path, written exactly as the build resolved it, as in an {@link ExportRequest}.
      *
      * @param projectDirectory the directory the compilation belongs to
      * @param sources the original sources, as source roots or, for a root the build filters, as the files
@@ -330,14 +322,15 @@ public final class CodegenProcess {
      * @param workDirectory where the manifests and the inventories of this compilation live
      * @param compilationId the identity of the project and source set, by default {@code group:name:sourceSet},
      *         or {@code name:sourceSet} when the project's group is empty
-     * @param release the Java release javac compiles the source set at, or {@code null} when it is not known,
-     *         which the generator reads as release 21
-     * @param encoding the name of the charset javac reads the sources in, or {@code null} when the compilation
-     *         names none, which the generator reads as UTF-8
+     * @param release the Java release javac compiles the source set at, or nothing when it is not known, which the
+     *         generator reads as release 21
+     * @param encoding the name of the charset javac reads the sources in, or nothing when the compilation names
+     *         none, which the generator reads as UTF-8
      */
-    public record Request(@NonNull String projectDirectory, List<String> sources, List<String> classpath,
-            String sourcesOutput, String processorSourcesOutput, String classesOutput, String workDirectory,
-            String compilationId, Integer release, String encoding) {
+    public record Request(@NonNull File projectDirectory, List<File> sources, List<File> classpath,
+            File sourcesOutput, File processorSourcesOutput, File classesOutput, File workDirectory,
+            CompilationId compilationId, @NonNull Optional<Integer> release,
+            @NonNull Optional<EncodingName> encoding) {
 
         /** Copies the two lists, so a request never reflects a later change of the collection it was built from. */
         public Request {
@@ -362,11 +355,11 @@ public final class CodegenProcess {
          * @param workDirectory where the manifests and the inventories of this compilation live
          * @param compilationId the identity of the project and source set
          */
-        public Request(String projectDirectory, List<String> sources, List<String> classpath,
-                String sourcesOutput, String processorSourcesOutput, String classesOutput, String workDirectory,
-                String compilationId) {
+        public Request(File projectDirectory, List<File> sources, List<File> classpath,
+                File sourcesOutput, File processorSourcesOutput, File classesOutput, File workDirectory,
+                CompilationId compilationId) {
             this(projectDirectory, sources, classpath, sourcesOutput, processorSourcesOutput, classesOutput,
-                    workDirectory, compilationId, null, null);
+                    workDirectory, compilationId, Optional.empty(), Optional.empty());
         }
     }
 }

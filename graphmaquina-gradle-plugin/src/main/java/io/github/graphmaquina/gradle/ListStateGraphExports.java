@@ -18,9 +18,7 @@ import org.gradle.api.tasks.TaskProvider;
 import org.gradle.jvm.toolchain.JavaLauncher;
 import org.gradle.process.ExecOperations;
 import javax.inject.Inject;
-import java.io.File;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -35,9 +33,6 @@ import java.util.List;
  */
 public abstract class ListStateGraphExports extends DefaultTask {
 
-    /** The request the task writes for the generator, in the work directory of the source set's generation. */
-    private static final String LIST_REQUEST = "list-exports-request.json";
-
     /**
      * Registers the listing task of {@code sourceSet}, {@code listStateGraphExports} for {@code main} and
      * {@code list<SourceSet>StateGraphExports} for any other, which runs under the launcher and over the generator
@@ -51,18 +46,18 @@ public abstract class ListStateGraphExports extends DefaultTask {
     static void register(Project project, SourceSet sourceSet, TaskProvider<GenerateGraphApi> generate) {
         project.getTasks().register(sourceSet.getTaskName("list", "StateGraphExports"), ListStateGraphExports.class,
                 task -> {
-            task.setGroup("graphmaquina");
+            task.setGroup(StateGraphPlugin.TASK_GROUP_LABEL);
             task.setDescription("Prints the StateGraph export index of every compile classpath entry of the '"
                     + sourceSet.getName() + "' source set that publishes one.");
             // Plain providers: one derived from the generation task would carry that task as its producer, and the
             // listing, which reports what the generation would refuse, would run the generation first.
             task.getParticipates().convention(project.provider(() -> generate.get().getParticipates().get()));
-            task.onlyIf(ProcessorDeclarations.declaresProcessor(sourceSet), new Participation());
+            task.onlyIf(ProcessorDeclarations.participationReason(sourceSet), new Participation());
             task.getCompileClasspath().convention(sourceSet.getCompileClasspath());
             task.getGeneratorClasspath().convention(project.provider(() -> generate.get().getGeneratorClasspath()));
             task.getJavaLauncher().convention(project.provider(() -> generate.get().getJavaLauncher().get()));
             task.getRequestFile().convention(generate.flatMap(GenerateGraphApi::getWorkDirectory)
-                    .map((Directory work) -> work.file(LIST_REQUEST)));
+                    .map((Directory work) -> work.file(WorkFile.LIST_EXPORTS_REQUEST.toString())));
         });
     }
 
@@ -121,13 +116,9 @@ public abstract class ListStateGraphExports extends DefaultTask {
     public void list() {
         CodegenProcess process =
                 CodegenProcess.of(getJavaLauncher().get(), getGeneratorClasspath().getFiles(), getExecOperations());
-        List<String> classpath = new ArrayList<>();
-        for (File entry : getCompileClasspath()) {
-            classpath.add(entry.getAbsolutePath());
-        }
         Path requestFile = getRequestFile().get().getAsFile().toPath();
-        CodegenProcess.writeListExports(requestFile, classpath);
-        process.run("list-exports", requestFile);
+        CodegenProcess.writeListExports(requestFile, List.copyOf(getCompileClasspath().getFiles()));
+        process.run(GeneratorOperation.LIST_EXPORTS, requestFile);
     }
 
     /**

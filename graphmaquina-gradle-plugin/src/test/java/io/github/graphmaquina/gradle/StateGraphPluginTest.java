@@ -13,6 +13,6 @@ class StateGraphPluginTest {
 
     @Test
     void reportsTheVersionTheBuildResolved() {
-        assertEquals(System.getProperty("graphmaquina.version"), StateGraphPlugin.pluginVersion());
+        assertEquals(System.getProperty("graphmaquina.version"), PluginVersion.own().toString());
     }
 }

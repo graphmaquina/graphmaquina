@@ -19,10 +19,8 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -87,14 +85,14 @@ public final class CompilationLifecycle {
      * qualified, and the rest comes from the build script and that block, so it can be pasted into the block as it
      * is.
      */
-    static String kotlinGeneratedSourcesLine(String generation) {
+    static String kotlinGeneratedSourcesLine(TaskName generation) {
         return "java.source(objects.sourceDirectorySet(\"graphmaquina\", \"StateGraph source\")"
                 + ".srcDir(tasks.named(\"" + generation + "\","
                 + " io.github.graphmaquina.gradle.GenerateGraphApi::class.java).flatMap { it.sourcesOutput }))";
     }
 
     /** The same statement in the Groovy DSL. */
-    static String groovyGeneratedSourcesLine(String generation) {
+    static String groovyGeneratedSourcesLine(TaskName generation) {
         return "java.source(objects.sourceDirectorySet('graphmaquina', 'StateGraph source')"
                 + ".srcDir(tasks.named('" + generation + "',"
                 + " io.github.graphmaquina.gradle.GenerateGraphApi).flatMap { it.sourcesOutput }))";
@@ -147,7 +145,7 @@ public final class CompilationLifecycle {
          *
          * @return the generator operation
          */
-        protected abstract String operation();
+        abstract GeneratorOperation operation();
 
         /**
          * Checks, before the generator runs, that this step can do its work for {@code compilation}; the default
@@ -196,11 +194,12 @@ public final class CompilationLifecycle {
      */
     public abstract static class PrepareCompilation extends LifecycleAction {
 
-        /** The StateGraph annotation processor, as a {@code -processor} list names it. */
-        private static final String PROCESSOR = "io.github.graphmaquina.processor.StateGraphProcessor";
-
-        /** The kinds of debugging information a {@code -g:} list javac accepts names. */
-        private static final Set<String> DEBUG_INFORMATION = Set.of("lines", "vars", "source");
+        /**
+         * The StateGraph annotation processor, as a {@code -processor} list names it; its name is a copy, which
+         * {@code graphmaquina-processor} owns.
+         */
+        private static final ClassName PROCESSOR =
+                new ClassName("io.github.graphmaquina.processor.StateGraphProcessor");
 
         /**
          * The original sources the generation task of this source set reads, empty when the source set takes no
@@ -235,15 +234,21 @@ public final class CompilationLifecycle {
         public abstract ConfigurableFileCollection getGeneratedSources();
 
         /**
-         * The name of the generation task of this source set, which a refusal names.
+         * The name of the generation task of this source set, which a refusal names. It is held as text because
+         * the configuration cache makes a record again through its constructor, which it cannot reach in a type only
+         * this package sees.
          *
          * @return the generation task's name
          */
         public abstract Property<String> getGenerationTask();
 
+        private TaskName generationTask() {
+            return new TaskName(getGenerationTask().get());
+        }
+
         @Override
-        protected String operation() {
-            return "prepare-compile";
+        GeneratorOperation operation() {
+            return GeneratorOperation.PREPARE_COMPILE;
         }
 
         /**
@@ -311,19 +316,13 @@ public final class CompilationLifecycle {
             CompileOptions options = javaCompile.getOptions();
             requireFailOnError(compilation, options);
             List<String> arguments = options.getAllCompilerArgs();
-            String processing = "";
-            for (String argument : arguments) {
-                if (argument.startsWith("-proc:")) {
-                    processing = argument;
-                }
-            }
+            Optional<ProcessingArgument> processing = ProcessingArgument.lastOf(arguments);
             requireClassesAndProcessors(compilation, processing);
             requireProcessorPath(compilation, options, processing);
             requireProcessorList(compilation, arguments);
             requireOneCharset(compilation, options, arguments);
-            List<String> declared = CompilerSettings.declaredArguments(options);
-            requireGenerationRelease(javaCompile, options, arguments, declared);
-            requireGenerationEncoding(javaCompile, arguments, declared);
+            requireGenerationRelease(javaCompile, options, arguments);
+            requireGenerationEncoding(javaCompile, arguments);
             requireSourceFile(compilation, options, arguments);
             Map<File, File> compiled = OriginalSources.withRoots(javaCompile.getSource());
             requireOriginalSources(compilation, options, compiled);
@@ -344,14 +343,15 @@ public final class CompilationLifecycle {
          * Refuses {@code -proc:only} or {@code -proc:none} as {@code processing}, the last {@code -proc:} compiler
          * argument: javac would then write no class, or run no annotation processor.
          */
-        private static void requireClassesAndProcessors(Task compilation, String processing) {
-            if (processing.equals("-proc:only")) {
+        private static void requireClassesAndProcessors(Task compilation,
+                Optional<ProcessingArgument> processing) {
+            if (processing.equals(Optional.of(ProcessingArgument.ONLY))) {
                 throw new GradleException("the StateGraph compilation of " + compilation + " cannot run with"
                         + " -proc:only: javac would run the annotation processors and write no class, so the"
                         + " completion step would find nothing to publish. Remove -proc:only from the compiler"
                         + " arguments of " + compilation + ".");
             }
-            if (processing.equals("-proc:none")) {
+            if (processing.equals(Optional.of(ProcessingArgument.NONE))) {
                 throw new GradleException("the StateGraph compilation of " + compilation + " cannot run with"
                         + " -proc:none: javac would run no annotation processor, so the StateGraph processor would"
                         + " write no index for the completion step to publish. Remove -proc:none from the compiler"
@@ -363,7 +363,8 @@ public final class CompilationLifecycle {
          * Refuses an {@code options.annotationProcessorPath} that is empty or null, unless javac runs from the command
          * line with {@code processing}, a {@code -proc:} compiler argument after Gradle's own {@code -proc:none}.
          */
-        private static void requireProcessorPath(Task compilation, CompileOptions options, String processing) {
+        private static void requireProcessorPath(Task compilation, CompileOptions options,
+                Optional<ProcessingArgument> processing) {
             FileCollection processorPath = options.getAnnotationProcessorPath();
             boolean noProcessorPath = processorPath == null || processorPath.isEmpty();
             if (noProcessorPath && processing.isEmpty()) {
@@ -372,7 +373,8 @@ public final class CompilationLifecycle {
             if (noProcessorPath && !CompilerSettings.commandLine(options)) {
                 throw new GradleException(emptyProcessorPath(compilation, "Gradle's Java compiler, in process or in"
                         + " its compiler daemon, runs only the annotation processors of"
-                        + " options.annotationProcessorPath, whatever the compiler argument " + processing + " asks"));
+                        + " options.annotationProcessorPath, whatever the compiler argument "
+                        + processing.orElseThrow() + " asks"));
             }
         }
 
@@ -381,11 +383,11 @@ public final class CompilationLifecycle {
          * qualified class name, or that leaves out the StateGraph processor.
          */
         private static void requireProcessorList(Task compilation, List<String> arguments) {
-            int option = arguments.lastIndexOf("-processor");
+            int option = arguments.lastIndexOf(JavacOption.PROCESSOR.toString());
             if (option >= 0 && option + 1 < arguments.size()) {
                 String list = arguments.get(option + 1);
-                String[] names = list.split(",", -1);
-                for (String name : names) {
+                List<ClassName> names = new ArrayList<>();
+                for (String name : list.split(",", -1)) {
                     if (!SourceVersion.isName(name)) {
                         throw new GradleException("the StateGraph compilation of " + compilation + " cannot run"
                                 + " with -processor '" + list + "', whose name '" + name + "' is not a valid"
@@ -395,8 +397,9 @@ public final class CompilationLifecycle {
                                 + " name. Correct or remove that name in the compiler arguments of " + compilation
                                 + ".");
                     }
+                    names.add(new ClassName(name));
                 }
-                if (!Arrays.asList(names).contains(PROCESSOR)) {
+                if (!names.contains(PROCESSOR)) {
                     throw new GradleException("the StateGraph compilation of " + compilation + " cannot run with"
                             + " -processor '" + list + "', which leaves out " + PROCESSOR + ": javac would run only"
                             + " the annotation processors that list names, so the StateGraph processor would write no"
@@ -413,13 +416,13 @@ public final class CompilationLifecycle {
          * in its compiler daemon.
          */
         private static void requireOneCharset(Task compilation, CompileOptions options, List<String> arguments) {
-            String declaredEncoding = options.getEncoding();
-            Optional<String> lastEncoding = CompilerSettings.lastValue(arguments, "-encoding", false);
-            if (declaredEncoding != null && lastEncoding.isPresent() && !CompilerSettings.commandLine(options)
-                    && CompilerSettings.supported(declaredEncoding) && CompilerSettings.supported(lastEncoding.get())
-                    && !CompilerSettings.sameCharset(declaredEncoding, lastEncoding.get())) {
+            Optional<EncodingName> declaredEncoding = CompilerSettings.declaredEncoding(options);
+            Optional<EncodingName> lastEncoding = CompilerSettings.lastEncoding(arguments);
+            if (declaredEncoding.isPresent() && lastEncoding.isPresent() && !CompilerSettings.commandLine(options)
+                    && declaredEncoding.get().supported() && lastEncoding.get().supported()
+                    && !declaredEncoding.get().sameCharset(lastEncoding.get())) {
                 throw new GradleException("the StateGraph compilation of " + compilation + " cannot run with"
-                        + " options.encoding = \"" + declaredEncoding + "\" and the compiler argument -encoding "
+                        + " options.encoding = \"" + declaredEncoding.get() + "\" and the compiler argument -encoding "
                         + lastEncoding.get() + ": Gradle's Java compiler, in process or in its compiler daemon, reads"
                         + " the sources in options.encoding, while javac writes the sources an annotation processor"
                         + " generates in the last -encoding it is given, so the sources annotation processors write,"
@@ -432,16 +435,16 @@ public final class CompilationLifecycle {
 
         /**
          * Refuses argument providers that change the release javac compiles at: the one all the compiler arguments,
-         * {@code arguments}, give must be the one the generation was given from {@code declared}, the arguments of
-         * {@code options.compilerArgs}, unless javac refuses the last {@code --release}.
+         * {@code arguments}, give must be the one the generation was given, from {@code options.compilerArgs} alone,
+         * unless javac refuses the last {@code --release}.
          */
         private static void requireGenerationRelease(JavaCompile compilation, CompileOptions options,
-                List<String> arguments, List<String> declared) {
-            Integer release = CompilerSettings.release(compilation, arguments);
-            Integer declaredRelease = CompilerSettings.release(compilation, declared);
-            if (!CompilerSettings.refusesLastRelease(arguments) && !Objects.equals(release, declaredRelease)) {
+                List<String> arguments) {
+            Optional<Integer> release = CompilerSettings.release(compilation, arguments);
+            Optional<Integer> generationRelease = CompilerSettings.generationRelease(compilation);
+            if (!CompilerSettings.refusesLastRelease(arguments) && !release.equals(generationRelease)) {
                 String origin;
-                if (CompilerSettings.releaseArgument(declared).isPresent()) {
+                if (CompilerSettings.compilerArgsGiveRelease(options)) {
                     origin = "the one options.compilerArgs give and the generation reads";
                 } else if (options.getRelease().isPresent()) {
                     origin = "the one options.release gives and the generation reads";
@@ -449,27 +452,28 @@ public final class CompilationLifecycle {
                     origin = "the language version of the compilation's toolchain, which the generation reads when"
                             + " options.release and options.compilerArgs give none";
                 }
-                throw new GradleException(changedByProviders(compilation, "make javac compile at release " + release
-                        + " instead of release " + declaredRelease + ", " + origin, "--release", "options.release"));
+                throw new GradleException(changedByProviders(compilation, "make javac compile at release "
+                        + release.orElseThrow() + " instead of release " + generationRelease.orElseThrow() + ", "
+                        + origin, JavacOption.RELEASE, "options.release"));
             }
         }
 
         /**
          * Refuses argument providers that change the encoding javac reads the sources in: the one all the compiler
-         * arguments, {@code arguments}, give must be the one the generation was given from {@code declared}, the
-         * arguments of {@code options.compilerArgs}.
+         * arguments, {@code arguments}, give must be the one the generation was given, from
+         * {@code options.compilerArgs} alone.
          */
-        private static void requireGenerationEncoding(JavaCompile compilation, List<String> arguments,
-                List<String> declared) {
-            String encoding = CompilerSettings.encoding(compilation, arguments);
-            String generationEncoding = CompilerSettings.encoding(compilation, declared);
+        private static void requireGenerationEncoding(JavaCompile compilation, List<String> arguments) {
+            Optional<EncodingName> encoding = CompilerSettings.encoding(compilation, arguments);
+            Optional<EncodingName> generationEncoding = CompilerSettings.generationEncoding(compilation);
             if (!CompilerSettings.sameEncoding(generationEncoding, encoding)) {
-                throw new GradleException(changedByProviders(compilation, "make javac read the sources in " + encoding
-                        + " instead of " + (generationEncoding == null
-                                ? "UTF-8, which the generator reads when options.encoding and options.compilerArgs"
-                                        + " name no encoding"
-                                : generationEncoding + ", the one options.encoding and options.compilerArgs give and"
-                                        + " the generation reads"), "-encoding", "options.encoding"));
+                throw new GradleException(changedByProviders(compilation, "make javac read the sources in "
+                        + encoding.orElseThrow() + " instead of " + generationEncoding
+                                .map((EncodingName given) -> given + ", the one options.encoding and"
+                                        + " options.compilerArgs give and the generation reads")
+                                .orElse(EncodingName.GENERATOR_DEFAULT + ", which the generator reads when"
+                                        + " options.encoding and options.compilerArgs name no encoding"),
+                        JavacOption.ENCODING, "options.encoding"));
             }
         }
 
@@ -501,7 +505,7 @@ public final class CompilationLifecycle {
                     generatedDirectories.add(processorSources);
                 }
                 OriginalSources.requireSame(originalSources.getAsFileTree().getFiles(), compiled,
-                        generatedDirectories, getGenerationTask().get(), compilation.toString());
+                        generatedDirectories, generationTask(), compilation.toString());
             }
         }
 
@@ -511,7 +515,7 @@ public final class CompilationLifecycle {
                 for (File generated : javaSources(directory)) {
                     if (!compiled.containsKey(generated)) {
                         throw new GradleException(notCompiled(compilation, generated, directory,
-                                getGenerationTask().get()));
+                                generationTask()));
                     }
                 }
             }
@@ -532,15 +536,16 @@ public final class CompilationLifecycle {
 
         /**
          * Why {@code compilation} cannot run with the compiler arguments its argument providers give, which
-         * {@code change} what javac takes, and how to give {@code option} instead, through {@code options.compilerArgs}
-         * or {@code property}.
+         * change what javac takes as {@code consequence} says, and how to give {@code option} instead, through
+         * {@code options.compilerArgs} or the property {@code propertyLabel}.
          */
-        private static String changedByProviders(Task compilation, String change, String option, String property) {
+        private static String changedByProviders(Task compilation, String consequence, JavacOption option,
+                String propertyLabel) {
             return "the StateGraph compilation of " + compilation + " cannot run with the compiler arguments its"
-                    + " argument providers give: they " + change + ". The generation never runs the argument providers"
-                    + " of a compilation, which may need files other tasks write before the compilation runs. Give "
-                    + option + " in options.compilerArgs, or set " + property + ", instead of giving it in an argument"
-                    + " provider.";
+                    + " argument providers give: they " + consequence + ". The generation never runs the argument"
+                    + " providers of a compilation, which may need files other tasks write before the compilation"
+                    + " runs. Give " + option + " in options.compilerArgs, or set " + propertyLabel + ", instead of"
+                    + " giving it in an argument provider.";
         }
 
         /**
@@ -558,34 +563,25 @@ public final class CompilationLifecycle {
          * compilation then fails in javac.</p>
          */
         private static List<String> sourceFileDroppedBy(CompileOptions options, List<String> arguments) {
-            List<String> given = new ArrayList<>();
+            List<Optional<Set<DebugItem>>> given = new ArrayList<>();
             List<String> settings = new ArrayList<>();
             String level = options.getDebugOptions().getDebugLevel();
             if (!options.isDebug()) {
-                given.add("-g:none");
+                given.add(Optional.of(Set.of()));
                 settings.add("options.debug = false");
             } else if (level != null) {
-                given.add("-g:" + level.trim());
+                given.add(DebugItem.namedBy(level.trim()));
                 settings.add("options.debugOptions.debugLevel = \"" + level + "\"");
             }
             for (String argument : arguments) {
-                if (argument.startsWith("-g:")) {
-                    given.add(argument);
+                if (argument.startsWith(DebugItem.OPTION_PREFIX)) {
+                    given.add(DebugItem.namedBy(argument.substring(DebugItem.OPTION_PREFIX.length())));
                     settings.add("the compiler argument " + argument);
                 }
             }
-            boolean keepsSourceFile = given.isEmpty();
-            for (String option : given) {
-                if (option.equals("-g:none")) {
-                    continue;
-                }
-                List<String> kinds = Arrays.asList(option.substring("-g:".length()).split(",+"));
-                if (!DEBUG_INFORMATION.containsAll(kinds)) {
-                    return List.of();
-                }
-                keepsSourceFile = keepsSourceFile || kinds.contains("source");
-            }
-            return keepsSourceFile ? List.of() : List.copyOf(settings);
+            boolean dropped = given.stream().allMatch((Optional<Set<DebugItem>> items) ->
+                    items.isPresent() && !items.get().contains(DebugItem.SOURCE));
+            return dropped ? List.copyOf(settings) : List.of();
         }
 
         /**
@@ -595,7 +591,7 @@ public final class CompilationLifecycle {
          * pattern set on the compilation itself filters the generated directory whatever the source set holds, so
          * neither line undoes it: that setting has to be removed from the task.
          */
-        private static String notCompiled(Task compilation, File generated, File directory, String generation) {
+        private static String notCompiled(Task compilation, File generated, File directory, TaskName generation) {
             String kotlin = kotlinGeneratedSourcesLine(generation);
             String groovy = groovyGeneratedSourcesLine(generation);
             return compilation + " does not compile " + generated + ", which " + generation + " generated into "
@@ -620,7 +616,7 @@ public final class CompilationLifecycle {
             }
             try (Stream<Path> walk = Files.walk(directory.toPath())) {
                 return walk.filter(Files::isRegularFile)
-                        .filter((Path file) -> file.getFileName().toString().endsWith(".java"))
+                        .filter((Path file) -> file.getFileName().toString().endsWith(OriginalSources.JAVA_SUFFIX))
                         .sorted()
                         .map(Path::toFile)
                         .toList();
@@ -642,8 +638,8 @@ public final class CompilationLifecycle {
         }
 
         @Override
-        protected String operation() {
-            return "complete-compile";
+        GeneratorOperation operation() {
+            return GeneratorOperation.COMPLETE_COMPILE;
         }
     }
 }

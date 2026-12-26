@@ -8,6 +8,7 @@ import org.gradle.api.tasks.SourceSet;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Whether one source set takes part, from the StateGraph processor declarations of its annotation processor
@@ -24,18 +25,11 @@ import java.util.List;
  */
 final class ProcessorDeclarations {
 
-    /** The group and the artifact of the annotation processor a source set declares to take part. */
-    private static final String PROCESSOR_GROUP = "io.github.graphmaquina";
-    private static final String PROCESSOR_ARTIFACT = "graphmaquina-processor";
+    /** The coordinates of every declared dependency that has them, once per declaration. */
+    private final List<Coordinates> declared = new ArrayList<>();
 
-    /** The two of them, as the coordinates the participation switch is looked up by. */
-    private static final String PROCESSOR_COORDINATES = PROCESSOR_GROUP + ':' + PROCESSOR_ARTIFACT;
-
-    /** The coordinates of every declared dependency, once per declaration. */
-    private final List<String> declared = new ArrayList<>();
-
-    /** The settled answer, or {@code null} while the task graph has not asked yet. */
-    private Boolean settled;
+    /** The settled answer, or nothing while the task graph has not asked yet. */
+    private Optional<Boolean> settled = Optional.empty();
 
     private ProcessorDeclarations() {
     }
@@ -55,39 +49,42 @@ final class ProcessorDeclarations {
     }
 
     /**
-     * How one declared dependency is named for that check: {@code group:name}, except that a project dependency
+     * How one declared dependency is named for that check: by its coordinates, except that a project dependency
      * answers with the StateGraph group, since a project named {@code graphmaquina-processor} is this very
-     * processor built from source, whatever group the build including it declares.
+     * processor built from source, whatever group the build including it declares. A dependency without a group, as
+     * one on a file is, has no coordinates.
      */
-    private static String coordinates(Dependency dependency) {
-        String group = dependency instanceof ProjectDependency ? PROCESSOR_GROUP : dependency.getGroup();
-        return group + ':' + dependency.getName();
+    private static Optional<Coordinates> coordinates(Dependency dependency) {
+        Optional<Coordinates.Group> group = dependency instanceof ProjectDependency
+                ? Optional.of(Coordinates.PROCESSOR.group())
+                : Optional.ofNullable(dependency.getGroup()).map(Coordinates.Group::new);
+        return group.map((Coordinates.Group given) ->
+                new Coordinates(given, new Coordinates.Name(dependency.getName())));
     }
 
     /** The condition a skipped generation task names, which is the declaration it is waiting for. */
-    static String declaresProcessor(SourceSet sourceSet) {
-        return "the " + sourceSet.getName() + " source set declares " + PROCESSOR_COORDINATES + " in "
+    static String participationReason(SourceSet sourceSet) {
+        return "the " + sourceSet.getName() + " source set declares " + Coordinates.PROCESSOR + " in "
                 + sourceSet.getAnnotationProcessorConfigurationName();
     }
 
     synchronized void added(Dependency dependency) {
-        declared.add(coordinates(dependency));
+        coordinates(dependency).ifPresent(declared::add);
     }
 
     synchronized void removed(Dependency dependency) {
-        declared.remove(coordinates(dependency));
+        coordinates(dependency).ifPresent(declared::remove);
     }
 
     /** Whether the source set takes part: the settled answer, or the declarations as they stand. */
     synchronized boolean takesPart() {
-        return settled != null ? settled : declared.contains(PROCESSOR_COORDINATES);
+        return settled.orElseGet(() -> declared.contains(Coordinates.PROCESSOR));
     }
 
     /** Settles the answer unless the task graph already settled it, and returns it. */
     synchronized boolean settle() {
-        if (settled == null) {
-            settled = declared.contains(PROCESSOR_COORDINATES);
-        }
-        return settled;
+        boolean answer = takesPart();
+        settled = Optional.of(answer);
+        return answer;
     }
 }

@@ -26,11 +26,8 @@ import org.gradle.api.tasks.compile.JavaCompile;
 import org.gradle.api.tasks.javadoc.Javadoc;
 
 import java.io.File;
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.Callable;
 
@@ -101,49 +98,15 @@ public final class StateGraphPlugin implements Plugin<Project> {
     /** Name of the resolvable, non-consumable configuration carrying the generator's runtime classpath. */
     public static final String GENERATOR_CONFIGURATION_NAME = "graphmaquinaGenerator";
 
-    /** Maven group and artifact id of the code generator, applied as the configuration's default dependency. */
-    private static final String CODEGEN_COORDINATES = "io.github.graphmaquina:graphmaquina-codegen";
-
-    /** The resource {@code processResources} filters this plugin's own version into. */
-    private static final String VERSION_RESOURCE = "version.properties";
+    /** The heading {@code gradle tasks} lists the tasks of the plugin under. */
+    static final String TASK_GROUP_LABEL = "graphmaquina";
 
     /**
-     * The plugin's own version, used as the default {@code graphmaquina-codegen} version. It is read from a
-     * filtered resource rather than from the jar manifest: TestKit's {@code withPluginClasspath()} loads the
-     * plugin from {@code build/classes/java/main} and {@code build/resources/main}, so
-     * {@code Package.getImplementationVersion()} returns {@code null} there while the resource is present in
-     * both a jar and a classes directory.
-     *
-     * @return the version this plugin was built at
+     * The sources of the package the generator emits the carrier of every compilation into. That package is a copy:
+     * {@code GenerationFiles.CARRIER_PACKAGE}, in {@code graphmaquina-codegen}, owns it.
      */
-    static String pluginVersion() {
-        Properties properties = new Properties();
-        try (InputStream stream = StateGraphPlugin.class.getResourceAsStream(VERSION_RESOURCE)) {
-            if (stream == null) {
-                throw new IllegalStateException(VERSION_RESOURCE + " is missing from the plugin classpath");
-            }
-            properties.load(stream);
-        } catch (IOException cause) {
-            throw new IllegalStateException("Cannot read " + VERSION_RESOURCE, cause);
-        }
-        String version = properties.getProperty("version");
-        if (version == null || version.isBlank()) {
-            throw new IllegalStateException(VERSION_RESOURCE + " declares no version");
-        }
-        return version;
-    }
-
-    /** The file the compilation lifecycle seals once javac succeeded, registered as a compilation output. */
-    private static final String SEALED_INVENTORY = "owned-outputs.json";
-
-    /** The manifest the generator writes for the compilation that follows it. */
-    private static final String ANNOTATION_MANIFEST = "annotation-manifest.json";
-
-    /** The request every step of one source set's cycle reads. */
-    private static final String REQUEST = "request.json";
-
-    /** The package the generator emits the carrier of every compilation into, as a pattern of its sources. */
-    private static final String CARRIER_SOURCES = "io/github/graphmaquina/generated/bootstrap/**";
+    private static final AntPattern CARRIER_SOURCES =
+            new AntPattern("io/github/graphmaquina/generated/bootstrap/**");
 
     @Override
     public void apply(Project project) {
@@ -152,13 +115,13 @@ public final class StateGraphPlugin implements Plugin<Project> {
 
     private void configure(Project project) {
         StateGraphExtension extension = project.getExtensions().create("graphmaquina", StateGraphExtension.class);
-        extension.getGeneratorVersion().convention(pluginVersion());
+        extension.getGeneratorVersion().convention(PluginVersion.own().toString());
 
         project.getConfigurations().register(GENERATOR_CONFIGURATION_NAME, configuration -> {
             configuration.setCanBeResolved(true);
             configuration.setCanBeConsumed(false);
             configuration.defaultDependencies(dependencies -> dependencies.add(project.getDependencies()
-                    .create(CODEGEN_COORDINATES + ":" + extension.getGeneratorVersion().get())));
+                    .create(Coordinates.GENERATOR + ":" + extension.getGeneratorVersion().get())));
         });
 
         JavaPluginExtension java = project.getExtensions().getByType(JavaPluginExtension.class);
@@ -196,11 +159,11 @@ public final class StateGraphPlugin implements Plugin<Project> {
 
         return project.getTasks().register(
                 sourceSet.getTaskName("generate", "StateGraphApi"), GenerateGraphApi.class, task -> {
-            task.setGroup("graphmaquina");
+            task.setGroup(TASK_GROUP_LABEL);
             task.setDescription("Generates the StateGraph API sources for the '" + sourceSet.getName()
                     + "' source set.");
             task.getParticipates().convention(participates);
-            task.onlyIf(ProcessorDeclarations.declaresProcessor(sourceSet), new Participation());
+            task.onlyIf(ProcessorDeclarations.participationReason(sourceSet), new Participation());
             setConventions(task, project, sourceSet, compile);
             readOriginalSources(task, project, sourceSet, compile, declarations);
             task.getApplicationClasspath().from(sourceSet.getCompileClasspath()
@@ -221,11 +184,9 @@ public final class StateGraphPlugin implements Plugin<Project> {
         // Defaults a build may replace: conventions rather than values, so a value the build sets wins
         // whether it was set before this action ran — a block configuring every generation task ahead of a
         // source set that does not exist yet — or after it.
-        task.getSourcesOutput().convention(project.getLayout().getBuildDirectory()
-                .dir("generated/sources/graphmaquina/" + sourceSet.getName()));
-        task.getWorkDirectory().convention(project.getLayout().getBuildDirectory()
-                .dir("graphmaquina/" + sourceSet.getName()));
-        task.getRequestFile().convention(task.getWorkDirectory().file(REQUEST));
+        task.getSourcesOutput().convention(BuildLocation.GENERATED_SOURCES.of(project, sourceSet));
+        task.getWorkDirectory().convention(BuildLocation.WORK.of(project, sourceSet));
+        task.getRequestFile().convention(task.getWorkDirectory().file(WorkFile.REQUEST.toString()));
         task.getProjectDirectory().convention(project.getLayout().getProjectDirectory());
         // The generator parses at the release javac compiles at, which only a JDK of that release or later
         // supports, so it runs on the very JDK javac compiles with: the installation of the compilation's
@@ -239,10 +200,10 @@ public final class StateGraphPlugin implements Plugin<Project> {
         // its producer, and the generation, which the compilation depends on, would depend on it in turn. Both are
         // derived from options.compilerArgs alone: the compilation's argument providers may need files other
         // tasks write before it runs, and the preparation refuses providers that change either.
-        task.getRelease().convention(project.provider(() -> CompilerSettings.release(compile.get(),
-                CompilerSettings.declaredArguments(compile.get().getOptions()))));
-        task.getEncoding().convention(project.provider(() -> CompilerSettings.encoding(compile.get(),
-                CompilerSettings.declaredArguments(compile.get().getOptions()))));
+        task.getRelease().convention(project.provider(() ->
+                CompilerSettings.generationRelease(compile.get()).orElse(null)));
+        task.getEncoding().convention(project.provider(() ->
+                CompilerSettings.generationEncoding(compile.get()).map(EncodingName::toString).orElse(null)));
     }
 
     /**
@@ -281,7 +242,7 @@ public final class StateGraphPlugin implements Plugin<Project> {
                 "it follows the destinationDirectory of " + compile.getName()
                         + ", which is where a build moves it");
         derivedOnly(task, "annotationManifest", task.getAnnotationManifest(),
-                task.getWorkDirectory().file(ANNOTATION_MANIFEST),
+                task.getWorkDirectory().file(WorkFile.ANNOTATION_MANIFEST.toString()),
                 "the generator writes it into the workDirectory of this task, which is where a build moves it");
         task.getCompilationOutputLocations().convention(locations(classesOutput, processorSourcesOutput));
     }
@@ -330,7 +291,7 @@ public final class StateGraphPlugin implements Plugin<Project> {
                 generate.flatMap(GenerateGraphApi::getRequestFile));
         FileCollection sealedInventory = whenParticipating(project, participates,
                 generate.flatMap(GenerateGraphApi::getWorkDirectory)
-                        .map((Directory work) -> work.file(SEALED_INVENTORY)));
+                        .map((Directory work) -> work.file(WorkFile.SEALED_INVENTORY.toString())));
         FileCollection generatedSources = whenParticipating(project, participates,
                 generate.flatMap(GenerateGraphApi::getSourcesOutput));
         // The generator classpath the generation task holds, so the three steps of one compilation run the same
@@ -386,12 +347,12 @@ public final class StateGraphPlugin implements Plugin<Project> {
         // no part has nothing there to leave out.
         project.getTasks().withType(Jar.class).configureEach((Jar jar) -> {
             if (jar.getName().equals(sourceSet.getSourcesJarTaskName())) {
-                jar.exclude(CARRIER_SOURCES);
+                jar.exclude(CARRIER_SOURCES.toString());
             }
         });
         project.getTasks().withType(Javadoc.class).configureEach((Javadoc javadoc) -> {
             if (javadoc.getName().equals(sourceSet.getJavadocTaskName())) {
-                javadoc.exclude(CARRIER_SOURCES);
+                javadoc.exclude(CARRIER_SOURCES.toString());
             }
         });
     }
@@ -423,10 +384,10 @@ public final class StateGraphPlugin implements Plugin<Project> {
      *
      * @throws GradleException if a build already set the property
      */
-    private static <T> void derivedOnly(Task task, String name, Property<T> property,
+    private static <T> void derivedOnly(Task task, String propertyLabel, Property<T> property,
             Provider<? extends T> value, String reason) {
         if (property.isPresent()) {
-            throw new GradleException("The value for " + task + " property '" + name + "' cannot be changed: "
+            throw new GradleException("The value for " + task + " property '" + propertyLabel + "' cannot be changed: "
                     + reason + ".");
         }
         property.set(value);
@@ -494,7 +455,7 @@ public final class StateGraphPlugin implements Plugin<Project> {
         private final FileCollection compiled;
 
         /** The compilation task, as a refusal names it. */
-        private final Provider<String> compilation;
+        private final Provider<String> compilationLabel;
 
         @Override
         public void execute(Task task) {
@@ -503,7 +464,7 @@ public final class StateGraphPlugin implements Plugin<Project> {
                     OriginalSources.withRoots(compiled.getAsFileTree()),
                     List.of(generation.getSourcesOutput().get().getAsFile(),
                             generation.getProcessorSourcesOutput().get().getAsFile()),
-                    generation.getName(), compilation.get());
+                    new TaskName(generation.getName()), compilationLabel.get());
         }
     }
 }
