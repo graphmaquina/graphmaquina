@@ -61,4 +61,15 @@ class OutlineIndexTest {
     void theTopologyCollapsesTheParallelEdgesAndKeepsTheDeclaredOrder() {
         assertEquals(List.of("B", "C"), List.copyOf(index().topology().successors("A")));
     }
+
+    @Test
+    void theOutlineAnswersTheIndexOfAnIdentifierAsTheIndexDoes() {
+        MachineOutline outline = new MachineOutline("M", List.of("A"), List.of("X", "Y"), "A", Set.of(), Set.of(),
+                List.of(), List.of(), List.of());
+        OutlineIndex index = new OutlineIndex(outline);
+        assertEquals(List.of(0, 1, -1), List.of(outline.indexOfTransition("X"), outline.indexOfTransition("Y"),
+                outline.indexOfTransition("Z")));
+        assertEquals(List.of(0, 1, -1), List.of(index.transitionIndex("X"), index.transitionIndex("Y"),
+                index.transitionIndex("Z")));
+    }
 }

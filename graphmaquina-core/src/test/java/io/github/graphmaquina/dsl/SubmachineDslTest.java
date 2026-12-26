@@ -459,6 +459,21 @@ class SubmachineDslTest {
                             .endSubmachine()));
     }
 
+    /** Two bindings lead back in one step each: the one of the first state is reported, though declared last. */
+    @Test
+    void sg805ReportsTheFirstStateAmongPathsOfOneLength() {
+        assertEquals(List.of(new Problem(DiagnosticCode.SG805.name(),
+                "the sub-machines of Order/OrderStatus contain Order/OrderStatus"
+                        + " again: Order/OrderStatus.NEW -> Order/OrderStatus")),
+                problems(orders()
+                        .submachine(PAYMENT_DECLINED, orders().build())
+                            .exit(SHIPPED, RETRY).exit(CANCELLED, CANCEL)
+                            .endSubmachine()
+                        .submachine(NEW, orders().build())
+                            .exit(SHIPPED, CHARGE).exit(CANCELLED, CANCEL)
+                            .endSubmachine()));
+    }
+
     /**
      * The walk never expands a key twice on one path, so it ends on a definition that hands out a new instance of
      * itself in each of its bindings.

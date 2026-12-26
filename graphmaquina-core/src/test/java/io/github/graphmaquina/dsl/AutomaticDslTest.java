@@ -158,6 +158,17 @@ class AutomaticDslTest {
     }
 
     @Test
+    void recoverAndContinueWithOneThrowableTypeListsThatType() {
+        TransitionSpec<Doc, DocStatus, DocTransition> submit = docs(
+                (TransitionBuilder<Doc, DocStatus, DocTransition> edge) -> edge.action("submit", SUCCEEDS)
+                        .recoverAndContinue(Declined.class, DISCARD, IllegalStateException.class),
+                AutomaticDslTest::plain, AutomaticDslTest::automatic, List.of())
+                .findTransition(DRAFT, SUBMIT).orElseThrow();
+        assertEquals(List.of(new RecoveryRule<>(Declined.class, DISCARD, List.of(IllegalStateException.class), true)),
+                submit.recoveryRules());
+    }
+
+    @Test
     void automaticFromFollowsTheDeclaredOrderNotTheEnum() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(AutomaticDslTest::automatic,
                 AutomaticDslTest::guardedAutomatic, List.of(DISCARD, SUBMIT));

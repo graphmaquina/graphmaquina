@@ -17,11 +17,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.api.ActionOutcome;
+import io.github.graphmaquina.api.ActionRef;
 import io.github.graphmaquina.api.AsyncTransitionAction;
 import io.github.graphmaquina.api.AsyncTransitionGuard;
 import io.github.graphmaquina.api.CommitContext;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardContext;
+import io.github.graphmaquina.api.GuardRef;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.TransitionAction;
@@ -59,6 +61,30 @@ class GraphBuilderTest {
         @Override
         public ActionOutcome process(TransitionContext<Doc, DocStatus, DocTransition> ctx) {
             return ActionOutcome.ok();
+        }
+    }
+
+    /** An asynchronous action that always succeeds, named after its class when no name is given. */
+    static final class Upload implements AsyncTransitionAction<Doc, DocStatus, DocTransition> {
+        @Override
+        public CompletableFuture<ActionOutcome> process(TransitionContext<Doc, DocStatus, DocTransition> ctx) {
+            return CompletableFuture.completedFuture(ActionOutcome.ok());
+        }
+    }
+
+    /** An asynchronous guard that always passes, named after its class when no name is given. */
+    static final class Licensed implements AsyncTransitionGuard<Doc, DocStatus, DocTransition> {
+        @Override
+        public CompletableFuture<GuardResult> test(GuardContext<Doc, DocStatus, DocTransition> ctx) {
+            return CompletableFuture.completedFuture(GuardResult.pass());
+        }
+    }
+
+    /** A second asynchronous guard, of another class. */
+    static final class Reviewed implements AsyncTransitionGuard<Doc, DocStatus, DocTransition> {
+        @Override
+        public CompletableFuture<GuardResult> test(GuardContext<Doc, DocStatus, DocTransition> ctx) {
+            return CompletableFuture.completedFuture(GuardResult.pass());
         }
     }
 
@@ -152,6 +178,21 @@ class GraphBuilderTest {
         assertEquals("Publish", named.findTransition(REVIEW, PUBLISH).orElseThrow().action().orElseThrow().name());
     }
 
+    /** The overloads without a name keep the instance they are given and call it by its class. */
+    @Test
+    void anAsyncActionAndAsyncGuardsWithoutANameTakeTheirClassName() {
+        Upload upload = new Upload();
+        Licensed licensed = new Licensed();
+        Reviewed reviewed = new Reviewed();
+        TransitionSpec<Doc, DocStatus, DocTransition> retouch = base()
+                .transition(RETOUCH, DRAFT, ARCHIVED).asyncGuard(licensed).asyncGuard(reviewed).asyncAction(upload)
+                .endTransition()
+                .build().findTransition(DRAFT, RETOUCH).orElseThrow();
+        assertEquals(List.of(new GuardRef.Async<>("Licensed", licensed), new GuardRef.Async<>("Reviewed", reviewed)),
+                retouch.guards());
+        assertEquals(Optional.of(new ActionRef.Async<>("Upload", upload)), retouch.action());
+    }
+
     @Test
     void buildIsSingleUse() {
         GraphBuilder<Doc, DocStatus, DocTransition> builder = base();
@@ -188,6 +229,23 @@ class GraphBuilderTest {
                         (Doc doc, CommitContext<DocStatus, DocTransition> commit) -> { }));
         for (Executable call : late) {
             assertEquals(twice.getMessage(), assertThrows(IllegalStateException.class, call).getMessage());
+        }
+    }
+
+    /** The same refusal for a guard declared with the types it propagates and for the two kind marks. */
+    @Test
+    void aClosedEdgeRefusesAGuardThatPropagatesAndTheKindMarks() {
+        TransitionBuilder<Doc, DocStatus, DocTransition> submit =
+                StateGraph.define(DOCS).initial(DRAFT).transition(SUBMIT, DRAFT, REVIEW);
+        submit.endTransition();
+        List<Executable> late = List.of(
+                () -> submit.guard("pass", PASS, List.of(IOException.class)),
+                () -> submit.asyncGuard("pass", ASYNC_PASS, List.of(IOException.class)),
+                submit::gate,
+                submit::external);
+        for (Executable call : late) {
+            assertEquals("endTransition() was already called on DRAFT -SUBMIT-> REVIEW in the graph Doc/DocStatus",
+                    assertThrows(IllegalStateException.class, call).getMessage());
         }
     }
 

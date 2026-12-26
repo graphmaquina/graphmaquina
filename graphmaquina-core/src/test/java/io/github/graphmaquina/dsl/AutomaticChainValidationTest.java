@@ -135,4 +135,14 @@ class AutomaticChainValidationTest {
                 () -> builder.automaticChain(AutomaticChain.ON_ADVANCE));
         assertEquals("automaticChain is already declared", thrown.getMessage());
     }
+
+    /** The graph never declared a chain, so only the build that already ran can refuse one. */
+    @Test
+    void aDeclarationOnceTheGraphIsBuiltThrows() {
+        GraphBuilder<Doc, DocStatus, DocTransition> builder = allManual();
+        builder.build();
+        IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                () -> builder.automaticChain(AutomaticChain.ON_ADVANCE));
+        assertEquals("build() was already called on the graph Doc/DocStatus", thrown.getMessage());
+    }
 }

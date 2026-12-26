@@ -156,6 +156,34 @@ class AutomaticValidationTest {
                 problems(graph));
     }
 
+    /** The order of a state with one automatic edge is refused for itself, so what it names is not judged. */
+    @Test
+    void sg108AnOrderOnAStateWithOneAutomaticTransitionIsNotReadAnyFurther() {
+        GraphBuilder<Doc, DocStatus, DocTransition> graph = docs()
+                .transition(SUBMIT, DRAFT, REVIEW).automatic().endTransition()
+                .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
+                .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
+                .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
+                .automaticOrder(DRAFT, List.of(DISCARD));
+        assertEquals(only(DiagnosticCode.SG108,
+                "state DRAFT declares an automaticOrder but has fewer than two automatic transitions"),
+                problems(graph));
+    }
+
+    /** No edge here has a guard, but which one hides another is judged only over an order that names them all. */
+    @Test
+    void sg109IsNotJudgedOverAnOrderThatLeavesOutAnAutomaticTransition() {
+        GraphBuilder<Doc, DocStatus, DocTransition> graph = docs()
+                .transition(SUBMIT, DRAFT, REVIEW).automatic().endTransition()
+                .transition(DISCARD, DRAFT, ARCHIVED).automatic().endTransition()
+                .transition(RETOUCH, DRAFT, PUBLISHED).automatic().endTransition()
+                .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
+                .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
+                .automaticOrder(DRAFT, List.of(SUBMIT, DISCARD));
+        assertEquals(only(DiagnosticCode.SG108, "the automaticOrder of DRAFT does not name RETOUCH"),
+                problems(graph));
+    }
+
     @Test
     void sg108TwoOrdersOnOneState() {
         assertEquals(only(DiagnosticCode.SG108, "state DRAFT declares 2 automaticOrders, but a state has at most one"),

@@ -20,6 +20,7 @@ import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.AsyncTransitionAction;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
+import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionGuard;
@@ -30,12 +31,14 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import java.time.Duration;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
+import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -155,6 +158,16 @@ class DraftProblemsTest {
     }
 
     @Test
+    void sg107ABlankConditionName() {
+        InvalidGraphException error = failing(watchOnDraft(watchable())
+                .when(" ", (Doc doc, Collection<? extends Doc> peers,
+                        PeerView<Doc, DocStatus, DocTransition> view) -> true)
+                .execute(SUBMIT).endWatch());
+        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG107.name(),
+                "a condition of the watch of DRAFT has a blank name")), error.problems());
+    }
+
+    @Test
     void sg201InitialMissingOrDoubled() {
         InvalidGraphException missing = failing(tail(StateGraph.define(DOCS).terminal(ARCHIVED).allowsCycle(REVIEW)
                 .statePolicy(DRAFT, "a draft is submitted")
@@ -215,6 +228,30 @@ class DraftProblemsTest {
                 .transition(SUBMIT, DRAFT, REVIEW).action(new Publish()).failsOn(IllegalStateException.class)
                 .failsOn(Completed.class).failsOn(Executed.class).endTransition())
                 .build().findTransition(DRAFT, SUBMIT).orElseThrow().failsOn());
+    }
+
+    /** SUBMIT leaves DRAFT twice: first as {@code refused} shapes it, then as a plain move. */
+    private static List<String> besideAPlainSubmit(
+            UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> refused) {
+        return failing(tail(refused.apply(head().transition(SUBMIT, DRAFT, REVIEW)).endTransition()
+                .transition(SUBMIT, DRAFT, PUBLISHED).endTransition())).codes();
+    }
+
+    /**
+     * An edge refused for a type of its failsOn, for a type one of its guards propagates or for a repeated guard never
+     * joins the graph: another edge under its key is no duplicate, and the refusal is the only problem.
+     */
+    @Test
+    void aRefusedEdgeIsNoDuplicateOfAnotherEdgeUnderItsKey() {
+        Approved approved = new Approved();
+        assertEquals(List.of(DiagnosticCode.SG302.name()), besideAPlainSubmit(
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) ->
+                        submit.action(new Publish()).failsOn(RuntimeException.class)));
+        assertEquals(List.of(DiagnosticCode.SG302.name()), besideAPlainSubmit(
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) ->
+                        submit.guard("approved", approved, List.of(RuntimeException.class))));
+        assertEquals(List.of(DiagnosticCode.SG105.name()), besideAPlainSubmit(
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(approved).guard(approved)));
     }
 
     @Test

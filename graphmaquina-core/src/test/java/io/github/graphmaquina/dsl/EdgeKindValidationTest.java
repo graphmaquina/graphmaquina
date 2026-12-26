@@ -59,6 +59,14 @@ class EdgeKindValidationTest {
         return assertThrows(InvalidGraphException.class, builder::build).codes();
     }
 
+    /** The one problem that {@code builder} reports, as {@code code: message}. */
+    private static String problem(GraphBuilder<Doc, DocStatus, DocTransition> builder) {
+        List<InvalidGraphException.Problem> problems =
+                assertThrows(InvalidGraphException.class, builder::build).problems();
+        assertEquals(1, problems.size(), problems.toString());
+        return problems.get(0).code() + ": " + problems.get(0).message();
+    }
+
     private static final List<String> GATE_FAULT = List.of(DiagnosticCode.SG111.name());
     private static final List<String> EXTERNAL_FAULT = List.of(DiagnosticCode.SG112.name());
 
@@ -142,6 +150,18 @@ class EdgeKindValidationTest {
                         .transition(RETOUCH, DRAFT, PUBLISHED).endTransition())));
     }
 
+    /** The message says of which kind the identifier is from each of its states, in the order of the states. */
+    @Test
+    void sg113NamesTheKindOfTheIdentifierFromEachState() {
+        assertEquals(DiagnosticCode.SG113 + ": RETOUCH is ordinary from DRAFT and a gate from REVIEW and external from"
+                + " PUBLISHED; all edges of one identifier are of one kind", problem(with(
+                (GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
+                        .transition(RETOUCH, DRAFT, PUBLISHED).endTransition()
+                        .transition(RETOUCH, REVIEW, REVIEW).gate().endTransition()
+                        .transition(RETOUCH, PUBLISHED, DRAFT).external().endTransition()
+                        .allowsCycle(DRAFT))));
+    }
+
     /**
      * DRAFT submits, REVIEW is gated by RETOUCH and finishes, DONE is terminal; {@code watches} and
      * {@code submachines} are the rules under test.
@@ -198,6 +218,29 @@ class EdgeKindValidationTest {
                 .allowsCycle(DRAFT)));
     }
 
+    /** REVIEW publishes with an action whose onFailure names RETOUCH, the edge that {@code retouch} declares. */
+    private static GraphBuilder<Doc, DocStatus, DocTransition> publishFailingInto(
+            UnaryOperator<GraphBuilder<Doc, DocStatus, DocTransition>> retouch) {
+        return retouch.apply(docs()
+                .transition(SUBMIT, DRAFT, REVIEW).endTransition()
+                .transition(PUBLISH, REVIEW, PUBLISHED)
+                .action("publish", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
+                .onFailure(RETOUCH)
+                .endTransition()
+                .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition());
+    }
+
+    @Test
+    void sg114SaysWhetherTheNamedEdgeIsAGateOrExternal() {
+        String route = DiagnosticCode.SG114 + ": REVIEW -PUBLISH-> PUBLISHED declares onFailure = RETOUCH, but ";
+        assertEquals(route + "REVIEW -RETOUCH-> REVIEW is a gate, which this machine never takes",
+                problem(publishFailingInto((GraphBuilder<Doc, DocStatus, DocTransition> graph) ->
+                        graph.transition(RETOUCH, REVIEW, REVIEW).gate().endTransition())));
+        assertEquals(route + "REVIEW -RETOUCH-> ARCHIVED is external, which this machine never takes",
+                problem(publishFailingInto((GraphBuilder<Doc, DocStatus, DocTransition> graph) ->
+                        graph.transition(RETOUCH, REVIEW, ARCHIVED).external().endTransition())));
+    }
+
     @Test
     void aStateWhoseOnlyEdgeIsAGateIsStillSg202() {
         assertEquals(List.of(DiagnosticCode.SG202.name()), codes(docs()
@@ -226,5 +269,13 @@ class EdgeKindValidationTest {
         assertEquals(List.of(DiagnosticCode.SG507.name()), codes(with(
                 (GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
                         .transition(RETOUCH, REVIEW, REVIEW).gate().gate().endTransition())));
+    }
+
+    @Test
+    void aSecondExternalMarkIsSg507() {
+        assertEquals(DiagnosticCode.SG507 + ": PUBLISHED -SEND_BACK-> DRAFT declares 2 external marks, but an edge has"
+                + " at most one", problem(with((GraphBuilder<Doc, DocStatus, DocTransition> graph) ->
+                graph.transition(SEND_BACK, PUBLISHED, DRAFT).external().external().endTransition()
+                        .allowsCycle(DRAFT))));
     }
 }
