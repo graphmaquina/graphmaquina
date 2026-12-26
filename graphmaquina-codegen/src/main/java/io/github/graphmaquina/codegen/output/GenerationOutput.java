@@ -237,19 +237,19 @@ public final class GenerationOutput {
         }
         List<Path> staged = new ArrayList<>();
         for (GeneratedSource source : sources) {
-            RelativePath relative = source.type().sourceFile();
-            requireNoOriginal(source.type(), relative, directories,
+            RelativePath relative = source.qualifiedName().sourceFile();
+            requireNoOriginal(source.qualifiedName(), relative, directories,
                     standing.getOrDefault(relative.folded(), List.of()),
-                    declaring.getOrDefault(source.type().folded(), List.of()),
+                    declaring.getOrDefault(source.qualifiedName().folded(), List.of()),
                     request.classesOutput());
             Path target = relative.under(request.sourcesOutput());
             if (!writesUnder(request.sourcesOutput(), target)) {
-                throw new CodegenException(DiagnosticCode.SG603, "the generated type " + source.type()
+                throw new CodegenException(DiagnosticCode.SG603, "the generated type " + source.qualifiedName()
                     + " would be written through a symbolic link that leads out of " + request.sourcesOutput()
                     + ": " + target);
             }
             if (Files.exists(target) && !ownedBefore(request.sourcesOutput(), target, relative, previouslyOwned)) {
-                throw new CodegenException(DiagnosticCode.SG603, "the generated type " + source.type()
+                throw new CodegenException(DiagnosticCode.SG603, "the generated type " + source.qualifiedName()
                     + " would overwrite the unowned file " + target + (recorded ? ""
                     : ": nothing in the work directory " + request.workDirectory() + " records a file a previous"
                     + " generation wrote, as when that directory was deleted; if one wrote this file, run clean, or"
@@ -430,8 +430,8 @@ public final class GenerationOutput {
             List<SymbolDescriptor> symbols) throws IOException {
         Map<FoldedName, TypeName> types = new HashMap<>();
         for (GeneratedSource source : sources) {
-            TypeName previous = types.putIfAbsent(source.type().folded(), source.type());
-            if (previous == null || previous.equals(source.type())) {
+            TypeName previous = types.putIfAbsent(source.qualifiedName().folded(), source.qualifiedName());
+            if (previous == null || previous.equals(source.qualifiedName())) {
                 continue;
             }
             Map<String, Path> volumes = new LinkedHashMap<>();
@@ -441,7 +441,7 @@ public final class GenerationOutput {
             for (Map.Entry<String, Path> volume : volumes.entrySet()) {
                 if (CaseFolding.folds(volume.getValue())) {
                     throw new CodegenException(DiagnosticCode.SG603, "the generated types " + previous + " and "
-                        + source.type() + " differ only in case, and the volume of " + volume.getKey()
+                        + source.qualifiedName() + " differ only in case, and the volume of " + volume.getKey()
                         + volume.getValue() + " does not tell their files apart");
                 }
             }
@@ -510,11 +510,11 @@ public final class GenerationOutput {
 
     /** Where javac writes the class file of the type {@code source} declares. */
     private static RelativePath classFile(GeneratedSource source) {
-        return source.type().topLevelBinaryName().classFile();
+        return source.qualifiedName().topLevelBinaryName().classFile();
     }
 
     private static CodegenException classpathCollision(GeneratedSource source, Path entry) {
-        return new CodegenException(DiagnosticCode.SG603, "the generated type " + source.type()
+        return new CodegenException(DiagnosticCode.SG603, "the generated type " + source.qualifiedName()
                 + " would shadow a class from " + entry);
     }
 

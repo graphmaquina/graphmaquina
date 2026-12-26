@@ -42,7 +42,8 @@ class CompilationMarkerEmitterTest {
     void carriesAnIdentifierWithLineBreaksAndControlCharactersExactly() throws IOException {
         String compilationId = "acme:docs\nmain\r\t\001\037\177\200\205\237 \"quoted\" \\u0022 café";
         GeneratedSource carrier = CompilationMarkerEmitter.emit(new CompilationId(compilationId));
-        Path file = SourceFiles.write(directory.resolve("generated"), Map.of(carrier.type().value(), carrier.content()))
+        Path file = SourceFiles.write(directory.resolve("generated"),
+                Map.of(carrier.qualifiedName().value(), carrier.content()))
                 .get(0);
 
         SourceFiles.Compilation compilation = SourceFiles.compileStrict(List.of(file), directory.resolve("classes"));

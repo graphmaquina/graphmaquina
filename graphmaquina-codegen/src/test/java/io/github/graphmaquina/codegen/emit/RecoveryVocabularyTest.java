@@ -366,7 +366,7 @@ class RecoveryVocabularyTest {
     private static List<Path> write(Path root, List<GeneratedSource> emitted) {
         List<Path> written = new ArrayList<>();
         for (GeneratedSource source : emitted) {
-            Path file = root.resolve(source.type().value().replace('.', '/') + ".java");
+            Path file = root.resolve(source.qualifiedName().value().replace('.', '/') + ".java");
             try {
                 Files.createDirectories(file.getParent());
                 Files.writeString(file, source.content(), StandardCharsets.UTF_8);
@@ -379,7 +379,8 @@ class RecoveryVocabularyTest {
     }
 
     private static String content(List<GeneratedSource> emitted, String qualifiedName) {
-        return emitted.stream().filter((GeneratedSource source) -> source.type().equals(new TypeName(qualifiedName)))
+        return emitted.stream()
+                .filter((GeneratedSource source) -> source.qualifiedName().equals(new TypeName(qualifiedName)))
                 .findFirst().orElseThrow().content();
     }
 

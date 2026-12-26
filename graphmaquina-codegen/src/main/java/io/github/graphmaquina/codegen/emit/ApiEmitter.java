@@ -74,7 +74,7 @@ public final class ApiEmitter {
         }
         for (GeneratedSource container : SymbolEmitter.emit(model.symbols(), generated)) {
             sources.add(claim(claims, container,
-                new Claim("the exported members of " + container.type(), Optional.empty())));
+                new Claim("the exported members of " + container.qualifiedName(), Optional.empty())));
         }
         sources.add(CompilationMarkerEmitter.emit(compilationId));
         return List.copyOf(sources);
@@ -174,11 +174,11 @@ public final class ApiEmitter {
      * @throws CodegenException {@code SG603} naming both declarations
      */
     private static GeneratedSource claim(Map<TypeName, Claim> claims, GeneratedSource source, Claim claim) {
-        Claim previous = claims.putIfAbsent(source.type(), claim);
+        Claim previous = claims.putIfAbsent(source.qualifiedName(), claim);
         if (previous == null) {
             return source;
         }
-        String message = "the generated type " + source.type() + " is claimed by " + previous.declaration()
+        String message = "the generated type " + source.qualifiedName() + " is claimed by " + previous.declaration()
             + " and by " + claim.declaration();
         Optional<SourceLocation> origin = previous.origin().or(claim::origin);
         throw origin.map(location -> new CodegenException(DiagnosticCode.SG603, message, location))

@@ -96,7 +96,7 @@ class GuardNameConstantTest {
 
     private String refsOf(String members) {
         return emit(members).stream().filter((GeneratedSource source) ->
-                source.type().equals(new TypeName("fx.DocActionsRefs"))).findFirst().orElseThrow().content();
+                source.qualifiedName().equals(new TypeName("fx.DocActionsRefs"))).findFirst().orElseThrow().content();
     }
 
     private SourceFiles.Compilation compile(String members, Map<String, String> usage) {
@@ -104,7 +104,8 @@ class GuardNameConstantTest {
         List<Path> files = new ArrayList<>(SourceFiles.write(directory.resolve("sources"), originals(members)));
         files.addAll(SourceFiles.write(directory.resolve("usage"), usage));
         for (GeneratedSource source : emitted) {
-            Path file = directory.resolve("generated").resolve(source.type().value().replace('.', '/') + ".java");
+            Path file = directory.resolve("generated")
+                    .resolve(source.qualifiedName().value().replace('.', '/') + ".java");
             try {
                 Files.createDirectories(file.getParent());
                 Files.writeString(file, source.content(), StandardCharsets.UTF_8);

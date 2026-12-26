@@ -47,7 +47,7 @@ public final class ManifestAssembler {
     /** The generated files, relative to the generated source root and always written with forward slashes. */
     private static List<RelativePath> ownedSources(List<GeneratedSource> sources) {
         return sources.stream()
-                .map(source -> source.type().sourceFile())
+                .map(source -> source.qualifiedName().sourceFile())
                 .sorted()
                 .toList();
     }

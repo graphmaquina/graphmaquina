@@ -189,7 +189,7 @@ class GeneratedApiCompilationTest {
     @Test
     void emitsVocabularyAndSymbolsThatCompileWithTheOriginalSources() {
         List<GeneratedSource> emitted = ApiEmitter.emit(model(), new CompilationId("io.github.graphmaquina:test:main"));
-        List<String> names = emitted.stream().map(GeneratedSource::type).map(TypeName::value).toList();
+        List<String> names = emitted.stream().map(GeneratedSource::qualifiedName).map(TypeName::value).toList();
         assertEquals(List.of("fx.DocsGraph", "fx.DocActionsRefs", "fx.DocRefs"), names.subList(0, 3));
         assertTrue(names.get(3).matches(
                 "io\\.github\\.graphmaquina\\.generated\\.bootstrap\\.GraphCompilation[0-9a-f]{16}"), names.get(3));
@@ -293,7 +293,7 @@ class GeneratedApiCompilationTest {
         List<GeneratedSource> emitted = ApiEmitter.emit(model, new CompilationId("io.github.graphmaquina:test:main"));
 
         assertEquals(List.of("com.Acme.docs.DocsGraph", "com.Acme.docs.DocActionsRefs", "com.Acme.docs.DocRefs"),
-                emitted.stream().map(GeneratedSource::type).map(TypeName::value)
+                emitted.stream().map(GeneratedSource::qualifiedName).map(TypeName::value)
                         .filter(name -> name.startsWith("com.")).toList());
         assertTrue(content(emitted, "com.Acme.docs.DocsGraph").startsWith("package com.Acme.docs;\n"),
                 content(emitted, "com.Acme.docs.DocsGraph"));
@@ -351,7 +351,7 @@ class GeneratedApiCompilationTest {
                 SourceFiles.classpath(), directory.resolve("generated"), directory.resolve("processor-generated"),
                 directory.resolve("classes"), directory.resolve("work"), new CompilationId("normalized")));
         List<GeneratedSource> emitted = ApiEmitter.emit(model, new CompilationId("normalized"));
-        assertTrue(emitted.stream().allMatch(source -> !source.type().value().contains("_")));
+        assertTrue(emitted.stream().allMatch(source -> !source.qualifiedName().value().contains("_")));
         assertTrue(model.symbols().stream().allMatch(symbol -> !symbol.qualifiedName().value().contains("_")));
         assertEquals(emitted, ApiEmitter.emit(model, new CompilationId("normalized")));
         assertTrue(content(emitted, "fx.OuterHostHTTPActionsRefs").contains("member = \"has_title\""));
@@ -506,12 +506,12 @@ class GeneratedApiCompilationTest {
             directory.resolve("classes"), directory.resolve("work"), new CompilationId("retention")));
         List<GeneratedSource> emitted = ApiEmitter.emit(model, new CompilationId("retention"));
         assertTrue(emitted.stream()
-            .anyMatch((GeneratedSource source) -> source.type().equals(new TypeName("fx.RetentionPolicy"))));
+            .anyMatch((GeneratedSource source) -> source.qualifiedName().equals(new TypeName("fx.RetentionPolicy"))));
         files.addAll(write(directory.resolve("generated"), emitted));
 
         SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, directory.resolve("classes"));
         assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
-        assertTrue(emitted.stream().filter((GeneratedSource source) -> source.type().value().startsWith("fx."))
+        assertTrue(emitted.stream().filter((GeneratedSource source) -> source.qualifiedName().value().startsWith("fx."))
             .noneMatch((GeneratedSource source) -> source.content().contains("\nimport ")),
             () -> emitted.stream().map(GeneratedSource::content).toList().toString());
     }
@@ -840,9 +840,9 @@ class GeneratedApiCompilationTest {
         assertEquals(List.of(new TypeName("fx.DocsGraph"), new TypeName("fx.DocsPages"), new TypeName("fx.PagesGraph"),
                 new TypeName("fx.DocActionsRefs"), new TypeName("fx.DocRefs"),
                 new TypeName("io.github.graphmaquina.generated.bootstrap.GraphCompilation11e7278e55bb676d")),
-                emitted.stream().map(GeneratedSource::type).toList());
+                emitted.stream().map(GeneratedSource::qualifiedName).toList());
         for (GeneratedSource source : emitted) {
-            assertEquals(pinned(source.type().value()), source.content(), source.type()::value);
+            assertEquals(pinned(source.qualifiedName().value()), source.content(), source.qualifiedName()::value);
         }
     }
 
@@ -927,7 +927,7 @@ class GeneratedApiCompilationTest {
                 kind = Optional.of(line.substring(marker + "VocabularyKind.".length(), line.lastIndexOf(')')));
             } else if (kind.isPresent() && line.startsWith("public @interface ")) {
                 String name = line.substring("public @interface ".length(), line.indexOf(" {"));
-                kinds.put(source.type().member(new SimpleName(name)).value(), kind.get());
+                kinds.put(source.qualifiedName().member(new SimpleName(name)).value(), kind.get());
                 kind = Optional.empty();
             }
         }
@@ -943,7 +943,7 @@ class GeneratedApiCompilationTest {
     private static List<Path> write(Path root, List<GeneratedSource> emitted) {
         List<Path> written = new ArrayList<>();
         for (GeneratedSource source : emitted) {
-            Path file = root.resolve(source.type().value().replace('.', '/') + ".java");
+            Path file = root.resolve(source.qualifiedName().value().replace('.', '/') + ".java");
             try {
                 Files.createDirectories(file.getParent());
                 Files.writeString(file, source.content(), StandardCharsets.UTF_8);
@@ -956,7 +956,7 @@ class GeneratedApiCompilationTest {
     }
 
     private static String content(List<GeneratedSource> emitted, String qualifiedName) {
-        return emitted.stream().filter(source -> source.type().equals(new TypeName(qualifiedName))).findFirst()
+        return emitted.stream().filter(source -> source.qualifiedName().equals(new TypeName(qualifiedName))).findFirst()
                 .orElseThrow().content();
     }
 }

@@ -592,7 +592,8 @@ class DependencyPeersTest {
         String vocabulary = ApiEmitter.emit(inspection.model(), inspection.dependencyPeers(),
                 new CompilationId("book:test:main"))
                 .stream()
-                .filter((GeneratedSource source) -> source.type().equals(new TypeName("book.BookingsPayments")))
+                .filter((GeneratedSource source) ->
+                        source.qualifiedName().equals(new TypeName("book.BookingsPayments")))
                 .findFirst().orElseThrow().content();
         assertTrue(vocabulary.contains("pay.Payment.Status"), vocabulary);
     }

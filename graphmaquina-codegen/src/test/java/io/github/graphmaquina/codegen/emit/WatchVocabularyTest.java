@@ -300,7 +300,7 @@ class WatchVocabularyTest {
                 new CompilationId("io.github.graphmaquina:test:main"));
 
         assertEquals(List.of("fx.DocsGraph", "fx.DocsBills"),
-                emitted.stream().map(GeneratedSource::type).map(TypeName::value)
+                emitted.stream().map(GeneratedSource::qualifiedName).map(TypeName::value)
                 .filter((String name) -> !name.startsWith("io.github.graphmaquina.generated.")).toList());
         assertTrue(content(emitted, "fx.DocsBills").contains("other.BillStatus[] allIn() default {};"),
                 content(emitted, "fx.DocsBills"));
@@ -314,8 +314,9 @@ class WatchVocabularyTest {
 
         assertEquals(1, emitted.size(), () -> String.valueOf(emitted));
         GeneratedSource carrier = emitted.get(0);
-        assertTrue(carrier.type().value().startsWith("io.github.graphmaquina.generated.bootstrap.GraphCompilation"),
-                carrier.type()::value);
+        assertTrue(carrier.qualifiedName().value()
+                        .startsWith("io.github.graphmaquina.generated.bootstrap.GraphCompilation"),
+                carrier.qualifiedName()::value);
         assertTrue(carrier.content().contains("@GraphCompilation(\"io.github.graphmaquina:empty:main\")"),
                 carrier.content());
 
@@ -351,7 +352,7 @@ class WatchVocabularyTest {
     private static List<Path> write(Path root, List<GeneratedSource> emitted) {
         List<Path> written = new ArrayList<>();
         for (GeneratedSource source : emitted) {
-            Path file = root.resolve(source.type().value().replace('.', '/') + ".java");
+            Path file = root.resolve(source.qualifiedName().value().replace('.', '/') + ".java");
             try {
                 Files.createDirectories(file.getParent());
                 Files.writeString(file, source.content(), StandardCharsets.UTF_8);
@@ -364,7 +365,7 @@ class WatchVocabularyTest {
     }
 
     private static String content(List<GeneratedSource> emitted, String qualifiedName) {
-        return emitted.stream().filter(source -> source.type().equals(new TypeName(qualifiedName))).findFirst()
+        return emitted.stream().filter(source -> source.qualifiedName().equals(new TypeName(qualifiedName))).findFirst()
                 .orElseThrow().content();
     }
 }
