@@ -271,6 +271,31 @@ class AwaitedTypesTest {
         }
     }
 
+    /** javac runs the round of the sources, the one of the companion and the last one, as it does without waiting. */
+    @Test
+    void aMachineThatWaitsForNoTypeAsksForNoRound() {
+        assertCompiles(compile(TypedFixtures.minimal(), Map.of()));
+
+        assertEquals(3, AnotherProcessor.rounds());
+    }
+
+    /** A file stands where the folder of the one that asks for a round goes: the last round writes the companion. */
+    @Test
+    void aRoundThatCannotBeAskedForLeavesTheCompanionToTheLastOne() throws IOException {
+        Compilation.Prepared prepared = Compilation.prepare(host(TypedFixtures.minimal().get("fx.DocActions")
+                .replace("class DocActions", "class DocActions extends Notice")));
+        Path folder = prepared.request().processorSourcesOutput()
+                .resolve(GenerationFiles.CARRIER_PACKAGE.replace('.', '/'));
+        Files.createDirectories(folder.getParent());
+        Files.createFile(folder);
+
+        Compilation.Result result = compile(prepared, Map.of());
+
+        assertEquals(2, AnotherProcessor.rounds());
+        assertEquals(1, result.errors().size(), result.describe());
+        assertTrue(result.hasGenerated("fx.DocsRuntime"), result.describe());
+    }
+
     /** What makes javac start the round in which the companions are written is gone once the compilation ends. */
     @Test
     void waitingLeavesNoFileBehind() throws IOException {

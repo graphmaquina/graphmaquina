@@ -33,7 +33,7 @@ final class GeneratedSources {
         }
     }
 
-    /** Asks for a round after this one. Where the file cannot be written, whether there is one is up to javac. */
+    /** Asks for a round after this one. */
     void askForRound() {
         rounds++;
         try {
@@ -41,7 +41,7 @@ final class GeneratedSources {
             source.openWriter().close();
             asked = Optional.of(source);
         } catch (IOException refused) {
-            asked = Optional.empty();
+            // Without the file, whether there is another round is up to javac: this one may be the last before it ends.
         }
     }
 

@@ -23,6 +23,8 @@ public final class AnotherProcessor extends AbstractProcessor {
     private static final Map<String, String> SOURCES = new LinkedHashMap<>();
     private static final Map<String, String> AWAITED = new LinkedHashMap<>();
 
+    private static int rounds;
+
     private final Set<String> written = new HashSet<>();
 
     /** The sources, by qualified name, that the next compilation generates in its first round. */
@@ -30,12 +32,18 @@ public final class AnotherProcessor extends AbstractProcessor {
         SOURCES.clear();
         SOURCES.putAll(sources);
         AWAITED.clear();
+        rounds = 0;
     }
 
     /** One more source, which the next compilation generates in the first round that has the type {@code awaited}. */
     static void generatesAfter(String awaited, String name, String source) {
         SOURCES.put(name, source);
         AWAITED.put(name, awaited);
+    }
+
+    /** How many rounds javac has run since a test last handed over the sources to generate. */
+    static int rounds() {
+        return rounds;
     }
 
     @Override
@@ -50,6 +58,7 @@ public final class AnotherProcessor extends AbstractProcessor {
 
     @Override
     public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment round) {
+        rounds++;
         for (Map.Entry<String, String> source : SOURCES.entrySet()) {
             String awaited = AWAITED.getOrDefault(source.getKey(), "java.lang.Object");
             if (processingEnv.getElementUtils().getTypeElement(awaited) != null && written.add(source.getKey())) {
