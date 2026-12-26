@@ -12,6 +12,7 @@ import io.github.graphmaquina.annotation.Timeout;
 import io.github.graphmaquina.api.Eligibility;
 import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.example.BatchId;
 import io.github.graphmaquina.example.item.ItemRefs;
 import io.github.graphmaquina.example.item.ItemStatus;
 import io.github.graphmaquina.example.item.Items;
@@ -61,8 +62,8 @@ public interface Orders extends Machine<Order, OrderStatus, OrderTransition> {
 
     @OrdersGraph.Transition(id = OrderTransition.CANCEL, from = {NEW, PAYMENT_DECLINED}, to = CANCELLED,
             action = OrderActionsRefs.Cancel.class)
-    Outcome<Order, OrderStatus, OrderTransition> cancel(Order order, String cancellationId);
+    Outcome<Order, OrderStatus, OrderTransition> cancel(Order order, BatchId cancellationId);
 
     @OrdersGraph.Check(id = OrderTransition.CANCEL)
-    Eligibility<Order, OrderStatus, OrderTransition> canCancel(Order order, String cancellationId);
+    Eligibility<Order, OrderStatus, OrderTransition> canCancel(Order order, BatchId cancellationId);
 }

@@ -20,20 +20,20 @@ public final class Profile {
     @Getter
     private ProfileStatus status = ProfileStatus.DRAFT;
     @Getter
-    private String name = "";
+    private String nameText = "";
     @Getter
-    private String address = "";
+    private String addressText = "";
 
     public void setStatus(@NonNull ProfileStatus status) {
         this.status = status;
     }
 
-    public void setName(@NonNull String name) {
-        this.name = name;
+    public void setName(@NonNull String nameText) {
+        this.nameText = nameText;
     }
 
-    public void setAddress(@NonNull String address) {
-        this.address = address;
+    public void setAddress(@NonNull String addressText) {
+        this.addressText = addressText;
     }
 
     @Override

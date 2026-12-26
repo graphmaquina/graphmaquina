@@ -1,6 +1,7 @@
 package io.github.graphmaquina.example.item;
 
 import io.github.graphmaquina.annotation.GraphProperty;
+import io.github.graphmaquina.example.BatchId;
 import io.github.graphmaquina.example.order.Order;
 import java.util.Optional;
 import lombok.Getter;
@@ -19,7 +20,7 @@ public final class Item {
     @Getter
     private final Optional<Order> order;
     @Getter
-    private Optional<String> restockedIn = Optional.empty();
+    private Optional<BatchId> restockedIn = Optional.empty();
 
     public Item(@NonNull String id, @NonNull Optional<Order> order) {
         this.id = id;
@@ -32,7 +33,7 @@ public final class Item {
     }
 
     /** Only called by the hook of the item's cancellation, once the call committed. */
-    public void restockedIn(@NonNull String batch) {
+    public void restockedIn(@NonNull BatchId batch) {
         restockedIn = Optional.of(batch);
     }
 

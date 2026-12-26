@@ -513,20 +513,22 @@ class GuideOutcomeFragmentsTest {
                 }
                 /** Item entity stand-in: its id, its status, and the batch it went back to stock in. */
                 static final class Item {
-                    private Optional<String> restockedIn = Optional.empty();
+                    private Optional<BatchId> restockedIn = Optional.empty();
                     private ItemStatus status = ItemStatus.PENDING;
                     String id() { return "i-1"; }
                     ItemStatus status() { return status; }
                     void setStatus(ItemStatus next) { status = next; }
-                    void restockedIn(String batch) { restockedIn = Optional.of(batch); }
+                    void restockedIn(BatchId batch) { restockedIn = Optional.of(batch); }
                 }
+                /** Batch identifier stand-in. */
+                record BatchId(String value) { }
                 /** Restock stand-in: the batch an item goes back to stock in and the order it leaves. */
-                record Restock(String batch, Order order) { }
+                record Restock(BatchId batch, Order order) { }
                 /** Item facade stand-in. */
                 interface Items extends Machine<Item, ItemStatus, ItemTransition> { }
                 /** Order facade stand-in, whose cancel takes the cancellation identifier as its input. */
                 interface Orders extends Machine<Order, OrderStatus, OrderTransition> {
-                    Outcome<Order, OrderStatus, OrderTransition> cancel(Order order, String cancellationId);
+                    Outcome<Order, OrderStatus, OrderTransition> cancel(Order order, BatchId cancellationId);
                 }
 
                 // --- "The call's flow", block 1 (the keys)
@@ -548,6 +550,8 @@ class GuideOutcomeFragmentsTest {
                 enum OrderTransition { PAY, PAYMENT_DECLINED, RETRY, SHIP, CANCEL }
                 /** Order entity stand-in. */
                 static final class Order { }
+                /** Batch identifier stand-in, the input of a cancellation. */
+                record BatchId(String value) { }
 
                 // --- "Check through the DSL", block 1 (both checks), wrapped in a method
                 static void ask(StateMachine<Order, OrderStatus, OrderTransition> machine, Order order) {

@@ -9,6 +9,7 @@ import io.github.graphmaquina.api.CommitContext;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.TransitionContext;
+import io.github.graphmaquina.example.BatchId;
 import io.github.graphmaquina.example.ShopFlow;
 import io.github.graphmaquina.example.item.ItemStatus;
 import io.github.graphmaquina.example.item.ItemTransition;
@@ -36,7 +37,7 @@ public final class OrderActions {
     public CompletionStage<ActionOutcome> charge(TransitionContext<Order, OrderStatus, OrderTransition> ctx) {
         ctx.entity().countAttempt();
         return gateway.chargeAsync(ctx.entity()).thenApply((Charge charge) ->
-                charge.declined() ? ActionOutcome.failed("declined: " + charge.code()) : ActionOutcome.ok());
+                charge.declined() ? ActionOutcome.failed("declined: " + charge.codeText()) : ActionOutcome.ok());
     }
 
     /** The graph says a retry edge exists; this guard says how many times it may be taken. */
@@ -78,7 +79,7 @@ public final class OrderActions {
      */
     @GraphAction
     public ActionOutcome cancel(TransitionContext<Order, OrderStatus, OrderTransition> ctx) {
-        ctx.flow().put(ShopFlow.CANCELLATION, ctx.input(String.class).orElseThrow());
+        ctx.flow().put(ShopFlow.CANCELLATION, ctx.input(BatchId.class).orElseThrow());
         ctx.cascadeAll(Items.class, ctx.entity().items(), ItemTransition.CANCEL, CascadePolicy.COLLECT);
         return ActionOutcome.ok();
     }

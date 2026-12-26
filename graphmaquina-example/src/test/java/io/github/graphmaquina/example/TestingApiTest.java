@@ -160,7 +160,7 @@ class TestingApiTest {
         items.pack(packed);
         StateSnapshot before = track(order, packed, pending);
 
-        assertThat(captureFailure(() -> orders.cancel(order, "B-7"))).isCascadeAbort().hasErrorCount(1);
+        assertThat(captureFailure(() -> orders.cancel(order, new BatchId("B-7")))).isCascadeAbort().hasErrorCount(1);
 
         before.assertUnchanged();
     }
@@ -173,7 +173,7 @@ class TestingApiTest {
         Item i2 = new Item("i2", Optional.of(order));
         StateSnapshot before = track(order, i1, i2);
 
-        assertThat(orders.cancel(order, "B-7")).isApplied().movedTo(OrderStatus.CANCELLED);
+        assertThat(orders.cancel(order, new BatchId("B-7"))).isApplied().movedTo(OrderStatus.CANCELLED);
 
         assertEquals(List.of(
                         new StateChange(OrdersRuntime.KEY, order, Optional.of(OrderStatus.NEW),

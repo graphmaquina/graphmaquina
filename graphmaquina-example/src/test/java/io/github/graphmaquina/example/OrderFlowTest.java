@@ -122,7 +122,7 @@ class OrderFlowTest {
             }
         }
         assertThat(orders.retry(order)).isRejected().isRejectedByGuardNamed(OrderActionsRefs.RetryBudgetLeft.NAME);
-        assertThat(orders.cancel(order, "B-7")).isApplied()
+        assertThat(orders.cancel(order, new BatchId("B-7"))).isApplied()
                 .hasEntityState(Order::status, OrderStatus.CANCELLED);
         assertThat(order.items().get(0), Item::status).isIn(ItemStatus.CANCELLED);
     }
@@ -143,7 +143,7 @@ class OrderFlowTest {
         Item i1 = new Item("i1", Optional.of(order));
         Item i2 = new Item("i2", Optional.of(order));
 
-        assertThat(orders.cancel(order, "B-7")).isApplied()
+        assertThat(orders.cancel(order, new BatchId("B-7"))).isApplied()
                 .hasEntityState(Order::status, OrderStatus.CANCELLED)
                 .records().hasSize(3);
         assertThat(i1, Item::status).isIn(ItemStatus.CANCELLED);
@@ -161,16 +161,16 @@ class OrderFlowTest {
         Item i1 = new Item("i1", Optional.of(order));
         Item i2 = new Item("i2", Optional.of(order));
 
-        Outcome<Order, OrderStatus, OrderTransition> outcome = orders.cancel(order, "B-7");
+        Outcome<Order, OrderStatus, OrderTransition> outcome = orders.cancel(order, new BatchId("B-7"));
 
-        assertEquals(Optional.of("B-7"), i1.restockedIn());
-        assertEquals(Optional.of("B-7"), i2.restockedIn());
+        assertEquals(Optional.of(new BatchId("B-7")), i1.restockedIn());
+        assertEquals(Optional.of(new BatchId("B-7")), i2.restockedIn());
         assertEquals(List.of(i1, i2), order.restocked());
         assertThat(outcome).isApplied().flow()
                 .hasEntitySameAs(order)
-                .hasValue(ShopFlow.CANCELLATION, "B-7")
-                .hasValue(ShopFlow.restockOf(i1), new Restock("B-7", order))
-                .hasValue(ShopFlow.restockOf(i2), new Restock("B-7", order))
+                .hasValue(ShopFlow.CANCELLATION, new BatchId("B-7"))
+                .hasValue(ShopFlow.restockOf(i1), new Restock(new BatchId("B-7"), order))
+                .hasValue(ShopFlow.restockOf(i2), new Restock(new BatchId("B-7"), order))
                 .hasKeysExactly(ShopFlow.CANCELLATION, ShopFlow.restockOf(i1), ShopFlow.restockOf(i2))
                 .trail()
                 .hasEntryTypesExactly(FlowEntry.Hop.class, FlowEntry.Hop.class, FlowEntry.Hop.class)
@@ -209,16 +209,16 @@ class OrderFlowTest {
         items.startPacking(packed);
         items.pack(packed);
 
-        Throwable failure = captureFailure(() -> orders.cancel(order, "B-7"));
+        Throwable failure = captureFailure(() -> orders.cancel(order, new BatchId("B-7")));
 
         assertThat(failure).isCascadeAbort()
                 .hasErrorCount(1).hasPhase(CallPhase.ACTION).hasStatesWritten(StatesWritten.NONE)
                 .journal().hasActionsExactly(new ActionName("cancel"), new ActionName("restock"))
                 .hasStatusesExactly(ActionStatus.THREW, ActionStatus.OK);
         assertThat(failure).isCascadeAbort().flow()
-                .hasValue(ShopFlow.CANCELLATION, "B-7")
+                .hasValue(ShopFlow.CANCELLATION, new BatchId("B-7"))
                 .hasNoValue(ShopFlow.restockOf(packed))
-                .hasValue(ShopFlow.restockOf(pending), new Restock("B-7", order))
+                .hasValue(ShopFlow.restockOf(pending), new Restock(new BatchId("B-7"), order))
                 .trail()
                 .hasEntryTypesExactly(FlowEntry.Hop.class, FlowEntry.Hop.class, FlowEntry.Failed.class)
                 .hasHopsExactly(OrderTransition.CANCEL, ItemTransition.CANCEL)

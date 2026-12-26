@@ -147,16 +147,16 @@ item, which has no `CANCEL` edge, and a `PENDING` one. From
 [OrderFlowTest](../graphmaquina-example/src/test/java/io/github/graphmaquina/example/OrderFlowTest.java):
 
 ```java
-Throwable failure = captureFailure(() -> orders.cancel(order, "B-7"));
+Throwable failure = captureFailure(() -> orders.cancel(order, new BatchId("B-7")));
 
 assertThat(failure).isCascadeAbort()
         .hasErrorCount(1).hasPhase(CallPhase.ACTION).hasStatesWritten(StatesWritten.NONE)
         .journal().hasActionsExactly(new ActionName("cancel"), new ActionName("restock"))
         .hasStatusesExactly(ActionStatus.THREW, ActionStatus.OK);
 assertThat(failure).isCascadeAbort().flow()
-        .hasValue(ShopFlow.CANCELLATION, "B-7")
+        .hasValue(ShopFlow.CANCELLATION, new BatchId("B-7"))
         .hasNoValue(ShopFlow.restockOf(packed))
-        .hasValue(ShopFlow.restockOf(pending), new Restock("B-7", order))
+        .hasValue(ShopFlow.restockOf(pending), new Restock(new BatchId("B-7"), order))
         .trail()
         .hasEntryTypesExactly(FlowEntry.Hop.class, FlowEntry.Hop.class, FlowEntry.Failed.class)
         .hasHopsExactly(OrderTransition.CANCEL, ItemTransition.CANCEL)
@@ -246,7 +246,7 @@ private StateSnapshot track(Order order, Item first, Item second) {
 ```java
 StateSnapshot before = track(order, packed, pending);
 
-assertThat(captureFailure(() -> orders.cancel(order, "B-7"))).isCascadeAbort().hasErrorCount(1);
+assertThat(captureFailure(() -> orders.cancel(order, new BatchId("B-7")))).isCascadeAbort().hasErrorCount(1);
 
 before.assertUnchanged();
 ```

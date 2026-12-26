@@ -20,8 +20,8 @@ import io.github.graphmaquina.api.Outcome;
 @GenerateGraphApi
 @ProfilesGraph.Definition(initial = DRAFT, terminals = COMPLETE, allowsCycle = {DRAFT, NAMED},
         automaticChain = AutomaticChain.ON_ADVANCE, state = ProfileRefs.Status.class, id = ProfileRefs.Id.class)
-@ProfilesGraph.StatePolicy(state = DRAFT, otherwise = Profiles.DRAFT_POLICY)
-@ProfilesGraph.StatePolicy(state = NAMED, otherwise = Profiles.NAMED_POLICY)
+@ProfilesGraph.StatePolicy(state = DRAFT, otherwise = Profiles.DRAFT_REASON)
+@ProfilesGraph.StatePolicy(state = NAMED, otherwise = Profiles.NAMED_REASON)
 @ProfilesGraph.Transition(id = NAME, from = DRAFT, to = NAMED, automatic = true,
         guards = ProfileGuardsRefs.HasName.class)
 @ProfilesGraph.Transition(id = ProfileTransition.COMPLETE, from = NAMED, to = COMPLETE, automatic = true,
@@ -33,6 +33,6 @@ public interface Profiles extends Machine<Profile, ProfileStatus, ProfileTransit
     @ProfilesGraph.Transition(id = EDIT, from = NAMED, to = NAMED)
     Outcome<Profile, ProfileStatus, ProfileTransition> edit(Profile profile);
 
-    String DRAFT_POLICY = "a draft is edited until it has a name";
-    String NAMED_POLICY = "a named profile is edited until it has an address";
+    String DRAFT_REASON = "a draft is edited until it has a name";
+    String NAMED_REASON = "a named profile is edited until it has an address";
 }
