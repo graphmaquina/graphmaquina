@@ -1,0 +1,65 @@
+package io.github.graphmaquina.processor;
+
+import io.github.graphmaquina.codegen.GenerationFiles;
+import java.io.IOException;
+import java.io.Writer;
+import java.nio.file.FileSystemNotFoundException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Optional;
+import javax.annotation.processing.Filer;
+import javax.annotation.processing.RoundEnvironment;
+import javax.lang.model.element.Element;
+import javax.tools.JavaFileObject;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * Writes the sources this processor generates: the companions, and the one that gets another round out of javac, which
+ * starts one only after a processor generated a file. A companion written in the last round comes too late for the
+ * imports, the fields and the signatures that name it, which javac resolves as that round starts. The source that asks
+ * for a round has no type, so javac compiles nothing from it, and that round, which starts by reading it, deletes it.
+ */
+@RequiredArgsConstructor
+final class GeneratedSources {
+
+    private final Filer filer;
+    private Optional<JavaFileObject> asked = Optional.empty();
+    private int rounds;
+
+    /** Writes {@code source}, the source of the type {@code qualifiedName}, generated for {@code origin}. */
+    void write(String qualifiedName, String source, Element origin) throws IOException {
+        try (Writer writer = filer.createSourceFile(qualifiedName, origin).openWriter()) {
+            writer.write(source);
+        }
+    }
+
+    /** Asks for a round after this one. Where the file cannot be written, whether there is one is up to javac. */
+    void askForRound() {
+        rounds++;
+        try {
+            JavaFileObject source = filer.createSourceFile(GenerationFiles.CARRIER_PACKAGE + ".Round" + rounds);
+            source.openWriter().close();
+            asked = Optional.of(source);
+        } catch (IOException refused) {
+            asked = Optional.empty();
+        }
+    }
+
+    /**
+     * Whether {@code round} started only because this asked for it: no processor generated a type in the round before.
+     */
+    boolean idle(RoundEnvironment round) {
+        boolean idle = asked.isPresent() && round.getRootElements().isEmpty();
+        asked.ifPresent(GeneratedSources::delete);
+        asked = Optional.empty();
+        return idle;
+    }
+
+    private static void delete(JavaFileObject source) {
+        try {
+            Files.deleteIfExists(Path.of(source.toUri()));
+        } catch (IOException | IllegalArgumentException | FileSystemNotFoundException | SecurityException kept) {
+            // The file declares nothing, so one that stays, or that a file manager keeps in memory, changes nothing.
+        }
+    }
+}

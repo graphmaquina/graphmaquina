@@ -30,6 +30,7 @@ final class Diagnostics {
     private final AnnotationSources sources;
     @Getter(AccessLevel.PACKAGE)
     private int errors;
+    @Getter(AccessLevel.PACKAGE)
     private boolean muted;
 
     Diagnostics(ProcessingEnvironment environment) {

@@ -1,12 +1,20 @@
 package io.github.graphmaquina.processor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.annotation.internal.DiagnosticCode;
+import io.github.graphmaquina.codegen.GenerationFiles;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -172,21 +180,6 @@ class AwaitedTypesTest {
                 result.errors(), result.describe());
     }
 
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {"fx.Docs | publish(Doc doc) | publish(Doc doc, Notice notice)",
-        "fx.DocActions | @GraphAction | public void publish(Notice notice) { } @GraphAction",
-        "fx.DocActions | @GraphAction public ActionOutcome | @GraphAction public Notice"})
-    void aTypeNobodyGeneratesIsLeftToJavac(String declaration, String declared, String naming) {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.compute(declaration, (String name, String source) -> source.replace(declared, naming));
-
-        Compilation.Result result = compile(sources, Map.of());
-
-        assertEquals(1, result.errors().size(), result.describe());
-        assertTrue(result.errors().get(0).startsWith("cannot find symbol\n  symbol:   class Notice"),
-                result.describe());
-    }
-
     /**
      * What the entity of a peer is depends on a type it extends, and what an action returns or a property holds may be
      * such a type itself, or a class that extends one.
@@ -221,27 +214,93 @@ class AwaitedTypesTest {
         assertCompiles(compile(sources, depended));
     }
 
+    /** The generated type names another one, which its processor generates only once it sees the first. */
+    @Test
+    void aGeneratedTypeComesAfterAnother() {
+        Map<String, String> sources = host(TypedFixtures.minimal().get("fx.DocActions")
+                .replace("class DocActions", "class DocActions extends Second"));
+        sources.put("app.Uses", "package app;\nfinal class Uses {\n    fx.DocsRuntime docs;\n}\n");
+        Compilation.Prepared prepared = Compilation.prepare(sources);
+        AnotherProcessor.generates(Map.of("fx.First", "package fx;\npublic class First { }\n"));
+        AnotherProcessor.generatesAfter("fx.First", "fx.Second", "package fx;\npublic class Second { }\n");
+
+        assertCompiles(compile(prepared));
+    }
+
     /**
-     * The companions of a machine and of its set are still written when no round brings a supertype, a misspelled one,
-     * so a javac told to read the methods after an error refuses none that uses them. A field or a signature that names
-     * a companion is one error more: javac resolves it before the last round.
+     * A type no processor generates, a misspelled one, is refused by javac where a source names it and, when it is
+     * the input of an operation, where the companion does. The companions of the machine and of its set are written
+     * in time for whatever names them, so that nothing else is refused: an import, a field, a signature or, for a
+     * javac told to read the methods after an error, a method.
      */
     @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {"fx.Doc | class Doc { | class Doc extends Bse {",
-        "fx.DocActions | class DocActions { | class DocActions extends Bse {"})
-    void aMisspelledSupertypeKeepsNoCompanionFromBeingWritten(String declaration, String declared, String misspelled) {
+    @CsvSource(delimiter = '|', value = {"1 | fx.Doc | class Doc { | class Doc extends Notice {",
+        "1 | fx.Doc | class Doc { | class Doc implements Notice {",
+        "1 | fx.Doc | public void status(DocStatus"
+            + " | public void status(Notice notice) { } public void status(DocStatus",
+        "1 | fx.DocActions | class DocActions { | class DocActions extends Notice {",
+        "1 | fx.DocActions | @GraphAction | public void publish(Notice notice) { } @GraphAction",
+        "1 | fx.DocActions | @GraphAction public ActionOutcome | @GraphAction public Notice",
+        "2 | fx.Docs | publish(Doc doc) | publish(Doc doc, Notice notice)"})
+    void aTypeNobodyGeneratesIsAllThatJavacRefuses(int errors, String declaration, String declared, String naming) {
         Map<String, String> sources = TypedFixtures.minimal();
-        sources.compute(declaration, (String name, String source) -> source.replace(declared, misspelled));
+        sources.compute(declaration, (String name, String source) -> source.replace(declared, naming));
         sources.put("fx.Library", "package fx;\n@io.github.graphmaquina.annotation.StateGraphs\n"
                 + "public interface Library extends io.github.graphmaquina.api.Machines { Docs docs(); }\n");
-        sources.put("fx.Uses", "package fx;\nfinal class Uses {\n    Object docs() { return DocsRuntime.class; }\n"
-                + "    Object library() { return LibraryRuntime.class; }\n}\n");
+        sources.put("app.Uses", """
+                package app;
+                import fx.DocsRuntime;
+                import fx.LibraryRuntime;
+                final class Uses {
+                    private DocsRuntime docs;
+                    LibraryRuntime library(DocsRuntime runtime) {
+                        docs = runtime;
+                        Object type = fx.LibraryRuntime.class;
+                        return null;
+                    }
+                }
+                """);
 
         Compilation.Result result = Compilation.compileWithoutLifecycle(Compilation.prepare(sources), List.of(
                 "-processor", StateGraphProcessor.class.getName(), "--should-stop=ifError=FLOW"));
 
-        assertEquals(1, result.errors().size(), result.describe());
-        assertTrue(result.errors().get(0).startsWith("cannot find symbol\n  symbol: class Bse"), result.describe());
+        assertEquals(errors, result.errors().size(), result.describe());
+        for (String error : result.errors()) {
+            assertTrue(error.replaceAll("\\s+", " ").startsWith("cannot find symbol symbol: class Notice"),
+                    result.describe());
+        }
+    }
+
+    /** What makes javac start the round in which the companions are written is gone once the compilation ends. */
+    @Test
+    void waitingLeavesNoFileBehind() throws IOException {
+        Map<String, String> sources = host(TypedFixtures.minimal().get("fx.DocActions")
+                .replace("class DocActions", "class DocActions extends Notice"));
+
+        Compilation.Result result = compile(sources, Map.of("fx.Notice", "package fx;\npublic class Notice { }\n"));
+
+        assertCompiles(result);
+        try (Stream<Path> files = Files.walk(result.output())) {
+            assertEquals(Set.of("DocsRuntime.java", "Notice.java"), files.filter(Files::isRegularFile)
+                    .map((Path file) -> file.getFileName().toString()).collect(Collectors.toSet()));
+        }
+    }
+
+    /**
+     * The type comes only once its processor sees the companion, which was written without it: nothing vouches for
+     * that companion, so the compilation publishes no index, without which no build completes it.
+     */
+    @Test
+    void aTypeThatWaitsForTheCompanionLeavesNoIndex() {
+        Map<String, String> sources = host(TypedFixtures.minimal().get("fx.DocActions")
+                .replace("class DocActions", "class DocActions extends Notice"));
+        Compilation.Prepared prepared = Compilation.prepare(sources);
+        AnotherProcessor.generates(Map.of());
+        AnotherProcessor.generatesAfter("fx.DocsRuntime", "fx.Notice", "package fx;\npublic class Notice { }\n");
+
+        assertCompiles(compile(prepared));
+
+        assertFalse(Files.exists(prepared.request().classesOutput().resolve(GenerationFiles.PENDING_INDEX)));
     }
 
     /** The minimal machine with {@code source} as the source of its host. */
@@ -262,6 +321,10 @@ class AwaitedTypesTest {
 
     private static Compilation.Result compile(Compilation.Prepared prepared, Map<String, String> generated) {
         AnotherProcessor.generates(generated);
+        return compile(prepared);
+    }
+
+    private static Compilation.Result compile(Compilation.Prepared prepared) {
         return Compilation.compileWithoutLifecycle(prepared, List.of("-processor",
                 StateGraphProcessor.class.getName() + "," + AnotherProcessor.class.getName()));
     }

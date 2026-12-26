@@ -163,11 +163,11 @@ encoding. Completion publishes the validated export index and records ownership 
 
 Another annotation processor of the same compilation may generate types that your declarations use, such as the input
 of an operation or a superclass of an action host: GraphMaquina's processor waits for the round of javac that brings
-them. When none does, as for a misspelled name, javac also reports the imports, fields and signatures that name the
-companion, so correct that name first. The source-reading step runs before javac and sees no such type, so a marked
-member that only a type generated there declares gets no symbol. Nor can the processor wait for a companion it writes
-itself, such as `DocsRuntime`: an exported method, or the writer of an exported property, can have no overload of as
-many parameters that takes one. Give that overload another name, or let it take the facade.
+them. When none does, as for a misspelled name, the companions are written all the same, and javac reports that name.
+The source-reading step runs before javac and sees no such type, so a marked member that only a type generated there
+declares gets no symbol. Nor can the processor wait for a companion it writes itself, such as `DocsRuntime`: an
+exported method, or the writer of an exported property, can have no overload of as many parameters that takes one.
+Give that overload another name, or let it take the facade.
 
 ### Generated files
 
