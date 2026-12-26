@@ -16,6 +16,12 @@ class PropertyNamesTest {
     }
 
     @Test
+    void aGetterOfOneLetterNamesAPropertyOfOneLetter() {
+        assertEquals("x", PropertyNames.fromGetter("getX"));
+        assertEquals("y", PropertyNames.fromGetter("isY"));
+    }
+
+    @Test
     void prefixesThatAreNotFollowedByAnUpperCaseLetterAreKept() {
         assertEquals("getter", PropertyNames.fromGetter("getter"));
         assertEquals("island", PropertyNames.fromGetter("island"));

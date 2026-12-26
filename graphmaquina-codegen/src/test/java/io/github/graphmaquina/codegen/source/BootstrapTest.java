@@ -7,10 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
+import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -209,6 +211,53 @@ class BootstrapTest {
 
             assertEquals(List.of(), Bootstrap.read(request(List.of(root))).model().graphs(), declaration.getKey());
         }
+    }
+
+    /**
+     * The order of the source directories decides neither the order of the machines a manifest lists nor which of two
+     * refusals is reported: both follow the canonical names, so a build reads the same on every host.
+     */
+    @Test
+    void ordersMachinesAndRefusalsByCanonicalNameWhateverTheSourceDirectories() {
+        Map<String, String> machines = Map.of("fx.Alpha", machine("Alpha"), "fx.Beta", machine("Beta"));
+        List<Path> reversed = new ArrayList<>();
+        for (String name : List.of("fx.Beta", "fx.Alpha")) {
+            Path root = project.resolve("machines-" + name);
+            SourceFiles.write(root, Map.of(name, machines.get(name)));
+            reversed.add(root);
+        }
+        assertEquals(List.of("fx.Alpha", "fx.Beta"), Bootstrap.read(request(reversed)).model().graphs().stream()
+                .map(GraphDescriptor::facade).toList());
+
+        List<Path> refused = new ArrayList<>();
+        for (String name : List.of("Second", "First")) {
+            Path root = project.resolve("refused-" + name);
+            SourceFiles.write(root, Map.of("fx." + name, """
+                    package fx;
+                    import io.github.graphmaquina.annotation.StateGraphs;
+                    class %s {
+                        static void declare() {
+                            @StateGraphs interface Shelf {}
+                        }
+                    }
+                    """.formatted(name)));
+            refused.add(root);
+        }
+        CodegenException failure =
+                assertThrows(CodegenException.class, () -> Bootstrap.read(request(refused)));
+        assertEquals(DiagnosticCode.SG502.name(), failure.code());
+        assertTrue(failure.getMessage().contains(" class of fx.First, "), failure::getMessage);
+    }
+
+    /** A machine {@code name} of the package {@code fx} over types of the JDK. */
+    private static String machine(String name) {
+        return """
+            package fx;
+            import io.github.graphmaquina.annotation.GenerateGraphApi;
+            import io.github.graphmaquina.api.Machine;
+            @GenerateGraphApi
+            public interface %s extends Machine<Object, Thread.State, java.time.DayOfWeek> {}
+            """.formatted(name);
     }
 
     /** A request over {@code sources} whose outputs share nothing with them. */

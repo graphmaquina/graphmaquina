@@ -84,6 +84,48 @@ class DependencyPeersTest {
         assertEquals("src/book/Bookings.java", failure.location().orElseThrow().path());
     }
 
+    /**
+     * The same for a type of a dependency, with or without an annotation of its own: only {@code @GenerateGraphApi}
+     * makes a type whose jar has no index that lists it a machine the user can publish one for.
+     */
+    @Test
+    void refusesAnAnnotatedTypeOfAJarThatIsNoMachine() {
+        Map<String, String> sources = new LinkedHashMap<>(producer());
+        sources.put("pay.Ledger", "package pay;\n@Deprecated\npublic interface Ledger {}\n");
+        Path library = SourceFiles.compileToJar(project.resolve("ledger"), sources, project.resolve("libs/ledger.jar"));
+
+        CodegenException failure = assertThrows(CodegenException.class,
+                () -> read(Map.of("book.Bookings", owner("book", "Bookings", "pay.Ledger")), library));
+
+        assertEquals(DiagnosticCode.SG608.name(), failure.code());
+        assertEquals("the peer machine pay.Ledger declared by book.Bookings is not a @GenerateGraphApi machine of"
+                + " this compilation or of a dependency export index", failure.getMessage());
+    }
+
+    /**
+     * A manifest knows a peer by its canonical name alone, so a machine of this compilation that shares the name of
+     * the peer, here a member type of the class {@code pay} of the unnamed package, would be taken for it. The peer
+     * is refused as such, not as a machine whose jar lacks an index: publishing one would not help.
+     */
+    @Test
+    void refusesAMachineOfAJarThatSharesItsNameWithAMachineOfThisCompilation() {
+        Path bare = SourceFiles.compileToJar(project.resolve("bare"), producer(), project.resolve("libs/bare.jar"));
+        Map<String, String> sources = new LinkedHashMap<>(bookings());
+        sources.put("pay", """
+            public class pay {
+                @io.github.graphmaquina.annotation.GenerateGraphApi
+                public interface Payments
+                        extends io.github.graphmaquina.api.Machine<Object, Thread.State, java.time.DayOfWeek> {}
+            }
+            """);
+
+        CodegenException failure = assertThrows(CodegenException.class, () -> read(sources, bare));
+
+        assertEquals(DiagnosticCode.SG608.name(), failure.code());
+        assertEquals("the peer machine pay.Payments declared by book.Bookings is not a @GenerateGraphApi machine of"
+                + " this compilation or of a dependency export index", failure.getMessage());
+    }
+
     @Test
     void refusesALocalMachineADependencyAlsoDescribes() {
         Map<String, String> sources = new LinkedHashMap<>(producer());
@@ -318,6 +360,25 @@ class DependencyPeersTest {
         try (FileSystem archive = FileSystems.newFileSystem(stale)) {
             Files.copy(project.resolve("class/jar-classes/pay/PaymentStatus.class"),
                     archive.getPath("pay/PaymentStatus.class"), StandardCopyOption.REPLACE_EXISTING);
+        }
+
+        CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), stale));
+
+        assertStale(failure, stale, "describes it over pay.PaymentStatus and pay.PaymentTransition, but it does not"
+                + " extend Machine over two enums the classpath declares");
+    }
+
+    /** So is one whose transition type is no longer an enum, though the enum the index lists had the same name. */
+    @Test
+    void refusesAPeerWhoseTransitionTypeIsNoLongerAnEnum() throws IOException {
+        Path stale = published("untransitioned", producer(), payments("pay.PaymentStatus",
+                List.of("PENDING", "CAPTURED", "DECLINED"), "pay.PaymentTransition", List.of()));
+        SourceFiles.compileToJar(project.resolve("class"),
+                Map.of("pay.PaymentTransition", "package pay;\npublic final class PaymentTransition {}\n"),
+                project.resolve("libs/class.jar"));
+        try (FileSystem archive = FileSystems.newFileSystem(stale)) {
+            Files.copy(project.resolve("class/jar-classes/pay/PaymentTransition.class"),
+                    archive.getPath("pay/PaymentTransition.class"), StandardCopyOption.REPLACE_EXISTING);
         }
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), stale));

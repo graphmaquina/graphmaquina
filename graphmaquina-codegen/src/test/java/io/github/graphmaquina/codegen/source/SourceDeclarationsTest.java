@@ -1,5 +1,6 @@
 package io.github.graphmaquina.codegen.source;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -7,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.sun.source.tree.ClassTree;
 import io.github.graphmaquina.annotation.internal.DiagnosticCode;
 import io.github.graphmaquina.codegen.CodegenException;
+import java.io.IOException;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -20,8 +22,16 @@ import java.nio.file.spi.FileSystemProvider;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import javax.lang.model.element.Modifier;
+import javax.tools.Diagnostic;
+import javax.tools.DiagnosticCollector;
+import javax.tools.JavaCompiler;
+import javax.tools.JavaFileObject;
+import javax.tools.StandardJavaFileManager;
+import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -76,6 +86,48 @@ class SourceDeclarationsTest {
         assertEquals("fx/Orders.java", failure.location().orElseThrow().path());
         assertEquals(4L, failure.location().orElseThrow().line());
         assertEquals(1L, failure.location().orElseThrow().column());
+    }
+
+    /** Only the first error is described; the others are counted, so the user knows that fixing it is not the end. */
+    @Test
+    void countsTheErrorsAfterTheFirst() {
+        assertEquals(" (and 1 further javac error)", furtherErrors(2));
+        assertEquals(" (and 2 further javac errors)", furtherErrors(3));
+    }
+
+    /** What the refusal of {@code files} sources, each of one syntax error, says after describing the first. */
+    private String furtherErrors(int files) {
+        Map<String, String> sources = new LinkedHashMap<>();
+        for (int at = 1; at <= files; at++) {
+            sources.put("fx.Broken" + at, "package fx;\npublic class Broken" + at + " { int }\n");
+        }
+        Path root = directory.resolve("broken-" + files);
+        List<Path> written = SourceFiles.write(root, sources);
+
+        CodegenException failure =
+                assertThrows(CodegenException.class, () -> SourceDeclarations.parse(root, written));
+
+        String first = "the original sources cannot be read: fx/Broken1.java:2: <identifier> expected";
+        assertTrue(failure.getMessage().startsWith(first), failure::getMessage);
+        return failure.getMessage().substring(first.length());
+    }
+
+    /** javac warns that a release it still reads is obsolete; a warning leaves every tree whole, so it is no refusal. */
+    @Test
+    void readsSourcesThatJavacOnlyWarnsAbout() throws IOException {
+        DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
+        List<Path> files = SourceFiles.write(directory, Map.of("fx.Order", "package fx;\npublic class Order {}\n"));
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        try (StandardJavaFileManager fileManager = compiler.getStandardFileManager(null, null, null)) {
+            compiler.getTask(null, fileManager, diagnostics,
+                    List.of("-proc:none", "--release", "8", "-d", directory.toString()), null,
+                    fileManager.getJavaFileObjectsFromPaths(files)).call();
+        }
+        assertEquals(Set.of(Diagnostic.Kind.WARNING), diagnostics.getDiagnostics().stream()
+                .map((Diagnostic<? extends JavaFileObject> reported) -> reported.getKind())
+                .collect(Collectors.toSet()));
+
+        assertDoesNotThrow(() -> SourceDeclarations.requireNoErrors("the sources", diagnostics, Optional.empty()));
     }
 
     /**

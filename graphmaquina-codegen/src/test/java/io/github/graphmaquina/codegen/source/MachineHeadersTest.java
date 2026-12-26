@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.sun.source.util.JavacTask;
 import io.github.graphmaquina.annotation.internal.DiagnosticCode;
+import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
@@ -137,6 +138,87 @@ class MachineHeadersTest {
             assertEquals("fx/Orders.java", failure.location().orElseThrow().path());
             assertEquals(5L, failure.location().orElseThrow().line());
         }
+    }
+
+    /** Each of several peers is kept, in the order the annotation names them. */
+    @Test
+    void resolvesEveryPeerInTheOrderDeclared() {
+        Map<String, String> sources = machineOver("Order");
+        sources.put("fx.Bills", "package fx; public interface Bills extends Base<Order, Status, DocTransition> {}");
+        sources.put("fx.Acts", "package fx; public interface Acts extends Base<Order, Status, DocTransition> {}");
+        sources.put("fx.Orders", peered("Bills.class, Acts.class"));
+        List<SourceUnit> units = SourceDeclarations.parse(directory, SourceFiles.write(directory, sources));
+
+        try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
+            assertEquals(List.of("fx.Bills", "fx.Acts"), MachineHeaders.resolve(index, "fx.Orders").peers());
+        }
+    }
+
+    /** A peer no source and no classpath entry declares is reported at the annotation that names it. */
+    @Test
+    void reportsAPeerNoDeclarationResolves() {
+        Map<String, String> sources = machineOver("Order");
+        sources.put("fx.Orders", peered("Missing.class"));
+
+        CodegenException failure = refusal(sources, "fx.Orders");
+
+        assertEquals("the peer machine Missing declared by fx.Orders is unresolved", failure.getMessage());
+        assertEquals(5L, failure.location().orElseThrow().line());
+    }
+
+    /** Only a declared type can be an entity; the refusal spells the argument, unless the facade passes none. */
+    @Test
+    void reportsAnEntityThatIsNoDeclaredType() {
+        assertEquals("the entity type of fx.Orders is not a declared type: fx.Order[]",
+                refusal(machineOver("Order[]"), "fx.Orders").getMessage());
+
+        Map<String, String> raw = machineOver("Order");
+        raw.put("fx.Orders", "package fx; public interface Orders extends io.github.graphmaquina.api.Machine {}");
+        assertEquals("the entity type of fx.Orders is not a declared type",
+                refusal(raw, "fx.Orders").getMessage());
+    }
+
+    /** A machine is an original source: neither a name nothing declares nor a type of the classpath is one. */
+    @Test
+    void reportsAFacadeThatIsNoOriginalSource() {
+        assertEquals("the machine interface fx.Missing is not declared",
+                refusal(machineOver("Order"), "fx.Missing").getMessage());
+        assertEquals("the machine interface " + Machine.class.getName() + " is not an original source declaration",
+                refusal(machineOver("Order"), Machine.class.getName()).getMessage());
+    }
+
+    /** The refusal, with {@code SG601}, of the facade {@code facade} of {@code sources}. */
+    private CodegenException refusal(Map<String, String> sources, String facade) {
+        List<SourceUnit> units = SourceDeclarations.parse(directory, SourceFiles.write(directory, sources));
+        try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
+            CodegenException failure =
+                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, facade));
+            assertEquals(DiagnosticCode.SG601.name(), failure.code());
+            return failure;
+        }
+    }
+
+    /** The sources of a machine {@code fx.Orders} whose entity type argument is {@code entity}. */
+    private static Map<String, String> machineOver(String entity) {
+        return new LinkedHashMap<>(Map.of(
+                "fx.Status", "package fx; public enum Status { NEW, DONE }",
+                "fx.DocTransition", TRANSITION,
+                "fx.Order", "package fx; public class Order {}",
+                "fx.Base", BASE,
+                "fx.Orders", "package fx; public interface Orders extends Base<%s, Status, DocTransition> {}"
+                        .formatted(entity)));
+    }
+
+    /** The machine {@code fx.Orders} whose peers are {@code literals}, named on line 5. */
+    private static String peered(String literals) {
+        return """
+            package fx;
+            import io.github.graphmaquina.annotation.GenerateGraphApi;
+            import io.github.graphmaquina.annotation.GraphPeers;
+            @GenerateGraphApi
+            @GraphPeers({%s})
+            public interface Orders extends Base<Order, Status, DocTransition> {}
+            """.formatted(literals);
     }
 
     @Test
