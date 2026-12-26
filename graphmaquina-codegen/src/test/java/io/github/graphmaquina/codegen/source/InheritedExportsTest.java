@@ -168,6 +168,34 @@ class InheritedExportsTest {
         assertEquals(3L, failure.location().orElseThrow().line());
     }
 
+    /**
+     * The class file of a class of the unnamed package names a member type of another such class by its canonical name,
+     * so a host of the unnamed package inherits what that member type marks.
+     */
+    @Test
+    void exportsTheBindingsOfAMemberTypeOfABinaryOfTheUnnamedPackage() {
+        Path jar = SourceFiles.compileToJar(directory.resolve("build"), Map.of(
+                "Handlers", """
+                    public class Handlers {
+                        public static class Archiving {
+                            @io.github.graphmaquina.annotation.GraphHook
+                            public void archive(Object entity) {}
+                        }
+                    }
+                    """,
+                "Base", "public class Base extends Handlers.Archiving {}\n"), directory.resolve("base.jar"));
+        List<Path> classpath = new ArrayList<>(SourceFiles.classpath());
+        classpath.add(jar);
+        List<Path> files = SourceFiles.write(directory, Map.of("Host", """
+                import io.github.graphmaquina.annotation.GraphBindings;
+                @GraphBindings
+                public class Host extends Base {}
+                """));
+
+        assertEquals(List.of("HostRefs.Archive"), collect(directory, files, classpath).stream()
+                .map(SymbolDescriptor::qualifiedName).toList());
+    }
+
     /** The symbols of a host, declared on line 3, that inherits {@code member} from a class of the jar {@code name}. */
     private List<SymbolDescriptor> collectOverBinary(String name, String member) {
         Path root = directory.resolve(name);

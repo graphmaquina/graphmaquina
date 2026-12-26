@@ -2,6 +2,7 @@ package io.github.graphmaquina.codegen.source;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.source.util.JavacTask;
 import io.github.graphmaquina.annotation.internal.DiagnosticCode;
@@ -185,6 +186,41 @@ class MachineHeadersTest {
                 refusal(machineOver("Order"), "fx.Missing").getMessage());
         assertEquals("the machine interface " + Machine.class.getName() + " is not an original source declaration",
                 refusal(machineOver("Order"), Machine.class.getName()).getMessage());
+    }
+
+    /**
+     * Only a type in scope in the package obscures the name of another package there. A member type of a class of the
+     * unnamed package, though its canonical name reads like one of the package, and a type of {@code java.lang} that is
+     * not public are not in scope, and javac compiles a vocabulary beside them.
+     */
+    @Test
+    void acceptsAPackageThatNoTypeInScopeObscures() {
+        Map<String, String> beside = Map.of(
+                "fx", "public class fx { public static class io {} public static class java {} }",
+                "fx.Orders", unobscured("fx"));
+        Map<String, String> named = Map.of("AbstractStringBuilder.Orders", unobscured("AbstractStringBuilder"));
+        for (Map<String, String> sources : List.of(beside, named)) {
+            String facade = sources.keySet().stream().filter((String name) -> name.endsWith(".Orders"))
+                    .findFirst().orElseThrow();
+            Path root = directory.resolve(facade);
+            List<Path> files = SourceFiles.write(root, sources);
+            SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, root.resolve("classes"));
+            assertTrue(compilation.success(), () -> compilation.messages().toString());
+
+            try (DeclarationIndex index = DeclarationIndex.open(SourceDeclarations.parse(root, files),
+                    SourceFiles.classpath())) {
+                assertEquals(facade, MachineHeaders.resolve(index, facade).facade());
+            }
+        }
+    }
+
+    /** A machine {@code Orders} of {@code packageName} over types of the JDK, all written by qualified name. */
+    private static String unobscured(String packageName) {
+        return """
+            package %s;
+            public interface Orders extends
+                    io.github.graphmaquina.api.Machine<Object, Thread.State, java.time.DayOfWeek> {}
+            """.formatted(packageName);
     }
 
     /** The refusal, with {@code SG601}, of the facade {@code facade} of {@code sources}. */

@@ -117,6 +117,121 @@ class ClasspathDeclarationsTest {
         assertEquals(Optional.empty(), failure.location());
     }
 
+    /**
+     * A class of the unnamed package is found by its name, and so is a member type of it; code of a named package can
+     * name neither, so neither is a type of a named package.
+     */
+    @Test
+    void findsTheTypesOfTheUnnamedPackageApartFromThoseOfNamedOnes() {
+        Path jar = SourceFiles.compileToJar(directory,
+                Map.of("Model", "public class Model { public static class Order {} }"),
+                directory.resolve("model.jar"));
+        try (ClasspathDeclarations declarations = ClasspathDeclarations.open(List.of(jar))) {
+            for (String name : List.of("Model", "Model.Order")) {
+                TypeHeader found = declarations.find(name).orElseThrow();
+                assertEquals(name, found.canonicalName());
+                assertEquals("", declarations.packageOf(found));
+                assertEquals(Optional.of(found), declarations.unnamed(name));
+                assertEquals(Optional.empty(), declarations.named(name), name);
+            }
+        }
+    }
+
+    /** At a release without modules, a type of a package is still told apart from the class named like the package. */
+    @Test
+    void findsATypeBesideAClassNamedLikeItsPackageAtReleaseEight() {
+        Path jar = SourceFiles.compileToJar(directory, Map.of(
+                "shop", "public class shop { public static class Model {} }",
+                "shop.Model", "package shop; public class Model { public static class Order {} }"),
+                directory.resolve("shop.jar"));
+        try (ClasspathDeclarations declarations =
+                ClasspathDeclarations.open(List.of(jar), 8, StandardCharsets.UTF_8)) {
+            TypeHeader order = declarations.named("shop.Model.Order").orElseThrow();
+
+            assertEquals("shop", declarations.packageOf(order));
+            assertEquals(Optional.empty(), declarations.unnamed("shop.Model.Order"));
+        }
+    }
+
+    /** The headers are those of the classes that compiled sources see, never of a source a classpath entry holds. */
+    @Test
+    void readsNoSourceOfTheClasspath() {
+        SourceFiles.write(directory, Map.of("p.Lib", "package p;\npublic class Lib {}\n"));
+        try (ClasspathDeclarations declarations = ClasspathDeclarations.open(List.of(directory))) {
+            assertEquals(Optional.empty(), declarations.find("p.Lib"));
+        }
+    }
+
+    /**
+     * One declaration reads the same from its source and from its class file: the class literals of its annotations,
+     * alone, in an array or after the name of an element, and the identity of the type parameters of each method.
+     */
+    @Test
+    void readsOneDeclarationAlikeFromItsSourceAndFromItsClassFile() {
+        Map<String, String> sources = Map.of(
+                "p.Uses", "package p; public @interface Uses { Class<?>[] value(); Class<?> by() default void.class; }",
+                "p.Model", """
+                    package p;
+                    @Uses(value = {java.lang.String.class, int[].class}, by = java.util.List.class)
+                    public class Model {
+                        @Uses(p.Model.class)
+                        public <K, V> V first(K key) { return null; }
+                        @Uses({})
+                        public <K, V> V second(K key) { return null; }
+                    }
+                    """);
+        Path jar = SourceFiles.compileToJar(directory, sources, directory.resolve("model.jar"));
+        List<SourceUnit> units = SourceDeclarations.parse(directory, SourceFiles.write(directory, sources));
+        try (DeclarationIndex read = DeclarationIndex.open(units, List.of());
+                DeclarationIndex compiled = DeclarationIndex.open(List.of(), List.of(jar))) {
+            for (DeclarationIndex index : List.of(read, compiled)) {
+                TypeHeader model = index.find("p.Model").orElseThrow();
+                assertEquals(List.of("java.lang.String", "int[]", "java.util.List"),
+                        model.markers().get(0).classLiterals());
+                TypeHeader.Member first = member(model, "first");
+                assertEquals(List.of("p.Model"), first.markers().get(0).classLiterals());
+                assertEquals(new TypeUse.Variable("V", new TypeParameterKey("p.Model#first(K)", 1)), first.type());
+                assertEquals(List.of(new TypeUse.Variable("K", new TypeParameterKey("p.Model#second(K)", 0))),
+                        member(model, "second").parameterTypes());
+            }
+        }
+    }
+
+    /** Closing the headers closes the jars javac read them from, which Windows otherwise keeps locked. */
+    @Test
+    void closesTheJarsItRead() {
+        WatchedFileSystem files = new WatchedFileSystem(Optional.empty());
+        ClasspathDeclarations declarations = ClasspathDeclarations.open(List.of(files.watch(library())));
+        assertTrue(declarations.find("p.Lib").isPresent());
+        assertTrue(files.opened() > files.closed(), "no jar is open");
+
+        declarations.close();
+
+        assertEquals(files.opened(), files.closed());
+    }
+
+    /** A classpath that cannot be read holds none of its jars open, and says what kept it from closing one. */
+    @Test
+    void closesTheJarsOfAClasspathItCannotRead() throws IOException {
+        Path corrupt = Files.writeString(directory.resolve("corrupt.jar"), "this is not a jar");
+        IOException closing = new IOException("the disk is gone");
+        WatchedFileSystem files = new WatchedFileSystem(Optional.of(closing));
+
+        CodegenException failure = assertThrows(CodegenException.class,
+                () -> ClasspathDeclarations.open(List.of(files.watch(library()), corrupt)));
+
+        assertEquals(DiagnosticCode.SG601.name(), failure.code());
+        assertTrue(files.opened() > 0, "no jar was opened");
+        assertEquals(files.opened(), files.closed());
+        assertEquals(List.of(closing), List.of(failure.getSuppressed()));
+    }
+
+    /** A jar that declares {@code p.Lib}. */
+    private Path library() {
+        return SourceFiles.compileToJar(directory.resolve("library"),
+                Map.of("p.Lib", "package p;\npublic class Lib {}\n"), directory.resolve("library.jar"));
+    }
+
     private static TypeHeader.Member member(TypeHeader header, String name) {
         return header.members().stream()
                 .filter(candidate -> candidate.name().equals(name))
