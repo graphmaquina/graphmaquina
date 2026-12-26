@@ -161,6 +161,11 @@ manifest matches the declarations javac accepted, resolves bindings, checks the 
 only: every other character of a name or a text is written as a `\uXXXX` escape, so javac writes them alike in any
 encoding. Completion publishes the validated export index and records ownership of generated outputs.
 
+Another annotation processor of the same compilation may generate types that your declarations use, such as the
+input of an operation or a superclass of an action host: GraphMaquina's processor waits for the round of javac that
+brings them. The source-reading step runs before javac and sees no such type, so a marked member that only a type
+generated there declares gets no symbol.
+
 ### Generated files
 
 | Content | Gradle | Maven |
