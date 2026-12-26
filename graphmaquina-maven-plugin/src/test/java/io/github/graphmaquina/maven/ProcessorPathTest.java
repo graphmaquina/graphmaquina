@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.util.List;
 import java.util.jar.Attributes;
@@ -124,6 +125,32 @@ class ProcessorPathTest {
 
         assertTrue(assertTimeoutPreemptively(Duration.ofSeconds(30),
                 () -> ProcessorPath.reaches(List.of(versioned), FILE, 20_260_101)));
+    }
+
+    /** The URL of an entry of such a jar holds {@code !/} twice, once in the path of the jar. */
+    @Test
+    void aJarWithoutTheFileBelowADirectoryNamedWithAnExclamationMarkDoesNotReachIt(@TempDir Path directory)
+            throws IOException {
+        Path below = Files.createDirectories(directory.resolve("wow!"));
+        Path other = jar(below.resolve("other.jar"), new Manifest(), "q/Other.class");
+
+        assertFalse(ProcessorPath.reaches(List.of(other), FILE, 21));
+    }
+
+    /**
+     * A search leaves no jar open, so a jar written again is read again. The JVM shares the contents of an open jar
+     * among all its readers for as long as the time of the file stays the same, which this test makes sure of.
+     */
+    @Test
+    void aJarWrittenAgainAfterASearchIsReadAgain(@TempDir Path directory) throws IOException {
+        FileTime written = FileTime.fromMillis(1_700_000_000_000L);
+        Path jar = jar(directory.resolve("processor.jar"), new Manifest(), "q/Other.class");
+        Files.setLastModifiedTime(jar, written);
+        assertFalse(ProcessorPath.reaches(List.of(jar), FILE, 21));
+
+        jar(jar, new Manifest(), FILE);
+        Files.setLastModifiedTime(jar, written);
+        assertTrue(ProcessorPath.reaches(List.of(jar), FILE, 21));
     }
 
     /** A manifest whose {@code Class-Path} is {@code value}. */

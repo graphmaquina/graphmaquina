@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -50,6 +51,32 @@ class JdkTest {
         assertEquals(directory.resolve("jdk/bin/java").toAbsolutePath(), Jdk.launcher(configured, directory, false));
         assertEquals(directory.resolve("jdk/bin/java.cmd").toAbsolutePath(),
                 Jdk.launcher(directory.resolve("jdk/bin/java.cmd").toString(), directory, true));
+    }
+
+    /** Only a name without a dot is completed on Windows, and one that starts with a dot has one. */
+    @Test
+    void aNameThatStartsWithADotIsNotCompletedOnWindows(@TempDir Path directory) throws IOException {
+        Files.writeString(directory.resolve(".java.exe"), "", StandardCharsets.UTF_8);
+        Path configured = directory.resolve(".java").toAbsolutePath();
+
+        assertEquals(configured, Jdk.launcher(configured.toString(), directory, true));
+    }
+
+    @Test
+    void twoHomesAreTheSameJdkOnlyWhenTheyAreOneDirectory(@TempDir Path directory) throws IOException {
+        Path one = Files.createDirectories(directory.resolve("one"));
+        Path other = Files.createDirectories(directory.resolve("other"));
+
+        assertTrue(Jdk.same(one, directory.resolve("other/../one")));
+        assertFalse(Jdk.same(one, other));
+    }
+
+    @Test
+    void homesThatDoNotExistAreComparedByTheirPaths(@TempDir Path directory) {
+        Path absent = directory.resolve("absent");
+
+        assertTrue(Jdk.same(absent, directory.resolve("no-such/../absent")));
+        assertFalse(Jdk.same(absent, directory.resolve("other-absent")));
     }
 
     @Test
