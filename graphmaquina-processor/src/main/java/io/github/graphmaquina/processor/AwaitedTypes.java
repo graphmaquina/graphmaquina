@@ -103,7 +103,8 @@ final class AwaitedTypes {
         }
     }
 
-    private static boolean fromSource(Elements elements, TypeElement type) {
+    /** Whether javac read {@code type} from a source. */
+    static boolean fromSource(Elements elements, TypeElement type) {
         return file(elements, type)
                 .filter((JavaFileObject read) -> read.getKind() == JavaFileObject.Kind.SOURCE).isPresent();
     }

@@ -278,16 +278,17 @@ public final class StateGraphProcessor extends AbstractProcessor {
     }
 
     /**
-     * The model of {@code machine}, which the set {@code set} holds. A machine the index of this compilation names
-     * that no round handed to this processor, which is what javac does with a source it compiles implicitly, from
-     * the source path, has no companion, and the set's companion could not build it without one: that is reported
+     * The model of {@code machine}, which the set {@code set} holds. A machine the index of this compilation names, or
+     * that javac read from a source no index lists, that no round handed to this processor, which is what javac does
+     * with a source it compiles implicitly, from the source path, has no companion, and the set's companion could not build it without one: that is reported
      * as {@code SG602} at the set, whose companion is not generated either. So is a machine that no index lists and
      * that comes from a dependency whose export index is missing or does not list it: its vocabulary is read only
      * where an index lists it.
      */
     private Optional<MachineModel> held(TypeElement machine, TypeElement set, RoundEnvironment round) {
         String name = machine.getQualifiedName().toString();
-        if (!models.containsKey(name) && !failed.contains(name) && manifests.isLocal(name)) {
+        if (!models.containsKey(name) && !failed.contains(name) && (manifests.isLocal(name)
+                || !manifests.isListed(name) && AwaitedTypes.fromSource(processingEnv.getElementUtils(), machine))) {
             diagnostics.error(DiagnosticCode.SG602,
                     set.getQualifiedName() + " holds " + name + ", which this compilation never"
                     + " processed, so neither gets a companion: javac does not process a source it compiles"

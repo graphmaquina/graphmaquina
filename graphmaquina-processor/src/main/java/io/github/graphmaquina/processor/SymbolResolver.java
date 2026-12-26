@@ -188,7 +188,7 @@ final class SymbolResolver {
         }
         if (!descriptor.kinds().contains(kind)) {
             anchor.report(diagnostics, DiagnosticCode.SG605, name + " exports " + kinds(descriptor)
-                    + ", not a " + kind.name().toLowerCase(Locale.ROOT));
+                    + ", not " + ExportValidator.name(kind));
             return Optional.empty();
         }
         if (!(TypedValues.classLiteral(annotations.value(metadata.get(), "host")) instanceof DeclaredType host)) {

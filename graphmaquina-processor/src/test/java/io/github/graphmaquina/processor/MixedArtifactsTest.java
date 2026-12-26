@@ -108,11 +108,11 @@ class MixedArtifactsTest {
     }
 
     /**
-     * javac also reads sources from a jar. A machine read that way was compiled by no producer, so it is not reported
-     * as one whose producer forgot to package its export index.
+     * javac also reads sources from a jar. A machine read that way was compiled by no producer, so it is reported as
+     * the source javac compiled implicitly it is, not as one whose producer forgot to package its export index.
      */
     @Test
-    void aMachineReadFromAJarOfSourcesIsNotReportedAsAMissingIndex() throws IOException {
+    void sg602AMachineReadFromAJarOfSources() throws IOException {
         Path sources = directory.resolve("sources.jar");
         Compilation.Prepared producer = Compilation.prepare(TypedFixtures.minimal());
         try (FileSystem archive = FileSystems.newFileSystem(sources, Map.of("create", "true"))) {
@@ -124,8 +124,9 @@ class MixedArtifactsTest {
                 List.of("-sourcepath", sources.toString(), "-implicit:class"));
 
         // Printing the errors with their positions would read the jar, which javac has closed by now.
-        assertTrue(result.errors().stream().noneMatch((String error) -> error.contains("export index")),
-                result.errors().toString());
+        assertEquals(List.of("[" + DiagnosticCode.SG602 + "] cons.Shelf holds fx.Docs, which this compilation never"
+                + " processed, so neither gets a companion: javac does not process a source it compiles implicitly,"
+                + " from the source path, so pass every source of the compilation to javac"), result.errors());
     }
 
     /**
@@ -151,7 +152,7 @@ class MixedArtifactsTest {
     static List<Arguments> foreignValues() {
         return List.of(
                 Arguments.of("int.class", DiagnosticCode.SG605, "int is not a generated symbol"),
-                Arguments.of("DocRefs.Id.class", DiagnosticCode.SG605, "fx.DocRefs.Id exports property, not a"),
+                Arguments.of("DocRefs.Id.class", DiagnosticCode.SG605, "fx.DocRefs.Id exports property, not an action"),
                 Arguments.of("DocActionsRefs.Publish.class, recoveries ="
                         + " @DocsGraph.Recovery(kind = int.class, transition = PUBLISH)", DiagnosticCode.SG303,
                         "int is not a failure kind; "));

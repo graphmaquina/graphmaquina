@@ -309,7 +309,8 @@ final class ExportValidator {
         };
     }
 
-    private static String name(SymbolKind role) {
+    /** {@code role} as a diagnostic names one: an action, a guard. */
+    static String name(SymbolKind role) {
         String spelled = role.name().toLowerCase(Locale.ROOT);
         return (role == SymbolKind.ACTION ? "an " : "a ") + spelled;
     }
