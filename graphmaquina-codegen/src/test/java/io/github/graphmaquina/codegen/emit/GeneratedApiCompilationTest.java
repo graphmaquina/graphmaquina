@@ -645,6 +645,68 @@ class GeneratedApiCompilationTest {
                 + " the type DocRefs.DocRefs generated in package DocRefs", "host/DocRefs/Doc.java");
     }
 
+    /**
+     * The machine itself is one of the names its vocabulary writes, so a facade of the unnamed package named like an
+     * annotation of the vocabulary is refused as its enums are.
+     */
+    @Test
+    void refusesAMachineOfTheUnnamedPackageNamedLikeAnAnnotationOfItsVocabulary() {
+        assertEmissionIsRefusedAtTheDeclaration("choice", Map.of("Choice", """
+                import io.github.graphmaquina.annotation.GenerateGraphApi;
+                import io.github.graphmaquina.api.Machine;
+                @GenerateGraphApi
+                public interface Choice extends Machine<String, Thread.State, java.time.DayOfWeek> {}
+                """),
+                "the vocabulary ChoiceGraph cannot name the machine Choice: inside it, Choice means its own nested"
+                + " type ChoiceGraph.Choice", "choice/Choice.java");
+    }
+
+    /** The pair vocabulary {@code fx.DocsPages} obscures a package of its name inside {@code fx.DocsGraph} too. */
+    @Test
+    void refusesANameThatThePairVocabularyOfTheSamePackageObscures() {
+        Map<String, String> originals = new LinkedHashMap<>(withPeer());
+        originals.put("DocsPages.Phase", "package DocsPages; public enum Phase { DRAFT }");
+        originals.put("fx.Docs", originals.get("fx.Docs").replace("DocStatus", "DocsPages.Phase"));
+
+        assertEmissionIsRefusedAtTheDeclaration("obscured", originals,
+                "the vocabulary DocsGraph cannot name the state type DocsPages.Phase of fx.Docs: inside it, DocsPages"
+                + " means the type fx.DocsPages generated in package fx", "obscured/fx/Docs.java");
+    }
+
+    /** The member whose type takes the name of the host is the one to rename, wherever its container lists it. */
+    @Test
+    void anchorsTheRefusalOfAHostAtTheMemberThatShadowsItsName() {
+        GenerationModel model = inspect("item", Map.of("Item", """
+                import io.github.graphmaquina.annotation.GraphProperty;
+                public class Item {
+                    @GraphProperty
+                    private int amount;
+                    @GraphProperty
+                    private int item;
+                    public int getAmount() { return amount; }
+                    public int getItem() { return item; }
+                }
+                """));
+
+        CodegenException refused = assertThrows(CodegenException.class, () -> ApiEmitter.emit(model, "item"));
+
+        assertEquals("the references container ItemRefs cannot name its host Item: inside it, Item means its own"
+                + " nested type ItemRefs.Item", refused.getMessage());
+        assertEquals(5L, refused.location().orElseThrow().line());
+    }
+
+    /** A peer named {@code Graph} gives the pair the very name of its owner's vocabulary, {@code fx.DocsGraph}. */
+    @Test
+    void refusesAPairVocabularyNamedLikeTheVocabularyOfItsOwner() {
+        Map<String, String> originals = new LinkedHashMap<>(withPeer());
+        originals.put("fx.Docs", originals.get("fx.Docs").replace("Pages.class", "Graph.class"));
+        originals.put("fx.Graph", originals.remove("fx.Pages").replace("interface Pages", "interface Graph"));
+
+        assertEmissionIsRefusedAtTheDeclaration("claimed", originals,
+                "the generated type fx.DocsGraph is claimed by the machine fx.Docs and by the peer fx.Graph declared by"
+                + " fx.Docs", "claimed/fx/Docs.java");
+    }
+
     /** A name of the unnamed package that no generated type shadows still names the application's own type. */
     @Test
     void compilesAVocabularyOfTheUnnamedPackageWhoseStateEnumIsNamedTimeout() {
