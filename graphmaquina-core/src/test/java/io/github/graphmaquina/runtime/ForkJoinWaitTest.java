@@ -28,6 +28,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -362,7 +363,7 @@ class ForkJoinWaitTest {
                     () -> machine.eligibility(a, SUBMIT)), pool).get(5, TimeUnit.SECONDS);
         }
         assertInstanceOf(RejectedExecutionException.class, error.getCause());
-        assertEquals(Optional.of("remote"), error.guard());
+        assertEquals(Optional.of(new GuardName("remote")), error.guard());
         assertEquals(Optional.of(DRAFT), error.from());
         assertEquals(DRAFT, a.status());
     }

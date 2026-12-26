@@ -24,6 +24,7 @@ import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.CascadeCycleException;
 import io.github.graphmaquina.error.CascadeDepthExceededException;
 import io.github.graphmaquina.error.CascadeException;
+import io.github.graphmaquina.error.CascadeStep;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.RecoveryFixtures;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.InvalidResponseException;
@@ -34,6 +35,7 @@ import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketChange;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketState;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -949,7 +951,8 @@ class CascadeRecoveryTest {
                 assertSame(cycle.get(), error, scenario);
                 assertEquals(TicketChange.SCHEDULE_RETRY, error.inFlightTransition(), scenario);
                 assertEquals(TicketChange.PUBLISH, error.requestedTransition(), scenario);
-                assertEquals(List.of("Ticket/TicketState#t1", "Ticket/TicketState#t1"), error.route(), scenario);
+                assertEquals(Collections.nCopies(2, new CascadeStep(RecoveryFixtures.KEY, Optional.of("t1"))),
+                        error.route(), scenario);
                 assertEquals(List.of("publish FAILED", "schedule retry THREW"), journal(error), scenario);
                 assertEquals(List.of("publish", "schedule retry"), ticket.calls, scenario);
                 assertEquals("ticket READY after 0 write(s)", written(ticket), scenario);

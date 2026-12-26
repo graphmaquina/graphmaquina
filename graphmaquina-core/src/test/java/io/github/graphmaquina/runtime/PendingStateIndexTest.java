@@ -11,6 +11,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.error.AmbiguousIdentityException;
 import io.github.graphmaquina.error.StateMachineException;
+import io.github.graphmaquina.name.ActionName;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -209,7 +210,8 @@ class PendingStateIndexTest {
         Object instance = new Object();
         EntityRef a = uow.register(new EntityRef(FIRST, 1, instance));
         uow.push(a, hop(a, S.A, S.B).spec());
-        uow.appendJournal(new ActionRecord(FIRST, instance, S.A, T.GO, S.B, "act", 0, ActionStatus.RUNNING));
+        uow.appendJournal(new ActionRecord(FIRST, instance, S.A, T.GO, S.B, new ActionName("act"), 0,
+                ActionStatus.RUNNING));
         uow.poison(new StateMachineException("boom"));
         int mark = uow.savepoint();
         uow.append(hop(a, S.A, S.B));

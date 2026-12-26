@@ -1,5 +1,6 @@
 package io.github.graphmaquina.test.probe;
 
+import io.github.graphmaquina.name.CallbackName;
 import lombok.NonNull;
 
 /**
@@ -12,7 +13,7 @@ import lombok.NonNull;
  * @param call what the probe recorded for this invocation: an {@link ActionCall}, a {@link GuardCall} or,
  *        for a hook, the entity it was handed
  */
-public record TraceEvent(long sequence, @NonNull String name, @NonNull Object call) {
+public record TraceEvent(long sequence, @NonNull CallbackName name, @NonNull Object call) {
 
     public TraceEvent {
     }

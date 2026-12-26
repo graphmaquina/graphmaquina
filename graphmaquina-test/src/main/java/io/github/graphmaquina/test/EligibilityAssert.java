@@ -2,6 +2,7 @@ package io.github.graphmaquina.test;
 
 import io.github.graphmaquina.api.Eligibility;
 import io.github.graphmaquina.api.RejectionKind;
+import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.test.internal.Checks;
 import java.util.Optional;
 import lombok.AccessLevel;
@@ -14,7 +15,7 @@ import lombok.RequiredArgsConstructor;
  * both variants and every expectation returns it, so a chain keeps its types.
  *
  * <p>{@link #isEligible()} and {@link #isIneligible()} assert the variant. The expectations about a refusal, which
- * are the kind ({@link #hasNoTransition()}, {@link #isRejectedByGuardNamed(String)}, {@link #isDetached()},
+ * are the kind ({@link #hasNoTransition()}, {@link #isRejectedByGuardNamed(GuardName)}, {@link #isDetached()},
  * {@link #isReservedExit()}) and {@link #hasReason(String)}, need an ineligible answer: on an eligible one they fail
  * as an assertion on the variant, never with a cast. {@link #from(Enum)} and {@link #transition(Enum)} read what both
  * variants report.
@@ -62,7 +63,7 @@ public final class EligibilityAssert<E, S extends Enum<S>, T extends Enum<T>> {
     }
 
     /** The edge exists and a guard refuses it, which is what carries a guard name. */
-    public EligibilityAssert<E, S, T> isRejectedByGuardNamed(@NonNull String expected) {
+    public EligibilityAssert<E, S, T> isRejectedByGuardNamed(@NonNull GuardName expected) {
         Eligibility.Ineligible<E, S, T> answer = ineligible();
         Checks.equal(CONTEXT, "kind", RejectionKind.GUARD, answer.kind());
         Checks.equal(CONTEXT, "guard", Optional.of(expected), answer.guard());

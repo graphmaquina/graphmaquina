@@ -14,7 +14,10 @@ import io.github.graphmaquina.error.PoisonedUnitOfWorkException;
 import io.github.graphmaquina.error.StateMachineException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.internal.Interrupts;
+import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.internal.Texts;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -163,10 +166,10 @@ sealed class Transaction permits Transaction.Admission {
      * about to evaluate: an {@link Admission} keeps it as the guard in flight, any other transaction nothing. A step
      * that executes never calls it.
      */
-    void guarding(String guard) { }
+    void guarding(GuardName guard) { }
 
     /** The guard in flight, as an {@link Admission} keeps it; always empty here, where nothing keeps one. */
-    Optional<String> guardInFlight() { return Optional.empty(); }
+    Optional<GuardName> guardInFlight() { return Optional.empty(); }
 
     /**
      * Notes {@code message}, the message of an abort {@link #unpoisonedAbort} or {@link #unread} is building, before
@@ -185,15 +188,6 @@ sealed class Transaction permits Transaction.Admission {
      */
     FlowHandle flow(Supplier<UnitOfWork> unit, int depth) {
         return FlowHandle.of(unit, callEntity, log, depth);
-    }
-
-    /**
-     * A handle on the call's flow for the post-commit hook named {@code hook}, which runs for the committed hop
-     * {@code hop}. It does not create the flow either: its first write does, if no step of the call wrote and the
-     * call records no trail.
-     */
-    FlowHandle.Hook hookFlow(String hook, EntityRef hop) {
-        return FlowHandle.hook(uow, callEntity, log, hook, hop);
     }
 
     void enter(CallPhase next) { phase = next; }
@@ -272,7 +266,7 @@ sealed class Transaction permits Transaction.Admission {
     private record RootStep(Enum<?> from, Enum<?> id, Optional<Enum<?>> to) { }
 
     TransitionAbortedException abort(DefaultStateMachine<?, ?, ?> machine, EntityRef ref, Enum<?> from,
-                                     Optional<Enum<?>> id, Optional<Enum<?>> to, Optional<String> action,
+                                     Optional<Enum<?>> id, Optional<Enum<?>> to, Optional<ActionName> action,
                                      int depth, String message, Optional<Throwable> cause) {
         return poisonIfNested(depth, unpoisonedAbort(machine, ref, from, id, to, action, message, cause));
     }
@@ -296,7 +290,7 @@ sealed class Transaction permits Transaction.Admission {
      */
     TransitionAbortedException guardAbort(DefaultStateMachine<?, ?, ?> machine, EntityRef ref, Enum<?> from,
                                           Optional<Enum<?>> id, Optional<Enum<?>> to, int depth, String message,
-                                          String guard, Throwable thrown) {
+                                          GuardName guard, Throwable thrown) {
         AbortDetails base = details(machine, ref, from, id, to, Optional.empty());
         AbortDetails details = new AbortDetails(base.key(), base.entity(), base.from(), base.transition(), base.to(),
                 base.action(), base.cascadePath(), base.journal(), Optional.of(guard), Optional.of(thrown));
@@ -306,7 +300,7 @@ sealed class Transaction permits Transaction.Admission {
 
     /** {@link #abort} that poisons nothing yet: an EngineAbort carries it to where the call is poisoned with it. */
     TransitionAbortedException unpoisonedAbort(DefaultStateMachine<?, ?, ?> machine, EntityRef ref, Enum<?> from,
-                                               Optional<Enum<?>> id, Optional<Enum<?>> to, Optional<String> action,
+                                               Optional<Enum<?>> id, Optional<Enum<?>> to, Optional<ActionName> action,
                                                String message, Optional<Throwable> cause) {
         AbortDetails details = details(machine, ref, from, id, to, action);
         aborted(message);
@@ -325,7 +319,7 @@ sealed class Transaction permits Transaction.Admission {
         Throwable cause = Unwrap.unwrap(error);
         AbortDetails details = new AbortDetails(machine.key(), entity, Optional.empty(), Optional.of(id),
                 Optional.empty(), Optional.empty(), uow.path(), uow.journal());
-        String message = "reading the entity threw " + Texts.shown(cause);
+        String message = Messages.UNREAD_ENTITY_PREFIX + Texts.show(cause);
         aborted(message);
         return new TransitionAbortedException(call(), CallPhase.RESOLVE, details, message, cause);
     }
@@ -351,7 +345,7 @@ sealed class Transaction permits Transaction.Admission {
         AbortDetails details = new AbortDetails(callKey, callEntity, from, transition, to, Optional.empty(),
                 uow.path(), uow.journal());
         return new TransitionAbortedException(call(), phase, details,
-                "the engine could not go on: " + Texts.shown(error), error);
+                Messages.ENGINE_STOPPED_PREFIX + Texts.show(error), error);
     }
 
     /** At depth greater than zero, the failure poisons the UoW: the parent cannot go on as if nothing happened. */
@@ -394,7 +388,7 @@ sealed class Transaction permits Transaction.Admission {
     }
 
     AbortDetails details(DefaultStateMachine<?, ?, ?> machine, EntityRef ref, Enum<?> from, Optional<Enum<?>> id,
-                         Optional<Enum<?>> to, Optional<String> action) {
+                         Optional<Enum<?>> to, Optional<ActionName> action) {
         uow.markRunningAsThrew();
         return new AbortDetails(machine.key(), ref.instance(), Optional.of(from), id, to, action, uow.path(),
                 uow.journal());
@@ -445,7 +439,7 @@ sealed class Transaction permits Transaction.Admission {
     static void requireTransition(MachineKey<?, ?, ?> key, Enum<?> id) {
         if (!key.transitions().isInstance(id)) {
             throw new IllegalArgumentException(
-                    "transition must belong to " + key.transitions().getName() + ": " + id.name());
+                    Messages.describeForeignTransition(key.transitions(), id));
         }
     }
 
@@ -519,7 +513,7 @@ sealed class Transaction permits Transaction.Admission {
     static final class Admission extends Transaction {
 
         /** See {@link #guardInFlight()}. */
-        private Optional<String> guardInFlight = Optional.empty();
+        private Optional<GuardName> guardInFlight = Optional.empty();
         /** See {@link #abortReason()}. */
         private Optional<String> abortReason = Optional.empty();
 
@@ -548,13 +542,13 @@ sealed class Transaction permits Transaction.Admission {
 
         /** Keeps {@code guard} as the guard in flight. Nothing clears it: after the guards, it names the last one. */
         @Override
-        void guarding(String guard) {
+        void guarding(GuardName guard) {
             guardInFlight = Optional.of(guard);
         }
 
         /** The guard that {@link #guarding} kept last: while a guard runs, that guard; empty before the first. */
         @Override
-        Optional<String> guardInFlight() { return guardInFlight; }
+        Optional<GuardName> guardInFlight() { return guardInFlight; }
 
         /** Keeps {@code message} as the message of the last abort. */
         @Override

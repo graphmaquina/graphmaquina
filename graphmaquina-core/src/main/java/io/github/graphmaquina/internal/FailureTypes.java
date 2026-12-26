@@ -2,7 +2,10 @@ package io.github.graphmaquina.internal;
 
 import io.github.graphmaquina.api.FailureKind;
 import io.github.graphmaquina.error.StateMachineException;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.TransitionName;
 import java.lang.reflect.Modifier;
+import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
@@ -25,7 +28,49 @@ public final class FailureTypes {
             + " failures, nor CompletionException or ExecutionException, which are unwrapped before matching:"
             + " declare the type of their cause";
 
+    /** What refuses, after its name, a throwable type that one edge declares twice as an expected failure. */
+    public static final String REPEATED_THROWABLE_SUFFIX = " is declared more than once across recover and failsOn; a"
+            + " throwable type selects a single route";
+
     private FailureTypes() { }
+
+    /** The throwable types that may not be declared as expected failures while their own subclasses may. */
+    public static List<Class<? extends Throwable>> forbiddenThemselves() {
+        return List.of(Throwable.class, Exception.class, RuntimeException.class, CompletionException.class,
+                ExecutionException.class);
+    }
+
+    /** The throwable types that may not be declared as expected failures, and neither may their subclasses. */
+    public static List<Class<? extends Throwable>> forbiddenWithSubclasses() {
+        return List.of(Error.class, StateMachineException.class, CancellationException.class);
+    }
+
+    /** SG302: {@code failsOn} lists the type {@code typeText} names, which is forbidden. */
+    public static String describeForbiddenFailsOn(@NonNull String typeText) {
+        return "failsOn does not allow " + typeText + "; " + FORBIDDEN_THROWABLE_RULE;
+    }
+
+    /** SG302: the guard propagates the type {@code typeText} names, which is forbidden. */
+    public static String describeForbiddenPropagation(@NonNull GuardName guard, @NonNull String typeText) {
+        return "the guard " + guard + " propagates " + typeText + ", which it may not; " + FORBIDDEN_THROWABLE_RULE;
+    }
+
+    /** SG302: the recovery rule lists the type {@code typeText} names, which is forbidden. */
+    public static String describeForbiddenRecovery(@NonNull String kindText, @NonNull TransitionName transition,
+                                                   @NonNull String typeText) {
+        return describeRecovery(kindText, transition) + " does not allow " + typeText + "; "
+                + FORBIDDEN_THROWABLE_RULE;
+    }
+
+    /** {@code recover(<kind>, <ID>)}, which names a recovery rule as the DSL declares it. */
+    public static String describeRecovery(@NonNull String kindText, @NonNull TransitionName transition) {
+        return "recover(" + kindText + ", " + transition + ")";
+    }
+
+    /** SG304: two recovery rules of one edge declare the failure kind {@code kindText} names. */
+    public static String describeRepeatedKind(@NonNull String kindText) {
+        return "failure kind " + kindText + " is declared by more than one recover";
+    }
 
     /**
      * Whether {@code type} is a valid failure kind: a named class, top-level or member, that is final and implements
@@ -81,11 +126,15 @@ public final class FailureTypes {
      * @return whether {@code type} is forbidden
      */
     public static boolean isForbiddenThrowable(Class<?> type) {
-        return !Throwable.class.isAssignableFrom(type)
-                || type == Throwable.class || type == Exception.class || type == RuntimeException.class
-                || Error.class.isAssignableFrom(type) || StateMachineException.class.isAssignableFrom(type)
-                || CancellationException.class.isAssignableFrom(type)
-                || type == CompletionException.class || type == ExecutionException.class;
+        if (!Throwable.class.isAssignableFrom(type) || forbiddenThemselves().contains(type)) {
+            return true;
+        }
+        for (Class<? extends Throwable> forbidden : forbiddenWithSubclasses()) {
+            if (forbidden.isAssignableFrom(type)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

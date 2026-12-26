@@ -208,14 +208,14 @@ class InterruptedContainmentTest {
 
     @Test
     void aValueWhoseToStringIsInterruptedPrintsAMarkerAndKeepsTheInterrupt() {
-        Interrupted<String> shown = onInterruptedThread(() -> Texts.shown(BLOCKING_TEXT));
+        Interrupted<String> shown = onInterruptedThread(() -> Texts.show(BLOCKING_TEXT));
         assertEquals("<toString threw java.lang.InterruptedException>", shown.result());
         assertTrue(shown.interrupted(), "the thread lost its interrupt");
     }
 
     @Test
     void anIdentityWhoseToStringIsInterruptedPrintsAMarkerAndKeepsTheInterrupt() {
-        Interrupted<String> shown = onInterruptedThread(() -> Texts.identity(BLOCKING_TEXT));
+        Interrupted<String> shown = onInterruptedThread(() -> Texts.showIdentity(BLOCKING_TEXT));
         assertEquals("<toString threw java.lang.InterruptedException>", shown.result());
         assertTrue(shown.interrupted(), "the thread lost its interrupt");
     }
@@ -788,7 +788,7 @@ class InterruptedContainmentTest {
 
     @Test
     void aThreadThatWasNeverInterruptedStaysUninterrupted() {
-        assertEquals(List.of("<toString threw java.lang.IllegalStateException>"), List.of(Texts.shown(new Object() {
+        assertEquals(List.of("<toString threw java.lang.IllegalStateException>"), List.of(Texts.show(new Object() {
             @Override
             public String toString() {
                 throw new IllegalStateException("unprintable");

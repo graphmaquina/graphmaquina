@@ -116,7 +116,7 @@ class TypedCheckGenerationTest {
                                 "eligible " + eligible.from() + " " + eligible.transition() + of;
                         case Eligibility.Ineligible<Doc, DocStatus, DocTransition> refusal ->
                                 "ineligible " + refusal.kind() + " [" + refusal.reason() + "] "
-                                        + refusal.guard().orElse("-") + " " + refusal.from() + of;
+                                        + refusal.guard().map(Object::toString).orElse("-") + " " + refusal.from() + of;
                     };
                 }
                 private static String refused(Supplier<Eligibility<Doc, DocStatus, DocTransition>> call) {

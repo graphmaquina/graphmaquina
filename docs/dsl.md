@@ -118,14 +118,16 @@ edge another system takes, as [gates and external edges](edge-kinds.md) explains
 [guard evidence](guard-evidence.md#when-reading-the-evidence-fails) explains; a forbidden type is `SG302`. `statePolicy`
 and `reject` word the answers a node gives. A state has exactly the edges you declare.
 
-A guard or an action is named by the name given or, without one, by the simple name of its class. A lambda, a
-method reference or an anonymous class has no such name, so it needs the overload that takes one: `build()` reports
-`SG106` without it, and `SG107` for a blank name. `build()` refuses a second guard of one name on an edge with
-`SG105`, as it refuses the same guard declared twice. An edge left open, or one that declares more than one action,
-`onFailure` or `timeout`, or a second `automatic()`, `gate()` or `external()`, fails `build()` with `SG507`; a missing or repeated `initial`
-is `SG201`. A null argument is refused at once with a `NullPointerException`. An edge's stage refuses every further
-call with `IllegalStateException` once `endTransition()` closed it, and once `build()` has run, even a `build()` that
-failed, every stage refuses further declarations, and a second `build()`, the same way.
+A guard or an action is named by the name given or, without one, by the simple name of its class. A lambda, a method
+reference or an anonymous class has no such name, so it needs the overload that takes one: `build()` reports `SG106`
+without it, and `SG107` for a blank name. You give a name as text, and whatever reports it later answers its type,
+`GuardName`, `ActionName`, `HookName` or `ConditionName`, whose `value()` is that text. `build()` refuses a second guard
+of one name on an edge with `SG105`, as it refuses the same guard declared twice. An edge left open, or one that
+declares more than one action, `onFailure` or `timeout`, or a second `automatic()`, `gate()` or `external()`, fails
+`build()` with `SG507`; a missing or repeated `initial` is `SG201`. A null argument is refused at once with a
+`NullPointerException`. An edge's stage refuses every further call with `IllegalStateException` once `endTransition()`
+closed it, and once `build()` has run, even a `build()` that failed, every stage refuses further declarations, and a
+second `build()`, the same way.
 
 `build()` first reports what an edge, the initial state or a watch gets wrong on its own, and duplicate keys. The
 structural checks, policies, terminal states, reachability, cycles, failure routes, watch targets and the bindings of
@@ -139,22 +141,22 @@ every code.
 asynchronous action, with `IllegalArgumentException`. A definition assembled from them by hand gets none of the graph
 checks `build()` runs, such as reachability, cycles or failure routes, so the DSL or the annotations are the way to a
 validated graph. Such a definition implements `automaticFrom(state)` itself: the runtime asks only it for the automatic
-edges of a state, so it must list exactly the edges leaving that state that are marked `automatic`, and always the
-same ones, since a registry reads it for every state once as it is built to learn whether its calls run automatic
-chains at all. The records' constructors check what they can: an outcome's `Rejected` needs a non-blank reason and a
-guard name only for `GUARD`, a `Failed` a non-blank reason and a valid failure kind, a `CallFailure` a phase that
-matches its `statesWritten`, a `MachineCall` an identifier of its own catalogue, one for an `EXECUTE` and none for any
-other request, a reaction only for a `REEVALUATE` and an automatic step only for an `ADVANCE`, a `TransitionSpec` a
-positive timeout, a `WatchSpec` at least one rule, and named references a non-blank name. The outcome constructors
-without `starts`, `failureKind` or `flow` report none and give `FlowView.empty()`. A hand-built `TransitionSpec` whose
-`failsOn` holds an interface type can make the order of its entries change the route, which the DSL and the annotations
-never allow. The `TransitionSpec` constructor without `recoveryRules`, `automatic` and `onFailureContinues` declares no
-rule and neither flag, and a `SubmachineSpec` copies its exits, in order, into an unmodifiable map and refuses a null
-terminal or identifier with `NullPointerException`. The `dsl` package also holds the outline records and
-`MachineOutlineValidator` that the DSL and the annotation processor share to check a graph by names; building a graph
-does not need them. `MachineOutlineValidator.validate(outline)` returns the problems sorted by code, origin state and
-identifier, and the outline records refuse empty or repeated states, repeated identifiers and unknown names with
-`IllegalArgumentException`.
+edges of a state, so it must list exactly the edges leaving that state that are marked `automatic`, and always the same
+ones, since a registry reads it for every state once as it is built to learn whether its calls run automatic chains at
+all. The records' constructors check what they can: an outcome's `Rejected` needs a non-blank reason and a guard name
+only for `GUARD`, a `Failed` a non-blank reason and a valid failure kind, a `CallFailure` a phase that matches its
+`statesWritten`, a `MachineCall` an identifier of its own catalogue, one for an `EXECUTE` and none for any other
+request, a reaction only for a `REEVALUATE` and an automatic step only for an `ADVANCE`, a `TransitionSpec` a positive
+timeout, a `WatchSpec` at least one rule, and the name of a guard, an action, a hook or a watch condition a non-blank
+text. The outcome constructors without `starts`, `failureKind` or `flow` report none and give `FlowView.empty()`. A
+hand-built `TransitionSpec` whose `failsOn` holds an interface type can make the order of its entries change the route,
+which the DSL and the annotations never allow. The `TransitionSpec` constructor without `recoveryRules`, `automatic` and
+`onFailureContinues` declares no rule and neither flag, and a `SubmachineSpec` copies its exits, in order, into an
+unmodifiable map and refuses a null terminal or identifier with `NullPointerException`. The `dsl` package also holds the
+outline records and `MachineOutlineValidator` that the DSL and the annotation processor share to check a graph by its
+`StateName`s, `TransitionName`s and `MachineName`; building a graph does not need them.
+`MachineOutlineValidator.validate(outline)` returns the problems sorted by code, origin state and identifier, and the
+outline records refuse empty or repeated states, repeated identifiers and unknown names with `IllegalArgumentException`.
 
 ## Watches and sub-machines
 

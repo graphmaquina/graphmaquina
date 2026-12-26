@@ -6,6 +6,8 @@ import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.graph.Graph;
 import io.github.graphmaquina.graph.GraphEdge;
 import io.github.graphmaquina.graph.StrongComponents;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -58,7 +60,7 @@ final class BaselineOutlineValidator {
     private static Map<String, TransitionOutline> uniqueKeys(MachineOutline outline, Problems problems) {
         Map<String, TransitionOutline> byKey = new HashMap<>();
         for (TransitionOutline edge : outline.transitions()) {
-            if (byKey.putIfAbsent(edge.key(), edge) != null) {
+            if (byKey.putIfAbsent(edge.key().toString(), edge) != null) {
                 problems.add(DiagnosticCode.SG102,
                         outline.indexOf(edge.from()), outline.indexOfTransition(edge.transition()),
                         "duplicate transition " + edge.key());
@@ -68,7 +70,7 @@ final class BaselineOutlineValidator {
     }
 
     private static void policies(MachineOutline outline, Map<String, TransitionOutline> byKey, Problems problems) {
-        Set<String> declared = new HashSet<>();
+        Set<StateName> declared = new HashSet<>();
         for (PolicyOutline policy : outline.policies()) {
             if (!declared.add(policy.state())) {
                 problems.add(DiagnosticCode.SG102, outline.indexOf(policy.state()), -1,
@@ -77,7 +79,7 @@ final class BaselineOutlineValidator {
             }
             policyReasons(outline, byKey, policy, problems);
         }
-        for (String state : outline.states()) {
+        for (StateName state : outline.states()) {
             if (!declared.contains(state)) {
                 problems.add(DiagnosticCode.SG701, outline.indexOf(state), -1, state + " declares no rejection policy");
             }
@@ -86,17 +88,17 @@ final class BaselineOutlineValidator {
 
     private static void policyReasons(MachineOutline outline, Map<String, TransitionOutline> byKey,
             PolicyOutline policy, Problems problems) {
-        if (policy.otherwise().isBlank()) {
+        if (policy.otherwiseReason().isBlank()) {
             problems.add(DiagnosticCode.SG103, outline.indexOf(policy.state()), -1,
                     "the policy of " + policy.state() + " has a blank reason");
         }
-        for (Map.Entry<String, String> rejection : policy.rejections().entrySet()) {
+        for (Map.Entry<TransitionName, String> rejection : policy.rejectionReasons().entrySet()) {
             rejectionFindings(outline, byKey, policy, rejection, problems);
         }
     }
 
     private static void rejectionFindings(MachineOutline outline, Map<String, TransitionOutline> byKey,
-            PolicyOutline policy, Map.Entry<String, String> rejection, Problems problems) {
+            PolicyOutline policy, Map.Entry<TransitionName, String> rejection, Problems problems) {
         if (rejection.getValue().isBlank()) {
             problems.add(DiagnosticCode.SG103,
                     outline.indexOf(policy.state()), outline.indexOfTransition(rejection.getKey()),
@@ -111,21 +113,21 @@ final class BaselineOutlineValidator {
     }
 
     private static void exits(MachineOutline outline, Problems problems) {
-        for (String state : outline.states()) {
+        for (StateName state : outline.states()) {
             terminalityAgainstExits(outline, state, problems);
         }
     }
 
-    private static List<String> transitionsLeaving(MachineOutline outline, String state) {
-        List<String> exits = new ArrayList<>();
+    private static List<TransitionName> transitionsLeaving(MachineOutline outline, StateName state) {
+        List<TransitionName> exits = new ArrayList<>();
         for (TransitionOutline edge : outline.outgoing(state)) {
             exits.add(edge.transition());
         }
         return exits;
     }
 
-    private static void terminalityAgainstExits(MachineOutline outline, String state, Problems problems) {
-        List<String> exits = transitionsLeaving(outline, state);
+    private static void terminalityAgainstExits(MachineOutline outline, StateName state, Problems problems) {
+        List<TransitionName> exits = transitionsLeaving(outline, state);
         boolean terminal = outline.terminals().contains(state);
         if (exits.isEmpty() && !terminal) {
             problems.add(DiagnosticCode.SG202, outline.indexOf(state), -1,
@@ -138,8 +140,8 @@ final class BaselineOutlineValidator {
     }
 
     private static void reachability(MachineOutline outline, Problems problems) {
-        Set<String> reachable = topology(outline).reachableFrom(outline.initial());
-        for (String state : outline.states()) {
+        Set<StateName> reachable = topology(outline).reachableFrom(outline.initial());
+        for (StateName state : outline.states()) {
             if (!state.equals(outline.initial()) && !reachable.contains(state)) {
                 problems.add(DiagnosticCode.SG203,
                         outline.indexOf(state), -1, state + " is unreachable from " + outline.initial());
@@ -155,36 +157,36 @@ final class BaselineOutlineValidator {
      * authorisations in a set whose iteration order is not guaranteed.
      */
     private static void cycles(MachineOutline outline, Problems problems) {
-        Graph<String> full = topology(outline);
-        Set<String> participating = new HashSet<>();
-        for (Set<String> component : StrongComponents.find(full))
+        Graph<StateName> full = topology(outline);
+        Set<StateName> participating = new HashSet<>();
+        for (Set<StateName> component : StrongComponents.find(full))
             if (cyclic(component, full)) participating.addAll(component);
         unusedCyclePermissions(outline, participating, problems);
         unauthorizedCycles(outline, full, problems);
     }
 
-    private static void unusedCyclePermissions(MachineOutline outline, Set<String> participating,
+    private static void unusedCyclePermissions(MachineOutline outline, Set<StateName> participating,
             Problems problems) {
-        for (String allowed : outline.cycleAllowed())
+        for (StateName allowed : outline.cycleAllowed())
             if (!participating.contains(allowed))
                 problems.add(DiagnosticCode.SG205, outline.indexOf(allowed), -1, "unused cycle permission " + allowed);
     }
 
-    private static void unauthorizedCycles(MachineOutline outline, Graph<String> full, Problems problems) {
-        Graph<String> restricted = full.inducedSubgraph(
+    private static void unauthorizedCycles(MachineOutline outline, Graph<StateName> full, Problems problems) {
+        Graph<StateName> restricted = full.inducedSubgraph(
             full.nodes().stream().filter(n -> !outline.cycleAllowed().contains(n)).toList());
-        for (Set<String> component : StrongComponents.find(restricted))
+        for (Set<StateName> component : StrongComponents.find(restricted))
             if (cyclic(component, restricted))
                 problems.add(DiagnosticCode.SG204,
                         "unauthorized cycle " + StrongComponents.cycleWitness(restricted, component));
     }
 
     /** More than one node, or a single node that reaches itself. */
-    private static boolean cyclic(Set<String> component, Graph<String> graph) {
+    private static boolean cyclic(Set<StateName> component, Graph<StateName> graph) {
         if (component.size() > 1) {
             return true;
         }
-        String only = component.iterator().next();
+        StateName only = component.iterator().next();
         return graph.successors(only).contains(only);
     }
 
@@ -200,7 +202,7 @@ final class BaselineOutlineValidator {
         if (edge.onFailure().isEmpty()) {
             return;
         }
-        String recovery = edge.onFailure().get();
+        TransitionName recovery = edge.onFailure().get();
         String where = edge.describe();
         if (edge.kind() != TransitionKind.ACTION) {
             problems.add(DiagnosticCode.SG507,
@@ -238,12 +240,13 @@ final class BaselineOutlineValidator {
                     where + " declares recover without an action");
             return;
         }
-        for (String recovery : new LinkedHashSet<>(edge.recoveryTransitions())) {
+        for (TransitionName recovery : new LinkedHashSet<>(edge.recoveryTransitions())) {
             recoveryRoute(outline, edge, recovery, where, byKey, problems);
         }
     }
 
-    private static void recoveryRoute(MachineOutline outline, TransitionOutline edge, String recovery, String where,
+    private static void recoveryRoute(MachineOutline outline, TransitionOutline edge, TransitionName recovery,
+            String where,
             Map<String, TransitionOutline> byKey, Problems problems) {
         if (recovery.equals(edge.transition())) {
             problems.add(DiagnosticCode.SG301,
@@ -261,7 +264,7 @@ final class BaselineOutlineValidator {
 
     private static void watches(MachineOutline outline, Map<String, TransitionOutline> byKey, Problems problems) {
         for (WatchOutline watch : outline.watches()) {
-            for (String transition : watch.transitions()) {
+            for (TransitionName transition : watch.transitions()) {
                 if (!byKey.containsKey(watch.state() + "/" + transition)) {
                     problems.add(DiagnosticCode.SG401,
                             outline.indexOf(watch.state()), outline.indexOfTransition(transition),
@@ -277,8 +280,8 @@ final class BaselineOutlineValidator {
     }
 
     /** Node topology of the outline: parallel edges collapse, which is exactly what reachability needs. */
-    static Graph<String> topology(MachineOutline outline) {
-        List<GraphEdge<String>> arcs = new ArrayList<>();
+    static Graph<StateName> topology(MachineOutline outline) {
+        List<GraphEdge<StateName>> arcs = new ArrayList<>();
         for (TransitionOutline edge : outline.transitions()) {
             arcs.add(new GraphEdge<>(edge.from(), edge.to()));
         }

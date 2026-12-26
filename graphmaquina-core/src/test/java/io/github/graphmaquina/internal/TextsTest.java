@@ -29,26 +29,26 @@ class TextsTest {
 
     @Test
     void aValuePrintsAsItsToString() {
-        assertEquals("disk full", Texts.shown(new Printed(() -> "disk full")));
+        assertEquals("disk full", Texts.show(new Printed(() -> "disk full")));
     }
 
     @Test
     void aNullValueIsRefused() {
         assertEquals("value is marked non-null but is null",
-                assertThrows(NullPointerException.class, () -> Texts.shown(null)).getMessage());
+                assertThrows(NullPointerException.class, () -> Texts.show(null)).getMessage());
     }
 
     @Test
     void aToStringThatAnswersNullPrintsAMarker() {
-        assertEquals("<toString returned null>", Texts.shown(new Printed(() -> null)));
+        assertEquals("<toString returned null>", Texts.show(new Printed(() -> null)));
     }
 
     @Test
     void aToStringThatThrowsPrintsTheClassOfWhatItThrew() {
-        assertEquals("<toString threw java.lang.IllegalStateException>", Texts.shown(new Printed(() -> {
+        assertEquals("<toString threw java.lang.IllegalStateException>", Texts.show(new Printed(() -> {
             throw new IllegalStateException("unprintable");
         })));
-        assertEquals("<toString threw java.io.IOException>", Texts.shown(new Printed(() -> {
+        assertEquals("<toString threw java.io.IOException>", Texts.show(new Printed(() -> {
             TextsTest.<RuntimeException>sneaky(new IOException("unprintable"));
             return "never";
         })));
@@ -57,33 +57,33 @@ class TextsTest {
     @Test
     void anErrorFromToStringPropagates() {
         AssertionError fatal = new AssertionError("broken toString");
-        assertSame(fatal, assertThrows(AssertionError.class, () -> Texts.shown(new Printed(() -> {
+        assertSame(fatal, assertThrows(AssertionError.class, () -> Texts.show(new Printed(() -> {
             throw fatal;
         }))));
     }
 
     @Test
     void anIdentityPrintsAsItsToString() {
-        assertEquals("o-1", Texts.identity(new Printed(() -> "o-1")));
+        assertEquals("o-1", Texts.showIdentity(new Printed(() -> "o-1")));
     }
 
     @Test
     void aNullIdentityIsRefused() {
         assertEquals("id is marked non-null but is null",
-                assertThrows(NullPointerException.class, () -> Texts.identity(null)).getMessage());
+                assertThrows(NullPointerException.class, () -> Texts.showIdentity(null)).getMessage());
     }
 
     @Test
     void anIdentityWhoseToStringAnswersNullPrintsNull() {
-        assertEquals("null", Texts.identity(new Printed(() -> null)));
+        assertEquals("null", Texts.showIdentity(new Printed(() -> null)));
     }
 
     @Test
     void anIdentityWhoseToStringThrowsPrintsTheClassOfWhatItThrew() {
-        assertEquals("<toString threw java.lang.IllegalStateException>", Texts.identity(new Printed(() -> {
+        assertEquals("<toString threw java.lang.IllegalStateException>", Texts.showIdentity(new Printed(() -> {
             throw new IllegalStateException("unprintable");
         })));
-        assertEquals("<toString threw java.io.IOException>", Texts.identity(new Printed(() -> {
+        assertEquals("<toString threw java.io.IOException>", Texts.showIdentity(new Printed(() -> {
             TextsTest.<RuntimeException>sneaky(new IOException("unprintable"));
             return "never";
         })));
@@ -92,7 +92,7 @@ class TextsTest {
     @Test
     void anErrorFromAnIdentitysToStringPropagates() {
         AssertionError fatal = new AssertionError("broken toString");
-        assertSame(fatal, assertThrows(AssertionError.class, () -> Texts.identity(new Printed(() -> {
+        assertSame(fatal, assertThrows(AssertionError.class, () -> Texts.showIdentity(new Printed(() -> {
             throw fatal;
         }))));
     }

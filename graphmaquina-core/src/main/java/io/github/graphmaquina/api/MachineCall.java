@@ -1,6 +1,7 @@
 package io.github.graphmaquina.api;
 
-import java.util.Locale;
+import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.internal.Texts;
 import java.util.Optional;
 import lombok.Getter;
 import lombok.NonNull;
@@ -57,8 +58,8 @@ public final class MachineCall {
             throw new IllegalArgumentException("only an execute requests an identifier");
         }
         if (transition.isPresent() && !key.transitions().isInstance(transition.get())) {
-            throw new IllegalArgumentException("transition must belong to " + key.transitions().getName() + ": "
-                    + transition.get().name());
+            throw new IllegalArgumentException(Messages.describeForeignTransition(key.transitions(),
+                    transition.get()));
         }
         if (origin == CallOrigin.WATCH_REACTION && request != CallRequest.REEVALUATE) {
             throw new IllegalArgumentException("a watch reaction is a reevaluation");
@@ -75,7 +76,7 @@ public final class MachineCall {
      */
     @Override
     public String toString() {
-        return key + " " + transition.map(Enum::name).orElseGet(() -> request.name().toLowerCase(Locale.ROOT))
+        return key + " " + transition.map(Enum::name).orElseGet(() -> Texts.describe(request))
                 + (origin == CallOrigin.WATCH_REACTION ? " (watch reaction)"
                 : origin == CallOrigin.AUTOMATIC_STEP ? " (automatic step)" : "");
     }

@@ -26,6 +26,8 @@ import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.AfterCommitException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.error.UninitializedStateException;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.AbortedReactionAssert;
@@ -413,7 +415,7 @@ class ReactionAssertionsTest {
         AfterCommitException cause = new AfterCommitException(
                 new MachineCall(TestDomain.KEY, entity, CallRequest.EXECUTE, Optional.of(Id.PREPARE),
                         CallOrigin.APPLICATION), List.of(), List.of(hop), hop,
-                "audit", new IllegalStateException("the hook threw"));
+                new HookName("audit"), new IllegalStateException("the hook threw"));
         AbortedReactionAssert<Entity, State, Id> view =
                 single(new Reaction.Aborted(TestDomain.KEY, entity, cause), entity).isAborted();
         view.hasCause(AfterCommitException.class).hasCauseSameAs(cause);
@@ -767,7 +769,7 @@ class ReactionAssertionsTest {
             reactions.forEntity(SHIPMENTS, shipment).single().isDone().outcome()
                     .isApplied().movedTo(ShipmentStatus.SENT)
                     .records().forEntity(SHIPMENTS, shipment).single()
-                    .from(ShipmentStatus.OPEN).to(ShipmentStatus.SENT).hasActionNamed("SendShipment");
+                    .from(ShipmentStatus.OPEN).to(ShipmentStatus.SENT).hasActionNamed(new ActionName("SendShipment"));
             assertEquals(ShipmentStatus.SENT, shipment.status());
         }
     }

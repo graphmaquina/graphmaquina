@@ -19,11 +19,11 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 class GraphvizThemeTest {
 
-    private static final String CHANGED = "#0a0b0c";
+    private static final Color CHANGED = new Color("#0a0b0c");
 
     /** Each role: its name, its accessor and its wither. */
-    private record Role(String name, Function<GraphvizTheme, String> get,
-                        BiFunction<GraphvizTheme, String, GraphvizTheme> with) {
+    private record Role(String name, Function<GraphvizTheme, Color> get,
+                        BiFunction<GraphvizTheme, Color, GraphvizTheme> with) {
 
         @Override
         public String toString() {
@@ -46,8 +46,9 @@ class GraphvizThemeTest {
 
     @Test
     void defaultsAreTheSitePalette() {
-        assertEquals(new GraphvizTheme("#ffffff", "#1b1f3a", "#4f5677", "#ffffff", "#2457d6", "#f5f6fb", "#d4d8ea",
-                "#a85a00", "#fff6e5"), GraphvizTheme.defaults());
+        assertEquals(new GraphvizTheme(new Color("#ffffff"), new Color("#1b1f3a"), new Color("#4f5677"),
+                new Color("#ffffff"), new Color("#2457d6"), new Color("#f5f6fb"), new Color("#d4d8ea"),
+                new Color("#a85a00"), new Color("#fff6e5")), GraphvizTheme.defaults());
     }
 
     @ParameterizedTest(name = "{0}")
@@ -70,7 +71,7 @@ class GraphvizThemeTest {
     @ParameterizedTest
     @ValueSource(strings = {"#AABBCC", "#aabbcc", "#00000000", "#FfEe0080"})
     void hexColorsWithOrWithoutAlphaAreAccepted(String color) {
-        assertEquals(color, GraphvizTheme.defaults().withInk(color).ink());
+        assertEquals(color, new Color(color).toString());
     }
 
     static Stream<Arguments> refusedColors() {
@@ -80,13 +81,13 @@ class GraphvizThemeTest {
 
     @ParameterizedTest
     @MethodSource("refusedColors")
-    void anythingButAHexColorIsRefusedNamingTheRole(String color) {
-        List<Role> all = roles().toList();
-        for (Role role : all) {
-            IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                    () -> role.with().apply(GraphvizTheme.defaults(), color), role.name());
-            assertEquals(role.name() + " must be a #RRGGBB or #RRGGBBAA color: \"" + color + "\"",
-                    refused.getMessage());
-        }
+    void anythingButAHexColorIsRefusedAndQuoted(String text) {
+        assertEquals("a color must be #RRGGBB or #RRGGBBAA: \"" + text + "\"",
+                assertThrows(IllegalArgumentException.class, () -> new Color(text)).getMessage());
+    }
+
+    @Test
+    void aColorRefusesNull() {
+        assertThrows(NullPointerException.class, () -> new Color(null));
     }
 }

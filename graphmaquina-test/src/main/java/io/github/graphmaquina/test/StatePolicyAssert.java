@@ -32,7 +32,7 @@ public final class StatePolicyAssert<S extends Enum<S>, T extends Enum<T>> {
     /** The reason given for every identifier the policy does not name on its own. */
     public StatePolicyAssert<S, T> hasDefaultReason(@NonNull String expected) {
         StatePolicy<S, T> policy = Checks.subject(context, "default reason", expected, actual);
-        Checks.equal(context, "default reason", expected, policy.otherwise());
+        Checks.equal(context, "default reason", expected, policy.otherwiseReason());
         return this;
     }
 

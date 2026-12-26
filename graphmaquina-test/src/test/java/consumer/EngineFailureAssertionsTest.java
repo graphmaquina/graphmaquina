@@ -20,6 +20,8 @@ import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.error.WatchChainExceededException;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.AbortAssert;
@@ -210,7 +212,7 @@ class EngineFailureAssertionsTest {
             view.error(0).atUnresolved(LABELS, first, LabelStatus.VOID, Printing.PRINT).hasNoAction()
                     .hasCascadePathExactly(List.of("Parcel/ParcelStatus#p1"));
             view.error(1).atUnresolved(LABELS, second, LabelStatus.VOID, Printing.PRINT).hasNoAction();
-            view.journal().hasActionsExactly("Send").hasStatusesExactly(ActionStatus.THREW);
+            view.journal().hasActionsExactly(new ActionName("Send")).hasStatusesExactly(ActionStatus.THREW);
             TransitionFailureAssert.assertThat(failure).isAbort()
                     .at(PARCELS, parcel, ParcelStatus.HELD, Delivery.SEND, ParcelStatus.SENT).hasNoAction();
             assertEquals(ParcelStatus.HELD, parcel.status());
@@ -235,7 +237,7 @@ class EngineFailureAssertionsTest {
                     () -> registry.of(PARCELS).execute(parcel, Delivery.SEND));
             TransitionFailureAssert.assertThat(failure).isAfterCommit()
                     .at(PARCELS, parcel, ParcelStatus.HELD, Delivery.SEND, ParcelStatus.SENT)
-                    .hasHookNamed("audit").hasCauseSameAs(boom);
+                    .hasHookNamed(new HookName("audit")).hasCauseSameAs(boom);
             assertEquals(ParcelStatus.SENT, parcel.status());
             assertThrows(GraphAssertionError.class,
                     () -> TransitionFailureAssert.assertThat(failure).isAbort());
@@ -253,8 +255,8 @@ class EngineFailureAssertionsTest {
                     () -> registry.of(PARCELS).execute(parcel, Delivery.SEND));
             TransitionFailureAssert.assertThat(failure).isAbort()
                     .at(PARCELS, parcel, ParcelStatus.HELD, Delivery.SEND, ParcelStatus.SENT)
-                    .hasActionNamed("Send").hasCascadePathExactly(List.of("Parcel/ParcelStatus#p1"))
-                    .journal().hasActionsExactly("Send").hasStatusesExactly(ActionStatus.FAILED);
+                    .hasActionNamed(new ActionName("Send")).hasCascadePathExactly(List.of("Parcel/ParcelStatus#p1"))
+                    .journal().hasActionsExactly(new ActionName("Send")).hasStatusesExactly(ActionStatus.FAILED);
             assertEquals(ParcelStatus.HELD, parcel.status());
         }
     }

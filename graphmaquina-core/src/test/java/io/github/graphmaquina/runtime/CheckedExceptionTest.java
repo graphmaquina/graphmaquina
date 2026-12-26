@@ -44,6 +44,7 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
 import io.github.graphmaquina.fixtures.Sneaky;
+import io.github.graphmaquina.name.HookName;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -247,7 +248,7 @@ class CheckedExceptionTest {
         Doc doc = new Doc("1", DRAFT);
         AfterCommitException error = assertThrows(AfterCommitException.class, () -> machine.execute(doc, SUBMIT));
         assertSame(mail, error.getCause());
-        assertEquals("Notify", error.hook());
+        assertEquals(new HookName("Notify"), error.hook());
         assertEquals(REVIEW, doc.status());
     }
 

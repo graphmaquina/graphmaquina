@@ -3,6 +3,7 @@ package io.github.graphmaquina.test.probe;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.TransitionGuard;
+import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.internal.ResponseScript;
 import java.util.function.Consumer;
@@ -27,7 +28,7 @@ import lombok.NonNull;
  */
 public final class GuardProbe<E, S extends Enum<S>, T extends Enum<T>> implements TransitionGuard<E, S, T> {
 
-    private final String name;
+    private final GuardName name;
     private final CallTrace trace;
     @Getter
     private final ProbeCalls<GuardCall<E, S, T>> calls;
@@ -35,7 +36,7 @@ public final class GuardProbe<E, S extends Enum<S>, T extends Enum<T>> implement
     private final Object entry = new Object();
     private volatile Consumer<GuardContext<E, S, T>> onCall = context -> { };
 
-    private GuardProbe(String name, CallTrace trace) {
+    private GuardProbe(GuardName name, CallTrace trace) {
         this.name = name;
         this.trace = trace;
         this.calls = new ProbeCalls<>(name);
@@ -43,16 +44,13 @@ public final class GuardProbe<E, S extends Enum<S>, T extends Enum<T>> implement
     }
 
     /**
-     * The trace reports {@code name} exactly as given and nothing checks it against the graph, so pass the name
+     * The trace reports {@code label} exactly as given and nothing checks it against the graph, so pass the name
      * the graph gives this guard if the trace is to read like the graph. A null argument raises
-     * {@link NullPointerException} and a blank name {@link IllegalArgumentException}.
+     * {@link NullPointerException} and a blank label {@link IllegalArgumentException}.
      */
-    public static <E, S extends Enum<S>, T extends Enum<T>> GuardProbe<E, S, T> create(@NonNull String name,
+    public static <E, S extends Enum<S>, T extends Enum<T>> GuardProbe<E, S, T> create(@NonNull String label,
             @NonNull CallTrace trace) {
-        if (name.isBlank()) {
-            throw new IllegalArgumentException("name must not be blank");
-        }
-        return new GuardProbe<>(name, trace);
+        return new GuardProbe<>(new GuardName(label), trace);
     }
 
     /** Queues one verdict, answered after every response queued before it. */

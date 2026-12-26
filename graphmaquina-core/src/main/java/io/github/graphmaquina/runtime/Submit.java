@@ -113,15 +113,15 @@ final class Submit {
 
     /**
      * The message of the CompletionException that wraps {@code thrown}: its string, which CompletionException's
-     * one-argument constructor would read, printed as {@link Texts#shown} prints a value, and
+     * one-argument constructor would read, printed as {@link Texts#show} prints a value, and
      * {@code <toString threw <class name>>}, naming the Error, when printing it throws an Error, so that no failure to
      * print it keeps the future from failing.
      */
     private static String shown(Throwable thrown) {
         try {
-            return Texts.shown(thrown);
+            return Texts.show(thrown);
         } catch (Error fatal) {
-            return "<toString threw " + fatal.getClass().getName() + ">";
+            return Texts.describeUnprintable(fatal);
         }
     }
 }

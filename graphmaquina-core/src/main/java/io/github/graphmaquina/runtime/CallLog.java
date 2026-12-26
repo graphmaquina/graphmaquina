@@ -6,6 +6,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.Reaction;
 import io.github.graphmaquina.error.EligibilityCheckException;
+import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.Interrupts;
 import io.github.graphmaquina.internal.Texts;
 import java.lang.System.Logger;
@@ -45,18 +46,21 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class CallLog {
 
-    static final String LOGGER_NAME = "io.github.graphmaquina.runtime";
-    private static final Logger LOGGER = System.getLogger(LOGGER_NAME);
+    private static final Logger LOGGER = System.getLogger(CallLog.class.getPackageName());
     private static final AtomicLong IDS = new AtomicLong();
-    /** The label of the lines of a call. */
-    private static final String CALL = "call";
-    /** The label of the lines of an eligibility check. */
-    private static final String CHECK = "check";
+    /** What a log is of, by the label that starts each of its lines before the id. */
+    @RequiredArgsConstructor
+    enum Kind {
+        CALL("call"),
+        CHECK("check");
+
+        private final String label;
+    }
     /**
-     * The log of every call or check that finds both levels off: id 0, start 0, and it emits nothing, so its label
+     * The log of every call or check that finds both levels off: id 0, start 0, and it emits nothing, so its kind
      * is never printed.
      */
-    static final CallLog OFF = new CallLog(LOGGER, false, false, 0, 0, Optional.empty(), CALL);
+    static final CallLog OFF = new CallLog(LOGGER, false, false, 0, 0, Optional.empty(), Kind.CALL);
 
     private final Logger logger;
     @Getter(AccessLevel.PACKAGE)
@@ -73,8 +77,8 @@ final class CallLog {
     private final long startNanos;
     /** The id of the call whose commit triggered this watch reaction or automatic attempt, when that call logged. */
     private final Optional<Long> trigger;
-    /** What starts every line before its id: {@code call}, or {@code check} for an eligibility check. */
-    private final String label;
+    /** Whether the lines are those of a call or those of an eligibility check. */
+    private final Kind kind;
     /** The root entity's reference, once the engine registered it; kept only by a call that logs at DEBUG. */
     private Optional<EntityRef> entity = Optional.empty();
 
@@ -89,7 +93,7 @@ final class CallLog {
      * reads both levels once, and then the clock, unless both are off.
      */
     static CallLog open(Logger logger, Optional<Long> trigger) {
-        return open(logger, trigger, CALL);
+        return open(logger, trigger, Kind.CALL);
     }
 
     /**
@@ -102,16 +106,16 @@ final class CallLog {
 
     /** Opens the log of an eligibility check on {@code logger}; tests hand in one of their own. */
     static CallLog openCheck(Logger logger) {
-        return open(logger, Optional.empty(), CHECK);
+        return open(logger, Optional.empty(), Kind.CHECK);
     }
 
-    private static CallLog open(Logger logger, Optional<Long> trigger, String label) {
+    private static CallLog open(Logger logger, Optional<Long> trigger, Kind kind) {
         boolean debug = loggable(logger, Level.DEBUG);
         boolean trace = loggable(logger, Level.TRACE);
         if (!debug && !trace) {
             return OFF;
         }
-        return new CallLog(logger, debug, trace, IDS.incrementAndGet(), System.nanoTime(), trigger, label);
+        return new CallLog(logger, debug, trace, IDS.incrementAndGet(), System.nanoTime(), trigger, kind);
     }
 
     /** Whether {@code level} is loggable; a backend that throws anything but an Error is taken as saying no. */
@@ -132,7 +136,7 @@ final class CallLog {
      */
     void debug(String text) {
         if (debug) {
-            emit(Level.DEBUG, label + "=" + id + " " + text);
+            emit(Level.DEBUG, kind.label + "=" + id + " " + text);
         }
     }
 
@@ -142,7 +146,7 @@ final class CallLog {
      */
     void trace(int depth, String text) {
         if (trace) {
-            emit(Level.TRACE, label + "=" + id + " depth=" + depth + " " + text);
+            emit(Level.TRACE, kind.label + "=" + id + " depth=" + depth + " " + text);
         }
     }
 
@@ -152,7 +156,7 @@ final class CallLog {
      */
     void trace(String text) {
         if (trace) {
-            emit(Level.TRACE, label + "=" + id + " " + text);
+            emit(Level.TRACE, kind.label + "=" + id + " " + text);
         }
     }
 
@@ -171,8 +175,8 @@ final class CallLog {
      * {@code start <machine> <request>[ trigger=<id>]}: the identifier execute or an eligibility check was asked for,
      * reevaluate, advance, or {@code choose} followed by its candidates, as {@link Choices#choose} prints them.
      */
-    void start(MachineKey<?, ?, ?> machine, String request) {
-        debug("start " + machine + " " + request + (trigger.isPresent() ? " trigger=" + trigger.get() : ""));
+    void start(MachineKey<?, ?, ?> machine, String description) {
+        debug("start " + machine + " " + description + (trigger.isPresent() ? " trigger=" + trigger.get() : ""));
     }
 
     /** Keeps the reference the engine registered for the root entity, which the end and failed lines print. */
@@ -190,8 +194,8 @@ final class CallLog {
     void committed(List<LogEntry> entries) {
         for (int index = 0; index < entries.size(); index++) {
             switch (entries.get(index)) {
-                case LogEntry.Hop hop -> debug("committed " + show(hop.ref()) + " " + hop.from().name() + " -"
-                        + hop.spec().transition().name() + "-> " + hop.to().name() + " depth=" + hop.depth());
+                case LogEntry.Hop hop -> debug("committed " + show(hop.ref()) + " " + EdgeTexts.describe(hop.from(),
+                        hop.spec().transition(), hop.to()) + " depth=" + hop.depth());
                 case LogEntry.Start start -> debug("started " + show(start.ref()) + " " + start.previous().name()
                         + " -> " + start.initial().name() + " parent=" + show(start.parent()) + " node="
                         + start.node().name() + " depth=" + start.depth());
@@ -255,21 +259,21 @@ final class CallLog {
     }
 
     private String elapsed() {
-        return micros(System.nanoTime() - startNanos);
+        return showMicros(System.nanoTime() - startNanos);
     }
 
     /**
      * {@code value.toString()}, {@code <toString returned null>} when that answers null, or
      * {@code <toString threw <class name>>} when it throws anything but an Error, a checked exception included, as
-     * {@link Texts#shown} prints it, which interrupts the thread again for an InterruptedException; an Error
+     * {@link Texts#show} prints it, which interrupts the thread again for an InterruptedException; an Error
      * propagates.
      */
     static String show(Object value) {
-        return Texts.shown(value);
+        return Texts.show(value);
     }
 
     /** {@code nanos} as whole microseconds: {@code <n>us}. */
-    static String micros(long nanos) {
+    static String showMicros(long nanos) {
         return nanos / 1000 + "us";
     }
 }

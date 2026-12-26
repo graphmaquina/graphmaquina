@@ -26,13 +26,13 @@ class SubmachineValidationTest {
     private static final List<String> PAYMENT_TERMINALS = List.of("CAPTURED", "DECLINED", "VOIDED");
 
     private static TransitionOutline move(String from, String transition, String to) {
-        return new TransitionOutline(from, transition, to, TransitionKind.MOVE, Optional.empty());
+        return NamedOutlines.edge(from, transition, to, TransitionKind.MOVE, Optional.empty());
     }
 
     /** An action edge with an optional onFailure and any number of recovery identifiers. */
     private static TransitionOutline action(String from, String transition, String to, Optional<String> onFailure,
                                             String... recoveries) {
-        return new TransitionOutline(from, transition, to, TransitionKind.ACTION, onFailure, List.of(recoveries),
+        return NamedOutlines.edge(from, transition, to, TransitionKind.ACTION, onFailure, List.of(recoveries),
                 false, false, false, List.of());
     }
 
@@ -46,22 +46,22 @@ class SubmachineValidationTest {
     private static List<PolicyOutline> policies() {
         List<PolicyOutline> policies = new ArrayList<>();
         for (String state : STATES) {
-            policies.add(new PolicyOutline(state, state + " rejects the rest", Map.of()));
+            policies.add(NamedOutlines.policy(state, state + " rejects the rest", Map.of()));
         }
         return policies;
     }
 
     private static ExitOutline exit(String terminal, String transition) {
-        return new ExitOutline(terminal, transition);
+        return NamedOutlines.exit(terminal, transition);
     }
 
     private static SubmachineOutline payments(String state, ExitOutline... exits) {
-        return new SubmachineOutline(state, PAYMENTS, PAYMENT_TERMINALS, List.of(exits));
+        return NamedOutlines.submachine(state, PAYMENTS, PAYMENT_TERMINALS, List.of(exits));
     }
 
     private static MachineOutline outline(List<TransitionOutline> edges, List<WatchOutline> watches,
                                           SubmachineOutline... submachines) {
-        return new MachineOutline(ORDERS, STATES, CATALOG, "NEW", Set.of("SHIPPED", "CANCELLED"),
+        return NamedOutlines.machine(ORDERS, STATES, CATALOG, "NEW", Set.of("SHIPPED", "CANCELLED"),
                 Set.of("PAYMENT_DECLINED"), edges, policies(), watches, List.of(submachines), List.of());
     }
 
@@ -145,7 +145,7 @@ class SubmachineValidationTest {
                                 exit("VOIDED", "CANCEL")),
                         payments("NEW", exit("CAPTURED", "CHARGE"), exit("DECLINED", "DECLINE"),
                                 exit("VOIDED", "CANCEL")),
-                        new SubmachineOutline("NEW", "Order/CheckStatus", List.of("CLEARED", "FLAGGED"),
+                        NamedOutlines.submachine("NEW", "Order/CheckStatus", List.of("CLEARED", "FLAGGED"),
                                 List.of(exit("CLEARED", "CHARGE"), exit("FLAGGED", "CANCEL")))));
     }
 
@@ -161,7 +161,7 @@ class SubmachineValidationTest {
                 action("NEW", "CANCEL", "CANCELLED", Optional.of("DECLINE")),
                 move("PAID", "SHIP", "SHIPPED"), move("PAYMENT_DECLINED", "RETRY", "NEW"),
                 move("PAYMENT_DECLINED", "CANCEL", "CANCELLED"));
-        List<WatchOutline> watches = List.of(new WatchOutline("NEW", List.of("CANCEL", "CHARGE", "CANCEL")));
+        List<WatchOutline> watches = List.of(NamedOutlines.watch("NEW", List.of("CANCEL", "CHARGE", "CANCEL")));
         MachineOutline outline = outline(edges, watches,
                 payments("NEW", exit("CAPTURED", "CHARGE"), exit("DECLINED", "DECLINE"), exit("VOIDED", "CANCEL")));
         assertEquals(List.of(
@@ -193,7 +193,7 @@ class SubmachineValidationTest {
                 move("NEW", "DECLINE", "PAYMENT_DECLINED"), move("NEW", "CANCEL", "CANCELLED"),
                 move("PAID", "SHIP", "SHIPPED"), action("PAYMENT_DECLINED", "RETRY", "NEW", Optional.of("CANCEL")),
                 move("PAYMENT_DECLINED", "CANCEL", "CANCELLED"));
-        List<WatchOutline> watches = List.of(new WatchOutline("PAYMENT_DECLINED", List.of("CANCEL")));
+        List<WatchOutline> watches = List.of(NamedOutlines.watch("PAYMENT_DECLINED", List.of("CANCEL")));
         assertEquals(List.of(), MachineOutlineValidator.validate(outline(edges, watches,
                 payments("NEW", exit("CAPTURED", "CHARGE"), exit("DECLINED", "DECLINE"), exit("VOIDED", "CANCEL")))));
     }
@@ -226,9 +226,9 @@ class SubmachineValidationTest {
                 () -> outline(edges(), List.of(), payments("NEW", exit("CAPTURED", "REFUND"))));
         assertEquals("Order/OrderStatus: submachine.exit REFUND is not one of [CHARGE, DECLINE, RETRY, SHIP, CANCEL]",
                 identifier.getMessage());
-        MachineOutline foreign = outline(edges(), List.of(), new SubmachineOutline("NEW", PAYMENTS,
+        MachineOutline foreign = outline(edges(), List.of(), NamedOutlines.submachine("NEW", PAYMENTS,
                 List.of("NEW", "SETTLED"), List.of(exit("SETTLED", "CHARGE"), exit("NEW", "CANCEL"))));
-        assertEquals(List.of(new SubmachineOutline("NEW", PAYMENTS, List.of("NEW", "SETTLED"),
+        assertEquals(List.of(NamedOutlines.submachine("NEW", PAYMENTS, List.of("NEW", "SETTLED"),
                 List.of(exit("SETTLED", "CHARGE"), exit("NEW", "CANCEL")))), foreign.submachines());
     }
 
@@ -236,13 +236,13 @@ class SubmachineValidationTest {
     void aSubmachineOutlineKeepsReadOnlyCopiesAndAnOutlineWithoutOneHoldsNone() {
         List<String> terminals = new ArrayList<>(PAYMENT_TERMINALS);
         List<ExitOutline> exits = new ArrayList<>(List.of(exit("CAPTURED", "CHARGE"), exit("CAPTURED", "CHARGE")));
-        SubmachineOutline binding = new SubmachineOutline("NEW", PAYMENTS, terminals, exits);
+        SubmachineOutline binding = NamedOutlines.submachine("NEW", PAYMENTS, terminals, exits);
         terminals.clear();
         exits.clear();
-        assertEquals(PAYMENT_TERMINALS, binding.childTerminals());
+        assertEquals(NamedOutlines.states(PAYMENT_TERMINALS), binding.childTerminals());
         assertEquals(List.of(exit("CAPTURED", "CHARGE"), exit("CAPTURED", "CHARGE")), binding.exits());
         assertThrows(UnsupportedOperationException.class, () -> binding.exits().add(exit("VOIDED", "CANCEL")));
-        MachineOutline plain = new MachineOutline(ORDERS, STATES, CATALOG, "NEW", Set.of("SHIPPED", "CANCELLED"),
+        MachineOutline plain = NamedOutlines.machine(ORDERS, STATES, CATALOG, "NEW", Set.of("SHIPPED", "CANCELLED"),
                 Set.of("PAYMENT_DECLINED"), edges(), policies(), List.of());
         assertEquals(List.of(), plain.submachines());
     }

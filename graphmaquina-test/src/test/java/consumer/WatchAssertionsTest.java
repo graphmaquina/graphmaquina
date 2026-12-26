@@ -12,6 +12,7 @@ import io.github.graphmaquina.api.WatchCondition;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.WatchBuilder;
+import io.github.graphmaquina.name.ConditionName;
 import io.github.graphmaquina.test.GraphAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.WatchAssert;
@@ -64,11 +65,11 @@ class WatchAssertionsTest {
         WatchAssert<String, WatchState, WatchId> watch =
                 GraphAssert.assertThat(graph).watch(WatchState.WAITING);
         watch.hasPeer(TestDomain.KEY).hasRulesExactly(List.of(
-                new WatchRuleExpectation<>("first", WatchId.FINISH),
-                new WatchRuleExpectation<>("second", WatchId.FINISH)));
+                new WatchRuleExpectation<>(new ConditionName("first"), WatchId.FINISH),
+                new WatchRuleExpectation<>(new ConditionName("second"), WatchId.FINISH)));
         assertThrows(GraphAssertionError.class, () -> watch.hasRulesExactly(List.of(
-                new WatchRuleExpectation<>("second", WatchId.FINISH),
-                new WatchRuleExpectation<>("first", WatchId.FINISH))));
+                new WatchRuleExpectation<>(new ConditionName("second"), WatchId.FINISH),
+                new WatchRuleExpectation<>(new ConditionName("first"), WatchId.FINISH))));
         assertEquals(0, calls.get());
     }
 
@@ -206,7 +207,7 @@ class WatchAssertionsTest {
         assertEquals("condition is marked non-null but is null", assertThrows(NullPointerException.class,
                 () -> new WatchRuleExpectation<>(null, WatchId.FINISH)).getMessage());
         assertEquals("transition is marked non-null but is null", assertThrows(NullPointerException.class,
-                () -> new WatchRuleExpectation<WatchId>("ready", null)).getMessage());
+                () -> new WatchRuleExpectation<WatchId>(new ConditionName("ready"), null)).getMessage());
     }
 
     // --- one null-subject case per expectation method -----------------------------------------------
@@ -229,7 +230,7 @@ class WatchAssertionsTest {
     // --- helpers -----------------------------------------------------------------------------------
 
     private static WatchRuleExpectation<WatchId> rule(String condition, WatchId transition) {
-        return new WatchRuleExpectation<>(condition, transition);
+        return new WatchRuleExpectation<>(new ConditionName(condition), transition);
     }
 
     private static WatchAssert<String, WatchState, WatchId> watch(
@@ -251,7 +252,7 @@ class WatchAssertionsTest {
                 .watch(WatchState.WAITING, TestDomain.KEY, owner -> List.<Entity>of(),
                         peer -> Optional.of("owner"));
         for (WatchRuleExpectation<WatchId> rule : rules) {
-            watch = watch.when(rule.condition(), condition).execute(rule.transition());
+            watch = watch.when(rule.condition().value(), condition).execute(rule.transition());
         }
         return watch.endWatch().build();
     }

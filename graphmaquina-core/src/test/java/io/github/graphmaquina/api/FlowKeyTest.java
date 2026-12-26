@@ -51,11 +51,11 @@ class FlowKeyTest {
 
     @Test
     void aNullNameOrTypeIsRefusedByName() {
-        assertEquals("name is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals("label is marked non-null but is null", assertThrows(NullPointerException.class,
                 () -> FlowKey.of(null, String.class)).getMessage());
         assertEquals("type is marked non-null but is null", assertThrows(NullPointerException.class,
                 () -> FlowKey.of("batch", null)).getMessage());
-        assertEquals("name is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals("label is marked non-null but is null", assertThrows(NullPointerException.class,
                 () -> FlowKey.visible(null, String.class)).getMessage());
         assertEquals("type is marked non-null but is null", assertThrows(NullPointerException.class,
                 () -> FlowKey.visible("batch", null)).getMessage());

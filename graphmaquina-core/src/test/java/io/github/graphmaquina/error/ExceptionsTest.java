@@ -19,6 +19,9 @@ import io.github.graphmaquina.api.SubmachineStart;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.api.TransitionRecord;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.HookName;
 import java.time.DayOfWeek;
 import java.time.Month;
 import java.util.ArrayList;
@@ -34,11 +37,17 @@ class ExceptionsTest {
     private static final MachineCall CALL = new MachineCall(KEY, "e",
             CallRequest.EXECUTE, Optional.of(Month.JANUARY), CallOrigin.APPLICATION);
     private static final ActionRecord RAN =
-            new ActionRecord(KEY, "e", DayOfWeek.MONDAY, Month.JANUARY, DayOfWeek.TUESDAY, "A", 0, ActionStatus.OK);
+            new ActionRecord(KEY, "e", DayOfWeek.MONDAY, Month.JANUARY, DayOfWeek.TUESDAY, new ActionName("A"), 0,
+            ActionStatus.OK);
+
+    private static CascadeStep step(String identity) {
+        return new CascadeStep(KEY, Optional.of(identity));
+    }
 
     private static AbortDetails details() {
         return new AbortDetails(KEY, "e", Optional.of(DayOfWeek.MONDAY), Optional.of(Month.JANUARY),
-                Optional.of(DayOfWeek.TUESDAY), Optional.of("A"), List.of("String/DayOfWeek#e"), List.of(RAN));
+                Optional.of(DayOfWeek.TUESDAY), Optional.of(new ActionName("A")),
+                List.of(step("e")), List.of(RAN));
     }
 
     @Test
@@ -71,7 +80,7 @@ class ExceptionsTest {
         assertEquals(Optional.of(DayOfWeek.MONDAY), error.from());
         assertEquals(Optional.of(Month.JANUARY), error.transition());
         assertEquals(Optional.of(DayOfWeek.TUESDAY), error.to());
-        assertEquals(Optional.of("A"), error.action());
+        assertEquals(Optional.of(new ActionName("A")), error.action());
         assertTrue(error.getMessage().contains("MONDAY -JANUARY-> TUESDAY"));
         assertTrue(error.getMessage().contains("[route String/DayOfWeek#e]"));
     }
@@ -120,9 +129,12 @@ class ExceptionsTest {
         UnhandledFailureException unhandled = new UnhandledFailureException(CALL, details(), "declined");
         assertEquals("declined", unhandled.reason());
         assertEquals(CallPhase.ACTION, unhandled.phase());
-        CascadeCycleException cycle =
-                new CascadeCycleException(CALL, details(), List.of("a", "b", "a"), Month.MAY, Month.JULY);
-        assertTrue(cycle.getMessage().contains("a → b → a"));
+        CascadeCycleException cycle = new CascadeCycleException(CALL, details(),
+                List.of(step("a"), step("b"), step("a")), Month.MAY, Month.JULY);
+        assertEquals("transition aborted in String/DayOfWeek MONDAY -JANUARY-> TUESDAY: cascade cycle "
+                + "String/DayOfWeek#a → String/DayOfWeek#b → String/DayOfWeek#a; in flight running MAY and requested "
+                + "JULY [route String/DayOfWeek#e]", cycle.getMessage());
+        assertEquals(List.of(step("a"), step("b"), step("a")), cycle.route());
         assertEquals(Month.MAY, cycle.inFlightTransition());
         assertEquals(Month.JULY, cycle.requestedTransition());
         assertEquals(CallPhase.ACTION, cycle.phase());
@@ -174,10 +186,11 @@ class ExceptionsTest {
     void afterCommitCarriesTheHookTheHopAndTheRecords() {
         IllegalStateException cause = new IllegalStateException("ledger down");
         TransitionRecord<String, DayOfWeek, Month> hop = new TransitionRecord<>(KEY, "e", DayOfWeek.MONDAY,
-                Month.JANUARY, DayOfWeek.TUESDAY, TransitionKind.ACTION, Optional.of("A"), 0);
-        AfterCommitException error = new AfterCommitException(CALL, List.of(RAN), List.of(hop), hop, "bookHold", cause);
+                Month.JANUARY, DayOfWeek.TUESDAY, TransitionKind.ACTION, Optional.of(new ActionName("A")), 0);
+        AfterCommitException error = new AfterCommitException(CALL, List.of(RAN), List.of(hop), hop,
+                new HookName("bookHold"), cause);
         assertSame(cause, error.getCause());
-        assertEquals("bookHold", error.hook());
+        assertEquals(new HookName("bookHold"), error.hook());
         assertSame(hop, error.hop());
         assertEquals(List.of(hop), error.records());
         assertEquals(CallPhase.HOOK, error.phase());
@@ -196,7 +209,8 @@ class ExceptionsTest {
         SubmachineStart<Integer, Month, DayOfWeek> start = new SubmachineStart<>(child, 7, Month.MAY, Month.JANUARY,
                 KEY, "e", DayOfWeek.TUESDAY, 0);
         List<SubmachineStart<?, ?, ?>> starts = new ArrayList<>(List.of(start));
-        AfterCommitException error = new AfterCommitException(CALL, List.of(), List.of(hop), starts, hop, "audit",
+        AfterCommitException error = new AfterCommitException(CALL, List.of(), List.of(hop), starts, hop,
+                new HookName("audit"),
                 new IllegalStateException("down"));
         starts.clear();
         assertEquals(List.of(start), error.starts());
@@ -224,12 +238,13 @@ class ExceptionsTest {
     void anEligibilityCheckCarriesWhatItAskedAndKeepsItsMessage() {
         IllegalStateException cause = new IllegalStateException("guard down");
         EligibilityCheckException error = new EligibilityCheckException(KEY, "e", Month.JANUARY,
-                Optional.of(DayOfWeek.MONDAY), Optional.of("reviewed"), "the check failed", Optional.of(cause));
+                Optional.of(DayOfWeek.MONDAY), Optional.of(new GuardName("reviewed")), "the check failed",
+                Optional.of(cause));
         assertEquals(KEY, error.key());
         assertEquals("e", error.entity());
         assertEquals(Month.JANUARY, error.transition());
         assertEquals(Optional.of(DayOfWeek.MONDAY), error.from());
-        assertEquals(Optional.of("reviewed"), error.guard());
+        assertEquals(Optional.of(new GuardName("reviewed")), error.guard());
         assertEquals("the check failed", error.getMessage());
         assertSame(cause, error.getCause());
         assertFalse(CallFailedException.class.isInstance(error));
@@ -268,7 +283,7 @@ class ExceptionsTest {
     }
 
     private static EligibilityCheckException check(MachineKey<?, ?, ?> key, Object entity, Enum<?> transition,
-                                                   Optional<Enum<?>> from, Optional<String> guard, String message,
+                                                   Optional<Enum<?>> from, Optional<GuardName> guard, String message,
                                                    Optional<Throwable> cause) {
         return new EligibilityCheckException(key, entity, transition, from, guard, message, cause);
     }

@@ -1,15 +1,14 @@
 package io.github.graphmaquina.export;
 
-import java.util.regex.Pattern;
 import lombok.NonNull;
 
 /**
- * The colors {@link GraphvizExporter} draws with, by role. Each color is a hex {@code #RRGGBB} or {@code #RRGGBBAA}
- * value, in either case; an alpha of {@code 00} makes a role transparent. Start from {@link #defaults()} and change
- * the roles you need with their {@code with} methods, each of which returns a copy with that one role changed:
+ * The colors {@link GraphvizExporter} draws with, by role. Start from {@link #defaults()} and change the roles
+ * you need with their {@code with} methods, each of which returns a copy with that one role changed:
  *
  * <pre>{@code
- * GraphvizTheme green = GraphvizTheme.defaults().withInk("#0b3d2e").withAutomatic("#087a62");
+ * GraphvizTheme green = GraphvizTheme.defaults()
+ *         .withInk(new Color("#0b3d2e")).withAutomatic(new Color("#087a62"));
  * }</pre>
  *
  * <p>The defaults are the light palette of graphmaquina.dev. Fonts, sizes and spacing are not part of a theme.
@@ -25,85 +24,61 @@ import lombok.NonNull;
  * @param watch the outline and text of a watch note, and its dashed line
  * @param watchFill the body of a watch note
  */
-public record GraphvizTheme(@NonNull String canvas, @NonNull String ink, @NonNull String muted,
-                            @NonNull String stateFill, @NonNull String automatic, @NonNull String clusterFill,
-                            @NonNull String clusterBorder, @NonNull String watch, @NonNull String watchFill) {
+public record GraphvizTheme(@NonNull Color canvas, @NonNull Color ink, @NonNull Color muted,
+                            @NonNull Color stateFill, @NonNull Color automatic, @NonNull Color clusterFill,
+                            @NonNull Color clusterBorder, @NonNull Color watch, @NonNull Color watchFill) {
 
-    private static final Pattern COLOR = Pattern.compile("#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?");
-
-    private static final GraphvizTheme DEFAULTS = new GraphvizTheme("#ffffff", "#1b1f3a", "#4f5677", "#ffffff",
-            "#2457d6", "#f5f6fb", "#d4d8ea", "#a85a00", "#fff6e5");
-
-    /**
-     * Checks every role, in declaration order.
-     *
-     * @throws IllegalArgumentException naming the first role whose color is not {@code #RRGGBB} or {@code #RRGGBBAA}
-     */
-    public GraphvizTheme {
-        requireColor("canvas", canvas);
-        requireColor("ink", ink);
-        requireColor("muted", muted);
-        requireColor("stateFill", stateFill);
-        requireColor("automatic", automatic);
-        requireColor("clusterFill", clusterFill);
-        requireColor("clusterBorder", clusterBorder);
-        requireColor("watch", watch);
-        requireColor("watchFill", watchFill);
-    }
+    private static final GraphvizTheme DEFAULTS = new GraphvizTheme(new Color("#ffffff"), new Color("#1b1f3a"),
+            new Color("#4f5677"), new Color("#ffffff"), new Color("#2457d6"), new Color("#f5f6fb"),
+            new Color("#d4d8ea"), new Color("#a85a00"), new Color("#fff6e5"));
 
     /** The light palette of graphmaquina.dev: indigo ink on white, blue automatic edges, amber watches. */
     public static GraphvizTheme defaults() {
         return DEFAULTS;
     }
 
-    public GraphvizTheme withCanvas(String canvas) {
+    public GraphvizTheme withCanvas(Color canvas) {
         return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
                 watchFill);
     }
 
-    public GraphvizTheme withInk(String ink) {
+    public GraphvizTheme withInk(Color ink) {
         return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
                 watchFill);
     }
 
-    public GraphvizTheme withMuted(String muted) {
+    public GraphvizTheme withMuted(Color muted) {
         return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
                 watchFill);
     }
 
-    public GraphvizTheme withStateFill(String stateFill) {
+    public GraphvizTheme withStateFill(Color stateFill) {
         return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
                 watchFill);
     }
 
-    public GraphvizTheme withAutomatic(String automatic) {
+    public GraphvizTheme withAutomatic(Color automatic) {
         return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
                 watchFill);
     }
 
-    public GraphvizTheme withClusterFill(String clusterFill) {
+    public GraphvizTheme withClusterFill(Color clusterFill) {
         return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
                 watchFill);
     }
 
-    public GraphvizTheme withClusterBorder(String clusterBorder) {
+    public GraphvizTheme withClusterBorder(Color clusterBorder) {
         return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
                 watchFill);
     }
 
-    public GraphvizTheme withWatch(String watch) {
+    public GraphvizTheme withWatch(Color watch) {
         return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
                 watchFill);
     }
 
-    public GraphvizTheme withWatchFill(String watchFill) {
+    public GraphvizTheme withWatchFill(Color watchFill) {
         return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
                 watchFill);
-    }
-
-    private static void requireColor(String role, String color) {
-        if (!COLOR.matcher(color).matches()) {
-            throw new IllegalArgumentException(role + " must be a #RRGGBB or #RRGGBBAA color: \"" + color + "\"");
-        }
     }
 }

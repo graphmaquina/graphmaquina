@@ -1,6 +1,7 @@
 package io.github.graphmaquina.error;
 
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.name.GuardName;
 import java.util.Optional;
 import lombok.Getter;
 import lombok.NonNull;
@@ -22,7 +23,7 @@ public final class EligibilityCheckException extends StateMachineException {
     private final Optional<Enum<?>> from;
 
     /** The guard the check was running; empty when it failed outside one. */
-    private final Optional<String> guard;
+    private final Optional<GuardName> guard;
 
     /** See {@link #guardFailure()}; Lombok generates no accessor, since the class declares it. */
     private final Optional<Throwable> guardFailure;
@@ -30,7 +31,7 @@ public final class EligibilityCheckException extends StateMachineException {
     /** A failure of a check that no guard's own throwable caused. */
     public EligibilityCheckException(@NonNull MachineKey<?, ?, ?> key, @NonNull Object entity,
                                      @NonNull Enum<?> transition, @NonNull Optional<Enum<?>> from,
-                                     @NonNull Optional<String> guard, @NonNull String message,
+                                     @NonNull Optional<GuardName> guard, @NonNull String message,
                                      @NonNull Optional<Throwable> cause) {
         this(key, entity, transition, from, guard, message, cause, Optional.empty());
     }
@@ -41,7 +42,7 @@ public final class EligibilityCheckException extends StateMachineException {
      */
     public EligibilityCheckException(@NonNull MachineKey<?, ?, ?> key, @NonNull Object entity,
                                      @NonNull Enum<?> transition, @NonNull Optional<Enum<?>> from,
-                                     @NonNull Optional<String> guard, @NonNull String message,
+                                     @NonNull Optional<GuardName> guard, @NonNull String message,
                                      @NonNull Optional<Throwable> cause, @NonNull Optional<Throwable> guardFailure) {
         super(message);
         this.key = key;

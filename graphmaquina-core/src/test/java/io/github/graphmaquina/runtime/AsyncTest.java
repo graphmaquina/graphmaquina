@@ -44,6 +44,7 @@ import io.github.graphmaquina.fixtures.OrderGraphs;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import io.github.graphmaquina.fixtures.Probe;
+import io.github.graphmaquina.name.GuardName;
 import java.io.IOException;
 import java.time.Duration;
 import java.lang.reflect.InvocationHandler;
@@ -430,7 +431,7 @@ class AsyncTest {
         assertInstanceOf(Outcome.Rejected.class, outcome);
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
                 (Outcome.Rejected<Doc, DocStatus, DocTransition>) outcome;
-        assertEquals(Optional.of("Slow"), rejected.guard());
+        assertEquals(Optional.of(new GuardName("Slow")), rejected.guard());
     }
 
     @Test

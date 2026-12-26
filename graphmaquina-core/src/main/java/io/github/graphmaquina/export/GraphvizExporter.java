@@ -1,10 +1,15 @@
 package io.github.graphmaquina.export;
 
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import lombok.NonNull;
 
 /**
@@ -55,10 +60,10 @@ import lombok.NonNull;
 public final class GraphvizExporter {
 
     /**
-     * The font of every text: a PostScript name Graphviz knows, so that it sizes boxes with Helvetica's widths even
-     * where it has no font library, and writes SVG text as {@code Helvetica,sans-Serif}.
+     * The attribute that sets the font of every text: a PostScript name Graphviz knows, so that it sizes boxes with
+     * Helvetica's widths even where it has no font library, and writes SVG text as {@code Helvetica,sans-Serif}.
      */
-    private static final String FONT = "Helvetica";
+    private static final String FONT_DECLARATION = "fontname=Helvetica";
 
     /** The end of a left-aligned line in an HTML-like label. */
     private static final String LINE = "<br align=\"left\"/>";
@@ -75,17 +80,18 @@ public final class GraphvizExporter {
 
     /** Every declared edge, parallels included, in the view's order, and every sub-machine as a cluster. */
     public static String render(@NonNull GraphView view, @NonNull GraphvizTheme theme) {
-        StringBuilder out = new StringBuilder("digraph ").append(quote(view.name())).append(" {\n");
+        StringBuilder out = new StringBuilder("digraph ").append(quote(view.name().value())).append(" {\n");
         out.append("    graph [rankdir=LR, bgcolor=").append(quote(theme.canvas()))
-                .append(", pad=\"0.3\", nodesep=\"0.45\", ranksep=\"0.7\", fontname=").append(FONT)
+                .append(", pad=\"0.3\", nodesep=\"0.45\", ranksep=\"0.7\", ").append(FONT_DECLARATION)
                 .append(", fontsize=12, fontcolor=").append(quote(theme.ink()))
-                .append(", labelloc=t, labeljust=l, label=<").append(bold(view.name())).append(">];\n");
+                .append(", labelloc=t, labeljust=l, label=<").append(bold(view.name().value())).append(">];\n");
         out.append("    node [shape=box, style=\"rounded,filled\", color=").append(quote(theme.ink()))
                 .append(", fillcolor=").append(quote(theme.stateFill())).append(", fontcolor=")
-                .append(quote(theme.ink())).append(", fontname=").append(FONT)
+                .append(quote(theme.ink())).append(", ").append(FONT_DECLARATION)
                 .append(", fontsize=12, penwidth=1.2, margin=\"0.18,0.06\"];\n");
-        out.append("    edge [color=").append(quote(theme.muted())).append(", fontcolor=").append(quote(theme.ink()))
-                .append(", fontname=").append(FONT).append(", fontsize=10, penwidth=1.1, arrowsize=0.7];\n");
+        out.append("    edge [color=").append(quote(theme.muted())).append(", fontcolor=")
+                .append(quote(theme.ink())).append(", ").append(FONT_DECLARATION)
+                .append(", fontsize=10, penwidth=1.1, arrowsize=0.7];\n");
         if (!view.submachines().isEmpty()) {
             out.append("    compound=true;\n");
         }
@@ -94,48 +100,60 @@ public final class GraphvizExporter {
     }
 
     /**
+     * The identifier of a node, a note or a cluster in the document. The exporter allocates each one, so a name of the
+     * graph, which may be any text, is a label and never one of these.
+     */
+    private record DotId(String value) {
+
+        @Override
+        public String toString() {
+            return value;
+        }
+    }
+
+    /**
      * One graph of the drawing, the view's own or a sub-machine's, whose IDs carry {@code prefix}, drawn with
      * {@code theme}: its states by internal ID in allocation order, the index of each bound state among the view's
      * sub-machines, and each state's policy.
      */
-    private record Level(GraphView view, String prefix, GraphvizTheme theme, Map<String, String> nodes,
-                         Map<String, Integer> bound, Map<String, PolicyView> policies) {
+    private record Level(GraphView view, String prefix, GraphvizTheme theme, Map<StateName, DotId> nodes,
+                         Map<StateName, Integer> bound, Map<StateName, PolicyView> policies) {
 
         static Level of(GraphView view, String prefix, GraphvizTheme theme) {
-            Map<String, String> nodes = new LinkedHashMap<>();
-            view.states().forEach((String state) -> addState(nodes, state));
+            Map<StateName, DotId> nodes = new LinkedHashMap<>();
+            view.states().forEach((StateName state) -> addState(nodes, state));
             for (TransitionView transition : view.transitions()) {
                 addState(nodes, transition.from());
                 addState(nodes, transition.to());
             }
             addState(nodes, view.initial());
-            view.terminals().stream().sorted().forEach((String state) -> addState(nodes, state));
+            view.terminals().stream().sorted().forEach((StateName state) -> addState(nodes, state));
             for (WatchView watch : view.watches()) {
                 addState(nodes, watch.state());
             }
-            Map<String, Integer> bound = new LinkedHashMap<>();
+            Map<StateName, Integer> bound = new LinkedHashMap<>();
             for (int j = 0; j < view.submachines().size(); j++) {
                 bound.putIfAbsent(view.submachines().get(j).state(), j);
             }
-            Map<String, PolicyView> policies = new LinkedHashMap<>();
+            Map<StateName, PolicyView> policies = new LinkedHashMap<>();
             for (PolicyView policy : view.policies()) {
                 policies.putIfAbsent(policy.state(), policy);
             }
             return new Level(view, prefix, theme, nodes, bound, policies);
         }
 
-        private static void addState(Map<String, String> nodes, String state) {
-            nodes.computeIfAbsent(state, (String ignored) -> "n" + nodes.size());
+        private static void addState(Map<StateName, DotId> nodes, StateName state) {
+            nodes.computeIfAbsent(state, (StateName ignored) -> new DotId("n" + nodes.size()));
         }
 
         void render(StringBuilder out, String indent) {
-            out.append(indent).append(prefix).append("initial [shape=point, width=0.14, height=0.14, fillcolor=")
+            out.append(indent).append(initial()).append(" [shape=point, width=0.14, height=0.14, fillcolor=")
                     .append(quote(theme.ink())).append(", label=\"\"];\n");
-            nodes.forEach((String state, String id) -> {
+            nodes.forEach((StateName state, DotId id) -> {
                 if (bound.containsKey(state)) {
                     return;
                 }
-                out.append(indent).append(prefix).append(id).append(" [label=").append(quote(state));
+                out.append(indent).append(prefix).append(id).append(" [label=").append(quote(state.value()));
                 if (view.terminals().contains(state)) {
                     out.append(", peripheries=2, fillcolor=").append(quote(theme.ink())).append(", fontcolor=")
                             .append(quote(theme.stateFill()));
@@ -160,12 +178,12 @@ public final class GraphvizExporter {
                 String inner = indent + "    ";
                 SubmachineView submachine = view.submachines().get(j);
                 out.append(indent).append("subgraph ").append(cluster(j)).append(" {\n");
-                out.append(inner).append("label=<").append(bold(submachine.state())).append("<font color=")
-                        .append(quote(theme.muted())).append(">: ").append(html(submachine.child().name()))
+                out.append(inner).append("label=<").append(bold(submachine.state().value())).append("<font color=")
+                        .append(quote(theme.muted())).append(">: ").append(html(submachine.child().name().value()))
                         .append("</font>>;\n");
                 out.append(inner).append("graph [style=\"rounded,filled\", color=")
-                        .append(quote(theme.clusterBorder())).append(", fillcolor=").append(quote(theme.clusterFill()))
-                        .append(", fontsize=11, penwidth=1.2];\n");
+                        .append(quote(theme.clusterBorder())).append(", fillcolor=")
+                        .append(quote(theme.clusterFill())).append(", fontsize=11, penwidth=1.2];\n");
                 Optional<PolicyView> policy = policy(submachine.state());
                 if (policy.isPresent()) {
                     out.append(inner).append("tooltip=").append(quote(tooltip(policy.get()))).append(";\n");
@@ -182,19 +200,19 @@ public final class GraphvizExporter {
          * state holds a sub-machine.
          */
         private void renderEdges(StringBuilder out, String indent) {
-            arrow(out, indent, prefix + "initial", entry(view.initial()), Optional.empty(),
+            arrow(out, indent, initial(), entry(view.initial()), Optional.empty(),
                     Optional.ofNullable(bound.get(view.initial())), List.of());
             for (TransitionView transition : view.transitions()) {
                 List<String> attributes = attributes(transition);
                 Optional<Integer> from = Optional.ofNullable(bound.get(transition.from()));
                 Optional<Integer> to = Optional.ofNullable(bound.get(transition.to()));
-                String head = entry(transition.to());
-                List<String> terminals = from.isPresent()
+                DotId head = entry(transition.to());
+                List<StateName> terminals = from.isPresent()
                         ? terminalsSelecting(view.submachines().get(from.get()), transition.transition())
                         : List.of();
                 if (!terminals.isEmpty()) {
                     Level child = child(from.get());
-                    for (String terminal : terminals) {
+                    for (StateName terminal : terminals) {
                         Optional<Integer> held = Optional.ofNullable(child.bound().get(terminal));
                         arrow(out, indent, held.map(child::anchor).orElseGet(() -> child.node(terminal)), head, from,
                                 to, held.map((Integer j) -> child.withTail(attributes, j, Optional.empty()))
@@ -212,11 +230,11 @@ public final class GraphvizExporter {
         private void renderWatches(StringBuilder out, String indent) {
             for (int i = 0; i < view.watches().size(); i++) {
                 WatchView watch = view.watches().get(i);
-                String note = prefix + "watch" + i;
+                DotId note = new DotId(prefix + "watch" + i);
                 out.append(indent).append(note).append(" [shape=note, style=filled, color=")
                         .append(quote(theme.watch())).append(", fillcolor=").append(quote(theme.watchFill()))
                         .append(", fontcolor=").append(quote(theme.watch())).append(", label=")
-                        .append(quote("watches " + watch.peerMachine())).append("];\n");
+                        .append(quote("watches " + watch.peerEntity().getSimpleName())).append("];\n");
                 Optional<Integer> at = Optional.ofNullable(bound.get(watch.state()));
                 List<String> dashed = List.of("style=dashed", "arrowhead=none", "color=" + quote(theme.watch()));
                 if (at.isPresent()) {
@@ -234,7 +252,7 @@ public final class GraphvizExporter {
          */
         private List<String> attributes(TransitionView transition) {
             List<String> attributes = new ArrayList<>();
-            attributes.add("label=" + label(transition, theme.muted()));
+            attributes.add("label=" + label(transition, theme));
             if (transition.gate()) {
                 attributes.add("style=dotted");
             } else if (transition.external()) {
@@ -247,20 +265,25 @@ public final class GraphvizExporter {
             return attributes;
         }
 
-        private Optional<PolicyView> policy(String state) {
+        private Optional<PolicyView> policy(StateName state) {
             return Optional.ofNullable(policies.get(state));
         }
 
-        String node(String state) {
-            return prefix + nodes.get(state);
+        /** The dot the arrow into the initial state comes from. */
+        private DotId initial() {
+            return new DotId(prefix + "initial");
         }
 
-        private String cluster(int j) {
-            return "cluster_" + prefix + "s" + j;
+        DotId node(StateName state) {
+            return new DotId(prefix + nodes.get(state));
         }
 
-        private String anchor(int j) {
-            return prefix + "s" + j + "_anchor";
+        private DotId cluster(int j) {
+            return new DotId("cluster_" + prefix + "s" + j);
+        }
+
+        private DotId anchor(int j) {
+            return new DotId(prefix + "s" + j + "_anchor");
         }
 
         private Level child(int j) {
@@ -268,7 +291,7 @@ public final class GraphvizExporter {
         }
 
         /** The node an arrow into {@code state} points at: its own, or the entry of the sub-machine bound to it. */
-        String entry(String state) {
+        DotId entry(StateName state) {
             Optional<Integer> j = Optional.ofNullable(bound.get(state));
             if (j.isEmpty()) {
                 return node(state);
@@ -277,12 +300,12 @@ public final class GraphvizExporter {
             return child.entry(child.view().initial());
         }
 
-        /** {@code attributes}, then {@code ltail} for an arrow that leaves the cluster {@code from}. */
-        private List<String> withTail(List<String> attributes, int from, Optional<Integer> to) {
+        /** {@code attributeTexts}, then {@code ltail} for an arrow that leaves the cluster {@code from}. */
+        private List<String> withTail(List<String> attributeTexts, int from, Optional<Integer> to) {
             if (to.isPresent() && to.get() == from) {
-                return attributes;
+                return attributeTexts;
             }
-            List<String> all = new ArrayList<>(attributes);
+            List<String> all = new ArrayList<>(attributeTexts);
             all.add("ltail=" + cluster(from));
             return all;
         }
@@ -291,9 +314,9 @@ public final class GraphvizExporter {
          * One arrow; {@code lhead} when its head lies in the cluster {@code to} and its tail, in the cluster
          * {@code from} or outside every cluster, does not.
          */
-        private void arrow(StringBuilder out, String indent, String tail, String head, Optional<Integer> from,
-                           Optional<Integer> to, List<String> attributes) {
-            List<String> all = new ArrayList<>(attributes);
+        private void arrow(StringBuilder out, String indent, DotId tail, DotId head, Optional<Integer> from,
+                           Optional<Integer> to, List<String> attributeTexts) {
+            List<String> all = new ArrayList<>(attributeTexts);
             if (to.isPresent() && !to.equals(from)) {
                 all.add("lhead=" + cluster(to.get()));
             }
@@ -306,9 +329,9 @@ public final class GraphvizExporter {
     }
 
     /** The terminal states of the child that {@code submachine} maps to {@code transition}, in declaration order. */
-    private static List<String> terminalsSelecting(SubmachineView submachine, String transition) {
-        List<String> terminals = new ArrayList<>();
-        submachine.exits().forEach((String terminal, String exit) -> {
+    private static List<StateName> terminalsSelecting(SubmachineView submachine, TransitionName transition) {
+        List<StateName> terminals = new ArrayList<>();
+        submachine.exits().forEach((StateName terminal, TransitionName exit) -> {
             if (exit.equals(transition)) {
                 terminals.add(terminal);
             }
@@ -322,10 +345,15 @@ public final class GraphvizExporter {
                 .replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\n") + "\"";
     }
 
+    private static String quote(Color color) {
+        return quote(color.value());
+    }
+
     private static String tooltip(PolicyView policy) {
         List<String> parts = new ArrayList<>();
-        parts.add("otherwise: " + policy.otherwise());
-        parts.addAll(policy.rejections());
+        parts.add("otherwise: " + policy.otherwiseReason());
+        policy.rejectionReasons().forEach((TransitionName transition, String reason) ->
+                parts.add(transition + ": " + reason));
         return String.join("; ", parts);
     }
 
@@ -333,7 +361,7 @@ public final class GraphvizExporter {
      * An HTML-like label: the identifier in bold on the first line, then the kind mark, the automatic mark, the
      * action, guards and routing, every rule before the fallback, one per line in the {@code muted} color.
      */
-    private static String label(TransitionView transition, String muted) {
+    private static String label(TransitionView transition, GraphvizTheme theme) {
         List<String> parts = new ArrayList<>();
         if (transition.gate()) {
             parts.add("[gate]");
@@ -344,24 +372,25 @@ public final class GraphvizExporter {
         if (transition.automatic()) {
             parts.add(transition.automaticPosition().map((Integer n) -> "[auto " + n + "]").orElse("[auto]"));
         }
-        transition.action().ifPresent(parts::add);
+        transition.action().ifPresent((ActionName action) -> parts.add(action.value()));
         if (transition.async()) {
             parts.add("[async]");
         }
         if (!transition.guards().isEmpty()) {
-            parts.add("[if " + String.join(", ", transition.guards()) + "]");
+            parts.add(transition.guards().stream().map(GuardName::value)
+                    .collect(Collectors.joining(", ", "[if ", "]")));
         }
         for (RecoveryView recovery : transition.recoveries()) {
             parts.add("[recover " + withoutPackage(recovery.kind()) + " -> " + recovery.transition()
                     + continuation(recovery.continues()) + "]");
         }
-        transition.failureTransition().ifPresent((String id) -> parts.add("[onFailure " + id
+        transition.failureTransition().ifPresent((TransitionName id) -> parts.add("[onFailure " + id
                 + continuation(transition.failureContinues()) + "]"));
-        transition.watch().ifPresent((String rule) -> parts.add("[watches " + rule + "]"));
-        StringBuilder label = new StringBuilder("<").append(bold(transition.transition()));
+        transition.watchText().ifPresent((String rule) -> parts.add("[watches " + rule + "]"));
+        StringBuilder label = new StringBuilder("<").append(bold(transition.transition().value()));
         if (!parts.isEmpty()) {
-            label.append(LINE).append("<font color=").append(quote(muted)).append(">");
-            parts.forEach((String part) -> label.append(html(part)).append(LINE));
+            label.append(LINE).append("<font color=").append(quote(theme.muted())).append(">");
+            parts.forEach((String text) -> label.append(html(text)).append(LINE));
             label.append("</font>");
         }
         return label.append(">").toString();
@@ -412,8 +441,9 @@ public final class GraphvizExporter {
         return continues ? " continues" : "";
     }
 
-    /** A binary name without its package: the text after the last dot, nested names still joined by {@code $}. */
-    private static String withoutPackage(String binaryName) {
+    /** The binary name of {@code type} without its package, nested names still joined by {@code $}. */
+    private static String withoutPackage(Class<?> type) {
+        String binaryName = type.getName();
         return binaryName.substring(binaryName.lastIndexOf('.') + 1);
     }
 }

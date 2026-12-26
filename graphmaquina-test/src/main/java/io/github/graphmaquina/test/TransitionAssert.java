@@ -6,6 +6,8 @@ import io.github.graphmaquina.api.HookRef;
 import io.github.graphmaquina.api.RecoveryRule;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.api.TransitionSpec;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.test.internal.Checks;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -48,15 +50,15 @@ public final class TransitionAssert<E, S extends Enum<S>, T extends Enum<T>> {
         return hasKind(TransitionKind.MOVE);
     }
 
-    public TransitionAssert<E, S, T> hasActionNamed(@NonNull String expected) {
-        Optional<String> wanted = Optional.of(expected);
+    public TransitionAssert<E, S, T> hasActionNamed(@NonNull ActionName expected) {
+        Optional<ActionName> wanted = Optional.of(expected);
         TransitionSpec<E, S, T> spec = Checks.subject(context, "action", wanted, actual);
         Checks.equal(context, "action", wanted, spec.action().map(ActionRef::name));
         return this;
     }
 
     public TransitionAssert<E, S, T> hasNoAction() {
-        Optional<String> wanted = Optional.empty();
+        Optional<ActionName> wanted = Optional.empty();
         TransitionSpec<E, S, T> spec = Checks.subject(context, "action", wanted, actual);
         Checks.equal(context, "action", wanted, spec.action().map(ActionRef::name));
         return this;
@@ -161,15 +163,15 @@ public final class TransitionAssert<E, S extends Enum<S>, T extends Enum<T>> {
         return this;
     }
 
-    public TransitionAssert<E, S, T> hasHookNamed(@NonNull String expected) {
-        Optional<String> wanted = Optional.of(expected);
+    public TransitionAssert<E, S, T> hasHookNamed(@NonNull HookName expected) {
+        Optional<HookName> wanted = Optional.of(expected);
         TransitionSpec<E, S, T> spec = Checks.subject(context, "hook", wanted, actual);
         Checks.equal(context, "hook", wanted, spec.afterCommit().map(HookRef::name));
         return this;
     }
 
     public TransitionAssert<E, S, T> hasNoHook() {
-        Optional<String> wanted = Optional.empty();
+        Optional<HookName> wanted = Optional.empty();
         TransitionSpec<E, S, T> spec = Checks.subject(context, "hook", wanted, actual);
         Checks.equal(context, "hook", wanted, spec.afterCommit().map(HookRef::name));
         return this;

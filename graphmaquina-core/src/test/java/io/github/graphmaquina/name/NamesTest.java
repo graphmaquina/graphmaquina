@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
-/** What the names promise: the text alone in {@code toString()}, its order, and what each refuses. */
+/** What the names promise: the text alone in {@code toString()}, the order of states, and what each refuses. */
 class NamesTest {
 
     private enum Light {
@@ -44,15 +44,9 @@ class NamesTest {
     }
 
     @Test
-    void namesFollowTheOrderOfTheirTexts() {
+    void statesFollowTheOrderOfTheirNames() {
         assertEquals(List.of(new StateName("A"), new StateName("B10"), new StateName("B2")),
                 List.of(new StateName("B2"), new StateName("A"), new StateName("B10")).stream().sorted().toList());
-        assertEquals(-1, Integer.signum(new TransitionName("A").compareTo(new TransitionName("B"))));
-        assertEquals(-1, Integer.signum(new MachineName("A").compareTo(new MachineName("B"))));
-        assertEquals(-1, Integer.signum(new ActionName("A").compareTo(new ActionName("B"))));
-        assertEquals(-1, Integer.signum(new GuardName("A").compareTo(new GuardName("B"))));
-        assertEquals(-1, Integer.signum(new HookName("A").compareTo(new HookName("B"))));
-        assertEquals(-1, Integer.signum(new ConditionName("A").compareTo(new ConditionName("B"))));
     }
 
     @Test

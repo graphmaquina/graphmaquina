@@ -24,6 +24,7 @@ import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -56,7 +57,7 @@ class ChoiceEligibilityTest {
         assertEquals(new ChoiceEligibility.Chosen<>(doc, DRAFT, DISCARD, List.of(
                 noEdge(doc, DRAFT, PUBLISH, "a draft is submitted or discarded"),
                 new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, "not ready", RejectionKind.GUARD,
-                        Optional.of("ready")))), answer);
+                        Optional.of(new GuardName("ready"))))), answer);
         assertEquals(List.of(doc, DRAFT, Optional.of(DISCARD)), List.of(answer.entity(), answer.from(),
                 answer.chosen()));
         assertEquals(List.of(Optional.of(answer), Optional.empty()),

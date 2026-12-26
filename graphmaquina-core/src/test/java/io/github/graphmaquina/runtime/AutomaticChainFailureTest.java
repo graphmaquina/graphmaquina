@@ -50,6 +50,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GuardProbe;
+import io.github.graphmaquina.name.HookName;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -171,7 +172,8 @@ class AutomaticChainFailureTest {
             assertEquals(List.of("Aborted AfterCommitException"), described(outcome.automaticSteps()));
             AutomaticStep.Aborted aborted = (AutomaticStep.Aborted) outcome.automaticSteps().get(0);
             AfterCommitException cause = assertInstanceOf(AfterCommitException.class, aborted.cause());
-            assertEquals(List.of(StatesWritten.ALL, "publish"), List.of(cause.statesWritten(), cause.hook()));
+            assertEquals(List.of(StatesWritten.ALL, new HookName("publish")),
+                    List.of(cause.statesWritten(), cause.hook()));
             assertEquals(List.of(PUBLISHED, DRAFT), List.of(doc.status(), watcher.status()));
             assertEquals(List.of(), outcome.reactions());
             Outcome<Doc, DocStatus, DocTransition> controlled = docs.of(DOCS).execute(control, SUBMIT);
@@ -190,7 +192,7 @@ class AutomaticChainFailureTest {
         try (MachineRegistry docs = pipeline()) {
             AfterCommitException error = assertThrows(AfterCommitException.class,
                     () -> docs.of(DOCS).execute(doc, SUBMIT));
-            assertEquals("submit", error.hook());
+            assertEquals(new HookName("submit"), error.hook());
         }
         assertEquals(List.of("submit:d1"), hooks);
         assertEquals(REVIEW, doc.status());

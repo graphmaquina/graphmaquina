@@ -9,6 +9,7 @@ import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.api.WatchSpec;
 import io.github.graphmaquina.graph.DirectedEdge;
 import io.github.graphmaquina.graph.DirectedGraph;
+import io.github.graphmaquina.internal.Messages;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -156,8 +157,7 @@ final class DslGraphDefinition<E, S extends Enum<S>, T extends Enum<T>> implemen
     public Optional<TransitionSpec<E, S, T>> findTransition(@NonNull S from, @NonNull T transition) {
         requireState(from);
         if (!key.transitions().isInstance(transition)) {
-            throw new IllegalArgumentException("transition must belong to " + key.transitions().getName() + ": "
-                    + transition.name());
+            throw new IllegalArgumentException(Messages.describeForeignTransition(key.transitions(), transition));
         }
         return index[from.ordinal()].find(transition);
     }
@@ -190,7 +190,7 @@ final class DslGraphDefinition<E, S extends Enum<S>, T extends Enum<T>> implemen
 
     private void requireState(S state) {
         if (!key.states().isInstance(state)) {
-            throw new IllegalArgumentException("state must belong to " + key.states().getName() + ": " + state.name());
+            throw new IllegalArgumentException(Messages.describeForeignState(key.states(), state));
         }
     }
 

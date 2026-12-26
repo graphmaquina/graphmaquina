@@ -22,6 +22,7 @@ import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.fixtures.Item;
 import io.github.graphmaquina.fixtures.Keys;
 import io.github.graphmaquina.fixtures.Order;
 import io.github.graphmaquina.fixtures.OrderGraphs;
@@ -34,6 +35,11 @@ import io.github.graphmaquina.fixtures.RecoveryFixtures.ServiceUnavailableExcept
 import io.github.graphmaquina.fixtures.RecoveryFixtures.Ticket;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketChange;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketState;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.MachineName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -82,20 +88,21 @@ class GraphvizExporterTest {
     @Test
     void viewCarriesNamesRoutesPoliciesAndWatches() {
         GraphView view = GraphView.of(orderGraph());
-        assertEquals("Order/OrderStatus", view.name());
-        assertEquals("NEW", view.initial());
-        assertEquals(Set.of("SHIPPED", "CANCELLED"), view.terminals());
-        assertEquals(List.of("NEW", "PAID", "PAYMENT_DECLINED", "SHIPPED", "CANCELLED"), view.states());
+        assertEquals(new MachineName("Order/OrderStatus"), view.name());
+        assertEquals(new StateName("NEW"), view.initial());
+        assertEquals(Set.of(new StateName("SHIPPED"), new StateName("CANCELLED")), view.terminals());
+        assertEquals(NamedViews.states(List.of("NEW", "PAID", "PAYMENT_DECLINED", "SHIPPED", "CANCELLED")),
+                view.states());
         TransitionView charge = view.transitions().get(0);
-        assertEquals("CHARGE", charge.transition());
-        assertEquals(Optional.of("DECLINE"), charge.failureTransition());
+        assertEquals(new TransitionName("CHARGE"), charge.transition());
+        assertEquals(Optional.of(new TransitionName("DECLINE")), charge.failureTransition());
         assertTrue(charge.async());
         TransitionView ship = view.transitions().get(3);
-        assertEquals("SHIP", ship.transition());
-        assertEquals(Optional.of("Item: allIn PACKED"), ship.watch());
-        assertEquals(List.of(new WatchView("PAID", "Item", List.of("allIn PACKED → SHIP"))), view.watches());
-        assertEquals("cannot ship without payment", view.policies().get(0).otherwise());
-        assertEquals("terminal state SHIPPED accepts no transitions", view.policies().get(3).otherwise());
+        assertEquals(new TransitionName("SHIP"), ship.transition());
+        assertEquals(Optional.of("Item: allIn PACKED"), ship.watchText());
+        assertEquals(List.of(NamedViews.watch("PAID", Item.class, List.of("allIn PACKED → SHIP"))), view.watches());
+        assertEquals("cannot ship without payment", view.policies().get(0).otherwiseReason());
+        assertEquals("terminal state SHIPPED accepts no transitions", view.policies().get(3).otherwiseReason());
     }
 
     /** A catalogue whose four terminal states follow OPEN in one order. */
@@ -128,10 +135,10 @@ class GraphvizExporterTest {
     void terminalsKeepTheNodeOrderOfTheGraph() {
         GraphView ahead = everyOtherStateTerminal(Ahead.class);
         GraphView behind = everyOtherStateTerminal(Behind.class);
-        assertEquals(List.of("OPEN", "DONE", "CANCELLED", "EXPIRED", "REJECTED"), ahead.states());
-        assertEquals(List.of("OPEN", "REJECTED", "EXPIRED", "CANCELLED", "DONE"), behind.states());
-        assertEquals(List.of(List.of("DONE", "CANCELLED", "EXPIRED", "REJECTED"),
-                        List.of("REJECTED", "EXPIRED", "CANCELLED", "DONE")),
+        assertEquals(NamedViews.states(List.of("OPEN", "DONE", "CANCELLED", "EXPIRED", "REJECTED")), ahead.states());
+        assertEquals(NamedViews.states(List.of("OPEN", "REJECTED", "EXPIRED", "CANCELLED", "DONE")), behind.states());
+        assertEquals(List.of(NamedViews.states(List.of("DONE", "CANCELLED", "EXPIRED", "REJECTED")),
+                        NamedViews.states(List.of("REJECTED", "EXPIRED", "CANCELLED", "DONE"))),
                 List.of(List.copyOf(ahead.terminals()), List.copyOf(behind.terminals())));
     }
 
@@ -160,7 +167,7 @@ class GraphvizExporterTest {
 
     @Test
     void terminalWithNoOutgoingEdgesIsDeclared() {
-        GraphView view = new GraphView("X", "A", Set.of("B"), List.of("A", "B"), List.of(move("A", "GO", "B")),
+        GraphView view = NamedViews.graph("X", "A", Set.of("B"), List.of("A", "B"), List.of(move("A", "GO", "B")),
                 List.of(), List.of());
         assertEquals(opening("X")
                 + "    n0 [label=\"A\"];\n"
@@ -172,7 +179,7 @@ class GraphvizExporterTest {
 
     @Test
     void nonFirstInitialStateDoesNotReorderTheStates() {
-        GraphView view = new GraphView("X", "B", Set.of("B"), List.of("A", "B"), List.of(move("A", "GO", "B")),
+        GraphView view = NamedViews.graph("X", "B", Set.of("B"), List.of("A", "B"), List.of(move("A", "GO", "B")),
                 List.of(), List.of());
         assertEquals(opening("X")
                 + "    n0 [label=\"A\"];\n"
@@ -185,8 +192,8 @@ class GraphvizExporterTest {
     /** Only declared edges are drawn: one arrow per edge of the view, whatever the state policies say. */
     @Test
     void onlyDeclaredEdgesAreEverDrawn() {
-        GraphView view = new GraphView("X", "A", Set.of("B"), List.of("A", "B"), List.of(move("A", "GO", "B")),
-                List.of(new PolicyView("B", "no way back", List.of("GO: B is final"))), List.of());
+        GraphView view = NamedViews.graph("X", "A", Set.of("B"), List.of("A", "B"), List.of(move("A", "GO", "B")),
+                List.of(NamedViews.policy("B", "no way back", Map.of("GO", "B is final"))), List.of());
         String rendered = GraphvizExporter.render(view);
         assertEquals(1,
                 rendered.lines().filter((String line) -> line.contains("->") && !line.contains("initial ->")).count());
@@ -197,8 +204,8 @@ class GraphvizExporterTest {
 
     @Test
     void isolatedStatesAndUnorderedTerminalsAreAlwaysDeclaredDeterministically() {
-        GraphView view = new GraphView("X", "initial", Set.of("Z", "B"), List.of("island"), List.of(),
-                List.of(), List.of(new WatchView("watch0", "Peer", List.of())));
+        GraphView view = NamedViews.graph("X", "initial", Set.of("Z", "B"), List.of("island"), List.of(),
+                List.of(), List.of(NamedViews.watch("watch0", Peer.class, List.of())));
         assertEquals(opening("X")
                 + "    n0 [label=\"island\"];\n"
                 + "    n1 [label=\"initial\"];\n"
@@ -214,7 +221,7 @@ class GraphvizExporterTest {
     /** A view built by hand may leave the ends of an edge out of its states: both are drawn, the origin first. */
     @Test
     void theEndsOfAnEdgeAreDrawnThoughTheStatesLeaveThemOut() {
-        GraphView view = new GraphView("X", "A", Set.of(), List.of("A"), List.of(move("B", "GO", "C")),
+        GraphView view = NamedViews.graph("X", "A", Set.of(), List.of("A"), List.of(move("B", "GO", "C")),
                 List.of(), List.of());
         assertEquals(opening("X")
                 + "    n0 [label=\"A\"];\n"
@@ -231,12 +238,14 @@ class GraphvizExporterTest {
      */
     @Test
     void anExitOfATerminalThatHoldsASubmachineLeavesItsCluster() {
-        GraphView leaf = new GraphView("Leaf", "L", Set.of("M"), List.of("L", "M"), List.of(move("L", "END", "M")),
+        GraphView leaf = NamedViews.graph("Leaf", "L", Set.of("M"), List.of("L", "M"), List.of(move("L", "END", "M")),
                 List.of(), List.of());
-        GraphView child = new GraphView("Child", "C", Set.of("D"), List.of("C", "D"), List.of(move("C", "NEXT", "D")),
-                List.of(), List.of(), List.of(new SubmachineView("D", leaf, Map.of())));
-        GraphView parent = new GraphView("Parent", "A", Set.of("Z"), List.of("A", "Z"), List.of(move("A", "OUT", "Z")),
-                List.of(), List.of(), List.of(new SubmachineView("A", child, Map.of("D", "OUT"))));
+        GraphView child = NamedViews.graph("Child", "C", Set.of("D"), List.of("C", "D"),
+                List.of(move("C", "NEXT", "D")),
+                List.of(), List.of(), List.of(NamedViews.submachine("D", leaf, Map.of())));
+        GraphView parent = NamedViews.graph("Parent", "A", Set.of("Z"), List.of("A", "Z"),
+                List.of(move("A", "OUT", "Z")),
+                List.of(), List.of(), List.of(NamedViews.submachine("A", child, Map.of("D", "OUT"))));
 
         String rendered = GraphvizExporter.render(parent);
 
@@ -248,7 +257,7 @@ class GraphvizExporterTest {
     @Test
     void initialCanAlsoBeTerminalWithoutAnyEdges() {
         String rendered = GraphvizExporter.render(
-                new GraphView("X", "done", Set.of("done"), List.of(), List.of(), List.of(), List.of()));
+                NamedViews.graph("X", "done", Set.of("done"), List.of(), List.of(), List.of(), List.of()));
         assertTrue(rendered.contains("n0 [label=\"done\"" + TERMINAL + "];"), rendered);
         assertTrue(rendered.contains("initial -> n0;"), rendered);
     }
@@ -258,11 +267,12 @@ class GraphvizExporterTest {
         String special = "quote\" slash\\N\r\nnext\rline\n雪";
         String escaped = "quote\\\" slash\\\\N\\nnext\\nline\\n雪";
         String inHtml = "quote&quot; slash\\N" + BR + "next" + BR + "line" + BR + "雪";
-        GraphView view = new GraphView(special, special, Set.of("n0"), List.of(special, "n0"), List.of(
-                new TransitionView(special, special, "n0", TransitionKind.ACTION, Optional.of(special),
-                        List.of(special), true, Optional.of(special), Optional.of(special))),
-                List.of(new PolicyView("n0", special, List.of())),
-                List.of(new WatchView(special, special, List.of())));
+        GraphView view = NamedViews.graph(special, special, Set.of("n0"), List.of(special, "n0"), List.of(
+                NamedViews.edge(special, special, "n0", TransitionKind.ACTION,
+                        Optional.of(new ActionName(special)), List.of(new GuardName(special)), true,
+                        Optional.of(special), Optional.of(special))),
+                List.of(NamedViews.policy("n0", special, Map.of())),
+                List.of(NamedViews.watch(special, Peer.class, List.of())));
         String rendered = GraphvizExporter.render(view);
         assertTrue(rendered.startsWith("digraph \"" + escaped + "\" {\n"), rendered);
         assertTrue(rendered.contains("label=<<b>" + inHtml + "</b>>];\n"), rendered);
@@ -271,7 +281,7 @@ class GraphvizExporterTest {
                 rendered);
         assertTrue(rendered.contains("n0 -> n1 [label=" + html(inHtml, inHtml, "[async]", "[if " + inHtml + "]",
                 "[onFailure " + inHtml + "]", "[watches " + inHtml + "]") + "];"), rendered);
-        assertTrue(rendered.contains("watch0 [" + NOTE + ", label=\"watches " + escaped + "\"];"), rendered);
+        assertTrue(rendered.contains("watch0 [" + NOTE + ", label=\"watches Peer\"];"), rendered);
         assertFalse(rendered.contains("\r"), rendered);
     }
 
@@ -283,17 +293,18 @@ class GraphvizExporterTest {
     void xmlSpecialsAreEntitiesInHtmlLabels() {
         String special = "A<&>\"B";
         String entities = "A&lt;&amp;&gt;&quot;B";
-        GraphView view = new GraphView(special, special, Set.of("n0"), List.of(special, "n0"), List.of(
-                new TransitionView(special, special, "n0", TransitionKind.ACTION, Optional.of(special),
-                        List.of(special), false, Optional.empty(), Optional.empty(),
-                        List.of(new RecoveryView("p." + special, special, List.of(), false)), false,
+        GraphView view = NamedViews.graph(special, special, Set.of("n0"), List.of(special, "n0"), List.of(
+                NamedViews.edge(special, special, "n0", TransitionKind.ACTION,
+                        Optional.of(new ActionName(special)), List.of(new GuardName(special)), false, Optional.empty(),
+                        Optional.empty(),
+                        List.of(NamedViews.recovery(First.class, special, List.of(), false)), false,
                         Optional.empty(), false)),
                 List.of(), List.of());
         String rendered = GraphvizExporter.render(view);
         assertTrue(rendered.contains("label=<<b>" + entities + "</b>>];\n"), rendered);
         assertTrue(rendered.contains("n0 [label=\"A<&>\\\"B\"];"), rendered);
         assertTrue(rendered.contains("n0 -> n1 [label=" + html(entities, entities, "[if " + entities + "]",
-                "[recover " + entities + " -&gt; " + entities + "]") + "];"), rendered);
+                "[recover GraphvizExporterTest$First -&gt; " + entities + "]") + "];"), rendered);
     }
 
     /**
@@ -302,12 +313,13 @@ class GraphvizExporterTest {
      */
     @Test
     void emptyTextIsLeftOutRatherThanDrawnInBold() {
-        GraphView child = new GraphView("Child/ChildStatus", "C", Set.of("D"), List.of("C", "D"),
+        GraphView child = NamedViews.graph("Child/ChildStatus", "C", Set.of("D"), List.of("C", "D"),
                 List.of(move("C", "", "D")), List.of(), List.of());
-        TransitionView acting = new TransitionView("A", "", "", TransitionKind.ACTION, Optional.of("act"), List.of(),
+        TransitionView acting = NamedViews.edge("A", "", "", TransitionKind.ACTION,
+                Optional.of(new ActionName("act")), List.of(),
                 false, Optional.empty(), Optional.empty());
-        GraphView view = new GraphView("", "A", Set.of(), List.of("A", ""), List.of(acting), List.of(), List.of(),
-                List.of(new SubmachineView("", child, Map.of())));
+        GraphView view = NamedViews.graph("", "A", Set.of(), List.of("A", ""), List.of(acting), List.of(), List.of(),
+                List.of(NamedViews.submachine("", child, Map.of())));
         String rendered = GraphvizExporter.render(view);
         assertTrue(rendered.contains("labeljust=l, label=<>];\n"), rendered);
         assertTrue(rendered.contains("        label=<<font color=\"#4f5677\">: Child/ChildStatus</font>>;\n"),
@@ -321,9 +333,9 @@ class GraphvizExporterTest {
     /** A bound state and its child's name are escaped in the cluster's title like every other label text. */
     @Test
     void aClusterTitleIsEscaped() {
-        GraphView child = new GraphView("C&\"D", "C", Set.of(), List.of("C"), List.of(), List.of(), List.of());
-        GraphView view = new GraphView("X", "A<&>B", Set.of(), List.of("A<&>B"), List.of(), List.of(), List.of(),
-                List.of(new SubmachineView("A<&>B", child, Map.of())));
+        GraphView child = NamedViews.graph("C&\"D", "C", Set.of(), List.of("C"), List.of(), List.of(), List.of());
+        GraphView view = NamedViews.graph("X", "A<&>B", Set.of(), List.of("A<&>B"), List.of(), List.of(), List.of(),
+                List.of(NamedViews.submachine("A<&>B", child, Map.of())));
         assertTrue(GraphvizExporter.render(view).contains(
                 "label=<<b>A&lt;&amp;&gt;B</b><font color=\"#4f5677\">: C&amp;&quot;D</font>>;\n"),
                 GraphvizExporter.render(view));
@@ -331,8 +343,8 @@ class GraphvizExporterTest {
 
     @Test
     void multipleWatchesHaveSeparateNotes() {
-        GraphView view = new GraphView("X", "A", Set.of(), List.of("A"), List.of(), List.of(), List.of(
-                new WatchView("A", "Peer1", List.of()), new WatchView("A", "Peer2", List.of())));
+        GraphView view = NamedViews.graph("X", "A", Set.of(), List.of("A"), List.of(), List.of(), List.of(
+                NamedViews.watch("A", Peer1.class, List.of()), NamedViews.watch("A", Peer2.class, List.of())));
         String rendered = GraphvizExporter.render(view);
         assertTrue(rendered.contains("watch0 [" + NOTE + ", label=\"watches Peer1\"];"), rendered);
         assertTrue(rendered.contains("watch1 [" + NOTE + ", label=\"watches Peer2\"];"), rendered);
@@ -346,16 +358,18 @@ class GraphvizExporterTest {
      */
     @Test
     void everyColorComesFromItsRoleInTheTheme() {
-        GraphvizTheme theme = new GraphvizTheme("#000001", "#000002", "#000003", "#000004", "#000005", "#000006",
-                "#000007", "#000008", "#000009");
-        GraphView child = new GraphView("Child/ChildStatus", "C", Set.of("D"), List.of("C", "D"),
+        GraphvizTheme theme = new GraphvizTheme(new Color("#000001"), new Color("#000002"), new Color("#000003"),
+                new Color("#000004"), new Color("#000005"), new Color("#000006"), new Color("#000007"),
+                new Color("#000008"), new Color("#000009"));
+        GraphView child = NamedViews.graph("Child/ChildStatus", "C", Set.of("D"), List.of("C", "D"),
                 List.of(move("C", "END", "D")), List.of(), List.of());
-        TransitionView automatic = new TransitionView("A", "GO", "B", TransitionKind.ACTION, Optional.of("act"),
+        TransitionView automatic = NamedViews.edge("A", "GO", "B", TransitionKind.ACTION,
+                Optional.of(new ActionName("act")),
                 List.of(), false, Optional.empty(), Optional.empty(), List.of(), true, Optional.empty(), false);
-        GraphView view = new GraphView("X", "A", Set.of("D2"), List.of("A", "B", "D2"),
+        GraphView view = NamedViews.graph("X", "A", Set.of("D2"), List.of("A", "B", "D2"),
                 List.of(automatic, move("B", "DONE", "D2")), List.of(),
-                List.of(new WatchView("A", "Peer", List.of())),
-                List.of(new SubmachineView("B", child, Map.of("D", "DONE"))));
+                List.of(NamedViews.watch("A", Peer.class, List.of())),
+                List.of(NamedViews.submachine("B", child, Map.of("D", "DONE"))));
         String rendered = GraphvizExporter.render(view, theme);
         for (String color : List.of("#ffffff", "#1b1f3a", "#4f5677", "#2457d6", "#f5f6fb", "#d4d8ea", "#a85a00",
                 "#fff6e5")) {
@@ -387,15 +401,13 @@ class GraphvizExporterTest {
     private static final TransitionAction<Ticket, TicketState, TicketChange> PUBLISHES =
             (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> ActionOutcome.ok();
 
-    /** The example's first rule, by the names the view keeps. */
-    private static final RecoveryView UNAVAILABLE_RULE = new RecoveryView(
-            "io.github.graphmaquina.fixtures.RecoveryFixtures$PublicationFailures$Unavailable", "SCHEDULE_RETRY",
-            List.of("io.github.graphmaquina.fixtures.RecoveryFixtures$ServiceUnavailableException"), false);
+    /** The example's first rule, as the view keeps it. */
+    private static final RecoveryView UNAVAILABLE_RULE = NamedViews.recovery(
+            PublicationFailures.Unavailable.class, "SCHEDULE_RETRY", List.of(ServiceUnavailableException.class), false);
 
-    /** The example's second rule, by the names the view keeps. */
-    private static final RecoveryView REJECTED_RULE = new RecoveryView(
-            "io.github.graphmaquina.fixtures.RecoveryFixtures$PublicationFailures$Rejected", "RECORD_REJECTION",
-            List.of("io.github.graphmaquina.fixtures.RecoveryFixtures$ProviderRejectedException"), false);
+    /** The example's second rule, as the view keeps it. */
+    private static final RecoveryView REJECTED_RULE = NamedViews.recovery(
+            PublicationFailures.Rejected.class, "RECORD_REJECTION", List.of(ProviderRejectedException.class), false);
 
     private static final String UNAVAILABLE_FRAGMENT =
             "[recover RecoveryFixtures$PublicationFailures$Unavailable -&gt; SCHEDULE_RETRY]";
@@ -409,7 +421,7 @@ class GraphvizExporterTest {
         GraphView view = GraphView.of(RecoveryFixtures.graph(
                 (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", PUBLISHES)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY)));
-        assertEquals(List.of(new RecoveryView(UNAVAILABLE_RULE.kind(), "SCHEDULE_RETRY", List.of(), false)),
+        assertEquals(List.of(NamedViews.recovery(UNAVAILABLE_RULE.kind(), "SCHEDULE_RETRY", List.of(), false)),
                 edge(view, "READY", "PUBLISH").recoveries());
         String rendered = GraphvizExporter.render(view);
         assertTrue(rendered.contains("    n0 -> n1 [label=" + html("PUBLISH", "publish", UNAVAILABLE_FRAGMENT)
@@ -427,8 +439,8 @@ class GraphvizExporterTest {
         GraphView view = GraphView.of(RecoveryFixtures.exampleGraph(PUBLISHES));
         assertEquals(List.of(UNAVAILABLE_RULE, REJECTED_RULE), edge(view, "READY", "PUBLISH").recoveries());
         for (TransitionView other : view.transitions()) {
-            if (!other.transition().equals("PUBLISH")) {
-                assertEquals(List.of(), other.recoveries(), other.transition());
+            if (!other.transition().equals(new TransitionName("PUBLISH"))) {
+                assertEquals(List.of(), other.recoveries(), other.transition().value());
             }
         }
         String rendered = GraphvizExporter.render(view);
@@ -476,7 +488,7 @@ class GraphvizExporterTest {
     void eachOriginOfAnIdentifierShowsOnlyItsOwnRules() {
         GraphView view = GraphView.of(publishedFromThreeOrigins());
         assertEquals(List.of(UNAVAILABLE_RULE, REJECTED_RULE), edge(view, "READY", "PUBLISH").recoveries());
-        assertEquals(List.of(new RecoveryView(REJECTED_RULE.kind(), "RECORD_REJECTION", List.of(), false)),
+        assertEquals(List.of(NamedViews.recovery(REJECTED_RULE.kind(), "RECORD_REJECTION", List.of(), false)),
                 edge(view, "RETRY_PENDING", "PUBLISH").recoveries());
         assertEquals(List.of(), edge(view, "INTEGRATION_FAILED", "PUBLISH").recoveries());
         String rendered = GraphvizExporter.render(view);
@@ -488,38 +500,44 @@ class GraphvizExporterTest {
     }
 
     static Stream<Arguments> recoveryLabels() {
-        List<RecoveryView> rules = List.of(new RecoveryView("a.b.First", "R1", List.of("a.b.Thrown"), false),
-                new RecoveryView("Outer$Second", "R2", List.of(), false));
-        String first = "[recover First -&gt; R1]";
-        String second = "[recover Outer$Second -&gt; R2]";
+        List<RecoveryView> rules = List.of(NamedViews.recovery(First.class, "R1", List.of(IllegalStateException.class),
+                false),
+                NamedViews.recovery(UNPACKAGED, "R2", List.of(), false));
+        String first = "[recover GraphvizExporterTest$First -&gt; R1]";
+        String second = "[recover Unpackaged$Second -&gt; R2]";
         return Stream.of(
-                Arguments.of("every part", labeled(List.of("g1", "g2"), true, Optional.of("F"),
+                Arguments.of("every part",
+                labeled(List.of(new GuardName("g1"), new GuardName("g2")), true, Optional.of("F"),
                         Optional.of("Peer: c"), rules),
                         List.of("act", "[async]", "[if g1, g2]", first, second, "[onFailure F]", "[watches Peer: c]")),
                 Arguments.of("rules alone", labeled(List.of(), false, Optional.empty(), Optional.empty(), rules),
                         List.of("act", first, second)),
-                Arguments.of("guards without a fallback", labeled(List.of("g1"), false, Optional.empty(),
+                Arguments.of("guards without a fallback", labeled(List.of(new GuardName("g1")), false, Optional.empty(),
                         Optional.empty(), rules), List.of("act", "[if g1]", first, second)),
                 Arguments.of("a fallback without guards", labeled(List.of(), false, Optional.of("F"),
                         Optional.empty(), rules), List.of("act", first, second, "[onFailure F]")),
                 Arguments.of("a watch without a fallback", labeled(List.of(), false, Optional.empty(),
                         Optional.of("Peer: c"), rules), List.of("act", first, second, "[watches Peer: c]")),
-                Arguments.of("no rules", labeled(List.of("g1", "g2"), true, Optional.of("F"),
+                Arguments.of("no rules",
+                labeled(List.of(new GuardName("g1"), new GuardName("g2")), true, Optional.of("F"),
                         Optional.of("Peer: c"), List.of()),
                         List.of("act", "[async]", "[if g1, g2]", "[onFailure F]", "[watches Peer: c]")),
                 Arguments.of("aContinuingRouteIsMarked", continuing(true, true),
-                        List.of("act", "[recover First -&gt; R1 continues]", second, "[onFailure F continues]")),
+                        List.of("act", "[recover GraphvizExporterTest$First -&gt; R1 continues]", second,
+                        "[onFailure F continues]")),
                 Arguments.of("a continuing rule alone", continuing(true, false),
-                        List.of("act", "[recover First -&gt; R1 continues]", second, "[onFailure F]")),
+                        List.of("act", "[recover GraphvizExporterTest$First -&gt; R1 continues]", second,
+                        "[onFailure F]")),
                 Arguments.of("a continuing fallback alone", continuing(false, true),
                         List.of("act", first, second, "[onFailure F continues]")));
     }
 
     /** GO with two rules, the first one continuing or not, and the fallback F, continuing or not. */
     private static TransitionView continuing(boolean rule, boolean fallback) {
-        return new TransitionView("A", "GO", "B", TransitionKind.ACTION, Optional.of("act"), List.of(), false,
-                Optional.of("F"), Optional.empty(), List.of(new RecoveryView("a.b.First", "R1", List.of(), rule),
-                        new RecoveryView("Outer$Second", "R2", List.of(), false)), false, Optional.empty(),
+        return NamedViews.edge("A", "GO", "B", TransitionKind.ACTION, Optional.of(new ActionName("act")), List.of(),
+                false,
+                Optional.of("F"), Optional.empty(), List.of(NamedViews.recovery(First.class, "R1", List.of(), rule),
+                        NamedViews.recovery(UNPACKAGED, "R2", List.of(), false)), false, Optional.empty(),
                 fallback);
     }
 
@@ -536,15 +554,15 @@ class GraphvizExporterTest {
     }
 
     /**
-     * A rule's kind and recovery identifier are escaped with the rest of the label, like the HTML oracle below.
-     * Each corpus text follows a package, so the line shows it whole, and the rule's throwable type is not drawn.
+     * A rule's recovery identifier is escaped with the rest of the label, like the HTML oracle below, and the rule's
+     * throwable type is not drawn.
      */
     @ParameterizedTest(name = "{0}")
     @MethodSource("dotEscapingCorpus")
     void aRecoveryFragmentIsEscapedLikeTheRestOfTheLabel(String caseName, String text) {
         TransitionView transition = labeled(List.of(), false, Optional.empty(), Optional.empty(),
-                List.of(new RecoveryView("some.pkg." + text, text, List.of("some.pkg.Hidden" + text), false)));
-        assertEquals(singleEdgeDot(html("GO", "act", baseHtml("[recover " + text + " -> " + text + "]"))),
+                List.of(NamedViews.recovery(First.class, text, List.of(IllegalStateException.class), false)));
+        assertEquals(singleEdgeDot(html("GO", "act", baseHtml("[recover GraphvizExporterTest$First -> " + text + "]"))),
                 GraphvizExporter.render(singleEdgeView(transition)));
     }
 
@@ -554,32 +572,57 @@ class GraphvizExporterTest {
      */
     @Test
     void anEdgeWithoutRulesIsDrawnAsBefore() {
-        TransitionView nine = new TransitionView("A", "GO", "B", TransitionKind.ACTION, Optional.of("act"),
-                List.of("g1", "g2"), true, Optional.of("F"), Optional.of("Peer: c"));
-        assertEquals(labeled(List.of("g1", "g2"), true, Optional.of("F"), Optional.of("Peer: c"), List.of()), nine);
+        TransitionView nine = NamedViews.edge("A", "GO", "B", TransitionKind.ACTION,
+                Optional.of(new ActionName("act")),
+                List.of(new GuardName("g1"), new GuardName("g2")), true, Optional.of("F"), Optional.of("Peer: c"));
+        assertEquals(labeled(List.of(new GuardName("g1"), new GuardName("g2")), true, Optional.of("F"),
+                Optional.of("Peer: c"), List.of()), nine);
         assertEquals(singleEdgeDot(html("GO", "act", "[async]", "[if g1, g2]", "[onFailure F]", "[watches Peer: c]")),
                 GraphvizExporter.render(singleEdgeView(nine)));
         for (TransitionView edge : GraphView.of(orderGraph()).transitions()) {
-            assertEquals(List.of(), edge.recoveries(), edge.transition());
+            assertEquals(List.of(), edge.recoveries(), edge.transition().value());
         }
     }
 
     /** A view copies the rules and the types it is given and refuses a missing one, as it does its guards. */
     @Test
     void theViewsCopyTheirRulesAndRefuseNulls() {
-        List<String> types = new ArrayList<>(List.of("a.b.Thrown"));
-        RecoveryView rule = new RecoveryView("a.b.Kind", "R", types, false);
+        List<Class<? extends Throwable>> types = new ArrayList<>(List.of(IllegalStateException.class));
+        RecoveryView rule = NamedViews.recovery(First.class, "R", types, false);
         List<RecoveryView> rules = new ArrayList<>(List.of(rule));
         TransitionView transition = labeled(List.of(), false, Optional.empty(), Optional.empty(), rules);
-        types.add("a.b.Other");
+        types.add(IOException.class);
         rules.clear();
-        assertEquals(List.of("a.b.Thrown"), rule.failsOn());
+        assertEquals(List.of(IllegalStateException.class), rule.failsOn());
         assertEquals(List.of(rule), transition.recoveries());
-        assertThrows(NullPointerException.class, () -> new RecoveryView(null, "R", List.of(), false));
+        assertThrows(NullPointerException.class, () -> NamedViews.recovery(null, "R", List.of(), false));
         assertThrows(NullPointerException.class,
-                () -> new RecoveryView("a.b.Kind", "R", Arrays.asList("a.b.Thrown", null), false));
+                () -> NamedViews.recovery(First.class, "R", Arrays.asList(IllegalStateException.class, null), false));
         assertThrows(NullPointerException.class,
                 () -> labeled(List.of(), false, Optional.empty(), Optional.empty(), null));
+    }
+
+    /** The entity of a watched machine, whose simple name a note shows. */
+    static final class Peer { }
+
+    /** The entity of the first of two watched machines. */
+    static final class Peer1 { }
+
+    /** The entity of the second of two watched machines. */
+    static final class Peer2 { }
+
+    /** A failure kind whose binary name has a package and is nested. */
+    record First() implements FailureKind { }
+
+    /** A failure kind of no package, which no class of a package can import. */
+    private static final Class<? extends FailureKind> UNPACKAGED = unpackaged();
+
+    private static Class<? extends FailureKind> unpackaged() {
+        try {
+            return Class.forName("Unpackaged$Second").asSubclass(FailureKind.class);
+        } catch (ClassNotFoundException absent) {
+            throw new IllegalStateException(absent);
+        }
     }
 
     /** A failure kind of this test's own. */
@@ -676,15 +719,16 @@ class GraphvizExporterTest {
     }
 
     /** The action edge GO from A to B with the given parts and the action {@code act}. */
-    private static TransitionView labeled(List<String> guards, boolean async, Optional<String> failureTransition,
+    private static TransitionView labeled(List<GuardName> guards, boolean async, Optional<String> failureTransition,
             Optional<String> watch, List<RecoveryView> recoveries) {
-        return new TransitionView("A", "GO", "B", TransitionKind.ACTION, Optional.of("act"), guards, async,
+        return NamedViews.edge("A", "GO", "B", TransitionKind.ACTION, Optional.of(new ActionName("act")), guards,
+                async,
                 failureTransition, watch, recoveries, false, Optional.empty(), false);
     }
 
     /** A graph of A and B whose only edge is {@code transition}, from A to the terminal B. */
     private static GraphView singleEdgeView(TransitionView transition) {
-        return new GraphView("X", "A", Set.of("B"), List.of("A", "B"), List.of(transition), List.of(), List.of());
+        return NamedViews.graph("X", "A", Set.of("B"), List.of("A", "B"), List.of(transition), List.of(), List.of());
     }
 
     /** The whole text {@link #singleEdgeView} renders to, given its edge's label already written. */
@@ -700,8 +744,8 @@ class GraphvizExporterTest {
     /** The edge of {@code view} keyed by {@code (from, transition)}. */
     private static TransitionView edge(GraphView view, String from, String transition) {
         return view.transitions().stream()
-                .filter((TransitionView candidate) -> candidate.from().equals(from)
-                        && candidate.transition().equals(transition))
+                .filter((TransitionView candidate) -> candidate.from().equals(new StateName(from))
+                        && candidate.transition().equals(new TransitionName(transition)))
                 .findFirst().orElseThrow();
     }
 
@@ -879,14 +923,16 @@ class GraphvizExporterTest {
     @MethodSource("dotEscapingCorpus")
     void quoteMatchesTheInlineOracleThroughFullRender(String caseName, String text) {
         String rawTooltip = "otherwise: " + text;
-        String label = html(baseHtml(text), baseHtml(text), "[async]", baseHtml("[if " + text + "]"),
+        // No action and no guard has a blank name, so the empty text cannot reach the exporter as one.
+        String name = text.isEmpty() ? "named" : text;
+        String label = html(baseHtml(text), baseHtml(name), "[async]", baseHtml("[if " + name + "]"),
                 baseHtml("[onFailure " + text + "]"), baseHtml("[watches " + text + "]"));
-        String rawWatchLabel = "watches " + text;
-        GraphView view = new GraphView(text, text, Set.of("n0"), List.of(text, "n0"),
-                List.of(new TransitionView(text, text, "n0", TransitionKind.ACTION, Optional.of(text),
-                        List.of(text), true, Optional.of(text), Optional.of(text))),
-                List.of(new PolicyView("n0", text, List.of())),
-                List.of(new WatchView(text, text, List.of())));
+        GraphView view = NamedViews.graph(text, text, Set.of("n0"), List.of(text, "n0"),
+                List.of(NamedViews.edge(text, text, "n0", TransitionKind.ACTION,
+                        Optional.of(new ActionName(name)), List.of(new GuardName(name)), true, Optional.of(text),
+                        Optional.of(text))),
+                List.of(NamedViews.policy("n0", text, Map.of())),
+                List.of(NamedViews.watch(text, Peer.class, List.of())));
 
         String rendered = GraphvizExporter.render(view);
 
@@ -895,13 +941,13 @@ class GraphvizExporterTest {
                 + "    n1 [label=\"n0\"" + TERMINAL + ", tooltip=" + baseQuote(rawTooltip) + "];\n"
                 + "    initial -> n0;\n"
                 + "    n0 -> n1 [label=" + label + "];\n"
-                + "    watch0 [" + NOTE + ", label=" + baseQuote(rawWatchLabel) + "];\n"
+                + "    watch0 [" + NOTE + ", label=" + baseQuote("watches Peer") + "];\n"
                 + "    n0 -> watch0 [" + DASHED + "];\n"
                 + "}\n", rendered);
     }
 
     private static TransitionView move(String from, String transition, String to) {
-        return new TransitionView(from, transition, to, TransitionKind.MOVE, Optional.empty(), List.of(), false,
+        return NamedViews.edge(from, transition, to, TransitionKind.MOVE, Optional.empty(), List.of(), false,
                 Optional.empty(), Optional.empty());
     }
 }

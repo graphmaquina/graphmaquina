@@ -1,5 +1,8 @@
 package io.github.graphmaquina.internal;
 
+import io.github.graphmaquina.api.CallRequest;
+import io.github.graphmaquina.api.MachineKey;
+import java.util.Locale;
 import lombok.NonNull;
 
 /**
@@ -12,6 +15,14 @@ public final class Texts {
     private Texts() { }
 
     /**
+     * What {@code request} asks of a machine, in the word a call and its log print: {@code execute},
+     * {@code reevaluate}, {@code advance} or {@code choose}.
+     */
+    public static String describe(@NonNull CallRequest request) {
+        return request.name().toLowerCase(Locale.ROOT);
+    }
+
+    /**
      * {@code value.toString()}: {@code <toString returned null>} when that answers null, and
      * {@code <toString threw <class name>>} when it throws anything but an Error, a checked exception included, which
      * interrupts the thread again when it is an InterruptedException. An Error propagates.
@@ -20,7 +31,7 @@ public final class Texts {
      * @return the text of {@code value}, never null
      * @throws NullPointerException if {@code value} is null
      */
-    public static String shown(@NonNull Object value) {
+    public static String show(@NonNull Object value) {
         try {
             String text = String.valueOf(value);
             return text != null ? text : "<toString returned null>";
@@ -28,8 +39,23 @@ public final class Texts {
             throw fatal;
         } catch (Throwable unprintable) {
             Interrupts.keep(unprintable);
-            return "<toString threw " + unprintable.getClass().getName() + ">";
+            return describeUnprintable(unprintable);
         }
+    }
+
+    /** {@code <toString threw <class name>>}, which stands for a value whose {@code toString()} threw {@code thrown}. */
+    public static String describeUnprintable(@NonNull Throwable thrown) {
+        return "<toString threw " + thrown.getClass().getName() + ">";
+    }
+
+    /** {@code key#id}, which names an entity by its machine and its identity, printed as {@link #showIdentity} does. */
+    public static String showEntity(@NonNull MachineKey<?, ?, ?> key, @NonNull Object id) {
+        return joinEntity(key, showIdentity(id));
+    }
+
+    /** {@code key#identityText}, for an identity that is printed already. */
+    public static String joinEntity(@NonNull MachineKey<?, ?, ?> key, @NonNull String identityText) {
+        return key + "#" + identityText;
     }
 
     /**
@@ -41,7 +67,7 @@ public final class Texts {
      * @return the text of {@code id}, never null
      * @throws NullPointerException if {@code id} is null
      */
-    public static String identity(@NonNull Object id) {
+    public static String showIdentity(@NonNull Object id) {
         try {
             String text = id.toString();
             return text != null ? text : "null";
@@ -49,7 +75,7 @@ public final class Texts {
             throw fatal;
         } catch (Throwable unprintable) {
             Interrupts.keep(unprintable);
-            return "<toString threw " + unprintable.getClass().getName() + ">";
+            return describeUnprintable(unprintable);
         }
     }
 }

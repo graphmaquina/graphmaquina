@@ -1,5 +1,8 @@
 package io.github.graphmaquina.processor.model;
 
+import io.github.graphmaquina.internal.EdgeTexts;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -82,7 +85,8 @@ public record SetModel(TypeElement type, String packageName, List<MachineAccesso
 
         /** {@code <Facade>.<FROM> -<ID>->}, which names the edge in the set. */
         String describe() {
-            return machine.types().facade().getQualifiedName() + "." + from + " -" + transition.transitionId() + "->";
+            return machine.types().facade().getQualifiedName() + "."
+                    + EdgeTexts.describeKey(new StateName(from), new TransitionName(transition.transitionId()));
         }
     }
 

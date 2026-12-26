@@ -13,6 +13,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.ActionName;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -30,7 +31,7 @@ class UnhandledFailureCharacterizationTest {
         Doc doc = new Doc("1", DRAFT);
         UnhandledFailureException error = assertThrows(UnhandledFailureException.class,
                 () -> machine.execute(doc, SUBMIT));
-        assertEquals(Optional.of("Submit"), error.action());
+        assertEquals(Optional.of(new ActionName("Submit")), error.action());
         assertEquals(Optional.of(SUBMIT), error.transition());
         assertEquals(Optional.of(REVIEW), error.to());
         assertEquals("the gateway said no", error.reason());

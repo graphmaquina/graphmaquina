@@ -54,6 +54,8 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Fatal;
 import io.github.graphmaquina.internal.FrozenFlow;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -194,7 +196,7 @@ class FlowDeliveryTest {
             assertEquals(first, second);
             assertEquals(first.hashCode(), second.hashCode());
             assertEquals(new Outcome.Rejected<>(doc, DRAFT, SUBMIT, "nothing to review", RejectionKind.GUARD,
-                    Optional.of("Ready")), first);
+                    Optional.of(new GuardName("Ready"))), first);
             Outcome<Doc, DocStatus, DocTransition> unread = machine.execute(doc, DISCARD);
             assertEquals(RejectionKind.GUARD, unread.asRejected().orElseThrow().kind());
             assertSame(FlowView.empty(), unread.flow());
@@ -608,7 +610,7 @@ class FlowDeliveryTest {
             error = assertThrows(AfterCommitException.class, () -> registry.of(DOCS).execute(parent, DISCARD));
         }
         assertSame(boom, error.getCause());
-        assertEquals("Second", error.hook());
+        assertEquals(new HookName("Second"), error.hook());
         assertEquals(frozen(parent, BATCH, "b-1", NOTE, "n-1", COUNT, 2), error.flow());
     }
 

@@ -53,6 +53,8 @@ import io.github.graphmaquina.error.WatchChainExceededException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -447,12 +449,12 @@ class CallFailureTest {
                 () -> standalone(graph, Doc::setStatus).execute(doc, SUBMIT));
         assertEquals(CallPhase.HOOK, error.phase());
         assertEquals(StatesWritten.ALL, error.statesWritten());
-        assertEquals("Published", error.hook());
+        assertEquals(new HookName("Published"), error.hook());
         assertEquals(new TransitionRecord<>(DOCS, peer, REVIEW, PUBLISH, PUBLISHED, TransitionKind.MOVE,
                 Optional.empty(), 1), error.hop());
         assertEquals(List.of(
                 new TransitionRecord<>(DOCS, doc, DRAFT, SUBMIT, REVIEW, TransitionKind.ACTION,
-                        Optional.of("Submit"), 0),
+                        Optional.of(new ActionName("Submit")), 0),
                 new TransitionRecord<>(DOCS, peer, REVIEW, PUBLISH, PUBLISHED, TransitionKind.MOVE,
                         Optional.empty(), 1)),
                 error.records());

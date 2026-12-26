@@ -2,12 +2,14 @@ package io.github.graphmaquina.dsl;
 
 import io.github.graphmaquina.api.WatchRule;
 import io.github.graphmaquina.api.WatchSpec;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.NonNull;
 
 /** The watch of one state, by names: only the identifiers its rules execute matter structurally. */
-public record WatchOutline(@NonNull String state, @NonNull List<String> transitions) {
+public record WatchOutline(@NonNull StateName state, @NonNull List<TransitionName> transitions) {
 
     public WatchOutline {
         transitions = List.copyOf(transitions);
@@ -15,10 +17,10 @@ public record WatchOutline(@NonNull String state, @NonNull List<String> transiti
 
     /** The outline of {@code watch}: its state, and the identifier each of its rules executes, in order. */
     static WatchOutline of(WatchSpec<?, ?, ?, ?, ?, ?> watch) {
-        List<String> executed = new ArrayList<>();
+        List<TransitionName> executed = new ArrayList<>();
         for (WatchRule<?, ?, ?, ?, ?, ?> rule : watch.rules()) {
-            executed.add(rule.transition().name());
+            executed.add(TransitionName.of(rule.transition()));
         }
-        return new WatchOutline(watch.state().name(), executed);
+        return new WatchOutline(StateName.of(watch.state()), executed);
     }
 }

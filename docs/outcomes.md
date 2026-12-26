@@ -47,7 +47,7 @@ classDiagram
         +transition() T
         +reason() String
         +kind() RejectionKind
-        +guard() Optional~String~
+        +guard() Optional~GuardName~
     }
     class Failed {
         +transition() T
@@ -172,7 +172,7 @@ the recovery identifier, the requested destination of a failure or its cause. `a
 `asFailed()` and `asIgnored()` return the outcome as that variant, with the outcome's type arguments, or empty:
 
 ```java
-Optional<String> guard = outcome.asRejected().flatMap(Outcome.Rejected::guard);
+Optional<GuardName> guard = outcome.asRejected().flatMap(Outcome.Rejected::guard);
 Optional<TicketTransition> recovery = outcome.asFailed().map(Outcome.Failed::failureTransition);
 ```
 
@@ -181,8 +181,8 @@ Optional<TicketTransition> recovery = outcome.asFailed().map(Outcome.Failed::fai
 caller listed for a `choose`, in the order it tried them, each with the identifier, the state, the `RejectionKind`, the
 guard of a `GUARD` rejection and the reason. It is empty for every other `Ignored`.
 
-A `switch` over the variants reads all of them at once. A guard's name is the `NAME` of its generated symbol, so the
-switch tells the guard it knows from the rest without a string literal:
+A `switch` over the variants reads all of them at once. A guard's name is a `GuardName`, and the `NAME` of its
+generated symbol is one, so the switch tells the guard it knows from the rest without a string literal:
 
 ```java
 static String detail(Outcome<Ticket, TicketState, TicketTransition> outcome) {
@@ -193,7 +193,7 @@ static String detail(Outcome<Ticket, TicketState, TicketTransition> outcome) {
                 rejected.guard().filter(TicketActionsRefs.HasTitle.NAME::equals).isPresent()
                         ? "Refused " + rejected.transition() + ": the ticket has no title"
                         : "Refused " + rejected.transition() + " by "
-                                + rejected.guard().orElse("the state's policy");
+                                + rejected.guard().map(GuardName::value).orElse("the state's policy");
         case Outcome.Failed<Ticket, TicketState, TicketTransition> failed ->
                 failed.failureTransition() + " moved to " + failed.movedTo() + ": "
                         + failed.reason();

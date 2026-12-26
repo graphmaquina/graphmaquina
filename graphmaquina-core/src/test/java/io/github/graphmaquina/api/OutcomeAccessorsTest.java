@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.internal.FailureTypes;
+import io.github.graphmaquina.name.GuardName;
 import java.io.IOException;
 import java.time.DayOfWeek;
 import java.time.Month;
@@ -235,7 +236,8 @@ class OutcomeAccessorsTest {
         assertEquals(Month.MARCH, recovery);
         DayOfWeek target = failed(Optional.empty()).asFailed().map(Outcome.Failed::to).orElseThrow();
         assertEquals(DayOfWeek.TUESDAY, target);
-        assertEquals(Optional.of("gate"), rejected(RejectionKind.GUARD).asRejected().flatMap(Outcome.Rejected::guard));
+        assertEquals(Optional.of(new GuardName("gate")),
+                rejected(RejectionKind.GUARD).asRejected().flatMap(Outcome.Rejected::guard));
     }
 
     /**
@@ -294,7 +296,7 @@ class OutcomeAccessorsTest {
     private static Outcome<String, DayOfWeek, Month> rejected(RejectionKind kind) {
         boolean guard = kind == RejectionKind.GUARD;
         return new Outcome.Rejected<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, guard ? "gate closed" : "not from here",
-                kind, guard ? Optional.of("gate") : Optional.empty());
+                kind, guard ? Optional.of(new GuardName("gate")) : Optional.empty());
     }
 
     private static Outcome<String, DayOfWeek, Month> failed(Optional<Throwable> cause) {
@@ -318,7 +320,7 @@ class OutcomeAccessorsTest {
     private static List<Eligibility.Ineligible<String, DayOfWeek, Month>> candidates() {
         return List.of(
                 new Eligibility.Ineligible<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, "gate closed",
-                        RejectionKind.GUARD, Optional.of("gate")),
+                        RejectionKind.GUARD, Optional.of(new GuardName("gate"))),
                 new Eligibility.Ineligible<>(ENTITY, DayOfWeek.MONDAY, Month.MARCH, "no parent holds it in MONDAY",
                         RejectionKind.DETACHED, Optional.empty()));
     }

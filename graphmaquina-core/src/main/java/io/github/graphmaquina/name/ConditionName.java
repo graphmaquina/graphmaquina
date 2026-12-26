@@ -1,14 +1,15 @@
 package io.github.graphmaquina.name;
 
+import io.github.graphmaquina.internal.Messages;
 import lombok.NonNull;
 
 /** The name of a condition of a watch rule, as drawings, logs and messages report it. */
-public record ConditionName(@NonNull String value) implements CallbackName, Comparable<ConditionName> {
+public record ConditionName(@NonNull String value) implements CallbackName {
 
     /** Refuses a blank text. */
     public ConditionName {
         if (value.isBlank()) {
-            throw new IllegalArgumentException("name must not be blank");
+            throw new IllegalArgumentException(Messages.BLANK_NAME_MESSAGE);
         }
     }
 
@@ -25,11 +26,6 @@ public record ConditionName(@NonNull String value) implements CallbackName, Comp
     /** The name of the condition that no peer is in {@code state}. */
     public static ConditionName noneIn(@NonNull Enum<?> state) {
         return new ConditionName("noneIn " + state.name());
-    }
-
-    @Override
-    public int compareTo(ConditionName other) {
-        return value.compareTo(other.value);
     }
 
     @Override

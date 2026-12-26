@@ -27,6 +27,7 @@ import io.github.graphmaquina.example.order.OrderStatus;
 import io.github.graphmaquina.example.order.OrderTransition;
 import io.github.graphmaquina.example.order.Orders;
 import io.github.graphmaquina.example.order.OrdersRuntime;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.test.TransitionRecorder;
 import java.io.IOException;
 import java.time.Duration;
@@ -212,7 +213,7 @@ class OrderFlowTest {
 
         assertThat(failure).isCascadeAbort()
                 .hasErrorCount(1).hasPhase(CallPhase.ACTION).hasStatesWritten(StatesWritten.NONE)
-                .journal().hasActionsExactly("cancel", "restock")
+                .journal().hasActionsExactly(new ActionName("cancel"), new ActionName("restock"))
                 .hasStatusesExactly(ActionStatus.THREW, ActionStatus.OK);
         assertThat(failure).isCascadeAbort().flow()
                 .hasValue(ShopFlow.CANCELLATION, "B-7")

@@ -83,6 +83,8 @@ class DirectedGraphTest {
         DirectedGraph<String, String> graph = DirectedGraph.of(List.of("A"), List.of());
         assertThrows(IllegalArgumentException.class, () -> graph.outgoing("Z"));
         assertThrows(IllegalArgumentException.class, () -> graph.incoming("Z"));
+        assertEquals("unknown node: null",
+                assertThrows(IllegalArgumentException.class, () -> graph.outgoing(null)).getMessage());
     }
 
     /**

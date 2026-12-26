@@ -8,6 +8,7 @@ import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.internal.Interrupts;
 import io.github.graphmaquina.internal.Texts;
+import io.github.graphmaquina.name.ActionName;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
@@ -91,7 +92,7 @@ final class Actions {
         }
         throw tx.abort(machine, ref, transition.from(), Optional.of(transition.transition()),
                 Optional.of(transition.to()), Optional.of(action.name()), depth,
-                "the action " + action.name() + " threw " + Texts.shown(cause), Optional.of(cause));
+                "the action " + action.name() + " threw " + Texts.show(cause), Optional.of(cause));
     }
 
     /**
@@ -118,14 +119,14 @@ final class Actions {
             Throwable cause = thrown instanceof ActionFailure || thrown instanceof EngineAbort
                     ? thrown.getCause() : thrown;
             log.trace(ctx.depth(), name + " THREW error=" + cause.getClass().getName() + " elapsed="
-                    + CallLog.micros(System.nanoTime() - started));
+                    + CallLog.showMicros(System.nanoTime() - started));
             throw thrown;
         }
         String end = outcome instanceof ActionOutcome.Failed failed
                 ? " FAILED" + (failed.failureKind().isPresent() ? " kind=" + failed.failureKind().get().getSimpleName()
                         : "") + " reason=\"" + failed.reason() + "\""
                 : " OK";
-        log.trace(ctx.depth(), name + end + " elapsed=" + CallLog.micros(System.nanoTime() - started));
+        log.trace(ctx.depth(), name + end + " elapsed=" + CallLog.showMicros(System.nanoTime() - started));
         return outcome;
     }
 
@@ -194,7 +195,7 @@ final class Actions {
         long deadline = edgeDeadline(tx, edgeBudget);
         if (tx.log().trace()) {
             tx.log().trace(ctx.depth(), "action " + action.name() + " awaiting budget=" + (deadline == Long.MAX_VALUE
-                    ? "none" : CallLog.micros(Math.max(0L, deadline - System.nanoTime()))));
+                    ? "none" : CallLog.showMicros(Math.max(0L, deadline - System.nanoTime()))));
         }
         Optional<ActionOutcome> result = await(tx, machine, ref, ctx.from(), Optional.of(ctx.transition()),
                 Optional.of(ctx.to()), Optional.of(action.name()), "the action " + action.name(), stage, deadline);
@@ -213,19 +214,19 @@ final class Actions {
      * soon as it catches it. The user's stage is left running.
      */
     static <R> Optional<R> await(Transaction tx, DefaultStateMachine<?, ?, ?> machine, EntityRef ref, Enum<?> from,
-                                 Optional<Enum<?>> id, Optional<Enum<?>> to, Optional<String> action, String what,
-                                 CompletionStage<R> stage, long deadlineNanos) {
+                                 Optional<Enum<?>> id, Optional<Enum<?>> to, Optional<ActionName> action,
+                                 String description, CompletionStage<R> stage, long deadlineNanos) {
         try {
             return Await.completedOrAwait(stage, deadlineNanos);
         } catch (Await.Timeout timeout) {
             throw new EngineAbort(tx.unpoisonedAbort(machine, ref, from, id, to, action,
-                    "waiting for " + what + " timed out", Optional.of(timeout.getCause())));
+                    "waiting for " + description + " timed out", Optional.of(timeout.getCause())));
         } catch (Await.Interrupted interrupted) {
             throw new EngineAbort(tx.unpoisonedAbort(machine, ref, from, id, to, action,
-                    "interrupted while waiting for " + what, Optional.of(interrupted.getCause())));
+                    "interrupted while waiting for " + description, Optional.of(interrupted.getCause())));
         } catch (Await.Rejected rejected) {
             throw new EngineAbort(tx.unpoisonedAbort(machine, ref, from, id, to, action,
-                    "waiting for " + what + " was refused by the thread's ForkJoinPool",
+                    "waiting for " + description + " was refused by the thread's ForkJoinPool",
                     Optional.of(rejected.getCause())));
         }
     }

@@ -1,5 +1,6 @@
 package io.github.graphmaquina.test.probe;
 
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.internal.ResponseScript;
 import java.util.function.Consumer;
@@ -21,7 +22,7 @@ import lombok.NonNull;
  */
 public final class HookProbe<E> implements Consumer<E> {
 
-    private final String name;
+    private final HookName name;
     private final CallTrace trace;
     @Getter
     private final ProbeCalls<E> calls;
@@ -29,7 +30,7 @@ public final class HookProbe<E> implements Consumer<E> {
     private final Object entry = new Object();
     private volatile Consumer<E> onCall = entity -> { };
 
-    private HookProbe(String name, CallTrace trace) {
+    private HookProbe(HookName name, CallTrace trace) {
         this.name = name;
         this.trace = trace;
         this.calls = new ProbeCalls<>(name);
@@ -37,15 +38,12 @@ public final class HookProbe<E> implements Consumer<E> {
     }
 
     /**
-     * The trace reports {@code name} exactly as given and nothing checks it against the graph, so pass the name
+     * The trace reports {@code label} exactly as given and nothing checks it against the graph, so pass the name
      * the graph gives this hook if the trace is to read like the graph. A null argument raises
-     * {@link NullPointerException} and a blank name {@link IllegalArgumentException}.
+     * {@link NullPointerException} and a blank label {@link IllegalArgumentException}.
      */
-    public static <E> HookProbe<E> create(@NonNull String name, @NonNull CallTrace trace) {
-        if (name.isBlank()) {
-            throw new IllegalArgumentException("name must not be blank");
-        }
-        return new HookProbe<>(name, trace);
+    public static <E> HookProbe<E> create(@NonNull String label, @NonNull CallTrace trace) {
+        return new HookProbe<>(new HookName(label), trace);
     }
 
     /** Queues one successful call, answered after every response queued before it. */

@@ -3,6 +3,7 @@ package io.github.graphmaquina.test;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.TransitionRecord;
 import io.github.graphmaquina.error.AfterCommitException;
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.test.internal.Checks;
 import java.util.Optional;
 import lombok.NonNull;
@@ -27,7 +28,7 @@ public final class AfterCommitAssert extends BaseCallFailureAssert<AfterCommitAs
         return this;
     }
 
-    public AfterCommitAssert hasHookNamed(@NonNull String expected) {
+    public AfterCommitAssert hasHookNamed(@NonNull HookName expected) {
         Checks.equal(context, "hook", expected, failure.hook());
         return this;
     }

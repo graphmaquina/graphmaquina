@@ -1,6 +1,6 @@
 package io.github.graphmaquina.processor.gen;
 
-import io.github.graphmaquina.annotation.internal.UnboundCollaborator;
+import io.github.graphmaquina.annotation.internal.CompanionMethod;
 import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.codegen.SharedTypeNames;
@@ -75,7 +75,8 @@ final class GraphStatements {
                 + (model.children().isEmpty() ? "One parameter"
                         : "One parameter per machine it binds as a sub-machine, which takes its definition, then one")
                 + " per class with instance members.", tags);
-        out.open("public static " + MachineGenerator.definitionType(model.types(), names) + " graph("
+        out.open("public static " + MachineGenerator.definitionType(model.types(), names) + " "
+                + CompanionMethod.GRAPH + "("
                 + String.join(", ", declarations) + ")");
         for (String name : declared) {
             out.line(objects + ".requireNonNull(" + name + ", \"" + name + "\");");
@@ -83,7 +84,7 @@ final class GraphStatements {
         out.line(builder + " " + variables.builder() + " = " + names.qualifier(MachineGenerator.STATE_GRAPH)
                 + ".define(KEY);");
         declareAndBuild(statements, declared, variables, out);
-        partMethods(statements, declarations, builder, "graph(...)", variables, out);
+        partMethods(statements, declarations, builder, CompanionMethod.GRAPH + "(...)", variables, out);
     }
 
     /**
@@ -95,7 +96,7 @@ final class GraphStatements {
     static void structure(MachineModel model, Names names, Variables variables, BoundInvocation invocations,
                           SourceWriter out) {
         String companion = MachineGenerator.qualifiedName(model).value();
-        String structure = UnboundCollaborator.STRUCTURE;
+        CompanionMethod structure = CompanionMethod.STRUCTURE;
         List<String> declarations = new ArrayList<>();
         List<String> declared = new ArrayList<>();
         List<String> children = new ArrayList<>();

@@ -9,6 +9,10 @@ import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.api.WatchRule;
 import io.github.graphmaquina.api.WatchSpec;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.MachineName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -25,16 +29,16 @@ import lombok.NonNull;
  * holds keeps the order it was given in, its terminals included, and refuses a null element. Each sub-machine bound
  * to one of its states carries the child's own view, so a view holds the whole tree of its sub-machines.
  */
-public record GraphView(@NonNull String name, @NonNull String initial, @NonNull Set<String> terminals,
-                        @NonNull List<String> states, @NonNull List<TransitionView> transitions,
+public record GraphView(@NonNull MachineName name, @NonNull StateName initial, @NonNull Set<StateName> terminals,
+                        @NonNull List<StateName> states, @NonNull List<TransitionView> transitions,
                         @NonNull List<PolicyView> policies, @NonNull List<WatchView> watches,
                         @NonNull List<SubmachineView> submachines) {
 
     public GraphView {
         // Given order, kept as the lists keep theirs: Set.copyOf iterates in an order salted per JVM, so the same
         // graph would list its terminals differently between runs.
-        Set<String> ordered = new LinkedHashSet<>();
-        for (String terminal : terminals) {
+        Set<StateName> ordered = new LinkedHashSet<>();
+        for (StateName terminal : terminals) {
             ordered.add(Objects.requireNonNull(terminal, "terminal"));
         }
         terminals = Collections.unmodifiableSet(ordered);
@@ -46,7 +50,7 @@ public record GraphView(@NonNull String name, @NonNull String initial, @NonNull 
     }
 
     /** A view of a graph that binds no sub-machine. */
-    public GraphView(String name, String initial, Set<String> terminals, List<String> states,
+    public GraphView(MachineName name, StateName initial, Set<StateName> terminals, List<StateName> states,
                      List<TransitionView> transitions, List<PolicyView> policies, List<WatchView> watches) {
         this(name, initial, terminals, states, transitions, policies, watches, List.of());
     }
@@ -58,9 +62,9 @@ public record GraphView(@NonNull String name, @NonNull String initial, @NonNull 
      * declaration order, and the terminals in node order. A rejection is never an edge.
      */
     public static <E, S extends Enum<S>, T extends Enum<T>> GraphView of(@NonNull GraphDefinition<E, S, T> definition) {
-        List<String> states = new ArrayList<>();
+        List<StateName> states = new ArrayList<>();
         for (S state : definition.graph().nodes()) {
-            states.add(state.name());
+            states.add(StateName.of(state));
         }
         List<TransitionView> transitions = transitions(definition);
         List<PolicyView> policies = policies(definition);
@@ -72,14 +76,14 @@ public record GraphView(@NonNull String name, @NonNull String initial, @NonNull 
                 submachines.add(submachine(submachine.get()));
             }
         }
-        Set<String> terminals = new LinkedHashSet<>();
+        Set<StateName> terminals = new LinkedHashSet<>();
         for (S state : definition.graph().nodes()) {
             if (definition.terminals().contains(state)) {
-                terminals.add(state.name());
+                terminals.add(StateName.of(state));
             }
         }
-        return new GraphView(definition.key().toString(), definition.initial().name(), terminals, states, transitions,
-                policies, watches, submachines);
+        return new GraphView(new MachineName(definition.key().toString()), StateName.of(definition.initial()),
+                terminals, states, transitions, policies, watches, submachines);
     }
 
     /** Every declared edge of {@code definition} in its order, with its guards and recovery rules by names. */
@@ -87,15 +91,15 @@ public record GraphView(@NonNull String name, @NonNull String initial, @NonNull 
             GraphDefinition<E, S, T> definition) {
         List<TransitionView> transitions = new ArrayList<>();
         for (TransitionSpec<E, S, T> spec : definition.transitions()) {
-            List<String> guards = new ArrayList<>();
+            List<GuardName> guards = new ArrayList<>();
             for (GuardRef<E, S, T> guard : spec.guards()) {
                 guards.add(guard.name());
             }
-            transitions.add(new TransitionView(spec.from().name(), spec.transition().name(), spec.to().name(),
-                    spec.kind(), spec.action().map(ActionRef::name), guards, spec.isAsync(),
-                    spec.onFailure().map(Enum::name), watchLabel(definition, spec), recoveries(spec.recoveryRules()),
-                    spec.automatic(), automaticPosition(definition, spec), spec.onFailureContinues(), spec.gate(),
-                    spec.external()));
+            transitions.add(new TransitionView(StateName.of(spec.from()), TransitionName.of(spec.transition()),
+                    StateName.of(spec.to()), spec.kind(), spec.action().map(ActionRef::name), guards, spec.isAsync(),
+                    spec.onFailure().map(TransitionName::of), watchText(definition, spec),
+                    recoveries(spec.recoveryRules()), spec.automatic(), automaticPosition(definition, spec),
+                    spec.onFailureContinues(), spec.gate(), spec.external()));
         }
         return transitions;
     }
@@ -125,11 +129,10 @@ public record GraphView(@NonNull String name, @NonNull String initial, @NonNull 
         List<PolicyView> policies = new ArrayList<>();
         for (S state : definition.graph().nodes()) {
             StatePolicy<S, T> policy = definition.policy(state);
-            List<String> rejections = new ArrayList<>();
-            for (Map.Entry<T, String> rejection : policy.rejectionReasons().entrySet()) {
-                rejections.add(rejection.getKey().name() + ": " + rejection.getValue());
-            }
-            policies.add(new PolicyView(state.name(), policy.otherwise(), rejections));
+            Map<TransitionName, String> rejectionReasons = new LinkedHashMap<>();
+            policy.rejectionReasons().forEach((T transition, String reason) ->
+                    rejectionReasons.put(TransitionName.of(transition), reason));
+            policies.add(new PolicyView(StateName.of(state), policy.otherwiseReason(), rejectionReasons));
         }
         return policies;
     }
@@ -147,7 +150,7 @@ public record GraphView(@NonNull String name, @NonNull String initial, @NonNull 
             for (WatchRule<E, S, T, ?, ?, ?> rule : watch.get().rules()) {
                 rules.add(rule.condition().name() + " → " + rule.transition().name());
             }
-            watches.add(new WatchView(state.name(), watch.get().peer().entity().getSimpleName(), rules));
+            watches.add(new WatchView(StateName.of(state), watch.get().peer().entity(), rules));
         }
         return watches;
     }
@@ -155,14 +158,14 @@ public record GraphView(@NonNull String name, @NonNull String initial, @NonNull 
     /** The view of one binding: its state, the child's view and the exits by names, in declaration order. */
     private static <E, S extends Enum<S>, T extends Enum<T>, P, Q extends Enum<Q>, U extends Enum<U>> SubmachineView
             submachine(SubmachineSpec<E, S, T, P, Q, U> spec) {
-        Map<String, String> exits = new LinkedHashMap<>();
-        spec.exits().forEach((Q terminal, T exit) -> exits.put(terminal.name(), exit.name()));
-        return new SubmachineView(spec.state().name(), of(spec.child()), exits);
+        Map<StateName, TransitionName> exits = new LinkedHashMap<>();
+        spec.exits().forEach((Q terminal, T exit) -> exits.put(StateName.of(terminal), TransitionName.of(exit)));
+        return new SubmachineView(StateName.of(spec.state()), of(spec.child()), exits);
     }
 
     /**
-     * The rules by names, kinds and throwable types as {@link Class#getName()} gives them, in declaration order. An
-     * edge without rules gets the shared empty list, so its view allocates nothing for them.
+     * The rules in declaration order. An edge without rules gets the shared empty list, so its view allocates nothing
+     * for them.
      */
     private static <T extends Enum<T>> List<RecoveryView> recoveries(List<RecoveryRule<T>> rules) {
         if (rules.isEmpty()) {
@@ -170,17 +173,13 @@ public record GraphView(@NonNull String name, @NonNull String initial, @NonNull 
         }
         List<RecoveryView> views = new ArrayList<>();
         for (RecoveryRule<T> rule : rules) {
-            List<String> failsOn = new ArrayList<>();
-            for (Class<? extends Throwable> type : rule.failsOn()) {
-                failsOn.add(type.getName());
-            }
-            views.add(new RecoveryView(rule.kind().getName(), rule.transition().name(), failsOn,
+            views.add(new RecoveryView(rule.kind(), TransitionName.of(rule.transition()), rule.failsOn(),
                     rule.continueChain()));
         }
         return views;
     }
 
-    private static <E, S extends Enum<S>, T extends Enum<T>> Optional<String> watchLabel(
+    private static <E, S extends Enum<S>, T extends Enum<T>> Optional<String> watchText(
             GraphDefinition<E, S, T> definition, TransitionSpec<E, S, T> spec) {
         Optional<WatchSpec<E, S, T, ?, ?, ?>> watch = definition.watch(spec.from());
         if (watch.isEmpty()) {
@@ -189,7 +188,7 @@ public record GraphView(@NonNull String name, @NonNull String initial, @NonNull 
         List<String> names = new ArrayList<>();
         for (WatchRule<E, S, T, ?, ?, ?> rule : watch.get().rules()) {
             if (rule.transition() == spec.transition()) {
-                names.add(rule.condition().name());
+                names.add(rule.condition().name().value());
             }
         }
         if (names.isEmpty()) {

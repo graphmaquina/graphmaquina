@@ -42,7 +42,8 @@ final class AfterCommitHooks {
         }
         HookRef<P, Q, U> hook = spec.afterCommit().orElseThrow();
         P target = owner.key().entity().cast(entry.ref().instance());
-        FlowHandle.Hook flow = tx.hookFlow(hook.name(), entry.ref());
+        FlowHandle.Hook flow = FlowHandle.hook(tx.uow(), tx.callEntity(), tx.log(), hook.name(),
+                entry.ref());
         CommitContext<Q, U> context = new CommitContext<>(spec.from(), spec.transition(), spec.to(), spec.kind(),
                 owner.definition().terminals().contains(spec.to()), flow);
         if (tx.log().trace()) {

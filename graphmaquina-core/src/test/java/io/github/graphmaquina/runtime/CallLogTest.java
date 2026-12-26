@@ -74,7 +74,7 @@ class CallLogTest {
 
         @Override
         public String getName() {
-            return CallLog.LOGGER_NAME;
+            return CallLog.class.getPackageName();
         }
 
         @Override
@@ -127,7 +127,7 @@ class CallLogTest {
 
     @Test
     void theLoggerIsTheRuntimeOne() {
-        assertEquals("io.github.graphmaquina.runtime", CallLog.LOGGER_NAME);
+        assertEquals("io.github.graphmaquina.runtime", CallLog.class.getPackageName());
     }
 
     @Test
@@ -238,10 +238,10 @@ class CallLogTest {
 
     @Test
     void microsTruncatesToWholeMicroseconds() {
-        assertEquals("0us", CallLog.micros(0));
-        assertEquals("0us", CallLog.micros(999));
-        assertEquals("1us", CallLog.micros(1_999));
-        assertEquals("2000us", CallLog.micros(2_000_000));
+        assertEquals("0us", CallLog.showMicros(0));
+        assertEquals("0us", CallLog.showMicros(999));
+        assertEquals("1us", CallLog.showMicros(1_999));
+        assertEquals("2000us", CallLog.showMicros(2_000_000));
     }
 
     @Test

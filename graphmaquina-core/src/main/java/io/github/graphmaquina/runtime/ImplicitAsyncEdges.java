@@ -5,6 +5,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.RecoveryRule;
 import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.api.TransitionSpec;
+import io.github.graphmaquina.internal.EdgeTexts;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashSet;
@@ -31,17 +32,17 @@ final class ImplicitAsyncEdges {
     private record ImplicitEdgeKey(MachineKey<?, ?, ?> key, Enum<?> from, Enum<?> transition) { }
 
     /** An edge that the engine can run implicitly, with the graph it belongs to. */
-    private record ImplicitEdge<E, S extends Enum<S>, T extends Enum<T>>(GraphDefinition<E, S, T> graph,
+    record ImplicitEdge<E, S extends Enum<S>, T extends Enum<T>>(GraphDefinition<E, S, T> graph,
                                                                          TransitionSpec<E, S, T> edge) {
 
         /** {@code <Key>.<FROM> -<ID>->}, which names the edge in its graph. */
         String describe() {
-            return graph.key() + "." + edge.from().name() + " -" + edge.transition().name() + "->";
+            return graph.key() + "." + EdgeTexts.describeKey(edge.from(), edge.transition());
         }
     }
 
     /**
-     * The first asynchronous edge, as {@code <Key>.<FROM> -<ID>->}, that a call of the machine {@code graph.key()} can
+     * The first asynchronous edge that a call of the machine {@code graph.key()} can
      * run implicitly, as the Javadoc of {@link MachineRegistry} lists them. The breadth-first walk visits each edge
      * once by its actual machine key, origin and identifier, so it ends even on bindings that hand-written definitions
      * make circular. It starts from the exit edges of the bindings in which the machine is the child, in the order the
@@ -53,7 +54,7 @@ final class ImplicitAsyncEdges {
      * in index order, maps that state to; and for a destination that holds a sub-machine, the exits of that binding, in
      * the order of their identifiers, followed by the exits selected by that binding's terminal initial descendants.
      */
-    static <E, S extends Enum<S>, T extends Enum<T>> Optional<String> firstAsyncImplicitEdge(
+    static <E, S extends Enum<S>, T extends Enum<T>> Optional<ImplicitEdge<?, ?, ?>> firstAsyncImplicitEdge(
             GraphDefinition<E, S, T> graph, Map<MachineKey<?, ?, ?>, List<BoundExits<?, ?, ?>>> exitsByChild) {
         Deque<ImplicitEdge<?, ?, ?>> queue = new ArrayDeque<>();
         Set<ImplicitEdgeKey> visited = new HashSet<>();
@@ -67,7 +68,7 @@ final class ImplicitAsyncEdges {
         while (!queue.isEmpty()) {
             ImplicitEdge<?, ?, ?> next = queue.removeFirst();
             if (next.edge().isAsync()) {
-                return Optional.of(next.describe());
+                return Optional.of(next);
             }
             enqueueSuccessors(next, exitsByChild, queue, visited, initialized);
         }

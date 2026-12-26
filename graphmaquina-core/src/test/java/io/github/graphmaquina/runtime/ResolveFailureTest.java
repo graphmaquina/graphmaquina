@@ -34,6 +34,7 @@ import io.github.graphmaquina.error.UninitializedStateException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.ActionName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -582,7 +583,7 @@ class ResolveFailureTest {
             assertEquals(1, error.pending().size());
             assertSame(root, error.pending().get(0));
             assertEquals(1, error.journal().size());
-            assertEquals("Submit", error.journal().get(0).action());
+            assertEquals(new ActionName("Submit"), error.journal().get(0).action());
             assertEquals(ActionStatus.OK, error.journal().get(0).status());
         }
         assertEquals(DRAFT, root.status());

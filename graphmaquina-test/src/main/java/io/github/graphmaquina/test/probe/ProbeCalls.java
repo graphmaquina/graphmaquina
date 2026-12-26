@@ -1,5 +1,6 @@
 package io.github.graphmaquina.test.probe;
 
+import io.github.graphmaquina.name.CallbackName;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.internal.Checks;
 import java.util.ArrayList;
@@ -25,7 +26,7 @@ import lombok.RequiredArgsConstructor;
 public final class ProbeCalls<C> {
 
     @NonNull
-    private final String probeName;
+    private final CallbackName probeName;
     private final List<C> calls = new ArrayList<>();
 
     /** The calls recorded so far, copied, so a later call does not change a list already handed out. */

@@ -2,6 +2,7 @@ package io.github.graphmaquina.test;
 
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.api.TransitionRecord;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.test.internal.Checks;
 import java.util.Optional;
 import lombok.AccessLevel;
@@ -47,13 +48,13 @@ public final class TransitionRecordAssert<E, S extends Enum<S>, T extends Enum<T
     }
 
     /** The runtime name of the action that ran; a hop that ran none never satisfies it. */
-    public TransitionRecordAssert<E, S, T> hasActionNamed(@NonNull String expected) {
+    public TransitionRecordAssert<E, S, T> hasActionNamed(@NonNull ActionName expected) {
         Checks.equal(context, "action", Optional.of(expected), actual.action());
         return this;
     }
 
     public TransitionRecordAssert<E, S, T> hasNoAction() {
-        Optional<String> none = Optional.empty();
+        Optional<ActionName> none = Optional.empty();
         Checks.equal(context, "action", none, actual.action());
         return this;
     }

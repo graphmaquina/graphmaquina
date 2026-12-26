@@ -5,6 +5,8 @@ import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.StatesWritten;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import java.util.List;
 import java.util.Optional;
 import lombok.Getter;
@@ -96,10 +98,10 @@ public class TransitionAbortedException extends CallFailedException {
     /** The destination of the resolved edge; absent when no edge was selected. */
     public Optional<Enum<?>> to() { return details.to(); }
 
-    public Optional<String> action() { return details.action(); }
+    public Optional<ActionName> action() { return details.action(); }
 
     /** The guard whose own throwable caused this abort, present exactly when {@link #guardFailure()} is. */
-    public Optional<String> guard() { return details.guard(); }
+    public Optional<GuardName> guard() { return details.guard(); }
 
     /**
      * What a guard of the step this abort describes threw, or completed its stage with, once unwrapped; present at any
@@ -108,7 +110,8 @@ public class TransitionAbortedException extends CallFailedException {
     @Override
     public Optional<Throwable> guardFailure() { return details.guardFailure(); }
 
-    public List<String> cascadePath() { return details.cascadePath(); }
+    /** The entities in flight, outermost first, as {@link AbortDetails#cascadePath()} says. */
+    public List<CascadeStep> cascadePath() { return details.cascadePath(); }
 
     private static CallPhase beforeTheCommit(@NonNull CallPhase phase) {
         if (phase != CallPhase.RESOLVE && phase != CallPhase.GUARD && phase != CallPhase.ACTION) {
@@ -120,7 +123,7 @@ public class TransitionAbortedException extends CallFailedException {
     private static String describe(@NonNull AbortDetails details, @NonNull String message) {
         String path = details.cascadePath().isEmpty()
                 ? ""
-                : " [route " + String.join(" → ", details.cascadePath()) + "]";
+                : " [route " + CascadeStep.joinRoute(details.cascadePath()) + "]";
         return "transition aborted in " + details.key() + " " + details.describeEdge() + ": " + message + path;
     }
 }

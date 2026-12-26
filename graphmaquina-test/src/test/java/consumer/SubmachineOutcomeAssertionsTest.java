@@ -11,6 +11,7 @@ import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.StatesWritten;
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.RejectedOutcomeAssert;
@@ -73,7 +74,7 @@ class SubmachineOutcomeAssertionsTest {
         };
         try (MachineRegistry registry = checkout.registry()) {
             assertThat(captureFailure(() -> registry.of(Checkout.ORDERS).execute(order, OrderChange.CHECKOUT)))
-                    .isAfterCommit().hasHookNamed("audit").hasCauseSameAs(down)
+                    .isAfterCommit().hasHookNamed(new HookName("audit")).hasCauseSameAs(down)
                     .hasPhase(CallPhase.HOOK).hasStatesWritten(StatesWritten.ALL)
                     .starts().hasSize(1)
                     .forChild(Checkout.PAYMENTS, payment).single()

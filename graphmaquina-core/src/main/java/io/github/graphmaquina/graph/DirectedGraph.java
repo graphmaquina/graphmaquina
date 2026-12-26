@@ -1,5 +1,6 @@
 package io.github.graphmaquina.graph;
 
+import io.github.graphmaquina.internal.Messages;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -93,7 +94,7 @@ public final class DirectedGraph<N, L> {
     private List<DirectedEdge<N, L>> requireIndexed(Map<N, List<DirectedEdge<N, L>>> index, N node) {
         List<DirectedEdge<N, L>> found = index.get(node);
         if (found == null) {
-            throw new IllegalArgumentException("unknown node: " + node);
+            throw new IllegalArgumentException(Messages.describeUnknownNode(node));
         }
         return found;
     }

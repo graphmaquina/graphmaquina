@@ -1,5 +1,6 @@
 package io.github.graphmaquina.api;
 
+import io.github.graphmaquina.internal.Messages;
 import java.util.Optional;
 import java.util.function.Supplier;
 import lombok.NonNull;
@@ -17,7 +18,7 @@ final class InputSupport {
     /** Validates {@code type} before evaluating {@code input}, so a bad token fails even with no payload present. */
     static <I> Optional<I> cast(@NonNull Class<I> type, Supplier<Optional<?>> input) {
         if (type.isPrimitive()) {
-            throw new IllegalArgumentException("input type must be a reference type; use its wrapper class");
+            throw new IllegalArgumentException("input type" + Messages.PRIMITIVE_TYPE_SUFFIX);
         }
         return input.get().map(type::cast);
     }
@@ -28,7 +29,7 @@ final class InputSupport {
      */
     static <I> Optional<I> castIfInstance(@NonNull Class<I> type, Supplier<Optional<?>> input) {
         if (type.isPrimitive()) {
-            throw new IllegalArgumentException("input type must be a reference type; use its wrapper class");
+            throw new IllegalArgumentException("input type" + Messages.PRIMITIVE_TYPE_SUFFIX);
         }
         return input.get().filter(type::isInstance).map(type::cast);
     }

@@ -13,6 +13,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.internal.UnboundFlow;
+import io.github.graphmaquina.name.HookName;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -46,7 +47,7 @@ class CommitContextTest {
 
     @Test
     void aHookCalledByHandWritesToTheFlowOfItsContext() {
-        HookRef<Doc, DocStatus, DocTransition> hook = new HookRef<>("Persist",
+        HookRef<Doc, DocStatus, DocTransition> hook = new HookRef<>(new HookName("Persist"),
                 (Doc doc, CommitContext<DocStatus, DocTransition> commit) ->
                         commit.flow().put(NOTE, doc.id() + ":" + commit.to()));
         CommitContext<DocStatus, DocTransition> context = submitted();

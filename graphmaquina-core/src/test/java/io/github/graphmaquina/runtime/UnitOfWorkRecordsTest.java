@@ -13,6 +13,7 @@ import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.api.TransitionRecord;
 import io.github.graphmaquina.api.TransitionSpec;
+import io.github.graphmaquina.name.ActionName;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -77,7 +78,7 @@ class UnitOfWorkRecordsTest {
         MachineKey<String, OtherState, OtherTransition> key =
                 MachineKey.of(String.class, OtherState.class, OtherTransition.class);
         String second = new String("second");
-        ActionRef<String, OtherState, OtherTransition> action = new ActionRef.Sync<>("audit",
+        ActionRef<String, OtherState, OtherTransition> action = new ActionRef.Sync<>(new ActionName("audit"),
                 (TransitionContext<String, OtherState, OtherTransition> context) -> ActionOutcome.ok());
         TransitionSpec<String, OtherState, OtherTransition> spec = new TransitionSpec<>(
                 OtherState.BEFORE, OtherTransition.RUN, OtherState.AFTER, Optional.of(action), List.of(),
@@ -95,7 +96,7 @@ class UnitOfWorkRecordsTest {
         assertEquals(OtherTransition.RUN, record.transition());
         assertEquals(OtherState.AFTER, record.to());
         assertEquals(TransitionKind.ACTION, record.kind());
-        assertEquals(Optional.of("audit"), record.action());
+        assertEquals(Optional.of(new ActionName("audit")), record.action());
         assertEquals(7, record.depth());
     }
 

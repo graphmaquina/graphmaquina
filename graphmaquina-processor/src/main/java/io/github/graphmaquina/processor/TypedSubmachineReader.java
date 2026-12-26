@@ -7,6 +7,9 @@ import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Exit;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Submachine;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.dsl.MachineOutlineValidator;
+import io.github.graphmaquina.internal.DiagnosticMessages;
+import io.github.graphmaquina.name.MachineName;
+import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.Binding;
 import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.MachineTypes;
@@ -236,9 +239,9 @@ final class TypedSubmachineReader {
             for (OperationModel operation : operations) {
                 if (operation.transitionId().equals(transition.get())) {
                     DiagnosticAnchor.of(facade, exit, declaredTransition.get()).report(diagnostics,
-                            DiagnosticCode.SG804, facade.getSimpleName() + "." + state + ": " + transition.get()
-                                    + " is an exit of its sub-machine and cannot be the operation "
-                                    + operation.name());
+                            DiagnosticCode.SG804, facade.getSimpleName() + "." + state + ": "
+                                    + DiagnosticMessages.describeClaimedExit(new TransitionName(transition.get()),
+                                            "the operation " + operation.name()));
                 }
             }
             exits.add(new SubmachineModel.Exit(on.get(), transition.get()));
@@ -285,8 +288,7 @@ final class TypedSubmachineReader {
             Visit visit = queue.removeFirst();
             if (visit.machine().equals(facade)) {
                 DiagnosticAnchor.of(facade, visit.first()).report(diagnostics, DiagnosticCode.SG805,
-                        "the sub-machines of " + name
-                        + " contain " + name + " again: " + visit.path() + " -> " + name);
+                        DiagnosticMessages.describeComposition(new MachineName(name), visit.path()));
                 return;
             }
             if (seen.add(visit.machine())) {

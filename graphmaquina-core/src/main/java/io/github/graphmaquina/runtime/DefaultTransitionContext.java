@@ -9,6 +9,7 @@ import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.error.StaleContextException;
+import io.github.graphmaquina.internal.Messages;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -159,7 +160,7 @@ final class DefaultTransitionContext<E, S extends Enum<S>, T extends Enum<T>>
         }
         if (Thread.currentThread() != owner) {
             throw new WrongThreadException("the context of " + machine.key()
-                    + " can only be used from the thread running process(): " + owner.getName());
+                    + Messages.WRONG_THREAD_TEXT + "process(): " + owner.getName());
         }
     }
 

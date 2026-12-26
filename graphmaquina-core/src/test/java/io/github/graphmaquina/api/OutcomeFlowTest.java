@@ -14,6 +14,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.internal.FrozenFlow;
+import io.github.graphmaquina.name.GuardName;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,7 +50,8 @@ class OutcomeFlowTest {
     }
 
     private static Outcome.Rejected<Doc, DocStatus, DocTransition> rejected(FlowView flow) {
-        return new Outcome.Rejected<>(DOC, DRAFT, SUBMIT, "closed", RejectionKind.GUARD, Optional.of("Open"), flow);
+        return new Outcome.Rejected<>(DOC, DRAFT, SUBMIT, "closed", RejectionKind.GUARD,
+                Optional.of(new GuardName("Open")), flow);
     }
 
     /** Spec D8: every constructor that existed before the flow keeps its parameters and gives the empty view. */
@@ -64,7 +66,8 @@ class OutcomeFlowTest {
                         List.of(), List.of(), Optional.of(Declined.class)),
                 new Outcome.Failed<>(DOC, DRAFT, SUBMIT, REVIEW, DISCARD, ARCHIVED, "declined", Optional.empty(),
                         List.of(), List.of(), Optional.of(Declined.class), List.of()),
-                new Outcome.Rejected<>(DOC, DRAFT, SUBMIT, "closed", RejectionKind.GUARD, Optional.of("Open")),
+                new Outcome.Rejected<>(DOC, DRAFT, SUBMIT, "closed", RejectionKind.GUARD,
+                Optional.of(new GuardName("Open"))),
                 new Outcome.Ignored<>(DOC, DRAFT, IgnoreReason.NO_WATCH));
         for (Outcome<Doc, DocStatus, DocTransition> outcome : outcomes) {
             assertSame(FlowView.empty(), outcome.flow(), outcome.code().name());

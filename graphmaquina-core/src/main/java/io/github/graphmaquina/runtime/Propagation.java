@@ -6,6 +6,7 @@ import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.error.EligibilityCheckException;
 import io.github.graphmaquina.error.StateMachineException;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.name.GuardName;
 import java.util.Optional;
 
 /**
@@ -48,7 +49,7 @@ final class Propagation {
 
     private static <E, S extends Enum<S>, T extends Enum<T>> Optional<Throwable> declared(
             DefaultStateMachine<E, S, T> machine, Optional<Enum<?>> from, Optional<Enum<?>> transition,
-            Optional<String> guard, Optional<Throwable> thrown) {
+            Optional<GuardName> guard, Optional<Throwable> thrown) {
         if (from.isEmpty() || transition.isEmpty() || guard.isEmpty() || thrown.isEmpty()
                 || !machine.key().states().isInstance(from.get())
                 || !machine.key().transitions().isInstance(transition.get())) {

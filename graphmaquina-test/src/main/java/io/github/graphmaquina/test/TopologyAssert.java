@@ -1,6 +1,7 @@
 package io.github.graphmaquina.test;
 
 import io.github.graphmaquina.graph.Graph;
+import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.test.internal.Checks;
 import java.util.List;
 import java.util.Optional;
@@ -127,7 +128,7 @@ public final class TopologyAssert<S extends Enum<S>> {
 
     private static <S extends Enum<S>> void requireNode(Graph<S> graph, S node) {
         if (!graph.nodes().contains(node)) {
-            throw new IllegalArgumentException("unknown node: " + node);
+            throw new IllegalArgumentException(Messages.describeUnknownNode(node));
         }
     }
 }

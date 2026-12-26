@@ -13,6 +13,9 @@ import io.github.graphmaquina.api.TransitionKey;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -63,23 +66,23 @@ class TestDomainTest {
                 TestDomain.graph(TIMEOUT).findTransition(State.NEW, Id.PREPARE).orElseThrow();
         assertEquals(TransitionKind.ACTION, edge.kind());
         assertEquals(State.READY, edge.to());
-        assertEquals(Optional.of("prepare"), edge.action().map(ActionRef::name));
+        assertEquals(Optional.of(new ActionName("prepare")), edge.action().map(ActionRef::name));
         assertTrue(edge.action().orElseThrow().isAsync(), "the prepare action must be asynchronous");
-        List<String> guards = edge.guards().stream().map(GuardRef::name).toList();
-        assertEquals(List.of("first", "second"), guards);
+        List<GuardName> guards = edge.guards().stream().map(GuardRef::name).toList();
+        assertEquals(List.of(new GuardName("first"), new GuardName("second")), guards);
         assertEquals(Optional.of(TIMEOUT), edge.timeout());
         assertEquals(Optional.of(Id.RECOVER), edge.onFailure());
         assertEquals(List.of(IOException.class), edge.failsOn());
-        assertEquals(Optional.of("audit"), edge.afterCommit().map(HookRef::name));
+        assertEquals(Optional.of(new HookName("audit")), edge.afterCommit().map(HookRef::name));
     }
 
     @Test
     void everyStateCarriesTheRejectionPolicyItDeclaredOrTheGeneratedTerminalOne() {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(TIMEOUT);
-        assertEquals("prepare first", graph.policy(State.NEW).otherwise());
-        assertEquals("finish only", graph.policy(State.READY).otherwise());
-        assertEquals("terminal state DONE accepts no transitions", graph.policy(State.DONE).otherwise());
-        assertEquals("terminal state FAILED accepts no transitions", graph.policy(State.FAILED).otherwise());
+        assertEquals("prepare first", graph.policy(State.NEW).otherwiseReason());
+        assertEquals("finish only", graph.policy(State.READY).otherwiseReason());
+        assertEquals("terminal state DONE accepts no transitions", graph.policy(State.DONE).otherwiseReason());
+        assertEquals("terminal state FAILED accepts no transitions", graph.policy(State.FAILED).otherwiseReason());
         assertEquals("prepare first", graph.policy(State.NEW).reasonFor(Id.ABANDON));
     }
 

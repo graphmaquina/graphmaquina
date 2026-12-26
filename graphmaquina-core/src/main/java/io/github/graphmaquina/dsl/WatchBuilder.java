@@ -12,7 +12,7 @@ public interface WatchBuilder<E, S extends Enum<S>, T extends Enum<T>, P, Q exte
 
     WatchRuleBuilder<E, S, T, P, Q, U> when(NamedCondition<E, P, Q, U> condition);
 
-    WatchRuleBuilder<E, S, T, P, Q, U> when(String name, WatchCondition<E, P, Q, U> condition);
+    WatchRuleBuilder<E, S, T, P, Q, U> when(String label, WatchCondition<E, P, Q, U> condition);
 
     /** Returns to the graph. It closes nothing: until {@code build()}, this stage still adds rules to the watch. */
     GraphBuilder<E, S, T> endWatch();

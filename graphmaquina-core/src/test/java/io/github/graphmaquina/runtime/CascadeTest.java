@@ -22,6 +22,7 @@ import io.github.graphmaquina.error.AmbiguousIdentityException;
 import io.github.graphmaquina.error.CascadeCycleException;
 import io.github.graphmaquina.error.CascadeDepthExceededException;
 import io.github.graphmaquina.error.CascadeException;
+import io.github.graphmaquina.error.CascadeStep;
 import io.github.graphmaquina.error.PoisonedUnitOfWorkException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.error.UnhandledFailureException;
@@ -35,6 +36,7 @@ import io.github.graphmaquina.fixtures.OrderGraphs;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import io.github.graphmaquina.fixtures.Probe;
+import io.github.graphmaquina.name.ActionName;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -92,7 +94,7 @@ class CascadeTest {
         List<TransitionRecord<?, ?, ?>> records = applied.records();
         assertEquals(3, records.size());
         assertEquals(0, records.get(0).depth());
-        assertEquals(Optional.of("CancelOrder"), records.get(0).action());
+        assertEquals(Optional.of(new ActionName("CancelOrder")), records.get(0).action());
         assertEquals(1, records.get(1).depth());
         assertEquals(TransitionKind.MOVE, records.get(1).kind());
         assertEquals(ItemTransition.CANCEL, records.get(1).transition());
@@ -128,7 +130,7 @@ class CascadeTest {
         assertEquals(ItemStatus.PACKED, packed.status());
         assertEquals(ItemStatus.PENDING, pending.status());
         assertEquals(List.of(ActionStatus.THREW), error.journal().stream().map(ActionRecord::status).toList());
-        assertEquals("CancelOrder", error.journal().get(0).action());
+        assertEquals(new ActionName("CancelOrder"), error.journal().get(0).action());
     }
 
     @Test
@@ -199,7 +201,8 @@ class CascadeTest {
             StateMachine<Order, OrderStatus, OrderTransition> orders = registry(10).of(ORDERS);
             CascadeCycleException error = assertThrows(CascadeCycleException.class,
                     () -> orders.execute(order, OrderTransition.SHIP));
-            assertEquals(List.of("Order/OrderStatus#o1", "Item/ItemStatus#i1", "Order/OrderStatus#o1"), error.route());
+            assertEquals(List.of(new CascadeStep(ORDERS, Optional.of("o1")), new CascadeStep(ITEMS, Optional.of("i1")),
+                    new CascadeStep(ORDERS, Optional.of("o1"))), error.route());
             assertEquals(OrderTransition.SHIP, error.inFlightTransition());
             assertEquals(nested, error.requestedTransition());
             assertEquals(OrderStatus.PAID, order.status());

@@ -13,14 +13,15 @@ import lombok.Getter;
 @Getter
 public final class CascadeCycleException extends TransitionAbortedException {
 
-    private final List<String> route;
+    /** The cascade path plus the entity that was re-entered. */
+    private final List<CascadeStep> route;
     private final Enum<?> inFlightTransition;
     private final Enum<?> requestedTransition;
 
-    public CascadeCycleException(MachineCall call, AbortDetails details, List<String> route,
+    public CascadeCycleException(MachineCall call, AbortDetails details, List<CascadeStep> route,
                                  Enum<?> inFlightTransition, Enum<?> requestedTransition) {
         super(call, CallPhase.ACTION, details,
-                "cascade cycle " + String.join(" → ", Objects.requireNonNull(route, "route"))
+                "cascade cycle " + CascadeStep.joinRoute(Objects.requireNonNull(route, "route"))
                 + "; in flight running " + Objects.requireNonNull(inFlightTransition, "inFlightTransition").name()
                 + " and requested " + Objects.requireNonNull(requestedTransition, "requestedTransition").name());
         this.route = List.copyOf(route);

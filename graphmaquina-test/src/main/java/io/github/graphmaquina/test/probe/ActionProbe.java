@@ -3,6 +3,7 @@ package io.github.graphmaquina.test.probe;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.internal.ResponseScript;
 import java.util.function.Consumer;
@@ -32,7 +33,7 @@ import lombok.NonNull;
  */
 public final class ActionProbe<E, S extends Enum<S>, T extends Enum<T>> implements TransitionAction<E, S, T> {
 
-    private final String name;
+    private final ActionName name;
     private final CallTrace trace;
     @Getter
     private final ProbeCalls<ActionCall<E, S, T>> calls;
@@ -40,7 +41,7 @@ public final class ActionProbe<E, S extends Enum<S>, T extends Enum<T>> implemen
     private final Object entry = new Object();
     private volatile Consumer<TransitionContext<E, S, T>> onCall = context -> { };
 
-    private ActionProbe(String name, CallTrace trace) {
+    private ActionProbe(ActionName name, CallTrace trace) {
         this.name = name;
         this.trace = trace;
         this.calls = new ProbeCalls<>(name);
@@ -48,16 +49,13 @@ public final class ActionProbe<E, S extends Enum<S>, T extends Enum<T>> implemen
     }
 
     /**
-     * The trace reports {@code name} exactly as given and nothing checks it against the graph, so pass the name
+     * The trace reports {@code label} exactly as given and nothing checks it against the graph, so pass the name
      * the graph gives this action if the trace is to read like the graph. A null argument raises
-     * {@link NullPointerException} and a blank name {@link IllegalArgumentException}.
+     * {@link NullPointerException} and a blank label {@link IllegalArgumentException}.
      */
-    public static <E, S extends Enum<S>, T extends Enum<T>> ActionProbe<E, S, T> create(@NonNull String name,
+    public static <E, S extends Enum<S>, T extends Enum<T>> ActionProbe<E, S, T> create(@NonNull String label,
             @NonNull CallTrace trace) {
-        if (name.isBlank()) {
-            throw new IllegalArgumentException("name must not be blank");
-        }
-        return new ActionProbe<>(name, trace);
+        return new ActionProbe<>(new ActionName(label), trace);
     }
 
     /** Queues one outcome, answered after every response queued before it. */

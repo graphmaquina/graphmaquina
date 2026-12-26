@@ -2,7 +2,11 @@ package io.github.graphmaquina.error;
 
 import io.github.graphmaquina.api.ActionRecord;
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.JournalSnapshot;
+import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import java.util.List;
 import java.util.Optional;
 import lombok.NonNull;
@@ -30,9 +34,9 @@ import lombok.NonNull;
  *     chain limit, the automatic chain limit and an abort raised for the caller of a cascade or a peer read, even
  *     when that caller is a running action, and the abort the engine raises when its own code lets a failure
  *     through, which names no action even while one ran
- * @param cascadePath the entities in flight, outermost first; the engine prints each as {@code key#id}, with
- *     {@code <toString threw <class name>>} in place of an id whose {@code toString()} throws anything but an Error,
- *     and as its machine key alone in the abort that poisons a cascade when printing threw an Error
+ * @param cascadePath the entities in flight, outermost first; the identity of each is what it printed, with
+ *     {@code <toString threw <class name>>} in place of one whose {@code toString()} throws anything but an Error,
+ *     and absent in the abort that poisons a cascade when printing threw an Error
  * @param journal the actions that ran, in order, with their status
  * @param guard the guard whose own throwable caused the abort, present only together with {@code guardFailure}
  * @param guardFailure what that guard threw, or completed its stage with, once unwrapped from CompletionException and
@@ -41,8 +45,8 @@ import lombok.NonNull;
  */
 public record AbortDetails(@NonNull MachineKey<?, ?, ?> key, @NonNull Object entity, @NonNull Optional<Enum<?>> from,
                            @NonNull Optional<Enum<?>> transition, @NonNull Optional<Enum<?>> to,
-                           @NonNull Optional<String> action, @NonNull List<String> cascadePath,
-                           @NonNull List<ActionRecord> journal, @NonNull Optional<String> guard,
+                           @NonNull Optional<ActionName> action, @NonNull List<CascadeStep> cascadePath,
+                           @NonNull List<ActionRecord> journal, @NonNull Optional<GuardName> guard,
                            @NonNull Optional<Throwable> guardFailure) {
 
     /** Copies the path and the journal, and refuses a guard without its failure or a failure without its guard. */
@@ -57,7 +61,7 @@ public record AbortDetails(@NonNull MachineKey<?, ?, ?> key, @NonNull Object ent
 
     /** The details of an abort that no guard's own throwable caused. */
     public AbortDetails(MachineKey<?, ?, ?> key, Object entity, Optional<Enum<?>> from, Optional<Enum<?>> transition,
-                        Optional<Enum<?>> to, Optional<String> action, List<String> cascadePath,
+                        Optional<Enum<?>> to, Optional<ActionName> action, List<CascadeStep> cascadePath,
                         List<ActionRecord> journal) {
         this(key, entity, from, transition, to, action, cascadePath, journal, Optional.empty(), Optional.empty());
     }
@@ -68,10 +72,10 @@ public record AbortDetails(@NonNull MachineKey<?, ?, ?> key, @NonNull Object ent
      * in place of a destination that was never selected.
      */
     public String describeEdge() {
-        String origin = from.map(Enum::name).orElse("?");
+        String origin = from.map(Enum::name).orElse(Messages.UNKNOWN_TEXT);
         if (transition.isEmpty()) {
             return origin;
         }
-        return origin + " -" + transition.get().name() + "-> " + to.map(Enum::name).orElse("?");
+        return EdgeTexts.describe(origin, transition.get().name(), to.map(Enum::name).orElse(Messages.UNKNOWN_TEXT));
     }
 }

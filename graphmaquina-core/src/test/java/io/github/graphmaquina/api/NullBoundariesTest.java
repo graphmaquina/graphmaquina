@@ -3,6 +3,9 @@ package io.github.graphmaquina.api;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.ConditionName;
+import io.github.graphmaquina.name.HookName;
 import java.time.DayOfWeek;
 import java.time.Month;
 import java.util.Collection;
@@ -48,7 +51,7 @@ class NullBoundariesTest {
                         new WatchRule<String, DayOfWeek, Month, String, DayOfWeek, Month>(null, Month.JANUARY)),
                 Arguments.of("transition", (Executable) () ->
                         new WatchRule<String, DayOfWeek, Month, String, DayOfWeek, Month>(
-                        new NamedCondition<>("c", (String e, Collection<? extends String> peers,
+                        new NamedCondition<>(new ConditionName("c"), (String e, Collection<? extends String> peers,
                                 PeerView<String, DayOfWeek, Month> v) -> true), null)),
                 Arguments.of("peer", (Executable) () ->
                         new WatchSpec<String, DayOfWeek, Month, String, DayOfWeek, Month>(
@@ -63,11 +66,11 @@ class NullBoundariesTest {
                 Arguments.of("records", (Executable) () -> new Outcome.Applied<String, DayOfWeek, Month>("e",
                         DayOfWeek.MONDAY, Month.JANUARY, DayOfWeek.MONDAY, null, List.of())),
                 Arguments.of("key", (Executable) () -> new ActionRecord(null, "e", DayOfWeek.MONDAY, Month.JANUARY,
-                        DayOfWeek.MONDAY, "A", 0, ActionStatus.OK)),
+                        DayOfWeek.MONDAY, new ActionName("A"), 0, ActionStatus.OK)),
                 Arguments.of("state", (Executable) () -> WatchCondition.<String, String, DayOfWeek, Month>allIn(null)),
                 Arguments.of("name", (Executable) () -> new NamedCondition<String, String, DayOfWeek, Month>(null,
                         (String e, Collection<? extends String> peers, PeerView<String, DayOfWeek, Month> v) -> true)),
-                Arguments.of("hook", (Executable) () -> new HookRef<String, DayOfWeek, Month>("H", null)),
+                Arguments.of("hook", (Executable) () -> new HookRef<String, DayOfWeek, Month>(new HookName("H"), null)),
                 Arguments.of("transitions", (Executable) () -> MachineKey.of(String.class, DayOfWeek.class, null)));
     }
 

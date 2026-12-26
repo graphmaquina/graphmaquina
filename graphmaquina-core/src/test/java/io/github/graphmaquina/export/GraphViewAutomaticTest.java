@@ -14,6 +14,8 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Keys;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.List;
@@ -72,8 +74,8 @@ class GraphViewAutomaticTest {
 
     private static TransitionView edge(GraphView view, String transition) {
         return view.transitions().stream()
-                .filter((TransitionView candidate) -> candidate.from().equals("DRAFT")
-                        && candidate.transition().equals(transition))
+                .filter((TransitionView candidate) -> candidate.from().equals(StateName.of(DocStatus.DRAFT))
+                        && candidate.transition().equals(new TransitionName(transition)))
                 .findFirst().orElseThrow();
     }
 

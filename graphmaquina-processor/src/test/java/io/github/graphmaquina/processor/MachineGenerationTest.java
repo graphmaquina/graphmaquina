@@ -12,6 +12,9 @@ import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.api.TransitionSpec;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.StateMachines;
 import java.lang.reflect.Method;
 import java.time.Duration;
@@ -514,14 +517,15 @@ class MachineGenerationTest {
         T archive = Enum.valueOf(catalog, "ARCHIVE");
         TransitionSpec<Object, S, T> publishing = definition.findTransition(review, publish).orElseThrow();
         assertEquals(TransitionKind.ACTION, publishing.kind());
-        assertEquals("publish", publishing.action().orElseThrow().name());
+        assertEquals(new ActionName("publish"), publishing.action().orElseThrow().name());
         assertFalse(publishing.isAsync());
-        assertEquals(List.of("approved"), publishing.guards().stream().map(guard -> guard.name()).toList());
+        assertEquals(List.of(new GuardName("approved")),
+                publishing.guards().stream().map(guard -> guard.name()).toList());
         assertEquals(Optional.of(returned), publishing.onFailure());
-        assertEquals("notify", publishing.afterCommit().orElseThrow().name());
+        assertEquals(new HookName("notify"), publishing.afterCommit().orElseThrow().name());
         TransitionSpec<Object, S, T> archiving = definition.findTransition(published, archive).orElseThrow();
         assertEquals(TransitionKind.ACTION, archiving.kind());
-        assertEquals("archive", archiving.action().orElseThrow().name());
+        assertEquals(new ActionName("archive"), archiving.action().orElseThrow().name());
         assertTrue(archiving.action().orElseThrow().isAsync());
         assertEquals(Optional.of(Duration.ofSeconds(2)), archiving.timeout());
     }

@@ -14,6 +14,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.Reaction;
 import io.github.graphmaquina.api.RejectionKind;
+import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.test.FailedOutcomeAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.IgnoredOutcomeAssert;
@@ -179,7 +180,7 @@ class AutomaticOutcomeAssertionsTest {
         IgnoredOutcomeAssert<Entity, State, Id> blocked = OutcomeAssert.assertThat(
                 withSteps(entity, done(entity, blockedAttempt(entity)))).automaticBlock();
         blocked.hasReason(IgnoreReason.NO_CANDIDATE_ADMITTED);
-        blocked.rejections().hasSize(1).single().isIneligible().isRejectedByGuardNamed("open")
+        blocked.rejections().hasSize(1).single().isIneligible().isRejectedByGuardNamed(new GuardName("open"))
                 .hasReason("not yet").transition(Id.FINISH).from(State.READY);
     }
 
@@ -286,7 +287,7 @@ class AutomaticOutcomeAssertionsTest {
         Entity entity = new Entity("e", State.READY);
         Outcome<String, PeerState, PeerId> peerBlocked = new Outcome.Ignored<>("p", PeerState.A,
                 IgnoreReason.NO_CANDIDATE_ADMITTED, List.of(new Eligibility.Ineligible<>("p", PeerState.A, PeerId.GO,
-                        "no", RejectionKind.GUARD, Optional.of("peerGuard"))));
+                        "no", RejectionKind.GUARD, Optional.of(new GuardName("peerGuard")))));
         Outcome<String, PeerState, PeerId> peerRun = new Outcome.Applied<>("p", PeerState.A, PeerId.GO, PeerState.B,
                 List.of(), List.of(), List.of(), FlowView.empty(),
                 List.of(new AutomaticStep.Done(PEER, "p", peerBlocked)));
@@ -297,8 +298,9 @@ class AutomaticOutcomeAssertionsTest {
         IllegalArgumentException keyless = assertThrows(IllegalArgumentException.class, view::automaticBlock);
         assertTrue(keyless.getMessage().contains(name(PEER)), keyless.getMessage());
         assertTrue(keyless.getMessage().contains("automaticBlock(MachineKey)"), keyless.getMessage());
-        view.automaticBlock(TestDomain.KEY).rejections().single().isRejectedByGuardNamed("open");
-        view.automaticBlock(PEER).rejections().single().isRejectedByGuardNamed("peerGuard").transition(PeerId.GO);
+        view.automaticBlock(TestDomain.KEY).rejections().single().isRejectedByGuardNamed(new GuardName("open"));
+        view.automaticBlock(PEER).rejections().single().isRejectedByGuardNamed(new GuardName("peerGuard"))
+                .transition(PeerId.GO);
     }
 
     @Test
@@ -360,12 +362,12 @@ class AutomaticOutcomeAssertionsTest {
         Entity entity = new Entity("e", State.READY);
         Outcome<Entity, State, Id2> foreign = new Outcome.Ignored<>(entity, State.READY,
                 IgnoreReason.NO_CANDIDATE_ADMITTED, List.of(new Eligibility.Ineligible<>(entity, State.READY,
-                        Id2.FINISH, "no", RejectionKind.GUARD, Optional.of("siblingGuard"))));
+                        Id2.FINISH, "no", RejectionKind.GUARD, Optional.of(new GuardName("siblingGuard")))));
         OutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(withSteps(entity,
                 new AutomaticStep.Done(SIBLING, entity, foreign)));
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class, view::automaticBlock);
         assertTrue(error.getMessage().contains("transitions expected " + Id2.class), error.getMessage());
-        view.automaticBlock(SIBLING).rejections().single().isRejectedByGuardNamed("siblingGuard");
+        view.automaticBlock(SIBLING).rejections().single().isRejectedByGuardNamed(new GuardName("siblingGuard"));
     }
 
     @Test
@@ -440,7 +442,7 @@ class AutomaticOutcomeAssertionsTest {
     private static Outcome.Ignored<Entity, State, Id> blockedAttempt(Entity entity) {
         return new Outcome.Ignored<>(entity, State.READY, IgnoreReason.NO_CANDIDATE_ADMITTED,
                 List.of(new Eligibility.Ineligible<>(entity, State.READY, Id.FINISH, "not yet", RejectionKind.GUARD,
-                        Optional.of("open"))));
+                        Optional.of(new GuardName("open")))));
     }
 
     private static AutomaticStep.Done done(Object entity, Outcome<?, ?, ?> outcome) {

@@ -1,6 +1,10 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.internal.EdgeTexts;
+import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.OperationModel;
 import io.github.graphmaquina.processor.model.TransitionModel;
 import java.util.List;
@@ -32,7 +36,7 @@ final class AutomaticChecks {
         }
         for (String origin : from) {
             anchor.report(diagnostics, DiagnosticCode.SG305,
-                    "onFailureContinues needs an onFailure on " + describe(origin, id, to));
+                    Messages.CONTINUATION_RULE + " on " + describe(origin, id, to));
         }
     }
 
@@ -76,6 +80,6 @@ final class AutomaticChecks {
     }
 
     private static String describe(String from, String id, String to) {
-        return from + " -" + id + "-> " + to;
+        return EdgeTexts.describe(new StateName(from), new TransitionName(id), new StateName(to));
     }
 }

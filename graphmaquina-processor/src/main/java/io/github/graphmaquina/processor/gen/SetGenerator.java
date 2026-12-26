@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor.gen;
 
+import io.github.graphmaquina.annotation.internal.CompanionMethod;
 import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.api.MachineObserver;
 import io.github.graphmaquina.codegen.SharedTypeNames;
@@ -551,7 +552,8 @@ public final class SetGenerator {
         for (TypeElement dependency : accessor.machine().instanceDependencies()) {
             arguments.add(variables.parameters().get(dependency.getQualifiedName().toString()));
         }
-        return companionQualifier(accessor, names) + ".graph(" + String.join(", ", arguments) + ")";
+        return companionQualifier(accessor, names) + "." + CompanionMethod.GRAPH + "("
+                + String.join(", ", arguments) + ")";
     }
 
     /**

@@ -1,5 +1,7 @@
 package io.github.graphmaquina.api;
 
+import io.github.graphmaquina.internal.EdgeTexts;
+import io.github.graphmaquina.internal.Messages;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
@@ -78,50 +80,46 @@ public record TransitionSpec<E, S extends Enum<S>, T extends Enum<T>>(
         failsOn = List.copyOf(failsOn);
         recoveryRules = List.copyOf(recoveryRules);
         if (action.isEmpty() && (onFailure.isPresent() || !failsOn.isEmpty())) {
-            throw new IllegalArgumentException(where(from, transition, to)
+            throw new IllegalArgumentException(EdgeTexts.describe(from, transition, to)
                     + ": onFailure and failsOn are only allowed with an action");
         }
         if (onFailureContinues && onFailure.isEmpty()) {
-            throw new IllegalArgumentException(where(from, transition, to) + ": onFailureContinues needs an onFailure");
+            throw new IllegalArgumentException(EdgeTexts.describe(from, transition, to) + ": "
+                    + Messages.CONTINUATION_RULE);
         }
         if (action.isEmpty() && !recoveryRules.isEmpty()) {
-            throw new IllegalArgumentException(where(from, transition, to)
+            throw new IllegalArgumentException(EdgeTexts.describe(from, transition, to)
                     + ": recovery rules are only allowed with an action");
         }
         if (timeout.isPresent() && !(action.isPresent() && action.get().isAsync())) {
-            throw new IllegalArgumentException(where(from, transition, to)
-                    + ": timeout is only allowed on an asynchronous action");
+            throw new IllegalArgumentException(EdgeTexts.describe(from, transition, to)
+                    + ": " + Messages.TIMEOUT_RULE);
         }
         if (timeout.isPresent() && (timeout.get().isZero() || timeout.get().isNegative())) {
-            throw new IllegalArgumentException(where(from, transition, to) + ": timeout must be positive");
+            throw new IllegalArgumentException(EdgeTexts.describe(from, transition, to) + ": timeout must be positive");
         }
         if (!recoveryRules.isEmpty()) {
-            requireDistinctRules(where(from, transition, to), recoveryRules, failsOn);
+            requireDistinctRules(EdgeTexts.describe(from, transition, to), recoveryRules, failsOn);
         }
-    }
-
-    /** How a refusal names the edge: {@code FROM -ID-> TO}; built only when a refusal needs it. */
-    private static String where(Enum<?> from, Enum<?> transition, Enum<?> to) {
-        return from.name() + " -" + transition.name() + "-> " + to.name();
     }
 
     /**
-     * Refuses, for the edge {@code where} names, a failure kind that two of {@code recoveryRules} declare, and a
+     * Refuses, for the edge {@code edgeText} names, a failure kind that two of {@code recoveryRules} declare, and a
      * throwable type that two rules declare or that a rule and {@code failsOn} both declare, in the rules' order.
      */
-    private static <T extends Enum<T>> void requireDistinctRules(String where, List<RecoveryRule<T>> recoveryRules,
+    private static <T extends Enum<T>> void requireDistinctRules(String edgeText, List<RecoveryRule<T>> recoveryRules,
                                                                  List<Class<? extends Throwable>> failsOn) {
         Set<Class<? extends FailureKind>> kinds = new HashSet<>();
         Set<Class<? extends Throwable>> ruleTypes = new HashSet<>();
         for (RecoveryRule<T> rule : recoveryRules) {
             if (!kinds.add(rule.kind())) {
-                throw new IllegalArgumentException(where + ": failure kind " + rule.kind().getName()
+                throw new IllegalArgumentException(edgeText + ": failure kind " + rule.kind().getName()
                         + " is declared by more than one recovery rule");
             }
             for (Class<? extends Throwable> type : rule.failsOn()) {
                 // failsOn may repeat its own types; a rule's type may appear nowhere else on the edge.
                 if (!ruleTypes.add(type) || failsOn.contains(type)) {
-                    throw new IllegalArgumentException(where + ": " + type.getName()
+                    throw new IllegalArgumentException(edgeText + ": " + type.getName()
                             + " is declared more than once across recovery rules and failsOn");
                 }
             }

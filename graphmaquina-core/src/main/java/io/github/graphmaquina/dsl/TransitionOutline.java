@@ -1,6 +1,9 @@
 package io.github.graphmaquina.dsl;
 
 import io.github.graphmaquina.api.TransitionKind;
+import io.github.graphmaquina.internal.EdgeTexts;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.List;
 import java.util.Optional;
 import lombok.NonNull;
@@ -27,10 +30,10 @@ import lombok.NonNull;
  * @param external whether the edge is declared as external
  * @param hooked whether the edge declares a hook of its own; a default hook it would inherit does not count
  */
-public record TransitionOutline(@NonNull String from, @NonNull String transition, @NonNull String to,
-                                @NonNull TransitionKind kind, @NonNull Optional<String> onFailure,
-                                @NonNull List<String> recoveryTransitions, boolean guarded, boolean automatic,
-                                boolean onFailureContinues, @NonNull List<String> continuingRecoveries,
+public record TransitionOutline(@NonNull StateName from, @NonNull TransitionName transition, @NonNull StateName to,
+                                @NonNull TransitionKind kind, @NonNull Optional<TransitionName> onFailure,
+                                @NonNull List<TransitionName> recoveryTransitions, boolean guarded, boolean automatic,
+                                boolean onFailureContinues, @NonNull List<TransitionName> continuingRecoveries,
                                 boolean gate, boolean external, boolean hooked) {
 
     /** Copies {@code recoveryTransitions}, keeping its order and its repeats, and {@code continuingRecoveries}. */
@@ -40,29 +43,27 @@ public record TransitionOutline(@NonNull String from, @NonNull String transition
     }
 
     /** An ordinary edge, neither a gate nor external, that declares no hook of its own. */
-    public TransitionOutline(String from, String transition, String to, TransitionKind kind,
-                             Optional<String> onFailure, List<String> recoveryTransitions, boolean guarded,
-                             boolean automatic, boolean onFailureContinues, List<String> continuingRecoveries) {
+    public TransitionOutline(StateName from, TransitionName transition, StateName to, TransitionKind kind,
+                             Optional<TransitionName> onFailure, List<TransitionName> recoveryTransitions,
+                             boolean guarded, boolean automatic, boolean onFailureContinues,
+                             List<TransitionName> continuingRecoveries) {
         this(from, transition, to, kind, onFailure, recoveryTransitions, guarded, automatic, onFailureContinues,
                 continuingRecoveries, false, false, false);
     }
 
     /** An edge that declares no recovery rule, no guard, and is not automatic. */
-    public TransitionOutline(String from, String transition, String to, TransitionKind kind,
-                             Optional<String> onFailure) {
+    public TransitionOutline(StateName from, TransitionName transition, StateName to, TransitionKind kind,
+                             Optional<TransitionName> onFailure) {
         this(from, transition, to, kind, onFailure, List.of(), false, false, false, List.of());
     }
 
-    /**
-     * The key that must be unique within the machine, as diagnostics print it: {@code FROM/ID}. Uniqueness is
-     * decided on the pair, not on this text, which two distinct pairs share when a name holds a {@code /}.
-     */
-    public String key() {
-        return from + "/" + transition;
+    /** The key that must be unique within the machine. */
+    public EdgeKey key() {
+        return new EdgeKey(from, transition);
     }
 
     /** {@code FROM -ID-> TO}, the form diagnostics use. */
     public String describe() {
-        return from + " -" + transition + "-> " + to;
+        return EdgeTexts.describe(from, transition, to);
     }
 }

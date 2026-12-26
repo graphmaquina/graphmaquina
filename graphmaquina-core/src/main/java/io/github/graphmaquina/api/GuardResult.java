@@ -1,5 +1,6 @@
 package io.github.graphmaquina.api;
 
+import io.github.graphmaquina.internal.Messages;
 import lombok.NonNull;
 
 /**
@@ -14,7 +15,7 @@ public sealed interface GuardResult permits GuardResult.Pass, GuardResult.Reject
     record Reject(@NonNull String reason) implements GuardResult {
         public Reject {
             if (reason.isBlank()) {
-                throw new IllegalArgumentException("reason must not be blank");
+                throw new IllegalArgumentException(Messages.BLANK_REASON_MESSAGE);
             }
         }
     }

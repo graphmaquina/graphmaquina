@@ -12,7 +12,13 @@ import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.GraphDefinition;
+import io.github.graphmaquina.api.GuardContext;
+import io.github.graphmaquina.api.GuardResult;
+import io.github.graphmaquina.api.PeerView;
+import io.github.graphmaquina.api.TransitionContext;
+import io.github.graphmaquina.api.WatchCondition;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
@@ -20,6 +26,9 @@ import io.github.graphmaquina.fixtures.DocTransition;
 import java.lang.ref.WeakReference;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -36,7 +45,10 @@ import org.junit.jupiter.api.Test;
  */
 class LoaderRetentionTest {
 
-    /** Builds a registry of the doc machine, whose executor is the default one, and closes it. */
+    /**
+     * Builds a registry of the doc machine, with a callback of every kind and the default executor, and closes it. The
+     * names of its two guards share a hash code, so building the graph compares them with {@code equals}.
+     */
     public static final class BuildAndClose implements Runnable {
 
         @Override
@@ -44,10 +56,19 @@ class LoaderRetentionTest {
             GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT)
                     .terminal(ARCHIVED).statePolicy(DRAFT, "a draft is submitted or discarded")
                     .statePolicy(REVIEW, "a review is published").statePolicy(PUBLISHED, "a publication is archived")
-                    .transition(SUBMIT, DRAFT, REVIEW).endTransition()
+                    .transition(SUBMIT, DRAFT, REVIEW)
+                        .guard("Aa", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
+                        .guard("BB", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
+                        .action("send", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
+                        .afterCommit("notify", (Doc doc) -> { }).endTransition()
                     .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                     .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                     .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
+                    .watch(PUBLISHED, DOCS, (Doc doc) -> List.of(), (Doc peer) -> Optional.empty())
+                        .when(WatchCondition.allIn(ARCHIVED)).execute(ARCHIVE)
+                        .when("abandoned", (Doc doc, Collection<? extends Doc> peers,
+                                           PeerView<Doc, DocStatus, DocTransition> view) -> false)
+                            .execute(ARCHIVE).endWatch()
                     .build();
             MachineRegistry.builder()
                     .add(StateMachines.from(graph).state(Doc::status, Doc::setStatus).identity(Doc::id))

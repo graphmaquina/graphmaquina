@@ -1,11 +1,15 @@
 package io.github.graphmaquina.dsl;
 
 import io.github.graphmaquina.api.AutomaticChain;
+import io.github.graphmaquina.name.MachineName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Structural model of a machine by names only: its states, its catalogue of transition identifiers, the edges
@@ -37,12 +41,37 @@ import lombok.NonNull;
  * @param automaticChain when the machine takes its automatic edges; the producers that declare nothing give
  *     {@link AutomaticChain#AFTER_COMMIT}
  */
-public record MachineOutline(@NonNull String name, @NonNull List<String> states, @NonNull List<String> catalog,
-                             @NonNull String initial, @NonNull Set<String> terminals, @NonNull Set<String> cycleAllowed,
+public record MachineOutline(@NonNull MachineName name, @NonNull List<StateName> states,
+                             @NonNull List<TransitionName> catalog, @NonNull StateName initial,
+                             @NonNull Set<StateName> terminals, @NonNull Set<StateName> cycleAllowed,
                              @NonNull List<TransitionOutline> transitions, @NonNull List<PolicyOutline> policies,
                              @NonNull List<WatchOutline> watches, @NonNull List<SubmachineOutline> submachines,
                              @NonNull List<AutomaticOrderOutline> automaticOrders,
                              @NonNull AutomaticChain automaticChain) {
+
+    /** What a name of the outline is declared as, in the words the refusal of an unknown one uses. */
+    @RequiredArgsConstructor
+    private enum Role {
+        INITIAL("initial"),
+        TERMINAL("terminal"),
+        ALLOWS_CYCLE("allowsCycle"),
+        EDGE_ORIGIN("transition.from"),
+        EDGE_DESTINATION("transition.to"),
+        EDGE_IDENTIFIER("transition.id"),
+        ON_FAILURE("transition.onFailure"),
+        RECOVERY("transition.recovery"),
+        CONTINUING_RECOVERY("transition.continuingRecovery"),
+        POLICY_STATE("policy.state"),
+        POLICY_REJECTION("policy.reject"),
+        WATCH_STATE("watch.state"),
+        WATCH_TRANSITION("watch.transition"),
+        SUBMACHINE_STATE("submachine.state"),
+        SUBMACHINE_EXIT("submachine.exit"),
+        ORDER_STATE("automaticOrder.state"),
+        ORDER_TRANSITION("automaticOrder.transition");
+
+        private final String description;
+    }
 
     public MachineOutline {
         states = List.copyOf(states);
@@ -54,20 +83,20 @@ public record MachineOutline(@NonNull String name, @NonNull List<String> states,
         watches = List.copyOf(watches);
         submachines = List.copyOf(submachines);
         automaticOrders = List.copyOf(automaticOrders);
-        Set<String> stateNames = new HashSet<>(states);
-        Set<String> transitionNames = new HashSet<>(catalog);
+        Set<StateName> stateNames = new HashSet<>(states);
+        Set<TransitionName> transitionNames = new HashSet<>(catalog);
         if (states.isEmpty() || stateNames.size() != states.size()) {
             throw new IllegalArgumentException(name + ": states must be non-empty and distinct");
         }
         if (transitionNames.size() != catalog.size()) {
             throw new IllegalArgumentException(name + ": transition identifiers must be distinct");
         }
-        requireState(name, states, stateNames, initial, "initial");
-        for (String terminal : terminals) {
-            requireState(name, states, stateNames, terminal, "terminal");
+        requireDeclared(name, states, stateNames, initial, Role.INITIAL);
+        for (StateName terminal : terminals) {
+            requireDeclared(name, states, stateNames, terminal, Role.TERMINAL);
         }
-        for (String state : cycleAllowed) {
-            requireState(name, states, stateNames, state, "allowsCycle");
+        for (StateName state : cycleAllowed) {
+            requireDeclared(name, states, stateNames, state, Role.ALLOWS_CYCLE);
         }
         requireEdgeNames(name, states, stateNames, catalog, transitionNames, transitions);
         requirePolicyNames(name, states, stateNames, catalog, transitionNames, policies);
@@ -77,71 +106,73 @@ public record MachineOutline(@NonNull String name, @NonNull List<String> states,
     }
 
     /** Refuses an edge that names a state or an identifier the outline lacks, onFailure and recoveries included. */
-    private static void requireEdgeNames(String name, List<String> states, Set<String> stateNames,
-            List<String> catalog, Set<String> transitionNames, List<TransitionOutline> transitions) {
+    private static void requireEdgeNames(MachineName name, List<StateName> states, Set<StateName> stateNames,
+            List<TransitionName> catalog, Set<TransitionName> transitionNames, List<TransitionOutline> transitions) {
         for (TransitionOutline edge : transitions) {
-            requireState(name, states, stateNames, edge.from(), "transition.from");
-            requireState(name, states, stateNames, edge.to(), "transition.to");
-            requireTransition(name, catalog, transitionNames, edge.transition(), "transition.id");
+            requireDeclared(name, states, stateNames, edge.from(), Role.EDGE_ORIGIN);
+            requireDeclared(name, states, stateNames, edge.to(), Role.EDGE_DESTINATION);
+            requireDeclared(name, catalog, transitionNames, edge.transition(), Role.EDGE_IDENTIFIER);
             if (edge.onFailure().isPresent()) {
-                requireTransition(name, catalog, transitionNames, edge.onFailure().get(), "transition.onFailure");
+                requireDeclared(name, catalog, transitionNames, edge.onFailure().get(), Role.ON_FAILURE);
             }
-            for (String recovery : edge.recoveryTransitions()) {
-                requireTransition(name, catalog, transitionNames, recovery, "transition.recovery");
+            for (TransitionName recovery : edge.recoveryTransitions()) {
+                requireDeclared(name, catalog, transitionNames, recovery, Role.RECOVERY);
             }
-            for (String continuing : edge.continuingRecoveries()) {
-                requireTransition(name, catalog, transitionNames, continuing, "transition.continuingRecovery");
+            for (TransitionName continuing : edge.continuingRecoveries()) {
+                requireDeclared(name, catalog, transitionNames, continuing, Role.CONTINUING_RECOVERY);
             }
         }
     }
 
     /** Refuses a policy whose state, or an identifier it rejects, the outline lacks. */
-    private static void requirePolicyNames(String name, List<String> states, Set<String> stateNames,
-            List<String> catalog, Set<String> transitionNames, List<PolicyOutline> policies) {
+    private static void requirePolicyNames(MachineName name, List<StateName> states, Set<StateName> stateNames,
+            List<TransitionName> catalog, Set<TransitionName> transitionNames, List<PolicyOutline> policies) {
         for (PolicyOutline policy : policies) {
-            requireState(name, states, stateNames, policy.state(), "policy.state");
-            for (String rejected : policy.rejections().keySet()) {
-                requireTransition(name, catalog, transitionNames, rejected, "policy.reject");
+            requireDeclared(name, states, stateNames, policy.state(), Role.POLICY_STATE);
+            for (TransitionName rejected : policy.rejectionReasons().keySet()) {
+                requireDeclared(name, catalog, transitionNames, rejected, Role.POLICY_REJECTION);
             }
         }
     }
 
     /** Refuses a watch whose state, or an identifier its rules select, the outline lacks. */
-    private static void requireWatchNames(String name, List<String> states, Set<String> stateNames,
-            List<String> catalog, Set<String> transitionNames, List<WatchOutline> watches) {
+    private static void requireWatchNames(MachineName name, List<StateName> states, Set<StateName> stateNames,
+            List<TransitionName> catalog, Set<TransitionName> transitionNames, List<WatchOutline> watches) {
         for (WatchOutline watch : watches) {
-            requireState(name, states, stateNames, watch.state(), "watch.state");
-            for (String transition : watch.transitions()) {
-                requireTransition(name, catalog, transitionNames, transition, "watch.transition");
+            requireDeclared(name, states, stateNames, watch.state(), Role.WATCH_STATE);
+            for (TransitionName transition : watch.transitions()) {
+                requireDeclared(name, catalog, transitionNames, transition, Role.WATCH_TRANSITION);
             }
         }
     }
 
     /** Refuses a sub-machine whose bound state, or an identifier its exits name, the outline lacks. */
-    private static void requireSubmachineNames(String name, List<String> states, Set<String> stateNames,
-            List<String> catalog, Set<String> transitionNames, List<SubmachineOutline> submachines) {
+    private static void requireSubmachineNames(MachineName name, List<StateName> states, Set<StateName> stateNames,
+            List<TransitionName> catalog, Set<TransitionName> transitionNames, List<SubmachineOutline> submachines) {
         for (SubmachineOutline submachine : submachines) {
-            requireState(name, states, stateNames, submachine.state(), "submachine.state");
+            requireDeclared(name, states, stateNames, submachine.state(), Role.SUBMACHINE_STATE);
             for (ExitOutline exit : submachine.exits()) {
-                requireTransition(name, catalog, transitionNames, exit.transition(), "submachine.exit");
+                requireDeclared(name, catalog, transitionNames, exit.transition(), Role.SUBMACHINE_EXIT);
             }
         }
     }
 
     /** Refuses an automatic order whose state, or an identifier it names, the outline lacks. */
-    private static void requireOrderNames(String name, List<String> states, Set<String> stateNames,
-            List<String> catalog, Set<String> transitionNames, List<AutomaticOrderOutline> automaticOrders) {
+    private static void requireOrderNames(MachineName name, List<StateName> states, Set<StateName> stateNames,
+            List<TransitionName> catalog, Set<TransitionName> transitionNames,
+            List<AutomaticOrderOutline> automaticOrders) {
         for (AutomaticOrderOutline order : automaticOrders) {
-            requireState(name, states, stateNames, order.state(), "automaticOrder.state");
-            for (String transition : order.transitions()) {
-                requireTransition(name, catalog, transitionNames, transition, "automaticOrder.transition");
+            requireDeclared(name, states, stateNames, order.state(), Role.ORDER_STATE);
+            for (TransitionName transition : order.transitions()) {
+                requireDeclared(name, catalog, transitionNames, transition, Role.ORDER_TRANSITION);
             }
         }
     }
 
     /** An outline that declares no automatic chain, so {@link AutomaticChain#AFTER_COMMIT}. */
-    public MachineOutline(String name, List<String> states, List<String> catalog, String initial, Set<String> terminals,
-                          Set<String> cycleAllowed, List<TransitionOutline> transitions, List<PolicyOutline> policies,
+    public MachineOutline(MachineName name, List<StateName> states, List<TransitionName> catalog, StateName initial,
+                          Set<StateName> terminals, Set<StateName> cycleAllowed,
+                          List<TransitionOutline> transitions, List<PolicyOutline> policies,
                           List<WatchOutline> watches, List<SubmachineOutline> submachines,
                           List<AutomaticOrderOutline> automaticOrders) {
         this(name, states, catalog, initial, terminals, cycleAllowed, transitions, policies, watches, submachines,
@@ -149,37 +180,32 @@ public record MachineOutline(@NonNull String name, @NonNull List<String> states,
     }
 
     /** An outline that declares no sub-machine and no automatic order. */
-    public MachineOutline(String name, List<String> states, List<String> catalog, String initial, Set<String> terminals,
-                          Set<String> cycleAllowed, List<TransitionOutline> transitions, List<PolicyOutline> policies,
+    public MachineOutline(MachineName name, List<StateName> states, List<TransitionName> catalog, StateName initial,
+                          Set<StateName> terminals, Set<StateName> cycleAllowed,
+                          List<TransitionOutline> transitions, List<PolicyOutline> policies,
                           List<WatchOutline> watches) {
         this(name, states, catalog, initial, terminals, cycleAllowed, transitions, policies, watches, List.of(),
                 List.of());
     }
 
-    private static void requireState(String name, List<String> states, Set<String> stateNames, String state,
-            String role) {
-        if (!stateNames.contains(state)) {
-            throw new IllegalArgumentException(name + ": " + role + " " + state + " is not one of " + states);
+    /** Refuses {@code named}, which the outline names as {@code role}, unless it is one of {@code declared}. */
+    private static <N> void requireDeclared(MachineName name, List<N> declared, Set<N> names, N named, Role role) {
+        if (!names.contains(named)) {
+            throw new IllegalArgumentException(
+                    name + ": " + role.description + " " + named + " is not one of " + declared);
         }
     }
 
-    private static void requireTransition(String name, List<String> catalog, Set<String> transitionNames,
-            String transition, String role) {
-        if (!transitionNames.contains(transition)) {
-            throw new IllegalArgumentException(name + ": " + role + " " + transition + " is not one of " + catalog);
-        }
-    }
-
-    public int indexOf(String state) {
+    public int indexOf(StateName state) {
         return states.indexOf(state);
     }
 
-    public int indexOfTransition(String transition) {
+    public int indexOfTransition(TransitionName transition) {
         return catalog.indexOf(transition);
     }
 
     /** The edges leaving {@code state}, in the order of {@link #transitions()}. */
-    public List<TransitionOutline> outgoing(@NonNull String state) {
+    public List<TransitionOutline> outgoing(@NonNull StateName state) {
         List<TransitionOutline> leaving = new ArrayList<>();
         for (TransitionOutline edge : transitions) {
             if (edge.from().equals(state)) {

@@ -19,6 +19,7 @@ import io.github.graphmaquina.error.WatchChainExceededException;
 import io.github.graphmaquina.internal.CallFailureFlows;
 import io.github.graphmaquina.internal.FrozenFlow;
 import io.github.graphmaquina.internal.Interrupts;
+import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.internal.Texts;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -65,7 +66,7 @@ final class Reevaluation {
         Optional<T> selected = Optional.empty();
         try {
             if (log.debug()) {
-                log.start(machine.key(), "reevaluate");
+                log.start(machine.key(), Texts.describe(CallRequest.REEVALUATE));
             }
             Reentrancy.Cell cell = Reentrancy.enter(machine.key(), entity);
             try {
@@ -106,8 +107,8 @@ final class Reevaluation {
             throw fatal;
         } catch (Throwable e) {
             Interrupts.keep(e);
-            throw unresolved(machine, entity, observed, request, origin, Optional.empty(), "reading the entity threw ",
-                    e);
+            throw unresolved(machine, entity, observed, request, origin, Optional.empty(),
+                    Messages.UNREAD_ENTITY_PREFIX, e);
         }
     }
 
@@ -180,12 +181,12 @@ final class Reevaluation {
      */
     static <E, S extends Enum<S>, T extends Enum<T>> TransitionAbortedException unresolved(
             DefaultStateMachine<E, S, T> machine, E entity, Optional<Observed> observed, CallRequest request,
-            CallOrigin origin, Optional<Enum<?>> from, String what, Throwable error) {
+            CallOrigin origin, Optional<Enum<?>> from, String prefix, Throwable error) {
         Throwable cause = Unwrap.unwrap(error);
         AbortDetails details = new AbortDetails(machine.key(), entity, from, Optional.empty(), Optional.empty(),
                 Optional.empty(), List.of(), List.of());
         MachineCall call = RootCall.callOf(machine, entity, observed, request, origin);
-        return new TransitionAbortedException(call, CallPhase.RESOLVE, details, what + Texts.shown(cause), cause);
+        return new TransitionAbortedException(call, CallPhase.RESOLVE, details, prefix + Texts.show(cause), cause);
     }
 
     /**

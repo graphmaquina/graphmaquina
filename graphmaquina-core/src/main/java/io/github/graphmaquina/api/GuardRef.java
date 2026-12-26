@@ -1,5 +1,6 @@
 package io.github.graphmaquina.api;
 
+import io.github.graphmaquina.name.GuardName;
 import java.util.List;
 import lombok.NonNull;
 
@@ -13,7 +14,7 @@ import lombok.NonNull;
  */
 public sealed interface GuardRef<E, S extends Enum<S>, T extends Enum<T>> permits GuardRef.Sync, GuardRef.Async {
 
-    String name();
+    GuardName name();
 
     boolean isAsync();
 
@@ -21,18 +22,16 @@ public sealed interface GuardRef<E, S extends Enum<S>, T extends Enum<T>> permit
     List<Class<? extends Throwable>> propagates();
 
     /** A synchronous {@link GuardRef}. */
-    record Sync<E, S extends Enum<S>, T extends Enum<T>>(@NonNull String name, @NonNull TransitionGuard<E, S, T> guard,
+    record Sync<E, S extends Enum<S>, T extends Enum<T>>(@NonNull GuardName name,
+                                                         @NonNull TransitionGuard<E, S, T> guard,
                                                          @NonNull List<Class<? extends Throwable>> propagates)
             implements GuardRef<E, S, T> {
         public Sync {
-            if (name.isBlank()) {
-                throw new IllegalArgumentException("name must not be blank");
-            }
             propagates = List.copyOf(propagates);
         }
 
         /** A synchronous guard that propagates nothing. */
-        public Sync(String name, TransitionGuard<E, S, T> guard) {
+        public Sync(GuardName name, TransitionGuard<E, S, T> guard) {
             this(name, guard, List.of());
         }
 
@@ -43,19 +42,16 @@ public sealed interface GuardRef<E, S extends Enum<S>, T extends Enum<T>> permit
     }
 
     /** An asynchronous {@link GuardRef}. */
-    record Async<E, S extends Enum<S>, T extends Enum<T>>(@NonNull String name,
+    record Async<E, S extends Enum<S>, T extends Enum<T>>(@NonNull GuardName name,
                                                           @NonNull AsyncTransitionGuard<E, S, T> guard,
                                                           @NonNull List<Class<? extends Throwable>> propagates)
             implements GuardRef<E, S, T> {
         public Async {
-            if (name.isBlank()) {
-                throw new IllegalArgumentException("name must not be blank");
-            }
             propagates = List.copyOf(propagates);
         }
 
         /** An asynchronous guard that propagates nothing. */
-        public Async(String name, AsyncTransitionGuard<E, S, T> guard) {
+        public Async(GuardName name, AsyncTransitionGuard<E, S, T> guard) {
             this(name, guard, List.of());
         }
 

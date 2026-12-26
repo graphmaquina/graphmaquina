@@ -28,6 +28,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocMachines;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -68,7 +69,7 @@ class GuardFailureAccessorTest {
 
         assertEquals(CallPhase.GUARD, abort.phase());
         assertSame(KYC_DOWN, abort.guardFailure().orElseThrow());
-        assertEquals("kycReady", abort.guard().orElseThrow());
+        assertEquals(new GuardName("kycReady"), abort.guard().orElseThrow());
     }
 
     @Test
@@ -91,7 +92,7 @@ class GuardFailureAccessorTest {
                 () -> throwingGuard().eligibility(new Doc("1", DRAFT), SUBMIT));
 
         assertSame(KYC_DOWN, failure.guardFailure().orElseThrow());
-        assertEquals("kycReady", failure.guard().orElseThrow());
+        assertEquals(new GuardName("kycReady"), failure.guard().orElseThrow());
     }
 
     @Test

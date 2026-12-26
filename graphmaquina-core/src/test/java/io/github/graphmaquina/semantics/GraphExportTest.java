@@ -3,6 +3,7 @@ package io.github.graphmaquina.semantics;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.AUTO_APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.FAIL;
+import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.SUBMIT;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.KEY;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.State.DONE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.State.OPEN;
@@ -25,6 +26,7 @@ import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.export.GraphView;
 import io.github.graphmaquina.export.GraphvizExporter;
+import io.github.graphmaquina.export.NamedViews;
 import io.github.graphmaquina.export.PolicyView;
 import io.github.graphmaquina.export.TransitionView;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Id;
@@ -32,13 +34,19 @@ import io.github.graphmaquina.fixtures.TicketMachineFixture.State;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Ticket;
 import io.github.graphmaquina.fixtures.TicketMachineFixture;
 import io.github.graphmaquina.graph.DirectedGraph;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -74,8 +82,8 @@ class GraphExportTest {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder()
                 .transition(AUTO_APPROVE, REVIEW, DONE).endTransition().build();
         GraphView view = GraphView.of(graph);
-        assertEquals(List.of("OPEN", "REVIEW", "DONE"), view.states());
-        assertEquals(List.of("SUBMIT", "APPROVE", "AUTO_APPROVE"),
+        assertEquals(Stream.of(OPEN, REVIEW, DONE).map(StateName::of).toList(), view.states());
+        assertEquals(Stream.of(SUBMIT, APPROVE, AUTO_APPROVE).map(TransitionName::of).toList(),
                 view.transitions().stream().map(TransitionView::transition).toList());
     }
 
@@ -85,9 +93,9 @@ class GraphExportTest {
                 .reject(OPEN, APPROVE, "approval requires review").build();
         GraphView view = GraphView.of(graph);
         PolicyView open = view.policies().get(0);
-        assertEquals("OPEN", open.state());
-        assertEquals("submit first", open.otherwise());
-        assertEquals(List.of("APPROVE: approval requires review"), open.rejections());
+        assertEquals(StateName.of(OPEN), open.state());
+        assertEquals("submit first", open.otherwiseReason());
+        assertEquals(Map.of(TransitionName.of(APPROVE), "approval requires review"), open.rejectionReasons());
         String dot = GraphvizExporter.render(view);
         assertTrue(dot.contains("tooltip=\"otherwise: submit first; APPROVE: approval requires review\""), dot);
         assertEquals(graph.transitions().size(),
@@ -134,19 +142,26 @@ class GraphExportTest {
         }
         GraphView view = GraphView.of(graph);
         assertEquals(List.of(open, closed),
-                List.of(view.policies().get(0).rejections(), view.policies().get(1).rejections()));
+                List.of(reasons(view.policies().get(0)), reasons(view.policies().get(1))));
         String dot = GraphvizExporter.render(view);
         assertTrue(dot.contains("tooltip=\"otherwise: close it first; " + String.join("; ", open) + "\""), dot);
         assertTrue(dot.contains("tooltip=\"otherwise: close it again; " + String.join("; ", closed) + "\""), dot);
+    }
+
+    /** The rejections of {@code policy}, each as {@code ID: reason}, in the order the view keeps them. */
+    private static List<String> reasons(PolicyView policy) {
+        return policy.rejectionReasons().entrySet().stream()
+                .map((Map.Entry<TransitionName, String> rejection) -> rejection.getKey() + ": " + rejection.getValue())
+                .toList();
     }
 
     /** A terminal gets the stable generated policy text when nobody declares one. */
     @Test void aTerminalCarriesTheGeneratedPolicyText() {
         GraphView view = GraphView.of(TicketMachineFixture.builder().build());
         PolicyView done = view.policies().get(2);
-        assertEquals("DONE", done.state());
-        assertEquals("terminal state DONE accepts no transitions", done.otherwise());
-        assertEquals(List.of(), done.rejections());
+        assertEquals(StateName.of(DONE), done.state());
+        assertEquals("terminal state DONE accepts no transitions", done.otherwiseReason());
+        assertEquals(Map.of(), done.rejectionReasons());
     }
 
     /** The identifier leads every label, and a failure route is rendered by the identifier it takes. */
@@ -157,9 +172,9 @@ class GraphExportTest {
                     .guard("ready", ctx -> GuardResult.pass())
                     .onFailure(APPROVE).endTransition().build();
         TransitionView auto = GraphView.of(graph).transitions().get(2);
-        assertEquals(Optional.of("auto"), auto.action());
-        assertEquals(List.of("ready"), auto.guards());
-        assertEquals(Optional.of("APPROVE"), auto.failureTransition());
+        assertEquals(Optional.of(new ActionName("auto")), auto.action());
+        assertEquals(List.of(new GuardName("ready")), auto.guards());
+        assertEquals(Optional.of(TransitionName.of(APPROVE)), auto.failureTransition());
         assertTrue(GraphvizExporter.render(GraphView.of(graph))
                 .contains("[label=<<b>AUTO_APPROVE</b><br align=\"left\"/><font color=\"#4f5677\">auto"
                         + "<br align=\"left\"/>[if ready]<br align=\"left\"/>[onFailure APPROVE]"
@@ -183,27 +198,28 @@ class GraphExportTest {
         assertEquals(List.of(OPEN, REVIEW, REVIEW, REVIEW, OPEN, REVIEW, DONE), wrapper.watchCalls());
     }
 
-    /** watchLabel joins repeated rule names in declaration order; the rest of the view is unaffected. */
+    /** watchText joins repeated rule names in declaration order; the rest of the view is unaffected. */
     @Test void watchLabelJoinsRepeatedRuleNamesInDeclarationOrder() {
         GraphView view = GraphView.of(repeatedWatchFixture());
-        assertEquals(new TransitionView("REVIEW", "APPROVE", "DONE", TransitionKind.ACTION, Optional.of("manual"),
+        assertEquals(NamedViews.edge("REVIEW", "APPROVE", "DONE", TransitionKind.ACTION,
+                Optional.of(new ActionName("manual")),
                 List.of(), false, Optional.empty(), Optional.of("Ticket: r0, r2, r4")), view.transitions().get(1));
-        assertEquals(new TransitionView("REVIEW", "AUTO_APPROVE", "DONE", TransitionKind.MOVE, Optional.empty(),
+        assertEquals(NamedViews.edge("REVIEW", "AUTO_APPROVE", "DONE", TransitionKind.MOVE, Optional.empty(),
                 List.of(), false, Optional.empty(), Optional.of("Ticket: r1, r3")), view.transitions().get(2));
     }
 
     /** FAIL leaves REVIEW, which has a watch, but no rule executes FAIL: the label is absent, not merely empty. */
     @Test void watchLabelIsEmptyWhenNoRuleMatchesTheTransitionId() {
         TransitionView fail = GraphView.of(repeatedWatchFixture()).transitions().get(3);
-        assertEquals("FAIL", fail.transition());
-        assertEquals(Optional.empty(), fail.watch());
+        assertEquals(TransitionName.of(FAIL), fail.transition());
+        assertEquals(Optional.empty(), fail.watchText());
     }
 
     /** OPEN declares no watch at all; the same absent label represents that as it does a rule that never matches. */
     @Test void watchLabelIsEmptyWhenTheStateHasNoWatchAtAll() {
         TransitionView submit = GraphView.of(repeatedWatchFixture()).transitions().get(0);
-        assertEquals("SUBMIT", submit.transition());
-        assertEquals(Optional.empty(), submit.watch());
+        assertEquals(TransitionName.of(SUBMIT), submit.transition());
+        assertEquals(Optional.empty(), submit.watchText());
     }
 
     /**

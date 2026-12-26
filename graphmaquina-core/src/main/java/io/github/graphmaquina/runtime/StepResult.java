@@ -6,6 +6,7 @@ import io.github.graphmaquina.api.FlowView;
 import io.github.graphmaquina.api.IgnoreReason;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.RejectionKind;
+import io.github.graphmaquina.name.GuardName;
 import java.util.List;
 import java.util.Optional;
 
@@ -61,7 +62,7 @@ sealed interface StepResult<S extends Enum<S>, T extends Enum<T>>
      * guard rejection the guards up to the rejecting one did. Only a root step returns it; a deeper one aborts instead.
      */
     record Rejected<S extends Enum<S>, T extends Enum<T>>(S from, T transition, String reason, RejectionKind kind,
-                                                          Optional<String> guard) implements StepResult<S, T> { }
+                                                          Optional<GuardName> guard) implements StepResult<S, T> { }
 
     /**
      * Domain-level failure that took the recovery edge {@code failureTransition} to {@code movedTo}, with the failure

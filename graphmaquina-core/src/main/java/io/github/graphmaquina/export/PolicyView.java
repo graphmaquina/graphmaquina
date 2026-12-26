@@ -1,6 +1,9 @@
 package io.github.graphmaquina.export;
 
-import java.util.List;
+import io.github.graphmaquina.internal.Reasons;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
+import java.util.Map;
 import lombok.NonNull;
 
 /**
@@ -8,12 +11,13 @@ import lombok.NonNull;
  * a rejection is not an edge.
  *
  * @param state the state that declares it
- * @param otherwise the reason used for any identifier without its own
- * @param rejections the reasons declared per identifier, rendered as {@code ID: reason}
+ * @param otherwiseReason the reason used for any identifier without its own
+ * @param rejectionReasons the reasons declared per identifier, in the order given; a null name or reason is refused
  */
-public record PolicyView(@NonNull String state, @NonNull String otherwise, @NonNull List<String> rejections) {
+public record PolicyView(@NonNull StateName state, @NonNull String otherwiseReason,
+                         @NonNull Map<TransitionName, String> rejectionReasons) {
 
     public PolicyView {
-        rejections = List.copyOf(rejections);
+        rejectionReasons = Reasons.orderedReasons(rejectionReasons);
     }
 }

@@ -1250,7 +1250,7 @@ class RuntimeLogTraceTest {
             @Override
             public void close() { }
         };
-        Logger runtime = Logger.getLogger(CallLog.LOGGER_NAME);
+        Logger runtime = Logger.getLogger(CallLog.class.getPackageName());
         try (MachineRegistry registry = registry(plain()); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             runtime.addHandler(failing);
             try {

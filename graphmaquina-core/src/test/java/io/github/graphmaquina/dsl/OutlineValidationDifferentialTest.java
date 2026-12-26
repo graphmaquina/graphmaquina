@@ -79,7 +79,7 @@ class OutlineValidationDifferentialTest {
         for (MachineOutline outline : CORPUS) {
             assertEquals(BaselineOutlineValidator.validate(outline),
                          MachineOutlineValidator.validate(outline),
-                         outline.name());
+                         outline.name().value());
         }
     }
 
@@ -127,7 +127,7 @@ class OutlineValidationDifferentialTest {
         List<PolicyOutline> policies = new ArrayList<>();
         for (String state : STATES) {
             Map<String, String> rejections = rejecting ? Map.of("E0", "reject") : Map.of();
-            policies.add(new PolicyOutline(state, "reject", rejections));
+            policies.add(NamedOutlines.policy(state, "reject", rejections));
         }
         return List.copyOf(policies);
     }
@@ -143,12 +143,12 @@ class OutlineValidationDifferentialTest {
                 List.of(move("A", "E1", "B"), move("B", "E5", "C"), move("C", "E6", "A"), move("C", "E6", "A")),
                 PLAIN, List.of()));
         outlines.add(outline("blank-reasons", Set.of(), everywhere, RING,
-                List.of(new PolicyOutline("A", " ", Map.of("E1", " ")), new PolicyOutline("A", "twice", Map.of()),
-                        new PolicyOutline("B", "", Map.of()), new PolicyOutline("C", "reject", Map.of("E6", ""))),
+                List.of(NamedOutlines.policy("A", " ", Map.of("E1", " ")), NamedOutlines.policy("A", "twice", Map.of()),
+                        NamedOutlines.policy("B", "", Map.of()), NamedOutlines.policy("C", "reject", Map.of("E6", ""))),
                 List.of()));
         outlines.add(outline("recoveries", Set.of(), everywhere,
                 List.of(action("A", "E1", "B", "E1"), action("B", "E5", "C", "E3"),
-                        new TransitionOutline("C", "E6", "A", TransitionKind.MOVE, Optional.of("E2"))),
+                        NamedOutlines.edge("C", "E6", "A", TransitionKind.MOVE, Optional.of("E2"))),
                 PLAIN, List.of()));
         outlines.add(outline("recovery-that-exists", Set.of(), everywhere,
                 List.of(action("A", "E1", "B", "E2"), move("A", "E2", "C"), move("B", "E5", "C"),
@@ -156,7 +156,7 @@ class OutlineValidationDifferentialTest {
                 PLAIN, List.of()));
         outlines.add(outline("watches", Set.of("C"), Set.of("A", "B"),
                 List.of(move("A", "E1", "B"), move("B", "E3", "A"), move("B", "E5", "C")), PLAIN,
-                List.of(new WatchOutline("C", List.of("E6")), new WatchOutline("B", List.of("E5", "E7")))));
+                List.of(NamedOutlines.watch("C", List.of("E6")), NamedOutlines.watch("B", List.of("E5", "E7")))));
         outlines.add(outline("recoveries-of-a-duplicate-key", Set.of(), everywhere,
                 List.of(recovering("A", "E1", "B", TransitionKind.ACTION, "E4", "E3"),
                         recovering("A", "E1", "C", TransitionKind.ACTION, null, "E0", "E3"),
@@ -180,38 +180,38 @@ class OutlineValidationDifferentialTest {
     /** The fixtures of the validator test that declare policies, watches and {@code onFailure} routes. */
     private static List<MachineOutline> declarationFixturesOfTheValidatorTest() {
         List<MachineOutline> outlines = new ArrayList<>();
-        outlines.add(new MachineOutline("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        outlines.add(NamedOutlines.machine("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of("REVIEW"),
                 List.of(move("DRAFT", "SUBMIT", "REVIEW"), action("REVIEW", "PUBLISH", "PUBLISHED", null),
                         move("REVIEW", "SEND_BACK", "DRAFT"), move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
                 docPolicies("DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED"), List.of()));
-        outlines.add(new MachineOutline("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT",
+        outlines.add(NamedOutlines.machine("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT",
                 Set.of("ARCHIVED", "PUBLISHED"), Set.of("ARCHIVED"),
                 List.of(move("DRAFT", "SUBMIT", "REVIEW"), action("REVIEW", "PUBLISH", "PUBLISHED", "ARCHIVE"),
                         move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
                 docPolicies("DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED"),
-                List.of(new WatchOutline("ARCHIVED", List.of("SUBMIT")))));
-        outlines.add(new MachineOutline("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
+                List.of(NamedOutlines.watch("ARCHIVED", List.of("SUBMIT")))));
+        outlines.add(NamedOutlines.machine("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of(),
                 List.of(move("DRAFT", "SUBMIT", "REVIEW"), move("REVIEW", "SEND_BACK", "DRAFT"),
                         move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
                 docPolicies("DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED"), List.of()));
-        outlines.add(new MachineOutline("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        outlines.add(NamedOutlines.machine("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of("REVIEW"),
                 List.of(move("DRAFT", "SUBMIT", "REVIEW"), move("DRAFT", "SUBMIT", "PUBLISHED"),
                         action("REVIEW", "PUBLISH", "PUBLISHED", null), move("REVIEW", "SEND_BACK", "DRAFT"),
                         move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
-                List.of(new PolicyOutline("DRAFT", " ", Map.of("PUBLISH", "not from a draft")),
-                        new PolicyOutline("DRAFT", "twice", Map.of()),
-                        new PolicyOutline("REVIEW", "in review", Map.of("PUBLISH", "already declared")),
-                        new PolicyOutline("PUBLISHED", "published", Map.of()),
-                        new PolicyOutline("ARCHIVED", "archived", Map.of())),
+                List.of(NamedOutlines.policy("DRAFT", " ", Map.of("PUBLISH", "not from a draft")),
+                        NamedOutlines.policy("DRAFT", "twice", Map.of()),
+                        NamedOutlines.policy("REVIEW", "in review", Map.of("PUBLISH", "already declared")),
+                        NamedOutlines.policy("PUBLISHED", "published", Map.of()),
+                        NamedOutlines.policy("ARCHIVED", "archived", Map.of())),
                 List.of()));
-        outlines.add(new MachineOutline("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        outlines.add(NamedOutlines.machine("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of("REVIEW"),
-                List.of(new TransitionOutline("DRAFT", "SUBMIT", "REVIEW", TransitionKind.MOVE,
+                List.of(NamedOutlines.edge("DRAFT", "SUBMIT", "REVIEW", TransitionKind.MOVE,
                                 Optional.of("DISCARD")),
-                        new TransitionOutline("DRAFT", "DISCARD", "ARCHIVED", TransitionKind.MOVE,
+                        NamedOutlines.edge("DRAFT", "DISCARD", "ARCHIVED", TransitionKind.MOVE,
                                 Optional.empty()),
                         action("REVIEW", "PUBLISH", "PUBLISHED", null), move("REVIEW", "SEND_BACK", "DRAFT"),
                         move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
@@ -222,44 +222,44 @@ class OutlineValidationDifferentialTest {
     /** The fixtures of the validator test that declare {@code recover} transitions. */
     private static List<MachineOutline> recoveryFixturesOfTheValidatorTest() {
         List<MachineOutline> outlines = new ArrayList<>();
-        outlines.add(new MachineOutline("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        outlines.add(NamedOutlines.machine("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of("REVIEW"),
                 List.of(move("DRAFT", "SUBMIT", "REVIEW"),
                         recovering("REVIEW", "PUBLISH", "PUBLISHED", TransitionKind.ACTION, "SEND_BACK", "SEND_BACK"),
                         move("REVIEW", "SEND_BACK", "DRAFT"), move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
                 docPolicies("DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED"), List.of()));
-        outlines.add(new MachineOutline("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        outlines.add(NamedOutlines.machine("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of("REVIEW"),
                 List.of(move("DRAFT", "SUBMIT", "REVIEW"),
                         recovering("REVIEW", "PUBLISH", "PUBLISHED", TransitionKind.ACTION, null, "PUBLISH"),
                         move("REVIEW", "SEND_BACK", "DRAFT"), move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
                 docPolicies("DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED"), List.of()));
-        outlines.add(new MachineOutline("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        outlines.add(NamedOutlines.machine("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of("REVIEW"),
                 List.of(move("DRAFT", "SUBMIT", "REVIEW"),
                         recovering("DRAFT", "PUBLISH", "PUBLISHED", TransitionKind.ACTION, null, "SEND_BACK"),
                         recovering("REVIEW", "PUBLISH", "PUBLISHED", TransitionKind.ACTION, null, "SEND_BACK"),
                         move("REVIEW", "SEND_BACK", "DRAFT"), move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
                 docPolicies("DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED"), List.of()));
-        outlines.add(new MachineOutline("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        outlines.add(NamedOutlines.machine("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of("REVIEW"),
                 List.of(recovering("DRAFT", "SUBMIT", "REVIEW", TransitionKind.MOVE, null, "DISCARD"),
                         action("REVIEW", "PUBLISH", "PUBLISHED", null), move("REVIEW", "SEND_BACK", "DRAFT"),
                         move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
                 docPolicies("DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED"), List.of()));
-        outlines.add(new MachineOutline("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        outlines.add(NamedOutlines.machine("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of("REVIEW"),
                 List.of(move("DRAFT", "SUBMIT", "REVIEW"),
                         recovering("REVIEW", "PUBLISH", "PUBLISHED", TransitionKind.ACTION, null, "ARCHIVE", "ARCHIVE"),
                         move("REVIEW", "SEND_BACK", "DRAFT"), move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
                 docPolicies("DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED"), List.of()));
-        outlines.add(new MachineOutline("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        outlines.add(NamedOutlines.machine("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of("REVIEW"),
                 List.of(move("DRAFT", "SUBMIT", "REVIEW"),
                         recovering("REVIEW", "PUBLISH", "PUBLISHED", TransitionKind.ACTION, "ARCHIVE", "ARCHIVE"),
                         move("REVIEW", "SEND_BACK", "DRAFT"), move("PUBLISHED", "ARCHIVE", "ARCHIVED")),
                 docPolicies("DRAFT", "REVIEW", "PUBLISHED", "ARCHIVED"), List.of()));
-        outlines.add(new MachineOutline("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
+        outlines.add(NamedOutlines.machine("Doc/DocStatus", DOC_STATES, DOC_CATALOG, "DRAFT", Set.of("ARCHIVED"),
                 Set.of("REVIEW"),
                 List.of(move("DRAFT", "SUBMIT", "REVIEW"),
                         recovering("REVIEW", "PUBLISH", "PUBLISHED", TransitionKind.ACTION, "RETOUCH", "DISCARD",
@@ -271,28 +271,28 @@ class OutlineValidationDifferentialTest {
 
     private static MachineOutline outline(String name, Set<String> terminals, Set<String> cycleAllowed,
             List<TransitionOutline> transitions, List<PolicyOutline> policies, List<WatchOutline> watches) {
-        return new MachineOutline(name, STATES, CATALOG, "A", terminals, cycleAllowed, transitions, policies,
+        return NamedOutlines.machine(name, STATES, CATALOG, "A", terminals, cycleAllowed, transitions, policies,
                 watches);
     }
 
     private static TransitionOutline move(String from, String transition, String to) {
-        return new TransitionOutline(from, transition, to, TransitionKind.MOVE, Optional.empty());
+        return NamedOutlines.edge(from, transition, to, TransitionKind.MOVE, Optional.empty());
     }
 
     private static TransitionOutline action(String from, String transition, String to, String onFailure) {
-        return new TransitionOutline(from, transition, to, TransitionKind.ACTION, Optional.ofNullable(onFailure));
+        return NamedOutlines.edge(from, transition, to, TransitionKind.ACTION, Optional.ofNullable(onFailure));
     }
 
     private static TransitionOutline recovering(String from, String transition, String to, TransitionKind kind,
             String onFailure, String... recoveries) {
-        return new TransitionOutline(from, transition, to, kind, Optional.ofNullable(onFailure), List.of(recoveries),
+        return NamedOutlines.edge(from, transition, to, kind, Optional.ofNullable(onFailure), List.of(recoveries),
                 false, false, false, List.of());
     }
 
     private static List<PolicyOutline> docPolicies(String... states) {
         List<PolicyOutline> policies = new ArrayList<>();
         for (String state : states) {
-            policies.add(new PolicyOutline(state, state + " rejects the rest", Map.of()));
+            policies.add(NamedOutlines.policy(state, state + " rejects the rest", Map.of()));
         }
         return List.copyOf(policies);
     }

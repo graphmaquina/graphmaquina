@@ -3,6 +3,7 @@ package io.github.graphmaquina.api;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.github.graphmaquina.name.GuardName;
 import java.time.DayOfWeek;
 import java.time.Month;
 import java.util.List;
@@ -59,7 +60,7 @@ class SubmachineRejectionsTest {
                 RejectionKind.RESERVED_EXIT)) {
             IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                     () -> new Outcome.Rejected<String, DayOfWeek, Month>("e", DayOfWeek.MONDAY, Month.JANUARY, "no",
-                            kind, Optional.of("G")));
+                            kind, Optional.of(new GuardName("G"))));
             assertEquals("a " + kind + " rejection carries no guard", error.getMessage());
         }
     }

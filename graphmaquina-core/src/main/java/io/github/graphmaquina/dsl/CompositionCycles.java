@@ -4,6 +4,8 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.internal.DiagnosticMessages;
+import io.github.graphmaquina.name.MachineName;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -23,8 +25,8 @@ final class CompositionCycles {
 
     private CompositionCycles() { }
 
-    /** One step of the walk of {@link #check}: a definition, its path and that path's ancestor keys. */
-    private record Visit(GraphDefinition<?, ?, ?> definition, String path, Set<MachineKey<?, ?, ?>> ancestors) {
+    /** One step of the walk of {@link #check}: a definition, its path as printed and that path's ancestor keys. */
+    private record Visit(GraphDefinition<?, ?, ?> definition, String pathText, Set<MachineKey<?, ?, ?>> ancestors) {
         Visit {
             ancestors = Set.copyOf(ancestors);
         }
@@ -60,26 +62,25 @@ final class CompositionCycles {
             MachineKey<?, ?, ?> reached = visit.definition().key();
             if (reached.equals(key)) {
                 problems.add(DiagnosticCode.SG805,
-                        "the sub-machines of " + key + " contain " + key + " again: " + visit.path()
-                        + " -> " + key);
+                        DiagnosticMessages.describeComposition(new MachineName(key.toString()), visit.pathText()));
                 return;
             }
             if (!visit.ancestors().contains(reached) && expanded.computeIfAbsent(visit.definition(),
                     (GraphDefinition<?, ?, ?> definition) -> new HashSet<>()).add(visit.ancestors())) {
                 Set<MachineKey<?, ?, ?>> ancestors = new HashSet<>(visit.ancestors());
                 ancestors.add(reached);
-                visitChildren(visit.definition(), visit.path(), ancestors, queue);
+                visitChildren(visit.definition(), visit.pathText(), ancestors, queue);
             }
         }
     }
 
     /** Queues each child in state order, with its path and an immutable copy of that path's ancestor keys. */
     private static <P, Q extends Enum<Q>, U extends Enum<U>> void visitChildren(GraphDefinition<P, Q, U> definition,
-            String path, Set<MachineKey<?, ?, ?>> ancestors, Deque<Visit> queue) {
+            String pathText, Set<MachineKey<?, ?, ?>> ancestors, Deque<Visit> queue) {
         for (Q state : definition.key().states().getEnumConstants()) {
             Optional<SubmachineSpec<P, Q, U, ?, ?, ?>> bound = definition.submachine(state);
             if (bound.isPresent()) {
-                queue.add(new Visit(bound.get().child(), path + " -> " + definition.key() + "." + state.name(),
+                queue.add(new Visit(bound.get().child(), pathText + " -> " + definition.key() + "." + state.name(),
                         ancestors));
             }
         }

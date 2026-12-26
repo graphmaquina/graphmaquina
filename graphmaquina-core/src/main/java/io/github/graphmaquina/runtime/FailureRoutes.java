@@ -13,6 +13,7 @@ import io.github.graphmaquina.error.StateMachineException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.error.UnhandledFailureException;
 import io.github.graphmaquina.internal.Interrupts;
+import io.github.graphmaquina.name.ActionName;
 import java.util.Optional;
 
 /**
@@ -86,7 +87,7 @@ final class FailureRoutes {
      */
     private static <E, S extends Enum<S>, T extends Enum<T>> UnhandledFailureException unhandled(
             Transaction tx, DefaultStateMachine<E, S, T> machine, EntityRef ref, TransitionSpec<E, S, T> failing,
-            int depth, String reason, Optional<Throwable> cause, Optional<String> actionName) {
+            int depth, String reason, Optional<Throwable> cause, Optional<ActionName> actionName) {
         if (tx.log().trace()) {
             tx.log().trace(depth, "unhandled " + failing.transition().name() + " reason=\"" + reason + "\"");
         }

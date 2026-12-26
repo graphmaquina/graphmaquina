@@ -5,6 +5,9 @@ import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.graph.Graph;
 import io.github.graphmaquina.graph.StrongComponents;
+import io.github.graphmaquina.internal.DiagnosticMessages;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -13,7 +16,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Structural checks over a {@link MachineOutline}: unique keys, policies and their reasons, the kinds of the edges,
@@ -28,11 +33,22 @@ public final class MachineOutlineValidator {
 
     private MachineOutlineValidator() { }
 
-    /**
-     * The identity of an edge: the pair itself, never its printed form {@code FROM/ID}, which two distinct pairs
-     * share as soon as a name holds a {@code /}.
-     */
-    private record EdgeKey(String from, String transition) { }
+    /** What an edge is by its marks, in the words SG113 and SG114 name it: an edge marked as both is a gate. */
+    @RequiredArgsConstructor
+    private enum Kind {
+        GATE("a gate"),
+        EXTERNAL("external"),
+        ORDINARY("ordinary");
+
+        private final String description;
+
+        static Kind of(TransitionOutline edge) {
+            if (edge.gate()) {
+                return GATE;
+            }
+            return edge.external() ? EXTERNAL : ORDINARY;
+        }
+    }
 
     /** Problems sorted by code, then by the index of the origin state, then by the index of the identifier. */
     public static List<InvalidGraphException.Problem> validate(@NonNull MachineOutline outline) {
@@ -63,10 +79,10 @@ public final class MachineOutlineValidator {
             Problems problems) {
         Map<EdgeKey, TransitionOutline> byKey = new HashMap<>();
         for (TransitionOutline edge : outline.transitions()) {
-            if (byKey.putIfAbsent(new EdgeKey(edge.from(), edge.transition()), edge) != null) {
+            if (byKey.putIfAbsent(edge.key(), edge) != null) {
                 problems.add(DiagnosticCode.SG102,
                         index.stateIndex(edge.from()), index.transitionIndex(edge.transition()),
-                        "duplicate transition " + edge.key());
+                        DiagnosticMessages.DUPLICATE_TRANSITION_PREFIX + edge.key());
             }
         }
         return byKey;
@@ -74,22 +90,22 @@ public final class MachineOutlineValidator {
 
     private static void policies(MachineOutline outline, OutlineIndex index,
             Map<EdgeKey, TransitionOutline> byKey, Problems problems) {
-        Set<String> declared = new HashSet<>();
+        Set<StateName> declared = new HashSet<>();
         for (PolicyOutline policy : outline.policies()) {
             if (!declared.add(policy.state())) {
                 problems.add(DiagnosticCode.SG102, index.stateIndex(policy.state()), -1,
-                        "the state " + policy.state() + " declares two policies");
+                        DiagnosticMessages.describeSecondPolicy(policy.state()));
                 continue;
             }
-            if (policy.otherwise().isBlank()) {
+            if (policy.otherwiseReason().isBlank()) {
                 problems.add(DiagnosticCode.SG103, index.stateIndex(policy.state()), -1,
-                        "the policy of " + policy.state() + " has a blank reason");
+                        DiagnosticMessages.describeBlankPolicy(List.of(policy.state())));
             }
-            for (Map.Entry<String, String> rejection : policy.rejections().entrySet()) {
+            for (Map.Entry<TransitionName, String> rejection : policy.rejectionReasons().entrySet()) {
                 if (rejection.getValue().isBlank()) {
                     problems.add(DiagnosticCode.SG103,
                             index.stateIndex(policy.state()), index.transitionIndex(rejection.getKey()),
-                            "the rejection of " + rejection.getKey() + " in " + policy.state() + " has a blank reason");
+                            DiagnosticMessages.describeBlankRejection(policy.state(), rejection.getKey()));
                 }
                 if (byKey.containsKey(new EdgeKey(policy.state(), rejection.getKey()))) {
                     problems.add(DiagnosticCode.SG702,
@@ -98,7 +114,7 @@ public final class MachineOutlineValidator {
                 }
             }
         }
-        for (String state : outline.states()) {
+        for (StateName state : outline.states()) {
             if (!declared.contains(state)) {
                 problems.add(DiagnosticCode.SG701,
                         index.stateIndex(state), -1, state + " declares no rejection policy");
@@ -112,31 +128,24 @@ public final class MachineOutlineValidator {
      * one kind: ordinary, gate or external, an edge marked as both counting as a gate.
      */
     private static void kinds(MachineOutline outline, OutlineIndex index, Problems problems) {
-        Map<String, Map<String, List<String>>> kinds = new LinkedHashMap<>();
+        Map<TransitionName, Map<Kind, List<StateName>>> kinds = new LinkedHashMap<>();
         for (TransitionOutline edge : outline.transitions()) {
             faults(edge, index, problems);
-            kinds.computeIfAbsent(edge.transition(), (String id) -> new LinkedHashMap<>())
-                    .computeIfAbsent(kindOf(edge), (String kind) -> new ArrayList<>()).add(edge.from());
+            kinds.computeIfAbsent(edge.transition(), (TransitionName id) -> new LinkedHashMap<>())
+                    .computeIfAbsent(Kind.of(edge), (Kind kind) -> new ArrayList<>()).add(edge.from());
         }
-        for (Map.Entry<String, Map<String, List<String>>> identifier : kinds.entrySet()) {
+        for (Map.Entry<TransitionName, Map<Kind, List<StateName>>> identifier : kinds.entrySet()) {
             if (identifier.getValue().size() > 1) {
                 List<String> parts = new ArrayList<>();
-                for (Map.Entry<String, List<String>> kind : identifier.getValue().entrySet()) {
-                    parts.add(kind.getKey() + " from " + String.join(", ", kind.getValue()));
+                for (Map.Entry<Kind, List<StateName>> kind : identifier.getValue().entrySet()) {
+                    parts.add(kind.getKey().description + " from "
+                            + kind.getValue().stream().map(StateName::value).collect(Collectors.joining(", ")));
                 }
                 problems.add(DiagnosticCode.SG113, -1, index.transitionIndex(identifier.getKey()),
                         identifier.getKey() + " is " + String.join(" and ", parts)
                                 + "; all edges of one identifier are of one kind");
             }
         }
-    }
-
-    /** The kind of {@code edge} as SG113 names it: a gate, which an edge also marked external still is, or not. */
-    private static String kindOf(TransitionOutline edge) {
-        if (edge.gate()) {
-            return "a gate";
-        }
-        return edge.external() ? "external" : "ordinary";
     }
 
     /** SG111 when {@code edge} is a gate with faults, SG112 when it is an external edge, not a gate, with faults. */
@@ -202,8 +211,8 @@ public final class MachineOutlineValidator {
      * any edge, a gate included.
      */
     private static void exits(MachineOutline outline, OutlineIndex index, Problems problems) {
-        for (String state : outline.states()) {
-            List<String> exits = new ArrayList<>();
+        for (StateName state : outline.states()) {
+            List<TransitionName> exits = new ArrayList<>();
             boolean leaves = false;
             for (TransitionOutline edge : index.outgoing(state)) {
                 exits.add(edge.transition());
@@ -226,8 +235,8 @@ public final class MachineOutlineValidator {
     }
 
     private static void reachability(MachineOutline outline, OutlineIndex index, Problems problems) {
-        Set<String> reachable = index.topology().reachableFrom(outline.initial());
-        for (String state : outline.states()) {
+        Set<StateName> reachable = index.topology().reachableFrom(outline.initial());
+        for (StateName state : outline.states()) {
             if (!state.equals(outline.initial()) && !reachable.contains(state)) {
                 problems.add(DiagnosticCode.SG203,
                         index.stateIndex(state), -1, state + " is unreachable from " + outline.initial());
@@ -244,37 +253,37 @@ public final class MachineOutlineValidator {
      * allowed states removed is the graph itself, so its components are the ones already found.
      */
     private static void cycles(MachineOutline outline, OutlineIndex index, Problems problems) {
-        Graph<String> full = index.topology();
-        List<Set<String>> components = StrongComponents.find(full);
-        Set<String> participating = new HashSet<>();
-        for (Set<String> component : components)
+        Graph<StateName> full = index.topology();
+        List<Set<StateName>> components = StrongComponents.find(full);
+        Set<StateName> participating = new HashSet<>();
+        for (Set<StateName> component : components)
             if (cyclic(component, full)) participating.addAll(component);
-        for (String allowed : outline.cycleAllowed())
+        for (StateName allowed : outline.cycleAllowed())
             if (!participating.contains(allowed))
                 problems.add(DiagnosticCode.SG205, index.stateIndex(allowed), -1, "unused cycle permission " + allowed);
         if (outline.cycleAllowed().isEmpty()) {
             unauthorized(full, components, problems);
             return;
         }
-        Graph<String> restricted = full.inducedSubgraph(
+        Graph<StateName> restricted = full.inducedSubgraph(
             full.nodes().stream().filter(n -> !outline.cycleAllowed().contains(n)).toList());
         unauthorized(restricted, StrongComponents.find(restricted), problems);
     }
 
     /** SG204 with one witness for each cyclic component of {@code components}, the components of {@code graph}. */
-    private static void unauthorized(Graph<String> graph, List<Set<String>> components, Problems problems) {
-        for (Set<String> component : components)
+    private static void unauthorized(Graph<StateName> graph, List<Set<StateName>> components, Problems problems) {
+        for (Set<StateName> component : components)
             if (cyclic(component, graph))
                 problems.add(DiagnosticCode.SG204,
                         "unauthorized cycle " + StrongComponents.cycleWitness(graph, component));
     }
 
     /** More than one node, or a single node that reaches itself. */
-    static boolean cyclic(Set<String> component, Graph<String> graph) {
+    static boolean cyclic(Set<StateName> component, Graph<StateName> graph) {
         if (component.size() > 1) {
             return true;
         }
-        String only = component.iterator().next();
+        StateName only = component.iterator().next();
         return graph.successors(only).contains(only);
     }
 
@@ -296,15 +305,15 @@ public final class MachineOutlineValidator {
                 if (!action) {
                     problems.add(DiagnosticCode.SG507,
                             index.stateIndex(edge.from()), index.transitionIndex(edge.transition()),
-                            edge.describe() + " declares recover without an action");
+                            edge.describe() + DiagnosticMessages.RECOVERY_WITHOUT_ACTION_SUFFIX);
                 } else {
-                    for (String recovery : new LinkedHashSet<>(edge.recoveryTransitions())) {
+                    for (TransitionName recovery : new LinkedHashSet<>(edge.recoveryTransitions())) {
                         requireRoute(edge, recovery, "recovery " + recovery, index, byKey, problems);
                     }
                 }
             }
             if (edge.onFailure().isPresent()) {
-                String recovery = edge.onFailure().get();
+                TransitionName recovery = edge.onFailure().get();
                 if (!action) {
                     problems.add(DiagnosticCode.SG507,
                             index.stateIndex(edge.from()), index.transitionIndex(edge.transition()),
@@ -318,33 +327,34 @@ public final class MachineOutlineValidator {
 
     /**
      * SG301 unless {@code recovery} names an edge, other than {@code edge} itself, that leaves the origin of
-     * {@code edge}; SG114 when that edge is a gate or external. {@code declared} is how the message quotes the
-     * declaration that names it.
+     * {@code edge}; SG114 when that edge is a gate or external. {@code declaration} is how the message quotes what
+     * names it.
      */
-    private static void requireRoute(TransitionOutline edge, String recovery, String declared, OutlineIndex index,
-            Map<EdgeKey, TransitionOutline> byKey, Problems problems) {
+    private static void requireRoute(TransitionOutline edge, TransitionName recovery, String declaration,
+            OutlineIndex index, Map<EdgeKey, TransitionOutline> byKey, Problems problems) {
         if (recovery.equals(edge.transition())) {
             problems.add(DiagnosticCode.SG301, index.stateIndex(edge.from()), index.transitionIndex(edge.transition()),
-                    edge.describe() + " declares " + declared + ", which is its own key");
+                    edge.describe() + " declares " + declaration + ", which is its own key");
         } else if (!byKey.containsKey(new EdgeKey(edge.from(), recovery))) {
             problems.add(DiagnosticCode.SG301, index.stateIndex(edge.from()), index.transitionIndex(edge.transition()),
-                    edge.describe() + " declares " + declared + ", but no transition " + recovery + " leaves "
+                    edge.describe() + " declares " + declaration + ", but no transition " + recovery + " leaves "
                             + edge.from());
         } else {
             untakeable(byKey.get(new EdgeKey(edge.from(), recovery)), index, problems,
-                    edge.describe() + " declares " + declared);
+                    edge.describe() + " declares " + declaration);
         }
     }
 
     /**
      * SG114 when {@code named}, the edge a failure route, an exit or a watch rule names, is a gate or external, which
-     * this machine never takes; {@code who} is how the message begins.
+     * this machine never takes; {@code prefix} is how the message begins.
      */
-    private static void untakeable(TransitionOutline named, OutlineIndex index, Problems problems, String who) {
-        if (named.gate() || named.external()) {
+    private static void untakeable(TransitionOutline named, OutlineIndex index, Problems problems, String prefix) {
+        Kind kind = Kind.of(named);
+        if (kind != Kind.ORDINARY) {
             problems.add(DiagnosticCode.SG114,
                     index.stateIndex(named.from()), index.transitionIndex(named.transition()),
-                    who + ", but " + named.describe() + " is " + (named.gate() ? "a gate" : "external")
+                    prefix + ", but " + named.describe() + " is " + kind.description
                             + ", which this machine never takes");
         }
     }
@@ -352,7 +362,7 @@ public final class MachineOutlineValidator {
     private static void watches(MachineOutline outline, OutlineIndex index,
             Map<EdgeKey, TransitionOutline> byKey, Problems problems) {
         for (WatchOutline watch : outline.watches()) {
-            for (String transition : watch.transitions()) {
+            for (TransitionName transition : watch.transitions()) {
                 if (!byKey.containsKey(new EdgeKey(watch.state(), transition))) {
                     problems.add(DiagnosticCode.SG401,
                             index.stateIndex(watch.state()), index.transitionIndex(transition),
@@ -380,11 +390,11 @@ public final class MachineOutlineValidator {
      */
     private static void submachines(MachineOutline outline, OutlineIndex index,
             Map<EdgeKey, TransitionOutline> byKey, Problems problems) {
-        Map<String, Integer> bindings = new LinkedHashMap<>();
+        Map<StateName, Integer> bindings = new LinkedHashMap<>();
         for (SubmachineOutline submachine : outline.submachines()) {
             bindings.merge(submachine.state(), 1, Integer::sum);
         }
-        for (Map.Entry<String, Integer> bound : bindings.entrySet()) {
+        for (Map.Entry<StateName, Integer> bound : bindings.entrySet()) {
             String where = outline.name() + "." + bound.getKey();
             if (outline.terminals().contains(bound.getKey())) {
                 problems.add(DiagnosticCode.SG803, index.stateIndex(bound.getKey()), -1,
@@ -410,21 +420,22 @@ public final class MachineOutlineValidator {
             Map<EdgeKey, TransitionOutline> byKey, Problems problems) {
         String where = outline.name() + "." + submachine.state() + ": ";
         int node = index.stateIndex(submachine.state());
-        Map<String, Integer> declared = new HashMap<>();
+        Map<StateName, Integer> declared = new HashMap<>();
         for (ExitOutline exit : submachine.exits()) {
             declared.merge(exit.terminal(), 1, Integer::sum);
         }
-        for (String terminal : submachine.childTerminals()) {
+        for (StateName terminal : submachine.childTerminals()) {
             int count = declared.getOrDefault(terminal, 0);
             if (count == 0) {
                 problems.add(DiagnosticCode.SG801, node, -1,
-                        where + "the terminal " + terminal + " of " + submachine.child() + " has no exit");
+                        where + DiagnosticMessages.describeMissingExit(terminal.value(),
+                                submachine.child().value()));
             } else if (count > 1) {
                 problems.add(DiagnosticCode.SG801, node, -1,
                         where + "the terminal " + terminal + " of " + submachine.child() + " has more than one exit");
             }
         }
-        Set<String> terminals = new HashSet<>(submachine.childTerminals());
+        Set<StateName> terminals = new HashSet<>(submachine.childTerminals());
         for (ExitOutline exit : submachine.exits()) {
             int identifier = index.transitionIndex(exit.transition());
             if (!terminals.contains(exit.terminal())) {
@@ -449,34 +460,34 @@ public final class MachineOutlineValidator {
      */
     private static void claims(MachineOutline outline, SubmachineOutline submachine, OutlineIndex index,
             Problems problems) {
-        String state = submachine.state();
+        StateName state = submachine.state();
         String where = outline.name() + "." + state + ": ";
         int node = index.stateIndex(state);
-        Set<String> reserved = new HashSet<>();
+        Set<TransitionName> reserved = new HashSet<>();
         for (ExitOutline exit : submachine.exits()) {
             reserved.add(exit.transition());
         }
         for (TransitionOutline edge : index.outgoing(state)) {
-            for (String recovery : new LinkedHashSet<>(edge.recoveryTransitions())) {
+            for (TransitionName recovery : new LinkedHashSet<>(edge.recoveryTransitions())) {
                 if (reserved.contains(recovery)) {
-                    problems.add(DiagnosticCode.SG804, node, index.transitionIndex(recovery), where + recovery
-                            + " is an exit of its sub-machine and cannot be a recovery of " + edge.transition());
+                    problems.add(DiagnosticCode.SG804, node, index.transitionIndex(recovery), where
+                            + DiagnosticMessages.describeClaimedExit(recovery, "a recovery of " + edge.transition()));
                 }
             }
             if (edge.onFailure().isPresent() && reserved.contains(edge.onFailure().get())) {
-                String claimed = edge.onFailure().get();
-                problems.add(DiagnosticCode.SG804, node, index.transitionIndex(claimed), where + claimed
-                        + " is an exit of its sub-machine and cannot be the onFailure of " + edge.transition());
+                TransitionName claimed = edge.onFailure().get();
+                problems.add(DiagnosticCode.SG804, node, index.transitionIndex(claimed), where
+                        + DiagnosticMessages.describeClaimedExit(claimed, "the onFailure of " + edge.transition()));
             }
         }
         for (WatchOutline watch : outline.watches()) {
             if (!watch.state().equals(state)) {
                 continue;
             }
-            for (String executed : new LinkedHashSet<>(watch.transitions())) {
+            for (TransitionName executed : new LinkedHashSet<>(watch.transitions())) {
                 if (reserved.contains(executed)) {
-                    problems.add(DiagnosticCode.SG804, node, index.transitionIndex(executed), where + executed
-                            + " is an exit of its sub-machine and cannot be executed by a watch rule");
+                    problems.add(DiagnosticCode.SG804, node, index.transitionIndex(executed), where
+                            + DiagnosticMessages.describeClaimedExit(executed, "executed by a watch rule"));
                 }
             }
         }

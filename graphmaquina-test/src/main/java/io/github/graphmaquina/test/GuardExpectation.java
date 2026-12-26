@@ -1,5 +1,6 @@
 package io.github.graphmaquina.test;
 
+import io.github.graphmaquina.name.GuardName;
 import lombok.NonNull;
 
 /**
@@ -7,7 +8,7 @@ import lombok.NonNull;
  * A list of these is what {@code TransitionAssert.hasGuardsExactly} compares against, so declaration order
  * and repeated names are both significant.
  */
-public record GuardExpectation(@NonNull String name, boolean async) {
+public record GuardExpectation(@NonNull GuardName name, boolean async) {
 
     public GuardExpectation {
     }

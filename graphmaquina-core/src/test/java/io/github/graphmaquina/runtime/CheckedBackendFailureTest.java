@@ -141,7 +141,7 @@ class CheckedBackendFailureTest {
                             return ActionOutcome.ok();
                         }).failsOn(IOException.class).onFailure(DISCARD));
         FailingHandler handler = new FailingHandler("flow-put");
-        Logger logger = Logger.getLogger(CallLog.LOGGER_NAME);
+        Logger logger = Logger.getLogger(CallLog.class.getPackageName());
         try (LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             logger.addHandler(handler);
             try {
@@ -162,7 +162,7 @@ class CheckedBackendFailureTest {
         Doc doc = new Doc("1", DRAFT);
         List<String> events = new ArrayList<>();
         FailingHandler handler = new FailingHandler("committed");
-        Logger logger = Logger.getLogger(CallLog.LOGGER_NAME);
+        Logger logger = Logger.getLogger(CallLog.class.getPackageName());
         try (LibraryLog log = LibraryLog.runtime(Level.FINE)) {
             logger.addHandler(handler);
             try (MachineRegistry registry = MachineRegistry.builder().observer(recording(events))

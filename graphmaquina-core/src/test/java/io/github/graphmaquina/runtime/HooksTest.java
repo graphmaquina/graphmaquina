@@ -40,6 +40,7 @@ import io.github.graphmaquina.fixtures.ItemTransition;
 import io.github.graphmaquina.fixtures.Order;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
+import io.github.graphmaquina.name.HookName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -104,7 +105,7 @@ class HooksTest {
         Doc doc = new Doc("1", DRAFT);
         AfterCommitException error = assertThrows(AfterCommitException.class, () -> docs.execute(doc, SUBMIT));
         assertSame(boom, error.getCause());
-        assertEquals("onReview", error.hook());
+        assertEquals(new HookName("onReview"), error.hook());
         assertEquals(DOCS, error.hop().key());
         assertEquals(SUBMIT, error.hop().transition());
         assertEquals(CallPhase.HOOK, error.phase());

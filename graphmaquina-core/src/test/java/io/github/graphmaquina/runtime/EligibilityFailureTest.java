@@ -41,6 +41,7 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GuardProbe;
 import io.github.graphmaquina.fixtures.OrderTransition;
+import io.github.graphmaquina.name.GuardName;
 import java.io.IOException;
 import java.time.DayOfWeek;
 import java.time.Duration;
@@ -145,7 +146,7 @@ class EligibilityFailureTest {
         EligibilityCheckException error = assertThrows(EligibilityCheckException.class,
                 () -> throwing(boom).eligibility(doc, SUBMIT));
         assertSame(boom, error.getCause());
-        assertEquals(Optional.of("boom"), error.guard());
+        assertEquals(Optional.of(new GuardName("boom")), error.guard());
         assertEquals(Optional.of(DRAFT), error.from());
         assertEquals(List.of(DOCS, doc, SUBMIT), List.of(error.key(), error.entity(), error.transition()));
         assertEquals("eligibility of SUBMIT for Doc/DocStatus#1 DRAFT could not be decided: the guard boom threw"
@@ -165,7 +166,7 @@ class EligibilityFailureTest {
     void asyncGuardFailureIsUnwrapped(Throwable completion, IOException down) {
         EligibilityCheckException error = failure(asyncCompletingWith(completion));
         assertSame(down, error.getCause());
-        assertEquals(Optional.of("remote"), error.guard());
+        assertEquals(Optional.of(new GuardName("remote")), error.guard());
         assertEquals(Optional.of(DRAFT), error.from());
     }
 
@@ -173,7 +174,7 @@ class EligibilityFailureTest {
     void nullVerdictFailsTheCheck() {
         EligibilityCheckException error = failure(nullVerdict());
         assertNull(error.getCause());
-        assertEquals(Optional.of("silent"), error.guard());
+        assertEquals(Optional.of(new GuardName("silent")), error.guard());
         assertEquals("eligibility of SUBMIT for Doc/DocStatus#1 DRAFT could not be decided: the guard silent"
                 + " returned null", error.getMessage());
     }
@@ -182,7 +183,7 @@ class EligibilityFailureTest {
     void asyncTimeoutFailsTheCheck() {
         EligibilityCheckException error = failure(neverCompletes());
         assertInstanceOf(TimeoutException.class, error.getCause());
-        assertEquals(Optional.of("stuck"), error.guard());
+        assertEquals(Optional.of(new GuardName("stuck")), error.guard());
         assertEquals(Optional.of(DRAFT), error.from());
     }
 
@@ -210,7 +211,7 @@ class EligibilityFailureTest {
     void asyncGuardThatReturnsNullFailsTheCheck(StateMachine<Doc, DocStatus, DocTransition> machine, String reason) {
         EligibilityCheckException error = failure(machine);
         assertNull(error.getCause());
-        assertEquals(Optional.of("remote"), error.guard());
+        assertEquals(Optional.of(new GuardName("remote")), error.guard());
         assertEquals("eligibility of SUBMIT for Doc/DocStatus#1 DRAFT could not be decided: " + reason,
                 error.getMessage());
     }
@@ -316,7 +317,7 @@ class EligibilityFailureTest {
         }
         assertTrue(interrupted);
         assertInstanceOf(InterruptedException.class, error.getCause());
-        assertEquals(Optional.of("waits"), error.guard());
+        assertEquals(Optional.of(new GuardName("waits")), error.guard());
         assertEquals(Optional.of(DRAFT), error.from());
     }
 
@@ -471,7 +472,7 @@ class EligibilityFailureTest {
         EligibilityCheckException error = failure(self.get());
         assertSame(caught.get(), error.getCause());
         assertSame(other, caught.get().entity());
-        assertEquals(Optional.of("moves"), error.guard());
+        assertEquals(Optional.of(new GuardName("moves")), error.guard());
         assertEquals(DRAFT, other.status());
     }
 

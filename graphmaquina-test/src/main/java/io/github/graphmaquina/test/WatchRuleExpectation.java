@@ -1,5 +1,6 @@
 package io.github.graphmaquina.test;
 
+import io.github.graphmaquina.name.ConditionName;
 import lombok.NonNull;
 
 /**
@@ -12,7 +13,7 @@ import lombok.NonNull;
  * @param condition public name of the rule's condition
  * @param transition identifier of the transition the rule executes
  */
-public record WatchRuleExpectation<T extends Enum<T>>(@NonNull String condition, @NonNull T transition) {
+public record WatchRuleExpectation<T extends Enum<T>>(@NonNull ConditionName condition, @NonNull T transition) {
 
     public WatchRuleExpectation {
     }

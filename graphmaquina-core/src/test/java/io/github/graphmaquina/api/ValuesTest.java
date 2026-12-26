@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.ConditionName;
+import io.github.graphmaquina.name.GuardName;
 import java.time.DayOfWeek;
 import java.time.Month;
 import java.util.List;
@@ -63,15 +66,14 @@ class ValuesTest {
     @Test
     void actionRefKnowsWhetherItIsAsync() {
         ActionRef<String, DayOfWeek, Month> sync =
-                new ActionRef.Sync<>("A", (TransitionContext<String, DayOfWeek, Month> ctx) -> ActionOutcome.ok());
-        ActionRef<String, DayOfWeek, Month> async = new ActionRef.Async<>("B",
+                new ActionRef.Sync<>(new ActionName("A"),
+                (TransitionContext<String, DayOfWeek, Month> ctx) -> ActionOutcome.ok());
+        ActionRef<String, DayOfWeek, Month> async = new ActionRef.Async<>(new ActionName("B"),
                 (TransitionContext<String, DayOfWeek, Month> ctx) ->
                         java.util.concurrent.CompletableFuture.completedFuture(ActionOutcome.ok()));
         assertFalse(sync.isAsync());
         assertTrue(async.isAsync());
-        assertEquals("A", sync.name());
-        assertThrows(IllegalArgumentException.class, () -> new ActionRef.Sync<String, DayOfWeek, Month>(" ",
-                (TransitionContext<String, DayOfWeek, Month> ctx) -> ActionOutcome.ok()));
+        assertEquals(new ActionName("A"), sync.name());
     }
 
     @Test
@@ -98,7 +100,7 @@ class ValuesTest {
     @Test
     void rejectionKindAndGuardAreConsistent() {
         assertThrows(IllegalArgumentException.class, () -> new Outcome.Rejected<String, DayOfWeek, Month>("e",
-                DayOfWeek.MONDAY, Month.JANUARY, "no", RejectionKind.NO_TRANSITION, Optional.of("G")));
+                DayOfWeek.MONDAY, Month.JANUARY, "no", RejectionKind.NO_TRANSITION, Optional.of(new GuardName("G"))));
         assertThrows(IllegalArgumentException.class, () -> new Outcome.Rejected<String, DayOfWeek, Month>("e",
                 DayOfWeek.MONDAY, Month.JANUARY, "no", RejectionKind.GUARD, Optional.empty()));
     }
@@ -143,8 +145,10 @@ class ValuesTest {
     @Test
     void namedConditionHelpersCarryTheirName() {
         NamedCondition<String, String, DayOfWeek, Month> all = WatchCondition.allIn(DayOfWeek.FRIDAY);
-        assertEquals("allIn FRIDAY", all.name());
-        assertEquals("anyIn FRIDAY", WatchCondition.<String, String, DayOfWeek, Month>anyIn(DayOfWeek.FRIDAY).name());
-        assertEquals("noneIn FRIDAY", WatchCondition.<String, String, DayOfWeek, Month>noneIn(DayOfWeek.FRIDAY).name());
+        assertEquals(new ConditionName("allIn FRIDAY"), all.name());
+        assertEquals(new ConditionName("anyIn FRIDAY"),
+                WatchCondition.<String, String, DayOfWeek, Month>anyIn(DayOfWeek.FRIDAY).name());
+        assertEquals(new ConditionName("noneIn FRIDAY"),
+                WatchCondition.<String, String, DayOfWeek, Month>noneIn(DayOfWeek.FRIDAY).name());
     }
 }
