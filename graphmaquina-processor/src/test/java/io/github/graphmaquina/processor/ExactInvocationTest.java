@@ -77,13 +77,76 @@ class ExactInvocationTest {
         assertEquals("marked", publishThroughTheWatch(inheritedHost()));
     }
 
+    /** The host marks the only overload it declares, and inherits the one javac would pick for the pages. */
+    @Test
+    void runsTheMarkedOverloadInsteadOfAnInheritedOne() throws Exception {
+        Map<String, String> sources = TypedFixtures.watching();
+        String host = sources.get("fx.DocActions");
+        String unmarked = host.substring(host.indexOf("    public boolean ready(Doc doc, Collection"),
+                host.lastIndexOf('}'));
+        String selected = "    public String selected = \"none\";\n";
+        sources.put("fx.DocWatches", """
+                package fx;
+                import io.github.graphmaquina.api.PeerView;
+                import java.util.Collection;
+                public class DocWatches {
+                %s%s}
+                """.formatted(selected, unmarked));
+        sources.put("fx.DocActions", host.replace(unmarked, "").replace(selected, "")
+                .replace("import java.util.Collection;\n", "")
+                .replace("class DocActions", "class DocActions extends DocWatches"));
+
+        assertEquals("marked", publishThroughTheWatch(sources));
+    }
+
+    /**
+     * The overloads of a host are read again in each round. {@code Pages} calls the host in the first one, where a
+     * third overload takes a type {@link AnotherProcessor} still has to generate, and javac lists none of the three:
+     * it takes a type it does not know for any other, so each overload seems to override the next. {@code Docs},
+     * which waits for the second round, has to see all of them to keep the marked one selected.
+     */
+    @Test
+    void runsTheMarkedOverloadOfAHostAnEarlierRoundRead() throws Exception {
+        Map<String, String> sources = TypedFixtures.watching();
+        String host = sources.get("fx.DocActions");
+        sources.put("fx.DocActions", host.substring(0, host.lastIndexOf('}')) + """
+                    public boolean ready(Doc doc, Notice notice, PeerView<Page, PageStatus, PageTransition> view) {
+                        return false;
+                    }
+                    @GraphAction
+                    public ActionOutcome finish(TransitionContext<Page, PageStatus, PageTransition> context) {
+                        return ActionOutcome.ok();
+                    }
+                }
+                """);
+        sources.put("fx.Pages", sources.get("fx.Pages").replace("from = OPEN, to = DONE)",
+                "from = OPEN, to = DONE, action = DocActionsRefs.Finish.class)"));
+        sources.put("fx.Docs", sources.get("fx.Docs").replace("action = DocActionsRefs.Publish.class)",
+                "action = DocActionsRefs.Publish.class, failsOn = Broken.class)"));
+        AnotherProcessor.generates(Map.of("fx.Notice", "package fx;\npublic final class Notice { }\n",
+                "fx.Broken", """
+                        package fx;
+                        public final class Broken extends RuntimeException {
+                            private static final long serialVersionUID = 1L;
+                        }
+                        """));
+
+        assertEquals("marked", publishThroughTheWatch(Compilation.compileWithoutLifecycle(
+                Compilation.prepare(sources), List.of("-processor", StateGraphProcessor.class.getName() + ","
+                        + AnotherProcessor.class.getName()))));
+    }
+
     /**
      * Compiles {@code sources}, builds the set with one instance of the host, submits a document and lets the
      * watch of its review decide. The one page of the document stays open, so only the condition can hold; the
      * document reaching {@code PUBLISHED} means the rule ran, and the host says which method it ran.
      */
     private static String publishThroughTheWatch(Map<String, String> sources) throws Exception {
-        Compilation.Result result = Compilation.compileTyped(sources);
+        return publishThroughTheWatch(Compilation.compileTyped(sources));
+    }
+
+    /** The same for sources that are compiled already. */
+    private static String publishThroughTheWatch(Compilation.Result result) throws Exception {
         assertTrue(result.success(), result.describe());
         Class<?> hostClass = result.load("fx.DocActions");
         Object host = hostClass.getConstructor().newInstance();
