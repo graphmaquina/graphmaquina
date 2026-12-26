@@ -1060,6 +1060,24 @@ class MavenCompilerSettingsTest {
     }
 
     /**
+     * The generator parses the sources at the release the request carries. The release after the one of the JDK the
+     * build runs on is one no javac of that JDK reads, so the generator refuses it by its number; a generator that did
+     * not find the release in the request would parse the sources at release 21 instead, and the build would go on.
+     */
+    @Test
+    void theGeneratorReadsTheSourcesAtTheReleaseOfTheRequest() throws IOException {
+        int unsupported = Runtime.version().feature() + 1;
+        MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
+        fixture.editPom("<release>21</release>", "<release>" + unsupported + "</release>");
+
+        MavenResult result = fixture.run(goalPrefix() + "generate");
+
+        assertNotEquals(0, result.exitCode(), result.output());
+        assertTrue(result.output().contains("the StateGraph generator failed with status"), result.output());
+        assertTrue(result.output().contains("release version " + unsupported + " not supported"), result.output());
+    }
+
+    /**
      * {@code mvn} reads a {@code .mavenrc} from the home directory, which may export another {@code JAVA_HOME};
      * every fixture build runs on the JDK of these tests whatever such a file says, since the JDK they reason
      * about is that one.
