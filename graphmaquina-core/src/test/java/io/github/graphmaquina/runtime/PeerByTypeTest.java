@@ -16,6 +16,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
@@ -138,6 +139,73 @@ class PeerByTypeTest {
             assertInstanceOf(Outcome.Applied.class, registry.of(ORDERS).execute(order, OrderTransition.CANCEL));
             assertEquals(ItemStatus.CANCELLED, item.status());
         }
+    }
+
+    /**
+     * Orders whose SHIP runs {@code allItemsPacked} and whose CANCEL runs {@code cancelOrder}, beside items registered
+     * as {@code Facades.Items}.
+     */
+    private static MachineRegistry registry(TransitionGuard<Order, OrderStatus, OrderTransition> allItemsPacked,
+                                            TransitionAction<Order, OrderStatus, OrderTransition> cancelOrder) {
+        return MachineRegistry.builder()
+                .add(StateMachines.from(OrderGraphs.order(
+                                (TransitionContext<Order, OrderStatus, OrderTransition> ctx) ->
+                                        CompletableFuture.completedFuture(ActionOutcome.ok()),
+                                (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> ActionOutcome.ok(),
+                                cancelOrder,
+                                (GuardContext<Order, OrderStatus, OrderTransition> ctx) -> GuardResult.pass(),
+                                allItemsPacked))
+                        .state(Order::status, Order::setStatus).identity(Order::id).asyncTimeout(Duration.ofSeconds(5)))
+                .add(StateMachines.from(OrderGraphs.item(
+                                (TransitionContext<Item, ItemStatus, ItemTransition> ctx) -> ActionOutcome.ok()))
+                        .state(Item::status, Item::setStatus).identity(Item::id).as(Facades.Items.class))
+                .build();
+    }
+
+    /** The action that cascades by facade gets the outcome of the peer's step, as one that cascades by key does. */
+    @Test
+    void aCascadeByFacadeReturnsTheOutcomeOfThePeer() {
+        AtomicReference<Outcome<Item, ItemStatus, ItemTransition>> cascaded = new AtomicReference<>();
+        Order order = new Order("o1", OrderStatus.NEW);
+        Item item = new Item("i1", ItemStatus.PENDING, Optional.of(order));
+        try (MachineRegistry registry = registry(
+                (GuardContext<Order, OrderStatus, OrderTransition> ctx) -> GuardResult.pass(),
+                (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
+                    cascaded.set(ctx.cascade(Facades.Items.class, item, ItemTransition.CANCEL));
+                    return ActionOutcome.ok();
+                })) {
+            registry.of(ORDERS).execute(order, OrderTransition.CANCEL);
+        }
+        Outcome.Applied<Item, ItemStatus, ItemTransition> applied = cascaded.get().asApplied().orElseThrow();
+        assertSame(item, applied.entity());
+        assertEquals(ItemStatus.CANCELLED, applied.to());
+    }
+
+    /**
+     * A peer view names its machine and answers, over the peers it is given, whether all, any or none of them is in a
+     * state, each answer both ways.
+     */
+    @Test
+    void aPeerViewAnswersForItsMachineBothWays() {
+        Order order = new Order("o1", OrderStatus.PAID);
+        Item packed = new Item("i1", ItemStatus.PACKED, Optional.of(order));
+        Item packing = new Item("i2", ItemStatus.PACKING, Optional.of(order));
+        List<Object> seen = new ArrayList<>();
+        try (MachineRegistry registry = registry(
+                (GuardContext<Order, OrderStatus, OrderTransition> ctx) -> {
+                    PeerView<Item, ItemStatus, ItemTransition> items = ctx.peer(Facades.Items.class);
+                    seen.add(items.key());
+                    for (List<Item> peers : List.of(List.of(packed), List.of(packed, packing), List.of(packing))) {
+                        seen.add(List.of(items.allIn(peers, ItemStatus.PACKED), items.anyIn(peers, ItemStatus.PACKED),
+                                items.noneIn(peers, ItemStatus.PACKED)));
+                    }
+                    return GuardResult.pass();
+                },
+                (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> ActionOutcome.ok())) {
+            registry.of(ORDERS).execute(order, OrderTransition.SHIP);
+        }
+        assertEquals(List.of(ITEMS, List.of(true, true, false), List.of(false, true, false),
+                List.of(false, false, true)), seen);
     }
 
     /**

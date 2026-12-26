@@ -16,6 +16,7 @@ import static io.github.graphmaquina.fixtures.AccountTransition.COMPLETE_INFO;
 import static io.github.graphmaquina.fixtures.AccountTransition.FLAG;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.graphmaquina.api.ActionOutcome;
@@ -442,6 +443,26 @@ class AdvanceTest {
         }
         assertEquals(List.of("started Lane/LaneStatus advance", "completed Lane/LaneStatus advance IGNORED",
                 "started Lane/LaneStatus advance", "completed Lane/LaneStatus advance APPLIED"), recorder.events);
+    }
+
+    /** An advance that ends before any candidate, because the state cannot be read, still ends for the observers. */
+    @Test
+    void anAdvanceWhoseStateCannotBeReadIsObservedAsFailed() {
+        ObserverTest.Recorder recorder = new ObserverTest.Recorder();
+        TransitionAbortedException error;
+        try (MachineRegistry registry = MachineRegistry.builder()
+                .add(StateMachines.from(lanes(new GuardProbe<>(), new GuardProbe<>(), new GuardProbe<>(), false))
+                        .state((Lane lane) -> {
+                            throw new IllegalStateException("the lane cannot be read");
+                        }, Lane::setStatus).identity(Lane::id))
+                .observer(recorder)
+                .build()) {
+            error = assertThrows(TransitionAbortedException.class,
+                    () -> registry.of(LANES).advance(new Lane("l1", LaneStatus.READY)));
+        }
+        assertEquals(List.of("started Lane/LaneStatus advance",
+                "failed Lane/LaneStatus advance RESOLVE NONE TransitionAbortedException"), recorder.events);
+        assertSame(error, recorder.delivered.get(1));
     }
 
     /** {@code advanced} failed as {@code executed} did: same class, phase, states written and edge. */

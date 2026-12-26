@@ -170,6 +170,31 @@ class FlowBagTest {
         assertEquals(ARCHIVED, parent.status());
     }
 
+    /** A guard also reads which keys the call holds and the hops it took so far, the parent's before its own. */
+    @Test
+    void aCascadedChildsGuardReadsTheKeysAndTheTrailSoFar() {
+        Doc parent = new Doc("1", DRAFT);
+        Doc child = new Doc("2", DRAFT);
+        List<Object> read = new ArrayList<>();
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard("Batched",
+                        (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                            read.add(ctx.flow().keys());
+                            read.add(ctx.flow().trail());
+                            return GuardResult.pass();
+                        }),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action("Collect",
+                        (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                            ctx.flow().put(BATCH, "b-1");
+                            ctx.cascade(DOCS, child, SUBMIT);
+                            return ActionOutcome.ok();
+                        }));
+        Outcome<Doc, DocStatus, DocTransition> outcome = StateMachines.from(graph).state(Doc::status, Doc::setStatus)
+                .identity(Doc::id).recordTrail().build().execute(parent, DISCARD);
+        assertEquals(2, outcome.flow().trail().size());
+        assertEquals(List.of(Set.of(BATCH), outcome.flow().trail().subList(0, 1)), read);
+    }
+
     /** A cascaded step's writes reach the action that cascaded, once the cascade returns. */
     @Test
     void aParentReadsWhatItsCascadedChildPut() {

@@ -1,5 +1,7 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.AccountGraphs.onboarding;
+import static io.github.graphmaquina.fixtures.Keys.ACCOUNTS;
 import static io.github.graphmaquina.fixtures.StepTexts.described;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -18,6 +20,10 @@ import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.AutomaticChainExceededException;
+import io.github.graphmaquina.fixtures.Account;
+import io.github.graphmaquina.fixtures.AccountGraphs.AddressVerifier;
+import io.github.graphmaquina.fixtures.AccountStatus;
+import io.github.graphmaquina.fixtures.AccountTransition;
 import io.github.graphmaquina.fixtures.GuardProbe;
 import io.github.graphmaquina.fixtures.Probe;
 import java.util.List;
@@ -193,5 +199,28 @@ class AutomaticChainLimitTest {
         assertEquals("Done APPLIED CLIMB_11 R11", described(outcome.automaticSteps()).get(9));
         assertEquals(10, exceeded(outcome).maxChain());
         assertEquals(Rung.R11, climber.rung());
+    }
+
+    /**
+     * Each candidate starts in RESOLVE again: past the limit, the premium guard refuses the first candidate and the
+     * second one, without guards, is admitted, so the attempt aborts in RESOLVE and not in the GUARD the first left.
+     */
+    @Test
+    void anUnguardedCandidateAfterARefusedOneAbortsInResolve() {
+        Account account = new Account("a1", AccountStatus.INFO_SET);
+        account.setAddressComplete(true);
+        Outcome<Account, AccountStatus, AccountTransition> outcome;
+        try (MachineRegistry registry = MachineRegistry.builder().maxAutomaticChain(1)
+                .add(StateMachines.from(onboarding(new AddressVerifier()))
+                        .state(Account::status, Account::setStatus).identity(Account::id))
+                .build()) {
+            outcome = registry.of(ACCOUNTS).advance(account);
+        }
+        AutomaticStep.Aborted aborted = assertInstanceOf(AutomaticStep.Aborted.class, outcome.automaticSteps().get(0));
+        AutomaticChainExceededException cause =
+                assertInstanceOf(AutomaticChainExceededException.class, aborted.cause());
+        assertEquals(Optional.of(AccountTransition.ACTIVATE), cause.transition());
+        assertEquals(CallPhase.RESOLVE, cause.phase());
+        assertEquals(AccountStatus.ADDRESS_SET, account.status());
     }
 }

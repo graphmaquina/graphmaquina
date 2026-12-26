@@ -18,6 +18,7 @@ import io.github.graphmaquina.fixtures.RecoveryFixtures.Ticket;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketChange;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketState;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.net.SocketTimeoutException;
 import java.util.List;
 import java.util.Optional;
@@ -253,5 +254,25 @@ class RecoverySelectorTest {
                 RecoverySelector.thrown(unrouted, new InvalidResponseException("garbled body")));
         assertEquals(route(TicketChange.SCHEDULE_RETRY, PublicationFailures.Unavailable.class),
                 RecoverySelector.thrown(unrouted, new ServiceUnavailableException("provider down")));
+    }
+
+    /**
+     * With a type of a rule between two types of failsOn, the narrowest one wins, so the rule loses to the failsOn
+     * type below it, in either order of failsOn.
+     */
+    @Test
+    void aRuleBetweenTwoFailsOnTypesLosesToTheNarrowerOne() {
+        RecoveryRule<TicketChange> between = new RecoveryRule<>(PublicationFailures.Unavailable.class,
+                TicketChange.SCHEDULE_RETRY, List.of(InterruptedIOException.class), false);
+        for (List<Class<? extends Throwable>> failsOn : List.of(
+                List.<Class<? extends Throwable>>of(IOException.class, SocketTimeoutException.class),
+                List.<Class<? extends Throwable>>of(SocketTimeoutException.class, IOException.class))) {
+            TransitionSpec<Ticket, TicketState, TicketChange> edge =
+                    publish(Optional.of(TicketChange.MARK_INTEGRATION_FAILED), failsOn, List.of(between));
+            assertEquals(fallback(Optional.of(TicketChange.MARK_INTEGRATION_FAILED)),
+                    RecoverySelector.thrown(edge, new SocketTimeoutException("read timed out")));
+            assertEquals(route(TicketChange.SCHEDULE_RETRY, PublicationFailures.Unavailable.class),
+                    RecoverySelector.thrown(edge, new InterruptedIOException("read interrupted")));
+        }
     }
 }

@@ -35,6 +35,7 @@ import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.api.TransitionRecord;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.CommitFailedException;
 import io.github.graphmaquina.error.ReentrantTransitionException;
 import io.github.graphmaquina.error.StaleContextException;
@@ -42,6 +43,7 @@ import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.error.UnhandledFailureException;
 import io.github.graphmaquina.error.UninitializedStateException;
 import io.github.graphmaquina.fixtures.Doc;
+import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GatewayException;
@@ -447,6 +449,37 @@ class SingleMachineTest {
         submit.onCall = captured::set;
         machine.execute(new Doc("1", DRAFT), SUBMIT);
         assertThrows(StaleContextException.class, () -> captured.get().peer(DOCS));
+    }
+
+    /** What a guard and an action, the one of a recovery edge included, may read of a kept context: nothing. */
+    @Test
+    void everyKeptContextRefusesPeersAndTheClockAfterTheCall() {
+        AtomicReference<GuardContext<Doc, DocStatus, DocTransition>> guard = new AtomicReference<>();
+        AtomicReference<TransitionContext<Doc, DocStatus, DocTransition>> action = new AtomicReference<>();
+        AtomicReference<TransitionContext<Doc, DocStatus, DocTransition>> recovery = new AtomicReference<>();
+        GraphDefinition<Doc, DocStatus, DocTransition> keeping = DocGraphs.docs(
+                (TransitionBuilder<Doc, DocStatus, DocTransition> toReview) -> toReview
+                        .guard("Keep", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                            guard.set(ctx);
+                            return GuardResult.pass();
+                        })
+                        .action("Keep", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                            action.set(ctx);
+                            return ActionOutcome.failed("no reviewer");
+                        }).onFailure(DISCARD),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> toArchive) -> toArchive
+                        .action("Recover", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                            recovery.set(ctx);
+                            return ActionOutcome.ok();
+                        }));
+        StateMachines.from(keeping).state(Doc::status, Doc::setStatus).build().execute(new Doc("1", DRAFT), SUBMIT);
+        assertThrows(StaleContextException.class, () -> guard.get().peer(DOCS));
+        assertThrows(StaleContextException.class, () -> guard.get().now());
+        for (TransitionContext<Doc, DocStatus, DocTransition> kept : List.of(action.get(), recovery.get())) {
+            assertThrows(StaleContextException.class, () -> kept.peer(DOCS));
+            assertThrows(StaleContextException.class, kept::now);
+            assertThrows(StaleContextException.class, kept::flow);
+        }
     }
 
     /** Every read of a stale peer view is refused, its helpers included, even over no peer at all. */

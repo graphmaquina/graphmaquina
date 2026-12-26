@@ -5,6 +5,7 @@ import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
 import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
+import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
@@ -18,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.ActionOutcome;
+import io.github.graphmaquina.api.ActionRecord;
 import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.CascadePolicy;
 import io.github.graphmaquina.api.GraphDefinition;
@@ -26,8 +28,10 @@ import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.AfterCommitException;
 import io.github.graphmaquina.fixtures.Doc;
+import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Item;
@@ -171,5 +175,31 @@ class HooksTest {
             assertInstanceOf(Outcome.Applied.class, registry.of(ORDERS).execute(order, OrderTransition.CANCEL));
             assertEquals(List.of("action", "order:o1", "item:i1", "item:i2"), log);
         }
+    }
+
+    /**
+     * The journal that a hook's failure carries holds every action of the call as it ended: the one that threw and
+     * was routed, THREW, and the recovery edge's own, OK.
+     */
+    @Test
+    void theJournalOfAFailedHookSaysHowARoutedActionAndItsRecoveryEnded() {
+        StateMachine<Doc, DocStatus, DocTransition> docs = machine(DocGraphs.docs(
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
+                        .action("send", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                            throw new IllegalStateException("no reviewer");
+                        })
+                        .failsOn(IllegalStateException.class).onFailure(DISCARD),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
+                        .action("undo", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
+                        .afterCommit("onArchived", (Doc doc) -> {
+                            throw new IllegalStateException("ledger down");
+                        })));
+        AfterCommitException error = assertThrows(AfterCommitException.class,
+                () -> docs.execute(new Doc("1", DRAFT), SUBMIT));
+        List<String> ends = new ArrayList<>();
+        for (ActionRecord record : error.journal()) {
+            ends.add(record.action() + " " + record.status());
+        }
+        assertEquals(List.of("send THREW", "undo OK"), ends);
     }
 }

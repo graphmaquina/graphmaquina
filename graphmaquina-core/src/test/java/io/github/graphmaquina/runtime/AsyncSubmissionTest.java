@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.ActionOutcome;
+import io.github.graphmaquina.api.CallRequest;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StateMachine;
@@ -24,11 +25,20 @@ import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.fixtures.Item;
+import io.github.graphmaquina.fixtures.ItemStatus;
+import io.github.graphmaquina.fixtures.Keys;
+import io.github.graphmaquina.fixtures.Order;
+import io.github.graphmaquina.fixtures.OrderMachines;
+import io.github.graphmaquina.fixtures.OrderStatus;
+import io.github.graphmaquina.fixtures.OrderTransition;
+import io.github.graphmaquina.fixtures.Probe;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -352,6 +362,20 @@ class AsyncSubmissionTest {
         } finally {
             executor.close();
         }
+    }
+
+    /** A reevaluation submitted through async() runs the entity's watch, and its future holds that call's outcome. */
+    @Test
+    void aReevaluationSubmittedThroughAsyncRunsTheWatch() throws Exception {
+        Order order = new Order("o1", OrderStatus.PAID);
+        new Item("i1", ItemStatus.PACKED, Optional.of(order));
+        try (MachineRegistry registry = OrderMachines.registry(new Probe<>(), new Probe<>())) {
+            Outcome<Order, OrderStatus, OrderTransition> outcome =
+                    registry.of(Keys.ORDERS).async().reevaluate(order).get(10, TimeUnit.SECONDS);
+            assertEquals(Optional.of(OrderTransition.SHIP), outcome.requestedTransition());
+            assertSame(order, outcome.entity());
+        }
+        assertEquals(OrderStatus.SHIPPED, order.status());
     }
 
     /**

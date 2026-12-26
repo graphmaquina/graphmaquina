@@ -574,6 +574,20 @@ class ObserverTest {
                 recorder.elapsed.get(0) + " must cover the action's " + inside[0] + " ns");
     }
 
+    /** The elapsed time ends with the call: it is no longer than the call took for its caller, clock read for read. */
+    @Test
+    void elapsedIsNoLongerThanTheCallTookForItsCaller() {
+        Recorder recorder = new Recorder();
+        long took;
+        try (MachineRegistry registry = registry(plain(), Doc::setStatus, recorder)) {
+            long start = System.nanoTime();
+            registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
+            took = System.nanoTime() - start;
+        }
+        long elapsed = recorder.elapsed.get(0).toNanos();
+        assertTrue(elapsed >= 0 && elapsed <= took, elapsed + " ns must lie within the " + took + " ns of the call");
+    }
+
     /** One observer, two calls at once on two threads; each thread sees its own start and end. */
     @Test
     void concurrentCallsAreObservedEachOnItsOwnThread() throws Exception {

@@ -188,4 +188,16 @@ class AutomaticEdgesReadFailureTest {
         assertSame(offline, advance.getCause());
         assertEquals(OutcomeCode.APPLIED, accounts.execute(account(), SET_PASSWORD).code());
     }
+
+    /** An InterruptedException that an attempt's own read throws leaves the thread interrupted, as the chain's does. */
+    @Test
+    void anAdvanceWhoseReadIsInterruptedLeavesTheThreadInterrupted() {
+        InterruptedException interrupted = new InterruptedException("the read was interrupted");
+        StateMachine<Account, AccountStatus, AccountTransition> accounts = machine(new ThrowingEdges(interrupted, 2));
+        Account account = new Account("a1", PASSWORD_SET);
+        TransitionAbortedException advance = assertThrows(TransitionAbortedException.class,
+                () -> accounts.advance(account));
+        assertTrue(Thread.interrupted());
+        assertSame(interrupted, advance.getCause());
+    }
 }
