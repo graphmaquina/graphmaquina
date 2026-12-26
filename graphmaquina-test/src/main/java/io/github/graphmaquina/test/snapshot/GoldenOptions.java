@@ -88,15 +88,13 @@ public final class GoldenOptions {
     }
 
     private static boolean readUpdate() {
-        String value = System.getProperty(UPDATE_PROPERTY);
-        if (value == null || "false".equals(value)) {
-            return false;
+        String spelling = System.getProperty(UPDATE_PROPERTY, Boolean.FALSE.toString());
+        boolean update = Boolean.parseBoolean(spelling);
+        if (!Boolean.toString(update).equals(spelling)) {
+            throw new IllegalArgumentException("the system property " + UPDATE_PROPERTY
+                    + " accepts only \"true\" or \"false\", but was \"" + spelling + "\"");
         }
-        if ("true".equals(value)) {
-            return true;
-        }
-        throw new IllegalArgumentException("the system property " + UPDATE_PROPERTY
-                + " accepts only \"true\" or \"false\", but was \"" + value + "\"");
+        return update;
     }
 
     private static Path root(Path candidate) {
