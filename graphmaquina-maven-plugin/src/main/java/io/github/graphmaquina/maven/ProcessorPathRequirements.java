@@ -10,10 +10,11 @@ import java.io.File;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Whether javac runs the StateGraph annotation processor for one compilation: the {@code -proc:} option and the
@@ -23,36 +24,14 @@ import java.util.regex.Pattern;
  */
 final class ProcessorPathRequirements {
 
-    /** The coordinates of the annotation processor that publishes the index of an accepted compilation. */
-    private static final String PROCESSOR_GROUP = "io.github.graphmaquina";
-    private static final String PROCESSOR_ARTIFACT = "graphmaquina-processor";
-
-    /** The processor's {@code group:artifact}, as a failure names it. */
-    static final String PROCESSOR = PROCESSOR_GROUP + ':' + PROCESSOR_ARTIFACT;
-
-    /** That annotation processor, as a {@code -processor} list names it. */
-    private static final String PROCESSOR_CLASS = "io.github.graphmaquina.processor.StateGraphProcessor";
-
-    /** The javac option whose list names the only annotation processors javac runs. */
-    private static final String PROCESSOR_LIST = "-processor";
-
     /**
      * The first Java release whose javac runs an annotation processor it finds on the class path only when annotation
      * processing is requested.
      */
     private static final int REQUESTED_PROCESSING_RELEASE = 23;
 
-    /**
-     * The two names of the javac option that gives javac a processor path of its own. javac takes the last path either
-     * name gives it, and also takes the second as {@code --processor-path=path}.
-     */
-    private static final List<String> PROCESSOR_PATH_OPTIONS = List.of("-processorpath", "--processor-path");
-
-    /** The javac option that gives javac a module path to find annotation processors on, which it then takes alone. */
-    private static final String PROCESSOR_MODULE_PATH = "--processor-module-path";
-
     /** The class file of the StateGraph annotation processor, as a processor path holds it. */
-    private static final String PROCESSOR_FILE = PROCESSOR_CLASS.replace('.', '/') + ".class";
+    private static final ResourceName PROCESSOR_FILE = GeneratorContract.PROCESSOR_CLASS.classFile();
 
     private ProcessorPathRequirements() {
     }
@@ -113,16 +92,17 @@ final class ProcessorPathRequirements {
      */
     static void requireAnnotationProcessor(CompilerConfiguration configuration, MavenProject project,
             CompilerConfiguration.Javac javac) throws MojoExecutionException {
-        Optional<CompilerConfiguration.Setting> proc = configuration.processing();
-        if (proc.isPresent() && "none".equalsIgnoreCase(proc.get().value())) {
-            throw noProcessing(configuration, proc.get().toString());
+        Optional<Setting> proc = configuration.settings().processing();
+        Optional<ProcessingMode> mode = proc.flatMap((Setting option) -> ProcessingMode.of(option.value()));
+        if (mode.isPresent() && mode.get() == ProcessingMode.NONE) {
+            throw noProcessing(configuration, proc.get());
         }
         boolean listed = requireProcessorListed(configuration);
         if (requireProcessorPath(configuration, javac)) {
             return;
         }
-        boolean requested = listed || proc.filter((CompilerConfiguration.Setting option) ->
-            "full".equalsIgnoreCase(option.value()) || "only".equalsIgnoreCase(option.value())).isPresent();
+        // Every mode but none requests processing, and none was refused above.
+        boolean requested = listed || mode.isPresent();
         requireProcessorOnClassPath(configuration, project, javac, requested);
     }
 
@@ -137,17 +117,18 @@ final class ProcessorPathRequirements {
      */
     private static boolean requireProcessorPath(CompilerConfiguration configuration,
             CompilerConfiguration.Javac javac) throws MojoExecutionException {
-        Optional<CompilerConfiguration.Setting> modulePath = configuration.lastOption(List.of(PROCESSOR_MODULE_PATH));
+        Optional<Setting> modulePath = configuration.settings().arguments()
+            .last(JavacOption.PROCESSOR_MODULE_PATH);
         if (modulePath.isPresent()) {
             throw new MojoExecutionException(modulePath.get() + " of the " + configuration.id() + " execution of"
                 + " maven-compiler-plugin makes javac look for annotation processors on a module path, which"
                 + " StateGraph does not support: it reads the processor path javac takes. Remove that argument, and"
-                + " declare " + PROCESSOR + " in <annotationProcessorPaths> of that"
+                + " declare " + GeneratorContract.PROCESSOR + " in <annotationProcessorPaths> of that"
                 + " execution, after Lombok when the project uses Lombok.");
         }
-        Optional<CompilerConfiguration.Setting> pathArgument = configuration.lastOption(PROCESSOR_PATH_OPTIONS);
+        Optional<Setting> pathArgument = configuration.settings().arguments().last(JavacOption.PROCESSOR_PATH);
         if (pathArgument.isPresent()) {
-            if (pathArgument.get().value().contains("${")
+            if (pathArgument.get().value().holdsExpression()
                     || holdsProcessor(configuration, pathArgument.get().value(), javac)) {
                 return true;
             }
@@ -155,17 +136,17 @@ final class ProcessorPathRequirements {
                 + " maven-compiler-plugin gives javac the processor path it takes, the only place it then looks for"
                 + " annotation processors, and that path reaches no " + PROCESSOR_FILE + ", so javac would compile the"
                 + " generated vocabulary and publish no index of what it accepted, and the preparation that follows"
-                + " would retire the index of the previous compilation. Add the jar of " + PROCESSOR
+                + " would retire the index of the previous compilation. Add the jar of " + GeneratorContract.PROCESSOR
                 + ", and the jars it depends on, to that path, or remove that argument and declare"
                 + " the processor in <annotationProcessorPaths> of that execution, after Lombok when the project uses"
                 + " Lombok.");
         }
-        Optional<Xpp3Dom> paths = configuration.element("annotationProcessorPaths")
+        Optional<Xpp3Dom> paths = configuration.settings()
+            .element(CompilerParameter.ANNOTATION_PROCESSOR_PATHS)
             .filter((Xpp3Dom declared) -> declared.getChildCount() > 0);
         if (paths.isPresent()) {
             for (Xpp3Dom path : paths.get().getChildren()) {
-                if (PROCESSOR_GROUP.equals(configuration.childValue(path, "groupId"))
-                        && PROCESSOR_ARTIFACT.equals(configuration.childValue(path, "artifactId"))) {
+                if (coordinates(configuration.settings(), path).equals(Optional.of(GeneratorContract.PROCESSOR))) {
                     return true;
                 }
             }
@@ -173,6 +154,16 @@ final class ProcessorPathRequirements {
                 + " execution of maven-compiler-plugin");
         }
         return false;
+    }
+
+    /** The artifact a {@code <path>} names, evaluated; empty when it lacks its group or its name. */
+    private static Optional<Coordinates> coordinates(CompilerSettings settings, Xpp3Dom path) {
+        Optional<Coordinates.GroupId> group = Optional.ofNullable(path.getChild("groupId"))
+            .flatMap(settings::valueOf).map((SettingValue value) -> new Coordinates.GroupId(value.value()));
+        Optional<Coordinates.ArtifactId> name = Optional.ofNullable(path.getChild("artifactId"))
+            .flatMap(settings::valueOf).map((SettingValue value) -> new Coordinates.ArtifactId(value.value()));
+        return group.flatMap((Coordinates.GroupId named) ->
+            name.map((Coordinates.ArtifactId artifact) -> new Coordinates(named, artifact)));
     }
 
     /**
@@ -189,11 +180,10 @@ final class ProcessorPathRequirements {
     private static void requireProcessorOnClassPath(CompilerConfiguration configuration, MavenProject project,
             CompilerConfiguration.Javac javac, boolean requested) throws MojoExecutionException {
         for (Artifact artifact : project.getArtifacts()) {
-            if (PROCESSOR_GROUP.equals(artifact.getGroupId())
-                    && PROCESSOR_ARTIFACT.equals(artifact.getArtifactId())) {
+            if (Coordinates.of(artifact).equals(GeneratorContract.PROCESSOR)) {
                 int release = Jdk.release(javac.home());
                 if (release >= REQUESTED_PROCESSING_RELEASE && !requested) {
-                    throw new MojoExecutionException(PROCESSOR + " is only a"
+                    throw new MojoExecutionException(GeneratorContract.PROCESSOR + " is only a"
                         + " dependency of this project, and the " + configuration.id() + " execution of"
                         + " maven-compiler-plugin, which declares no path in <annotationProcessorPaths>, "
                         + javac.description() + ", a JDK of Java " + release + ": from Java "
@@ -219,15 +209,15 @@ final class ProcessorPathRequirements {
      * than letting an older javac fail on such a jar after the preparation. The path is split on the path separator,
      * as javac splits it, its empty entries left out, and each entry is resolved where javac runs.
      */
-    private static boolean holdsProcessor(CompilerConfiguration configuration, String path,
+    private static boolean holdsProcessor(CompilerConfiguration configuration, SettingValue path,
             CompilerConfiguration.Javac javac) {
         List<Path> entries = new ArrayList<>();
-        for (String entry : path.split(Pattern.quote(File.pathSeparator), -1)) {
+        for (String entry : path.value().split(Pattern.quote(File.pathSeparator), -1)) {
             if (entry.isEmpty()) {
                 continue;
             }
             try {
-                entries.add(configuration.whereJavacRuns(entry, javac));
+                entries.add(configuration.whereJavacRuns(Path.of(entry), javac));
             } catch (InvalidPathException unusable) {
                 // javac leaves out an entry it cannot name.
             }
@@ -235,10 +225,10 @@ final class ProcessorPathRequirements {
         return ProcessorPath.reaches(entries, PROCESSOR_FILE, Jdk.release(javac.home()));
     }
 
-    private static MojoExecutionException noProcessing(CompilerConfiguration configuration, String setting) {
+    private static MojoExecutionException noProcessing(CompilerConfiguration configuration, Setting setting) {
         return new MojoExecutionException(setting + " switches annotation processing off for the "
             + configuration.id() + " execution of maven-compiler-plugin, which StateGraph does not support: "
-            + PROCESSOR + " is what publishes the index of what javac"
+            + GeneratorContract.PROCESSOR + " is what publishes the index of what javac"
             + " accepted, so this build would retire the index of the previous compilation and publish"
             + " nothing in its place. Run with annotation processing on.");
     }
@@ -258,29 +248,32 @@ final class ProcessorPathRequirements {
      * @return whether javac takes a {@code -processor} list, which then names the StateGraph annotation processor
      */
     private static boolean requireProcessorListed(CompilerConfiguration configuration) throws MojoExecutionException {
-        List<String> arguments = configuration.compilerArguments();
-        int option = arguments.lastIndexOf(PROCESSOR_LIST);
+        Optional<JavacArgument> argument = configuration.settings().arguments().afterLast(JavacOption.PROCESSOR);
         String list;
         String gives;
         String removal;
-        if (option >= 0 && option + 1 < arguments.size()) {
-            list = arguments.get(option + 1);
-            gives = "the compiler argument " + PROCESSOR_LIST + " of the " + configuration.id()
+        if (argument.isPresent()) {
+            list = argument.get().value();
+            gives = "the compiler argument " + JavacOption.PROCESSOR + " of the " + configuration.id()
                 + " execution of maven-compiler-plugin gives";
             removal = "remove that argument";
         } else {
-            Optional<List<String>> declared = configuration.parameterValues("annotationProcessors");
+            Optional<List<Optional<SettingValue>>> declared = configuration.settings()
+                .values(CompilerParameter.ANNOTATION_PROCESSORS);
             if (declared.isEmpty()) {
                 return false;
             }
-            list = String.join(",", declared.get());
+            // Maven joins the null it made of an empty value into the list as the text null.
+            list = declared.get().stream()
+                .map((Optional<SettingValue> name) -> name.map(SettingValue::value).orElse("null"))
+                .collect(Collectors.joining(","));
             gives = "the <annotationProcessors> of the " + configuration.id()
                 + " execution of maven-compiler-plugin give";
             removal = "remove that list, so javac runs every processor on its processor path";
         }
-        String[] names = list.split(",");
-        for (String name : names) {
-            if (!SourceVersion.isName(name)) {
+        List<ClassName> names = Stream.of(list.split(",")).map(ClassName::new).toList();
+        for (ClassName name : names) {
+            if (!SourceVersion.isName(name.value())) {
                 throw new MojoExecutionException(gives + " javac the processor list '" + list + "', whose name '"
                     + name + "' is not a valid qualified class name, so javac could not load a processor of that"
                     + " name and would fail after the preparation retired the index of the previous compilation."
@@ -288,19 +281,19 @@ final class ProcessorPathRequirements {
                     + " included. Correct or remove that name.");
             }
         }
-        if (!Arrays.asList(names).contains(PROCESSOR_CLASS)) {
+        if (!names.contains(GeneratorContract.PROCESSOR_CLASS)) {
             throw new MojoExecutionException(gives + " javac the processor list '" + list + "', which leaves out "
-                + PROCESSOR_CLASS + ", and javac runs only the annotation processors that list names: "
-                + PROCESSOR + " is what publishes the index of what javac accepted,"
+                + GeneratorContract.PROCESSOR_CLASS + ", and javac runs only the annotation processors that list"
+                + " names: " + GeneratorContract.PROCESSOR + " is what publishes the index of what javac accepted,"
                 + " so this build would retire the index of the previous compilation and publish nothing in its"
-                + " place. Add " + PROCESSOR_CLASS + " to that list, after the processors of Lombok when the project"
-                + " uses Lombok, or " + removal + '.');
+                + " place. Add " + GeneratorContract.PROCESSOR_CLASS + " to that list, after the processors of Lombok"
+                + " when the project uses Lombok, or " + removal + '.');
         }
         return true;
     }
 
-    private static MojoExecutionException missingProcessor(String where) {
-        return new MojoExecutionException(PROCESSOR + " is not on " + where
+    private static MojoExecutionException missingProcessor(String placeDescription) {
+        return new MojoExecutionException(GeneratorContract.PROCESSOR + " is not on " + placeDescription
             + ", so javac would compile the generated vocabulary and publish no index of what it accepted,"
             + " and the preparation that follows would retire the index of the previous compilation. Declare it"
             + " in <annotationProcessorPaths> of that execution, after Lombok when the project uses Lombok.");

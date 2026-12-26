@@ -80,7 +80,7 @@ class ProcessorPathReachTest {
         String output = run("-d", directory.resolve("out").toString(), "-processorpath", entry.toString(),
                 "-processor", "p.Probe", source.toString());
         assertTrue(output.contains("probe ran"), "javac itself did not run the processor: " + output);
-        assertTrue(ProcessorPath.reaches(List.of(entry), FILE, Runtime.version().feature()),
+        assertTrue(ProcessorPath.reaches(List.of(entry), new ResourceName(FILE), Runtime.version().feature()),
                 "javac runs the processor from " + entry + ", and the plugin says the path does not reach it");
     }
 

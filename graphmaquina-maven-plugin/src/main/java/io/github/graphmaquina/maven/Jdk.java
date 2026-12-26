@@ -27,14 +27,24 @@ import java.util.regex.Pattern;
  */
 final class Jdk {
 
+    /** The lowest Java feature release the generator runs on, and the vocabulary it emits compiles at. */
+    static final int MINIMUM_RELEASE = 21;
+
+    /** Whether this plugin runs on Windows, where the process start runs {@code java.exe} for {@code java}. */
+    static final boolean WINDOWS = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows");
+
+    /** What the file name of an executable ends with on Windows. */
+    static final String EXECUTABLE_SUFFIX = ".exe";
+
     /** The feature release at the start of a {@code JAVA_VERSION}, past the {@code 1.} of Java 8 and earlier. */
     private static final Pattern FEATURE = Pattern.compile("^(?:1\\.)?(\\d{1,9})");
 
-    /** Whether this plugin runs on Windows, where the process start runs {@code java.exe} for {@code java}. */
-    private static final boolean WINDOWS = System.getProperty("os.name", "").toLowerCase(Locale.ROOT)
-        .startsWith("windows");
-
     private Jdk() {
+    }
+
+    /** The home of the JDK, or of the runtime, whose JVM runs Maven. */
+    static Path running() {
+        return Path.of(System.getProperty("java.home"));
     }
 
     /**
@@ -44,7 +54,7 @@ final class Jdk {
      * @param directory the directory the process is started in
      * @return the launcher, as its real path when it exists
      */
-    static Path launcher(String executable, Path directory) {
+    static Path launcher(Executable executable, Path directory) {
         return launcher(executable, directory, WINDOWS);
     }
 
@@ -57,14 +67,14 @@ final class Jdk {
      * @param windows whether to find it as Windows finds it
      * @return the launcher, as its real path when it exists
      */
-    static Path launcher(String executable, Path directory, boolean windows) {
-        Path path = Path.of(executable);
+    static Path launcher(Executable executable, Path directory, boolean windows) {
+        Path path = Path.of(executable.value());
         Path found = path.isAbsolute() || path.getNameCount() > 1
             ? directory.resolve(path)
             : onPath(executable, directory, windows).orElse(directory.resolve(path));
         Path name = found.getFileName();
         if (windows && name != null && name.toString().indexOf('.') < 0 && !Files.isRegularFile(found)) {
-            Path exe = found.resolveSibling(name + ".exe");
+            Path exe = found.resolveSibling(name + EXECUTABLE_SUFFIX);
             if (Files.isRegularFile(exe)) {
                 found = exe;
             }
@@ -84,7 +94,7 @@ final class Jdk {
      * @param directory the directory the process is started in
      * @return the home of that JDK
      */
-    static Path home(String executable, Path directory) {
+    static Path home(Executable executable, Path directory) {
         Path launcher = launcher(executable, directory);
         Path bin = launcher.getParent();
         return bin == null || bin.getParent() == null ? launcher : bin.getParent();
@@ -123,18 +133,19 @@ final class Jdk {
     }
 
     /**
-     * The file a process start finds for the bare name {@code name}: the first one in the entries of the
-     * {@code PATH}, taken in order, one that is no valid path skipped. On Windows that is a regular file named
-     * {@code name} or {@code name.exe}, an empty entry skipped. On any other system it is an executable file named
-     * {@code name}, an entry that is empty or relative taken from {@code directory}, where the process starts.
+     * The file a process start finds for the bare name {@code executable}: the first one in the entries of the
+     * {@code PATH}, taken in order, one that is no valid path skipped. On Windows that is a regular file of that name
+     * or of that name and {@code .exe}, an empty entry skipped. On any other system it is an executable file of that
+     * name, an entry that is empty or relative taken from {@code directory}, where the process starts.
      */
-    private static Optional<Path> onPath(String name, Path directory, boolean windows) {
+    private static Optional<Path> onPath(Executable executable, Path directory, boolean windows) {
         String search = System.getenv("PATH");
         if (search == null) {
             return Optional.empty();
         }
+        String name = executable.value();
         for (String entry : search.split(File.pathSeparator, -1)) {
-            for (String candidate : windows ? List.of(name, name + ".exe") : List.of(name)) {
+            for (String candidate : windows ? List.of(name, name + EXECUTABLE_SUFFIX) : List.of(name)) {
                 try {
                     Path file = directory.resolve(entry).resolve(candidate);
                     if (Files.isRegularFile(file) && (windows ? !entry.isEmpty() : Files.isExecutable(file))) {

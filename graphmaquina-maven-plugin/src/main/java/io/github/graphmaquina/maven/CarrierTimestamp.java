@@ -27,12 +27,6 @@ import java.util.stream.Stream;
  */
 final class CarrierTimestamp {
 
-    /**
-     * The package the generator emits the carrier of every compilation into, as a path below its source root, which
-     * {@link CompiledSources} also matches the patterns of the compiler against.
-     */
-    static final String CARRIER_PACKAGE = "io/github/graphmaquina/generated/bootstrap";
-
     /** How far past the newest previous output a refreshed carrier is dated. */
     private static final long MARGIN_MILLIS = 2_000L;
 
@@ -71,7 +65,7 @@ final class CarrierTimestamp {
      * @throws IOException if a carrier cannot be read or dated
      */
     static List<Path> refresh(Path sourcesOutput, FileTime newest) throws IOException {
-        Path carriers = sourcesOutput.resolve(CARRIER_PACKAGE);
+        Path carriers = sourcesOutput.resolve(GeneratorContract.CARRIER_PACKAGE.value());
         List<Path> refreshed = new ArrayList<>();
         if (!Files.isDirectory(carriers)) {
             return List.copyOf(refreshed);
@@ -79,7 +73,7 @@ final class CarrierTimestamp {
         FileTime target = FileTime.fromMillis(newest.toMillis() + MARGIN_MILLIS);
         try (Stream<Path> walk = Files.walk(carriers)) {
             for (Path carrier : walk.filter(Files::isRegularFile).toList()) {
-                if (!carrier.getFileName().toString().endsWith(".java")) {
+                if (!carrier.getFileName().toString().endsWith(SourcePath.JAVA_SUFFIX)) {
                     continue;
                 }
                 FileTime current = Files.getLastModifiedTime(carrier);

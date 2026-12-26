@@ -4,12 +4,8 @@ import org.apache.maven.plugin.MojoExecutionException;
 import org.codehaus.plexus.util.xml.Xpp3Dom;
 
 import java.io.File;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,7 +17,8 @@ import java.util.Optional;
 final class CompiledSources {
 
     /** The include that selects everything the generator emits outside the packages of a project. */
-    private static final String GENERATED_INCLUDE = "io/github/graphmaquina/generated/**";
+    private static final SourcePattern GENERATED_INCLUDE =
+        new SourcePattern(GeneratorContract.GENERATED_PACKAGE + "/**");
 
     private CompiledSources() {
     }
@@ -39,8 +36,8 @@ final class CompiledSources {
      * @return the patterns, which narrow nothing when the execution declares none of these lists
      */
     static SourcePatterns sourcePatterns(CompilerConfiguration configuration) {
-        List<String> excludes = new ArrayList<>();
-        for (String parameter : excludesParameters(configuration)) {
+        List<SourcePattern> excludes = new ArrayList<>();
+        for (CompilerParameter parameter : excludesParameters(configuration)) {
             excludes.addAll(patterns(configuration, parameter));
         }
         return new SourcePatterns(patterns(configuration, configuration.execution().includesParameter()), excludes,
@@ -49,7 +46,7 @@ final class CompiledSources {
 
     /**
      * The source roots javac compiles when this execution declares {@code <compileSourceRoots>} of its own, which
-     * replace the source roots of the project: each evaluated as {@link CompilerConfiguration#parameterValues}
+     * replace the source roots of the project: each evaluated as {@link CompilerSettings#values}
      * evaluates it, then as an absolute path, a relative one resolved, as maven-compiler-plugin 3.15.0 resolves it,
      * against the working directory of the JVM running Maven. An empty value, or one that evaluates to nothing, is
      * left out.
@@ -60,21 +57,15 @@ final class CompiledSources {
      *     those; and also when the text of the element evaluates to nothing, as {@code ${project.compileSourceRoots}}
      *     does, which names the source roots of the project
      */
-    static Optional<List<String>> compileSourceRoots(CompilerConfiguration configuration) {
-        Optional<Xpp3Dom> element = configuration.element("compileSourceRoots");
+    static Optional<List<Path>> compileSourceRoots(CompilerConfiguration configuration) {
+        Optional<Xpp3Dom> element = configuration.settings().element(CompilerParameter.COMPILE_SOURCE_ROOTS);
         if (element.isEmpty() || element.get().getChildCount() == 0
                 && (element.get().getValue() == null || element.get().getValue().isBlank())) {
             return Optional.empty();
         }
-        return configuration.parameterValues("compileSourceRoots").map((List<String> declared) -> {
-            List<String> roots = new ArrayList<>();
-            for (String root : declared) {
-                if (root != null) {
-                    roots.add(Path.of(root).toAbsolutePath().toString());
-                }
-            }
-            return List.copyOf(roots);
-        });
+        return configuration.settings().values(CompilerParameter.COMPILE_SOURCE_ROOTS)
+            .map((List<Optional<SettingValue>> declared) -> declared.stream().flatMap(Optional::stream)
+                .map((SettingValue root) -> root.path().toAbsolutePath()).toList());
     }
 
     /**
@@ -85,9 +76,9 @@ final class CompiledSources {
      * compares them.
      */
     static boolean compilesDirectory(CompilerConfiguration configuration, Path directory) {
-        Optional<List<String>> roots = compileSourceRoots(configuration);
+        Optional<List<Path>> roots = compileSourceRoots(configuration);
         return roots.isEmpty() || roots.get().stream()
-            .anyMatch((String root) -> CompilerConfiguration.canonical(Path.of(root))
+            .anyMatch((Path root) -> CompilerConfiguration.canonical(root)
                 .equals(CompilerConfiguration.canonical(directory)));
     }
 
@@ -104,7 +95,7 @@ final class CompiledSources {
      */
     static void requireGeneratedSourcesCompiled(CompilerConfiguration configuration, StateGraphMojo.Request request)
             throws MojoExecutionException {
-        Path generated = Path.of(request.sourcesOutput()).toAbsolutePath().normalize();
+        Path generated = request.sourcesOutput().toAbsolutePath().normalize();
         if (!compilesDirectory(configuration, generated)) {
             throw new MojoExecutionException("the <compileSourceRoots> of the " + configuration.id() + " execution of"
                 + " maven-compiler-plugin replace the source roots of the project and leave out " + generated
@@ -120,10 +111,10 @@ final class CompiledSources {
      * The parameters whose patterns leave sources of this compilation out of what javac compiles: {@code excludes}
      * for the main compilation, and {@code testExcludes} and {@code testIncrementalExcludes} for the test one.
      */
-    private static List<String> excludesParameters(CompilerConfiguration configuration) {
+    private static List<CompilerParameter> excludesParameters(CompilerConfiguration configuration) {
         CompilerExecution execution = configuration.execution();
         return execution == CompilerExecution.TEST
-            ? List.of(execution.excludesParameter(), "testIncrementalExcludes")
+            ? List.of(execution.excludesParameter(), CompilerParameter.TEST_INCREMENTAL_EXCLUDES)
             : List.of(execution.excludesParameter());
     }
 
@@ -155,16 +146,15 @@ final class CompiledSources {
      */
     static void requireCarrierSelected(CompilerConfiguration configuration, StateGraphMojo.Request request)
             throws MojoExecutionException {
-        String carrier = CarrierTimestamp.CARRIER_PACKAGE + "/GraphCompilation" + carrierDigest(request.compilationId())
-            + ".java";
+        SourcePath carrier = GeneratorContract.carrier(request.compilationId());
         String compiler = " of the " + configuration.id() + " execution of maven-compiler-plugin";
         String consequence = ", the carrier the StateGraph generator emits for this compilation under "
             + request.sourcesOutput() + ": the compiler applies its patterns to that directory too, so javac would"
             + " compile the generated vocabulary without its carrier and the completion would find nothing to"
             + " publish.";
-        String remedy = " Change that pattern so it matches nothing under io/github/graphmaquina/generated.";
-        for (String parameter : excludesParameters(configuration)) {
-            for (String exclude : patterns(configuration, parameter)) {
+        String remedy = " Change that pattern so it matches nothing under " + GeneratorContract.GENERATED_PACKAGE + ".";
+        for (CompilerParameter parameter : excludesParameters(configuration)) {
+            for (SourcePattern exclude : patterns(configuration, parameter)) {
                 if (SourcePatterns.matches(exclude, carrier, File.separatorChar)) {
                     throw new MojoExecutionException("the <" + parameter + "> pattern " + exclude + compiler
                         + " leaves out " + carrier + consequence + remedy);
@@ -172,7 +162,7 @@ final class CompiledSources {
             }
         }
         if (configuration.execution() == CompilerExecution.MAIN) {
-            for (String exclude : patterns(configuration, "incrementalExcludes")) {
+            for (SourcePattern exclude : patterns(configuration, CompilerParameter.INCREMENTAL_EXCLUDES)) {
                 if (SourcePatterns.matches(exclude, carrier, File.separatorChar)) {
                     throw new MojoExecutionException("the <incrementalExcludes> pattern " + exclude + compiler
                         + " leaves " + carrier + ", the carrier the StateGraph generator emits for this compilation"
@@ -193,19 +183,19 @@ final class CompiledSources {
      *
      * @param configuration the configuration of the execution of the compiler that runs this compilation
      * @param carrier the path of the carrier below its source root
-     * @param compiler how a refusal names the execution of the compiler, after the parameter it quotes
+     * @param compilerText how a refusal names the execution of the compiler, after the parameter it quotes
      * @param consequence what a refusal says becomes of the carrier and of the completion
      */
-    private static void requireCarrierIncluded(CompilerConfiguration configuration, String carrier, String compiler,
-            String consequence) throws MojoExecutionException {
+    private static void requireCarrierIncluded(CompilerConfiguration configuration, SourcePath carrier,
+            String compilerText, String consequence) throws MojoExecutionException {
         CompilerExecution execution = configuration.execution();
         // maven-compiler-plugin includes every source when the includes are empty.
-        if (configuration.parameterValues(execution.includesParameter()).orElse(List.of()).isEmpty()) {
+        if (configuration.settings().values(execution.includesParameter()).orElse(List.of()).isEmpty()) {
             return;
         }
-        List<String> includes = patterns(configuration, execution.includesParameter());
+        List<SourcePattern> includes = patterns(configuration, execution.includesParameter());
         if (includes.isEmpty()) {
-            throw new MojoExecutionException("the <" + execution.includesParameter() + ">" + compiler + " hold only"
+            throw new MojoExecutionException("the <" + execution.includesParameter() + ">" + compilerText + " hold only"
                 + " empty values, which Maven turns into null: maven-compiler-plugin then adds no default include,"
                 + " and the scanner of plexus-utils leaves the null out, so the compiler would select no source, "
                 + carrier + " included, javac would not run and the completion would find nothing of this compilation"
@@ -219,45 +209,24 @@ final class CompiledSources {
         // where the file separator is /. Where it is \, an include that matches the carrier lets the scanner into
         // every directory above it, so this explanation is never given there.
         String unreached = "";
-        Optional<String> skipped = selection.skippedDirectory(carrier);
-        Optional<String> matching = includes.stream()
-            .filter((String include) -> SourcePatterns.matches(include, carrier, File.separatorChar)).findFirst();
+        Optional<SourcePath> skipped = selection.skippedDirectory(carrier);
+        Optional<SourcePattern> matching = includes.stream()
+            .filter((SourcePattern include) -> SourcePatterns.matches(include, carrier, File.separatorChar))
+            .findFirst();
         if (skipped.isPresent() && matching.isPresent()) {
             unreached = " The include " + matching.get() + " matches that path, but the scanner of the compiler never"
                 + " enters " + skipped.get() + ": it enters a directory only when an include matches that directory and"
                 + " no exclude does, or when an include that does not start with a separator could match a path below"
                 + " it.";
         }
-        throw new MojoExecutionException("the <" + execution.includesParameter() + ">" + compiler + ", " + includes
+        throw new MojoExecutionException("the <" + execution.includesParameter() + ">" + compilerText + ", " + includes
             + ", select no " + carrier + consequence + unreached + " Add <include>" + GENERATED_INCLUDE
             + "</include> to the <" + execution.includesParameter() + "> of that execution.");
     }
 
-    /**
-     * The digest that names the carrier of {@code compilationId}: the first sixteen hexadecimal digits of the
-     * SHA-256 of its UTF-8 bytes. It copies the rule of the generator's
-     * {@code io.github.graphmaquina.codegen.emit.CompilationMarkerEmitter}, whose classes this plugin does not
-     * load, so the two must change together.
-     */
-    private static String carrierDigest(String compilationId) {
-        try {
-            byte[] hash = MessageDigest.getInstance("SHA-256")
-                .digest(compilationId.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash).substring(0, 16);
-        } catch (NoSuchAlgorithmException absent) {
-            throw new IllegalStateException("this Java runtime provides no SHA-256, which every Java runtime must",
-                absent);
-        }
-    }
-
     /** The patterns one list parameter of this execution declares, as Maven converts it, empty ones left out. */
-    private static List<String> patterns(CompilerConfiguration configuration, String parameter) {
-        List<String> patterns = new ArrayList<>();
-        for (String pattern : configuration.parameterValues(parameter).orElse(List.of())) {
-            if (pattern != null) {
-                patterns.add(pattern);
-            }
-        }
-        return List.copyOf(patterns);
+    private static List<SourcePattern> patterns(CompilerConfiguration configuration, CompilerParameter parameter) {
+        return configuration.settings().values(parameter).orElse(List.of()).stream().flatMap(Optional::stream)
+            .map((SettingValue pattern) -> new SourcePattern(pattern.value())).toList();
     }
 }

@@ -63,27 +63,27 @@ class SourcePatternsTest {
 
     @Test
     void aDoubleStarNameMatchesAnyNumberOfNamesNoneIncluded() {
-        assertTrue(SourcePatterns.matches("**/*.java", "Root.java", '/'));
-        assertTrue(SourcePatterns.matches("**/*.java", "fx/deep/Nested.java", '/'));
-        assertTrue(SourcePatterns.matches("fx/**/Draft.java", "fx/Draft.java", '/'));
-        assertTrue(SourcePatterns.matches("fx/**/Draft.java", "fx/a/b/Draft.java", '/'));
-        assertFalse(SourcePatterns.matches("fx/**/Draft.java", "other/Draft.java", '/'));
+        assertTrue(matches("**/*.java", "Root.java", '/'));
+        assertTrue(matches("**/*.java", "fx/deep/Nested.java", '/'));
+        assertTrue(matches("fx/**/Draft.java", "fx/Draft.java", '/'));
+        assertTrue(matches("fx/**/Draft.java", "fx/a/b/Draft.java", '/'));
+        assertFalse(matches("fx/**/Draft.java", "other/Draft.java", '/'));
     }
 
     @Test
     void aStarAndAQuestionMarkStayWithinOneName() {
-        assertTrue(SourcePatterns.matches("fx/*.java", "fx/Orders.java", '/'));
-        assertFalse(SourcePatterns.matches("fx/*.java", "fx/drafts/Draft.java", '/'));
-        assertTrue(SourcePatterns.matches("fx/Draft?.java", "fx/Draft1.java", '/'));
-        assertFalse(SourcePatterns.matches("fx/Draft?.java", "fx/Draft12.java", '/'));
-        assertTrue(SourcePatterns.matches("**/*Test*.java", "fx/OrdersTests.java", '/'));
+        assertTrue(matches("fx/*.java", "fx/Orders.java", '/'));
+        assertFalse(matches("fx/*.java", "fx/drafts/Draft.java", '/'));
+        assertTrue(matches("fx/Draft?.java", "fx/Draft1.java", '/'));
+        assertFalse(matches("fx/Draft?.java", "fx/Draft12.java", '/'));
+        assertTrue(matches("**/*Test*.java", "fx/OrdersTests.java", '/'));
     }
 
     @Test
     void aTrailingSeparatorSelectsEverythingBelowAndNothingElseDoes() {
-        assertTrue(SourcePatterns.matches("fx/drafts/", "fx/drafts/Draft.java", '/'));
-        assertTrue(SourcePatterns.matches("fx\\drafts\\", "fx/drafts/deeper/Draft.java", '/'));
-        assertFalse(SourcePatterns.matches("fx/drafts", "fx/drafts/Draft.java", '/'));
+        assertTrue(matches("fx/drafts/", "fx/drafts/Draft.java", '/'));
+        assertTrue(matches("fx\\drafts\\", "fx/drafts/deeper/Draft.java", '/'));
+        assertFalse(matches("fx/drafts", "fx/drafts/Draft.java", '/'));
     }
 
     /**
@@ -93,15 +93,15 @@ class SourcePatternsTest {
      */
     @Test
     void matchingIsCaseSensitiveAndIgnoresALeadingSeparator() {
-        assertFalse(SourcePatterns.matches("FX/**", "fx/Orders.java", '/'));
-        assertTrue(SourcePatterns.matches("/fx/**", "fx/Orders.java", '/'));
+        assertFalse(matches("FX/**", "fx/Orders.java", '/'));
+        assertTrue(matches("/fx/**", "fx/Orders.java", '/'));
     }
 
     @Test
     void regularExpressionsAndExplicitAntPatternsAreRead() {
-        assertTrue(SourcePatterns.matches("%regex[fx/drafts/.*]", "fx/drafts/Draft.java", '/'));
-        assertFalse(SourcePatterns.matches("%regex[drafts/.*]", "fx/drafts/Draft.java", '/'));
-        assertTrue(SourcePatterns.matches("%ant[fx/drafts/**]", "fx/drafts/Draft.java", '/'));
+        assertTrue(matches("%regex[fx/drafts/.*]", "fx/drafts/Draft.java", '/'));
+        assertFalse(matches("%regex[drafts/.*]", "fx/drafts/Draft.java", '/'));
+        assertTrue(matches("%ant[fx/drafts/**]", "fx/drafts/Draft.java", '/'));
     }
 
     /**
@@ -111,9 +111,9 @@ class SourcePatternsTest {
      */
     @Test
     void aTrailingSeparatorInsideAnAntPatternSelectsNothingBelowIt() {
-        assertFalse(SourcePatterns.matches("%ant[fx/drafts/]", "fx/drafts/Draft.java", '/'));
-        assertFalse(SourcePatterns.matches("%ant[fx\\drafts\\]", "fx/drafts/deeper/Draft.java", '/'));
-        assertTrue(SourcePatterns.matches("%ant[fx/drafts/]", "fx/drafts", '/'));
+        assertFalse(matches("%ant[fx/drafts/]", "fx/drafts/Draft.java", '/'));
+        assertFalse(matches("%ant[fx\\drafts\\]", "fx/drafts/deeper/Draft.java", '/'));
+        assertTrue(matches("%ant[fx/drafts/]", "fx/drafts", '/'));
     }
 
     /**
@@ -123,9 +123,9 @@ class SourcePatternsTest {
      */
     @Test
     void aSpelledPatternNeedsTwoCharactersBetweenItsBrackets() {
-        assertFalse(SourcePatterns.matches("%ant[*]", "Root.java", '/'));
-        assertTrue(SourcePatterns.matches("%ant[*]", "%ant[Root]", '/'));
-        assertTrue(SourcePatterns.matches("%ant[**]", "fx/Orders.java", '/'));
+        assertFalse(matches("%ant[*]", "Root.java", '/'));
+        assertTrue(matches("%ant[*]", "%ant[Root]", '/'));
+        assertTrue(matches("%ant[**]", "fx/Orders.java", '/'));
     }
 
     /**
@@ -134,8 +134,8 @@ class SourcePatternsTest {
      */
     @Test
     void anEscapedBackslashOfARegularExpressionStandsForASeparator() {
-        assertTrue(SourcePatterns.matches("%regex[fx\\\\drafts\\\\.*]", "fx/drafts/Draft.java", '/'));
-        assertFalse(SourcePatterns.matches("%regex[fx\\\\drafts\\\\.*]", "fx/Orders.java", '/'));
+        assertTrue(matches("%regex[fx\\\\drafts\\\\.*]", "fx/drafts/Draft.java", '/'));
+        assertFalse(matches("%regex[fx\\\\drafts\\\\.*]", "fx/Orders.java", '/'));
     }
 
     /**
@@ -146,17 +146,18 @@ class SourcePatternsTest {
      */
     @Test
     void anExpressionThatDoesNotCompileFailsOnlyWhenAPathIsMatchedAgainstIt(@TempDir Path root) throws IOException {
-        SourcePatterns invalid = new SourcePatterns(List.of("%regex[a(b]"), List.of(), '/');
+        SourcePatterns invalid = patterns(List.of("%regex[a(b]"), List.of(), '/');
 
         assertTrue(invalid.narrow());
         assertEquals(List.of(), invalid.select(root.resolve("absent")));
-        assertThrows(PatternSyntaxException.class, () -> invalid.selects("Root.java"));
-        assertThrows(PatternSyntaxException.class, () -> invalid.selects("Root.java"));
-        assertThrows(PatternSyntaxException.class, () -> SourcePatterns.matches("%regex[a(b]", "Root.java", '/'));
-        assertTrue(new SourcePatterns(List.of("**", "%regex[a(b]"), List.of(), '/').selects("fx/Orders.java"));
-        assertFalse(new SourcePatterns(List.of("fx/**"), List.of("%regex[a(b]"), '/').selects("other/Other.java"));
-        assertEquals(Optional.empty(), new SourcePatterns(List.of("/other", "%regex[a(b]"), List.of("other"), '/')
-                .skippedDirectory("other/Other.java"));
+        assertThrows(PatternSyntaxException.class, () -> invalid.selects(new SourcePath("Root.java")));
+        assertThrows(PatternSyntaxException.class, () -> invalid.selects(new SourcePath("Root.java")));
+        assertThrows(PatternSyntaxException.class, () -> matches("%regex[a(b]", "Root.java", '/'));
+        assertTrue(patterns(List.of("**", "%regex[a(b]"), List.of(), '/').selects(new SourcePath("fx/Orders.java")));
+        assertFalse(patterns(List.of("fx/**"), List.of("%regex[a(b]"), '/')
+                .selects(new SourcePath("other/Other.java")));
+        assertEquals(Optional.empty(), patterns(List.of("/other", "%regex[a(b]"), List.of("other"), '/')
+                .skippedDirectory(new SourcePath("other/Other.java")));
     }
 
     /**
@@ -165,8 +166,8 @@ class SourcePatternsTest {
      */
     @Test
     void aPatternIsTrimmedTheWayStringTrimTrimsIt() {
-        assertTrue(SourcePatterns.matches("\u0001 fx/** \t", "fx/Orders.java", '/'));
-        assertFalse(SourcePatterns.matches("\u2003fx/**", "fx/Orders.java", '/'));
+        assertTrue(matches("\u0001 fx/** \t", "fx/Orders.java", '/'));
+        assertFalse(matches("\u2003fx/**", "fx/Orders.java", '/'));
     }
 
     @Test
@@ -177,12 +178,12 @@ class SourcePatternsTest {
             Files.writeString(file, "", StandardCharsets.UTF_8);
         }
 
-        SourcePatterns patterns = new SourcePatterns(List.of("fx/**"), List.of("fx/drafts/**"), '/');
+        SourcePatterns patterns = patterns(List.of("fx/**"), List.of("fx/drafts/**"), '/');
 
         assertTrue(patterns.narrow());
         assertEquals(List.of(root.resolve("fx/Orders.java")), patterns.select(root));
         assertEquals(List.of(), patterns.select(root.resolve("absent")));
-        assertFalse(new SourcePatterns(List.of(), List.of(), '/').narrow());
+        assertFalse(patterns(List.of(), List.of(), '/').narrow());
     }
 
     /**
@@ -207,20 +208,20 @@ class SourcePatternsTest {
         }
         List<Path> fx = List.of(root.resolve("fx/Orders.java"), root.resolve("fx/drafts/Draft.java"));
 
-        assertEquals(fx, new SourcePatterns(List.of("/fx/**", "/io/github/graphmaquina/generated/**"), List.of(), '/')
+        assertEquals(fx, patterns(List.of("/fx/**", "/io/github/graphmaquina/generated/**"), List.of(), '/')
                 .select(root));
-        assertEquals(fx, new SourcePatterns(List.of("\\fx\\**", "\\io\\github\\graphmaquina\\generated\\**"),
+        assertEquals(fx, patterns(List.of("\\fx\\**", "\\io\\github\\graphmaquina\\generated\\**"),
                 List.of(), '/').select(root));
         assertEquals(List.of(root.resolve("fx/Orders.java"), root.resolve("fx/drafts/Draft.java"),
-                root.resolve(carrier)), new SourcePatterns(List.of("/fx/**", "io/github/graphmaquina/generated/**"),
+                root.resolve(carrier)), patterns(List.of("/fx/**", "io/github/graphmaquina/generated/**"),
                 List.of(), '/').select(root));
-        assertEquals(List.of(root.resolve("Root.java")), new SourcePatterns(List.of("/**/*.java"), List.of(), '/')
+        assertEquals(List.of(root.resolve("Root.java")), patterns(List.of("/**/*.java"), List.of(), '/')
                 .select(root));
-        assertEquals(List.of(), new SourcePatterns(List.of("/io/**"), List.of("io/github"), '/').select(root));
-        assertEquals(List.of(root.resolve("fx/Orders.java")), new SourcePatterns(List.of("/fx/**"),
+        assertEquals(List.of(), patterns(List.of("/io/**"), List.of("io/github"), '/').select(root));
+        assertEquals(List.of(root.resolve("fx/Orders.java")), patterns(List.of("/fx/**"),
                 List.of("fx/drafts"), '/').select(root));
-        assertEquals(fx, new SourcePatterns(List.of("fx/**"), List.of("fx/drafts"), '/').select(root));
-        assertEquals(List.of(root.resolve(carrier)), new SourcePatterns(List.of("/io/github/graphmaquina/generated/**",
+        assertEquals(fx, patterns(List.of("fx/**"), List.of("fx/drafts"), '/').select(root));
+        assertEquals(List.of(root.resolve(carrier)), patterns(List.of("/io/github/graphmaquina/generated/**",
                 "%regex[nothing.*]"), List.of(), '/').select(root));
     }
 
@@ -232,16 +233,16 @@ class SourcePatternsTest {
     @Test
     void oneSourceIsSelectedOnlyWhenTheScannerEntersEveryDirectoryAboveIt() {
         String carrier = "io/github/graphmaquina/generated/bootstrap/GraphCompilation0123456789abcdef.java";
-        SourcePatterns leading = new SourcePatterns(List.of("/io/github/graphmaquina/generated/**"), List.of(), '/');
-        SourcePatterns plain = new SourcePatterns(List.of("io/github/graphmaquina/generated/**"), List.of(), '/');
+        SourcePatterns leading = patterns(List.of("/io/github/graphmaquina/generated/**"), List.of(), '/');
+        SourcePatterns plain = patterns(List.of("io/github/graphmaquina/generated/**"), List.of(), '/');
 
-        assertTrue(SourcePatterns.matches("/io/github/graphmaquina/generated/**", carrier, '/'));
-        assertFalse(leading.selects(carrier));
-        assertEquals(Optional.of("io"), leading.skippedDirectory(carrier));
-        assertTrue(plain.selects(carrier));
-        assertEquals(Optional.empty(), plain.skippedDirectory(carrier));
-        assertEquals(Optional.of("io/github"),
-                new SourcePatterns(List.of("/io/**"), List.of("io/github"), '/').skippedDirectory(carrier));
+        assertTrue(matches("/io/github/graphmaquina/generated/**", carrier, '/'));
+        assertFalse(leading.selects(new SourcePath(carrier)));
+        assertEquals(Optional.of(new SourcePath("io")), leading.skippedDirectory(new SourcePath(carrier)));
+        assertTrue(plain.selects(new SourcePath(carrier)));
+        assertEquals(Optional.empty(), plain.skippedDirectory(new SourcePath(carrier)));
+        assertEquals(Optional.of(new SourcePath("io/github")),
+                patterns(List.of("/io/**"), List.of("io/github"), '/').skippedDirectory(new SourcePath(carrier)));
     }
 
     /**
@@ -264,17 +265,17 @@ class SourcePatternsTest {
             Files.writeString(file, "", StandardCharsets.UTF_8);
         }
         List<Path> fx = List.of(root.resolve("fx/Orders.java"), root.resolve("fx/drafts/Draft.java"));
-        SourcePatterns leading = new SourcePatterns(List.of("/io/github/graphmaquina/generated/**"), List.of(), '\\');
+        SourcePatterns leading = patterns(List.of("/io/github/graphmaquina/generated/**"), List.of(), '\\');
 
-        assertTrue(leading.selects(carrier));
-        assertEquals(Optional.empty(), leading.skippedDirectory(carrier));
+        assertTrue(leading.selects(new SourcePath(carrier)));
+        assertEquals(Optional.empty(), leading.skippedDirectory(new SourcePath(carrier)));
         assertEquals(List.of(root.resolve("fx/Orders.java"), root.resolve("fx/drafts/Draft.java"),
-                root.resolve(carrier)), new SourcePatterns(List.of("/fx/**", "/io/github/graphmaquina/generated/**"),
+                root.resolve(carrier)), patterns(List.of("/fx/**", "/io/github/graphmaquina/generated/**"),
                 List.of(), '\\').select(root));
-        assertEquals(fx, new SourcePatterns(List.of("/fx/**"), List.of("fx/drafts"), '\\').select(root));
+        assertEquals(fx, patterns(List.of("/fx/**"), List.of("fx/drafts"), '\\').select(root));
         assertEquals(List.of(root.resolve("Root.java"), root.resolve("fx/Orders.java"),
                 root.resolve("fx/drafts/Draft.java"), root.resolve(carrier), root.resolve("other/Other.java")),
-                new SourcePatterns(List.of("/**/*.java"), List.of(), '\\').select(root));
+                patterns(List.of("/**/*.java"), List.of(), '\\').select(root));
     }
 
     /**
@@ -289,10 +290,10 @@ class SourcePatternsTest {
     void aRegularExpressionIsRewrittenForTheSeparatorOfThePlatform() {
         String draft = "fx/drafts/Draft.java";
 
-        assertTrue(SourcePatterns.matches("%regex[fx/drafts/.*]", draft, '\\'));
-        assertTrue(SourcePatterns.matches("%regex[fx\\\\drafts\\\\.*]", draft, '\\'));
-        assertTrue(SourcePatterns.matches("%regex[fx\\/drafts\\/.*]", draft, '/'));
-        assertFalse(SourcePatterns.matches("%regex[fx\\/drafts\\/.*]", draft, '\\'));
+        assertTrue(matches("%regex[fx/drafts/.*]", draft, '\\'));
+        assertTrue(matches("%regex[fx\\\\drafts\\\\.*]", draft, '\\'));
+        assertTrue(matches("%regex[fx\\/drafts\\/.*]", draft, '/'));
+        assertFalse(matches("%regex[fx\\/drafts\\/.*]", draft, '\\'));
     }
 
     /**
@@ -304,7 +305,7 @@ class SourcePatternsTest {
         for (char separator : new char[] {'/', '\\'}) {
             for (List<String> includes : listsOfOne(INCLUDES)) {
                 for (List<String> excludes : listsOfOne(EXCLUDES)) {
-                    SourcePatterns patterns = new SourcePatterns(includes, excludes, separator);
+                    SourcePatterns patterns = patterns(includes, excludes, separator);
                     Set<String> selected = selectedFiles(patterns);
 
                     assertEquals(new PlexusScanner(includes, excludes, separator).includedFiles(Set.copyOf(TREE)),
@@ -326,7 +327,7 @@ class SourcePatternsTest {
             for (String pattern : patterns) {
                 PlexusScanner scanner = new PlexusScanner(List.of(pattern), List.of(), separator);
                 for (String path : TREE) {
-                    assertEquals(scanner.isIncluded(path), SourcePatterns.matches(pattern, path, separator),
+                    assertEquals(scanner.isIncluded(path), matches(pattern, path, separator),
                             "separator " + separator + ", pattern " + pattern + ", path " + path);
                 }
             }
@@ -352,7 +353,7 @@ class SourcePatternsTest {
         Files.createDirectories(root.resolve("other"));
         Files.writeString(root.resolve("other/Y.java"), "", StandardCharsets.UTF_8);
 
-        assertEquals(List.of(named), new SourcePatterns(List.of("/*/Y.java"), List.of(), '/').select(root));
+        assertEquals(List.of(named), patterns(List.of("/*/Y.java"), List.of(), '/').select(root));
     }
 
     /**
@@ -378,7 +379,7 @@ class SourcePatternsTest {
         }
         Files.writeString(root.resolve("fx/Orders.java"), "", StandardCharsets.UTF_8);
 
-        SourcePatterns patterns = new SourcePatterns(List.of(), List.of("fx/drafts/**"), '/');
+        SourcePatterns patterns = patterns(List.of(), List.of("fx/drafts/**"), '/');
 
         assertEquals(List.of(root.resolve("fx/Orders.java")), patterns.select(root));
     }
@@ -399,7 +400,7 @@ class SourcePatternsTest {
             Assumptions.abort("symbolic links cannot be created here: " + unsupported);
         }
 
-        SourcePatterns patterns = new SourcePatterns(List.of(), List.of("fx/drafts/**"), '/');
+        SourcePatterns patterns = patterns(List.of(), List.of("fx/drafts/**"), '/');
 
         assertEquals(List.of(orders), patterns.select(root));
     }
@@ -418,7 +419,7 @@ class SourcePatternsTest {
         try {
             assumeTrue(MavenFixture.forbidListing(locked), "the directory can still be listed here");
 
-            SourcePatterns patterns = new SourcePatterns(List.of(), List.of("fx/drafts/**"), '/');
+            SourcePatterns patterns = patterns(List.of(), List.of("fx/drafts/**"), '/');
 
             assertEquals(List.of(orders), patterns.select(root));
         } finally {
@@ -430,7 +431,7 @@ class SourcePatternsTest {
     private static Set<String> selectedFiles(SourcePatterns patterns) {
         Set<String> selected = new TreeSet<>();
         for (String file : TREE) {
-            if (patterns.selects(file)) {
+            if (patterns.selects(new SourcePath(file))) {
                 selected.add(file);
             }
         }
@@ -445,5 +446,16 @@ class SourcePatternsTest {
             lists.add(List.of(pattern));
         }
         return lists;
+    }
+
+    /** {@link SourcePatterns#matches} for a pattern and a path as a POM and a source root spell them. */
+    private static boolean matches(String pattern, String path, char separator) {
+        return SourcePatterns.matches(new SourcePattern(pattern), new SourcePath(path), separator);
+    }
+
+    /** The patterns of an execution whose POM spells its includes and its excludes so. */
+    private static SourcePatterns patterns(List<String> includes, List<String> excludes, char separator) {
+        return new SourcePatterns(includes.stream().map(SourcePattern::new).toList(),
+                excludes.stream().map(SourcePattern::new).toList(), separator);
     }
 }

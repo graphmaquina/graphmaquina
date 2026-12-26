@@ -39,9 +39,10 @@ class ProcessorPathTest {
         Path text = directory.resolve("notes.txt");
         Files.writeString(text, "no archive", StandardCharsets.UTF_8);
 
-        assertTrue(ProcessorPath.reaches(List.of(classes), FILE, 21));
-        assertTrue(ProcessorPath.reaches(List.of(other, holding), FILE, 21));
-        assertFalse(ProcessorPath.reaches(List.of(other, text, directory.resolve("absent.jar")), FILE, 21));
+        assertTrue(ProcessorPath.reaches(List.of(classes), new ResourceName(FILE), 21));
+        assertTrue(ProcessorPath.reaches(List.of(other, holding), new ResourceName(FILE), 21));
+        assertFalse(ProcessorPath.reaches(List.of(other, text, directory.resolve("absent.jar")),
+                new ResourceName(FILE), 21));
     }
 
     /**
@@ -57,9 +58,9 @@ class ProcessorPathTest {
         Path one = jar(directory.resolve("one.jar"), classPath("two.jar"));
         jar(directory.resolve("two.jar"), classPath("one.jar"));
 
-        assertTrue(ProcessorPath.reaches(List.of(relative), FILE, 21));
-        assertTrue(ProcessorPath.reaches(List.of(absolute), FILE, 21));
-        assertFalse(ProcessorPath.reaches(List.of(one), FILE, 21));
+        assertTrue(ProcessorPath.reaches(List.of(relative), new ResourceName(FILE), 21));
+        assertTrue(ProcessorPath.reaches(List.of(absolute), new ResourceName(FILE), 21));
+        assertFalse(ProcessorPath.reaches(List.of(one), new ResourceName(FILE), 21));
     }
 
     /**
@@ -76,10 +77,10 @@ class ProcessorPathTest {
         Files.createDirectories(exploded.resolve("META-INF/versions/22/" + FILE).getParent());
         Files.writeString(exploded.resolve("META-INF/versions/22/" + FILE), "class", StandardCharsets.UTF_8);
 
-        assertFalse(ProcessorPath.reaches(List.of(versioned), FILE, 21));
-        assertTrue(ProcessorPath.reaches(List.of(versioned), FILE, 22));
-        assertTrue(ProcessorPath.reaches(List.of(versioned), FILE, 25));
-        assertFalse(ProcessorPath.reaches(List.of(exploded), FILE, 25));
+        assertFalse(ProcessorPath.reaches(List.of(versioned), new ResourceName(FILE), 21));
+        assertTrue(ProcessorPath.reaches(List.of(versioned), new ResourceName(FILE), 22));
+        assertTrue(ProcessorPath.reaches(List.of(versioned), new ResourceName(FILE), 25));
+        assertFalse(ProcessorPath.reaches(List.of(exploded), new ResourceName(FILE), 25));
     }
 
     /**
@@ -94,7 +95,7 @@ class ProcessorPathTest {
             jar(lib.resolve(name), new Manifest(), FILE);
             Path pathing = jar(directory.resolve("pathing to " + name.charAt(4) + ".jar"), classPath("lib/" + name));
 
-            assertTrue(ProcessorPath.reaches(List.of(pathing), FILE, 21), name);
+            assertTrue(ProcessorPath.reaches(List.of(pathing), new ResourceName(FILE), 21), name);
         }
     }
 
@@ -109,8 +110,8 @@ class ProcessorPathTest {
         Path versioned = jar(directory.resolve("versioned.jar"), manifest, "META-INF/versions/99/" + FILE);
         Path other = jar(directory.resolve("other.jar"), manifest, "META-INF/versions/99/q/Other.class");
 
-        assertTrue(ProcessorPath.reaches(List.of(versioned), FILE, 0));
-        assertFalse(ProcessorPath.reaches(List.of(other), FILE, 0));
+        assertTrue(ProcessorPath.reaches(List.of(versioned), new ResourceName(FILE), 0));
+        assertFalse(ProcessorPath.reaches(List.of(other), new ResourceName(FILE), 0));
     }
 
     /**
@@ -124,7 +125,7 @@ class ProcessorPathTest {
         Path versioned = jar(directory.resolve("versioned.jar"), manifest, "META-INF/versions/22/" + FILE);
 
         assertTrue(assertTimeoutPreemptively(Duration.ofSeconds(30),
-                () -> ProcessorPath.reaches(List.of(versioned), FILE, 20_260_101)));
+                () -> ProcessorPath.reaches(List.of(versioned), new ResourceName(FILE), 20_260_101)));
     }
 
     /** The URL of an entry of such a jar holds {@code !/} twice, once in the path of the jar. */
@@ -134,7 +135,7 @@ class ProcessorPathTest {
         Path below = Files.createDirectories(directory.resolve("wow!"));
         Path other = jar(below.resolve("other.jar"), new Manifest(), "q/Other.class");
 
-        assertFalse(ProcessorPath.reaches(List.of(other), FILE, 21));
+        assertFalse(ProcessorPath.reaches(List.of(other), new ResourceName(FILE), 21));
     }
 
     /**
@@ -146,11 +147,11 @@ class ProcessorPathTest {
         FileTime written = FileTime.fromMillis(1_700_000_000_000L);
         Path jar = jar(directory.resolve("processor.jar"), new Manifest(), "q/Other.class");
         Files.setLastModifiedTime(jar, written);
-        assertFalse(ProcessorPath.reaches(List.of(jar), FILE, 21));
+        assertFalse(ProcessorPath.reaches(List.of(jar), new ResourceName(FILE), 21));
 
         jar(jar, new Manifest(), FILE);
         Files.setLastModifiedTime(jar, written);
-        assertTrue(ProcessorPath.reaches(List.of(jar), FILE, 21));
+        assertTrue(ProcessorPath.reaches(List.of(jar), new ResourceName(FILE), 21));
     }
 
     /**
@@ -162,7 +163,7 @@ class ProcessorPathTest {
         jar(directory.resolve("processor.jar"), new Manifest(), FILE);
         Path pathing = jar(directory.resolve("pathing.jar"), classPath("%zz.jar processor.jar"), "q/Other.class");
 
-        assertTrue(ProcessorPath.reaches(List.of(pathing), FILE, 21));
+        assertTrue(ProcessorPath.reaches(List.of(pathing), new ResourceName(FILE), 21));
     }
 
     /** A manifest whose {@code Class-Path} is {@code value}. */

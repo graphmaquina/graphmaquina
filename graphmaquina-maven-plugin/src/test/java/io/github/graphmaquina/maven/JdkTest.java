@@ -24,16 +24,16 @@ class JdkTest {
         Path java = Files.createDirectories(directory.resolve("jdk/bin")).resolve("java");
         Files.writeString(java, "", StandardCharsets.UTF_8);
 
-        assertTrue(Jdk.same(directory.resolve("jdk"), Jdk.home(java.toString(), directory)));
-        assertTrue(Jdk.same(directory.resolve("jdk"), Jdk.home("jdk/bin/java", directory)));
+        assertTrue(Jdk.same(directory.resolve("jdk"), Jdk.home(new Executable(java.toString()), directory)));
+        assertTrue(Jdk.same(directory.resolve("jdk"), Jdk.home(new Executable("jdk/bin/java"), directory)));
     }
 
     @Test
     void aBareNameIsFoundOnThePath(@TempDir Path directory) {
         // Every system these tests run on carries sh on its PATH, as /bin/sh at least.
-        assertTrue(Files.isRegularFile(Jdk.launcher("sh", directory)));
+        assertTrue(Files.isRegularFile(Jdk.launcher(new Executable("sh"), directory)));
         assertEquals(directory.resolve("no-such-launcher").toAbsolutePath(),
-                Jdk.launcher("no-such-launcher", directory));
+                Jdk.launcher(new Executable("no-such-launcher"), directory));
     }
 
     /**
@@ -45,12 +45,12 @@ class JdkTest {
     void aLauncherWithoutItsExtensionIsTheExeBesideItOnWindows(@TempDir Path directory) throws IOException {
         Path exe = Files.createDirectories(directory.resolve("jdk/bin")).resolve("java.exe");
         Files.writeString(exe, "", StandardCharsets.UTF_8);
-        String configured = directory.resolve("jdk/bin/java").toString();
+        Executable configured = new Executable(directory.resolve("jdk/bin/java").toString());
 
         assertEquals(exe.toRealPath(), Jdk.launcher(configured, directory, true));
         assertEquals(directory.resolve("jdk/bin/java").toAbsolutePath(), Jdk.launcher(configured, directory, false));
         assertEquals(directory.resolve("jdk/bin/java.cmd").toAbsolutePath(),
-                Jdk.launcher(directory.resolve("jdk/bin/java.cmd").toString(), directory, true));
+                Jdk.launcher(new Executable(directory.resolve("jdk/bin/java.cmd").toString()), directory, true));
     }
 
     /** Only a name without a dot is completed on Windows, and one that starts with a dot has one. */
@@ -59,7 +59,7 @@ class JdkTest {
         Files.writeString(directory.resolve(".java.exe"), "", StandardCharsets.UTF_8);
         Path configured = directory.resolve(".java").toAbsolutePath();
 
-        assertEquals(configured, Jdk.launcher(configured.toString(), directory, true));
+        assertEquals(configured, Jdk.launcher(new Executable(configured.toString()), directory, true));
     }
 
     @Test

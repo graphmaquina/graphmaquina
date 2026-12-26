@@ -1373,7 +1373,7 @@ public final class MavenFixture {
     /** The directory the generator emits the carrier of the main compilation into. */
     private Path carrierDirectory() {
         return directory.resolve("target/generated-sources/graphmaquina")
-                .resolve(CarrierTimestamp.CARRIER_PACKAGE);
+                .resolve(GeneratorContract.CARRIER_PACKAGE.toString());
     }
 
     /**

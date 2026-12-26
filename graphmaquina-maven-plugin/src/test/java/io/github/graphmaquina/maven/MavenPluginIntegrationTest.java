@@ -25,6 +25,7 @@ import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -488,6 +489,28 @@ class MavenPluginIntegrationTest {
         Element descriptor = descriptorOf(newest(fixtureRepository.resolve(MODULE), ".jar"));
 
         assertEquals("21", text(descriptor, "requiredJavaVersion"));
+    }
+
+    /**
+     * The checks of the order the build runs in take the goals of this plugin and the phases of their executions from
+     * constants of their own, while Maven takes them from the descriptor.
+     */
+    @Test
+    void theGoalsTheOrderIsCheckedForAreBoundAsTheDescriptorBindsThem() throws IOException {
+        Map<String, String> bound = new HashMap<>();
+        for (Element mojo : children(child(descriptorOf(newest(fixtureRepository.resolve(MODULE), ".jar")), "mojos"),
+                "mojo")) {
+            children(mojo, "phase").forEach((Element phase) ->
+                    bound.put(text(mojo, "goal"), phase.getTextContent().strip()));
+        }
+        List<PluginGoal> own = Stream.of(PluginGoal.values())
+                .filter((PluginGoal goal) -> goal.plugin().equals(Coordinates.STATEGRAPH_PLUGIN)).toList();
+
+        assertEquals(List.of(PluginGoal.PREPARE, PluginGoal.PREPARE_TEST, PluginGoal.COMPLETE,
+                PluginGoal.COMPLETE_TEST), own);
+        for (PluginGoal goal : own) {
+            assertEquals(bound.get(goal.toString()), goal.defaultPhase().toString(), goal.toString());
+        }
     }
 
     @Test
