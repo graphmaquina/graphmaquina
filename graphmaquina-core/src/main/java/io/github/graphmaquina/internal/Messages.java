@@ -9,6 +9,9 @@ import lombok.NonNull;
  */
 public final class Messages {
 
+    /** Refuses a blank name of a callback. */
+    public static final String BLANK_NAME_MESSAGE = "name must not be blank";
+
     /** Refuses a blank reason. */
     public static final String BLANK_REASON_MESSAGE = "reason must not be blank";
 

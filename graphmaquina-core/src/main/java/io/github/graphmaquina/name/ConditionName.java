@@ -1,5 +1,6 @@
 package io.github.graphmaquina.name;
 
+import io.github.graphmaquina.internal.Messages;
 import lombok.NonNull;
 
 /** The name of a condition of a watch rule, as drawings, logs and messages report it. */
@@ -8,7 +9,7 @@ public record ConditionName(@NonNull String value) implements CallbackName {
     /** Refuses a blank text. */
     public ConditionName {
         if (value.isBlank()) {
-            throw new IllegalArgumentException("name must not be blank");
+            throw new IllegalArgumentException(Messages.BLANK_NAME_MESSAGE);
         }
     }
 
