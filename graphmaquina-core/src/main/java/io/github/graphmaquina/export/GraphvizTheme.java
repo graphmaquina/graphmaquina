@@ -2,6 +2,7 @@ package io.github.graphmaquina.export;
 
 import java.util.regex.Pattern;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 
 /**
  * The colors {@link GraphvizExporter} draws with, by role. Each color is a hex {@code #RRGGBB} or {@code #RRGGBBAA}
@@ -29,6 +30,22 @@ public record GraphvizTheme(@NonNull String canvas, @NonNull String ink, @NonNul
                             @NonNull String stateFill, @NonNull String automatic, @NonNull String clusterFill,
                             @NonNull String clusterBorder, @NonNull String watch, @NonNull String watchFill) {
 
+    /** What a color is drawn on, in the word the refusal of a text that is no color uses. */
+    @RequiredArgsConstructor
+    private enum Role {
+        CANVAS("canvas"),
+        INK("ink"),
+        MUTED("muted"),
+        STATE_FILL("stateFill"),
+        AUTOMATIC("automatic"),
+        CLUSTER_FILL("clusterFill"),
+        CLUSTER_BORDER("clusterBorder"),
+        WATCH("watch"),
+        WATCH_FILL("watchFill");
+
+        private final String description;
+    }
+
     private static final Pattern COLOR = Pattern.compile("#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?");
 
     private static final GraphvizTheme DEFAULTS = new GraphvizTheme("#ffffff", "#1b1f3a", "#4f5677", "#ffffff",
@@ -40,15 +57,15 @@ public record GraphvizTheme(@NonNull String canvas, @NonNull String ink, @NonNul
      * @throws IllegalArgumentException naming the first role whose color is not {@code #RRGGBB} or {@code #RRGGBBAA}
      */
     public GraphvizTheme {
-        requireColor("canvas", canvas);
-        requireColor("ink", ink);
-        requireColor("muted", muted);
-        requireColor("stateFill", stateFill);
-        requireColor("automatic", automatic);
-        requireColor("clusterFill", clusterFill);
-        requireColor("clusterBorder", clusterBorder);
-        requireColor("watch", watch);
-        requireColor("watchFill", watchFill);
+        requireColor(Role.CANVAS, canvas);
+        requireColor(Role.INK, ink);
+        requireColor(Role.MUTED, muted);
+        requireColor(Role.STATE_FILL, stateFill);
+        requireColor(Role.AUTOMATIC, automatic);
+        requireColor(Role.CLUSTER_FILL, clusterFill);
+        requireColor(Role.CLUSTER_BORDER, clusterBorder);
+        requireColor(Role.WATCH, watch);
+        requireColor(Role.WATCH_FILL, watchFill);
     }
 
     /** The light palette of graphmaquina.dev: indigo ink on white, blue automatic edges, amber watches. */
@@ -101,9 +118,10 @@ public record GraphvizTheme(@NonNull String canvas, @NonNull String ink, @NonNul
                 watchFill);
     }
 
-    private static void requireColor(String role, String color) {
+    private static void requireColor(Role role, String color) {
         if (!COLOR.matcher(color).matches()) {
-            throw new IllegalArgumentException(role + " must be a #RRGGBB or #RRGGBBAA color: \"" + color + "\"");
+            throw new IllegalArgumentException(
+                    role.description + " must be a #RRGGBB or #RRGGBBAA color: \"" + color + "\"");
         }
     }
 }

@@ -250,21 +250,23 @@ write these files for every machine instead, see [Export from the command line](
 is set in Helvetica, a font Graphviz knows by name: it sizes each box with Helvetica's widths even in a build without a
 font library, such as a browser-based renderer, and writes the font of SVG text as `Helvetica,sans-Serif`, so a viewer
 without Helvetica shows its own sans-serif font, Arial on Windows. `GraphView.of(definition)` is a public record of what
-the exporter draws, as text: `name()`, `initial()`, `terminals()`, `states()`, `transitions()`, `policies()`,
-`watches()` and `submachines()`, so a renderer of your own can read the same data, and its public constructors build a
-view by hand. States come in node order, edges in definition order, rules and exits in declaration order, with one
-policy per state, and each `SubmachineView` carries the child's whole `GraphView`. A `TransitionView` holds the edge's
-endpoints, identifier, kind, action, an `ActionName`, guards, `GuardName`s, whether it is asynchronous, its `onFailure`,
-its rendered watch rule and its recovery rules, whether it is `automatic`, its `automaticPosition` in the order of its
-state when that state declares one, and whether its `onFailure` route continues (`failureContinues`); a `RecoveryView`
-the failure kind and the `failsOn` types as binary names, the recovery identifier and whether the rule `continues`; a
-`PolicyView` the state, its `otherwise` reason and its rejections rendered as `ID: reason`; and a `WatchView` the state,
-the simple name of the peer's entity class and the rendered rules. The DOT text starts with `digraph "<name>"` and the
-`graph`, `node` and `edge` statements that hold the layout, `rankdir=LR` among it, the title, the fonts and the colors
-every element shares. Inside a cluster, node ids carry the prefix `s<j>_`, one per nesting level, where `j` counts the
-view's bound states in node order. An edge that a watch rule executes gets `[watches <peer entity>: <condition names>]`
-in its label, and the note reads `watches <peer entity>`. A `SubmachineView` holds the bound state, the child's
-`GraphView` and its `exits`, each child terminal mapped to the parent identifier it selects, in the given order.
+the exporter draws: `name()`, `initial()`, `terminals()`, `states()`, `transitions()`, `policies()`, `watches()` and
+`submachines()`, so a renderer of your own can read the same data, and its public constructors build a view by hand. The
+machine is a `MachineName`, a state a `StateName` and an identifier a `TransitionName`, each with its text in `value()`.
+States come in node order, edges in definition order, rules and exits in declaration order, with one policy per state,
+and each `SubmachineView` carries the child's whole `GraphView`. A `TransitionView` holds the edge's endpoints,
+identifier, kind, action, an `ActionName`, guards, `GuardName`s, whether it is asynchronous, its `onFailure`, its
+rendered watch rules (`watchText`) and its recovery rules, whether it is `automatic`, its `automaticPosition` in the
+order of its state when that state declares one, and whether its `onFailure` route continues (`failureContinues`); a
+`RecoveryView` the failure kind and the `failsOn` types as classes, the recovery identifier and whether the rule
+`continues`; a `PolicyView` the state, its `otherwiseReason` and its `rejectionReasons` per identifier; and a
+`WatchView` the state, the peer's entity class, which the note shows by its simple name, and the rendered rules. The DOT
+text starts with `digraph "<name>"` and the `graph`, `node` and `edge` statements that hold the layout, `rankdir=LR`
+among it, the title, the fonts and the colors every element shares. Inside a cluster, node ids carry the prefix `s<j>_`,
+one per nesting level, where `j` counts the view's bound states in node order. An edge that a watch rule executes gets
+`[watches <peer entity>: <condition names>]` in its label, and the note reads `watches <peer entity>`. A
+`SubmachineView` holds the bound state, the child's `GraphView` and its `exits`, each child terminal mapped to the
+parent identifier it selects, in the given order.
 
 You can also build a definition directly through `TicketsRuntime.graph(new TicketActions())` without constructing a
 running set, or through [`TicketsRuntime.structure()`](#a-definition-without-collaborators) without any collaborator.
