@@ -50,16 +50,18 @@ import lombok.NonNull;
  * would take out of the root is refused, whether it would replace a file there, even one the previous generation
  * listed, or create one. A separate pending manifest retains ownership across failures, including a partially
  * published generation, so the next run can retire its files: before it touches any source, a publication records
- * there the sources the previous manifests list. Both list paths below the generated source root without naming it,
- * so what they list is this root's only while a carrier they list stands in it: every publication puts its carrier in
- * place before any other source, and a root without it is another directory than the one they describe, as after the
- * build moved the root, where a file at a listed path is somebody else's. A publication that fails after that deletes the manifest, so no
+ * there the sources the previous manifests list. A publication that fails after that deletes the manifest, so no
  * build ever reads a manifest that does not describe the sources on disk. One that fails before it, as when a
  * previous manifest cannot be read or the first write of the pending manifest fails, leaves the manifest in place,
  * since no source has changed yet. A previous manifest that cannot be read at all, such as one of a schema this
  * tool does not read, therefore stays, so the refusal repeats until the user cleans the build rather than the next
  * run calling the files it owned unowned. Both manifests are written beside their place and moved into it, so an
  * interrupted run never leaves half of one.</p>
+ *
+ * <p>The manifests list paths below the generated source root without naming that root, so what they list is taken for
+ * the previous generation's only while a carrier they list stands there. Every publication puts its carrier in place
+ * before it changes any other source, so a root without one is not the directory the manifests describe, as after the
+ * build moved the root, and a file that stands at a listed path there is somebody else's.</p>
  *
  * <p>The files carry exactly the emitted text with LF endings, in the encoding of the compilation that reads
  * them, so a run that changes nothing writes byte-identical files. A character that encoding cannot represent is
