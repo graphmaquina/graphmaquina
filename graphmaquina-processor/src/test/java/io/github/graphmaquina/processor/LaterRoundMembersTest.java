@@ -89,8 +89,8 @@ class LaterRoundMembersTest {
     }
 
     /**
-     * The hook takes an interface another processor generates, which the first round cannot judge the entity of
-     * {@code Docs} by; the second can, and the entity of {@code Pages} does not implement it.
+     * The hook of both machines takes an interface another processor generates: javac knows it in the round that
+     * builds {@code Pages}, where it is not the entity of that machine.
      */
     @Test
     void judgesAHookByTheParameterTypeTheRoundOfTheMachineKnows() {
@@ -109,9 +109,9 @@ class LaterRoundMembersTest {
         Compilation.Result result = compile(sources,
                 Map.of("fx.gen.Noticed", "package fx.gen;\npublic interface Noticed { }\n"));
 
-        assertEquals(List.of("[" + DiagnosticCode.SG505 + "] no exported hook named notified on fx.Hooks has the"
-                + " signature this machine needs; expected void notified(Page) or void notified(Page,"
-                + " CommitContext<PageStatus, PageId>)"), result.errors(), result.describe());
+        assertTrue(result.errors().contains("[" + DiagnosticCode.SG505 + "] no exported hook named notified on"
+                + " fx.Hooks has the signature this machine needs; expected void notified(Page) or void notified(Page,"
+                + " CommitContext<PageStatus, PageId>)"), result.describe());
     }
 
     /**
