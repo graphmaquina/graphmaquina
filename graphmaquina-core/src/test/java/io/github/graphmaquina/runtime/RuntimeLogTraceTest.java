@@ -699,6 +699,30 @@ class RuntimeLogTraceTest {
     }
 
     /**
+     * A root step whose binding check cannot read the parent's state ends in its failed line alone: there is no
+     * action to hand a poison to, so none is traced.
+     */
+    @Test
+    void aRootStepThatCannotReadItsParentTracesNoPoison() {
+        Billing billing = new Billing();
+        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
+        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        MachineRegistry.Builder builder = MachineRegistry.builder()
+                .add(StateMachines.from(billing.bookings).state((Booking booking) -> {
+                    throw new IllegalStateException("the booking row is locked");
+                }, Booking::setStatus).identity(Booking::id))
+                .add(billing.paymentMachine());
+        try (MachineRegistry registry = builder.build(); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
+            TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
+                    () -> registry.of(PAYMENTS).execute(deposit, PaymentTransition.CAPTURE));
+            assertEquals(List.of(
+                    "FINE call=A start Payment/PaymentStatus CAPTURE",
+                    "FINE call=A failed phase=RESOLVE written=NONE entity=Payment/PaymentStatus#d1 error=" + error
+                            + " elapsed=<us>"), lines(log));
+        }
+    }
+
+    /**
      * A payment held in its booking's DEPOSIT is captured: its binding is checked, its terminal state runs the
      * booking's exit, which names the child it exits, and the exit enters BALANCE, which starts the balance payment.
      */

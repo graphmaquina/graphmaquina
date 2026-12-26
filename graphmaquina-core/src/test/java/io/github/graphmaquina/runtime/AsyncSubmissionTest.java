@@ -563,4 +563,29 @@ class AsyncSubmissionTest {
             return worker ? "on a common-pool worker" : "off the pool";
         }
     }
+
+    /**
+     * A machine built while the common pool has two threads submits its calls to that pool, and one built while it has
+     * a single thread runs each on a thread of its own.
+     */
+    @Test
+    void theCommonPoolRunsTheCallsOfAMachineOnlyWhenItHasTwoThreads() throws Exception {
+        int parallelism = ForkJoinPool.commonPool().getParallelism();
+        List<String> ranOn = new ArrayList<>();
+        try {
+            for (int threads : List.of(1, 2)) {
+                ForkJoinPool.commonPool().setParallelism(threads);
+                StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(graph(
+                        (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok(),
+                        (Doc doc) -> { })).state(Doc::status, Doc::setStatus)
+                        .asyncExecutor(ForkJoinPool.commonPool()).build();
+                boolean worker = machine.supplyAsync(() -> Thread.currentThread() instanceof ForkJoinWorkerThread)
+                        .get(10, TimeUnit.SECONDS);
+                ranOn.add(threads + (worker ? ": the pool" : ": a thread of its own"));
+            }
+        } finally {
+            ForkJoinPool.commonPool().setParallelism(parallelism);
+        }
+        assertEquals(List.of("1: a thread of its own", "2: the pool"), ranOn);
+    }
 }

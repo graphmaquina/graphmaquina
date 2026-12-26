@@ -10,6 +10,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -33,7 +34,9 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -510,5 +513,61 @@ class AwaitRetentionTest {
         assertEquals(1, pending.size());
         assertEquals(1, stage.getNumberOfDependents());
         return new WeakReference<>(stage);
+    }
+
+    /** Two pending stages with one identity hash code, which a hash table can only tell apart by comparing them. */
+    private static List<CompletableFuture<String>> stagesOfOneHashCode() {
+        Map<Integer, CompletableFuture<String>> byHashCode = new HashMap<>();
+        for (int made = 0; made < 1_000_000; made++) {
+            CompletableFuture<String> stage = new CompletableFuture<>();
+            CompletableFuture<String> twin = byHashCode.putIfAbsent(System.identityHashCode(stage), stage);
+            if (twin != null) {
+                return List.of(twin, stage);
+            }
+        }
+        throw new AssertionError("no two of a million stages share an identity hash code");
+    }
+
+    /**
+     * Two stages of one identity hash code are remembered apart: a wait for either blocks on its own bridge, so none
+     * takes the other's value, and the completion of one drops its own entry only.
+     */
+    @Test
+    void twoStagesOfOneHashCodeAreRememberedApart() {
+        Await.Pending pending = new Await.Pending();
+        List<CompletableFuture<String>> stages = stagesOfOneHashCode();
+        CompletableFuture<String> first = stages.get(0);
+        CompletableFuture<String> second = stages.get(1);
+        timesOut(pending, first);
+        timesOut(pending, second);
+        assertEquals(2, pending.size());
+        Await.Bridge<String> bridge = pending.find(second).orElseThrow();
+        assertNotSame(bridge, pending.find(first).orElseThrow());
+        first.complete("first");
+        assertEquals(1, pending.size());
+        assertTrue(pending.find(first).isEmpty());
+        assertSame(bridge, pending.find(second).orElseThrow());
+        second.complete("second");
+        assertEquals(List.of("first", "second"), List.of(Await.await(pending, first, Long.MAX_VALUE),
+                Await.await(pending, second, Long.MAX_VALUE)));
+        assertEquals("second", bridge.owned.resultNow());
+    }
+
+    /**
+     * A call made as a remembered stage completes, from a dependent the application registered after the wait that
+     * timed out, takes the stage's value at once: the stage is complete, whether or not the engine's own callback on
+     * it, which the JDK runs after that dependent, has run.
+     */
+    @Test
+    void aCallInADependentOfARememberedStageTakesItsValue() {
+        CompletableFuture<ActionOutcome> shared = new CompletableFuture<>();
+        StateMachine<Doc, DocStatus, DocTransition> machine = acting(shared);
+        aborted(machine, "timed out");
+        Doc doc = new Doc("dependent", DRAFT);
+        CompletableFuture<Outcome<Doc, DocStatus, DocTransition>> called =
+                shared.thenApply((ActionOutcome ok) -> machine.execute(doc, SUBMIT));
+        shared.complete(ActionOutcome.ok());
+        assertInstanceOf(Outcome.Applied.class, called.join());
+        assertEquals(REVIEW, doc.status());
     }
 }

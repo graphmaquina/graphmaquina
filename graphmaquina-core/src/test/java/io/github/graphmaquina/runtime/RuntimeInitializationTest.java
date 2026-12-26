@@ -39,6 +39,8 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.net.URISyntaxException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -171,6 +173,43 @@ class RuntimeInitializationTest {
             } else {
                 beforeAssembly.add(name);
             }
+        }
+    }
+
+    /**
+     * Assembles a registry of no machine in a class loader of its own, which starts with no class of the library:
+     * every listed class is loaded by then. One loaded later would have its static initializer run inside a call.
+     */
+    @Test
+    void everyListedClassIsLoadedOnceAFreshClassLoaderAssembledARegistry() throws Exception {
+        URL[] classes = {MachineRegistry.class.getProtectionDomain().getCodeSource().getLocation(),
+                EmptyRegistry.class.getProtectionDomain().getCodeSource().getLocation()};
+        try (OwnClasses own = new OwnClasses(classes)) {
+            ((Runnable) own.loadClass(EmptyRegistry.class.getName()).getDeclaredConstructor().newInstance()).run();
+            List<String> notLoaded = MachineRegistry.staticallyInitialized().stream().map(Class::getName)
+                    .filter((String name) -> !own.loaded(name)).toList();
+            assertEquals(List.of(), notLoaded);
+        }
+    }
+
+    /** Loads the classes at the locations it is given itself, sharing none with this test but the JDK's. */
+    private static final class OwnClasses extends URLClassLoader {
+
+        OwnClasses(URL... locations) {
+            super(locations, ClassLoader.getPlatformClassLoader());
+        }
+
+        boolean loaded(String name) {
+            return findLoadedClass(name) != null;
+        }
+    }
+
+    /** Assembles a registry of no machine, and closes it. */
+    public static final class EmptyRegistry implements Runnable {
+
+        @Override
+        public void run() {
+            MachineRegistry.builder().build().close();
         }
     }
 

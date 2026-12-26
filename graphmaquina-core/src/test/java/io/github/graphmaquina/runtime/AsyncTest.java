@@ -64,6 +64,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.BiFunction;
@@ -367,6 +368,41 @@ class AsyncTest {
             }
         }
         return ends;
+    }
+
+    /**
+     * An item's machine declares no asyncTimeout, so its call sets no limit, and the charge its action cascades waits
+     * for a stage that completes only once the calling thread is blocked on it.
+     */
+    @Test
+    void aRootWithoutAnAsyncTimeoutSetsNoLimitOnWhatItCascades() throws Exception {
+        Order order = new Order("o1", OrderStatus.NEW);
+        CompletableFuture<ActionOutcome> charge = new CompletableFuture<>();
+        Thread caller = Thread.currentThread();
+        AtomicBoolean ended = new AtomicBoolean();
+        Thread bank = new Thread(() -> {
+            while (caller.getState() != Thread.State.TIMED_WAITING && !ended.get()) {
+                Thread.onSpinWait();
+            }
+            charge.complete(ActionOutcome.ok());
+        });
+        chargeCard.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
+            bank.start();
+            return charge;
+        };
+        packItem.behaviour = (TransitionContext<Item, ItemStatus, ItemTransition> ctx) -> {
+            ctx.cascade(ORDERS, order, OrderTransition.CHARGE);
+            return ActionOutcome.ok();
+        };
+        try (MachineRegistry registry = registry(Duration.ofSeconds(30))) {
+            Item item = new Item("i1", ItemStatus.PACKING, Optional.empty());
+            Outcome<Item, ItemStatus, ItemTransition> outcome = registry.of(ITEMS).execute(item, ItemTransition.PACK);
+            assertInstanceOf(Outcome.Applied.class, outcome);
+        } finally {
+            ended.set(true);
+            bank.join();
+        }
+        assertEquals(OrderStatus.PAID, order.status());
     }
 
     /** The abort's cause, with its message only when it is not the interrupt of the wait for {@code action}. */
