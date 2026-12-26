@@ -2,6 +2,7 @@ package io.github.graphmaquina.codegen.emit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -15,6 +16,7 @@ import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -750,6 +752,24 @@ class GeneratedApiCompilationTest {
     }
 
     /**
+     * Every file a user opens is exactly the one pinned under {@code generated-sources/} in the test resources, its
+     * documentation, blank lines and indentation included: the carrier of the compilation, the vocabulary of each
+     * machine and of the pair one declares, and the references of a host of properties and of a host of methods.
+     */
+    @Test
+    void emitsExactlyThePinnedSources() throws IOException {
+        List<GeneratedSource> emitted =
+                ApiEmitter.emit(inspect("sources", withPeer()), "io.github.graphmaquina:test:main");
+
+        assertEquals(List.of("fx.DocsGraph", "fx.DocsPages", "fx.PagesGraph", "fx.DocActionsRefs", "fx.DocRefs",
+                "io.github.graphmaquina.generated.bootstrap.GraphCompilation11e7278e55bb676d"),
+                emitted.stream().map(GeneratedSource::qualifiedName).toList());
+        for (GeneratedSource source : emitted) {
+            assertEquals(pinned(source.qualifiedName()), source.content(), source.qualifiedName());
+        }
+    }
+
+    /**
      * The two type errors the generated vocabulary must leave to javac: a state constant where a transition
      * identifier belongs and a foreign machine's constant in {@code from}. The same declaration written correctly
      * compiles.
@@ -779,6 +799,15 @@ class GeneratedApiCompilationTest {
         assertFalse(foreignFrom.success());
         assertTrue(foreignFrom.codes().stream().allMatch(code -> code.startsWith("compiler.err.")),
             () -> String.valueOf(foreignFrom.codes()));
+    }
+
+    /** The text pinned for the generated type {@code qualifiedName}. */
+    private static String pinned(String qualifiedName) throws IOException {
+        String resource = "/generated-sources/" + qualifiedName + ".java.txt";
+        try (InputStream in = GeneratedApiCompilationTest.class.getResourceAsStream(resource)) {
+            assertNotNull(in, "nothing is pinned at " + resource);
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 
     private GenerationModel model() {
