@@ -61,7 +61,7 @@ class GraphCharacterizationTest {
 
     @Test
     void anImpostorEndpointInAStringGraphKeepsEveryCall() {
-        assertEquals("d3c159325122cad6b0e93faa77e57a84fbb028b78095221e482ce027a82d2d83",
+        assertEquals("deb032dfb89aa8b2b9400fbb3df7bed034af5df13ac02ed528bbaf1128f6e583",
                 GraphObservations.digest(GraphCorpus.impostors(0x5EED_0005L, 400)));
     }
 }

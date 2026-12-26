@@ -14,9 +14,9 @@ import java.util.function.Supplier;
 
 /**
  * Renders as text everything a caller can observe of the graph operations on one {@link GraphCase}: each answer with
- * the class of every container it returns and the tag of every instance it holds, each refusal with its message,
- * and after each operation the {@code equals}/{@code hashCode} calls it made on user nodes, in order. Rendering
- * itself reads only identities and classes, so it adds no call to the log.
+ * the class of every container it returns and the tag of every instance it holds, each refusal with its message
+ * unless the JVM wrote it, and after each operation the {@code equals}/{@code hashCode} calls it made on user nodes,
+ * in order. Rendering itself reads only identities and classes, so it adds no call to the log.
  */
 final class GraphObservations {
 
@@ -51,18 +51,28 @@ final class GraphObservations {
     }
 
     /**
-     * Runs one operation and renders its answer, or the class and message of what it threw, then the calls it made
-     * on user nodes; the log is emptied for the next operation.
+     * Runs one operation and renders its answer, or what it threw, then the calls it made on user nodes; the log is
+     * emptied for the next operation.
      */
     private static void step(StringBuilder out, GraphCase<?> graphCase, String name, Supplier<String> operation) {
         String observed;
         try {
             observed = operation.get();
         } catch (RuntimeException thrown) {
-            observed = "threw " + thrown.getClass().getName() + ": " + thrown.getMessage();
+            observed = "threw " + refusal(thrown);
         }
         out.append(name).append(' ').append(observed).append(" calls ").append(graphCase.log()).append('\n');
         graphCase.log().setLength(0);
+    }
+
+    /**
+     * The class and message of what an operation threw. A {@code NullPointerException} gives its class alone: the JVM
+     * writes its message, with the local variable names the compiler kept, and drops it once the method that throws it
+     * is compiled and hot, so the same code would give two observations.
+     */
+    private static String refusal(RuntimeException thrown) {
+        String type = thrown.getClass().getName();
+        return thrown instanceof NullPointerException ? type : type + ": " + thrown.getMessage();
     }
 
     /**
