@@ -3,6 +3,11 @@ package io.github.graphmaquina.codegen.source;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.model.SourceLocation;
+import io.github.graphmaquina.codegen.name.ModuleName;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.SpelledName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
@@ -17,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.Modifier;
 import lombok.AccessLevel;
@@ -46,9 +52,9 @@ import lombok.RequiredArgsConstructor;
 public final class DeclarationIndex implements AutoCloseable {
 
     /** The source declarations of named packages, by canonical name. */
-    private final Map<String, TypeHeader> sources;
+    private final Map<TypeName, TypeHeader> sources;
     /** The source declarations of the unnamed package, by canonical name. */
-    private final Map<String, TypeHeader> unnamedSources;
+    private final Map<TypeName, TypeHeader> unnamedSources;
     /** Every source declaration either map keeps, in the order the units declared them. */
     private final List<TypeHeader> sourceHeaders;
     private final ClasspathDeclarations classpath;
@@ -69,13 +75,14 @@ public final class DeclarationIndex implements AutoCloseable {
             Charset encoding) {
         ClasspathDeclarations declarations = ClasspathDeclarations.open(classpath, release, encoding);
         try {
-            Map<String, TypeHeader> sources = new HashMap<>();
-            Map<String, TypeHeader> unnamedSources = new HashMap<>();
+            Map<TypeName, TypeHeader> sources = new HashMap<>();
+            Map<TypeName, TypeHeader> unnamedSources = new HashMap<>();
             List<TypeHeader> sourceHeaders = new ArrayList<>();
             for (SourceUnit unit : units) {
                 for (TypeHeader header : SourceDeclarations.declarations(unit,
                         declarations.sourcePositions())) {
-                    Map<String, TypeHeader> side = header.scope().packageName().isEmpty() ? unnamedSources : sources;
+                    Map<TypeName, TypeHeader> side =
+                            header.scope().packageName().isUnnamed() ? unnamedSources : sources;
                     if (side.putIfAbsent(header.canonicalName(), header) == null) {
                         sourceHeaders.add(header);
                     }
@@ -103,7 +110,7 @@ public final class DeclarationIndex implements AutoCloseable {
      * names a package, and otherwise a type of the unnamed package. Either is a source when one declares it, or else
      * the classpath's.
      */
-    public Optional<TypeHeader> find(@NonNull String canonicalName) {
+    public Optional<TypeHeader> find(@NonNull TypeName canonicalName) {
         return declared(canonicalName, false).or(() -> declared(canonicalName, true));
     }
 
@@ -111,7 +118,7 @@ public final class DeclarationIndex implements AutoCloseable {
      * The type of the unnamed package, when {@code unnamed} is set, or else of a named package, whose canonical name is
      * {@code canonicalName}: the source declaration of that name when there is one, and otherwise the classpath's.
      */
-    private Optional<TypeHeader> declared(String canonicalName, boolean unnamed) {
+    private Optional<TypeHeader> declared(TypeName canonicalName, boolean unnamed) {
         TypeHeader source = (unnamed ? unnamedSources : sources).get(canonicalName);
         if (source != null) {
             return Optional.of(source);
@@ -125,7 +132,7 @@ public final class DeclarationIndex implements AutoCloseable {
      * imports. An import only offers the types it can access, and a name that two imports offer at once is reported
      * as {@code SG601} instead of being chosen by order.
      */
-    public Optional<TypeHeader> resolve(@NonNull TypeHeader context, @NonNull String spelledName) {
+    public Optional<TypeHeader> resolve(@NonNull TypeHeader context, @NonNull SpelledName spelledName) {
         return lookup(context, spelledName, false, new HashSet<>());
     }
 
@@ -135,7 +142,7 @@ public final class DeclarationIndex implements AutoCloseable {
      * the member types the declaration declares or inherits are not visible (JLS 6.3), so only its enclosing
      * declarations contribute member types. Its own type parameters were already bound when it was read.
      */
-    Optional<TypeHeader> resolveInHeader(@NonNull TypeHeader declaration, @NonNull String spelledName) {
+    Optional<TypeHeader> resolveInHeader(@NonNull TypeHeader declaration, @NonNull SpelledName spelledName) {
         return lookup(declaration, spelledName, true, new HashSet<>());
     }
 
@@ -155,7 +162,7 @@ public final class DeclarationIndex implements AutoCloseable {
         return canonicalize(declaration, use, true, new HashSet<>());
     }
 
-    private TypeUse canonicalize(TypeHeader context, TypeUse use, boolean header, Set<String> pendingOwners) {
+    private TypeUse canonicalize(TypeHeader context, TypeUse use, boolean header, Set<OwnerLookup> pendingOwners) {
         return switch (use) {
             case TypeUse.Declared declared -> {
                 List<TypeUse> arguments = new ArrayList<>();
@@ -167,7 +174,7 @@ public final class DeclarationIndex implements AutoCloseable {
                         declared.owner().map((TypeUse value) -> canonicalize(context, value, header, pendingOwners));
                 if (resolved.isPresent() && resolved.get().kind() == ElementKind.CLASS
                         && !resolved.get().modifiers().contains(Modifier.STATIC)) {
-                    int separator = declared.name().lastIndexOf('.');
+                    Optional<SpelledName> qualifier = declared.name().qualifier();
                     // The type the owner names, as the code spelling it resolves it; none for an implicit owner,
                     // which already names the declaration enclosing the inner type.
                     Optional<TypeHeader> ownerType = declared.owner()
@@ -175,11 +182,10 @@ public final class DeclarationIndex implements AutoCloseable {
                             .flatMap((TypeUse.Declared spelled) ->
                                     lookup(context, spelled.name(), header, new HashSet<>()));
                     if (owner.isEmpty()) {
-                        if (separator < 0) {
+                        if (qualifier.isEmpty()) {
                             owner = implicitOwner(context, resolved.get(), header, pendingOwners);
                         } else {
-                            ownerType = lookup(context, declared.name().substring(0, separator), header,
-                                    new HashSet<>());
+                            ownerType = lookup(context, qualifier.get(), header, new HashSet<>());
                             owner = ownerType.map(
                                     (TypeHeader enclosing) -> TypeUse.Declared.of(enclosing.canonicalName()));
                         }
@@ -192,7 +198,8 @@ public final class DeclarationIndex implements AutoCloseable {
                                 .map((TypeUse.Declared value) -> (TypeUse) value);
                     }
                 }
-                yield new TypeUse.Declared(resolved.map(TypeHeader::canonicalName).orElse(declared.name()),
+                yield new TypeUse.Declared(
+                        resolved.map(TypeHeader::canonicalName).map(SpelledName::of).orElse(declared.name()),
                         arguments, owner);
             }
             case TypeUse.Array array ->
@@ -214,19 +221,19 @@ public final class DeclarationIndex implements AutoCloseable {
      * variable only where javac read one.
      */
     private Optional<TypeUse> memberTypeNamed(TypeHeader context, TypeUse.Variable variable, boolean header) {
-        String owner = variable.key().declaringType();
         List<TypeHeader> scopes = scopes(context, header);
-        if (context.origin().isEmpty()
-                || scopes.stream().noneMatch((TypeHeader scope) -> scope.canonicalName().equals(owner))) {
+        if (context.origin().isEmpty() || !(variable.key().owner() instanceof TypeParameterKey.OfType owner)
+                || scopes.stream().noneMatch((TypeHeader scope) -> scope.canonicalName().equals(owner.type()))) {
             return Optional.empty();
         }
+        SimpleName name = new SimpleName(variable.name().value());
         for (TypeHeader scope : scopes) {
-            boolean generic = scope.canonicalName().equals(owner);
+            boolean generic = scope.canonicalName().equals(owner.type());
             Optional<TypeHeader> member = generic
-                    ? declared(owner + '.' + variable.name(), packageOf(scope).isEmpty())
-                    : memberType(scope, variable.name(), new HashSet<>());
+                    ? declared(owner.type().member(name), packageOf(scope).isUnnamed())
+                    : memberType(scope, name, new HashSet<>());
             if (generic || member.isPresent()) {
-                return member.map((TypeHeader type) -> TypeUse.Declared.of(variable.name()));
+                return member.map((TypeHeader type) -> TypeUse.Declared.of(new SpelledName(name.value())));
             }
         }
         return Optional.empty();
@@ -240,7 +247,7 @@ public final class DeclarationIndex implements AutoCloseable {
      * encloses {@code member}, looked up in the package of {@code member}.
      */
     private Optional<TypeUse> implicitOwner(TypeHeader context, TypeHeader member, boolean header,
-            Set<String> pendingOwners) {
+            Set<OwnerLookup> pendingOwners) {
         if (member.kind() != ElementKind.CLASS || member.modifiers().contains(Modifier.STATIC)) {
             return Optional.empty();
         }
@@ -248,9 +255,8 @@ public final class DeclarationIndex implements AutoCloseable {
         if (parent.isEmpty()) {
             return Optional.empty();
         }
-        String token = (header ? "header:" : "body:") + side(context) + context.canonicalName() + '#' + side(member)
-                + member.canonicalName();
-        if (!pendingOwners.add(token)) {
+        OwnerLookup lookup = new OwnerLookup(header, key(context), key(member));
+        if (!pendingOwners.add(lookup)) {
             return Optional.of(TypeUse.Declared.of(parent.get().canonicalName()));
         }
         try {
@@ -268,16 +274,16 @@ public final class DeclarationIndex implements AutoCloseable {
             }
             return Optional.empty();
         } finally {
-            pendingOwners.remove(token);
+            pendingOwners.remove(lookup);
         }
     }
 
-    private TypeUse.Declared lexicalType(TypeHeader header, Set<String> pendingOwners) {
+    private TypeUse.Declared lexicalType(TypeHeader header, Set<OwnerLookup> pendingOwners) {
         List<TypeUse> variables = new ArrayList<>();
         for (int at = 0; at < header.typeParameters().size(); at++) {
             variables.add(new TypeUse.Variable(header.typeParameters().get(at), header.parameterKey(at)));
         }
-        return new TypeUse.Declared(header.canonicalName(), variables,
+        return new TypeUse.Declared(SpelledName.of(header.canonicalName()), variables,
                 implicitOwner(header, header, false, pendingOwners));
     }
 
@@ -290,9 +296,9 @@ public final class DeclarationIndex implements AutoCloseable {
      * {@code visited} holds the types met so far, by identity.
      */
     private Optional<TypeUse.Declared> asSuper(TypeUse.Declared use, Optional<TypeHeader> declaration,
-            TypeHeader target, Set<TypeHeader> visited, Set<String> pendingOwners) {
+            TypeHeader target, Set<TypeHeader> visited, Set<OwnerLookup> pendingOwners) {
         if (declaration.isEmpty()) {
-            return use.name().equals(target.canonicalName()) ? Optional.of(use) : Optional.empty();
+            return use.name().equals(SpelledName.of(target.canonicalName())) ? Optional.of(use) : Optional.empty();
         }
         TypeHeader header = declaration.get();
         if (header == target) {
@@ -340,13 +346,9 @@ public final class DeclarationIndex implements AutoCloseable {
         return Collections.newSetFromMap(new IdentityHashMap<>());
     }
 
-    /**
-     * Which side of a canonical name {@code header} is on, a named package or the unnamed package. A recursion guard
-     * keys a type by its side and its canonical name, so that the two types one canonical name can name never share a
-     * guard.
-     */
-    private String side(TypeHeader header) {
-        return packageOf(header).isEmpty() ? "unnamed:" : "named:";
+    /** What a recursion guard knows {@code header} by. */
+    private DeclarationKey key(TypeHeader header) {
+        return new DeclarationKey(packageOf(header).isUnnamed(), header.canonicalName());
     }
 
     /** Applies {@code environment} to every type variable of {@code use}, owners and arguments included. */
@@ -381,7 +383,7 @@ public final class DeclarationIndex implements AutoCloseable {
      *     recognize any marker: graphmaquina-core is missing from the classpath of the request
      */
     public boolean marks(@NonNull TypeHeader context, @NonNull TypeHeader.Marker marker,
-            @NonNull String annotationType) {
+            @NonNull TypeName annotationType) {
         return marks(context, marker, annotationType, false);
     }
 
@@ -390,7 +392,7 @@ public final class DeclarationIndex implements AutoCloseable {
      * {@link #resolveInHeader} does: a member type of the declaration named like the marker never hides it.
      */
     boolean marksInHeader(@NonNull TypeHeader declaration, @NonNull TypeHeader.Marker marker,
-            @NonNull String annotationType) {
+            @NonNull TypeName annotationType) {
         return marks(declaration, marker, annotationType, true);
     }
 
@@ -406,11 +408,11 @@ public final class DeclarationIndex implements AutoCloseable {
      * let through rather than refused.
      */
     boolean marksInLocalClass(@NonNull TypeHeader declaration, @NonNull TypeHeader.LocalMarker local,
-            @NonNull String annotationType) {
+            @NonNull TypeName annotationType) {
         if (!marks(declaration, local.marker(), annotationType, false)) {
             return false;
         }
-        String head = local.marker().name().split("\\.", -1)[0];
+        SimpleName head = local.marker().name().firstSegment();
         return !local.localTypes().contains(head)
                 && !localBinding(declaration, local, 0, head, new HashSet<>()).bound();
     }
@@ -419,14 +421,14 @@ public final class DeclarationIndex implements AutoCloseable {
      * What {@code name}, a simple name, means in the class bodies of {@code local} from the one at {@code from}
      * outwards, as far as the index can tell: a member type one of them declares or inherits, the first one found.
      */
-    private LocalBinding localBinding(TypeHeader declaration, TypeHeader.LocalMarker local, int from, String name,
-            Set<String> pending) {
+    private LocalBinding localBinding(TypeHeader declaration, TypeHeader.LocalMarker local, int from, SimpleName name,
+            Set<NameLookup> pending) {
         for (int at = from; at < local.scopes().size(); at++) {
             TypeHeader.LocalScope scope = local.scopes().get(at);
             if (scope.memberTypes().contains(name) || scope.supertypes().isEmpty()) {
                 return LocalBinding.UNKNOWN;
             }
-            for (String supertype : scope.supertypes().get()) {
+            for (SpelledName supertype : scope.supertypes().get()) {
                 Optional<TypeHeader> resolved = resolveLocally(declaration, local, at + 1, supertype, pending);
                 if (resolved.isEmpty()) {
                     return LocalBinding.UNKNOWN;
@@ -446,8 +448,8 @@ public final class DeclarationIndex implements AutoCloseable {
      * and then in the body of {@code declaration}; empty when the index cannot tell it.
      */
     private Optional<TypeHeader> resolveLocally(TypeHeader declaration, TypeHeader.LocalMarker local, int from,
-            String spelledName, Set<String> pending) {
-        List<String> segments = List.of(spelledName.split("\\.", -1));
+            SpelledName spelledName, Set<NameLookup> pending) {
+        List<SimpleName> segments = spelledName.segments();
         if (local.localTypes().contains(segments.get(0))) {
             return Optional.empty();
         }
@@ -458,9 +460,8 @@ public final class DeclarationIndex implements AutoCloseable {
         return head.type().flatMap((TypeHeader type) -> walk(type, segments.subList(1, segments.size()), pending));
     }
 
-    private boolean marks(TypeHeader context, TypeHeader.Marker marker, String annotationType, boolean header) {
-        String simpleName = annotationType.substring(annotationType.lastIndexOf('.') + 1);
-        if (!marker.name().equals(simpleName) && !marker.name().endsWith('.' + simpleName)) {
+    private boolean marks(TypeHeader context, TypeHeader.Marker marker, TypeName annotationType, boolean header) {
+        if (!marker.name().simpleName().equals(annotationType.simpleName())) {
             return false;
         }
         Optional<TypeHeader> resolved = lookup(context, marker.name(), header, new HashSet<>());
@@ -472,7 +473,7 @@ public final class DeclarationIndex implements AutoCloseable {
                     .orElseGet(() -> new CodegenException(DiagnosticCode.SG601, message));
         }
         return resolved.map((TypeHeader type) -> type.canonicalName().equals(annotationType)
-                && !packageOf(type).isEmpty()).orElse(Boolean.FALSE);
+                && !packageOf(type).isUnnamed()).orElse(Boolean.FALSE);
     }
 
     @Override
@@ -489,22 +490,23 @@ public final class DeclarationIndex implements AutoCloseable {
      * @throws CodegenException {@code SG603} when the class file of a binary of the unnamed package gives
      *     {@code spelledName} both to a type of a named package and to a type of the unnamed package
      */
-    private Optional<TypeHeader> lookup(TypeHeader context, String spelledName, boolean header,
-            Set<String> pending) {
-        List<String> segments = List.of(spelledName.split("\\.", -1));
+    private Optional<TypeHeader> lookup(TypeHeader context, SpelledName spelledName, boolean header,
+            Set<NameLookup> pending) {
+        List<SimpleName> segments = spelledName.segments();
         if (segments.size() == 1) {
-            return simple(context, spelledName, header, pending);
+            return simple(context, segments.get(0), header, pending);
         }
         boolean binary = context.origin().isEmpty();
-        if (binary && classpath.namesBothTypes(context, spelledName)) {
+        TypeName canonicalName = spelledName.canonical();
+        if (binary && classpath.namesBothTypes(context, canonicalName)) {
             throw new CodegenException(DiagnosticCode.SG603, "the class file of " + context.canonicalName()
                     + " of the unnamed package names both "
-                    + declared(spelledName, false).map(this::describe).orElse(spelledName) + " and "
-                    + declared(spelledName, true).map(this::describe).orElse(spelledName)
+                    + declared(canonicalName, false).map(this::describe).orElse(canonicalName.value()) + " and "
+                    + declared(canonicalName, true).map(this::describe).orElse(canonicalName.value())
                     + ", which the generator cannot tell apart by their canonical name; rename one of them");
         }
         Optional<TypeHeader> head = binary
-                && (!packageOf(context).isEmpty() || classpath.namesNamedType(context, spelledName))
+                && (!packageOf(context).isUnnamed() || classpath.namesNamedType(context, canonicalName))
                 ? Optional.empty()
                 : simple(context, segments.get(0), header, pending);
         if (head.isPresent()) {
@@ -516,9 +518,10 @@ public final class DeclarationIndex implements AutoCloseable {
         return qualified(segments, pending);
     }
 
-    private Optional<TypeHeader> simple(TypeHeader context, String name, boolean header, Set<String> pending) {
-        String token = (header ? "header:" : "simple:") + side(context) + context.canonicalName() + '#' + name;
-        if (!pending.add(token)) {
+    private Optional<TypeHeader> simple(TypeHeader context, SimpleName name, boolean header, Set<NameLookup> pending) {
+        NameLookup lookup =
+                new NameLookup(header ? NameLookup.Place.HEADER : NameLookup.Place.BODY, key(context), name);
+        if (!pending.add(lookup)) {
             return Optional.empty();
         }
         try {
@@ -530,8 +533,8 @@ public final class DeclarationIndex implements AutoCloseable {
             }
             TypeHeader.Scope scope = context.scope();
             Optional<TypeHeader> imported = unique(scope.singleImports().stream()
-                    .filter(single -> single.endsWith('.' + name))
-                    .map((String single) -> qualified(List.of(single.split("\\.", -1)), pending)
+                    .filter(single -> single.simpleName().equals(name))
+                    .map((SpelledName single) -> qualified(single.segments(), pending)
                             .filter((TypeHeader type) -> importable(type, scope.packageName())))
                     .toList(), name, context);
             if (imported.isPresent()) {
@@ -539,33 +542,33 @@ public final class DeclarationIndex implements AutoCloseable {
             }
             // In the unnamed package, a sibling's canonical name is its simple name. Code of a named package never
             // sees a type of the unnamed package, and a binary keeps its package outside its scope.
-            String packageName = packageOf(context);
-            Optional<TypeHeader> sibling =
-                    packageName.isEmpty() ? find(name) : declared(packageName + '.' + name, false);
+            PackageName packageName = packageOf(context);
+            TypeName siblingName = packageName.type(name);
+            Optional<TypeHeader> sibling = packageName.isUnnamed() ? find(siblingName) : declared(siblingName, false);
             if (sibling.isPresent()) {
                 return sibling;
             }
             Optional<TypeHeader> onDemand = unique(scope.onDemandImports().stream()
-                    .map((String prefix) -> qualified(List.of((prefix + '.' + name).split("\\.", -1)), pending)
+                    .map((SpelledName prefix) -> qualified(prefix.select(name).segments(), pending)
                             .filter((TypeHeader type) -> importable(type, scope.packageName())))
                     .toList(), name, context);
             if (onDemand.isPresent()) {
                 return onDemand;
             }
-            Optional<TypeHeader> javaLang = declared("java.lang." + name, false)
+            Optional<TypeHeader> javaLang = declared(PackageName.JAVA_LANG.type(name), false)
                     .filter((TypeHeader type) -> importable(type, scope.packageName()));
             if (javaLang.isPresent()) {
                 return javaLang;
             }
             // Every other declaration in scope shadows a module import, the implicit import of java.lang included.
             return unique(scope.moduleImports().stream()
-                    .flatMap((String module) -> classpath.exportedPackages(module).stream())
+                    .flatMap((ModuleName module) -> classpath.exportedPackages(module).stream())
                     .distinct()
-                    .map((String exported) -> qualified(List.of((exported + '.' + name).split("\\.", -1)), pending)
+                    .map((PackageName exported) -> qualified(exported.type(name).segments(), pending)
                             .filter((TypeHeader type) -> importable(type, scope.packageName())))
                     .toList(), name, context);
         } finally {
-            pending.remove(token);
+            pending.remove(lookup);
         }
     }
 
@@ -574,7 +577,7 @@ public final class DeclarationIndex implements AutoCloseable {
      * only offers accessible types (JLS 7.5), so a private type never, and one that is not public only to its
      * own package. The implicit on-demand import of {@code java.lang} follows the same rule.
      */
-    private boolean importable(TypeHeader type, String packageName) {
+    private boolean importable(TypeHeader type, PackageName packageName) {
         if (type.modifiers().contains(Modifier.PUBLIC)) {
             return true;
         }
@@ -601,43 +604,47 @@ public final class DeclarationIndex implements AutoCloseable {
      * declaration from {@code type} outwards may be private, and each one that is not public must belong to
      * {@code packageName} (JLS 6.6.1); the reason names the first declaration that fails.
      */
-    Optional<String> inaccessibility(@NonNull TypeHeader type, @NonNull String packageName) {
+    Optional<String> inaccessibility(@NonNull TypeHeader type, @NonNull PackageName packageName) {
         for (Optional<TypeHeader> current = Optional.of(type); current.isPresent();
                 current = enclosingDeclaration(current.get())) {
             TypeHeader declaration = current.get();
             if (declaration.modifiers().contains(Modifier.PRIVATE)) {
                 return Optional.of(declaration.canonicalName() + " is private");
             }
-            String declaringPackage = packageOf(declaration);
+            PackageName declaringPackage = packageOf(declaration);
             if (!declaration.modifiers().contains(Modifier.PUBLIC) && !declaringPackage.equals(packageName)) {
                 return Optional.of(declaration.canonicalName() + " is not public and belongs to "
-                        + (declaringPackage.isEmpty() ? "the unnamed package" : "package " + declaringPackage));
+                        + declaringPackage.describe());
             }
         }
         return Optional.empty();
     }
 
     /**
-     * Refuses the qualified names {@code unit}, a top-level type generated in {@code packageName}, must write when a
+     * Refuses the qualified names a top-level type generated in {@code packageName} must write when a
      * type the application or the JDK puts in scope there is named like the first segment of one of them: a type
      * that package declares, or a public type of {@code java.lang}, which every compilation unit imports on demand.
      * Inside the unit that type obscures the package of the same name (JLS 6.4.2), so the qualified name would mean
      * a member of the type instead. The types this generator creates in the package are checked by the emitters,
      * which know them.
      *
-     * @param names qualified names that each start with a package
-     * @throws CodegenException {@code SG603} naming the type and {@code unit}, anchored at {@code origin}
+     * @param unitDescription the generated type, as the diagnostic names it
+     * @param names the names, of types and of packages, as the generated type writes them, each with a dot and
+     *     starting with a package
+     * @throws CodegenException {@code SG603} naming the generated type and the one that obscures, anchored at
+     *     {@code origin}
      */
-    void requireUnobscured(@NonNull String packageName, @NonNull String unit, @NonNull List<String> names,
-            @NonNull SourceLocation origin) {
-        for (String name : names) {
-            String segment = name.substring(0, name.indexOf('.'));
-            Optional<TypeHeader> obscurer = find(packageName.isEmpty() ? segment : packageName + '.' + segment)
+    void requireUnobscured(@NonNull PackageName packageName, @NonNull String unitDescription,
+            @NonNull List<SpelledName> names, @NonNull SourceLocation origin) {
+        for (SpelledName name : names) {
+            SimpleName segment = name.firstSegment();
+            Optional<TypeHeader> obscurer = find(packageName.type(segment))
                     .filter((TypeHeader type) -> packageOf(type).equals(packageName))
-                    .or(() -> declared("java.lang." + segment, false)
+                    .or(() -> declared(PackageName.JAVA_LANG.type(segment), false)
                             .filter((TypeHeader type) -> importable(type, packageName)));
             if (obscurer.isPresent()) {
-                throw new CodegenException(DiagnosticCode.SG603, unit + " cannot name " + name + ": the type "
+                throw new CodegenException(DiagnosticCode.SG603, unitDescription + " cannot name " + name
+                        + ": the type "
                         + obscurer.get().canonicalName() + " obscures the package " + segment + " there", origin);
             }
         }
@@ -648,11 +655,10 @@ public final class DeclarationIndex implements AutoCloseable {
      * {@code header}, and is looked up there.
      */
     private Optional<TypeHeader> enclosingDeclaration(TypeHeader header) {
-        String packageName = packageOf(header);
-        int separator = header.canonicalName().lastIndexOf('.');
-        return separator > packageName.length()
-                ? declared(header.canonicalName().substring(0, separator), packageName.isEmpty())
-                : Optional.empty();
+        PackageName packageName = packageOf(header);
+        return header.canonicalName().within(packageName).qualifier().isEmpty()
+                ? Optional.empty()
+                : declared(header.canonicalName().declaringType(), packageName.isUnnamed());
     }
 
     /**
@@ -660,18 +666,16 @@ public final class DeclarationIndex implements AutoCloseable {
      * declares it, and the position of its declaration, or that the classpath declares it.
      */
     String describe(TypeHeader type) {
-        String packageName = packageOf(type);
-        return type.canonicalName() + " of "
-                + (packageName.isEmpty() ? "the unnamed package" : "package " + packageName)
+        return type.canonicalName() + " of " + packageOf(type).describe()
                 + type.origin().map((SourceLocation origin) -> " at " + origin.path() + ':' + origin.line())
                         .orElse(" on the classpath");
     }
 
     /**
-     * The package that declares {@code header}, empty for the unnamed package: as its source spells it, or, for a
+     * The package that declares {@code header}: as its source spells it, or, for a
      * header of the classpath, as {@link ClasspathDeclarations#packageOf} gives it.
      */
-    String packageOf(TypeHeader header) {
+    PackageName packageOf(TypeHeader header) {
         return header.origin().isPresent()
                 ? header.scope().packageName()
                 : classpath.packageOf(header);
@@ -686,9 +690,9 @@ public final class DeclarationIndex implements AutoCloseable {
     }
 
     /** Rejects a simple name that several imports offer at once instead of choosing one by order. */
-    private Optional<TypeHeader> unique(List<Optional<TypeHeader>> candidates, String name,
+    private Optional<TypeHeader> unique(List<Optional<TypeHeader>> candidates, SimpleName name,
             TypeHeader context) {
-        Set<String> found = new LinkedHashSet<>();
+        Set<TypeName> found = new LinkedHashSet<>();
         TypeHeader first = null;
         for (Optional<TypeHeader> candidate : candidates) {
             if (candidate.isPresent()) {
@@ -699,7 +703,8 @@ public final class DeclarationIndex implements AutoCloseable {
             }
         }
         if (found.size() > 1) {
-            String message = "the type " + name + " is ambiguous between " + String.join(" and ", found);
+            String message = "the type " + name + " is ambiguous between "
+                    + found.stream().map(TypeName::value).collect(Collectors.joining(" and "));
             throw context.origin()
                     .map(origin -> new CodegenException(DiagnosticCode.SG601, message, origin))
                     .orElseGet(() -> new CodegenException(DiagnosticCode.SG601, message));
@@ -714,9 +719,9 @@ public final class DeclarationIndex implements AutoCloseable {
      * remaining segments. No class of the unnamed package is in scope in an import (JLS 6.3), and code of a named
      * package never sees one, so a type of the unnamed package is never answered.
      */
-    private Optional<TypeHeader> qualified(List<String> segments, Set<String> pending) {
+    private Optional<TypeHeader> qualified(List<SimpleName> segments, Set<NameLookup> pending) {
         for (int length = segments.size(); length >= 2; length--) {
-            Optional<TypeHeader> owner = declared(String.join(".", segments.subList(0, length)), false);
+            Optional<TypeHeader> owner = declared(TypeName.of(segments.subList(0, length)), false);
             if (owner.isEmpty()) {
                 continue;
             }
@@ -729,9 +734,9 @@ public final class DeclarationIndex implements AutoCloseable {
         return Optional.empty();
     }
 
-    private Optional<TypeHeader> walk(TypeHeader owner, List<String> segments, Set<String> pending) {
+    private Optional<TypeHeader> walk(TypeHeader owner, List<SimpleName> segments, Set<NameLookup> pending) {
         TypeHeader current = owner;
-        for (String segment : segments) {
+        for (SimpleName segment : segments) {
             Optional<TypeHeader> next = memberType(current, segment, pending);
             if (next.isEmpty()) {
                 return Optional.empty();
@@ -748,14 +753,14 @@ public final class DeclarationIndex implements AutoCloseable {
      * the declaring header found here is the one whose canonical name is recorded. A member type {@code owner}
      * declares belongs to the package of {@code owner}, and is looked up there.
      */
-    private Optional<TypeHeader> memberType(TypeHeader owner, String simpleName, Set<String> pending) {
-        String token = "member:" + side(owner) + owner.canonicalName() + '.' + simpleName;
-        if (!pending.add(token)) {
+    private Optional<TypeHeader> memberType(TypeHeader owner, SimpleName simpleName, Set<NameLookup> pending) {
+        NameLookup lookup = new NameLookup(NameLookup.Place.MEMBERS, key(owner), simpleName);
+        if (!pending.add(lookup)) {
             return Optional.empty();
         }
         try {
             Optional<TypeHeader> declared =
-                    declared(owner.canonicalName() + '.' + simpleName, packageOf(owner).isEmpty());
+                    declared(owner.canonicalName().member(simpleName), packageOf(owner).isUnnamed());
             if (declared.isPresent()) {
                 return declared;
             }
@@ -775,7 +780,7 @@ public final class DeclarationIndex implements AutoCloseable {
             }
             return Optional.empty();
         } finally {
-            pending.remove(token);
+            pending.remove(lookup);
         }
     }
 
@@ -796,15 +801,11 @@ public final class DeclarationIndex implements AutoCloseable {
     private List<TypeHeader> enclosingChain(TypeHeader context) {
         List<TypeHeader> chain = new ArrayList<>();
         chain.add(context);
-        Map<String, TypeHeader> side = packageOf(context).isEmpty() ? unnamedSources : sources;
-        String enclosing = context.canonicalName();
-        while (enclosing.lastIndexOf('.') > 0) {
-            enclosing = enclosing.substring(0, enclosing.lastIndexOf('.'));
-            TypeHeader header = side.get(enclosing);
-            if (header == null) {
-                break;
-            }
-            chain.add(header);
+        Map<TypeName, TypeHeader> side = packageOf(context).isUnnamed() ? unnamedSources : sources;
+        TypeHeader enclosing = side.get(context.canonicalName().declaringType());
+        while (enclosing != null) {
+            chain.add(enclosing);
+            enclosing = side.get(enclosing.canonicalName().declaringType());
         }
         return chain;
     }

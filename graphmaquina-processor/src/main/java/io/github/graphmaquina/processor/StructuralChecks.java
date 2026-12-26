@@ -6,6 +6,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.codegen.emit.SymbolNames;
 import io.github.graphmaquina.codegen.model.MachineParameter;
+import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.dsl.MachineOutlineValidator;
 import io.github.graphmaquina.error.InvalidGraphException;
@@ -495,7 +496,7 @@ final class StructuralChecks {
      */
     static String companion(String declaration) {
         try {
-            return "the generated " + SymbolNames.runtimeName(declaration);
+            return "the generated " + SymbolNames.runtimeName(new SpelledName(declaration));
         } catch (IllegalArgumentException unnamed) {
             return "the companion of " + declaration;
         }

@@ -13,6 +13,7 @@ import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.manifest.OwnedOutputs;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.output.CompilationOutputs;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.File;
@@ -318,14 +319,14 @@ class RepeatedCompilationTest {
 
     private static List<String> symbols(GenerationRequest request) {
         try {
-            return ManifestCodec.readExports(request.classesOutput().resolve(PUBLISHED))
-                    .model().symbols().stream().map(SymbolDescriptor::qualifiedName).sorted().toList();
+            return ManifestCodec.readExports(request.classesOutput().resolve(PUBLISHED)).model().symbols().stream()
+                    .map(SymbolDescriptor::qualifiedName).sorted().map(TypeName::value).toList();
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
     }
 
     private static List<String> graphs(ExportIndex index) {
-        return index.model().graphs().stream().map(GraphDescriptor::facade).toList();
+        return index.model().graphs().stream().map(GraphDescriptor::facade).map(TypeName::value).toList();
     }
 }

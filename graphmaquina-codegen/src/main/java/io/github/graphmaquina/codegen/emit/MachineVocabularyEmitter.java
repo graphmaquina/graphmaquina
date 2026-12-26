@@ -7,7 +7,10 @@ import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.SharedTypeNames;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.AutomaticOrder;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Check;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Choice;
@@ -69,14 +72,14 @@ final class MachineVocabularyEmitter {
     }
 
     /** The canonical name of the vocabulary class generated for {@code graph}, in the facade's own package. */
-    static String vocabularyName(GraphDescriptor graph) {
-        return SymbolNames.qualified(graph.packageName(), hostName(graph) + "Graph");
+    static TypeName vocabularyName(GraphDescriptor graph) {
+        return graph.packageName().type(new SimpleName(hostName(graph) + "Graph"));
     }
 
     /** The normalized host name, with invalid spellings anchored to their machine declaration. */
-    static String hostName(GraphDescriptor graph) {
+    static SimpleName hostName(GraphDescriptor graph) {
         try {
-            return SymbolNames.hostName(SymbolNames.nameWithin(graph.packageName(), graph.facade()));
+            return SymbolNames.hostName(graph.facade().within(graph.packageName()));
         } catch (IllegalArgumentException invalid) {
             throw new CodegenException(DiagnosticCode.SG603, "the machine " + graph.facade() + ": "
                 + invalid.getMessage(), graph.origin());
@@ -84,10 +87,9 @@ final class MachineVocabularyEmitter {
     }
 
     /** The canonical names of every annotation the vocabulary of {@code graph} declares, in declaration order. */
-    static List<String> annotationTypes(GraphDescriptor graph) {
-        String vocabulary = vocabularyName(graph);
-        return ANNOTATIONS.stream()
-            .map((VocabularyAnnotation annotation) -> vocabulary + '.' + annotation.simpleName()).toList();
+    static List<TypeName> annotationTypes(GraphDescriptor graph) {
+        TypeName vocabulary = vocabularyName(graph);
+        return ANNOTATIONS.stream().map(VocabularyAnnotation::simpleName).map(vocabulary::member).toList();
     }
 
     /**
@@ -97,12 +99,10 @@ final class MachineVocabularyEmitter {
      * @throws CodegenException {@code SG603} if a nested annotation of the vocabulary, or a top-level type generated
      *     in its package, takes over the first segment of the machine or of one of its enums
      */
-    static GeneratedSource emit(GraphDescriptor graph, Map<String, Set<String>> generated) {
-        String vocabulary = vocabularyName(graph);
-        String simpleName = SymbolNames.nameWithin(graph.packageName(), vocabulary);
-        String machine = graph.facade();
-        String state = graph.stateType();
-        String transition = graph.transitionType();
+    static GeneratedSource emit(GraphDescriptor graph, Map<PackageName, Set<SimpleName>> generated) {
+        TypeName vocabulary = vocabularyName(graph);
+        SimpleName simpleName = vocabulary.simpleName();
+        TypeName machine = graph.facade();
         requireMachineTypesNameable(graph, simpleName, generated);
 
         JavaSource source = new JavaSource();
@@ -116,8 +116,9 @@ final class MachineVocabularyEmitter {
         source.line("");
         source.line("private " + simpleName + "() {");
         source.line("}");
-        nested(new VocabularyWriter(source, new SimpleName(simpleName),
-            VocabularyWriter.argument(GeneratedVocabulary.MACHINE, machine)), machine, state, transition);
+        nested(new VocabularyWriter(source, simpleName,
+            VocabularyWriter.argument(GeneratedVocabulary.MACHINE, machine)), machine,
+            RenderedType.of(graph.stateType()), RenderedType.of(graph.transitionType()));
         source.outdent();
         source.line("}");
         return new GeneratedSource(vocabulary, source.toString());
@@ -127,7 +128,8 @@ final class MachineVocabularyEmitter {
      * Writes the annotations nested in the vocabulary of {@code machine}, whose state and transition types are
      * {@code state} and {@code transition}, in the order {@link #ANNOTATIONS} names them.
      */
-    private static void nested(VocabularyWriter writer, String machine, String state, String transition) {
+    private static void nested(VocabularyWriter writer, TypeName machine, RenderedType state,
+            RenderedType transition) {
         String link = "{@link " + machine + "}";
         definition(writer, machine, state);
         statePolicy(writer, machine, state);
@@ -150,11 +152,11 @@ final class MachineVocabularyEmitter {
      *
      * @param generated the simple names of the top-level types generated in each package
      */
-    private static void requireMachineTypesNameable(GraphDescriptor graph, String simpleName,
-            Map<String, Set<String>> generated) {
-        String machine = graph.facade();
-        String state = graph.stateType();
-        String transition = graph.transitionType();
+    private static void requireMachineTypesNameable(GraphDescriptor graph, SimpleName simpleName,
+            Map<PackageName, Set<SimpleName>> generated) {
+        TypeName machine = graph.facade();
+        TypeName state = graph.stateType();
+        TypeName transition = graph.transitionType();
         String unit = "the vocabulary " + simpleName;
         Map<SimpleName, String> meanings = ApiEmitter.meanings(simpleName, graph.packageName(),
             ANNOTATIONS.stream().map(VocabularyAnnotation::simpleName).toList(), generated);
@@ -165,53 +167,54 @@ final class MachineVocabularyEmitter {
             transition, graph.origin());
     }
 
-    private static void definition(VocabularyWriter writer, String machine, String state) {
+    private static void definition(VocabularyWriter writer, TypeName machine, RenderedType state) {
         writer.open(VocabularyAnnotation.DEFINITION,
             "Declares the graph of {@link " + machine + "}: its initial state, its terminal states,",
             "the states a cycle may return to, when the machine takes its automatic edges, the properties",
             "reading the entity's identity and state, and the default hook edges inherit unless they declare their",
             "own.");
         writer.element(state, Definition.INITIAL, "the initial state, from which every state must be reachable");
-        writer.element(state + "[]", Definition.TERMINALS, "{}",
+        writer.element(state.array(), Definition.TERMINALS, "{}",
             "the terminal states, which no edge leaves; none by default");
-        writer.element(state + "[]", Definition.ALLOWS_CYCLE, "{}",
+        writer.element(state.array(), Definition.ALLOWS_CYCLE, "{}",
             "the states that allow a cycle, one of which every cycle must pass through; none by default");
-        writer.element(SharedTypeNames.AUTOMATIC_CHAIN, Definition.AUTOMATIC_CHAIN,
+        writer.element(RenderedType.of(SharedTypeNames.AUTOMATIC_CHAIN), Definition.AUTOMATIC_CHAIN,
             SharedTypeNames.AUTOMATIC_CHAIN + "." + AutomaticChain.AFTER_COMMIT.name(),
             "when the machine takes its automatic edges; after a commit by default");
-        writer.element(symbolClass(PropertySymbol.class), Definition.STATE,
+        writer.element(classOf(PropertySymbol.class), Definition.STATE,
             "the property that reads and writes the state of the entity");
-        writer.element(symbolClass(PropertySymbol.class), Definition.ID,
+        writer.element(classOf(PropertySymbol.class), Definition.ID,
             "the property that reads the identity of the entity");
-        writer.array(symbolClass(HookSymbol.class), Definition.AFTER_COMMIT,
+        writer.array(classOf(HookSymbol.class), Definition.AFTER_COMMIT,
             "Default hook for ACTION/MOVE edges; an edge hook replaces it. Empty inherits on an edge.",
             "",
             "@return the default hook, at most one; none by default");
         writer.close();
     }
 
-    private static void statePolicy(VocabularyWriter writer, String machine, String state) {
+    private static void statePolicy(VocabularyWriter writer, TypeName machine, RenderedType state) {
         writer.open(VocabularyAnnotation.STATE_POLICY,
             "Gives the states it names of {@link " + machine + "} the reason every identifier each of",
             "them declares no edge for is refused with. A state named twice, in one policy or in two, is refused.");
-        writer.element(state + "[]", StatePolicy.STATE,
+        writer.element(state.array(), StatePolicy.STATE,
             "the states whose refusals the policy words; with none, it words nothing");
-        writer.element("java.lang.String", StatePolicy.OTHERWISE,
+        writer.element(RenderedType.of(String.class), StatePolicy.OTHERWISE,
             "the reason an identifier with no edge from one of those states is refused with");
         writer.close();
     }
 
     /** The elements of {@code Transition} that mark an edge as a gate or as external. */
     private static void edgeKinds(VocabularyWriter writer) {
-        writer.element("boolean", Transition.GATE, "false",
+        writer.element(RenderedType.of(boolean.class), Transition.GATE, "false",
             "whether the edge is a gate, a self-loop that declares guards at most, needs no {@code allowsCycle} and"
                 + " takes no operation, only checks; false by default");
-        writer.element("boolean", Transition.EXTERNAL, "false",
+        writer.element(RenderedType.of(boolean.class), Transition.EXTERNAL, "false",
             "whether the edge is external, one that leads to another state and declares nothing else, takes no"
                 + " operation and no check; false by default");
     }
 
-    private static void transition(VocabularyWriter writer, String machine, String state, String transition) {
+    private static void transition(VocabularyWriter writer, TypeName machine, RenderedType state,
+            RenderedType transition) {
         writer.open(VocabularyAnnotation.TRANSITION,
             "Declares one edge of {@link " + machine + "}, identified by {@code id} from each of",
             "its origins. An absent {@code action} makes the edge a move; a single action makes it an action.",
@@ -226,17 +229,17 @@ final class MachineVocabularyEmitter {
             "had no edge for it. An {@code external} edge is one another system takes: it counts for the structure,",
             "while this machine never takes it.</p>");
         writer.element(transition, Transition.ID, "the identifier of the edge");
-        writer.element(state + "[]", Transition.FROM, "the states the edge leaves, at least one");
+        writer.element(state.array(), Transition.FROM, "the states the edge leaves, at least one");
         writer.element(state, Transition.TO, "the state the edge enters");
-        writer.element(symbolClass(ActionSymbol.class) + "[]", Transition.ACTION, "{}",
+        writer.element(classOf(ActionSymbol.class).array(), Transition.ACTION, "{}",
             "the action of the edge, at most one; none makes the edge a move");
-        writer.element(symbolClass(GuardSymbol.class) + "[]", Transition.GUARDS, "{}",
+        writer.element(classOf(GuardSymbol.class).array(), Transition.GUARDS, "{}",
             "the guards of the edge, run in declaration order; none by default");
-        writer.element(transition + "[]", Transition.ON_FAILURE, "{}",
+        writer.element(transition.array(), Transition.ON_FAILURE, "{}",
             "the fallback transition of a failure no recovery rule takes, at most one; none by default");
-        writer.element("java.lang.Class<? extends java.lang.Throwable>[]", Transition.FAILS_ON, "{}",
+        writer.element(classOf(Throwable.class).array(), Transition.FAILS_ON, "{}",
             "the throwable types of the action admitted as failures, for {@code onFailure}; none by default");
-        writer.array(writer.reference(VocabularyAnnotation.RECOVERY), Transition.RECOVERIES,
+        writer.array(new RenderedType(writer.reference(VocabularyAnnotation.RECOVERY).value()), Transition.RECOVERIES,
             "The recovery rules of this edge, each a {@link " + writer.reference(VocabularyAnnotation.RECOVERY)
                 + "}, which need an action.",
             "A failed outcome or a throwable of the action takes the transition of the rule that selects",
@@ -245,21 +248,21 @@ final class MachineVocabularyEmitter {
             "entered without its guards or any recovery of its own.",
             "",
             "@return the recovery rules, none by default");
-        writer.element(Timeout.class.getName() + "[]", Transition.TIMEOUT, "{}",
+        writer.element(RenderedType.of(Timeout.class).array(), Transition.TIMEOUT, "{}",
             "the timeout of the asynchronous action, at most one; none by default");
-        writer.element("boolean", Transition.AUTOMATIC, "false",
+        writer.element(RenderedType.of(boolean.class), Transition.AUTOMATIC, "false",
             "whether the edge is automatic, tried from its origin after a commit, or only on advance when the"
                 + " Definition's automaticChain is ON_ADVANCE; false by default");
-        writer.element("boolean", Transition.ON_FAILURE_CONTINUES, "false",
+        writer.element(RenderedType.of(boolean.class), Transition.ON_FAILURE_CONTINUES, "false",
             "whether the {@code onFailure} route continues the chain of automatic attempts; false by default");
         edgeKinds(writer);
-        writer.element(symbolClass(HookSymbol.class) + "[]", Transition.AFTER_COMMIT, "{}",
+        writer.element(classOf(HookSymbol.class).array(), Transition.AFTER_COMMIT, "{}",
             "the hook run after the edge commits, at most one; none inherits the default hook of the"
                 + " {@code Definition}, except on a gate or an external edge, which this machine never commits");
         writer.close();
     }
 
-    private static void recovery(VocabularyWriter writer, String machine, String transition) {
+    private static void recovery(VocabularyWriter writer, TypeName machine, RenderedType transition) {
         writer.open(VocabularyAnnotation.RECOVERY,
             "One recovery rule in the {@code recoveries} of a {@link "
                 + writer.reference(VocabularyAnnotation.TRANSITION) + "} of",
@@ -278,29 +281,30 @@ final class MachineVocabularyEmitter {
             "",
             "<p>With {@code continueChain} the rule also continues the chain of automatic attempts: the chain goes on",
             "from the state the transition enters, which must have an automatic edge.</p>");
-        writer.element("java.lang.Class<? extends " + FailureKind.class.getName() + ">", Recovery.KIND,
+        writer.element(classOf(FailureKind.class), Recovery.KIND,
             "the failure kind the rule takes");
         writer.element(transition, Recovery.TRANSITION,
             "the transition the rule takes, resolved from the origin the entity is in");
-        writer.element("java.lang.Class<? extends java.lang.Throwable>[]", Recovery.FAILS_ON, "{}",
+        writer.element(classOf(Throwable.class).array(), Recovery.FAILS_ON, "{}",
             "the throwable types of the action the rule takes; none by default");
-        writer.element("boolean", Recovery.CONTINUE_CHAIN, "false",
+        writer.element(RenderedType.of(boolean.class), Recovery.CONTINUE_CHAIN, "false",
             "whether the rule continues the chain of automatic attempts after it takes its transition;"
                 + " false by default");
         writer.close();
     }
 
-    private static void reject(VocabularyWriter writer, String machine, String state, String transition) {
+    private static void reject(VocabularyWriter writer, TypeName machine, RenderedType state,
+            RenderedType transition) {
         writer.open(VocabularyAnnotation.REJECT,
             "Refuses one identifier of {@link " + machine + "} from one state, with an explicit",
             "reason that overrides that state's policy.");
         writer.element(state, Reject.FROM, "the state the identifier is refused from");
         writer.element(transition, Reject.TRANSITION, "the identifier refused");
-        writer.element("java.lang.String", Reject.REASON, "the reason the identifier is refused with");
+        writer.element(RenderedType.of(String.class), Reject.REASON, "the reason the identifier is refused with");
         writer.close();
     }
 
-    private static void check(VocabularyWriter writer, String machine, String transition) {
+    private static void check(VocabularyWriter writer, TypeName machine, RenderedType transition) {
         writer.open(VocabularyAnnotation.CHECK,
             "Declares a method of {@link " + machine + "} that checks, without running it, whether the",
             "operation that owns {@code id} may pass its admission conditions now.");
@@ -308,26 +312,27 @@ final class MachineVocabularyEmitter {
         writer.close();
     }
 
-    private static void choice(VocabularyWriter writer, String machine, String transition) {
+    private static void choice(VocabularyWriter writer, TypeName machine, RenderedType transition) {
         writer.open(VocabularyAnnotation.CHOICE,
             "Declares a method of {@link " + machine + "} that runs, or checks without running it,",
             "the first of its candidate identifiers that is admitted for the entity in the state it is in now.");
-        writer.element(transition + "[]", Choice.VALUE, "the candidate identifiers, in the order a call tries them");
+        writer.element(transition.array(), Choice.VALUE, "the candidate identifiers, in the order a call tries them");
         writer.close();
     }
 
-    private static void automaticOrder(VocabularyWriter writer, String machine, String state, String transition) {
+    private static void automaticOrder(VocabularyWriter writer, TypeName machine, RenderedType state,
+            RenderedType transition) {
         writer.open(VocabularyAnnotation.AUTOMATIC_ORDER,
             "Orders the automatic edges that leave one state of {@link " + machine + "}: the chain tries",
             "them in the order {@code transitions} names them, each exactly once.");
         writer.element(state, AutomaticOrder.FROM, "the state whose automatic edges the order sorts");
-        writer.element(transition + "[]", AutomaticOrder.TRANSITIONS,
+        writer.element(transition.array(), AutomaticOrder.TRANSITIONS,
             "the identifiers of those edges, in the order the chain tries them");
         writer.close();
     }
 
-    /** The type of an element naming a generated symbol of {@code category}, a StateGraph symbol interface. */
-    static String symbolClass(Class<?> category) {
-        return "java.lang.Class<? extends " + category.getName() + ">";
+    /** The type of an element that names a class of {@code bound} or below it, such as a generated symbol. */
+    static RenderedType classOf(Class<?> bound) {
+        return new RenderedType("java.lang.Class<? extends " + bound.getName() + ">");
     }
 }

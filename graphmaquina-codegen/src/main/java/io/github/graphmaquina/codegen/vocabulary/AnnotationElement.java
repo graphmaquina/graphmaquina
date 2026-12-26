@@ -7,9 +7,9 @@ import io.github.graphmaquina.codegen.name.MemberName;
  * and the uses of {@code GeneratedVocabulary} and {@code GeneratedSymbol}, with the same constants the processor reads
  * them with, so an element renamed on one side is renamed on the other.
  *
- * <p>There is one enum per annotation, named like it, because a name does not mean one thing: {@code state} is a property
- * in {@code Definition}, the states of the machine in {@code StatePolicy} and a state of the owner in {@code Watch}. The
- * name Java gives an element is the constant's in camel case.</p>
+ * <p>There is one enum per annotation, named like it, because a name does not mean one thing: {@code state} is a
+ * property in {@code Definition}, the states of the machine in {@code StatePolicy} and a state of the owner in
+ * {@code Watch}. The name Java gives an element is the constant's in camel case.</p>
  */
 public sealed interface AnnotationElement {
 

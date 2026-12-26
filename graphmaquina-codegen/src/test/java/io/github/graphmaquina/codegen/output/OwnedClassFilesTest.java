@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
@@ -85,13 +86,14 @@ class OwnedClassFilesTest {
                 "Docs$1Outer.class", "Docs$Manual$1Helper$Member.class", "Docs$Manual$1Helper.class",
                 "Docs$Manual.class", "Docs$Transition.class", "Docs.class")), names(classes.resolve("fx")));
 
-        List<Path> owned = OwnedClassFiles.enumerate(classes, Set.of("fx.Docs"));
+        List<Path> owned = OwnedClassFiles.enumerate(classes, Set.of(new TypeName("fx.Docs")));
 
         assertEquals(new TreeSet<>(List.of("Docs$1$1Local$1.class", "Docs$1$1Local.class", "Docs$1.class",
                 "Docs$1Outer$Member$1.class", "Docs$1Outer$Member$Deep.class", "Docs$1Outer$Member.class",
                 "Docs$1Outer.class", "Docs$Transition.class", "Docs.class")), fileNames(owned));
         assertEquals(new TreeSet<>(List.of("Docs$Manual$1Helper$Member.class", "Docs$Manual$1Helper.class",
-                "Docs$Manual.class")), fileNames(OwnedClassFiles.enumerate(classes, Set.of("fx.Docs$Manual"))));
+                "Docs$Manual.class")), fileNames(OwnedClassFiles.enumerate(classes,
+                Set.of(new TypeName("fx.Docs$Manual")))));
     }
 
     /**
@@ -108,7 +110,7 @@ class OwnedClassFilesTest {
                 classFile("fx/Docs$2", "Docs.java", Map.of("fx/Docs$2", "fx/Docs$1", "fx/Docs$1", ""), ""));
 
         List<Path> owned = assertTimeoutPreemptively(Duration.ofSeconds(10),
-                () -> OwnedClassFiles.enumerate(classes, Set.of("fx.Docs")));
+                () -> OwnedClassFiles.enumerate(classes, Set.of(new TypeName("fx.Docs"))));
 
         assertEquals(List.of(), owned);
     }
@@ -140,7 +142,7 @@ class OwnedClassFilesTest {
         Path classes = compile(Map.of("fx.Docs", unit.formatted("fx", members), "ax.Docs",
                 unit.formatted("ax", members)));
 
-        List<Path> owned = OwnedClassFiles.enumerate(classes, Set.of("fx.Docs", "ax.Docs"));
+        List<Path> owned = OwnedClassFiles.enumerate(classes, Set.of(new TypeName("fx.Docs"), new TypeName("ax.Docs")));
 
         List<Path> expected = new ArrayList<>();
         for (String packageName : List.of("ax", "fx")) {
@@ -174,7 +176,7 @@ class OwnedClassFilesTest {
         Files.delete(classes.resolve("fx/Docs$Transition.class"));
         Files.delete(classes.resolve("fx/Docs$1Outer.class"));
 
-        List<Path> owned = OwnedClassFiles.enumerate(classes, Set.of("fx.Docs"));
+        List<Path> owned = OwnedClassFiles.enumerate(classes, Set.of(new TypeName("fx.Docs")));
 
         assertEquals(new TreeSet<>(List.of("Docs$Transition$Deep.class", "Docs.class")), fileNames(owned));
     }
@@ -189,7 +191,7 @@ class OwnedClassFilesTest {
         Path member = Files.write(classes.resolve("fx/Docs$Member.class"),
                 classFile("fx/Docs$Member", "Docs.java", Map.of("fx/Docs$Member", "fx/Docs"), ""));
 
-        assertEquals(List.of(local, member), OwnedClassFiles.enumerate(classes, Set.of("fx.Docs")));
+        assertEquals(List.of(local, member), OwnedClassFiles.enumerate(classes, Set.of(new TypeName("fx.Docs"))));
     }
 
     /**
@@ -204,7 +206,7 @@ class OwnedClassFilesTest {
         Files.createDirectory(classes.resolve("fx/Docs$data.class"));
 
         assertEquals(List.of(classes.resolve("fx/Docs.class")),
-                OwnedClassFiles.enumerate(classes, Set.of("fx.Docs")));
+                OwnedClassFiles.enumerate(classes, Set.of(new TypeName("fx.Docs"))));
     }
 
     /**
@@ -281,7 +283,7 @@ class OwnedClassFilesTest {
     private String refusal(byte[] bytes) throws IOException {
         unit(bytes);
         return assertThrows(IOException.class, () -> OwnedClassFiles.enumerate(directory.resolve("classes"),
-                Set.of("fx.Docs"))).getMessage();
+                Set.of(new TypeName("fx.Docs")))).getMessage();
     }
 
     /**

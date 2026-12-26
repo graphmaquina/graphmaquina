@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -44,12 +46,10 @@ class BootstrapTest {
 
         List<Bootstrap.OriginalSource> sources = Bootstrap.read(request(List.of(root))).sources();
 
-        assertEquals(List.of(
-                new Bootstrap.OriginalSource(root.resolve("fx/Helpers.java"), "src/fx/Helpers.java",
-                        "fx/Helpers.java", List.of("fx.Helpers", "fx.DocRefs")),
+        assertEquals(List.of(new Bootstrap.OriginalSource(root.resolve("fx/Helpers.java"), "src/fx/Helpers.java",
+                "fx/Helpers.java", List.of(new TypeName("fx.Helpers"), new TypeName("fx.DocRefs"))),
                 new Bootstrap.OriginalSource(root.resolve("fx/Order.java"), "src/fx/Order.java", "fx/Order.java",
-                        List.of("fx.Order"))),
-                sources);
+                List.of(new TypeName("fx.Order")))), sources);
     }
 
     /** A source root that is itself a link is walked through, as javac reads the files behind it. */
@@ -62,7 +62,7 @@ class BootstrapTest {
         List<Bootstrap.OriginalSource> sources = Bootstrap.read(request(List.of(root))).sources();
 
         assertEquals(List.of(new Bootstrap.OriginalSource(root.resolve("fx/Helpers.java"), "src/fx/Helpers.java",
-                "fx/Helpers.java", List.of("fx.Helpers", "fx.DocRefs"))), sources);
+                "fx/Helpers.java", List.of(new TypeName("fx.Helpers"), new TypeName("fx.DocRefs")))), sources);
     }
 
     /** A package directory that is a link inside a real source root is walked through as well. */
@@ -76,7 +76,7 @@ class BootstrapTest {
         List<Bootstrap.OriginalSource> sources = Bootstrap.read(request(List.of(root))).sources();
 
         assertEquals(List.of(new Bootstrap.OriginalSource(root.resolve("fx/Helpers.java"), "src/fx/Helpers.java",
-                "fx/Helpers.java", List.of("fx.Helpers", "fx.DocRefs"))), sources);
+                "fx/Helpers.java", List.of(new TypeName("fx.Helpers"), new TypeName("fx.DocRefs")))), sources);
     }
 
     /**
@@ -92,7 +92,7 @@ class BootstrapTest {
         List<Bootstrap.OriginalSource> sources = Bootstrap.read(request(List.of(root))).sources();
 
         assertEquals(List.of(new Bootstrap.OriginalSource(root.resolve("fx/Helpers.java"), "src/fx/Helpers.java",
-                "fx/Helpers.java", List.of("fx.Helpers", "fx.DocRefs"))), sources);
+                "fx/Helpers.java", List.of(new TypeName("fx.Helpers"), new TypeName("fx.DocRefs")))), sources);
     }
 
     /**
@@ -113,8 +113,8 @@ class BootstrapTest {
 
         assertEquals(List.of("legacy/fx/DocsGraph.java", "fx/Odd.java", "Loose.java"),
                 sources.stream().map(Bootstrap.OriginalSource::path).toList());
-        assertEquals(List.of(List.of("legacy.fx.DocsGraph"), List.of("fx.Odd"), List.of("Loose")),
-                sources.stream().map(Bootstrap.OriginalSource::types).toList());
+        assertEquals(List.of(List.of(new TypeName("legacy.fx.DocsGraph")), List.of(new TypeName("fx.Odd")),
+                List.of(new TypeName("Loose"))), sources.stream().map(Bootstrap.OriginalSource::types).toList());
     }
 
     /** The sources are read in the order the request names them, the files of each directory in sorted order. */
@@ -226,8 +226,8 @@ class BootstrapTest {
             SourceFiles.write(root, Map.of(name, machines.get(name)));
             reversed.add(root);
         }
-        assertEquals(List.of("fx.Alpha", "fx.Beta"), Bootstrap.read(request(reversed)).model().graphs().stream()
-                .map(GraphDescriptor::facade).toList());
+        assertEquals(List.of(new TypeName("fx.Alpha"), new TypeName("fx.Beta")),
+                Bootstrap.read(request(reversed)).model().graphs().stream().map(GraphDescriptor::facade).toList());
 
         List<Path> refused = new ArrayList<>();
         for (String name : List.of("Second", "First")) {
@@ -264,6 +264,6 @@ class BootstrapTest {
     private GenerationRequest request(List<Path> sources) {
         return new GenerationRequest(project, sources, SourceFiles.classpath(), project.resolve("generated"),
                 project.resolve("processor-generated"), project.resolve("classes"), project.resolve("work"),
-                "fx:test:main");
+                new CompilationId("fx:test:main"));
     }
 }

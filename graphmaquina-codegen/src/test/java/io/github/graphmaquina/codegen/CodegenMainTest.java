@@ -10,6 +10,7 @@ import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.SourceLocation;
+import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
@@ -346,10 +347,9 @@ class CodegenMainTest {
     /** The same, with {@code sources} as the fixture. */
     private Path request(List<Path> classpath, Map<String, String> sources) throws IOException {
         SourceFiles.write(directory.resolve("originals"), sources);
-        GenerationRequest request = new GenerationRequest(directory,
-                List.of(directory.resolve("originals")), classpath,
+        GenerationRequest request = new GenerationRequest(directory, List.of(directory.resolve("originals")), classpath,
                 directory.resolve("bootstrap"), directory.resolve("processor"), directory.resolve("classes"),
-                directory.resolve("work"), "fx:test:main");
+                directory.resolve("work"), new CompilationId("fx:test:main"));
         Path file = directory.resolve("request.json");
         ManifestCodec.writeRequest(file, request);
         return file;
@@ -402,7 +402,7 @@ class CodegenMainTest {
     private byte[] writeProvisionalIndex() throws IOException {
         Path pending = directory.resolve("classes").resolve(PENDING);
         Files.createDirectories(pending.getParent());
-        ManifestCodec.writeExports(pending, new ExportIndex(2, ToolVersion.current(), "fx:test:main",
+        ManifestCodec.writeExports(pending, new ExportIndex(2, ToolVersion.current(), new CompilationId("fx:test:main"),
                 new GenerationModel(List.of(), List.of()), List.of()));
         return Files.readAllBytes(pending);
     }
@@ -411,8 +411,8 @@ class CodegenMainTest {
     private void writeProcessorInventory() throws IOException {
         CompileManifest manifest =
                 ManifestCodec.readCompile(directory.resolve("work/annotation-manifest.json"));
-        Files.writeString(Path.of(manifest.processorInventory()),
-                "{\n  \"schemaVersion\": 2,\n  \"generatedTypes\": []\n}\n", StandardCharsets.UTF_8);
+        Files.writeString(manifest.processorInventory(), "{\n  \"schemaVersion\": 2,\n  \"generatedTypes\": []\n}\n",
+                StandardCharsets.UTF_8);
     }
 
     private static List<Path> javaFiles(Path root) {

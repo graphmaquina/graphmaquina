@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -57,16 +58,17 @@ class PublicationFailureTest {
         Path file = prepared.generation().annotationManifest();
         CompileManifest manifest = ManifestCodec.readCompile(file);
         ManifestCodec.writeCompile(file, new CompileManifest(manifest.schemaVersion(), manifest.toolVersion(),
-                manifest.local(), manifest.dependencies(), elsewhere.toString(), manifest.ownedSources()));
+                manifest.local(), manifest.dependencies(), elsewhere, manifest.ownedSources()));
 
         Compilation.Result result = Compilation.compileWithoutLifecycle(prepared, List.of());
 
         assertAll(() -> assertTrue(result.success(), result.describe()),
-                () -> assertEquals(List.of("fx.DocsRuntime"), ManifestCodec.readProcessorInventory(elsewhere)));
+                () -> assertEquals(List.of(new TypeName("fx.DocsRuntime")),
+                ManifestCodec.readProcessorInventory(elsewhere)));
     }
 
     /** Where the manifest of {@code prepared} places the inventory. */
     private static Path inventory(Compilation.Prepared prepared) throws IOException {
-        return Path.of(ManifestCodec.readCompile(prepared.generation().annotationManifest()).processorInventory());
+        return ManifestCodec.readCompile(prepared.generation().annotationManifest()).processorInventory();
     }
 }

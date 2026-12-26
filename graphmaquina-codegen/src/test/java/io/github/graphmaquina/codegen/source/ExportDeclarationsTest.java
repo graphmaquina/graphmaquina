@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.sun.source.util.JavacTask;
 import io.github.graphmaquina.annotation.internal.SymbolKind;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
@@ -14,35 +13,23 @@ import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.PropertyDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import javax.lang.model.element.ExecutableElement;
-import javax.lang.model.element.TypeElement;
-import javax.lang.model.element.VariableElement;
-import javax.lang.model.type.ArrayType;
-import javax.lang.model.type.DeclaredType;
-import javax.lang.model.type.TypeKind;
-import javax.lang.model.type.TypeMirror;
-import javax.lang.model.util.ElementFilter;
-import javax.tools.Diagnostic;
-import javax.tools.DiagnosticCollector;
-import javax.tools.JavaCompiler;
-import javax.tools.JavaFileObject;
-import javax.tools.StandardJavaFileManager;
-import javax.tools.StandardLocation;
-import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -89,8 +76,9 @@ class ExportDeclarationsTest {
                     }
                     """));
 
-        assertEquals(List.of("fx.BaseActionsRefs.Authorize", "fx.ConcreteActionsRefs.Authorize",
-                        "fx.ConcreteActionsRefs.Check"),
+        assertEquals(List.of(new TypeName("fx.BaseActionsRefs.Authorize"),
+                new TypeName("fx.ConcreteActionsRefs.Authorize"),
+                        new TypeName("fx.ConcreteActionsRefs.Check")),
                 symbols.stream().map(SymbolDescriptor::qualifiedName).toList());
 
         assertInheritedAuthorizeIsExportedUnderTheConcreteHost(symbols);
@@ -130,14 +118,14 @@ class ExportDeclarationsTest {
 
         SymbolDescriptor authorize = symbol(symbols, "fx.ConcreteActionsRefs.Authorize");
         assertEquals(Set.of(SymbolKind.ACTION), authorize.kinds());
-        assertEquals(List.of("fx.BaseActions"),
+        assertEquals(List.of(new TypeName("fx.BaseActions")),
                 authorize.candidates().stream().map(MemberDescriptor::declaringType).toList());
-        assertEquals(List.of(List.of("E")),
+        assertEquals(List.of(List.of(new RenderedType("E"))),
                 authorize.candidates().stream().map(MemberDescriptor::parameterTypes).toList());
 
         SymbolDescriptor risky = symbol(symbols, "fx.ConcreteActionsRefs.Risky");
         assertEquals(Set.of(SymbolKind.GUARD, SymbolKind.HOOK), risky.kinds());
-        assertEquals(List.of("fx.ConcreteActions", "fx.BaseActions"),
+        assertEquals(List.of(new TypeName("fx.ConcreteActions"), new TypeName("fx.BaseActions")),
                 risky.candidates().stream().map(MemberDescriptor::declaringType).toList());
         assertEquals(List.of(SymbolKind.HOOK, SymbolKind.GUARD),
                 risky.candidates().stream().map(MemberDescriptor::role).toList());
@@ -228,18 +216,18 @@ class ExportDeclarationsTest {
         try (DeclarationIndex index = DeclarationIndex.open(units, classpath)) {
             List<SymbolDescriptor> symbols = ExportDeclarations.collect(index);
 
-            assertEquals(List.of("fx.ConcreteActionsRefs.Authorize"),
+            assertEquals(List.of(new TypeName("fx.ConcreteActionsRefs.Authorize")),
                     symbols.stream().map(SymbolDescriptor::qualifiedName).toList());
             SymbolDescriptor authorize = symbols.get(0);
-            assertEquals("fx.ConcreteActions", authorize.host());
+            assertEquals(new TypeName("fx.ConcreteActions"), authorize.host());
             assertEquals(Set.of(SymbolKind.ACTION), authorize.kinds());
             assertEquals(1, authorize.candidates().size());
 
             MemberDescriptor inherited = authorize.candidates().get(0);
-            assertEquals("fx.BaseActions", inherited.declaringType());
+            assertEquals(new TypeName("fx.BaseActions"), inherited.declaringType());
             assertEquals(SymbolKind.ACTION, inherited.role());
-            assertEquals(List.of("E"), inherited.parameterTypes());
-            assertEquals("void", inherited.returnType());
+            assertEquals(List.of(new RenderedType("E")), inherited.parameterTypes());
+            assertEquals(new RenderedType("void"), inherited.returnType());
             assertEquals("fx/ConcreteActions.java", inherited.origin().path());
             assertEquals(3L, inherited.origin().line());
         }
@@ -289,14 +277,15 @@ class ExportDeclarationsTest {
                     }
                     """));
 
-        assertEquals(List.of("fx.OrderLookupsRefs.OrderPaying", "fx.OrderLookupsRefs.OrderRefunding"),
+        assertEquals(List.of(new TypeName("fx.OrderLookupsRefs.OrderPaying"),
+                new TypeName("fx.OrderLookupsRefs.OrderRefunding")),
                 symbols.stream().map(SymbolDescriptor::qualifiedName).toList());
         SymbolDescriptor paying = symbol(symbols, "fx.OrderLookupsRefs.OrderPaying");
         assertEquals(Set.of(SymbolKind.LOOKUP), paying.kinds());
         assertEquals(Optional.empty(), paying.property());
         MemberDescriptor candidate = paying.candidates().get(0);
-        assertEquals(List.of("fx.Payment"), candidate.parameterTypes());
-        assertEquals("java.util.Optional<fx.Order>", candidate.returnType());
+        assertEquals(List.of(new RenderedType("fx.Payment")), candidate.parameterTypes());
+        assertEquals(new RenderedType("java.util.Optional<fx.Order>"), candidate.returnType());
         assertEquals(SymbolKind.LOOKUP, candidate.role());
         assertTrue(candidate.staticMember());
         SymbolDescriptor refunding = symbol(symbols, "fx.OrderLookupsRefs.OrderRefunding");
@@ -339,18 +328,18 @@ class ExportDeclarationsTest {
                     """,
                 "fx.Status", STATUS));
 
-        assertEquals(List.of("fx.OrderRefs.Status"),
+        assertEquals(List.of(new TypeName("fx.OrderRefs.Status")),
                 symbols.stream().map(SymbolDescriptor::qualifiedName).toList());
         SymbolDescriptor status = symbols.get(0);
-        assertEquals("fx.Order", status.host());
-        assertEquals("status", status.member());
+        assertEquals(new TypeName("fx.Order"), status.host());
+        assertEquals(new MemberName("status"), status.member());
         assertEquals(Set.of(SymbolKind.PROPERTY), status.kinds());
         assertEquals(List.of(), status.candidates());
 
         PropertyDescriptor property = status.property().orElseThrow();
-        assertEquals("fx.Order", property.declaringType());
-        assertEquals("status", property.logicalName());
-        assertEquals("status", property.declarationName());
+        assertEquals(new TypeName("fx.Order"), property.declaringType());
+        assertEquals(new MemberName("status"), property.logicalName());
+        assertEquals(new MemberName("status"), property.declarationName());
         assertFalse(property.directGetter());
         assertEquals("fx/Order.java", property.origin().path());
         assertEquals(4L, property.origin().line());
@@ -368,13 +357,15 @@ class ExportDeclarationsTest {
                     }
                     """));
 
-        assertEquals(List.of("fx.OrderRefs.URL"),
+        assertEquals(List.of(new TypeName("fx.OrderRefs.URL")),
                 symbols.stream().map(SymbolDescriptor::qualifiedName).toList());
         SymbolDescriptor url = symbols.get(0);
-        assertEquals("URL", url.member());
+        assertEquals(new MemberName("URL"), url.member());
         assertEquals(Set.of(SymbolKind.PROPERTY), url.kinds());
         assertEquals(List.of(), url.candidates());
-        assertEquals(new PropertyDescriptor("fx.Order", "URL", "getURL", true, url.origin()),
+        assertEquals(new PropertyDescriptor(new TypeName("fx.Order"), new MemberName("URL"), new MemberName("getURL"),
+                true,
+                url.origin()),
                 url.property().orElseThrow());
     }
 
@@ -452,12 +443,14 @@ class ExportDeclarationsTest {
                     }
                     """));
 
-        assertEquals(List.of("fx.OrderRefs.GetStatus", "fx.OrderRefs.Status"),
+        assertEquals(List.of(new TypeName("fx.OrderRefs.GetStatus"), new TypeName("fx.OrderRefs.Status")),
                 symbols.stream().map(SymbolDescriptor::qualifiedName).toList());
-        assertEquals(new PropertyDescriptor("fx.Order", "getStatus", "getStatus", false,
+        assertEquals(new PropertyDescriptor(new TypeName("fx.Order"), new MemberName("getStatus"),
+                new MemberName("getStatus"), false,
                         symbols.get(0).origin()),
                 symbols.get(0).property().orElseThrow());
-        assertEquals(new PropertyDescriptor("fx.Order", "status", "getStatus", true,
+        assertEquals(new PropertyDescriptor(new TypeName("fx.Order"), new MemberName("status"),
+                new MemberName("getStatus"), true,
                         symbols.get(1).origin()),
                 symbols.get(1).property().orElseThrow());
         assertEquals(4L, symbols.get(0).origin().line());
@@ -648,7 +641,7 @@ class ExportDeclarationsTest {
                 """));
 
         SymbolDescriptor escalate = symbol(symbols, "fx.DeskUrgentTicketRefs.Escalate");
-        assertEquals(List.of(List.of("fx.Desk.Ticket", "fx.Desk.Note")),
+        assertEquals(List.of(List.of(new RenderedType("fx.Desk.Ticket"), new RenderedType("fx.Desk.Note"))),
                 escalate.candidates().stream().map(MemberDescriptor::parameterTypes).toList());
     }
 
@@ -668,8 +661,8 @@ class ExportDeclarationsTest {
                 """));
 
         MemberDescriptor escalate = symbol(symbols, "fx.DeskUrgentTicketRefs.Escalate").candidates().get(0);
-        assertEquals(List.of("fx.Desk<T>.Ticket"), escalate.parameterTypes());
-        assertEquals("fx.Desk<T>.Ticket", escalate.returnType());
+        assertEquals(List.of(new RenderedType("fx.Desk<T>.Ticket")), escalate.parameterTypes());
+        assertEquals(new RenderedType("fx.Desk<T>.Ticket"), escalate.returnType());
     }
 
     /**
@@ -694,7 +687,8 @@ class ExportDeclarationsTest {
                     }
                     """));
 
-        assertEquals(List.of(List.of("fx.Base.N")), symbol(symbols, "fx.GERefs.Act").candidates().stream()
+        assertEquals(List.of(List.of(new RenderedType("fx.Base.N"))),
+                symbol(symbols, "fx.GERefs.Act").candidates().stream()
                 .map(MemberDescriptor::parameterTypes).toList());
     }
 
@@ -720,7 +714,8 @@ class ExportDeclarationsTest {
                     }
                     """));
 
-        assertEquals(List.of(List.of("fx.Ops.Ctx")), symbol(symbols, "fx.DocRefs.Audit").candidates().stream()
+        assertEquals(List.of(List.of(new RenderedType("fx.Ops.Ctx"))),
+                symbol(symbols, "fx.DocRefs.Audit").candidates().stream()
                 .map(MemberDescriptor::parameterTypes).toList());
     }
 
@@ -748,9 +743,10 @@ class ExportDeclarationsTest {
                     }
                     """));
 
-        assertEquals(List.of("fx.BaseRefs.Archive", "fx.HandlersRefs.Archive"),
+        assertEquals(List.of(new TypeName("fx.BaseRefs.Archive"), new TypeName("fx.HandlersRefs.Archive")),
                 symbols.stream().map(SymbolDescriptor::qualifiedName).toList());
-        assertEquals("fx.Base", symbol(symbols, "fx.HandlersRefs.Archive").candidates().get(0).declaringType());
+        assertEquals(new TypeName("fx.Base"),
+                symbol(symbols, "fx.HandlersRefs.Archive").candidates().get(0).declaringType());
     }
 
     /**
@@ -778,8 +774,9 @@ class ExportDeclarationsTest {
         List<Path> files = SourceFiles.write(directory, sources);
 
         MemberDescriptor stock = symbol(collect(files), "fx.ShelfRefs.Stock").candidates().get(0);
-        assertEquals(List.of("fx.Box<java.lang.String>.Item"), stock.parameterTypes());
-        assertEquals(parameterTypesAccordingToJavac(files, "fx.Shelf", "stock"), stock.parameterTypes());
+        assertEquals(List.of(new RenderedType("fx.Box<java.lang.String>.Item")), stock.parameterTypes());
+        assertEquals(JavacParameterTypes.of(files, directory.resolve("oracle-classes"), "fx.Shelf", "stock"),
+                stock.parameterTypes());
     }
 
     /**
@@ -812,9 +809,11 @@ class ExportDeclarationsTest {
         List<SymbolDescriptor> symbols = collect(files);
 
         for (String host : List.of("fx.Handlers", "fx.Remote")) {
-            List<String> parameterTypes = symbol(symbols, host + "Refs.Ready").candidates().get(0).parameterTypes();
-            assertEquals(List.of("fx.Status"), parameterTypes, host);
-            assertEquals(parameterTypesAccordingToJavac(files, host, "ready"), parameterTypes, host);
+            List<RenderedType> parameterTypes =
+                    symbol(symbols, host + "Refs.Ready").candidates().get(0).parameterTypes();
+            assertEquals(List.of(new RenderedType("fx.Status")), parameterTypes, host);
+            assertEquals(JavacParameterTypes.of(files, directory.resolve("oracle-classes"), host, "ready"),
+                    parameterTypes, host);
         }
     }
 
@@ -838,7 +837,8 @@ class ExportDeclarationsTest {
                     """));
         List<SourceUnit> units = SourceDeclarations.parse(directory.resolve("app"), files);
         try (DeclarationIndex index = DeclarationIndex.open(units, classpath)) {
-            assertEquals(List.of("fx.Base.Status"), symbol(ExportDeclarations.collect(index), "fx.HandlersRefs.Ready")
+            assertEquals(List.of(new RenderedType("fx.Base.Status")),
+                    symbol(ExportDeclarations.collect(index), "fx.HandlersRefs.Ready")
                     .candidates().get(0).parameterTypes());
         }
     }
@@ -864,9 +864,11 @@ class ExportDeclarationsTest {
                     }
                     """));
 
-        assertEquals(List.of("BaseHandlersRefs.Archive", "HandlersRefs.Archive", "HandlersRefs.Publish"),
+        assertEquals(List.of(new TypeName("BaseHandlersRefs.Archive"), new TypeName("HandlersRefs.Archive"),
+                new TypeName("HandlersRefs.Publish")),
                 symbols.stream().map(SymbolDescriptor::qualifiedName).toList());
-        assertEquals("BaseHandlers", symbol(symbols, "HandlersRefs.Archive").candidates().get(0).declaringType());
+        assertEquals(new TypeName("BaseHandlers"),
+                symbol(symbols, "HandlersRefs.Archive").candidates().get(0).declaringType());
     }
 
     /**
@@ -986,7 +988,8 @@ class ExportDeclarationsTest {
         bodies.putAll(bodiesWritingAMemberTypeOfLibHolderAsAMarker());
         assertEachBodyExportsOnlyTheMarkerOfShop(lib, shop, bodies);
 
-        assertEquals(List.of("fx.ShopRefs.Archive"), collect(Map.of("fx.Order", ORDER, "fx.Shop", shop.formatted("""
+        assertEquals(List.of(new TypeName("fx.ShopRefs.Archive")),
+                collect(Map.of("fx.Order", ORDER, "fx.Shop", shop.formatted("""
                         return new Generated() {
                             @GraphAction
                             void run() {}
@@ -1046,7 +1049,7 @@ class ExportDeclarationsTest {
                         }
                     }
                     """));
-        assertEquals(List.of("fx.ShopApiHooksRefs.Alert", "fx.ShopHandlersRefs.Archive"),
+        assertEquals(List.of(new TypeName("fx.ShopApiHooksRefs.Alert"), new TypeName("fx.ShopHandlersRefs.Archive")),
                 accepted.stream().map(SymbolDescriptor::qualifiedName).toList());
     }
 
@@ -1144,9 +1147,9 @@ class ExportDeclarationsTest {
         List<SymbolDescriptor> forward = collect(files);
         List<SymbolDescriptor> backward = collect(reversed);
 
-        assertEquals(List.of("fx.BaseActionsRefs.Authorize", "fx.BaseActionsRefs.Reason",
-                        "fx.ConcreteActionsRefs.Authorize", "fx.ConcreteActionsRefs.Reason",
-                        "fx.ConcreteActionsRefs.Risky"),
+        assertEquals(List.of(new TypeName("fx.BaseActionsRefs.Authorize"), new TypeName("fx.BaseActionsRefs.Reason"),
+                        new TypeName("fx.ConcreteActionsRefs.Authorize"), new TypeName("fx.ConcreteActionsRefs.Reason"),
+                        new TypeName("fx.ConcreteActionsRefs.Risky")),
                 forward.stream().map(SymbolDescriptor::qualifiedName).toList());
         assertEquals(forward, backward);
     }
@@ -1176,16 +1179,17 @@ class ExportDeclarationsTest {
         GenerationRequest request = new GenerationRequest(directory, List.of(sources),
                 SourceFiles.classpath(), directory.resolve("out/sources"),
                 directory.resolve("out/processor"), directory.resolve("out/classes"),
-                directory.resolve("out/work"), "fx:demo:main");
+                directory.resolve("out/work"), new CompilationId("fx:demo:main"));
 
         GenerationModel model = Bootstrap.inspect(request);
 
-        assertEquals(List.of("fx.Orders"), model.graphs().stream()
+        assertEquals(List.of(new TypeName("fx.Orders")), model.graphs().stream()
                 .map(GraphDescriptor::facade).toList());
-        assertEquals(List.of("NEW", "DONE"), model.graphs().get(0).states());
-        assertEquals("fx.DocTransition", model.graphs().get(0).transitionType());
-        assertEquals(List.of("SUBMIT", "PUBLISH", "ARCHIVE"), model.graphs().get(0).transitions());
-        assertEquals(List.of("fx.PaymentActionsRefs.Authorize"), model.symbols().stream()
+        assertEquals(List.of(new StateName("NEW"), new StateName("DONE")), model.graphs().get(0).states());
+        assertEquals(new TypeName("fx.DocTransition"), model.graphs().get(0).transitionType());
+        assertEquals(List.of(new TransitionName("SUBMIT"), new TransitionName("PUBLISH"),
+                new TransitionName("ARCHIVE")), model.graphs().get(0).transitions());
+        assertEquals(List.of(new TypeName("fx.PaymentActionsRefs.Authorize")), model.symbols().stream()
                 .map(SymbolDescriptor::qualifiedName).toList());
         assertEquals("src/fx/PaymentActions.java",
                 model.symbols().get(0).origin().path());
@@ -1224,10 +1228,12 @@ class ExportDeclarationsTest {
         for (Path sources : List.of(linkedPackage, linkedRoot)) {
             GenerationModel model = Bootstrap.inspect(new GenerationRequest(directory, List.of(sources),
                     SourceFiles.classpath(), directory.resolve("out/sources"), directory.resolve("out/processor"),
-                    directory.resolve("out/classes"), directory.resolve("out/work"), "fx:demo:main"));
+                    directory.resolve("out/classes"), directory.resolve("out/work"),
+                    new CompilationId("fx:demo:main")));
 
-            assertEquals(List.of("fx.Orders"), model.graphs().stream().map(GraphDescriptor::facade).toList());
-            assertEquals(List.of("fx.PaymentActionsRefs.Authorize"),
+            assertEquals(List.of(new TypeName("fx.Orders")),
+                    model.graphs().stream().map(GraphDescriptor::facade).toList());
+            assertEquals(List.of(new TypeName("fx.PaymentActionsRefs.Authorize")),
                     model.symbols().stream().map(SymbolDescriptor::qualifiedName).toList());
             assertEquals(directory.relativize(sources).toString() + "/fx/PaymentActions.java",
                     model.symbols().get(0).origin().path());
@@ -1255,9 +1261,9 @@ class ExportDeclarationsTest {
 
         GenerationModel model = Bootstrap.inspect(new GenerationRequest(directory, List.of(sources),
                 SourceFiles.classpath(), directory.resolve("out/sources"), directory.resolve("out/processor"),
-                directory.resolve("out/classes"), directory.resolve("out/work"), "fx:demo:main"));
+                directory.resolve("out/classes"), directory.resolve("out/work"), new CompilationId("fx:demo:main")));
 
-        assertEquals(List.of("fx.PaymentActionsRefs.Authorize"),
+        assertEquals(List.of(new TypeName("fx.PaymentActionsRefs.Authorize")),
                 model.symbols().stream().map(SymbolDescriptor::qualifiedName).toList());
         assertEquals("src/fx/PaymentActions.java", model.symbols().get(0).origin().path());
     }
@@ -1293,9 +1299,9 @@ class ExportDeclarationsTest {
 
         GenerationModel model = Bootstrap.inspect(new GenerationRequest(directory, List.of(sources),
                 SourceFiles.classpath(), directory.resolve("out/sources"), directory.resolve("out/processor"),
-                directory.resolve("out/classes"), directory.resolve("out/work"), "fx:demo:main"));
+                directory.resolve("out/classes"), directory.resolve("out/work"), new CompilationId("fx:demo:main")));
 
-        assertEquals(List.of("fx.PaymentActionsRefs.Authorize"),
+        assertEquals(List.of(new TypeName("fx.PaymentActionsRefs.Authorize")),
                 model.symbols().stream().map(SymbolDescriptor::qualifiedName).toList());
     }
 
@@ -1334,9 +1340,10 @@ class ExportDeclarationsTest {
 
         GenerationModel model = Bootstrap.inspect(new GenerationRequest(directory, List.of(sources),
                 SourceFiles.classpath(), directory.resolve("out/sources"), directory.resolve("out/processor"),
-                directory.resolve("out/classes"), directory.resolve("out/work"), "fx:demo:main"));
+                directory.resolve("out/classes"), directory.resolve("out/work"), new CompilationId("fx:demo:main")));
 
-        assertEquals(List.of("fx.PaymentActionsRefs.Authorize", "fx.RefundActionsRefs.Authorize"),
+        assertEquals(List.of(new TypeName("fx.PaymentActionsRefs.Authorize"),
+                new TypeName("fx.RefundActionsRefs.Authorize")),
                 model.symbols().stream().map(SymbolDescriptor::qualifiedName).toList());
     }
 
@@ -1376,7 +1383,7 @@ class ExportDeclarationsTest {
             CodegenException failure = assertThrows(CodegenException.class, () -> Bootstrap.inspect(
                     new GenerationRequest(project, List.of(sources), List.of(), project.resolve("out/sources"),
                             project.resolve("out/processor"), project.resolve("out/classes"),
-                            project.resolve("out/work"), "fx:demo:main")));
+                            project.resolve("out/work"), new CompilationId("fx:demo:main"))));
 
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertTrue(failure.getMessage().endsWith(fixture.getKey() + " is not on the generator classpath"),
@@ -1433,11 +1440,12 @@ class ExportDeclarationsTest {
 
         GenerationModel model = Bootstrap.inspect(new GenerationRequest(directory, List.of(sources),
                 SourceFiles.classpath(), directory.resolve("out/sources"), directory.resolve("out/processor"),
-                directory.resolve("out/classes"), directory.resolve("out/work"), "fx:demo:main"));
+                directory.resolve("out/classes"), directory.resolve("out/work"), new CompilationId("fx:demo:main")));
 
-        assertEquals(List.of("fx.Docs", "fx.Pages"), model.graphs().stream().map(GraphDescriptor::facade).toList());
-        assertEquals(List.of("fx.Pages"), model.graphs().get(0).peers());
-        assertEquals(List.of("fx.BaseRefs.Archive", "fx.HandlersRefs.Archive"),
+        assertEquals(List.of(new TypeName("fx.Docs"), new TypeName("fx.Pages")),
+                model.graphs().stream().map(GraphDescriptor::facade).toList());
+        assertEquals(List.of(new TypeName("fx.Pages")), model.graphs().get(0).peers());
+        assertEquals(List.of(new TypeName("fx.BaseRefs.Archive"), new TypeName("fx.HandlersRefs.Archive")),
                 model.symbols().stream().map(SymbolDescriptor::qualifiedName).toList());
     }
 
@@ -1454,7 +1462,7 @@ class ExportDeclarationsTest {
 
     private static SymbolDescriptor symbol(List<SymbolDescriptor> symbols, String qualifiedName) {
         return symbols.stream()
-                .filter(symbol -> symbol.qualifiedName().equals(qualifiedName))
+                .filter(symbol -> symbol.qualifiedName().equals(new TypeName(qualifiedName)))
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("no symbol " + qualifiedName));
     }
@@ -1549,7 +1557,7 @@ class ExportDeclarationsTest {
                     SourceFiles.compileStrict(files, directory.resolve("classes-" + compiled++));
             assertTrue(compilation.success(), body.getKey() + ": " + compilation.messages());
 
-            assertEquals(List.of("fx.ShopRefs.Archive"),
+            assertEquals(List.of(new TypeName("fx.ShopRefs.Archive")),
                     collect(files).stream().map(SymbolDescriptor::qualifiedName).toList(), body.getKey());
         }
     }
@@ -1585,17 +1593,17 @@ class ExportDeclarationsTest {
 
     private static void assertInheritedAuthorizeIsExportedUnderTheConcreteHost(List<SymbolDescriptor> symbols) {
         SymbolDescriptor authorize = symbol(symbols, "fx.ConcreteActionsRefs.Authorize");
-        assertEquals("fx.ConcreteActions", authorize.host());
-        assertEquals("authorize", authorize.member());
+        assertEquals(new TypeName("fx.ConcreteActions"), authorize.host());
+        assertEquals(new MemberName("authorize"), authorize.member());
         assertEquals(Set.of(SymbolKind.ACTION), authorize.kinds());
         assertEquals(Optional.empty(), authorize.property());
         assertEquals(1, authorize.candidates().size());
 
         MemberDescriptor inherited = authorize.candidates().get(0);
-        assertEquals("fx.BaseActions", inherited.declaringType());
-        assertEquals("authorize", inherited.name());
-        assertEquals(List.of("E"), inherited.parameterTypes());
-        assertEquals("void", inherited.returnType());
+        assertEquals(new TypeName("fx.BaseActions"), inherited.declaringType());
+        assertEquals(new MemberName("authorize"), inherited.name());
+        assertEquals(List.of(new RenderedType("E")), inherited.parameterTypes());
+        assertEquals(new RenderedType("void"), inherited.returnType());
         assertEquals(SymbolKind.ACTION, inherited.role());
         assertFalse(inherited.staticMember());
         assertEquals("fx/BaseActions.java", inherited.origin().path());
@@ -1607,19 +1615,21 @@ class ExportDeclarationsTest {
         assertEquals(Set.of(SymbolKind.GUARD, SymbolKind.HOOK), check.kinds());
         assertEquals(List.of(SymbolKind.GUARD, SymbolKind.HOOK),
                 check.candidates().stream().map(MemberDescriptor::role).toList());
-        assertEquals(List.of(List.of("fx.Order"), List.of("fx.Order", "java.lang.String")),
+        assertEquals(List.of(List.of(new RenderedType("fx.Order")),
+                List.of(new RenderedType("fx.Order"), new RenderedType("java.lang.String"))),
                 check.candidates().stream().map(MemberDescriptor::parameterTypes).toList());
-        assertEquals(List.of("fx.ConcreteActions", "fx.ConcreteActions"),
+        assertEquals(List.of(new TypeName("fx.ConcreteActions"), new TypeName("fx.ConcreteActions")),
                 check.candidates().stream().map(MemberDescriptor::declaringType).toList());
     }
 
     private static void assertOnlyTheStaticsTheHostInheritsAreExported(List<SymbolDescriptor> symbols) {
         assertEquals(List.of("fx.HostRefs.Approve", "fx.HostRefs.Keep"), symbols.stream()
-                .map(SymbolDescriptor::qualifiedName)
+                .map(SymbolDescriptor::qualifiedName).map(TypeName::value)
                 .filter((String name) -> name.startsWith("fx.HostRefs.")).toList());
-        assertEquals(List.of("fx.MiddleActions"), symbol(symbols, "fx.HostRefs.Approve").candidates().stream()
+        assertEquals(List.of(new TypeName("fx.MiddleActions")),
+                symbol(symbols, "fx.HostRefs.Approve").candidates().stream()
                 .map(MemberDescriptor::declaringType).toList());
-        assertEquals(List.of("fx.BaseActions"), symbol(symbols, "fx.HostRefs.Keep").candidates().stream()
+        assertEquals(List.of(new TypeName("fx.BaseActions")), symbol(symbols, "fx.HostRefs.Keep").candidates().stream()
                 .map(MemberDescriptor::declaringType).toList());
         assertEquals(Set.of(SymbolKind.HOOK), symbol(symbols, "fx.HooksRefs.Announced").kinds());
     }
@@ -1690,68 +1700,5 @@ class ExportDeclarationsTest {
             assertTrue(failure.getMessage().endsWith(": " + host.getKey() + " is private"), failure.getMessage());
             assertEquals("fx/Shop.java", failure.location().orElseThrow().path());
         }
-    }
-
-    /**
-     * Compiles the same fixture for real and renders the parameter types javac gives {@code type.method} the way
-     * the processor renders them before comparing them with a candidate: qualified, with an enclosing type only
-     * for an inner class.
-     */
-    private List<String> parameterTypesAccordingToJavac(List<Path> files, String type, String method) {
-        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-        DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
-        try (StandardJavaFileManager fileManager =
-                compiler.getStandardFileManager(diagnostics, Locale.ROOT, StandardCharsets.UTF_8)) {
-            fileManager.setLocationFromPaths(StandardLocation.CLASS_PATH, SourceFiles.classpath());
-            fileManager.setLocationFromPaths(StandardLocation.CLASS_OUTPUT,
-                    List.of(Files.createDirectories(directory.resolve("oracle-classes"))));
-            JavacTask task = (JavacTask) compiler.getTask(null, fileManager, diagnostics,
-                    List.of("-proc:none", "--release", "21"), null, fileManager.getJavaFileObjectsFromPaths(files));
-            task.analyze();
-            assertEquals(List.of(), diagnostics.getDiagnostics().stream()
-                    .filter((Diagnostic<? extends JavaFileObject> diagnostic) ->
-                            diagnostic.getKind() == Diagnostic.Kind.ERROR)
-                    .map(Object::toString)
-                    .toList());
-            for (ExecutableElement candidate : ElementFilter.methodsIn(
-                    task.getElements().getTypeElement(type).getEnclosedElements())) {
-                if (candidate.getSimpleName().contentEquals(method)) {
-                    List<String> rendered = new ArrayList<>();
-                    for (VariableElement parameter : candidate.getParameters()) {
-                        rendered.add(render(parameter.asType()));
-                    }
-                    return rendered;
-                }
-            }
-            throw new IllegalStateException("javac found no method " + method + " on " + type);
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
-    }
-
-    /** The rendering of the processor's {@code ManifestTypes}, for the declared and array types these fixtures use. */
-    private static String render(TypeMirror type) {
-        if (type instanceof DeclaredType declared) {
-            return renderDeclared(declared);
-        }
-        if (type instanceof ArrayType array) {
-            return render(array.getComponentType()) + "[]";
-        }
-        return type.toString();
-    }
-
-    private static String renderDeclared(DeclaredType declared) {
-        TypeElement element = (TypeElement) declared.asElement();
-        String name = declared.getEnclosingType().getKind() == TypeKind.NONE
-                ? element.getQualifiedName().toString()
-                : render(declared.getEnclosingType()) + '.' + element.getSimpleName();
-        if (declared.getTypeArguments().isEmpty()) {
-            return name;
-        }
-        List<String> arguments = new ArrayList<>();
-        for (TypeMirror argument : declared.getTypeArguments()) {
-            arguments.add(render(argument));
-        }
-        return name + '<' + String.join(", ", arguments) + '>';
     }
 }

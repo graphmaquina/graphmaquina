@@ -1,7 +1,11 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.processor.gen.Written;
+import io.github.graphmaquina.processor.model.ElementNames;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -69,8 +73,8 @@ final class CompanionScope {
 
     private final Elements elements;
     private final Diagnostics diagnostics;
-    private final Map<String, TypeElement> companions;
-    private final Map<String, List<WrittenCompanion>> written = new LinkedHashMap<>();
+    private final Map<TypeName, TypeElement> companions;
+    private final Map<PackageName, List<WrittenCompanion>> written = new LinkedHashMap<>();
     private final Set<String> reported = new HashSet<>();
 
     /**
@@ -78,7 +82,7 @@ final class CompanionScope {
      * the facade or the set it is for; the processor reserves the names of a round's companions before it checks
      * any of them.
      */
-    CompanionScope(Elements elements, Diagnostics diagnostics, Map<String, TypeElement> companions) {
+    CompanionScope(Elements elements, Diagnostics diagnostics, Map<TypeName, TypeElement> companions) {
         this.elements = elements;
         this.diagnostics = diagnostics;
         this.companions = companions;
@@ -91,11 +95,11 @@ final class CompanionScope {
      * A companion already written: its qualified name, the qualified name of the facade or set it is for, and what
      * it writes. The facade or set is kept by name and looked up again when a later round reports against it.
      */
-    private record WrittenCompanion(String name, String declaration, Written written) {
+    private record WrittenCompanion(TypeName name, TypeName declaration, Written written) {
 
         /** {@code the companion <simple name> of <declaration>}, as a diagnostic names it. */
         String described() {
-            return "the companion " + name.substring(name.lastIndexOf('.') + 1) + " of " + declaration;
+            return "the companion " + name.simpleName() + " of " + declaration;
         }
 
         /**
@@ -119,10 +123,9 @@ final class CompanionScope {
      * Notes that the companion {@code name} of {@code declaration} was written, writing what {@code written} holds,
      * so that a type of its package that a later round brings is checked against it.
      */
-    void wrote(String name, TypeElement declaration, Written written) {
-        this.written.computeIfAbsent(elements.getPackageOf(declaration).getQualifiedName().toString(),
-                (String packageName) -> new ArrayList<>())
-                .add(new WrittenCompanion(name, declaration.getQualifiedName().toString(), written));
+    void wrote(TypeName name, TypeElement declaration, Written written) {
+        this.written.computeIfAbsent(ElementNames.packageOf(declaration), (PackageName owner) -> new ArrayList<>())
+                .add(new WrittenCompanion(name, ElementNames.type(declaration), written));
     }
 
     /**
@@ -130,10 +133,10 @@ final class CompanionScope {
      * companion of its package written in an earlier round; {@code SG603} at {@code declaration} otherwise, whose
      * companion is not written yet.
      */
-    boolean admitsLater(TypeElement declaration, String name) {
-        String simple = name.substring(name.lastIndexOf('.') + 1);
+    boolean admitsLater(TypeElement declaration, TypeName name) {
+        String simple = name.simpleName().value();
         boolean admitted = true;
-        for (WrittenCompanion earlier : earlier(elements.getPackageOf(declaration).getQualifiedName().toString())) {
+        for (WrittenCompanion earlier : earlier(ElementNames.packageOf(declaration))) {
             Optional<String> taken = earlier.takenBy(simple);
             if (taken.isPresent()) {
                 boolean root = earlier.written().roots().containsKey(simple);
@@ -160,9 +163,9 @@ final class CompanionScope {
      * last round is never seen: no call of the processor follows it.
      */
     void checkLaterTypes() {
-        for (Map.Entry<String, List<WrittenCompanion>> ofPackage : written.entrySet()) {
+        for (Map.Entry<PackageName, List<WrittenCompanion>> ofPackage : written.entrySet()) {
             for (WrittenCompanion earlier : ofPackage.getValue()) {
-                TypeElement declaration = elements.getTypeElement(earlier.declaration());
+                TypeElement declaration = elements.getTypeElement(earlier.declaration().value());
                 Set<String> names = new LinkedHashSet<>(earlier.written().roots().keySet());
                 names.addAll(earlier.written().simpleNames().keySet());
                 for (String simple : names) {
@@ -171,7 +174,7 @@ final class CompanionScope {
                         continue;
                     }
                     TypeElement type = topLevelType(ofPackage.getKey(), simple);
-                    if (type == null || companions.containsKey(type.getQualifiedName().toString())
+                    if (type == null || companions.containsKey(ElementNames.type(type))
                             || !reported.add(earlier.name() + " " + type.getQualifiedName())) {
                         continue;
                     }
@@ -188,7 +191,7 @@ final class CompanionScope {
     }
 
     /** The companions of the package {@code packageName} written so far. */
-    private List<WrittenCompanion> earlier(String packageName) {
+    private List<WrittenCompanion> earlier(PackageName packageName) {
         return written.getOrDefault(packageName, List.of());
     }
 
@@ -198,7 +201,7 @@ final class CompanionScope {
      * {@code memberTypes} are the simple names of the member types the companion declares itself, and
      * {@code fields} the names of the fields it declares that it does not choose.
      */
-    boolean admits(TypeElement declaration, String companion, Set<String> memberTypes, Set<String> fields,
+    boolean admits(TypeElement declaration, SimpleName companion, Set<String> memberTypes, Set<String> fields,
                    Written written) {
         Map<String, Taker> types = types(declaration, companion, memberTypes, written);
         Map<String, Taker> packageTypes = packageTypes(declaration, written.roots().keySet());
@@ -221,7 +224,7 @@ final class CompanionScope {
         for (Map.Entry<String, String> root : written.roots().entrySet()) {
             String name = root.getKey();
             Taker taker = first(name, typeScopes);
-            if (taker == null && topLevelType("java.lang", name) != null) {
+            if (taker == null && topLevelType(PackageName.JAVA_LANG, name) != null) {
                 taker = new Taker("the type java.lang." + name, "");
             }
             if (taker != null) {
@@ -310,14 +313,13 @@ final class CompanionScope {
      * imports, takes from {@code java.lang} or inherits; the member types it inherits from {@code declaration};
      * and the member types it declares itself. Where two share a name, the later one hides the earlier one.
      */
-    private Map<String, Taker> types(TypeElement declaration, String companion, Set<String> memberTypes,
+    private Map<String, Taker> types(TypeElement declaration, SimpleName companion, Set<String> memberTypes,
                                      Written written) {
-        String packageName = elements.getPackageOf(declaration).getQualifiedName().toString();
+        PackageName owner = ElementNames.packageOf(declaration);
         Map<String, Taker> types = new LinkedHashMap<>();
-        types.put(companion, new Taker("the companion " + companion + " itself", ""));
+        types.put(companion.value(), new Taker("the companion " + companion + " itself", ""));
         for (Map.Entry<String, String> simple : written.simpleNames().entrySet()) {
-            String ownPackage = packageName.isEmpty() ? simple.getKey() : packageName + "." + simple.getKey();
-            if (!simple.getValue().equals(ownPackage)) {
+            if (!simple.getValue().equals(owner.type(new SimpleName(simple.getKey())).value())) {
                 types.put(simple.getKey(), new Taker("the type " + simple.getValue(), ""));
             }
         }
@@ -341,13 +343,13 @@ final class CompanionScope {
         PackageElement own = elements.getPackageOf(declaration);
         Map<String, Taker> types = new LinkedHashMap<>();
         for (String name : names) {
-            TypeElement type = topLevelType(own.getQualifiedName().toString(), name);
+            TypeElement type = topLevelType(ElementNames.packageOf(own), name);
             if (type != null) {
                 types.put(name, new Taker("the type " + type.getQualifiedName(), "rename that type"));
             }
         }
-        for (Map.Entry<String, TypeElement> companion : companions.entrySet()) {
-            String name = companion.getKey().substring(companion.getKey().lastIndexOf('.') + 1);
+        for (Map.Entry<TypeName, TypeElement> companion : companions.entrySet()) {
+            String name = companion.getKey().simpleName().value();
             if (names.contains(name) && elements.getPackageOf(companion.getValue()).equals(own)) {
                 types.put(name, new Taker("the companion " + companion.getKey() + " this processor reserves for "
                         + companion.getValue().getQualifiedName(), ""));
@@ -369,14 +371,14 @@ final class CompanionScope {
      * not make javac read every file of the package that the source path holds, among them files the build leaves
      * out of the compilation.
      */
-    private TypeElement topLevelType(String packageName, String simple) {
-        TypeElement type = elements.getTypeElement(packageName.isEmpty() ? simple : packageName + "." + simple);
+    private TypeElement topLevelType(PackageName packageName, String simple) {
+        TypeElement type = elements.getTypeElement(packageName.type(new SimpleName(simple)).value());
         return type != null && type.getEnclosingElement() instanceof PackageElement owner
-                && owner.getQualifiedName().contentEquals(packageName) ? type : null;
+                && ElementNames.packageOf(owner).equals(packageName) ? type : null;
     }
 
     /** The name of every field in the companion's scope that it does not choose, each with what declares it. */
-    private Map<String, Taker> variables(TypeElement declaration, String companion, Set<String> fields) {
+    private Map<String, Taker> variables(TypeElement declaration, SimpleName companion, Set<String> fields) {
         Map<String, Taker> variables = new LinkedHashMap<>();
         for (VariableElement field : ElementFilter.fieldsIn(elements.getAllMembers(declaration))) {
             variables.putIfAbsent(field.getSimpleName().toString(), new Taker("the constant "

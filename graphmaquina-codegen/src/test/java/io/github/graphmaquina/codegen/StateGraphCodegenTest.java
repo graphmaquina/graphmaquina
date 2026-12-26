@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.model.GenerationModel;
+import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.source.ProducerJars;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -42,8 +43,8 @@ class StateGraphCodegenTest {
             public interface _1machine extends Machine<String, Thread.State, java.time.DayOfWeek> {}
             """));
         Path jar = ProducerJars.archived(project.resolve("libs/other.jar"), GenerationFiles.PUBLISHED_INDEX,
-                new ExportIndex(GenerationFiles.SCHEMA_VERSION, "0.0.0-other", "other:lib:main",
-                        new GenerationModel(List.of(), List.of()), List.of()));
+                new ExportIndex(GenerationFiles.SCHEMA_VERSION, new ToolVersion("0.0.0-other"),
+                new CompilationId("other:lib:main"), new GenerationModel(List.of(), List.of()), List.of()));
         CodegenException control = assertThrows(CodegenException.class,
                 () -> StateGraphCodegen.generate(request(root, List.of())));
         assertEquals(DiagnosticCode.SG603, control.code());
@@ -63,6 +64,6 @@ class StateGraphCodegenTest {
         classpath.addAll(extra);
         return new GenerationRequest(project, List.of(root), classpath, project.resolve("generated"),
                 project.resolve("processor-generated"), project.resolve("classes"), project.resolve("work"),
-                "fx:test:main");
+                new CompilationId("fx:test:main"));
     }
 }

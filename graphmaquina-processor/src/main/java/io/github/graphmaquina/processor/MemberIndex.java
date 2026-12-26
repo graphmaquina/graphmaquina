@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.MemberName;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -33,6 +34,11 @@ final class MemberIndex {
     List<Element> declared(TypeElement type, CharSequence name) {
         return declared.computeIfAbsent(type, (TypeElement key) -> byName(key.getEnclosedElements()))
                 .getOrDefault(name.toString(), List.of());
+    }
+
+    /** The members {@code type} declares itself named {@code name}, in the order it declares them. */
+    List<Element> declared(TypeElement type, MemberName name) {
+        return declared(type, name.value());
     }
 
     /**

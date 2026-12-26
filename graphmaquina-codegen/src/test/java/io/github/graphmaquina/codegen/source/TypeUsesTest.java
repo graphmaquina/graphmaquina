@@ -8,15 +8,21 @@ import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.Tree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.util.JavacTask;
+import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SpelledName;
+import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.name.TypeParameterName;
 import java.io.IOException;
 import java.net.URI;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
+import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
 import javax.tools.Diagnostic;
@@ -33,7 +39,8 @@ import org.junit.jupiter.api.Test;
  */
 class TypeUsesTest {
 
-    private static final TypeParameterKey T = new TypeParameterKey("p.Types", 0);
+    private static final TypeParameterKey T = new TypeParameterKey(new TypeParameterKey.OfType(new TypeName("p.Types")),
+            0);
 
     @Test
     void readsAPrimitiveWithoutItsAnnotations() throws IOException {
@@ -44,19 +51,20 @@ class TypeUsesTest {
         }
 
         for (Map.Entry<String, String> type : types.entrySet()) {
-            assertReads(type.getKey(), new TypeUse.Primitive(type.getValue()), type.getValue());
+            assertReads(type.getKey(), new TypeUse.Primitive(TypeKind.valueOf(type.getValue()
+                    .toUpperCase(Locale.ROOT))), type.getValue());
         }
     }
 
     @Test
     void readsAnArrayAsItsComponentWithBrackets() throws IOException {
-        TypeUse.Array ints = new TypeUse.Array(new TypeUse.Primitive("int"));
+        TypeUse.Array ints = new TypeUse.Array(new TypeUse.Primitive(TypeKind.INT));
 
         assertReads("int[]", ints, "int[]");
         assertReads("@p.Mark int @p.Mark []", ints, "int[]");
         assertReads("java.lang.String[][]", new TypeUse.Array(new TypeUse.Array(declared("java.lang.String"))),
                 "java.lang.String[][]");
-        assertReads("T[]", new TypeUse.Array(new TypeUse.Variable("T", T)), "T[]");
+        assertReads("T[]", new TypeUse.Array(new TypeUse.Variable(new TypeParameterName("T"), T)), "T[]");
     }
 
     @Test
@@ -64,9 +72,9 @@ class TypeUsesTest {
         assertReads("java.lang.@p.Mark String", declared("java.lang.String"), "java.lang.String");
         assertReads("java.util.Map<java.lang.String, java.util.List<@p.Mark T>>",
                 declared("java.util.Map", declared("java.lang.String"),
-                        declared("java.util.List", new TypeUse.Variable("T", T))),
+                declared("java.util.List", new TypeUse.Variable(new TypeParameterName("T"), T))),
                 "java.util.Map<java.lang.String, java.util.List<T>>");
-        assertReads("@p.Mark T", new TypeUse.Variable("T", T), "T");
+        assertReads("@p.Mark T", new TypeUse.Variable(new TypeParameterName("T"), T), "T");
     }
 
     @Test
@@ -96,12 +104,12 @@ class TypeUsesTest {
     @Test
     void readsTheOwnerOfAnInnerType() throws IOException {
         Read read = read("p.Types.Box<java.lang.String>.Item");
-        TypeUse expected = new TypeUse.Declared("p.Types.Box.Item", List.of(),
+        TypeUse expected = new TypeUse.Declared(new SpelledName("p.Types.Box.Item"), List.of(),
                 Optional.of(declared("p.Types.Box", declared("java.lang.String"))));
 
         assertEquals(expected, read.mirrorUse());
         assertEquals(expected, read.treeUse());
-        assertEquals("p.Types.Box<java.lang.String>.Item", expected.render());
+        assertEquals(new RenderedType("p.Types.Box<java.lang.String>.Item"), expected.render());
     }
 
     /** Reads {@code type} both ways: each gives {@code use}, which renders as {@code spelling}, as each spells it. */
@@ -110,7 +118,7 @@ class TypeUsesTest {
 
         assertEquals(use, read.mirrorUse(), type);
         assertEquals(use, read.treeUse(), type);
-        assertEquals(spelling, use.render(), type);
+        assertEquals(new RenderedType(spelling), use.render(), type);
         assertEquals(spelling, read.mirrorSpelling(), type);
         assertEquals(spelling, read.treeSpelling(), type);
     }
@@ -158,7 +166,7 @@ class TypeUsesTest {
     }
 
     private static TypeUse declared(String name, TypeUse... arguments) {
-        return new TypeUse.Declared(name, List.of(arguments), Optional.empty());
+        return new TypeUse.Declared(new SpelledName(name), List.of(arguments), Optional.empty());
     }
 
     /** One type as the compiler gives it: resolved, and as its source writes it. */
@@ -169,15 +177,15 @@ class TypeUsesTest {
         }
 
         String mirrorSpelling() {
-            return MirrorTypeUses.spell(mirror);
+            return MirrorTypeUses.spelled(mirror).value();
         }
 
         TypeUse treeUse() {
-            return TreeTypeUses.type(tree, Map.of("T", T));
+            return TreeTypeUses.type(tree, Map.of(new TypeParameterName("T"), T));
         }
 
         String treeSpelling() {
-            return TreeTypeUses.spell(tree);
+            return TreeTypeUses.spelled(tree).value();
         }
     }
 }

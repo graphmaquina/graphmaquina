@@ -11,6 +11,8 @@ import com.google.gson.JsonObject;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -50,9 +52,10 @@ class ModuleImportsTest {
             import module java.base;
             """, "CompletionStage<Boolean>", "BigDecimal amount, List<String> names, Map.Entry<String, UUID> entry");
 
-        assertEquals(List.of("java.math.BigDecimal", "java.util.List<java.lang.String>",
-                "java.util.Map.Entry<java.lang.String, java.util.UUID>"), usable.parameterTypes());
-        assertEquals("java.util.concurrent.CompletionStage<java.lang.Boolean>", usable.returnType());
+        assertEquals(List.of(new RenderedType("java.math.BigDecimal"),
+                new RenderedType("java.util.List<java.lang.String>"),
+                new RenderedType("java.util.Map.Entry<java.lang.String, java.util.UUID>")), usable.parameterTypes());
+        assertEquals(new RenderedType("java.util.concurrent.CompletionStage<java.lang.Boolean>"), usable.returnType());
     }
 
     @Test
@@ -62,8 +65,8 @@ class ModuleImportsTest {
             import module java.sql;
             """, "boolean", "Connection connection, Level level, BigDecimal amount");
 
-        assertEquals(List.of("java.sql.Connection", "java.util.logging.Level", "BigDecimal"),
-                usable.parameterTypes());
+        assertEquals(List.of(new RenderedType("java.sql.Connection"), new RenderedType("java.util.logging.Level"),
+                new RenderedType("BigDecimal")), usable.parameterTypes());
     }
 
     @Test
@@ -77,8 +80,8 @@ class ModuleImportsTest {
             import java.util.Map;
             """, "boolean", "Duration duration, List names, Map<Object, String> map");
 
-        assertEquals(List.of("fx.Duration", "java.awt.List", "java.util.Map<java.lang.Object, java.lang.String>"),
-                usable.parameterTypes());
+        assertEquals(List.of(new RenderedType("fx.Duration"), new RenderedType("java.awt.List"),
+                new RenderedType("java.util.Map<java.lang.Object, java.lang.String>")), usable.parameterTypes());
     }
 
     @Test
@@ -101,7 +104,7 @@ class ModuleImportsTest {
             import module java.base;
             """, "boolean", "Unsafe unsafe");
 
-        assertEquals(List.of("Unsafe"), usable.parameterTypes());
+        assertEquals(List.of(new RenderedType("Unsafe")), usable.parameterTypes());
     }
 
     @Test
@@ -112,7 +115,7 @@ class ModuleImportsTest {
             import module java.base;
             """, "boolean", "Striped64 cells");
 
-        assertEquals(List.of("Striped64"), usable.parameterTypes());
+        assertEquals(List.of(new RenderedType("Striped64")), usable.parameterTypes());
     }
 
     @Test
@@ -121,7 +124,7 @@ class ModuleImportsTest {
             import module fx.missing;
             """, "boolean", "Connection connection");
 
-        assertEquals(List.of("Connection"), usable.parameterTypes());
+        assertEquals(List.of(new RenderedType("Connection")), usable.parameterTypes());
     }
 
     /**
@@ -147,8 +150,8 @@ class ModuleImportsTest {
             Files.writeString(file, source.getValue(), StandardCharsets.UTF_8);
         }
         SymbolDescriptor symbol = Bootstrap.inspect(request()).symbols().stream()
-                .filter((SymbolDescriptor described) -> described.qualifiedName().equals("fx.RulesRefs.Usable"))
-                .findFirst().orElseThrow();
+                .filter((SymbolDescriptor described) -> described.qualifiedName()
+                .equals(new TypeName("fx.RulesRefs.Usable"))).findFirst().orElseThrow();
         assertEquals(1, symbol.candidates().size(), symbol::toString);
         return symbol.candidates().get(0);
     }

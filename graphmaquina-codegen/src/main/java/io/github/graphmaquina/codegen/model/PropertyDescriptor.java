@@ -1,5 +1,7 @@
 package io.github.graphmaquina.codegen.model;
 
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import lombok.NonNull;
 
 /**
@@ -7,8 +9,8 @@ import lombok.NonNull;
  * from, a field or a getter, with the type that declares it. No accessor is resolved here: the annotation processor
  * looks for the readers and writers later.
  */
-public record PropertyDescriptor(@NonNull String declaringType, @NonNull String logicalName,
-        @NonNull String declarationName, boolean directGetter, @NonNull SourceLocation origin) {
+public record PropertyDescriptor(@NonNull TypeName declaringType, @NonNull MemberName logicalName,
+        @NonNull MemberName declarationName, boolean directGetter, @NonNull SourceLocation origin) {
 
     public PropertyDescriptor {
     }

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -136,8 +137,8 @@ class InheritedExportsTest {
     /** The names of the symbols {@code files} export for the host {@code fx.Host}. */
     private List<String> hostSymbols(List<Path> files) {
         return collect(directory, files, SourceFiles.classpath()).stream()
-                .filter((SymbolDescriptor symbol) -> symbol.host().equals("fx.Host"))
-                .map(SymbolDescriptor::qualifiedName).toList();
+                .filter((SymbolDescriptor symbol) -> symbol.host().equals(new TypeName("fx.Host")))
+                .map(SymbolDescriptor::qualifiedName).map(TypeName::value).toList();
     }
 
     /**
@@ -150,8 +151,8 @@ class InheritedExportsTest {
                     @io.github.graphmaquina.annotation.GraphProperty
                     public String getLabel() { return ""; }
                 """).get(0);
-        assertEquals("fx.HostRefs.Label", label.qualifiedName());
-        assertEquals("fx.Base", label.property().orElseThrow().declaringType());
+        assertEquals(new TypeName("fx.HostRefs.Label"), label.qualifiedName());
+        assertEquals(new TypeName("fx.Base"), label.property().orElseThrow().declaringType());
         assertEquals("fx/Host.java", label.origin().path());
         assertEquals(3L, label.origin().line());
         assertEquals(label.origin(), label.property().orElseThrow().origin());
@@ -192,7 +193,7 @@ class InheritedExportsTest {
                 public class Host extends Base {}
                 """));
 
-        assertEquals(List.of("HostRefs.Archive"), collect(directory, files, classpath).stream()
+        assertEquals(List.of(new TypeName("HostRefs.Archive")), collect(directory, files, classpath).stream()
                 .map(SymbolDescriptor::qualifiedName).toList());
     }
 

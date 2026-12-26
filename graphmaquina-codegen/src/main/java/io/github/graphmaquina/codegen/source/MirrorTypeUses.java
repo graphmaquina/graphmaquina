@@ -1,8 +1,12 @@
 package io.github.graphmaquina.codegen.source;
 
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SpelledName;
+import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.name.TypeParameterName;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import javax.lang.model.element.Element;
@@ -19,7 +23,7 @@ import javax.lang.model.type.WildcardType;
 
 /**
  * Translates the type mirrors of a classpath binary into the {@link TypeUse}s of its header, and spells a mirror for
- * the owner token of a method's type parameters and for the class literals of an annotation. A mirror is resolved
+ * the owner of a method's type parameters and for the class literals of an annotation. A mirror is resolved
  * already: it names each type by its canonical name and knows the declaration that owns each of its type variables.
  *
  * <p>{@link TreeTypeUses} reads the original sources into the same model from their syntax, unresolved, where only the
@@ -49,11 +53,12 @@ final class MirrorTypeUses {
                         : Optional.of(use(enclosing, referenced));
                 TypeElement type = (TypeElement) declared.asElement();
                 referenced.add(type);
-                return new TypeUse.Declared(typeName(declared), arguments, owner);
+                return new TypeUse.Declared(SpelledName.of(typeName(declared)), arguments, owner);
             }
             case TYPEVAR -> {
                 TypeParameterElement parameter = (TypeParameterElement) ((TypeVariable) mirror).asElement();
-                return new TypeUse.Variable(parameter.getSimpleName().toString(), key(parameter));
+                return new TypeUse.Variable(new TypeParameterName(parameter.getSimpleName().toString()),
+                        key(parameter));
             }
             case ARRAY -> {
                 return new TypeUse.Array(use(((ArrayType) mirror).getComponentType(), referenced));
@@ -71,10 +76,10 @@ final class MirrorTypeUses {
                 return TypeUse.Wildcard.unbounded();
             }
             case BOOLEAN, BYTE, SHORT, INT, LONG, CHAR, FLOAT, DOUBLE, VOID -> {
-                return new TypeUse.Primitive(primitiveName(mirror));
+                return new TypeUse.Primitive(mirror.getKind());
             }
             default -> {
-                return TypeUse.Declared.of(mirror.toString());
+                return TypeUse.Declared.of(new SpelledName(mirror.toString()));
             }
         }
     }
@@ -83,21 +88,20 @@ final class MirrorTypeUses {
     private static TypeParameterKey key(TypeParameterElement parameter) {
         Element generic = parameter.getGenericElement();
         if (generic instanceof TypeElement type) {
-            return new TypeParameterKey(type.getQualifiedName().toString(),
+            return new TypeParameterKey(new TypeParameterKey.OfType(typeName(type)),
                     position(type.getTypeParameters(), parameter));
         }
         ExecutableElement method = (ExecutableElement) generic;
         return new TypeParameterKey(methodOwner(method), position(method.getTypeParameters(), parameter));
     }
 
-    private static String methodOwner(ExecutableElement method) {
-        List<String> parameterTypes = new ArrayList<>();
+    private static TypeParameterKey.Owner methodOwner(ExecutableElement method) {
+        List<RenderedType> parameterTypes = new ArrayList<>();
         for (VariableElement parameter : method.getParameters()) {
-            parameterTypes.add(spell(parameter.asType()));
+            parameterTypes.add(new RenderedType(renderSpelling(parameter.asType())));
         }
-        return TypeParameterKey.methodOwner(
-                ((TypeElement) method.getEnclosingElement()).getQualifiedName().toString(),
-                method.getSimpleName().toString(), parameterTypes);
+        return new TypeParameterKey.OfMethod(typeName((TypeElement) method.getEnclosingElement()),
+                new MemberName(method.getSimpleName().toString()), parameterTypes);
     }
 
     /** Type parameter names are unique inside their own declaration, so a name identifies the position. */
@@ -111,21 +115,26 @@ final class MirrorTypeUses {
         return 0;
     }
 
+    /** The name {@code mirror}, the class literal of an annotation, spells. */
+    static SpelledName spelled(TypeMirror mirror) {
+        return new SpelledName(renderSpelling(mirror));
+    }
+
     /**
-     * Renders a mirror for a method owner token or an annotation's class literal; a type variable renders as its own
-     * simple name.
+     * Renders a mirror for the owner of a method's type parameters or an annotation's class literal; a type variable
+     * renders as its own simple name.
      */
-    static String spell(TypeMirror mirror) {
+    private static String renderSpelling(TypeMirror mirror) {
         switch (mirror.getKind()) {
             case DECLARED, ERROR -> {
                 DeclaredType declared = (DeclaredType) mirror;
-                String name = typeName(declared);
+                String name = typeName(declared).value();
                 if (declared.getTypeArguments().isEmpty()) {
                     return name;
                 }
                 List<String> arguments = new ArrayList<>();
                 for (TypeMirror argument : declared.getTypeArguments()) {
-                    arguments.add(spell(argument));
+                    arguments.add(renderSpelling(argument));
                 }
                 return name + '<' + String.join(", ", arguments) + '>';
             }
@@ -133,20 +142,21 @@ final class MirrorTypeUses {
                 return ((TypeVariable) mirror).asElement().getSimpleName().toString();
             }
             case ARRAY -> {
-                return spell(((ArrayType) mirror).getComponentType()) + "[]";
+                return renderSpelling(((ArrayType) mirror).getComponentType()) + "[]";
             }
             case WILDCARD -> {
                 WildcardType wildcard = (WildcardType) mirror;
                 if (wildcard.getExtendsBound() != null) {
-                    return "? extends " + spell(wildcard.getExtendsBound());
+                    return "? extends " + renderSpelling(wildcard.getExtendsBound());
                 }
                 if (wildcard.getSuperBound() != null) {
-                    return "? super " + spell(wildcard.getSuperBound());
+                    return "? super " + renderSpelling(wildcard.getSuperBound());
                 }
                 return "?";
             }
             case BOOLEAN, BYTE, SHORT, INT, LONG, CHAR, FLOAT, DOUBLE, VOID -> {
-                return primitiveName(mirror);
+                // The text of the mirror itself would carry its type annotations.
+                return new TypeUse.Primitive(mirror.getKind()).render().value();
             }
             default -> {
                 return mirror.toString();
@@ -154,13 +164,12 @@ final class MirrorTypeUses {
         }
     }
 
-    /** The keyword of a primitive type or {@code void}; the mirror's own text would carry its type annotations. */
-    private static String primitiveName(TypeMirror mirror) {
-        return mirror.getKind().name().toLowerCase(Locale.ROOT);
+    /** The canonical name of a type, one missing from the classpath included, without its type annotations. */
+    private static TypeName typeName(DeclaredType type) {
+        return typeName((TypeElement) type.asElement());
     }
 
-    /** The canonical name of a type, one missing from the classpath included, without its type annotations. */
-    private static String typeName(DeclaredType type) {
-        return ((TypeElement) type.asElement()).getQualifiedName().toString();
+    private static TypeName typeName(TypeElement type) {
+        return new TypeName(type.getQualifiedName().toString());
     }
 }

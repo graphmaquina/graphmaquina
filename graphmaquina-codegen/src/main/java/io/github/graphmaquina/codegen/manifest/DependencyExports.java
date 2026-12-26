@@ -4,6 +4,7 @@ import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationFiles;
 import io.github.graphmaquina.codegen.ToolVersion;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.file.FileSystem;
@@ -50,10 +51,10 @@ public final class DependencyExports {
      * @throws IOException if an entry exists but cannot be read, naming that entry
      */
     public static List<PublishedIndex> read(@NonNull List<Path> classpath) throws IOException {
-        String toolVersion = ToolVersion.current();
+        ToolVersion toolVersion = ToolVersion.current();
         List<PublishedIndex> indexes = new ArrayList<>();
         Set<Path> visited = new HashSet<>();
-        Map<String, Path> describedBy = new HashMap<>();
+        Map<TypeName, Path> describedBy = new HashMap<>();
         for (Path listed : classpath) {
             Path entry = listed.toAbsolutePath().normalize();
             if (!visited.add(entry)) {
@@ -113,7 +114,7 @@ public final class DependencyExports {
         }
     }
 
-    private static ExportIndex compatible(ExportIndex index, Path entry, String toolVersion) {
+    private static ExportIndex compatible(ExportIndex index, Path entry, ToolVersion toolVersion) {
         if (!index.toolVersion().equals(toolVersion)) {
             throw new CodegenException(DiagnosticCode.SG602, "the StateGraph export index published by " + entry
                 + " was written by tool version " + index.toolVersion() + "; this tool is " + toolVersion);
@@ -122,9 +123,9 @@ public final class DependencyExports {
     }
 
     /** Records {@code entry} as the describer of each machine of {@code index}, refusing one that another entry has. */
-    private static void refuseSecondDescription(ExportIndex index, Path entry, Map<String, Path> describedBy) {
+    private static void refuseSecondDescription(ExportIndex index, Path entry, Map<TypeName, Path> describedBy) {
         for (GraphDescriptor graph : index.model().graphs()) {
-            Path first = describedBy.computeIfAbsent(graph.facade(), (String facade) -> entry);
+            Path first = describedBy.computeIfAbsent(graph.facade(), (TypeName facade) -> entry);
             if (!first.equals(entry)) {
                 throw new CodegenException(DiagnosticCode.SG602, "the machine " + graph.facade()
                     + " is described by the export indexes of " + first + " and " + entry

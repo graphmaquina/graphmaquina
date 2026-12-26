@@ -2,7 +2,10 @@ package io.github.graphmaquina.codegen.emit;
 
 import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
+import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.SpelledName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Container;
 import io.github.graphmaquina.codegen.vocabulary.VocabularyAnnotation;
@@ -24,7 +27,7 @@ final class VocabularyWriter {
     private final String ownerArguments;
 
     /** The type {@code type}, which plays the part {@code role} in a vocabulary, as an argument of its metadata. */
-    static String argument(AnnotationElement.GeneratedVocabulary role, String type) {
+    static String argument(AnnotationElement.GeneratedVocabulary role, TypeName type) {
         return role.memberName() + " = " + type + ".class";
     }
 
@@ -63,13 +66,18 @@ final class VocabularyWriter {
     void container(VocabularyAnnotation repeated, String declarersText) {
         open(repeated.container().orElseThrow(), "Holds the repeated {@link " + reference(repeated)
             + "} declarations of " + declarersText + ".");
-        element(reference(repeated) + "[]", Container.VALUE, "the repeated declarations");
+        element(array(repeated), Container.VALUE, "the repeated declarations");
         close();
     }
 
-    /** {@code annotation} of this vocabulary, as a source names it. */
-    String reference(VocabularyAnnotation annotation) {
-        return vocabulary + "." + annotation.simpleName();
+    /** {@code annotation} of this vocabulary, as a source of its package names it. */
+    SpelledName reference(VocabularyAnnotation annotation) {
+        return new SpelledName(vocabulary.value()).select(annotation.simpleName());
+    }
+
+    /** An array of the uses of {@code annotation} of this vocabulary. */
+    RenderedType array(VocabularyAnnotation annotation) {
+        return new RenderedType(reference(annotation).value()).array();
     }
 
     /**
@@ -77,20 +85,20 @@ final class VocabularyWriter {
      * {@code description}, which every public member of a generated file carries: the author cannot comment a generated
      * file, and a {@code javadoc} run warns about an element without one.
      */
-    void element(String typeSource, AnnotationElement element, String description) {
+    void element(RenderedType type, AnnotationElement element, String description) {
         source.line("/** {@return " + description + "} */");
-        source.line(typeSource + " " + element.memberName() + "();");
+        source.line(type + " " + element.memberName() + "();");
     }
 
     /** Writes one element the author may leave out, which then holds {@code defaultSource}. */
-    void element(String typeSource, AnnotationElement element, String defaultSource, String description) {
+    void element(RenderedType type, AnnotationElement element, String defaultSource, String description) {
         source.line("/** {@return " + description + "} */");
-        source.line(typeSource + " " + element.memberName() + "() default " + defaultSource + ";");
+        source.line(type + " " + element.memberName() + "() default " + defaultSource + ";");
     }
 
     /** Writes one array element the author may leave empty, after the documentation comment of {@code javadoc}. */
-    void array(String typeSource, AnnotationElement element, String... javadoc) {
+    void array(RenderedType component, AnnotationElement element, String... javadoc) {
         source.javadoc(javadoc);
-        source.line(typeSource + "[] " + element.memberName() + "() default {};");
+        source.line(component.array() + " " + element.memberName() + "() default {};");
     }
 }

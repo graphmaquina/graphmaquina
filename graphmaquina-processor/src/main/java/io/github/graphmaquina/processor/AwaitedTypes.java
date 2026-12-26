@@ -5,6 +5,8 @@ import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.PropertyDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.RenderedType;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -97,11 +99,11 @@ final class AwaitedTypes {
      * javac has not resolved, which hides the writer, or what a member that may read it answers extends such a type.
      */
     private boolean hide(TypeElement host, PropertyDescriptor property) {
-        String name = property.logicalName();
-        return Accessors.writerNames(name).stream().flatMap((String writer) -> declared(host, writer))
+        MemberName name = property.logicalName();
+        return Accessors.writerNames(name).stream().flatMap((MemberName writer) -> declared(host, writer))
                 .anyMatch(this::takesUnresolved)
                 || Stream.concat(Stream.of(property.declarationName()), Accessors.readerNames(name).stream())
-                        .flatMap((String reader) -> declared(host, reader))
+                        .flatMap((MemberName reader) -> declared(host, reader))
                         .anyMatch((Element member) -> open(answer(member)));
     }
 
@@ -113,7 +115,7 @@ final class AwaitedTypes {
     }
 
     /** The members named {@code name} that {@code host} and its supertypes declare, as far as sources declare them. */
-    private Stream<Element> declared(TypeElement host, String name) {
+    private Stream<Element> declared(TypeElement host, MemberName name) {
         return sources(host).stream().flatMap((TypeElement type) -> members.declared(type, name).stream());
     }
 
@@ -122,7 +124,7 @@ final class AwaitedTypes {
     }
 
     private boolean unsettled(Element member, MemberDescriptor candidate) {
-        List<String> parameters = ManifestTypes.parameters(member);
+        List<RenderedType> parameters = ManifestTypes.parameters(member);
         return parameters.size() == candidate.parameterTypes().size() && takesUnresolved(member)
                 || parameters.equals(candidate.parameterTypes())
                 && (unresolved(answer(member)) || open(answer(member)));

@@ -4,9 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.ToolVersion;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.File;
 import java.io.IOException;
@@ -212,9 +214,9 @@ class ManifestDiscoveryTest {
     @Test
     void reportsAManifestWrittenByAnotherToolVersion() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
-        rewrite(prepared, manifest -> new CompileManifest(manifest.schemaVersion(), "0.0.0-another-tool",
-                manifest.local(), manifest.dependencies(), manifest.processorInventory(),
-                manifest.ownedSources()));
+        rewrite(prepared, manifest -> new CompileManifest(manifest.schemaVersion(),
+                new ToolVersion("0.0.0-another-tool"), manifest.local(), manifest.dependencies(),
+                manifest.processorInventory(), manifest.ownedSources()));
 
         assertSingleManifestError(Compilation.compileWithoutLifecycle(prepared, List.of()),
                 "0.0.0-another-tool");
@@ -403,13 +405,13 @@ class ManifestDiscoveryTest {
     }
 
     /** The annotation types of the local index with {@code type} appended, duplicates kept. */
-    private static List<String> added(CompileManifest manifest, String type) {
-        List<String> types = new ArrayList<>(manifest.local().annotationTypes());
-        types.add(type);
+    private static List<TypeName> added(CompileManifest manifest, String type) {
+        List<TypeName> types = new ArrayList<>(manifest.local().annotationTypes());
+        types.add(new TypeName(type));
         return types;
     }
 
-    private static CompileManifest annotationTypes(CompileManifest manifest, List<String> types) {
+    private static CompileManifest annotationTypes(CompileManifest manifest, List<TypeName> types) {
         ExportIndex local = manifest.local();
         return new CompileManifest(manifest.schemaVersion(), manifest.toolVersion(),
                 new ExportIndex(local.schemaVersion(), local.toolVersion(), local.compilationId(),

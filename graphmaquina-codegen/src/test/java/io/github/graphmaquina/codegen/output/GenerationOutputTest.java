@@ -21,6 +21,8 @@ import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.manifest.OwnedOutputs;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
+import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.codegen.source.SymbolicLinks;
@@ -137,15 +139,15 @@ class GenerationOutputTest {
         CompileManifest manifest = ManifestCodec.readCompile(result.annotationManifest());
         assertEquals(2, manifest.schemaVersion());
         assertEquals(ToolVersion.current(), manifest.toolVersion());
-        assertEquals("io.github.graphmaquina:test:main", manifest.local().compilationId());
+        assertEquals(new CompilationId("io.github.graphmaquina:test:main"), manifest.local().compilationId());
         assertEquals(List.of(), manifest.dependencies());
-        assertEquals(directory.resolve("work").resolve("processor-inventory.json").toAbsolutePath().toString(),
+        assertEquals(directory.resolve("work").resolve("processor-inventory.json").toAbsolutePath(),
                 manifest.processorInventory());
         assertTrue(manifest.ownedSources().contains("fx/DocsGraph.java"), manifest.ownedSources().toString());
         assertTrue(manifest.ownedSources().stream().anyMatch(
                 owned -> owned.startsWith("io/github/graphmaquina/generated/bootstrap/GraphCompilation")),
                 manifest.ownedSources().toString());
-        assertTrue(manifest.local().annotationTypes().contains("fx.DocsGraph.Transitions"),
+        assertTrue(manifest.local().annotationTypes().contains(new TypeName("fx.DocsGraph.Transitions")),
                 manifest.local().annotationTypes().toString());
         assertEquals(published(), manifest.ownedSources().stream().sorted().toList());
     }
@@ -901,8 +903,8 @@ class GenerationOutputTest {
         GenerationRequest request = request();
         GenerationModel model = Bootstrap.inspect(request);
         List<GeneratedSource> emitted = ApiEmitter.emit(model, request.compilationId());
-        ExportIndex dependency = new ExportIndex(2, ToolVersion.current(), "other:lib:main",
-                new GenerationModel(List.of(), List.of()), List.of("lib.Orders\ud800.Transition"));
+        ExportIndex dependency = new ExportIndex(2, ToolVersion.current(), new CompilationId("other:lib:main"),
+                new GenerationModel(List.of(), List.of()), List.of(new TypeName("lib.Orders\ud800.Transition")));
         CompileManifest manifest = ManifestAssembler.assemble(request, model, List.of(), emitted, List.of(dependency));
 
         assertThrows(IOException.class, () -> GenerationOutput.publish(request, emitted, manifest));
@@ -964,8 +966,8 @@ class GenerationOutputTest {
         Path published = Files.createDirectories(request.classesOutput().resolve("META-INF/graphmaquina"))
                 .resolve("exports.json");
         ManifestCodec.writeExports(published, new ExportIndex(2,
-                writtenByThisVersion ? ToolVersion.current() : "0.0.1-OTHER", request.compilationId(),
-                new GenerationModel(List.of(), List.of()), List.of("fx.DocsGraph.Definition")));
+                writtenByThisVersion ? ToolVersion.current() : new ToolVersion("0.0.1-OTHER"), request.compilationId(),
+                new GenerationModel(List.of(), List.of()), List.of(new TypeName("fx.DocsGraph.Definition"))));
 
         GenerationResult result = StateGraphCodegen.generate(request);
 
@@ -1010,7 +1012,7 @@ class GenerationOutputTest {
     private void writeTheInventoriesOfThePriorSpelling(GenerationResult initial, CompileManifest current,
             String oldCarrier) throws IOException {
         ManifestCodec.writeCompile(initial.annotationManifest(), new CompileManifest(current.schemaVersion(),
-            "2.0.0-test", current.local(), current.dependencies(), current.processorInventory(),
+            new ToolVersion("2.0.0-test"), current.local(), current.dependencies(), current.processorInventory(),
             List.of("fx/Outer_InnerRefs.java", oldCarrier)));
         ManifestCodec.writeOwned(request().workDirectory().resolve("owned-outputs.json"), new OwnedOutputs(2,
             List.of("fx/Outer_InnerRefs.java", oldCarrier),
@@ -1039,7 +1041,8 @@ class GenerationOutputTest {
     private GenerationRequest request() {
         return new GenerationRequest(directory, List.of(sources()), SourceFiles.classpath(),
                 directory.resolve("generated"), directory.resolve("processor-generated"),
-                directory.resolve("classes"), directory.resolve("work"), "io.github.graphmaquina:test:main");
+                directory.resolve("classes"), directory.resolve("work"),
+                new CompilationId("io.github.graphmaquina:test:main"));
     }
 
     private Path sources() {

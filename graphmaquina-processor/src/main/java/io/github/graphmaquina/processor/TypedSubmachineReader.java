@@ -1,12 +1,14 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
+import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Definition;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Exit;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Submachine;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.dsl.MachineOutlineValidator;
 import io.github.graphmaquina.processor.model.Binding;
+import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import io.github.graphmaquina.processor.model.OperationModel;
 import io.github.graphmaquina.processor.model.Property;
@@ -156,7 +158,7 @@ final class TypedSubmachineReader {
      * package cannot access.
      */
     private boolean reachable(TypeElement facade, AnnotationMirror submachine, MachineTypes child) {
-        String packageName = Accessibility.packageOf(facade);
+        PackageName packageName = ElementNames.packageOf(facade);
         Set<String> inaccessible = new LinkedHashSet<>();
         for (TypeMirror type : List.of(child.entity(), child.states(), child.transitions())) {
             inaccessible.addAll(Accessibility.inaccessible(type, packageName));
@@ -167,7 +169,7 @@ final class TypedSubmachineReader {
         DiagnosticAnchor.of(facade, submachine).report(diagnostics, DiagnosticCode.SG509,
                 child.facade().getQualifiedName()
                 + " is bound as a sub-machine with " + String.join(" and ", inaccessible) + ", which "
-                + Accessibility.describe(packageName) + ", where the companion of " + facade.getSimpleName()
+                + packageName.describe() + ", where the companion of " + facade.getSimpleName()
                 + " is generated, cannot access: make " + (inaccessible.size() == 1 ? "it" : "them") + " public");
         return false;
     }

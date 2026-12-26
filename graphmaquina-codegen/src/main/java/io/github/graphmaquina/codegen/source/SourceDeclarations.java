@@ -9,6 +9,9 @@ import com.sun.source.util.SourcePositions;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.model.SourceLocation;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -96,21 +99,21 @@ public final class SourceDeclarations {
         return Collections.unmodifiableMap(units);
     }
 
-    /** The package {@code unit} declares, as its declaration spells it; empty for the unnamed package. */
-    static String packageName(SourceUnit unit) {
+    /** The package {@code unit} declares, as its declaration spells it. */
+    static PackageName packageName(SourceUnit unit) {
         ExpressionTree packageName = unit.tree().getPackageName();
-        return packageName == null ? "" : TreeTypeUses.spell(packageName);
+        return packageName == null
+                ? PackageName.UNNAMED
+                : new PackageName(TreeTypeUses.spelled(packageName).value());
     }
 
-    /** The qualified names of the top-level types {@code unit} declares, in declaration order. */
-    static List<String> topLevelTypes(SourceUnit unit) {
-        String packageName = packageName(unit);
-        List<String> types = new ArrayList<>();
+    /** The canonical names of the top-level types {@code unit} declares, in declaration order. */
+    static List<TypeName> topLevelTypes(SourceUnit unit) {
+        PackageName packageName = packageName(unit);
+        List<TypeName> types = new ArrayList<>();
         for (Tree declaration : unit.tree().getTypeDecls()) {
             if (declaration instanceof ClassTree type) {
-                types.add(packageName.isEmpty()
-                        ? type.getSimpleName().toString()
-                        : packageName + '.' + type.getSimpleName());
+                types.add(packageName.type(new SimpleName(type.getSimpleName().toString())));
             }
         }
         return List.copyOf(types);
@@ -125,7 +128,7 @@ public final class SourceDeclarations {
      * @param project the directory diagnostics are anchored against, empty when the run has no original
      *     sources of its own
      */
-    static void requireNoErrors(String what, DiagnosticCollector<JavaFileObject> diagnostics,
+    static void requireNoErrors(String problem, DiagnosticCollector<JavaFileObject> diagnostics,
             Optional<Path> project) {
         List<Diagnostic<? extends JavaFileObject>> errors = diagnostics.getDiagnostics().stream()
                 .filter(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.ERROR)
@@ -135,7 +138,7 @@ public final class SourceDeclarations {
         }
         Diagnostic<? extends JavaFileObject> first = errors.get(0);
         Optional<SourceLocation> location = location(first, project);
-        StringBuilder message = new StringBuilder(what).append(": ")
+        StringBuilder message = new StringBuilder(problem).append(": ")
                 .append(location.map(anchor -> anchor.path() + ':' + anchor.line() + ": ").orElse(""))
                 .append(first.getMessage(Locale.ROOT));
         if (errors.size() > 1) {

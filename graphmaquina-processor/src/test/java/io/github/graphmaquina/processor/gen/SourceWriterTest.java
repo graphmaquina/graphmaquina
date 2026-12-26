@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor.gen;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.graphmaquina.codegen.name.PackageName;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +19,7 @@ class SourceWriterTest {
     @Test
     void aFileIsWrittenAsOneChain() {
         String source = new SourceWriter()
-                .packageDeclaration("fx")
+                .packageDeclaration(new PackageName("fx"))
                 .javadoc("A type.", List.of())
                 .open("interface Type")
                 .javadoc("An operation.", List.of("@param text the text", "@return the answer"))
@@ -48,7 +49,8 @@ class SourceWriterTest {
 
     @Test
     void theUnnamedPackageIsNotDeclared() {
-        assertEquals("class Type;\n", new SourceWriter().packageDeclaration("").line("class Type;").toString());
+        assertEquals("class Type;\n", new SourceWriter().packageDeclaration(PackageName.UNNAMED).line("class Type;")
+                .toString());
     }
 
     @Test

@@ -3,9 +3,11 @@ package io.github.graphmaquina.processor;
 import io.github.graphmaquina.annotation.GenerateGraphApi;
 import io.github.graphmaquina.annotation.StateGraphs;
 import io.github.graphmaquina.api.Machines;
+import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.processor.gen.BoundInvocation;
 import io.github.graphmaquina.processor.gen.SetGenerator;
+import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.MachineAccessor;
 import io.github.graphmaquina.processor.model.MachineModel;
 import io.github.graphmaquina.processor.model.SetModel;
@@ -274,7 +276,7 @@ final class SetModelBuilder {
      * naming each type that package cannot access.
      */
     private boolean reachable(ExecutableElement method, MachineModel machine, TypeElement set) {
-        String packageName = Accessibility.packageOf(set);
+        PackageName packageName = ElementNames.packageOf(set);
         Set<String> inaccessible = new LinkedHashSet<>();
         for (TypeMirror type
                 : List.of(machine.types().entity(), machine.types().states(), machine.types().transitions())) {
@@ -292,7 +294,7 @@ final class SetModelBuilder {
         diagnostics.error(DiagnosticCode.SG510,
                 method.getSimpleName() + " holds " + machine.types().facade().getQualifiedName()
                 + ", which the companion of " + set.getSimpleName() + " builds with "
-                + String.join(" and ", inaccessible) + ", which " + Accessibility.describe(packageName)
+                + String.join(" and ", inaccessible) + ", which " + packageName.describe()
                 + ", where that companion is generated, cannot access: make "
                 + (inaccessible.size() == 1 ? "it" : "them") + " public, or declare the set in the package of "
                 + machine.facadeName(), method);

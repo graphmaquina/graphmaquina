@@ -1,15 +1,16 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.codegen.CodegenException;
-import io.github.graphmaquina.codegen.emit.SymbolNames;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
+import io.github.graphmaquina.codegen.name.FoldedName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.output.CaseFolding;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.processor.model.ElementNames;
 import java.io.IOException;
 import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -38,10 +39,10 @@ final class RuntimeNameCheck {
     private final ProcessingEnvironment environment;
     private final Optional<CompileManifest> manifest;
     private final Diagnostics diagnostics;
-    private final Map<String, TypeElement> runtimeOrigins = new LinkedHashMap<>();
-    private final Map<String, String> runtimeCases = new LinkedHashMap<>();
-    private final Set<String> refused = new HashSet<>();
-    private Set<String> previousInventory;
+    private final Map<TypeName, TypeElement> runtimeOrigins = new LinkedHashMap<>();
+    private final Map<FoldedName, TypeName> runtimeCases = new LinkedHashMap<>();
+    private final Set<TypeName> refused = new HashSet<>();
+    private Set<TypeName> previousInventory;
 
     /** {@code manifest} is the manifest of the compilation, empty when none could be trusted. */
     RuntimeNameCheck(ProcessingEnvironment environment, Optional<CompileManifest> manifest, Diagnostics diagnostics) {
@@ -54,12 +55,12 @@ final class RuntimeNameCheck {
      * The qualified name of every companion reserved so far, mapped to the facade or the set it is for: what
      * {@link CompanionScope} counts among the types of a companion's package.
      */
-    Map<String, TypeElement> companions() {
+    Map<TypeName, TypeElement> companions() {
         return runtimeOrigins;
     }
 
     /** Whether the companion of the declaration of the qualified name {@code declaration} was refused. */
-    boolean refused(String declaration) {
+    boolean refused(TypeName declaration) {
         return refused.contains(declaration);
     }
 
@@ -92,7 +93,7 @@ final class RuntimeNameCheck {
                 // The model builder reports unsupported nested declarations as SG502.
                 continue;
             }
-            Optional<String> name = runtimeName(type);
+            Optional<TypeName> name = runtimeName(type);
             if (name.isPresent() && reserve(type, name.get())) {
                 checkTaken(type, name.get(), round, scope);
             }
@@ -103,13 +104,12 @@ final class RuntimeNameCheck {
      * The qualified name of the companion of {@code type}, or empty after {@code SG603}, which refuses it, when its
      * simple name does not normalize to a runtime name.
      */
-    private Optional<String> runtimeName(TypeElement type) {
+    private Optional<TypeName> runtimeName(TypeElement type) {
         try {
-            return Optional.of(SymbolNames.qualified(environment.getElementUtils().getPackageOf(type)
-                    .getQualifiedName().toString(), SymbolNames.runtimeName(type.getSimpleName().toString())));
+            return Optional.of(ElementNames.companionOf(type));
         } catch (IllegalArgumentException failure) {
             diagnostics.error(DiagnosticCode.SG603, failure.getMessage(), type);
-            refused.add(type.getQualifiedName().toString());
+            refused.add(ElementNames.type(type));
             return Optional.empty();
         }
     }
@@ -120,8 +120,8 @@ final class RuntimeNameCheck {
      * already differs from it only in case on a volume that does not tell them apart, which refuses {@code type} as
      * {@code SG603}.
      */
-    private boolean reserve(TypeElement type, String name) {
-        String declared = type.getQualifiedName().toString();
+    private boolean reserve(TypeElement type, TypeName name) {
+        TypeName declared = ElementNames.type(type);
         TypeElement previous = runtimeOrigins.putIfAbsent(name, type);
         if (previous != null) {
             if (!previous.getQualifiedName().contentEquals(type.getQualifiedName())) {
@@ -131,7 +131,7 @@ final class RuntimeNameCheck {
             }
             return false;
         }
-        String twin = runtimeCases.putIfAbsent(CaseFolding.key(name), name);
+        TypeName twin = runtimeCases.putIfAbsent(FoldedName.of(name.value()), name);
         Optional<String> volume = twin == null ? Optional.empty() : caseBlindVolume();
         if (volume.isPresent()) {
             diagnostics.error(DiagnosticCode.SG603, "the generated runtimes " + twin + " of "
@@ -149,9 +149,9 @@ final class RuntimeNameCheck {
      * {@code SG602} when that type is a stale output of this processor and as {@code SG603} otherwise, or, when no
      * type exists, by a name a companion written in an earlier round writes, which {@code scope} reports.
      */
-    private void checkTaken(TypeElement type, String name, RoundEnvironment round, CompanionScope scope) {
-        String declared = type.getQualifiedName().toString();
-        TypeElement existing = environment.getElementUtils().getTypeElement(name);
+    private void checkTaken(TypeElement type, TypeName name, RoundEnvironment round, CompanionScope scope) {
+        TypeName declared = ElementNames.type(type);
+        TypeElement existing = environment.getElementUtils().getTypeElement(name.value());
         if (existing == null) {
             if (!scope.admitsLater(type, name)) {
                 refused.add(declared);
@@ -205,7 +205,7 @@ final class RuntimeNameCheck {
             topLevel = enclosing;
         }
         return !round.getRootElements().contains(topLevel)
-                && previousInventory().contains(existing.getQualifiedName().toString());
+                && previousInventory().contains(ElementNames.type(existing));
     }
 
     /**
@@ -213,16 +213,16 @@ final class RuntimeNameCheck {
      * names; none when there is no manifest, no inventory yet, or one that cannot be read, so that nothing which
      * is not certainly this processor's own output is ever taken for it.
      */
-    private Set<String> previousInventory() {
+    private Set<TypeName> previousInventory() {
         if (previousInventory == null) {
             previousInventory = manifest.map((CompileManifest compiled) -> {
                 try {
-                    Path inventory = Path.of(compiled.processorInventory());
+                    Path inventory = compiled.processorInventory();
                     return Files.isRegularFile(inventory)
                             ? Set.copyOf(ManifestCodec.readProcessorInventory(inventory))
-                            : Set.<String>of();
-                } catch (IOException | CodegenException | InvalidPathException unreadable) {
-                    return Set.<String>of();
+                            : Set.<TypeName>of();
+                } catch (IOException | CodegenException unreadable) {
+                    return Set.<TypeName>of();
                 }
             }).orElse(Set.of());
         }

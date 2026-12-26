@@ -157,7 +157,7 @@ class SourceDeclarationsTest {
         Map<String, Set<Modifier>> modifiers = new LinkedHashMap<>();
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             for (TypeHeader header : index.sourceHeaders()) {
-                modifiers.put(header.canonicalName(), header.modifiers());
+                modifiers.put(header.canonicalName().value(), header.modifiers());
             }
         }
 

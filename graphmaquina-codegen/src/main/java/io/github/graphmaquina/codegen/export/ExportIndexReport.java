@@ -6,6 +6,7 @@ import io.github.graphmaquina.codegen.manifest.DependencyExports;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.NonNull;
 
 /**
@@ -43,10 +45,10 @@ public final class ExportIndexReport {
      * @throws IOException if an entry exists but cannot be read, naming that entry
      */
     public static List<String> report(@NonNull List<Path> classpath) throws IOException {
-        String toolVersion = ToolVersion.current();
+        ToolVersion toolVersion = ToolVersion.current();
         List<String> lines = new ArrayList<>();
         Set<Path> visited = new HashSet<>();
-        Map<String, Path> describedBy = new HashMap<>();
+        Map<TypeName, Path> describedBy = new HashMap<>();
         for (Path listed : classpath) {
             Path entry = listed.toAbsolutePath().normalize();
             if (!visited.add(entry)) {
@@ -71,13 +73,14 @@ public final class ExportIndexReport {
     }
 
     /** Adds the lines of {@code index}, which {@code entry} publishes, and of its refusals to {@code lines}. */
-    private static void describe(Path entry, ExportIndex index, String toolVersion, Map<String, Path> describedBy,
+    private static void describe(Path entry, ExportIndex index, ToolVersion toolVersion,
+                                 Map<TypeName, Path> describedBy,
                                  List<String> lines) {
-        List<String> machines = new ArrayList<>();
+        List<TypeName> machines = new ArrayList<>();
         for (GraphDescriptor graph : index.model().graphs()) {
             machines.add(graph.facade());
         }
-        List<String> symbols = new ArrayList<>();
+        List<TypeName> symbols = new ArrayList<>();
         for (SymbolDescriptor symbol : index.model().symbols()) {
             symbols.add(symbol.qualifiedName());
         }
@@ -88,8 +91,8 @@ public final class ExportIndexReport {
         if (!index.toolVersion().equals(toolVersion)) {
             lines.add(REFUSED + "written by tool version " + index.toolVersion() + "; this tool is " + toolVersion);
         }
-        for (String machine : machines) {
-            Path first = describedBy.computeIfAbsent(machine, (String facade) -> entry);
+        for (TypeName machine : machines) {
+            Path first = describedBy.computeIfAbsent(machine, (TypeName facade) -> entry);
             if (!first.equals(entry)) {
                 lines.add(REFUSED + "the machine " + machine + " is also described by the export index of " + first);
             }
@@ -97,7 +100,7 @@ public final class ExportIndexReport {
     }
 
     /** {@code names} joined by commas, or {@code none}. */
-    private static String listed(List<String> names) {
-        return names.isEmpty() ? "none" : String.join(", ", names);
+    private static String listed(List<TypeName> names) {
+        return names.isEmpty() ? "none" : names.stream().map(TypeName::value).collect(Collectors.joining(", "));
     }
 }

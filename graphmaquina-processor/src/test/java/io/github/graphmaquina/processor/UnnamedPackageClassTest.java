@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.File;
 import java.io.IOException;
@@ -717,8 +718,8 @@ class UnnamedPackageClassTest {
         try {
             CompileManifest manifest = ManifestCodec.readCompile(file);
             ExportIndex local = manifest.local();
-            List<String> types = new ArrayList<>(local.annotationTypes());
-            types.add(type);
+            List<TypeName> types = new ArrayList<>(local.annotationTypes());
+            types.add(new TypeName(type));
             ManifestCodec.writeCompile(file, new CompileManifest(manifest.schemaVersion(), manifest.toolVersion(),
                     new ExportIndex(local.schemaVersion(), local.toolVersion(), local.compilationId(), local.model(),
                             types),

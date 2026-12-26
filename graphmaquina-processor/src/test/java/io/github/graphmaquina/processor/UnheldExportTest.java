@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.File;
 import java.io.IOException;
@@ -162,7 +163,7 @@ class UnheldExportTest {
         generated.put("fx.Entity", bindings("Entity extends Named"));
         CompileManifest manifest = ManifestCodec.readCompile(
                 Compilation.prepare(generated).generation().annotationManifest());
-        Set<String> invalid = new LinkedHashSet<>();
+        Set<TypeName> invalid = new LinkedHashSet<>();
 
         Compilation.Result result = Probe.process(Map.of("fx.Host", bindings("Host"), "fx.Entity", bindings("Entity")),
                 List.of((ProcessingEnvironment environment) -> {
@@ -172,8 +173,8 @@ class UnheldExportTest {
                 }));
 
         String code = " [" + DiagnosticCode.SG604 + "] ";
-        assertEquals(Set.of("fx.HooksRefs.Announced", "fx.NamedRefs.Id", "fx.HostRefs.Announced", "fx.EntityRefs.Id"),
-                invalid, result.describe());
+        assertEquals(Set.of(new TypeName("fx.HooksRefs.Announced"), new TypeName("fx.NamedRefs.Id"),
+                new TypeName("fx.HostRefs.Announced"), new TypeName("fx.EntityRefs.Id")), invalid, result.describe());
         assertEquals(Set.of("ERROR -:-1:-1" + code
                         + "fx.HooksRefs.Announced exports members of fx.Hooks, which this compilation does not declare",
                 "ERROR -:-1:-1" + code

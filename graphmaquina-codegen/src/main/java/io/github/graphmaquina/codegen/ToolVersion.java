@@ -4,22 +4,20 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.Properties;
+import lombok.NonNull;
 
 /**
- * The version of this generator, as the build stamped it into
+ * The version of a generator. {@link #current()} is the one of this generator, as the build stamped it into
  * {@code io/github/graphmaquina/codegen/version.properties}.
  *
- * <p>The compile manifest and every export index this tool writes carry it; the inventories and the request do not.
- * Of what it reads back, only the export index a classpath entry publishes is compared with it: one written by
- * another version is refused, so a stale artifact is diagnosed instead of being interpreted with the wrong rules.
- * The manifests and inventories of its own work directory are read whatever tool version wrote them.</p>
+ * <p>The compile manifest and every export index this tool writes carry that one; the inventories and the request do
+ * not. Of what it reads back, only the export index a classpath entry publishes is compared with it: one written by
+ * another version is refused, so a stale artifact is diagnosed instead of being interpreted with the wrong rules. The
+ * manifests and inventories of its own work directory are read whatever tool version wrote them.</p>
  */
-public final class ToolVersion {
+public record ToolVersion(@NonNull String value) {
 
     private static final String RESOURCE = "version.properties";
-
-    private ToolVersion() {
-    }
 
     /**
      * The version of the running generator.
@@ -28,7 +26,7 @@ public final class ToolVersion {
      *     tool was packaged without its own build stamp; a value that still holds the unexpanded
      *     {@code ${version}} placeholder, as resources the build never filtered do, carries no version either
      */
-    public static String current() {
+    public static ToolVersion current() {
         Properties properties = new Properties();
         try (InputStream resource = ToolVersion.class.getResourceAsStream(RESOURCE)) {
             if (resource == null) {
@@ -49,6 +47,11 @@ public final class ToolVersion {
                 + RESOURCE + " declares " + version + ", a placeholder its build never replaced, instead of a"
                 + " version; this tool runs from resources that carry no build stamp");
         }
-        return version;
+        return new ToolVersion(version);
+    }
+
+    @Override
+    public String toString() {
+        return value;
     }
 }

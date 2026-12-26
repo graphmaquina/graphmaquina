@@ -5,9 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.annotation.internal.SymbolKind;
+import io.github.graphmaquina.codegen.ToolVersion;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.BinaryName;
+import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.ProducerJars;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -50,7 +55,8 @@ class PublishedEntriesTest {
             out.closeEntry();
         }
 
-        assertEquals(Optional.of(jar.toAbsolutePath().normalize()), PublishedEntries.entry(uriOf(jar), "pay.Payments"));
+        assertEquals(Optional.of(jar.toAbsolutePath().normalize()),
+                PublishedEntries.entry(uriOf(jar), new BinaryName("pay.Payments")));
     }
 
     @Test
@@ -60,19 +66,20 @@ class PublishedEntriesTest {
         Files.writeString(classes.resolve(CLASS_FILE), "not a class", StandardCharsets.UTF_8);
 
         assertEquals(Optional.of(classes.toAbsolutePath().normalize()),
-                PublishedEntries.entry(uriOf(classes), "pay.Payments"));
+                PublishedEntries.entry(uriOf(classes), new BinaryName("pay.Payments")));
     }
 
     @Test
     void reportsASymbolOnlyWhenTheIndexOfItsEntryDoesNotListIt() throws IOException {
         Path classes = ProducerJars.published(directory.resolve("classes"), "exports.json",
-                new ExportIndex(2, "2.0.0-test", "pay:actions:main", new GenerationModel(List.of(),
-                        List.of(symbol("Capture"), symbol("Refund"))), List.of()));
+                new ExportIndex(2, new ToolVersion("2.0.0-test"), new CompilationId("pay:actions:main"),
+                new GenerationModel(List.of(), List.of(symbol("Capture"), symbol("Refund"))), List.of()));
 
-        assertEquals(Optional.empty(), PublishedEntries.unlisted(classes, "pay.PaymentActionsRefs.Refund"));
+        assertEquals(Optional.empty(), PublishedEntries.unlisted(classes,
+                new TypeName("pay.PaymentActionsRefs.Refund")));
         assertEquals(Optional.of(" comes from " + classes + ", whose export index META-INF/graphmaquina/exports.json"
                 + " does not list it, so that index is stale or another build's" + PublishedEntries.REMEDY),
-                PublishedEntries.unlisted(classes, "pay.PaymentActionsRefs.Cancel"));
+                PublishedEntries.unlisted(classes, new TypeName("pay.PaymentActionsRefs.Cancel")));
     }
 
     /** The class output of a compilation is one of the entries of its classpath, however that entry is spelled. */
@@ -87,8 +94,8 @@ class PublishedEntriesTest {
 
     /** An action of {@code pay.PaymentActions} exported as {@code name}. */
     private static SymbolDescriptor symbol(String name) {
-        return new SymbolDescriptor("pay.PaymentActionsRefs." + name, "pay.PaymentActions", name.toLowerCase(),
-                Set.of(SymbolKind.ACTION), List.of(), Optional.empty(),
+        return new SymbolDescriptor(new TypeName("pay.PaymentActionsRefs." + name), new TypeName("pay.PaymentActions"),
+                new MemberName(name.toLowerCase()), Set.of(SymbolKind.ACTION), List.of(), Optional.empty(),
                 new SourceLocation("src/pay/PaymentActions.java", 1, 1));
     }
 

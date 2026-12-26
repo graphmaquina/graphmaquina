@@ -10,11 +10,16 @@ import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SpelledName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.DeclarationIndex;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.codegen.source.TypeHeader;
 import io.github.graphmaquina.codegen.source.TypeUse;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.StateName;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -117,9 +122,10 @@ class UnnamedPackageClassTest {
                 symbols.sort(Comparator.comparing(SymbolDescriptor::qualifiedName));
                 Map<String, String> generated = new TreeMap<>(unnamed.sources());
                 generated.putAll(pack.sources());
-                assertEquals(List.of("Docs", "Orders"),
+                assertEquals(List.of(new TypeName("Docs"), new TypeName("Orders")),
                         both.model().graphs().stream().map(GraphDescriptor::facade).toList(), file);
-                assertEquals(List.of("NEW", "PAID", "CANCELLED"), both.model().graphs().get(1).states(), file);
+                assertEquals(List.of(new StateName("NEW"), new StateName("PAID"), new StateName("CANCELLED")),
+                        both.model().graphs().get(1).states(), file);
                 assertEquals(unnamed.model().graphs(), both.model().graphs(), file);
                 assertEquals(symbols, both.model().symbols(), file);
                 assertEquals(generated, both.sources(), file);
@@ -180,7 +186,8 @@ class UnnamedPackageClassTest {
 
         Generation generation = generate("member", sources, List.of(classpath));
 
-        assertEquals(List.of("X"), generation.model().symbols().get(0).candidates().get(0).parameterTypes());
+        assertEquals(List.of(new RenderedType("X")), generation.model().symbols().get(0).candidates().get(0)
+                .parameterTypes());
         assertCompiles(generation, List.of("-classpath", System.getProperty("java.class.path") + File.pathSeparator
                 + classpath));
     }
@@ -308,12 +315,13 @@ class UnnamedPackageClassTest {
                                 public void settle(Inner inner) { }
                             }
                         """), List.of());
-                Map<String, List<String>> parameters = new TreeMap<>();
+                Map<String, List<RenderedType>> parameters = new TreeMap<>();
                 for (SymbolDescriptor symbol : generation.model().symbols()) {
-                    parameters.put(symbol.qualifiedName(), symbol.candidates().get(0).parameterTypes());
+                    parameters.put(symbol.qualifiedName().value(), symbol.candidates().get(0).parameterTypes());
                 }
-                assertEquals(Map.of("PaymentsRefs.Charge", List.of("shop.Outer<java.lang.String>.Inner"),
-                        "ShopSubRefs.Settle", List.of("shop.Outer<X>.Inner")), parameters, file);
+                assertEquals(Map.of("PaymentsRefs.Charge",
+                        List.of(new RenderedType("shop.Outer<java.lang.String>.Inner")), "ShopSubRefs.Settle",
+                        List.of(new RenderedType("shop.Outer<X>.Inner"))), parameters, file);
                 assertCompiles(generation, file.equals("zzz") ? List.of("-Xlint:-auxiliaryclass") : List.of());
             });
         }
@@ -492,8 +500,8 @@ class UnnamedPackageClassTest {
 
         GraphDescriptor graph = generation.model().graphs().get(0);
         assertEquals(List.of("Orders", "shop.E", "shop.S", "shop.T"),
-                List.of(graph.facade(), graph.entityType(), graph.stateType(), graph.transitionType()));
-        assertEquals(List.of(List.of("A"), List.of("GO")), List.of(graph.states(), graph.transitions()));
+                texts(List.of(graph.facade(), graph.entityType(), graph.stateType(), graph.transitionType())));
+        assertEquals(List.of(List.of("A"), List.of("GO")), List.of(texts(graph.states()), texts(graph.transitions())));
         assertCompiles(generation, List.of("-Xlint:-auxiliaryclass"));
     }
 
@@ -561,7 +569,7 @@ class UnnamedPackageClassTest {
                             static final class Detail { }
                         """), List.of());
                 MemberDescriptor candidate = generation.model().symbols().get(0).candidates().get(0);
-                assertEquals(List.of("other.Detail"), candidate.parameterTypes(), file);
+                assertEquals(List.of(new RenderedType("other.Detail")), candidate.parameterTypes(), file);
                 assertCompiles(generation, List.of());
             });
         }
@@ -610,10 +618,11 @@ class UnnamedPackageClassTest {
                 Generation generation = generate("enums-" + file, beside(enums, file,
                         "    public enum OrderStatus { WRONG }\n    public enum OrderTransition { BAD }\n"), List.of());
                 GraphDescriptor graph = generation.model().graphs().get(0);
-                assertEquals(List.of("shop.model.OrderStatus", "shop.model.OrderTransition"),
-                        List.of(graph.stateType(), graph.transitionType()), file);
+                assertEquals(List.of(new TypeName("shop.model.OrderStatus"),
+                        new TypeName("shop.model.OrderTransition")), List.of(graph.stateType(), graph.transitionType()),
+                        file);
                 assertEquals(List.of(List.of("NEW", "PAID"), List.of("PAY")),
-                        List.of(graph.states(), graph.transitions()), file);
+                        List.of(texts(graph.states()), texts(graph.transitions())), file);
                 assertCompiles(generation, List.of());
             });
         }
@@ -686,8 +695,8 @@ class UnnamedPackageClassTest {
 
         Generation generation = generate("class-java", sources, List.of());
 
-        assertEquals(List.of("shop.Orders"),
-                generation.model().graphs().stream().map(GraphDescriptor::facade).toList());
+        assertEquals(List.of(new TypeName("shop.Orders")), generation.model().graphs().stream()
+                .map(GraphDescriptor::facade).toList());
         assertCompiles(generation, List.of());
     }
 
@@ -764,8 +773,9 @@ class UnnamedPackageClassTest {
                             }
                             public static class Mid<Y> extends Outer<Integer> { }
                         """), List.of());
-                assertEquals(List.of("io.github.graphmaquina.api.TransitionContext<shop.Outer<java.lang.String>.Inner,"
-                        + " S, T>"), generation.model().symbols().get(0).candidates().get(0).parameterTypes(), file);
+                assertEquals(List.of(new RenderedType(
+                        "io.github.graphmaquina.api.TransitionContext<shop.Outer<java.lang.String>.Inner, S, T>")),
+                        generation.model().symbols().get(0).candidates().get(0).parameterTypes(), file);
                 assertCompiles(generation, List.of());
             });
         }
@@ -800,7 +810,7 @@ class UnnamedPackageClassTest {
                             """.formatted(name)), List.of());
                     SymbolDescriptor symbol = generation.model().symbols().get(0);
                     assertEquals(List.of("shop.Outer." + name, "shop.Outer<java.lang.String>.Inner"),
-                            List.of(symbol.host(), symbol.candidates().get(0).parameterTypes().get(0)), label);
+                            texts(List.of(symbol.host(), symbol.candidates().get(0).parameterTypes().get(0))), label);
                     assertCompiles(generation, file.equals("zzz") ? List.of("-Xlint:-auxiliaryclass") : List.of());
                 });
             }
@@ -833,7 +843,7 @@ class UnnamedPackageClassTest {
                             """.formatted(name)), List.of());
                     SymbolDescriptor symbol = generation.model().symbols().get(0);
                     assertEquals(List.of("shop." + name, "shop.X.Y"),
-                            List.of(symbol.host(), symbol.candidates().get(0).parameterTypes().get(0)), label);
+                            texts(List.of(symbol.host(), symbol.candidates().get(0).parameterTypes().get(0))), label);
                     assertCompiles(generation, file.equals("zzz") ? List.of("-Xlint:-auxiliaryclass") : List.of());
                 });
             }
@@ -917,7 +927,7 @@ class UnnamedPackageClassTest {
                             """.formatted(name)), List.of());
                     SymbolDescriptor symbol = generation.model().symbols().get(0);
                     assertEquals(List.of("shop.A." + name, "shop.A<java.lang.String>.Leaf"),
-                            List.of(symbol.host(), symbol.candidates().get(0).parameterTypes().get(0)), label);
+                            texts(List.of(symbol.host(), symbol.candidates().get(0).parameterTypes().get(0))), label);
                     assertCompiles(generation, file.equals("zzz") ? List.of("-Xlint:-auxiliaryclass") : List.of());
                 });
             }
@@ -1070,13 +1080,14 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aHeaderTheIndexDidNotReadIsStillAContext() {
-        TypeHeader foreign = new TypeHeader("lib.Foreign", ElementKind.CLASS, Set.of(Modifier.PUBLIC), List.of(),
+        TypeHeader foreign = new TypeHeader(new TypeName("lib.Foreign"), ElementKind.CLASS, Set.of(Modifier.PUBLIC),
+                List.of(),
                 List.of(), List.of(), List.of(), List.of(), List.of(), TypeHeader.Scope.BINARY, Optional.empty());
         try (DeclarationIndex index = DeclarationIndex.open(List.of(), SourceFiles.classpath())) {
-            assertEquals(Optional.of("java.util.Map.Entry"),
-                    index.resolve(foreign, "java.util.Map.Entry").map(TypeHeader::canonicalName));
-            assertEquals("java.lang.Comparable",
-                    index.canonicalize(foreign, TypeUse.Declared.of("java.lang.Comparable")).render());
+            assertEquals(Optional.of(new TypeName("java.util.Map.Entry")),
+                    index.resolve(foreign, new SpelledName("java.util.Map.Entry")).map(TypeHeader::canonicalName));
+            assertEquals(new RenderedType("java.lang.Comparable"),
+                    index.canonicalize(foreign, TypeUse.Declared.of(new TypeName("java.lang.Comparable"))).render());
         }
     }
 
@@ -1429,8 +1440,8 @@ class UnnamedPackageClassTest {
      */
     private void assertParameters(String label, Map<String, String> sources, String parameter) throws IOException {
         Generation generation = generate(label, sources, List.of());
-        assertEquals(List.of(parameter), generation.model().symbols().get(0).candidates().get(0).parameterTypes(),
-                label);
+        assertEquals(List.of(new RenderedType(parameter)), generation.model().symbols().get(0).candidates().get(0)
+                .parameterTypes(), label);
         assertCompiles(generation, List.of());
     }
 
@@ -1442,7 +1453,7 @@ class UnnamedPackageClassTest {
             List<String> transitions) throws IOException {
         Generation generation = generate(label, sources, List.of(jar));
         GraphDescriptor graph = generation.model().graphs().get(0);
-        assertEquals(List.of(states, transitions), List.of(graph.states(), graph.transitions()), label);
+        assertEquals(List.of(states, transitions), List.of(texts(graph.states()), texts(graph.transitions())), label);
         assertCompiles(generation, List.of("-classpath", System.getProperty("java.class.path") + File.pathSeparator
                 + jar));
     }
@@ -1465,7 +1476,7 @@ class UnnamedPackageClassTest {
         classpath.addAll(extra);
         GenerationRequest request = new GenerationRequest(project, List.of(root), classpath,
                 project.resolve("generated"), project.resolve("processor-generated"), project.resolve("classes"),
-                project.resolve("work"), COMPILATION_ID);
+                project.resolve("work"), new CompilationId(COMPILATION_ID));
         GenerationResult result = StateGraphCodegen.generate(request);
         Map<String, String> generated = new TreeMap<>();
         for (Path file : result.generatedSources()) {
@@ -1489,5 +1500,9 @@ class UnnamedPackageClassTest {
      * generated source root, and the original and generated files javac compiles.
      */
     private record Generation(Path project, GenerationModel model, Map<String, String> sources, List<Path> files) {
+    }
+
+    private static List<String> texts(List<? extends Record> names) {
+        return names.stream().map(Record::toString).toList();
     }
 }

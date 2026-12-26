@@ -1,5 +1,10 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.processor.model.ElementNames;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -33,7 +38,7 @@ import javax.lang.model.util.Elements;
  *
  * <p>That member type is what the name means where code of the unnamed package spells it, while code of a named
  * package never sees a type of the unnamed package and means a type of the named package. So
- * {@link #type(MemberIndex, String, String)} looks the name up for the package of the code it is read for:</p>
+ * {@link #type(MemberIndex, TypeName, PackageName)} looks the name up for the package of the code it is read for:</p>
  * <ul>
  *   <li>For the unnamed package, the top-level type of that package named like the first segment is looked up first,
  *       then every further segment as a member type that the type found so far declares, by its simple name. That type
@@ -70,20 +75,20 @@ final class CanonicalNames {
     private CanonicalNames() { }
 
     /** The type {@code canonicalName} names in code of a named package, or {@code null} when no lookup finds one. */
-    static TypeElement type(MemberIndex members, String canonicalName) {
-        return named(members, segments(canonicalName));
+    static TypeElement type(MemberIndex members, TypeName canonicalName) {
+        return named(members, canonicalName.segments());
     }
 
     /**
-     * The type {@code canonicalName} names in code of the package {@code referencingPackage}, empty for the unnamed
-     * package; for the unnamed package, when no type of that package has the name, the type it names in code of a
-     * named package. {@code null} when no lookup finds one.
+     * The type {@code canonicalName} names in code of the package {@code referencingPackage}; for the unnamed
+     * package, when no type of that package has the name, the type it names in code of a named package. {@code null}
+     * when no lookup finds one.
      */
-    static TypeElement type(MemberIndex members, String canonicalName, String referencingPackage) {
-        List<String> segments = segments(canonicalName);
-        if (referencingPackage.isEmpty()) {
+    static TypeElement type(MemberIndex members, TypeName canonicalName, PackageName referencingPackage) {
+        List<SimpleName> segments = canonicalName.segments();
+        if (referencingPackage.isUnnamed()) {
             TypeElement member = members(members,
-                    topLevel(members.elements().getTypeElement(segments.get(0)), segments, 0), segments, 0);
+                    topLevel(members.elements().getTypeElement(prefix(segments, 1)), segments, 0), segments, 0);
             if (member != null) {
                 return member;
             }
@@ -97,9 +102,9 @@ final class CanonicalNames {
      * breadth first from {@code host}, a superclass before the interfaces. That is the first of them whose qualified
      * name it is that declares an element of that name {@code member} accepts, or, when none of those does, the first
      * of them whose qualified name it is. When none of them has that name, the type it names in code of the host's
-     * package, as {@link #type(MemberIndex, String, String)} finds it, or {@code null} when there is none.
+     * package, as {@link #type(MemberIndex, TypeName, PackageName)} finds it, or {@code null} when there is none.
      */
-    static TypeElement declaring(MemberIndex members, TypeElement host, String canonicalName, String name,
+    static TypeElement declaring(MemberIndex members, TypeElement host, TypeName canonicalName, MemberName name,
             Predicate<Element> member) {
         TypeElement first = null;
         Deque<TypeElement> pending = new ArrayDeque<>(List.of(host));
@@ -109,7 +114,7 @@ final class CanonicalNames {
             if (!seen.add(type)) {
                 continue;
             }
-            if (type.getQualifiedName().contentEquals(canonicalName)) {
+            if (ElementNames.type(type).equals(canonicalName)) {
                 for (Element enclosed : members.declared(type, name)) {
                     if (member.test(enclosed)) {
                         return type;
@@ -130,22 +135,19 @@ final class CanonicalNames {
         }
         return first != null
                 ? first
-                : type(members, canonicalName, members.elements().getPackageOf(host).getQualifiedName().toString());
+                : type(members, canonicalName, ElementNames.packageOf(host));
     }
 
     /**
      * The package of a type that a top-level type declares, given by its canonical name, as the generator names every
-     * vocabulary annotation and every symbol type: that name without its last two segments, empty for the unnamed
-     * package.
+     * vocabulary annotation and every symbol type: that name without its last two segments.
      */
-    static String packageOfMemberType(String canonicalName) {
-        int member = canonicalName.lastIndexOf('.');
-        int container = member < 0 ? -1 : canonicalName.lastIndexOf('.', member - 1);
-        return container < 0 ? "" : canonicalName.substring(0, container);
+    static PackageName packageOfMemberType(TypeName canonicalName) {
+        return canonicalName.declaringType().topLevelPackage();
     }
 
     /** The type {@code segments} name in code of a named package, or {@code null} when no lookup finds one. */
-    private static TypeElement named(MemberIndex members, List<String> segments) {
+    private static TypeElement named(MemberIndex members, List<SimpleName> segments) {
         Elements elements = members.elements();
         for (int top = segments.size() - 1; top > 0; top--) {
             TypeElement found = members(members,
@@ -154,7 +156,7 @@ final class CanonicalNames {
                 return found;
             }
         }
-        TypeElement obscuring = topLevel(elements.getTypeElement(segments.get(0)), segments, 0);
+        TypeElement obscuring = topLevel(elements.getTypeElement(prefix(segments, 1)), segments, 0);
         if (obscuring == null) {
             return null;
         }
@@ -180,10 +182,10 @@ final class CanonicalNames {
      * {@code candidate} when it is the top-level type the segments up to {@code top} name: a type of the package
      * the segments before {@code top} name, whose simple name is the one at {@code top}; {@code null} otherwise.
      */
-    private static TypeElement topLevel(TypeElement candidate, List<String> segments, int top) {
+    private static TypeElement topLevel(TypeElement candidate, List<SimpleName> segments, int top) {
         return candidate != null && candidate.getEnclosingElement() instanceof PackageElement owner
                 && owner.getQualifiedName().contentEquals(prefix(segments, top))
-                && candidate.getSimpleName().contentEquals(segments.get(top)) ? candidate : null;
+                && candidate.getSimpleName().contentEquals(segments.get(top).value()) ? candidate : null;
     }
 
     /**
@@ -192,7 +194,7 @@ final class CanonicalNames {
      * segment, and {@code null} when {@code type} is {@code null} or one of these types declares no member type of the
      * next segment's name.
      */
-    private static TypeElement members(MemberIndex members, TypeElement type, List<String> segments, int top) {
+    private static TypeElement members(MemberIndex members, TypeElement type, List<SimpleName> segments, int top) {
         TypeElement found = type;
         for (int at = top + 1; found != null && at < segments.size(); at++) {
             found = member(members, found, segments.get(at));
@@ -201,18 +203,13 @@ final class CanonicalNames {
     }
 
     /** The member type {@code type} declares whose simple name is {@code simple}, {@code null} when there is none. */
-    private static TypeElement member(MemberIndex members, TypeElement type, String simple) {
-        List<TypeElement> found = ElementFilter.typesIn(members.declared(type, simple));
+    private static TypeElement member(MemberIndex members, TypeElement type, SimpleName simple) {
+        List<TypeElement> found = ElementFilter.typesIn(members.declared(type, simple.value()));
         return found.isEmpty() ? null : found.get(0);
     }
 
-    /** The segments of {@code canonicalName}, the identifiers its dots separate. */
-    private static List<String> segments(String canonicalName) {
-        return List.of(canonicalName.split("\\.", -1));
-    }
-
     /** The first {@code count} segments, joined by dots: a package or a type name, empty for none. */
-    private static String prefix(List<String> segments, int count) {
-        return String.join(".", segments.subList(0, count));
+    private static String prefix(List<SimpleName> segments, int count) {
+        return PackageName.of(segments.subList(0, count)).value();
     }
 }

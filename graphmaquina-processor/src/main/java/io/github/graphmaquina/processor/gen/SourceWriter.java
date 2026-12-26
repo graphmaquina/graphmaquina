@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor.gen;
 
+import io.github.graphmaquina.codegen.name.PackageName;
 import java.util.List;
 import java.util.Locale;
 
@@ -43,8 +44,8 @@ final class SourceWriter {
      * The package declaration of a file of {@code packageName} and the blank line after it, and nothing for the
      * unnamed package: a compilation unit of the unnamed package declares no package at all.
      */
-    SourceWriter packageDeclaration(String packageName) {
-        if (!packageName.isEmpty()) {
+    SourceWriter packageDeclaration(PackageName packageName) {
+        if (!packageName.isUnnamed()) {
             line("package " + packageName + ";");
             blank();
         }

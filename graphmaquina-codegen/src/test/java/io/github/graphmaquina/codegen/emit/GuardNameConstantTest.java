@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
+import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import java.io.IOException;
@@ -93,9 +95,8 @@ class GuardNameConstantTest {
     }
 
     private String refsOf(String members) {
-        return emit(members).stream()
-            .filter((GeneratedSource source) -> source.qualifiedName().equals("fx.DocActionsRefs"))
-            .findFirst().orElseThrow().content();
+        return emit(members).stream().filter((GeneratedSource source) ->
+                source.type().equals(new TypeName("fx.DocActionsRefs"))).findFirst().orElseThrow().content();
     }
 
     private SourceFiles.Compilation compile(String members, Map<String, String> usage) {
@@ -103,7 +104,7 @@ class GuardNameConstantTest {
         List<Path> files = new ArrayList<>(SourceFiles.write(directory.resolve("sources"), originals(members)));
         files.addAll(SourceFiles.write(directory.resolve("usage"), usage));
         for (GeneratedSource source : emitted) {
-            Path file = directory.resolve("generated").resolve(source.qualifiedName().replace('.', '/') + ".java");
+            Path file = directory.resolve("generated").resolve(source.type().value().replace('.', '/') + ".java");
             try {
                 Files.createDirectories(file.getParent());
                 Files.writeString(file, source.content(), StandardCharsets.UTF_8);
@@ -119,9 +120,9 @@ class GuardNameConstantTest {
         Path sources = directory.resolve("sources");
         SourceFiles.write(sources, originals(members));
         GenerationModel model = Bootstrap.inspect(new GenerationRequest(directory, List.of(sources),
-            SourceFiles.classpath(), directory.resolve("generated"), directory.resolve("processor-generated"),
-            directory.resolve("classes"), directory.resolve("work"), "guard-names"));
-        return ApiEmitter.emit(model, "guard-names");
+                SourceFiles.classpath(), directory.resolve("generated"), directory.resolve("processor-generated"),
+                directory.resolve("classes"), directory.resolve("work"), new CompilationId("guard-names")));
+        return ApiEmitter.emit(model, new CompilationId("guard-names"));
     }
 
     private static Map<String, String> originals(String members) {

@@ -3,6 +3,8 @@ package io.github.graphmaquina.codegen.model;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.annotation.internal.SymbolKind;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -32,7 +34,8 @@ class SymbolDescriptorTest {
     }
 
     private static SymbolDescriptor descriptor(Set<SymbolKind> kinds) {
-        return new SymbolDescriptor("fx.OrderRefs.Check", "fx.Order", "check", kinds, List.of(),
-                Optional.empty(), new SourceLocation("fx/Order.java", 1L, 1L));
+        return new SymbolDescriptor(new TypeName("fx.OrderRefs.Check"), new TypeName("fx.Order"),
+                new MemberName("check"), kinds, List.of(), Optional.empty(),
+                new SourceLocation("fx/Order.java", 1L, 1L));
     }
 }

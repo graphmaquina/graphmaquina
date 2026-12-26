@@ -12,6 +12,8 @@ import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -161,10 +163,10 @@ class ReleaseAndEncodingTest {
 
         GenerationModel model = Bootstrap.inspect(request(members("release", release)));
 
-        SymbolDescriptor usable = model.symbols().stream()
-                .filter((SymbolDescriptor symbol) -> symbol.qualifiedName().equals("fx.RulesRefs.Usable"))
-                .findFirst().orElseThrow();
-        assertEquals(List.of(List.of("java.util.stream.Gatherer<java.lang.String, ?, java.lang.String>")),
+        SymbolDescriptor usable = model.symbols().stream().filter((SymbolDescriptor symbol) ->
+                symbol.qualifiedName().equals(new TypeName("fx.RulesRefs.Usable"))).findFirst().orElseThrow();
+        assertEquals(
+                List.of(List.of(new RenderedType("java.util.stream.Gatherer<java.lang.String, ?, java.lang.String>"))),
                 usable.candidates().stream().map(MemberDescriptor::parameterTypes).toList());
     }
 

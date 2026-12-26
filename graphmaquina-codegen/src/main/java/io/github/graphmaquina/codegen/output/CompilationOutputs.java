@@ -7,6 +7,7 @@ import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.manifest.OwnedOutputs;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.charset.Charset;
@@ -20,9 +21,9 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.lang.model.SourceVersion;
 import lombok.NonNull;
@@ -65,7 +66,7 @@ public final class CompilationOutputs {
     private static final String CLASS_FILE = ".class";
 
     /** What each source the annotation processor writes names, whether it imports the annotation or not. */
-    private static final String COMPANION_MARK = GeneratedCompanion.class.getName();
+    private static final String COMPANION_MARK = GeneratedCompanion.class.getCanonicalName();
 
     private CompilationOutputs() {
     }
@@ -130,8 +131,8 @@ public final class CompilationOutputs {
         }
         List<OwnedOutputs> previous = new ArrayList<>(sealed);
         previous.addAll(readInventory(pendingInventory, classes, processorSources));
-        List<String> processorTypes = interrupted
-                ? processorTypes(Path.of(manifest.processorInventory()))
+        List<TypeName> processorTypes = interrupted
+                ? processorTypes(manifest.processorInventory())
                 : List.of();
         OwnedOutputs retiring = new OwnedOutputs(GenerationFiles.SCHEMA_VERSION,
             union(previous.stream().map(OwnedOutputs::sources).toList(), manifest.ownedSources()),
@@ -143,7 +144,7 @@ public final class CompilationOutputs {
         List<Path> retired = retiredSources(processorSources, processorTypes, sealed, request.encoding());
         retired.addAll(retiredClassOutputs(classes, retiring));
         if (interrupted) {
-            Set<String> owned = ownedTypes(retiring);
+            Set<TypeName> owned = ownedTypes(retiring);
             owned.addAll(processorTypes);
             retired.addAll(OwnedClassFiles.enumerate(classes, owned));
         }
@@ -176,9 +177,9 @@ public final class CompilationOutputs {
         requirePrepared(request, manifest, work, pendingInventory);
         Path pendingIndex = resolve(classes, GenerationFiles.PENDING_INDEX);
         requireProvisionalIndex(request, pendingIndex);
-        List<String> generatedTypes = requireGeneratedTypes(request, manifest);
+        List<TypeName> generatedTypes = requireGeneratedTypes(request, manifest);
 
-        Set<String> owned = new TreeSet<>(generatedTypes);
+        Set<TypeName> owned = new TreeSet<>(generatedTypes);
         for (String source : manifest.ownedSources()) {
             owned.add(typeName(source));
         }
@@ -206,7 +207,7 @@ public final class CompilationOutputs {
      * {@code processorTypes}, then those of the {@code sealed} inventory, except each one that, read in
      * {@code encoding}, the one javac writes them in, does not carry the mark of a companion.
      */
-    private static List<Path> retiredSources(Path processorSources, List<String> processorTypes,
+    private static List<Path> retiredSources(Path processorSources, List<TypeName> processorTypes,
             List<OwnedOutputs> sealed, Charset encoding) throws IOException {
         List<String> processorSourceFiles = new ArrayList<>(sourceFiles(processorTypes));
         for (OwnedOutputs inventory : sealed) {
@@ -285,9 +286,9 @@ public final class CompilationOutputs {
      * @throws CodegenException {@code SG602} naming that path if the processor wrote no inventory there
      * @throws IOException if the processor inventory cannot be read
      */
-    private static List<String> requireGeneratedTypes(GenerationRequest request, CompileManifest manifest)
+    private static List<TypeName> requireGeneratedTypes(GenerationRequest request, CompileManifest manifest)
             throws IOException {
-        Path processorInventory = Path.of(manifest.processorInventory());
+        Path processorInventory = manifest.processorInventory();
         if (!Files.isRegularFile(processorInventory)) {
             throw new CodegenException(DiagnosticCode.SG602, "cannot complete the compilation of "
                 + request.compilationId() + ": the annotation processor wrote no inventory at "
@@ -305,11 +306,11 @@ public final class CompilationOutputs {
      *     enumeration reads
      * @throws IOException if a class file cannot be read
      */
-    private static List<Path> requireCarrierBinaries(GenerationRequest request, Path classes, Set<String> owned)
+    private static List<Path> requireCarrierBinaries(GenerationRequest request, Path classes, Set<TypeName> owned)
             throws IOException {
-        Set<String> carrier = new TreeSet<>();
-        for (String name : owned) {
-            if (GenerationFiles.CARRIER_PACKAGE.equals(packageOf(name))) {
+        Set<TypeName> carrier = new TreeSet<>();
+        for (TypeName name : owned) {
+            if (GenerationFiles.CARRIER_PACKAGE.equals(name.topLevelPackage())) {
                 carrier.add(name);
             }
         }
@@ -317,7 +318,8 @@ public final class CompilationOutputs {
         if (carrierBinaries.isEmpty()) {
             throw new CodegenException(DiagnosticCode.SG602, "cannot complete the compilation of "
                 + request.compilationId() + ": no class file in " + classes + " belongs to the carrier "
-                + String.join(", ", carrier) + ", which every compilation of this generator produces."
+                + carrier.stream().map(TypeName::value).collect(Collectors.joining(", "))
+                + ", which every compilation of this generator produces."
                 + " StateGraph links a binary to the unit that declared it through the SourceFile attribute"
                 + " of the class file, which javac omits when its debug setting leaves source out: under -g:none,"
                 + " or under a -g: list without source such as -g:lines,vars. Compile with javac's default"
@@ -452,13 +454,13 @@ public final class CompilationOutputs {
      * cannot be read, when the codec refuses it, as it refuses one javac stopped writing halfway, or when it lists
      * anything {@link #isTypeName} refuses, which is no name the processor writes.
      */
-    private static List<String> processorTypes(Path path) {
+    private static List<TypeName> processorTypes(Path path) {
         if (!Files.isRegularFile(path)) {
             return List.of();
         }
         try {
-            List<String> types = ManifestCodec.readProcessorInventory(path);
-            for (String type : types) {
+            List<TypeName> types = ManifestCodec.readProcessorInventory(path);
+            for (TypeName type : types) {
                 if (!isTypeName(type)) {
                     return List.of();
                 }
@@ -475,8 +477,8 @@ public final class CompilationOutputs {
      * javac leaves those out of every identifier it reads, while it keeps a supplementary one, such as U+E0001, which
      * a name the processor writes may therefore hold.
      */
-    private static boolean isTypeName(String name) {
-        return SourceVersion.isName(name) && name.chars().noneMatch(Character::isIdentifierIgnorable);
+    private static boolean isTypeName(TypeName name) {
+        return SourceVersion.isName(name.value()) && name.value().chars().noneMatch(Character::isIdentifierIgnorable);
     }
 
     /** Every distinct entry of {@code lists} and of {@code extra}, sorted. */
@@ -490,10 +492,10 @@ public final class CompilationOutputs {
     }
 
     /** The source file each generated type was written to, relative to the processor's source output. */
-    private static List<String> sourceFiles(List<String> generatedTypes) {
+    private static List<String> sourceFiles(List<TypeName> generatedTypes) {
         Set<String> files = new TreeSet<>();
-        for (String type : generatedTypes) {
-            files.add(type.replace('.', '/') + ".java");
+        for (TypeName type : generatedTypes) {
+            files.add(type.value().replace('.', '/') + ".java");
         }
         return List.copyOf(files);
     }
@@ -506,8 +508,8 @@ public final class CompilationOutputs {
      * only — {@link OwnedClassFiles} decides which class files really belong to them by reading the class files
      * themselves.
      */
-    private static Set<String> ownedTypes(OwnedOutputs inventory) {
-        Set<String> types = new TreeSet<>();
+    private static Set<TypeName> ownedTypes(OwnedOutputs inventory) {
+        Set<TypeName> types = new TreeSet<>();
         for (String source : inventory.sources()) {
             types.add(typeName(source));
         }
@@ -515,14 +517,8 @@ public final class CompilationOutputs {
     }
 
     /** The canonical name of the type a source path relative to its source root declares. */
-    private static String typeName(String source) {
-        return source.substring(0, source.length() - ".java".length()).replace('/', '.');
-    }
-
-    /** The package of {@code canonicalName}, empty for the unnamed package. */
-    private static String packageOf(String canonicalName) {
-        int separator = canonicalName.lastIndexOf('.');
-        return separator < 0 ? "" : canonicalName.substring(0, separator);
+    private static TypeName typeName(String source) {
+        return new TypeName(source.substring(0, source.length() - ".java".length()).replace('/', '.'));
     }
 
     /** {@code files} as inventory entries relative to {@code root}, with forward slashes, sorted. */

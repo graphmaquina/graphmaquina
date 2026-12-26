@@ -1,8 +1,14 @@
 package io.github.graphmaquina.codegen.source;
 
+import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SpelledName;
+import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.name.TypeParameterName;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.StringJoiner;
+import javax.lang.model.type.TypeKind;
 import lombok.NonNull;
 
 /**
@@ -13,14 +19,14 @@ import lombok.NonNull;
 public sealed interface TypeUse {
 
     /** The canonical rendering of this use, as it reaches the published descriptors. */
-    String render();
+    RenderedType render();
 
     /**
      * A class, interface, enum, record or annotation use. {@code name} is the canonical name once the
      * declaration index has resolved it, and the name as spelled until then; {@code owner} carries the
      * parameterization of an enclosing type when the use names an inner member type.
      */
-    record Declared(@NonNull String name, List<TypeUse> arguments,
+    record Declared(@NonNull SpelledName name, List<TypeUse> arguments,
             @NonNull Optional<TypeUse> owner) implements TypeUse {
 
         public Declared {
@@ -28,39 +34,43 @@ public sealed interface TypeUse {
         }
 
         /** A use of {@code name} with no arguments and no parameterized owner. */
-        public static Declared of(String name) {
+        public static Declared of(SpelledName name) {
             return new Declared(name, List.of(), Optional.empty());
         }
 
+        /** The raw use of {@code type}, by its canonical name. */
+        public static Declared of(TypeName type) {
+            return of(SpelledName.of(type));
+        }
+
         @Override
-        public String render() {
+        public RenderedType render() {
             StringBuilder rendered = new StringBuilder();
             if (owner.isPresent()) {
-                int lastDot = name.lastIndexOf('.');
-                rendered.append(owner.get().render()).append('.').append(name.substring(lastDot + 1));
+                rendered.append(owner.get().render()).append('.').append(name.simpleName());
             } else {
                 rendered.append(name);
             }
             if (!arguments.isEmpty()) {
                 StringJoiner joined = new StringJoiner(", ", "<", ">");
                 for (TypeUse argument : arguments) {
-                    joined.add(argument.render());
+                    joined.add(argument.render().value());
                 }
                 rendered.append(joined);
             }
-            return rendered.toString();
+            return new RenderedType(rendered.toString());
         }
     }
 
     /** A use of a declared type parameter, identified by the declaration that owns it. */
-    record Variable(@NonNull String name, @NonNull TypeParameterKey key) implements TypeUse {
+    record Variable(@NonNull TypeParameterName name, @NonNull TypeParameterKey key) implements TypeUse {
 
         public Variable {
         }
 
         @Override
-        public String render() {
-            return name;
+        public RenderedType render() {
+            return new RenderedType(name.value());
         }
     }
 
@@ -71,8 +81,8 @@ public sealed interface TypeUse {
         }
 
         @Override
-        public String render() {
-            return component.render() + "[]";
+        public RenderedType render() {
+            return component.render().array();
         }
     }
 
@@ -91,26 +101,27 @@ public sealed interface TypeUse {
         }
 
         @Override
-        public String render() {
+        public RenderedType render() {
             if (upperBound.isPresent()) {
-                return "? extends " + upperBound.get().render();
+                return new RenderedType("? extends " + upperBound.get().render());
             }
             if (lowerBound.isPresent()) {
-                return "? super " + lowerBound.get().render();
+                return new RenderedType("? super " + lowerBound.get().render());
             }
-            return "?";
+            return new RenderedType("?");
         }
     }
 
-    /** A primitive use, including {@code void}. */
-    record Primitive(@NonNull String name) implements TypeUse {
+    /** A use of a primitive type or of {@code void}, which its kind names. */
+    record Primitive(@NonNull TypeKind kind) implements TypeUse {
 
         public Primitive {
         }
 
+        /** The keyword of the type. */
         @Override
-        public String render() {
-            return name;
+        public RenderedType render() {
+            return new RenderedType(kind.name().toLowerCase(Locale.ROOT));
         }
     }
 }

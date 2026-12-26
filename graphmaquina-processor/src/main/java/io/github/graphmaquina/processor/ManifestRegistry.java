@@ -20,6 +20,7 @@ import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.io.IOException;
 import java.lang.annotation.Annotation;
 import java.nio.file.Files;
@@ -69,9 +70,9 @@ final class ManifestRegistry {
     /** The javac option carrying the path of the manifest the generator wrote for this compilation. */
     static final String OPTION = "graphmaquina.annotationManifest";
 
-    private static final Set<String> FIXED = fixed();
+    private static final Set<TypeName> FIXED = fixed();
 
-    private final Set<String> supported;
+    private final Set<TypeName> supported;
 
     /** The manifest of this compilation, empty when none could be trusted. */
     @Getter(AccessLevel.PACKAGE)
@@ -120,12 +121,12 @@ final class ManifestRegistry {
     }
 
     /** Every annotation type javac must match this processor against, fixed and generated alike. */
-    Set<String> supportedAnnotationTypes() {
+    Set<TypeName> supportedAnnotationTypes() {
         return supported;
     }
 
     /** Whether the index of this compilation names the machine {@code name}, which one of its sources declares. */
-    boolean isLocal(String name) {
+    boolean isLocal(TypeName name) {
         return manifest.map((CompileManifest compiled) -> compiled.local().model().graphs().stream()
                 .anyMatch((GraphDescriptor graph) -> graph.facade().equals(name))).orElse(false);
     }
@@ -134,7 +135,7 @@ final class ManifestRegistry {
      * Whether an index this compilation reads, its own or a dependency's, lists the machine {@code name}. Without a
      * manifest, which has been reported already, nothing is known not to be listed.
      */
-    boolean isListed(String name) {
+    boolean isListed(TypeName name) {
         return manifest.map((CompileManifest compiled) -> Stream.concat(Stream.of(compiled.local()),
                         compiled.dependencies().stream())
                 .flatMap((ExportIndex index) -> index.model().graphs().stream())
@@ -146,8 +147,8 @@ final class ManifestRegistry {
     }
 
     /** The fixed set together with every annotation type {@code manifest} lists, local and dependencies. */
-    private static Set<String> union(CompileManifest manifest) {
-        Set<String> types = new LinkedHashSet<>(FIXED);
+    private static Set<TypeName> union(CompileManifest manifest) {
+        Set<TypeName> types = new LinkedHashSet<>(FIXED);
         types.addAll(manifest.local().annotationTypes());
         for (ExportIndex dependency : manifest.dependencies()) {
             types.addAll(dependency.annotationTypes());
@@ -162,15 +163,15 @@ final class ManifestRegistry {
      * tool: the JDK's {@code @Generated}, which other source generators write, is left to the processors that
      * read it.
      */
-    private static Set<String> fixed() {
+    private static Set<TypeName> fixed() {
         List<Class<? extends Annotation>> types = List.of(
             GenerateGraphApi.class, GraphPeers.class, GraphAction.class, GraphGuard.class, GraphHook.class,
             GraphCondition.class, GraphLookup.class, GraphProperty.class, GraphBindings.class, Timeout.class,
             GeneratedVocabulary.class, GeneratedSymbol.class, GraphCompilation.class, GeneratedCompanion.class,
             StateGraphs.class);
-        Set<String> names = new TreeSet<>();
+        Set<TypeName> names = new TreeSet<>();
         for (Class<? extends Annotation> type : types) {
-            names.add(type.getCanonicalName());
+            names.add(TypeName.of(type));
         }
         return Collections.unmodifiableSet(names);
     }

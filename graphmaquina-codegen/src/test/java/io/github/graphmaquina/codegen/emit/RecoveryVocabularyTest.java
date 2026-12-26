@@ -9,6 +9,8 @@ import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
+import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -166,18 +168,19 @@ class RecoveryVocabularyTest {
     @Test
     void listsRecoveryInTheInventoryWhereTheVocabularyDeclaresIt() {
         GenerationModel model = inspect("sources", ORIGINALS);
-        List<String> declared = content(ApiEmitter.emit(model, "sources"), "fx.DocsGraph").lines()
-                .map(String::strip)
-                .filter((String line) -> line.startsWith("public @interface "))
-                .map((String line) -> "fx.DocsGraph."
-                        + line.substring("public @interface ".length(), line.indexOf(" {")))
-                .toList();
+        List<String> declared = content(ApiEmitter.emit(model, new CompilationId("sources")), "fx.DocsGraph").lines()
+                .map(String::strip).filter((String line) -> line.startsWith("public @interface "))
+                .map((String line) -> "fx.DocsGraph." + line.substring("public @interface ".length(),
+                line.indexOf(" {"))).toList();
 
-        assertEquals(List.of("fx.DocsGraph.Definition", "fx.DocsGraph.StatePolicy", "fx.DocsGraph.StatePolicies",
-                "fx.DocsGraph.Transition", "fx.DocsGraph.Transitions", "fx.DocsGraph.Recovery", "fx.DocsGraph.Reject",
-                "fx.DocsGraph.Rejects", "fx.DocsGraph.Check", "fx.DocsGraph.Choice", "fx.DocsGraph.AutomaticOrder",
-                "fx.DocsGraph.AutomaticOrders"), ApiEmitter.annotationTypes(model));
-        assertEquals(ApiEmitter.annotationTypes(model), declared);
+        assertEquals(List.of(new TypeName("fx.DocsGraph.Definition"), new TypeName("fx.DocsGraph.StatePolicy"),
+                new TypeName("fx.DocsGraph.StatePolicies"), new TypeName("fx.DocsGraph.Transition"),
+                new TypeName("fx.DocsGraph.Transitions"), new TypeName("fx.DocsGraph.Recovery"),
+                new TypeName("fx.DocsGraph.Reject"), new TypeName("fx.DocsGraph.Rejects"),
+                new TypeName("fx.DocsGraph.Check"), new TypeName("fx.DocsGraph.Choice"),
+                new TypeName("fx.DocsGraph.AutomaticOrder"), new TypeName("fx.DocsGraph.AutomaticOrders")),
+                ApiEmitter.annotationTypes(model));
+        assertEquals(ApiEmitter.annotationTypes(model).stream().map(TypeName::value).toList(), declared);
     }
 
     @Test
@@ -306,7 +309,7 @@ class RecoveryVocabularyTest {
                     public interface Tickets extends Machine<Doc, Phase, Recovery> {}
                     """));
         CodegenException transition = assertThrows(CodegenException.class,
-                () -> ApiEmitter.emit(unnamed, "unnamed"));
+                () -> ApiEmitter.emit(unnamed, new CompilationId("unnamed")));
         assertEquals(DiagnosticCode.SG603, transition.code());
         assertEquals("the vocabulary TicketsGraph cannot name the transition type Recovery of Tickets: inside it,"
                 + " Recovery means its own nested type TicketsGraph.Recovery", transition.getMessage());
@@ -329,7 +332,8 @@ class RecoveryVocabularyTest {
                     /** Machine fixture referencing nested types in package Recovery for %s. */ @GenerateGraphApi
                     public interface Docs extends Machine<Doc, Doc.Status, Doc.Step> {}
                     """.formatted(DiagnosticCode.SG603)));
-        CodegenException state = assertThrows(CodegenException.class, () -> ApiEmitter.emit(packaged, "packaged"));
+        CodegenException state =
+                assertThrows(CodegenException.class, () -> ApiEmitter.emit(packaged, new CompilationId("packaged")));
         assertEquals(DiagnosticCode.SG603, state.code());
         assertEquals("the vocabulary DocsGraph cannot name the state type Recovery.Doc.Status of fx.Docs: inside it,"
                 + " Recovery means its own nested type DocsGraph.Recovery", state.getMessage());
@@ -338,7 +342,7 @@ class RecoveryVocabularyTest {
 
     /** The units emitted for {@link #ORIGINALS}. */
     private List<GeneratedSource> emitted() {
-        return ApiEmitter.emit(inspect("sources", ORIGINALS), "sources");
+        return ApiEmitter.emit(inspect("sources", ORIGINALS), new CompilationId("sources"));
     }
 
     /** Writes {@code originals} under the source root {@code root} of the test directory and inspects them. */
@@ -347,7 +351,7 @@ class RecoveryVocabularyTest {
         SourceFiles.write(sources, originals);
         return Bootstrap.inspect(new GenerationRequest(directory, List.of(sources), SourceFiles.classpath(),
                 directory.resolve("generated"), directory.resolve("processor-generated"),
-                directory.resolve("classes"), directory.resolve("work"), root));
+                directory.resolve("classes"), directory.resolve("work"), new CompilationId(root)));
     }
 
     /** Compiles {@link #ORIGINALS}, {@code usage} and {@code emitted} together under the strict options. */
@@ -361,7 +365,7 @@ class RecoveryVocabularyTest {
     private static List<Path> write(Path root, List<GeneratedSource> emitted) {
         List<Path> written = new ArrayList<>();
         for (GeneratedSource source : emitted) {
-            Path file = root.resolve(source.qualifiedName().replace('.', '/') + ".java");
+            Path file = root.resolve(source.type().value().replace('.', '/') + ".java");
             try {
                 Files.createDirectories(file.getParent());
                 Files.writeString(file, source.content(), StandardCharsets.UTF_8);
@@ -374,7 +378,7 @@ class RecoveryVocabularyTest {
     }
 
     private static String content(List<GeneratedSource> emitted, String qualifiedName) {
-        return emitted.stream().filter((GeneratedSource source) -> source.qualifiedName().equals(qualifiedName))
+        return emitted.stream().filter((GeneratedSource source) -> source.type().equals(new TypeName(qualifiedName)))
                 .findFirst().orElseThrow().content();
     }
 

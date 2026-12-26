@@ -1,6 +1,7 @@
 package io.github.graphmaquina.codegen;
 
 import io.github.graphmaquina.api.AutomaticChain;
+import io.github.graphmaquina.codegen.name.TypeName;
 
 /**
  * The names of the library types that both the generator and the annotation processor write into the sources they
@@ -13,7 +14,7 @@ public final class SharedTypeNames {
      * {@link AutomaticChain}: the type of the {@code automaticChain} element of a machine's {@code Definition}, and of
      * the setting the companion declares on the graph's builder.
      */
-    public static final String AUTOMATIC_CHAIN = AutomaticChain.class.getName();
+    public static final TypeName AUTOMATIC_CHAIN = TypeName.of(AutomaticChain.class);
 
     private SharedTypeNames() {
     }

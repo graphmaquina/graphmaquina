@@ -6,7 +6,9 @@ import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.PropertyDescriptor;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import io.github.graphmaquina.symbol.ActionSymbol;
 import io.github.graphmaquina.symbol.ConditionSymbol;
@@ -67,14 +69,13 @@ final class SymbolEmitter {
      * @throws io.github.graphmaquina.codegen.CodegenException {@code SG603} if a symbol type of a container, or a
      *     top-level type generated in its package, takes over the first segment of the container's host
      */
-    static List<GeneratedSource> emit(List<SymbolDescriptor> symbols, Map<String, Set<String>> generated) {
-        Map<String, List<SymbolDescriptor>> containers = new LinkedHashMap<>();
+    static List<GeneratedSource> emit(List<SymbolDescriptor> symbols, Map<PackageName, Set<SimpleName>> generated) {
+        Map<TypeName, List<SymbolDescriptor>> containers = new LinkedHashMap<>();
         for (SymbolDescriptor symbol : symbols) {
-            String container = symbol.qualifiedName().substring(0, symbol.qualifiedName().lastIndexOf('.'));
-            containers.computeIfAbsent(container, name -> new ArrayList<>()).add(symbol);
+            containers.computeIfAbsent(symbol.qualifiedName().declaringType(), name -> new ArrayList<>()).add(symbol);
         }
         List<GeneratedSource> sources = new ArrayList<>();
-        for (Map.Entry<String, List<SymbolDescriptor>> container : containers.entrySet()) {
+        for (Map.Entry<TypeName, List<SymbolDescriptor>> container : containers.entrySet()) {
             sources.add(emit(container.getKey(), container.getValue(), generated));
         }
         return List.copyOf(sources);
@@ -85,17 +86,16 @@ final class SymbolEmitter {
      * PascalCase, followed by {@code Refs}, so the last dot of its canonical name separates its package from its
      * simple name exactly; the canonical name of a container of the unnamed package has no dot.
      */
-    private static GeneratedSource emit(String container, List<SymbolDescriptor> symbols,
-            Map<String, Set<String>> generated) {
-        int lastDot = container.lastIndexOf('.');
-        String packageName = lastDot < 0 ? "" : container.substring(0, lastDot);
-        String simpleName = container.substring(lastDot + 1);
-        String host = symbols.get(0).host();
+    private static GeneratedSource emit(TypeName container, List<SymbolDescriptor> symbols,
+            Map<PackageName, Set<SimpleName>> generated) {
+        PackageName packageName = container.topLevelPackage();
+        SimpleName simpleName = container.simpleName();
+        TypeName host = symbols.get(0).host();
         List<SimpleName> symbolNames = symbols.stream()
-            .map((SymbolDescriptor symbol) -> new SimpleName(simpleName(symbol))).toList();
+            .map(SymbolEmitter::simpleName).toList();
         // A refusal is anchored at the symbol whose type takes the host's first segment, or else at the first one.
         SourceLocation anchor = symbols.stream()
-            .filter((SymbolDescriptor symbol) -> simpleName(symbol).equals(ApiEmitter.firstSegment(host)))
+            .filter((SymbolDescriptor symbol) -> simpleName(symbol).equals(host.firstSegment()))
             .map(SymbolDescriptor::origin)
             .findFirst()
             .orElse(symbols.get(0).origin());
@@ -122,12 +122,12 @@ final class SymbolEmitter {
     }
 
     /** The simple name of the type generated for {@code symbol}, nested in its container. */
-    private static String simpleName(SymbolDescriptor symbol) {
-        return symbol.qualifiedName().substring(symbol.qualifiedName().lastIndexOf('.') + 1);
+    private static SimpleName simpleName(SymbolDescriptor symbol) {
+        return symbol.qualifiedName().simpleName();
     }
 
     private static void symbol(JavaSource source, SymbolDescriptor symbol) {
-        String name = simpleName(symbol);
+        SimpleName name = simpleName(symbol);
         source.line("");
         source.javadoc(documentation(symbol));
         source.line("@" + GeneratedSymbol.class.getName() + "(" + AnnotationElement.GeneratedSymbol.HOST.memberName()

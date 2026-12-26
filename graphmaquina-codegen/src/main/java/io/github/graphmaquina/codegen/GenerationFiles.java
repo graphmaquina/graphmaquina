@@ -1,5 +1,7 @@
 package io.github.graphmaquina.codegen;
 
+import io.github.graphmaquina.codegen.name.PackageName;
+
 /**
  * The names and the schema of the files that the generator, the annotation processor and the build plugins hand to
  * one another, declared once for the generator and the processor. The build plugins never load the generator's
@@ -29,7 +31,8 @@ public final class GenerationFiles {
     public static final String PENDING_INVENTORY = "owned-outputs.pending.json";
 
     /** The package of the compilation's carrier, whose class files completing the compilation removes. */
-    public static final String CARRIER_PACKAGE = "io.github.graphmaquina.generated.bootstrap";
+    public static final PackageName CARRIER_PACKAGE =
+            new PackageName("io.github.graphmaquina.generated.bootstrap");
 
     private GenerationFiles() {
     }

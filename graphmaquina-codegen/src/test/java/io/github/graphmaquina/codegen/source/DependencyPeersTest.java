@@ -17,7 +17,13 @@ import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SourceLocation;
+import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
@@ -50,9 +56,11 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class DependencyPeersTest {
 
-    private static final GraphDescriptor PAYMENTS = new GraphDescriptor("pay.Payments", "pay", "pay.Payment",
-            "pay.PaymentStatus", List.of("PENDING", "CAPTURED", "DECLINED"), "pay.PaymentTransition",
-            List.of("CAPTURE", "DECLINE"), List.of(), new SourceLocation("src/main/java/pay/Payments.java", 5L, 1L));
+    private static final GraphDescriptor PAYMENTS = new GraphDescriptor(new TypeName("pay.Payments"),
+            new PackageName("pay"), new RenderedType("pay.Payment"), new TypeName("pay.PaymentStatus"),
+            List.of(new StateName("PENDING"), new StateName("CAPTURED"), new StateName("DECLINED")),
+            new TypeName("pay.PaymentTransition"), List.of(new TransitionName("CAPTURE"),
+            new TransitionName("DECLINE")), List.of(), new SourceLocation("src/main/java/pay/Payments.java", 5L, 1L));
 
     @TempDir
     Path project;
@@ -222,8 +230,13 @@ class DependencyPeersTest {
     /** A machine of a jar whose index lists only another machine is reported as that stale index. */
     @Test
     void reportsAMachinePeerTheIndexOfItsJarDoesNotList() throws IOException {
-        GraphDescriptor refunds = new GraphDescriptor("pay.Refunds", "pay", "pay.Payment", "pay.PaymentStatus",
-                List.of("PENDING", "CAPTURED", "DECLINED"), "pay.PaymentTransition", List.of("CAPTURE", "DECLINE"),
+        GraphDescriptor refunds =
+                new GraphDescriptor(new TypeName("pay.Refunds"), new PackageName("pay"),
+                new RenderedType("pay.Payment"),
+                new TypeName("pay.PaymentStatus"),
+                List.of(new StateName("PENDING"), new StateName("CAPTURED"), new StateName("DECLINED")),
+                new TypeName("pay.PaymentTransition"),
+                List.of(new TransitionName("CAPTURE"), new TransitionName("DECLINE")),
                 List.of(), new SourceLocation("src/main/java/pay/Refunds.java", 5L, 1L));
         Path stale = ProducerJars.producer(project.resolve("stale"), producer(), index(refunds),
                 project.resolve("libs/stale.jar")).toAbsolutePath().normalize();
@@ -290,16 +303,17 @@ class DependencyPeersTest {
                 "sub.Subscriptions", owner("sub", "Subscriptions", "pay.Payments")));
 
         assertEquals(List.of(PAYMENTS), inspection.dependencyPeers());
-        List<String> annotations = ApiEmitter.annotationTypes(inspection.model(), inspection.dependencyPeers());
-        assertTrue(annotations.contains("book.BookingsPayments.Watch"), annotations::toString);
-        assertTrue(annotations.contains("sub.SubscriptionsPayments.Watch"), annotations::toString);
+        List<TypeName> annotations = ApiEmitter.annotationTypes(inspection.model(), inspection.dependencyPeers());
+        assertTrue(annotations.contains(new TypeName("book.BookingsPayments.Watch")), annotations::toString);
+        assertTrue(annotations.contains(new TypeName("sub.SubscriptionsPayments.Watch")), annotations::toString);
     }
 
     /** An index that gives the state enum of the peer other constants than its class file declares is stale. */
     @Test
     void refusesAPeerWhoseIndexListsOtherStates() throws IOException {
         Path stale = published("states", producer(), payments("pay.PaymentStatus",
-                List.of("PENDING", "CAPTURED", "REFUSED"), "pay.PaymentTransition", PAYMENTS.transitions()));
+                List.of(new StateName("PENDING"), new StateName("CAPTURED"), new StateName("REFUSED")),
+                "pay.PaymentTransition", PAYMENTS.transitions()));
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), stale));
 
@@ -311,7 +325,7 @@ class DependencyPeersTest {
     @Test
     void refusesAPeerWhoseIndexListsOtherTransitions() throws IOException {
         Path stale = published("transitions", producer(), payments("pay.PaymentStatus", PAYMENTS.states(),
-                "pay.PaymentTransition", List.of("CAPTURE", "REFUND")));
+                "pay.PaymentTransition", List.of(new TransitionName("CAPTURE"), new TransitionName("REFUND"))));
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), stale));
 
@@ -372,7 +386,8 @@ class DependencyPeersTest {
     @Test
     void refusesAPeerWhoseTransitionTypeIsNoLongerAnEnum() throws IOException {
         Path stale = published("untransitioned", producer(), payments("pay.PaymentStatus",
-                List.of("PENDING", "CAPTURED", "DECLINED"), "pay.PaymentTransition", List.of()));
+                List.of(new StateName("PENDING"), new StateName("CAPTURED"), new StateName("DECLINED")),
+                "pay.PaymentTransition", List.of()));
         SourceFiles.compileToJar(project.resolve("class"),
                 Map.of("pay.PaymentTransition", "package pay;\npublic final class PaymentTransition {}\n"),
                 project.resolve("libs/class.jar"));
@@ -572,9 +587,10 @@ class DependencyPeersTest {
         Bootstrap.Inspection inspection = read(bookings(), producer);
 
         assertEquals(List.of(nested), inspection.dependencyPeers());
-        String vocabulary = ApiEmitter.emit(inspection.model(), inspection.dependencyPeers(), "book:test:main")
+        String vocabulary = ApiEmitter.emit(inspection.model(), inspection.dependencyPeers(),
+                new CompilationId("book:test:main"))
                 .stream()
-                .filter((GeneratedSource source) -> source.qualifiedName().equals("book.BookingsPayments"))
+                .filter((GeneratedSource source) -> source.type().equals(new TypeName("book.BookingsPayments")))
                 .findFirst().orElseThrow().content();
         assertTrue(vocabulary.contains("pay.Payment.Status"), vocabulary);
     }
@@ -672,7 +688,7 @@ class DependencyPeersTest {
         classpath.addAll(producer);
         return new GenerationRequest(project, List.of(root), classpath, project.resolve("generated"),
                 project.resolve("processor-generated"), project.resolve("classes"), project.resolve("work"),
-                "book:test:main");
+                new CompilationId("book:test:main"));
     }
 
     /**
@@ -682,7 +698,7 @@ class DependencyPeersTest {
     private static void assertUnlisted(CodegenException failure, Path entry, String variant) {
         assertEquals(DiagnosticCode.SG602, failure.code());
         assertEquals("the peer machine pay.Payments declared by book.Bookings"
-                + PublishedEntries.unlisted(entry, "pay.Payments").orElseThrow(), failure.getMessage());
+                + PublishedEntries.unlisted(entry, new TypeName("pay.Payments")).orElseThrow(), failure.getMessage());
         assertTrue(failure.getMessage().contains(" comes from " + entry + variant), failure::getMessage);
         assertEquals("src/book/Bookings.java", failure.location().orElseThrow().path());
     }
@@ -742,16 +758,18 @@ class DependencyPeersTest {
      * The descriptor of {@code pay.Payments} over {@code stateType} and {@code transitionType}, with the constants an
      * index lists.
      */
-    private static GraphDescriptor payments(String stateType, List<String> states, String transitionType,
-            List<String> transitions) {
-        return new GraphDescriptor("pay.Payments", "pay", "pay.Payment", stateType, states, transitionType,
+    private static GraphDescriptor payments(String stateType, List<StateName> states, String transitionType,
+            List<TransitionName> transitions) {
+        return new GraphDescriptor(new TypeName("pay.Payments"), new PackageName("pay"),
+                new RenderedType("pay.Payment"), new TypeName(stateType), states, new TypeName(transitionType),
                 transitions, List.of(), PAYMENTS.origin());
     }
 
     /** The export index of a producer that describes {@code graph} alone. */
     private static ExportIndex index(GraphDescriptor graph) {
         GenerationModel model = new GenerationModel(List.of(graph), List.of());
-        return new ExportIndex(GenerationFiles.SCHEMA_VERSION, ToolVersion.current(), "pay:payments:main", model,
+        return new ExportIndex(GenerationFiles.SCHEMA_VERSION, ToolVersion.current(),
+                new CompilationId("pay:payments:main"), model,
                 ApiEmitter.annotationTypes(model));
     }
 

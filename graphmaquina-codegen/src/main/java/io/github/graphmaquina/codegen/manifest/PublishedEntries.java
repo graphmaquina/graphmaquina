@@ -5,6 +5,8 @@ import io.github.graphmaquina.codegen.GenerationFiles;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.MachineParameter;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.BinaryName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.FileSystem;
@@ -57,7 +59,7 @@ public final class PublishedEntries {
      * @param binaryName the binary name of that type, such as {@code pay.Outer$Inner}
      * @return that jar or directory of classes, or empty
      */
-    public static Optional<Path> entry(@NonNull URI classFile, @NonNull String binaryName) {
+    public static Optional<Path> entry(@NonNull URI classFile, @NonNull BinaryName binaryName) {
         try {
             if ("jar".equalsIgnoreCase(classFile.getScheme())) {
                 String location = classFile.getRawSchemeSpecificPart();
@@ -74,7 +76,7 @@ public final class PublishedEntries {
                 return Optional.empty();
             }
             Path file = Path.of(classFile).toAbsolutePath().normalize();
-            Path relative = Path.of(binaryName.replace('.', '/') + ".class");
+            Path relative = Path.of(binaryName.value().replace('.', '/') + ".class");
             if (!file.endsWith(relative)) {
                 return Optional.empty();
             }
@@ -114,7 +116,7 @@ public final class PublishedEntries {
      * @param name the canonical name of a machine or the qualified name of a symbol
      * @return the rest of the diagnostic, or empty
      */
-    public static Optional<String> unlisted(@NonNull Path entry, @NonNull String name) {
+    public static Optional<String> unlisted(@NonNull Path entry, @NonNull TypeName name) {
         if (Files.isDirectory(entry)) {
             return unlisted(entry, entry.resolve(GenerationFiles.PUBLISHED_INDEX), name);
         }
@@ -132,7 +134,7 @@ public final class PublishedEntries {
      * The same, for the index {@code entry} carries at {@code index}, read with the codec the generator reads it
      * with: an index there lists {@code name} when one of its machines or one of its symbols is named so.
      */
-    private static Optional<String> unlisted(Path entry, Path index, String name) {
+    private static Optional<String> unlisted(Path entry, Path index, TypeName name) {
         if (!Files.isRegularFile(index)) {
             return Optional.of(" comes from " + entry + ", which carries no export index "
                     + GenerationFiles.PUBLISHED_INDEX + ", so no index this compilation reads lists it" + REMEDY);
@@ -169,14 +171,15 @@ public final class PublishedEntries {
      * What a diagnostic says of an index that gives the enum {@code type}, which a machine passes for
      * {@code parameter}, constants that are not the ones it declares.
      *
+     * @param <N> the name of a constant of the enum, printed as its bare text
      * @param type the canonical name of the enum
      * @param parameter the parameter of {@code Machine} the enum is passed for
      * @param claimed the constants the index gives it
      * @param declared the constants it declares
      * @return what the index says that the enum contradicts
      */
-    public static String staleConstants(@NonNull String type, @NonNull MachineParameter parameter,
-            @NonNull List<String> claimed, @NonNull List<String> declared) {
+    public static <N> String staleConstants(@NonNull TypeName type, @NonNull MachineParameter parameter,
+            @NonNull List<N> claimed, @NonNull List<N> declared) {
         return "gives " + type + " the " + parameter + "s " + claimed + ", but that enum now declares " + declared;
     }
 }

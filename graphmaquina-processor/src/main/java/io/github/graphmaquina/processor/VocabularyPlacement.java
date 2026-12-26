@@ -5,9 +5,11 @@ import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import io.github.graphmaquina.codegen.vocabulary.VocabularyAnnotation;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.processor.model.ElementNames;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -47,7 +49,7 @@ import javax.lang.model.type.TypeMirror;
  */
 final class VocabularyPlacement {
 
-    private final Set<String> vocabulary;
+    private final Set<TypeName> vocabulary;
     private final Annotations annotations;
     private final Diagnostics diagnostics;
 
@@ -68,11 +70,11 @@ final class VocabularyPlacement {
      * would give: the cost of the round does not multiply with the machines. No vocabulary annotation is inherited,
      * so an element carries one exactly when it is directly present on it.</p>
      */
-    Set<String> report(Set<? extends TypeElement> annotationTypes, RoundEnvironment round) {
-        Set<String> machines = new LinkedHashSet<>();
+    Set<TypeName> report(Set<? extends TypeElement> annotationTypes, RoundEnvironment round) {
+        Set<TypeName> machines = new LinkedHashSet<>();
         Set<TypeElement> present = new LinkedHashSet<>();
         for (TypeElement annotation : annotationTypes) {
-            if (vocabulary.contains(annotation.getQualifiedName().toString())) {
+            if (vocabulary.contains(ElementNames.type(annotation))) {
                 present.add(annotation);
             }
         }
@@ -81,11 +83,11 @@ final class VocabularyPlacement {
         }
         Map<TypeElement, List<Element>> carriers = carriers(present, round);
         for (TypeElement annotation : present) {
-            Optional<String> machine = machine(annotation);
+            Optional<TypeName> machine = machine(annotation);
             for (Element element : carriers.getOrDefault(annotation, List.of())) {
                 if (read(element)) {
                     // The builder of that facade refuses the vocabulary of another machine as SG606 where it reads it.
-                    if (machine.isPresent() && !machine.get().contentEquals(facade(element).getQualifiedName())) {
+                    if (machine.isPresent() && !machine.get().equals(ElementNames.type(facade(element)))) {
                         machines.add(machine.get());
                     }
                     continue;
@@ -121,13 +123,12 @@ final class VocabularyPlacement {
     }
 
     /** The machine {@code annotation} was generated for, as its {@code GeneratedVocabulary} metadata names it. */
-    private Optional<String> machine(TypeElement annotation) {
+    private Optional<TypeName> machine(TypeElement annotation) {
         return annotations.find(annotation, GeneratedVocabulary.class)
                 .map((AnnotationMirror metadata) -> TypedValues.classLiteral(annotations.value(metadata,
                         AnnotationElement.GeneratedVocabulary.MACHINE)))
                 .filter((TypeMirror machine) -> machine instanceof DeclaredType)
-                .map((TypeMirror machine) -> ((TypeElement) ((DeclaredType) machine).asElement()).getQualifiedName()
-                        .toString());
+                .map((TypeMirror machine) -> ElementNames.type((TypeElement) ((DeclaredType) machine).asElement()));
     }
 
     /**
@@ -154,11 +155,11 @@ final class VocabularyPlacement {
      * element no builder reads it on, naming the facade it belongs to, so that the place the diagnostic points to is
      * one that reads it.
      */
-    private void report(Element element, AnnotationMirror mirror, TypeElement annotation, Optional<String> machine) {
+    private void report(Element element, AnnotationMirror mirror, TypeElement annotation, Optional<TypeName> machine) {
         String name = annotation.getQualifiedName().toString();
         if (element instanceof ExecutableElement method && method.getEnclosingElement() instanceof TypeElement owner
                 && isFacade(owner)
-                && machine.map((String facade) -> owner.getQualifiedName().contentEquals(facade)).orElse(true)) {
+                && machine.map((TypeName facade) -> facade.equals(ElementNames.type(owner))).orElse(true)) {
             String facade = owner.getSimpleName().toString();
             DiagnosticAnchor.of(element, mirror).report(diagnostics, DiagnosticCode.SG504,
                     method.getSimpleName() + " is a " + kind(method) + " method, so its " + name + " is never read: "
@@ -168,7 +169,7 @@ final class VocabularyPlacement {
         DiagnosticAnchor.of(element, mirror).report(diagnostics, DiagnosticCode.SG606,
                 name + " is read on a @GenerateGraphApi"
                 + " interface and its abstract methods only, so it is never read on " + describe(element) + ": "
-                + machine.map((String facade) -> "declare it on " + facade + ", whose vocabulary it is")
+                + machine.map((TypeName facade) -> "declare it on " + facade + ", whose vocabulary it is")
                         .orElse("declare it on the facade whose vocabulary it is"));
     }
 
@@ -214,8 +215,8 @@ final class VocabularyPlacement {
     }
 
     /** Every generated annotation type of the compilation: the ones it produces and the ones it depends on. */
-    private static Set<String> vocabulary(CompileManifest manifest) {
-        Set<String> types = new LinkedHashSet<>(manifest.local().annotationTypes());
+    private static Set<TypeName> vocabulary(CompileManifest manifest) {
+        Set<TypeName> types = new LinkedHashSet<>(manifest.local().annotationTypes());
         for (ExportIndex dependency : manifest.dependencies()) {
             types.addAll(dependency.annotationTypes());
         }

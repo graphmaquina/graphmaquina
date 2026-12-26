@@ -14,6 +14,8 @@ import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.manifest.OwnedOutputs;
 import io.github.graphmaquina.codegen.model.GenerationModel;
+import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.codegen.source.SymbolicLinks;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -50,13 +52,13 @@ class OutputRootsTest {
         request = new GenerationRequest(directory, List.of(directory.resolve("originals")), List.of(),
                 Files.createDirectory(directory.resolve("generated")),
                 Files.createDirectory(directory.resolve("processor")),
-                Files.createDirectory(directory.resolve("classes")),
-                Files.createDirectory(directory.resolve("work")), "fx:test:main");
+                Files.createDirectory(directory.resolve("classes")), Files.createDirectory(directory.resolve("work")),
+                new CompilationId("fx:test:main"));
         ExportIndex local = index();
         ManifestCodec.writeCompile(request.workDirectory().resolve("annotation-manifest.json"),
                 new CompileManifest(2, ToolVersion.current(), local, List.of(),
-                        request.workDirectory().resolve("processor-inventory.json").toString(),
-                        List.of(CARRIER.replace('.', '/') + ".java", "fx/DocsGraph.java")));
+                request.workDirectory().resolve("processor-inventory.json"),
+                List.of(CARRIER.replace('.', '/') + ".java", "fx/DocsGraph.java")));
     }
 
     /**
@@ -116,7 +118,7 @@ class OutputRootsTest {
             ManifestCodec.writeOwned(request.workDirectory().resolve(PENDING_INVENTORY),
                     new OwnedOutputs(2, List.of(), List.of(), List.of(), List.of()));
             ManifestCodec.writeProcessorInventory(request.workDirectory().resolve("processor-inventory.json"),
-                    List.of("fx.DocsRuntime", "fx.OldRuntime"));
+                    List.of(new TypeName("fx.DocsRuntime"), new TypeName("fx.OldRuntime")));
         } else {
             sealSources("fx/DocsRuntime.java", "fx/OldRuntime.java");
         }
@@ -141,7 +143,7 @@ class OutputRootsTest {
         Path metadata = Files.createDirectories(request.classesOutput().resolve("META-INF/graphmaquina"));
         ManifestCodec.writeExports(metadata.resolve("pending-exports.json"), index());
         ManifestCodec.writeProcessorInventory(request.workDirectory().resolve("processor-inventory.json"),
-                List.of("fx.Docs_", ".Docs_"));
+                List.of(new TypeName("fx.Docs_"), new TypeName(".Docs_")));
 
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> CompilationOutputs.complete(request));
@@ -196,7 +198,7 @@ class OutputRootsTest {
 
     /** The index of a compilation that declares no machine and no symbol. */
     private static ExportIndex index() {
-        return new ExportIndex(2, ToolVersion.current(), "fx:test:main",
+        return new ExportIndex(2, ToolVersion.current(), new CompilationId("fx:test:main"),
                 new GenerationModel(List.of(), List.of()), List.of());
     }
 }

@@ -9,6 +9,8 @@ import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
+import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -163,13 +165,11 @@ class CheckVocabularyTest {
     @Test
     void checkFollowsTheRejectsInTheInventory() {
         GenerationModel model = inspect("sources", ORIGINALS);
-        List<String> inventory = ApiEmitter.annotationTypes(model);
-        List<String> declared = content(ApiEmitter.emit(model, "sources"), "fx.DocsGraph").lines()
-                .map(String::strip)
-                .filter((String line) -> line.startsWith("public @interface "))
-                .map((String line) -> "fx.DocsGraph."
-                        + line.substring("public @interface ".length(), line.indexOf(" {")))
-                .toList();
+        List<String> inventory = ApiEmitter.annotationTypes(model).stream().map(TypeName::value).toList();
+        List<String> declared = content(ApiEmitter.emit(model, new CompilationId("sources")), "fx.DocsGraph").lines()
+                .map(String::strip).filter((String line) -> line.startsWith("public @interface "))
+                .map((String line) -> "fx.DocsGraph." + line.substring("public @interface ".length(),
+                line.indexOf(" {"))).toList();
 
         assertEquals("fx.DocsGraph.AutomaticOrders", inventory.get(inventory.size() - 1));
         assertEquals("fx.DocsGraph.AutomaticOrder", inventory.get(inventory.size() - 2));
@@ -199,7 +199,8 @@ class CheckVocabularyTest {
                     public interface Tickets extends Machine<Doc, Phase, Check> {}
                     """));
 
-        CodegenException failure = assertThrows(CodegenException.class, () -> ApiEmitter.emit(unnamed, "unnamed"));
+        CodegenException failure =
+                assertThrows(CodegenException.class, () -> ApiEmitter.emit(unnamed, new CompilationId("unnamed")));
 
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("the vocabulary TicketsGraph cannot name the transition type Check of Tickets: inside it,"
@@ -209,7 +210,7 @@ class CheckVocabularyTest {
 
     /** The units emitted for {@link #ORIGINALS}. */
     private List<GeneratedSource> emitted() {
-        return ApiEmitter.emit(inspect("sources", ORIGINALS), "sources");
+        return ApiEmitter.emit(inspect("sources", ORIGINALS), new CompilationId("sources"));
     }
 
     /** Writes {@code originals} under the source root {@code root} of the test directory and inspects them. */
@@ -218,7 +219,7 @@ class CheckVocabularyTest {
         SourceFiles.write(sources, originals);
         return Bootstrap.inspect(new GenerationRequest(directory, List.of(sources), SourceFiles.classpath(),
                 directory.resolve("generated"), directory.resolve("processor-generated"),
-                directory.resolve("classes"), directory.resolve("work"), root));
+                directory.resolve("classes"), directory.resolve("work"), new CompilationId(root)));
     }
 
     /** Compiles {@link #ORIGINALS}, {@code usage} and {@code emitted} together under the strict options. */
@@ -232,7 +233,7 @@ class CheckVocabularyTest {
     private static List<Path> write(Path root, List<GeneratedSource> emitted) {
         List<Path> written = new ArrayList<>();
         for (GeneratedSource source : emitted) {
-            Path file = root.resolve(source.qualifiedName().replace('.', '/') + ".java");
+            Path file = root.resolve(source.type().value().replace('.', '/') + ".java");
             try {
                 Files.createDirectories(file.getParent());
                 Files.writeString(file, source.content(), StandardCharsets.UTF_8);
@@ -245,7 +246,7 @@ class CheckVocabularyTest {
     }
 
     private static String content(List<GeneratedSource> emitted, String qualifiedName) {
-        return emitted.stream().filter((GeneratedSource source) -> source.qualifiedName().equals(qualifiedName))
+        return emitted.stream().filter((GeneratedSource source) -> source.type().equals(new TypeName(qualifiedName)))
                 .findFirst().orElseThrow().content();
     }
 

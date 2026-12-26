@@ -1,12 +1,14 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.StatePolicy;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Transition;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import javax.annotation.processing.AbstractProcessor;
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.annotation.processing.RoundEnvironment;
@@ -72,7 +74,8 @@ public final class ManifestProcessors {
 
         @Override
         public Set<String> getSupportedAnnotationTypes() {
-            Set<String> supported = registry.supportedAnnotationTypes();
+            Set<String> supported = registry.supportedAnnotationTypes().stream().map(TypeName::value)
+                    .collect(Collectors.toUnmodifiableSet());
             CLAIMED.addAll(supported);
             return supported;
         }

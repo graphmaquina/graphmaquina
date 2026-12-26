@@ -9,8 +9,14 @@ import io.github.graphmaquina.codegen.ToolVersion;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SourceLocation;
+import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.ProducerJars;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -42,9 +48,10 @@ class DependencyExportsTest {
         List<PublishedIndex> indexes = DependencyExports.read(List.of(classes, archive,
                 directory.resolve("absent"), directory.resolve("classes/META-INF/graphmaquina/exports.json")));
 
-        assertEquals(List.of("io.github.graphmaquina:alpha:main", "io.github.graphmaquina:beta:main"),
+        assertEquals(List.of(new CompilationId("io.github.graphmaquina:alpha:main"),
+                new CompilationId("io.github.graphmaquina:beta:main")),
                 indexes.stream().map((PublishedIndex published) -> published.index().compilationId()).toList());
-        assertEquals(List.of("fx.OrdersGraph.Transition"), indexes.get(0).index().annotationTypes());
+        assertEquals(List.of(new TypeName("fx.OrdersGraph.Transition")), indexes.get(0).index().annotationTypes());
     }
 
     /** The entry is the one the classpath named, made absolute and normalized: it is what a message can point at. */
@@ -97,7 +104,8 @@ class DependencyExportsTest {
     void doesNotBlameTwoEntriesForAMachineOneIndexListsTwice() throws IOException {
         ExportIndex once = describing("io.github.graphmaquina:a:main", "fx.Docs");
         GraphDescriptor graph = once.model().graphs().get(0);
-        ExportIndex twice = new ExportIndex(2, ToolVersion.current(), "io.github.graphmaquina:a:main",
+        ExportIndex twice = new ExportIndex(2, ToolVersion.current(),
+                new CompilationId("io.github.graphmaquina:a:main"),
                 new GenerationModel(List.of(graph, graph), List.of()), once.annotationTypes());
         Path archive =
                 ProducerJars.archived(directory.resolve("docs.jar"), "META-INF/graphmaquina/exports.json", twice);
@@ -129,7 +137,7 @@ class DependencyExportsTest {
     @Test
     void refusesAnIndexWrittenByAnotherToolVersion() throws IOException {
         Path classes = ProducerJars.published(directory.resolve("classes"), "exports.json",
-                index("0.0.1-OTHER", "io.github.graphmaquina:old:main"));
+                index(new ToolVersion("0.0.1-OTHER"), "io.github.graphmaquina:old:main"));
 
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> DependencyExports.read(List.of(classes)));
@@ -204,14 +212,16 @@ class DependencyExportsTest {
     /** An index of {@code compilationId} that describes the machine {@code facade}. */
     private static ExportIndex describing(String compilationId, String facade) {
         String name = facade.substring(facade.lastIndexOf('.') + 1);
-        GraphDescriptor graph = new GraphDescriptor(facade, "fx", "fx.Document", "fx." + name + "Status",
-                List.of("DRAFT"), "fx." + name + "Event", List.of("PUBLISH"), List.of(),
+        GraphDescriptor graph = new GraphDescriptor(new TypeName(facade), new PackageName("fx"),
+                new RenderedType("fx.Document"), new TypeName("fx." + name + "Status"), List.of(new StateName("DRAFT")),
+                new TypeName("fx." + name + "Event"), List.of(new TransitionName("PUBLISH")), List.of(),
                 new SourceLocation("src/fx/" + name + ".java", 1, 1));
-        return new ExportIndex(2, ToolVersion.current(), compilationId,
-                new GenerationModel(List.of(graph), List.of()), List.of(facade + "Graph.Transition"));
+        return new ExportIndex(2, ToolVersion.current(), new CompilationId(compilationId),
+                new GenerationModel(List.of(graph), List.of()), List.of(new TypeName(facade + "Graph.Transition")));
     }
 
-    private static ExportIndex index(String toolVersion, String compilationId) {
-        return new ExportIndex(2, toolVersion, compilationId, EMPTY, List.of("fx.OrdersGraph.Transition"));
+    private static ExportIndex index(ToolVersion toolVersion, String compilationId) {
+        return new ExportIndex(2, toolVersion, new CompilationId(compilationId), EMPTY,
+                List.of(new TypeName("fx.OrdersGraph.Transition")));
     }
 }

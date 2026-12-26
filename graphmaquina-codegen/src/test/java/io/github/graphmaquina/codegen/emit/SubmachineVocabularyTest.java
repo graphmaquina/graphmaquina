@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
+import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import java.io.IOException;
@@ -203,7 +205,7 @@ class SubmachineVocabularyTest {
 
     @Test
     void emitsTheSubmachineAnnotationsOfThePairAndTheyCompile() {
-        List<GeneratedSource> emitted = ApiEmitter.emit(model(), "io.github.graphmaquina:test:main");
+        List<GeneratedSource> emitted = ApiEmitter.emit(model(), new CompilationId("io.github.graphmaquina:test:main"));
 
         String pair = content(emitted, "fx.OrdersPayments");
         assertTrue(pair.endsWith(SUBMACHINE_ANNOTATIONS), pair);
@@ -220,7 +222,7 @@ class SubmachineVocabularyTest {
      */
     @Test
     void leavesAConstantOfTheWrongSideToJavac() {
-        List<GeneratedSource> emitted = ApiEmitter.emit(model(), "io.github.graphmaquina:test:main");
+        List<GeneratedSource> emitted = ApiEmitter.emit(model(), new CompilationId("io.github.graphmaquina:test:main"));
         String declaration = """
             package use;
             /** Fixture type for the sub-machine vocabulary compilation. */
@@ -248,7 +250,7 @@ class SubmachineVocabularyTest {
     /** An exit has no target of its own: it is written inside the {@code exits} of a {@code Submachine} only. */
     @Test
     void refusesAnExitWrittenOutsideASubmachine() {
-        List<GeneratedSource> emitted = ApiEmitter.emit(model(), "io.github.graphmaquina:test:main");
+        List<GeneratedSource> emitted = ApiEmitter.emit(model(), new CompilationId("io.github.graphmaquina:test:main"));
 
         SourceFiles.Compilation compilation = compile(emitted, Map.of("use.LooseExit", """
             package use;
@@ -265,8 +267,8 @@ class SubmachineVocabularyTest {
         Path sources = directory.resolve("sources");
         SourceFiles.write(sources, ORIGINALS);
         return Bootstrap.inspect(new GenerationRequest(directory, List.of(sources), SourceFiles.classpath(),
-                directory.resolve("generated"), directory.resolve("processor-generated"),
-                directory.resolve("classes"), directory.resolve("work"), "io.github.graphmaquina:test:main"));
+                directory.resolve("generated"), directory.resolve("processor-generated"), directory.resolve("classes"),
+                directory.resolve("work"), new CompilationId("io.github.graphmaquina:test:main")));
     }
 
     private SourceFiles.Compilation compile(List<GeneratedSource> emitted, Map<String, String> usage) {
@@ -279,7 +281,7 @@ class SubmachineVocabularyTest {
     private static List<Path> write(Path root, List<GeneratedSource> emitted) {
         List<Path> written = new ArrayList<>();
         for (GeneratedSource source : emitted) {
-            Path file = root.resolve(source.qualifiedName().replace('.', '/') + ".java");
+            Path file = root.resolve(source.type().value().replace('.', '/') + ".java");
             try {
                 Files.createDirectories(file.getParent());
                 Files.writeString(file, source.content(), StandardCharsets.UTF_8);
@@ -292,7 +294,7 @@ class SubmachineVocabularyTest {
     }
 
     private static String content(List<GeneratedSource> emitted, String qualifiedName) {
-        return emitted.stream().filter((GeneratedSource source) -> source.qualifiedName().equals(qualifiedName))
+        return emitted.stream().filter((GeneratedSource source) -> source.type().equals(new TypeName(qualifiedName)))
                 .findFirst().orElseThrow().content();
     }
 }

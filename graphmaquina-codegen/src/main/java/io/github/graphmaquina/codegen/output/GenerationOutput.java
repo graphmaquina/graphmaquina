@@ -8,6 +8,7 @@ import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
@@ -73,7 +74,7 @@ public final class GenerationOutput {
     private static final String STAGING = "generated-staging";
 
     /** What the path of a carrier below the generated source root starts with. */
-    private static final String CARRIERS = GenerationFiles.CARRIER_PACKAGE.replace('.', '/') + '/';
+    private static final String CARRIERS = GenerationFiles.CARRIER_PACKAGE.value().replace('.', '/') + '/';
 
     private GenerationOutput() {
     }
@@ -229,26 +230,26 @@ public final class GenerationOutput {
         Map<String, List<Declared>> declaring = new HashMap<>();
         for (Bootstrap.OriginalSource original : originals) {
             standing.computeIfAbsent(CaseFolding.key(original.path()), (String key) -> new ArrayList<>()).add(original);
-            for (String type : original.types()) {
-                declaring.computeIfAbsent(CaseFolding.key(type), (String key) -> new ArrayList<>())
+            for (TypeName type : original.types()) {
+                declaring.computeIfAbsent(CaseFolding.key(type.value()), (String key) -> new ArrayList<>())
                         .add(new Declared(type, original.origin()));
             }
         }
         List<Path> staged = new ArrayList<>();
         for (GeneratedSource source : sources) {
-            String relative = source.qualifiedName().replace('.', '/') + ".java";
-            requireNoOriginal(source.qualifiedName(), relative, directories,
+            String relative = source.type().value().replace('.', '/') + ".java";
+            requireNoOriginal(source.type(), relative, directories,
                     standing.getOrDefault(CaseFolding.key(relative), List.of()),
-                    declaring.getOrDefault(CaseFolding.key(source.qualifiedName()), List.of()),
+                    declaring.getOrDefault(CaseFolding.key(source.type().value()), List.of()),
                     request.classesOutput());
             Path target = request.sourcesOutput().resolve(relative);
             if (!writesUnder(request.sourcesOutput(), target)) {
-                throw new CodegenException(DiagnosticCode.SG603, "the generated type " + source.qualifiedName()
+                throw new CodegenException(DiagnosticCode.SG603, "the generated type " + source.type()
                     + " would be written through a symbolic link that leads out of " + request.sourcesOutput()
                     + ": " + target);
             }
             if (Files.exists(target) && !ownedBefore(request.sourcesOutput(), target, relative, previouslyOwned)) {
-                throw new CodegenException(DiagnosticCode.SG603, "the generated type " + source.qualifiedName()
+                throw new CodegenException(DiagnosticCode.SG603, "the generated type " + source.type()
                     + " would overwrite the unowned file " + target + (recorded ? ""
                     : ": nothing in the work directory " + request.workDirectory() + " records a file a previous"
                     + " generation wrote, as when that directory was deleted; if one wrote this file, run clean, or"
@@ -358,7 +359,7 @@ public final class GenerationOutput {
      * @throws IOException if an original source found under another case, or the class output or a directory
      *     above it, cannot be examined
      */
-    private static void requireNoOriginal(String qualifiedName, String relative, List<Path> directories,
+    private static void requireNoOriginal(TypeName qualifiedName, String relative, List<Path> directories,
             List<Bootstrap.OriginalSource> standing, List<Declared> declaring, Path classesOutput)
             throws IOException {
         for (Path directory : directories) {
@@ -408,7 +409,7 @@ public final class GenerationOutput {
      * source root, so the generated file would overwrite nothing; javac would report a duplicate class where the
      * original declares the generated type.
      */
-    private static String sharedPath(String qualifiedName, String relative, String original) {
+    private static String sharedPath(TypeName qualifiedName, String relative, String original) {
         return "the generated type " + qualifiedName + " would stand at " + relative + " below the generated source"
             + " root, where the original source " + original + " stands below its own";
     }
@@ -427,10 +428,10 @@ public final class GenerationOutput {
      */
     private static void requireDistinctInCase(GenerationRequest request, List<GeneratedSource> sources,
             List<SymbolDescriptor> symbols) throws IOException {
-        Map<String, String> types = new HashMap<>();
+        Map<String, TypeName> types = new HashMap<>();
         for (GeneratedSource source : sources) {
-            String previous = types.putIfAbsent(CaseFolding.key(source.qualifiedName()), source.qualifiedName());
-            if (previous == null || previous.equals(source.qualifiedName())) {
+            TypeName previous = types.putIfAbsent(CaseFolding.key(source.type().value()), source.type());
+            if (previous == null || previous.equals(source.type())) {
                 continue;
             }
             Map<String, Path> volumes = new LinkedHashMap<>();
@@ -440,14 +441,14 @@ public final class GenerationOutput {
             for (Map.Entry<String, Path> volume : volumes.entrySet()) {
                 if (CaseFolding.folds(volume.getValue())) {
                     throw new CodegenException(DiagnosticCode.SG603, "the generated types " + previous + " and "
-                        + source.qualifiedName() + " differ only in case, and the volume of " + volume.getKey()
+                        + source.type() + " differ only in case, and the volume of " + volume.getKey()
                         + volume.getValue() + " does not tell their files apart");
                 }
             }
         }
         Map<String, SymbolDescriptor> nested = new HashMap<>();
         for (SymbolDescriptor symbol : symbols) {
-            SymbolDescriptor previous = nested.putIfAbsent(CaseFolding.key(symbol.qualifiedName()), symbol);
+            SymbolDescriptor previous = nested.putIfAbsent(CaseFolding.key(symbol.qualifiedName().value()), symbol);
             if (previous != null && !previous.qualifiedName().equals(symbol.qualifiedName())
                     && CaseFolding.folds(request.classesOutput())) {
                 throw new CodegenException(DiagnosticCode.SG603,
@@ -461,7 +462,7 @@ public final class GenerationOutput {
 
     /** The member {@code symbol} names, with its host and where it is declared. */
     private static String member(SymbolDescriptor symbol) {
-        return symbol.host() + '#' + symbol.member() + " at " + symbol.origin().path() + ':' + symbol.origin().line();
+        return symbol.host() + "#" + symbol.member() + " at " + symbol.origin().path() + ':' + symbol.origin().line();
     }
 
     /** The directories of {@code path}, a path separated by {@code /}, with the last separator; empty for none. */
@@ -475,7 +476,7 @@ public final class GenerationOutput {
      * @param type the qualified name of the type
      * @param origin the original source that declares it, as diagnostics name it
      */
-    private record Declared(String type, String origin) {
+    private record Declared(TypeName type, String origin) {
     }
 
     /**
@@ -494,14 +495,14 @@ public final class GenerationOutput {
             }
             if (Files.isDirectory(entry)) {
                 for (GeneratedSource source : sources) {
-                    if (Files.isRegularFile(entry.resolve(source.qualifiedName().replace('.', '/') + ".class"))) {
+                    if (Files.isRegularFile(entry.resolve(source.type().value().replace('.', '/') + ".class"))) {
                         throw classpathCollision(source, entry);
                     }
                 }
             } else if (Files.isRegularFile(entry)) {
                 try (JarFile jar = new JarFile(entry.toFile(), false, ZipFile.OPEN_READ, Runtime.version())) {
                     for (GeneratedSource source : sources) {
-                        if (jar.getJarEntry(source.qualifiedName().replace('.', '/') + ".class") != null) {
+                        if (jar.getJarEntry(source.type().value().replace('.', '/') + ".class") != null) {
                             throw classpathCollision(source, entry);
                         }
                     }
@@ -513,7 +514,7 @@ public final class GenerationOutput {
     }
 
     private static CodegenException classpathCollision(GeneratedSource source, Path entry) {
-        return new CodegenException(DiagnosticCode.SG603, "the generated type " + source.qualifiedName()
+        return new CodegenException(DiagnosticCode.SG603, "the generated type " + source.type()
                 + " would shadow a class from " + entry);
     }
 

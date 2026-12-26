@@ -1,6 +1,8 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.codegen.GenerationFiles;
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.io.IOException;
 import java.io.Writer;
 import java.nio.file.FileSystemNotFoundException;
@@ -28,8 +30,8 @@ final class GeneratedSources {
     private int rounds;
 
     /** Writes {@code source}, the source of the type {@code qualifiedName}, generated for {@code origin}. */
-    void write(String qualifiedName, String source, Element origin) throws IOException {
-        try (Writer writer = filer.createSourceFile(qualifiedName, origin).openWriter()) {
+    void write(TypeName qualifiedName, String source, Element origin) throws IOException {
+        try (Writer writer = filer.createSourceFile(qualifiedName.value(), origin).openWriter()) {
             writer.write(source);
         }
     }
@@ -38,7 +40,8 @@ final class GeneratedSources {
     void askForRound() {
         rounds++;
         try {
-            JavaFileObject source = filer.createSourceFile(GenerationFiles.CARRIER_PACKAGE + ".Round" + rounds);
+            JavaFileObject source = filer.createSourceFile(
+                    GenerationFiles.CARRIER_PACKAGE.type(new SimpleName("Round" + rounds)).value());
             source.openWriter().close();
             asked = Optional.of(source);
         } catch (IOException refused) {
@@ -60,7 +63,7 @@ final class GeneratedSources {
         try {
             Path deleted = Path.of(source.toUri());
             Files.deleteIfExists(deleted);
-            for (String folder : GenerationFiles.CARRIER_PACKAGE.split("\\.")) {
+            for (SimpleName folder : GenerationFiles.CARRIER_PACKAGE.segments()) {
                 deleted = deleted.getParent();
                 Files.delete(deleted);
             }

@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -48,7 +49,7 @@ final class Signatures {
      * canonical name as {@link CanonicalNames} looks one up for code of a named package.
      */
     DeclaredType declared(String qualifiedName, TypeMirror... args) {
-        TypeElement element = CanonicalNames.type(members, qualifiedName);
+        TypeElement element = CanonicalNames.type(members, new TypeName(qualifiedName));
         if (element == null) {
             throw new IllegalStateException(qualifiedName + " is not on the classpath");
         }

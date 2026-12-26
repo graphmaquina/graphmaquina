@@ -7,7 +7,14 @@ import io.github.graphmaquina.codegen.emit.ApiEmitter;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.MachineParameter;
 import io.github.graphmaquina.codegen.model.SourceLocation;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.SpelledName;
+import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.name.TypeParameterName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -16,6 +23,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import javax.lang.model.element.ElementKind;
 import lombok.NonNull;
 
@@ -29,10 +38,13 @@ import lombok.NonNull;
  */
 public final class MachineHeaders {
 
-    private static final String MACHINE = Machine.class.getName();
-    private static final String GRAPH_PEERS = GraphPeers.class.getName();
+    /** The package that holds every package of the StateGraph types a generated source writes by qualified name. */
+    static final PackageName STATEGRAPH_PACKAGE = new PackageName("io.github.graphmaquina");
+
+    private static final TypeName MACHINE = TypeName.of(Machine.class);
+    private static final TypeName GRAPH_PEERS = TypeName.of(GraphPeers.class);
     /** The packages of the StateGraph and JDK types every vocabulary writes by qualified name. */
-    private static final List<String> VOCABULARY_PACKAGES = List.of("io.github.graphmaquina", "java.lang");
+    private static final List<PackageName> VOCABULARY_PACKAGES = List.of(STATEGRAPH_PACKAGE, PackageName.JAVA_LANG);
 
     private MachineHeaders() {
     }
@@ -44,22 +56,22 @@ public final class MachineHeaders {
      * with {@code SG601}. A type of that package, or a public type of {@code java.lang}, named like the first segment
      * of a qualified name the vocabulary writes would obscure it there, which is refused with {@code SG603}; the
      * types generated in that package are checked by the emitters. {@code facade} names the declaration
-     * {@link DeclarationIndex#find(String)} finds by it.
+     * {@link DeclarationIndex#find(TypeName)} finds by it.
      */
-    public static GraphDescriptor resolve(@NonNull DeclarationIndex index, @NonNull String facade) {
+    public static GraphDescriptor resolve(@NonNull DeclarationIndex index, @NonNull TypeName facade) {
         return resolveDeclaration(index, index.find(facade).orElseThrow(() -> new CodegenException(
                 DiagnosticCode.SG601, "the machine interface " + facade + " is not declared"))).graph();
     }
 
     /**
-     * {@link #resolve(DeclarationIndex, String)} for the declaration {@code header} itself, which a type of the other
+     * {@link #resolve(DeclarationIndex, TypeName)} for the declaration {@code header} itself, which a type of the other
      * package of its canonical name, named or unnamed, cannot stand in for. The entity and the enums are the types the
      * type arguments of {@code Machine} name where they are spelled, as the header spelling each resolves it, and the
      * peers the types the class literals of {@code @GraphPeers} name; a name no header resolves is unresolved, and
      * a peer named twice is refused with {@code SG608}.
      */
     static Resolved resolveDeclaration(DeclarationIndex index, TypeHeader header) {
-        String facade = header.canonicalName();
+        TypeName facade = header.canonicalName();
         SourceLocation origin = header.origin().orElseThrow(() -> new CodegenException(DiagnosticCode.SG601,
                 "the machine interface " + facade + " is not an original source declaration"));
         if (!header.typeParameters().isEmpty()) {
@@ -67,10 +79,12 @@ public final class MachineHeaders {
             // Class<? extends Machine<?, ?, ?>>, so nothing generated for such a facade could compile.
             throw new CodegenException(DiagnosticCode.SG601,
                     "the machine " + facade + " declares the type parameters <"
-                    + String.join(", ", header.typeParameters()) + ">; a @GenerateGraphApi machine cannot be generic",
+                    + header.typeParameters().stream().map(TypeParameterName::value)
+                            .collect(Collectors.joining(", "))
+                    + ">; a @GenerateGraphApi machine cannot be generic",
                     origin);
         }
-        String packageName = header.scope().packageName();
+        PackageName packageName = header.scope().packageName();
         requireAccessible(index, "the machine interface " + facade, header, packageName, origin);
 
         Binding binding = specialization(index, header, new Binding(Map.of(), Map.of()),
@@ -98,12 +112,19 @@ public final class MachineHeaders {
         requireAccessible(index, "the transition type " + transitionHeader.canonicalName() + " of " + facade,
                 transitionHeader, packageName, origin);
         index.requireUnobscured(packageName, "the vocabulary generated for the machine " + facade + " in "
-                + where(packageName), qualifiedNames(index, List.of(header, stateHeader, transitionHeader)), origin);
+                + packageName.describe(), qualifiedNames(index, List.of(header, stateHeader, transitionHeader)),
+                origin);
         List<TypeHeader> peers = peers(index, header, origin);
         return new Resolved(new GraphDescriptor(header.canonicalName(), header.scope().packageName(), entity.render(),
-                stateHeader.canonicalName(), stateHeader.constants(), transitionHeader.canonicalName(),
-                transitionHeader.constants(), peers.stream().map(TypeHeader::canonicalName).toList(), origin),
+                stateHeader.canonicalName(), constants(stateHeader, StateName::new), transitionHeader.canonicalName(),
+                constants(transitionHeader, TransitionName::new),
+                peers.stream().map(TypeHeader::canonicalName).toList(), origin),
                 header, stateHeader, transitionHeader, peers);
+    }
+
+    /** The constants of the enum {@code type}, each as the {@code name} it is there. */
+    static <N> List<N> constants(TypeHeader type, Function<String, N> name) {
+        return type.constants().stream().map(MemberName::value).map(name).toList();
     }
 
     /**
@@ -123,7 +144,7 @@ public final class MachineHeaders {
     static void requireWatchablePeers(@NonNull DeclarationIndex index, @NonNull List<Resolved> machines) {
         for (Resolved owner : machines) {
             for (TypeHeader peerType : owner.peers()) {
-                String peer = peerType.canonicalName();
+                TypeName peer = peerType.canonicalName();
                 Optional<Resolved> watched = machines.stream()
                         .filter((Resolved machine) -> machine.facade() == peerType)
                         .findFirst();
@@ -152,18 +173,18 @@ public final class MachineHeaders {
     static void requireNameablePeer(@NonNull DeclarationIndex index, @NonNull Resolved owner,
             @NonNull TypeHeader peerFacade, @NonNull TypeHeader peerState) {
         GraphDescriptor graph = owner.graph();
-        String peer = peerFacade.canonicalName();
+        TypeName peer = peerFacade.canonicalName();
         for (TypeHeader named : List.of(peerFacade, peerState)) {
             Optional<String> reason = index.inaccessibility(named, graph.packageName());
             if (reason.isPresent()) {
                 throw new CodegenException(DiagnosticCode.SG608,
                         "the peer machine " + peer + " declared by "
-                        + graph.facade() + " cannot be named from " + where(graph.packageName())
+                        + graph.facade() + " cannot be named from " + graph.packageName().describe()
                         + ", where its pair vocabulary is generated: " + reason.get(), graph.origin());
             }
         }
         index.requireUnobscured(graph.packageName(), "the pair vocabulary generated for the machine "
-                + graph.facade() + " over " + peer + " in " + where(graph.packageName()),
+                + graph.facade() + " over " + peer + " in " + graph.packageName().describe(),
                 qualifiedNames(index, List.of(owner.facade(), peerFacade, owner.state(), owner.transition(),
                         peerState)), graph.origin());
     }
@@ -193,7 +214,7 @@ public final class MachineHeaders {
      * does not extend {@code Machine}, and when each of those two arguments names a type a header resolves or is no
      * declared type, such as a type variable.
      */
-    static Optional<String> undeclaredEnum(@NonNull DeclarationIndex index, @NonNull TypeHeader facade) {
+    static Optional<String> describeUndeclaredEnum(@NonNull DeclarationIndex index, @NonNull TypeHeader facade) {
         return specialization(index, facade, new Binding(Map.of(), Map.of()),
                         Collections.newSetFromMap(new IdentityHashMap<>()), new ArrayList<>())
                 .flatMap((Binding bound) -> undeclared(bound, MachineParameter.STATE)
@@ -207,7 +228,7 @@ public final class MachineHeaders {
      * name of a type it cannot resolve, such as {@code pay.Base}. Empty when the facade reaches {@code Machine}, raw
      * or not, and when every supertype it has resolves.
      */
-    static Optional<String> undeclaredSupertype(@NonNull DeclarationIndex index, @NonNull TypeHeader facade) {
+    static Optional<TypeName> undeclaredSupertype(@NonNull DeclarationIndex index, @NonNull TypeHeader facade) {
         List<TypeUse.Declared> skipped = new ArrayList<>();
         Optional<Binding> binding = specialization(index, facade, new Binding(Map.of(), Map.of()),
                 Collections.newSetFromMap(new IdentityHashMap<>()), skipped);
@@ -217,9 +238,9 @@ public final class MachineHeaders {
     }
 
     /** {@code spelled} without the type arguments javac spells into the name of a type it cannot resolve. */
-    private static String typeName(String spelled) {
-        int arguments = spelled.indexOf('<');
-        return arguments < 0 ? spelled : spelled.substring(0, arguments);
+    private static TypeName typeName(SpelledName spelled) {
+        int arguments = spelled.value().indexOf('<');
+        return arguments < 0 ? spelled.canonical() : new TypeName(spelled.value().substring(0, arguments));
     }
 
     /** The type bound to {@code parameter}, if a declared type no header resolves. */
@@ -232,7 +253,7 @@ public final class MachineHeaders {
 
     /** The key {@code parameter} is bound under. */
     private static TypeParameterKey key(MachineParameter parameter) {
-        return new TypeParameterKey(MACHINE, parameter.position());
+        return new TypeParameterKey(new TypeParameterKey.OfType(MACHINE), parameter.position());
     }
 
     /**
@@ -241,29 +262,28 @@ public final class MachineHeaders {
      * unnamed package is written by its canonical name too, whose first segment names its top-level type there
      * rather than a package.
      */
-    private static List<String> qualifiedNames(DeclarationIndex index, List<TypeHeader> declarations) {
-        List<String> names = new ArrayList<>(VOCABULARY_PACKAGES);
+    private static List<SpelledName> qualifiedNames(DeclarationIndex index, List<TypeHeader> declarations) {
+        List<SpelledName> names = new ArrayList<>();
+        for (PackageName named : VOCABULARY_PACKAGES) {
+            names.add(new SpelledName(named.value()));
+        }
         for (TypeHeader declaration : declarations) {
-            if (!index.packageOf(declaration).isEmpty()) {
-                names.add(declaration.canonicalName());
+            if (!index.packageOf(declaration).isUnnamed()) {
+                names.add(SpelledName.of(declaration.canonicalName()));
             }
         }
         return names;
     }
 
     /** Refuses {@code type}, which the vocabulary generated in {@code packageName} names, when it cannot access it. */
-    private static void requireAccessible(DeclarationIndex index, String described, TypeHeader type,
-            String packageName, SourceLocation origin) {
+    private static void requireAccessible(DeclarationIndex index, String description, TypeHeader type,
+            PackageName packageName, SourceLocation origin) {
         Optional<String> reason = index.inaccessibility(type, packageName);
         if (reason.isPresent()) {
             throw new CodegenException(DiagnosticCode.SG601,
-                    described + " is not accessible to the vocabulary generated in "
-                    + where(packageName) + ": " + reason.get(), origin);
+                    description + " is not accessible to the vocabulary generated in "
+                    + packageName.describe() + ": " + reason.get(), origin);
         }
-    }
-
-    private static String where(String packageName) {
-        return packageName.isEmpty() ? "the unnamed package" : "package " + packageName;
     }
 
     /**
@@ -342,7 +362,7 @@ public final class MachineHeaders {
             if (!index.marksInHeader(header, marker, GRAPH_PEERS)) {
                 continue;
             }
-            for (String literal : marker.classLiterals()) {
+            for (SpelledName literal : marker.classLiterals()) {
                 TypeHeader peer = index.resolveInHeader(header, literal)
                         .orElseThrow(() -> new CodegenException(DiagnosticCode.SG601,
                                 "the peer machine " + literal
@@ -359,7 +379,7 @@ public final class MachineHeaders {
         return peers;
     }
 
-    private static TypeUse.Declared declared(Binding binding, MachineParameter parameter, String facade,
+    private static TypeUse.Declared declared(Binding binding, MachineParameter parameter, TypeName facade,
             SourceLocation origin) {
         TypeUse use = binding.arguments().get(key(parameter));
         if (use instanceof TypeUse.Declared value) {
@@ -377,7 +397,7 @@ public final class MachineHeaders {
      * @throws CodegenException {@code SG601} if no header resolves the argument, or if the type it names is no enum
      */
     private static TypeHeader enumType(Binding binding, MachineParameter parameter, TypeUse.Declared spelled,
-            String facade, SourceLocation origin) {
+            TypeName facade, SourceLocation origin) {
         TypeHeader type = binding.type(key(parameter))
                 .orElseThrow(() -> new CodegenException(DiagnosticCode.SG601,
                         "the " + parameter + " type " + spelled.render() + " of " + facade + " is unresolved", origin));

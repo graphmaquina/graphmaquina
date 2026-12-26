@@ -14,6 +14,11 @@ import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.PropertyDescriptor;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SpelledName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -49,12 +54,15 @@ import lombok.NonNull;
  */
 public final class ExportDeclarations {
 
-    private static final String BINDINGS = GraphBindings.class.getName();
-    /** The package of the StateGraph types every references container writes by qualified name. */
-    private static final String STATEGRAPH_PACKAGE = "io.github.graphmaquina";
-    /** The annotation every references container carries, written by qualified name. */
-    private static final String SUPPRESS_WARNINGS = "java.lang.SuppressWarnings";
-    private static final Map<String, SymbolKind> ROLES = roles();
+    private static final TypeName BINDINGS = TypeName.of(GraphBindings.class);
+    /**
+     * What every references container writes by qualified name: the package of the StateGraph types, and the annotation
+     * it carries.
+     */
+    private static final List<SpelledName> CONTAINER_NAMES = List.of(
+            new SpelledName(MachineHeaders.STATEGRAPH_PACKAGE.value()),
+            SpelledName.of(TypeName.of(SuppressWarnings.class)));
+    private static final Map<TypeName, SymbolKind> ROLES = roles();
 
     private ExportDeclarations() {
     }
@@ -72,7 +80,7 @@ public final class ExportDeclarations {
     public static List<SymbolDescriptor> collect(@NonNull DeclarationIndex index) {
         List<TypeHeader> hosts = new ArrayList<>(index.sourceHeaders());
         hosts.sort(Comparator.comparing(TypeHeader::canonicalName));
-        Map<String, TypeHeader> containers = new LinkedHashMap<>();
+        Map<TypeName, TypeHeader> containers = new LinkedHashMap<>();
         List<SymbolDescriptor> symbols = new ArrayList<>();
         for (TypeHeader host : hosts) {
             requireNoLocalMarker(index, host);
@@ -80,8 +88,8 @@ public final class ExportDeclarations {
             if (exported.isEmpty()) {
                 continue;
             }
-            String container = container(host);
-            String packageName = host.scope().packageName();
+            TypeName container = container(host);
+            PackageName packageName = host.scope().packageName();
             Optional<String> inaccessible = index.inaccessibility(host, packageName);
             if (inaccessible.isPresent()) {
                 throw new CodegenException(DiagnosticCode.SG604, "the host " + host.canonicalName()
@@ -89,9 +97,7 @@ public final class ExportDeclarations {
                     origin(host));
             }
             index.requireUnobscured(packageName, "the references container generated for the host "
-                + host.canonicalName() + " in " + (packageName.isEmpty() ? "the unnamed package" : "package "
-                + packageName), packageName.isEmpty() ? List.of(STATEGRAPH_PACKAGE, SUPPRESS_WARNINGS)
-                : List.of(STATEGRAPH_PACKAGE, SUPPRESS_WARNINGS, host.canonicalName()), origin(host));
+                + host.canonicalName() + " in " + packageName.describe(), writtenNames(host), origin(host));
             TypeHeader previous = containers.putIfAbsent(container, host);
             if (previous != null) {
                 throw sharedContainer(container, previous, host);
@@ -102,6 +108,15 @@ public final class ExportDeclarations {
         return List.copyOf(symbols);
     }
 
+    /** The qualified names that start with a package and the references container of {@code host} writes. */
+    private static List<SpelledName> writtenNames(TypeHeader host) {
+        List<SpelledName> names = new ArrayList<>(CONTAINER_NAMES);
+        if (!host.scope().packageName().isUnnamed()) {
+            names.add(SpelledName.of(host.canonicalName()));
+        }
+        return names;
+    }
+
     /**
      * Refuses with {@code SG604} the first export marker, or {@code @GraphBindings}, written in a local or anonymous
      * class that {@code declaration} declares in its body: such a class has no canonical name, so it can be no host,
@@ -110,11 +125,11 @@ public final class ExportDeclarations {
      * let through, as {@link DeclarationIndex#marksInLocalClass} tells.
      */
     private static void requireNoLocalMarker(DeclarationIndex index, TypeHeader declaration) {
-        List<String> markers = new ArrayList<>(ROLES.keySet());
+        List<TypeName> markers = new ArrayList<>(ROLES.keySet());
         markers.add(BINDINGS);
         for (TypeHeader.LocalMarker local : declaration.localMarkers()) {
             TypeHeader.Marker marker = local.marker();
-            for (String annotationType : markers) {
+            for (TypeName annotationType : markers) {
                 if (index.marksInLocalClass(declaration, local, annotationType)) {
                     throw new CodegenException(DiagnosticCode.SG604,
                         "the marker @" + marker.name() + " is written in a local"
@@ -128,28 +143,28 @@ public final class ExportDeclarations {
 
     /** The symbols of one host: its method families first, then its properties. */
     private static List<SymbolDescriptor> exports(DeclarationIndex index, TypeHeader host) {
-        Map<String, List<Declaration>> methods = new LinkedHashMap<>();
-        Map<String, Declaration> properties = new LinkedHashMap<>();
+        Map<MemberName, List<Declaration>> methods = new LinkedHashMap<>();
+        Map<MemberName, Declaration> properties = new LinkedHashMap<>();
         for (Declaration declaration : declarations(index, host)) {
             if (declaration.role() != SymbolKind.PROPERTY) {
                 methods.computeIfAbsent(declaration.member().name(), name -> new ArrayList<>())
                         .add(declaration);
                 continue;
             }
-            String logicalName = logicalName(declaration);
+            MemberName logicalName = logicalName(declaration);
             Declaration previous = properties.putIfAbsent(logicalName, declaration);
             if (previous != null && previous.local() && declaration.local()) {
                 throw duplicateProperty(host, logicalName, previous, declaration);
             }
         }
         List<SymbolDescriptor> exported = new ArrayList<>();
-        for (Map.Entry<String, List<Declaration>> method : methods.entrySet()) {
+        for (Map.Entry<MemberName, List<Declaration>> method : methods.entrySet()) {
             if (properties.containsKey(method.getKey())) {
                 throw sharedSymbol(host, method.getKey());
             }
             exported.add(method(index, host, method.getKey(), method.getValue()));
         }
-        for (Map.Entry<String, Declaration> property : properties.entrySet()) {
+        for (Map.Entry<MemberName, Declaration> property : properties.entrySet()) {
             exported.add(property(host, property.getKey(), property.getValue()));
         }
         if (exported.isEmpty()) {
@@ -166,12 +181,10 @@ public final class ExportDeclarations {
      * @throws CodegenException {@code SG603} naming the symbol and what it collides with
      */
     private static void requireDistinctNames(TypeHeader host, List<SymbolDescriptor> exported) {
-        Map<String, SymbolDescriptor> names = new LinkedHashMap<>();
-        String container = container(host);
-        String simpleContainer = container.substring(container.lastIndexOf('.') + 1);
+        Map<TypeName, SymbolDescriptor> names = new LinkedHashMap<>();
+        TypeName container = container(host);
         for (SymbolDescriptor symbol : exported) {
-            String simpleName = symbol.qualifiedName().substring(symbol.qualifiedName().lastIndexOf('.') + 1);
-            if (simpleName.equals(simpleContainer)) {
+            if (symbol.qualifiedName().simpleName().equals(container.simpleName())) {
                 throw new CodegenException(DiagnosticCode.SG603, "the member " + symbol.member() + " of "
                     + host.canonicalName() + " at " + at(symbol.origin()) + " normalizes to its own references "
                     + "container " + container + " generated for " + host.canonicalName() + " at "
@@ -197,7 +210,7 @@ public final class ExportDeclarations {
      */
     private static List<Declaration> declarations(DeclarationIndex index, TypeHeader host) {
         List<Declaration> declarations = new ArrayList<>();
-        Set<String> signatures = new LinkedHashSet<>();
+        Set<Signature> signatures = new LinkedHashSet<>();
         declare(index, host, host, true, declarations, signatures, List.of());
         if (host.markers().stream()
                 .anyMatch((TypeHeader.Marker marker) -> index.marksInHeader(host, marker, BINDINGS))) {
@@ -210,7 +223,7 @@ public final class ExportDeclarations {
     }
 
     private static void declare(DeclarationIndex index, TypeHeader host, TypeHeader declaring, boolean local,
-            List<Declaration> declarations, Set<String> signatures, List<TypeHeader> superclasses) {
+            List<Declaration> declarations, Set<Signature> signatures, List<TypeHeader> superclasses) {
         for (TypeHeader.Member member : declaring.members()) {
             if (!local && !inherits(index, declaring, member, superclasses)) {
                 continue;
@@ -227,7 +240,7 @@ public final class ExportDeclarations {
             TypeHeader.Member member) {
         List<SymbolKind> declared = new ArrayList<>();
         for (TypeHeader.Marker marker : member.markers()) {
-            for (Map.Entry<String, SymbolKind> role : ROLES.entrySet()) {
+            for (Map.Entry<TypeName, SymbolKind> role : ROLES.entrySet()) {
                 if (!declared.contains(role.getValue()) && index.marks(declaring, marker, role.getKey())) {
                     declared.add(role.getValue());
                 }
@@ -259,7 +272,7 @@ public final class ExportDeclarations {
         if (declaring.kind() == ElementKind.INTERFACE) {
             return false;
         }
-        List<Optional<String>> erasures = erasures(index, declaring, member);
+        List<Optional<RenderedType>> erasures = erasures(index, declaring, member);
         for (TypeHeader below : superclasses) {
             if (below == declaring) {
                 return true;
@@ -293,9 +306,9 @@ public final class ExportDeclarations {
     }
 
     /** The erasure of each parameter type of {@code member}, empty where a header does not tell it. */
-    private static List<Optional<String>> erasures(DeclarationIndex index, TypeHeader declaring,
+    private static List<Optional<RenderedType>> erasures(DeclarationIndex index, TypeHeader declaring,
             TypeHeader.Member member) {
-        List<Optional<String>> erasures = new ArrayList<>();
+        List<Optional<RenderedType>> erasures = new ArrayList<>();
         for (TypeUse parameter : member.parameterTypes()) {
             erasures.add(erasure(index.canonicalize(declaring, parameter)));
         }
@@ -303,18 +316,19 @@ public final class ExportDeclarations {
     }
 
     /** The erasure of a canonical use: its class or primitive, with its array dimensions; empty for a variable. */
-    private static Optional<String> erasure(TypeUse use) {
+    private static Optional<RenderedType> erasure(TypeUse use) {
         return switch (use) {
-            case TypeUse.Declared declared -> Optional.of(declared.name());
-            case TypeUse.Array array -> erasure(array.component()).map((String component) -> component + "[]");
-            case TypeUse.Primitive primitive -> Optional.of(primitive.name());
+            case TypeUse.Declared declared -> Optional.of(TypeUse.Declared.of(declared.name()).render());
+            case TypeUse.Array array -> erasure(array.component()).map(RenderedType::array);
+            case TypeUse.Primitive primitive -> Optional.of(primitive.render());
             case TypeUse.Variable variable -> Optional.empty();
             case TypeUse.Wildcard wildcard -> Optional.empty();
         };
     }
 
     /** Whether two parameter lists have the same length and the same erasures, every one of them known. */
-    private static boolean sameKnownErasures(List<Optional<String>> first, List<Optional<String>> second) {
+    private static boolean sameKnownErasures(List<Optional<RenderedType>> first,
+            List<Optional<RenderedType>> second) {
         if (first.size() != second.size()) {
             return false;
         }
@@ -353,7 +367,7 @@ public final class ExportDeclarations {
         return ancestors;
     }
 
-    private static SymbolDescriptor method(DeclarationIndex index, TypeHeader host, String member,
+    private static SymbolDescriptor method(DeclarationIndex index, TypeHeader host, MemberName member,
             List<Declaration> declarations) {
         List<MemberDescriptor> candidates = new ArrayList<>();
         Set<SymbolKind> kinds = EnumSet.noneOf(SymbolKind.class);
@@ -375,7 +389,7 @@ public final class ExportDeclarations {
             Declaration declaration) {
         TypeHeader declaring = declaration.declaring();
         TypeHeader.Member member = declaration.member();
-        List<String> parameterTypes = new ArrayList<>();
+        List<RenderedType> parameterTypes = new ArrayList<>();
         for (TypeUse parameter : member.parameterTypes()) {
             parameterTypes.add(index.canonicalize(declaring, parameter).render());
         }
@@ -389,7 +403,7 @@ public final class ExportDeclarations {
      * One property. A marked field exports the logical property of its own exact name; a marked getter exports
      * that reader. Which accessors actually exist is checked later, so a private field is metadata only.
      */
-    private static SymbolDescriptor property(TypeHeader host, String logicalName, Declaration declaration) {
+    private static SymbolDescriptor property(TypeHeader host, MemberName logicalName, Declaration declaration) {
         SourceLocation origin = declaration.member().origin().orElseGet(() -> origin(host));
         return new SymbolDescriptor(qualifiedName(host, logicalName, origin), host.canonicalName(), logicalName,
                 Set.of(SymbolKind.PROPERTY), List.of(),
@@ -398,7 +412,7 @@ public final class ExportDeclarations {
                 origin);
     }
 
-    private static String logicalName(Declaration declaration) {
+    private static MemberName logicalName(Declaration declaration) {
         return isGetter(declaration)
                 ? PropertyNames.fromGetter(declaration.member().name())
                 : declaration.member().name();
@@ -408,10 +422,10 @@ public final class ExportDeclarations {
         return declaration.member().kind() == ElementKind.METHOD;
     }
 
-    private static String qualifiedName(TypeHeader host, String member, SourceLocation memberOrigin) {
-        String container = container(host);
+    private static TypeName qualifiedName(TypeHeader host, MemberName member, SourceLocation memberOrigin) {
+        TypeName container = container(host);
         try {
-            return container + '.' + SymbolNames.typeName(SymbolNames.hostName(hostName(host)), member);
+            return container.member(SymbolNames.typeName(SymbolNames.hostName(hostName(host)), member));
         } catch (IllegalArgumentException invalid) {
             throw new CodegenException(DiagnosticCode.SG603,
                 "the member " + member + " of " + host.canonicalName()
@@ -420,11 +434,9 @@ public final class ExportDeclarations {
     }
 
     /** The canonical name of the references container of {@code host}, a top-level type of its package. */
-    private static String container(TypeHeader host) {
-        String packageName = host.scope().packageName();
+    private static TypeName container(TypeHeader host) {
         try {
-            String container = SymbolNames.containerName(hostName(host));
-            return SymbolNames.qualified(packageName, container);
+            return host.scope().packageName().type(SymbolNames.containerName(hostName(host)));
         } catch (IllegalArgumentException invalid) {
             throw new CodegenException(DiagnosticCode.SG603, "the host " + host.canonicalName() + ": "
                 + invalid.getMessage(), origin(host));
@@ -432,24 +444,16 @@ public final class ExportDeclarations {
     }
 
     /** The canonical name of {@code host} without its package, which for a nested host is still dotted. */
-    private static String hostName(TypeHeader host) {
-        String packageName = host.scope().packageName();
-        return packageName.isEmpty()
-                ? host.canonicalName()
-                : host.canonicalName().substring(packageName.length() + 1);
+    private static SpelledName hostName(TypeHeader host) {
+        return host.canonicalName().within(host.scope().packageName());
     }
 
-    /**
-     * Identifies a declaration by the type that declares it, so an override is never merged into its base, and
-     * by its kind, so a field never shares a key with a same-named method that declares no parameter.
-     */
-    private static String signature(DeclarationIndex index, TypeHeader declaring, TypeHeader.Member member) {
-        List<String> parameterTypes = new ArrayList<>();
+    private static Signature signature(DeclarationIndex index, TypeHeader declaring, TypeHeader.Member member) {
+        List<RenderedType> parameterTypes = new ArrayList<>();
         for (TypeUse parameter : member.parameterTypes()) {
             parameterTypes.add(index.canonicalize(declaring, parameter).render());
         }
-        return declaring.canonicalName() + '#' + member.kind() + ':' + member.name()
-                + '(' + String.join(",", parameterTypes) + ')';
+        return new Signature(declaring.canonicalName(), member.kind(), member.name(), parameterTypes);
     }
 
     /**
@@ -461,13 +465,13 @@ public final class ExportDeclarations {
                 "the host " + host.canonicalName() + " is not an original source declaration"));
     }
 
-    private static CodegenException sharedContainer(String container, TypeHeader first, TypeHeader second) {
+    private static CodegenException sharedContainer(TypeName container, TypeHeader first, TypeHeader second) {
         return new CodegenException(DiagnosticCode.SG603, "the references container " + container
                 + " is generated for both " + first.canonicalName() + " at " + at(origin(first)) + " and "
                 + second.canonicalName() + " at " + at(origin(second)), origin(first));
     }
 
-    private static CodegenException duplicateProperty(TypeHeader host, String logicalName, Declaration first,
+    private static CodegenException duplicateProperty(TypeHeader host, MemberName logicalName, Declaration first,
             Declaration second) {
         return new CodegenException(DiagnosticCode.SG603,
                 "the property " + logicalName + " of " + host.canonicalName()
@@ -480,7 +484,7 @@ public final class ExportDeclarations {
         return (isGetter(declaration) ? "the method " : "the field ") + declaration.member().name();
     }
 
-    private static CodegenException sharedSymbol(TypeHeader host, String member) {
+    private static CodegenException sharedSymbol(TypeHeader host, MemberName member) {
         return new CodegenException(DiagnosticCode.SG603, "the symbol " + member + " of " + host.canonicalName()
                 + " is exported as both a method and a property", origin(host));
     }
@@ -489,14 +493,14 @@ public final class ExportDeclarations {
         return origin.path() + ':' + origin.line();
     }
 
-    private static Map<String, SymbolKind> roles() {
-        Map<String, SymbolKind> roles = new LinkedHashMap<>();
-        roles.put(GraphAction.class.getName(), SymbolKind.ACTION);
-        roles.put(GraphGuard.class.getName(), SymbolKind.GUARD);
-        roles.put(GraphHook.class.getName(), SymbolKind.HOOK);
-        roles.put(GraphCondition.class.getName(), SymbolKind.CONDITION);
-        roles.put(GraphProperty.class.getName(), SymbolKind.PROPERTY);
-        roles.put(GraphLookup.class.getName(), SymbolKind.LOOKUP);
+    private static Map<TypeName, SymbolKind> roles() {
+        Map<TypeName, SymbolKind> roles = new LinkedHashMap<>();
+        roles.put(TypeName.of(GraphAction.class), SymbolKind.ACTION);
+        roles.put(TypeName.of(GraphGuard.class), SymbolKind.GUARD);
+        roles.put(TypeName.of(GraphHook.class), SymbolKind.HOOK);
+        roles.put(TypeName.of(GraphCondition.class), SymbolKind.CONDITION);
+        roles.put(TypeName.of(GraphProperty.class), SymbolKind.PROPERTY);
+        roles.put(TypeName.of(GraphLookup.class), SymbolKind.LOOKUP);
         return Collections.unmodifiableMap(roles);
     }
 
@@ -506,5 +510,12 @@ public final class ExportDeclarations {
      */
     private record Declaration(TypeHeader declaring, TypeHeader.Member member, SymbolKind role,
             boolean local) {
+    }
+
+    /**
+     * Identifies a declaration by the type that declares it, so an override is never merged into its base, and
+     * by its kind, so a field never equals a same-named method that declares no parameter.
+     */
+    private record Signature(TypeName declaring, ElementKind kind, MemberName name, List<RenderedType> parameterTypes) {
     }
 }

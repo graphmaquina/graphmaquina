@@ -1,5 +1,9 @@
 package io.github.graphmaquina.codegen.output;
 
+import io.github.graphmaquina.codegen.name.BinaryName;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.EOFException;
@@ -45,8 +49,6 @@ final class OwnedClassFiles {
 
     private static final int MAGIC = 0xCAFEBABE;
     private static final String SUFFIX = ".class";
-    /** The value {@link ClassFile#outerOf()} carries for a class that declares no outer class of its own. */
-    private static final String NO_OUTER = "";
 
     private OwnedClassFiles() {
     }
@@ -63,26 +65,31 @@ final class OwnedClassFiles {
      *     an owned unit cannot be read
      */
     static List<Path> enumerate(@NonNull Path classesOutput,
-            @NonNull Set<String> ownedTopLevelNames) throws IOException {
+            @NonNull Set<TypeName> ownedTopLevelNames) throws IOException {
         if (ownedTopLevelNames.isEmpty() || !Files.isDirectory(classesOutput)) {
             return List.of();
         }
         Map<Path, ClassFile> parsed = new LinkedHashMap<>();
-        Map<String, ClassFile> declaring = new HashMap<>();
+        Map<BinaryName, ClassFile> declaring = new HashMap<>();
         for (Path file : candidates(classesOutput, ownedTopLevelNames)) {
             ClassFile classFile = read(file);
             parsed.put(file, classFile);
             String relative = classesOutput.relativize(file).toString()
                     .replace(file.getFileSystem().getSeparator(), "/");
-            if (relative.equals(classFile.thisClass().replace('.', '/') + SUFFIX)) {
+            if (relative.equals(classFile.thisClass().value().replace('.', '/') + SUFFIX)) {
                 declaring.put(classFile.thisClass(), classFile);
             }
         }
+        Map<BinaryName, TypeName> units = new HashMap<>();
+        for (TypeName name : ownedTopLevelNames) {
+            units.put(name.topLevelBinaryName(), name);
+        }
         List<Path> owned = new ArrayList<>();
         for (Map.Entry<Path, ClassFile> candidate : parsed.entrySet()) {
-            Optional<String> outermost = candidate.getValue().outermost(declaring);
-            if (outermost.isPresent() && ownedTopLevelNames.contains(outermost.get())
-                    && candidate.getValue().sourceFile().equals(fileNameOf(outermost.get()))) {
+            Optional<String> unitFile = candidate.getValue().outermost(declaring)
+                    .flatMap((BinaryName outermost) -> Optional.ofNullable(units.get(outermost)))
+                    .map(OwnedClassFiles::fileNameOf);
+            if (unitFile.isPresent() && unitFile.equals(candidate.getValue().sourceFile())) {
                 owned.add(candidate.getKey());
             }
         }
@@ -94,19 +101,17 @@ final class OwnedClassFiles {
      * {@code T.class} or {@code T$….class} in the package directory of an owned {@code p.T}. A package directory
      * is only looked for through real directories below the class output, as a walk of it would reach them.
      */
-    private static List<Path> candidates(Path classesOutput, Set<String> ownedTopLevelNames) throws IOException {
-        Map<Path, Set<String>> simpleNamesByDirectory = new HashMap<>();
-        for (String name : ownedTopLevelNames) {
-            int separator = name.lastIndexOf('.');
-            String packageName = separator < 0 ? "" : name.substring(0, separator);
-            Optional<Path> directory = packageDirectory(classesOutput, packageName);
+    private static List<Path> candidates(Path classesOutput, Set<TypeName> ownedTopLevelNames) throws IOException {
+        Map<Path, Set<SimpleName>> simpleNamesByDirectory = new HashMap<>();
+        for (TypeName name : ownedTopLevelNames) {
+            Optional<Path> directory = packageDirectory(classesOutput, name.topLevelPackage());
             if (directory.isPresent()) {
                 simpleNamesByDirectory.computeIfAbsent(directory.get(), (Path unused) -> new HashSet<>())
-                        .add(name.substring(separator + 1));
+                        .add(name.simpleName());
             }
         }
         List<Path> candidates = new ArrayList<>();
-        for (Map.Entry<Path, Set<String>> entry : simpleNamesByDirectory.entrySet()) {
+        for (Map.Entry<Path, Set<SimpleName>> entry : simpleNamesByDirectory.entrySet()) {
             try (Stream<Path> files = Files.list(entry.getKey())) {
                 files.filter((Path file) -> namedAfter(file, entry.getValue()))
                         .filter(Files::isRegularFile)
@@ -121,31 +126,29 @@ final class OwnedClassFiles {
      * The directory of {@code packageName} under {@code root}, absent when one of its segments is not a Java
      * identifier, so no name can lead outside the class output, or is not a directory of its own there.
      */
-    private static Optional<Path> packageDirectory(Path root, String packageName) {
+    private static Optional<Path> packageDirectory(Path root, PackageName packageName) {
         Path directory = root;
-        if (!packageName.isEmpty()) {
-            for (String segment : packageName.split("\\.", -1)) {
-                if (!SourceVersion.isIdentifier(segment)) {
-                    return Optional.empty();
-                }
-                directory = directory.resolve(segment);
-                if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
-                    return Optional.empty();
-                }
+        for (SimpleName segment : packageName.segments()) {
+            if (!SourceVersion.isIdentifier(segment.value())) {
+                return Optional.empty();
+            }
+            directory = directory.resolve(segment.value());
+            if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+                return Optional.empty();
             }
         }
         return Optional.of(directory);
     }
 
     /** Whether {@code file} is named {@code T.class} or {@code T$….class} for one of {@code simpleNames}. */
-    private static boolean namedAfter(Path file, Set<String> simpleNames) {
+    private static boolean namedAfter(Path file, Set<SimpleName> simpleNames) {
         String fileName = file.getFileName().toString();
         if (!fileName.endsWith(SUFFIX)) {
             return false;
         }
         String binaryName = fileName.substring(0, fileName.length() - SUFFIX.length());
-        for (String simpleName : simpleNames) {
-            if (binaryName.equals(simpleName) || binaryName.startsWith(simpleName + "$")) {
+        for (SimpleName simpleName : simpleNames) {
+            if (binaryName.equals(simpleName.value()) || binaryName.startsWith(simpleName + "$")) {
                 return true;
             }
         }
@@ -153,8 +156,8 @@ final class OwnedClassFiles {
     }
 
     /** The simple source file name a top-level type is declared in, for example {@code DocsGraph.java}. */
-    private static String fileNameOf(String canonicalName) {
-        return canonicalName.substring(canonicalName.lastIndexOf('.') + 1) + ".java";
+    private static String fileNameOf(TypeName topLevelType) {
+        return topLevelType.simpleName() + ".java";
     }
 
     /**
@@ -163,11 +166,11 @@ final class OwnedClassFiles {
      * @param thisClass the binary name of the class this file declares, with dots for slashes, such as
      *     {@code fx.DocsGraph$Definition}
      * @param sourceFile the value of the {@code SourceFile} attribute, empty when the file carries none
-     * @param outerOf every nested class the file names, mapped to its outer class or to {@link #NO_OUTER}
+     * @param outerOf every nested class the file names, mapped to its outer class, empty when it has none of its own
      * @param enclosing the binary name of the class {@code EnclosingMethod} names, empty when there is none
      */
-    private record ClassFile(String thisClass, String sourceFile, Map<String, String> outerOf,
-            String enclosing) {
+    private record ClassFile(BinaryName thisClass, Optional<String> sourceFile,
+            Map<BinaryName, Optional<BinaryName>> outerOf, Optional<BinaryName> enclosing) {
 
         /**
          * The top-level class this file belongs to, when a chain of declarations leads from its own class to one.
@@ -185,21 +188,21 @@ final class OwnedClassFiles {
          * @param declaring the class files a chain may continue in, by the binary name, with dots for slashes, of
          *     the class each one declares
          */
-        Optional<String> outermost(Map<String, ClassFile> declaring) {
-            Set<String> reached = new HashSet<>();
-            String current = thisClass;
+        Optional<BinaryName> outermost(Map<BinaryName, ClassFile> declaring) {
+            Set<BinaryName> reached = new HashSet<>();
+            BinaryName current = thisClass;
             while (reached.add(current)) {
                 ClassFile own = current.equals(thisClass) ? this : declaring.get(current);
-                String outer = own != null && own.outerOf().containsKey(current)
+                Optional<BinaryName> outer = own != null && own.outerOf().containsKey(current)
                         ? own.outerOf().get(current)
                         : outerOf.get(current);
                 if (outer == null) {
                     return Optional.of(current);
                 }
-                if (!NO_OUTER.equals(outer)) {
-                    current = outer;
-                } else if (own != null && !own.enclosing().isEmpty()) {
-                    current = own.enclosing();
+                if (outer.isPresent()) {
+                    current = outer.get();
+                } else if (own != null && own.enclosing().isPresent()) {
+                    current = own.enclosing().get();
                 } else {
                     return Optional.empty();
                 }
@@ -219,7 +222,7 @@ final class OwnedClassFiles {
             data.readUnsignedShort();
             ConstantPool pool = ConstantPool.read(data, file);
             data.readUnsignedShort();
-            String thisClass = pool.className(data.readUnsignedShort(), file);
+            BinaryName thisClass = pool.className(data.readUnsignedShort(), file);
             data.readUnsignedShort();
             skipShorts(data, data.readUnsignedShort());
             skipMembers(data, file);
@@ -248,11 +251,11 @@ final class OwnedClassFiles {
     }
 
     /** Reads the attributes of the class itself, keeping the three that say where its declaration lives. */
-    private static ClassFile attributes(DataInputStream data, ConstantPool pool, String thisClass, Path file)
+    private static ClassFile attributes(DataInputStream data, ConstantPool pool, BinaryName thisClass, Path file)
             throws IOException {
-        String sourceFile = "";
-        String enclosing = "";
-        Map<String, String> outerOf = new HashMap<>();
+        Optional<String> sourceFile = Optional.empty();
+        Optional<BinaryName> enclosing = Optional.empty();
+        Map<BinaryName, Optional<BinaryName>> outerOf = new HashMap<>();
         int count = data.readUnsignedShort();
         for (int index = 0; index < count; index++) {
             String name = pool.utf8(data.readUnsignedShort(), file);
@@ -261,25 +264,29 @@ final class OwnedClassFiles {
             if (body.length < length) {
                 throw new EOFException();
             }
-            switch (name) {
-                case "SourceFile" -> sourceFile = pool.utf8(shortAt(body, 0, file), file);
-                case "EnclosingMethod" -> enclosing = pool.className(shortAt(body, 0, file), file);
-                case "InnerClasses" -> readInnerClasses(body, pool, outerOf, file);
-                default -> { }
+            Optional<ClassFileAttribute> attribute = ClassFileAttribute.of(name);
+            if (attribute.isEmpty()) {
+                continue;
+            }
+            switch (attribute.get()) {
+                case SOURCE_FILE -> sourceFile = Optional.of(pool.utf8(shortAt(body, 0, file), file));
+                case ENCLOSING_METHOD -> enclosing = Optional.of(pool.className(shortAt(body, 0, file), file));
+                case INNER_CLASSES -> readInnerClasses(body, pool, outerOf, file);
             }
         }
         return new ClassFile(thisClass, sourceFile, Map.copyOf(outerOf), enclosing);
     }
 
-    /** Maps every nested class the file names to its outer class, or to {@link #NO_OUTER} when it has none. */
-    private static void readInnerClasses(byte[] body, ConstantPool pool, Map<String, String> outerOf, Path file)
+    /** Maps every nested class the file names to its outer class, empty when it has none. */
+    private static void readInnerClasses(byte[] body, ConstantPool pool,
+            Map<BinaryName, Optional<BinaryName>> outerOf, Path file)
             throws IOException {
         int count = shortAt(body, 0, file);
         for (int index = 0; index < count; index++) {
             int offset = 2 + index * 8;
-            String inner = pool.className(shortAt(body, offset, file), file);
+            BinaryName inner = pool.className(shortAt(body, offset, file), file);
             int outer = shortAt(body, offset + 2, file);
-            outerOf.put(inner, outer == 0 ? NO_OUTER : pool.className(outer, file));
+            outerOf.put(inner, outer == 0 ? Optional.empty() : Optional.of(pool.className(outer, file)));
         }
     }
 

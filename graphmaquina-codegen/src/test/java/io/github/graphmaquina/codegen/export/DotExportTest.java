@@ -17,11 +17,17 @@ import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SourceLocation;
+import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.output.CaseFolding;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.export.GraphView;
 import io.github.graphmaquina.export.GraphvizExporter;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -154,8 +160,9 @@ class DotExportTest {
     @Test
     void anIndexOfAnotherToolVersionIsRefused() throws Exception {
         Path classes = compile(Map.of("p.ThingsRuntime", companion("p", "ThingsRuntime", "")));
-        ProducerIndex.write(classes, new ExportIndex(GenerationFiles.SCHEMA_VERSION, "0.0.0-other", "fx:things:main",
-                new GenerationModel(List.of(graph("p.Things", "p")), List.of()), List.of()));
+        ProducerIndex.write(classes, new ExportIndex(GenerationFiles.SCHEMA_VERSION, new ToolVersion("0.0.0-other"),
+                new CompilationId("fx:things:main"), new GenerationModel(List.of(graph("p.Things", "p")), List.of()),
+                List.of()));
 
         CodegenException refused = assertThrows(CodegenException.class, () -> DotExport.export(request(classes)));
 
@@ -251,8 +258,10 @@ class DotExportTest {
 
     /** The index entry of the machine {@code facade}, declared in {@code pkg}. */
     private static GraphDescriptor graph(String facade, String pkg) {
-        return new GraphDescriptor(facade, pkg, pkg + ".Thing", pkg + ".Status", List.of("NEW", "DONE"),
-                pkg + ".Change", List.of("FINISH"), List.of(), new SourceLocation("src/" + facade + ".java", 1, 1));
+        return new GraphDescriptor(new TypeName(facade), new PackageName(pkg), new RenderedType(pkg + ".Thing"),
+                new TypeName(pkg + ".Status"), List.of(new StateName("NEW"), new StateName("DONE")),
+                new TypeName(pkg + ".Change"), List.of(new TransitionName("FINISH")), List.of(),
+                new SourceLocation("src/" + facade + ".java", 1, 1));
     }
 
     private Path compile(Map<String, String> sources) {
@@ -265,7 +274,7 @@ class DotExportTest {
 
     private static void publish(Path classes, List<GraphDescriptor> graphs) throws IOException {
         ProducerIndex.write(classes, new ExportIndex(GenerationFiles.SCHEMA_VERSION, ToolVersion.current(),
-                "fx:things:main", new GenerationModel(graphs, List.of()), List.of()));
+                new CompilationId("fx:things:main"), new GenerationModel(graphs, List.of()), List.of()));
     }
 
     /** The request over {@code classes} and the classpath of this test, which holds {@code graphmaquina-core}. */

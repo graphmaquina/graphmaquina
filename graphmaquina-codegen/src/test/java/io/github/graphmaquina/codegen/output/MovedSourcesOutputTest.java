@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.StateGraphCodegen;
+import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
@@ -131,6 +132,6 @@ class MovedSourcesOutputTest {
     private GenerationRequest request(String output) {
         return new GenerationRequest(directory, List.of(directory.resolve("src")), SourceFiles.classpath(),
                 directory.resolve(output), directory.resolve("processor"), directory.resolve("classes"),
-                directory.resolve("work"), "fx:test:main");
+                directory.resolve("work"), new CompilationId("fx:test:main"));
     }
 }

@@ -1,6 +1,8 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.annotation.internal.SymbolKind;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.source.PropertyNames;
 import io.github.graphmaquina.processor.model.Binding;
 import io.github.graphmaquina.processor.model.Property;
 import java.util.ArrayList;
@@ -28,9 +30,9 @@ final class Accessors {
      * however many names are probed on it. Which of them suits a use is decided on its signature as a member of the
      * owner, never on the order they are found in.
      */
-    List<ExecutableElement> methods(DeclaredType owner, String name, int arity) {
+    List<ExecutableElement> methods(DeclaredType owner, MemberName name, int arity) {
         List<ExecutableElement> found = new ArrayList<>();
-        for (Element member : signatures.members().all((TypeElement) owner.asElement(), name)) {
+        for (Element member : signatures.members().all((TypeElement) owner.asElement(), name.value())) {
             if (member.getKind() == ElementKind.METHOD) {
                 ExecutableElement method = (ExecutableElement) member;
                 if (isPublicInstance(method) && method.getParameters().size() == arity) {
@@ -49,21 +51,22 @@ final class Accessors {
     }
 
     /** The names a reader of {@code property} may have, in the order they are tried. */
-    static List<String> readerNames(String property) {
+    static List<MemberName> readerNames(MemberName property) {
         String capitalized = capitalize(property);
-        return List.of(property, "get" + capitalized, "is" + capitalized);
+        return List.of(property, new MemberName(PropertyNames.GETTER_PREFIX + capitalized),
+                new MemberName(PropertyNames.BOOLEAN_GETTER_PREFIX + capitalized));
     }
 
     /** The names a writer of {@code property} may have, in the order they are tried. */
-    static List<String> writerNames(String property) {
-        return List.of("set" + capitalize(property), property);
+    static List<MemberName> writerNames(MemberName property) {
+        return List.of(new MemberName("set" + capitalize(property)), property);
     }
 
     static boolean isPublicInstance(ExecutableElement method) {
         return method.getModifiers().contains(Modifier.PUBLIC) && !method.getModifiers().contains(Modifier.STATIC);
     }
 
-    static String capitalize(String property) {
-        return Character.toUpperCase(property.charAt(0)) + property.substring(1);
+    private static String capitalize(MemberName property) {
+        return Character.toUpperCase(property.value().charAt(0)) + property.value().substring(1);
     }
 }

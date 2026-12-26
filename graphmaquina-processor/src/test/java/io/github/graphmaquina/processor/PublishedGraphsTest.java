@@ -11,6 +11,8 @@ import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.net.URL;
@@ -110,7 +112,7 @@ class PublishedGraphsTest {
 
         CompileManifest manifest = ManifestCodec.readCompile(prepared.generation().annotationManifest());
         ExportIndex index = ManifestCodec.readExports(classes.resolve(PUBLISHED));
-        assertEquals("fx:test:main", index.compilationId());
+        assertEquals(new CompilationId("fx:test:main"), index.compilationId());
         assertEquals(List.of("fx.Docs", "fx.Pages"), facades(index));
         assertEquals(facades(manifest.local()), facades(index));
         assertEquals(symbols(manifest.local()), symbols(index));
@@ -125,7 +127,7 @@ class PublishedGraphsTest {
                     "fx.PagesRuntime"
                   ]
                 }
-                """, Files.readString(Path.of(manifest.processorInventory()), StandardCharsets.UTF_8));
+                """, Files.readString(manifest.processorInventory(), StandardCharsets.UTF_8));
     }
 
     @Test
@@ -140,8 +142,8 @@ class PublishedGraphsTest {
         assertTrue(result.hasError(DiagnosticCode.SG404.name()), result.describe());
         assertFalse(Files.exists(prepared.request().classesOutput().resolve(PENDING)), result::describe);
         assertFalse(Files.exists(prepared.request().classesOutput().resolve(PUBLISHED)), result::describe);
-        assertFalse(Files.exists(Path.of(ManifestCodec.readCompile(prepared.generation().annotationManifest())
-                .processorInventory())), result::describe);
+        assertFalse(Files.exists(ManifestCodec.readCompile(prepared.generation().annotationManifest())
+                .processorInventory()), result::describe);
     }
 
     @Test
@@ -163,7 +165,7 @@ class PublishedGraphsTest {
         ExportIndex index = ManifestCodec.readExports(prepared.request().classesOutput().resolve(PUBLISHED));
         assertEquals(List.of("cons.Archives"), facades(index));
         assertEquals(List.of(), symbols(index));
-        assertTrue(index.annotationTypes().stream().allMatch((String name) -> name.startsWith("cons.")),
+        assertTrue(index.annotationTypes().stream().allMatch((TypeName name) -> name.value().startsWith("cons.")),
                 () -> index.annotationTypes().toString());
     }
 
@@ -534,7 +536,7 @@ class PublishedGraphsTest {
     private static List<String> facades(ExportIndex index) {
         List<String> facades = new ArrayList<>();
         for (GraphDescriptor graph : index.model().graphs()) {
-            facades.add(graph.facade());
+            facades.add(graph.facade().value());
         }
         return facades;
     }
@@ -542,7 +544,7 @@ class PublishedGraphsTest {
     private static List<String> symbols(ExportIndex index) {
         List<String> symbols = new ArrayList<>();
         for (SymbolDescriptor symbol : index.model().symbols()) {
-            symbols.add(symbol.qualifiedName());
+            symbols.add(symbol.qualifiedName().value());
         }
         return symbols;
     }

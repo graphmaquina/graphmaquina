@@ -38,7 +38,7 @@ class LookupExportTest {
         ExportIndex index = ManifestCodec.readExports(prepared.request().classesOutput().resolve(PUBLISHED));
         Map<String, Set<SymbolKind>> kinds = new LinkedHashMap<>();
         for (SymbolDescriptor symbol : index.model().symbols()) {
-            kinds.put(symbol.qualifiedName(), symbol.kinds());
+            kinds.put(symbol.qualifiedName().value(), symbol.kinds());
         }
         assertEquals(Map.of("fx.OrderLookupsRefs.OrderPaying", Set.of(SymbolKind.LOOKUP),
                 "fx.OrderLookupsRefs.OrderRefunding", Set.of(SymbolKind.LOOKUP)), kinds);

@@ -6,7 +6,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SpelledName;
+import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.name.TypeParameterName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -29,12 +37,13 @@ class ClasspathDeclarationsTest {
     @Test
     void materializesGenericOwnerIdentityAndSupertypesFromTheClasspath() {
         try (ClasspathDeclarations declarations = ClasspathDeclarations.open(SourceFiles.classpath())) {
-            TypeHeader machine = declarations.find("io.github.graphmaquina.api.Machine").orElseThrow();
+            TypeHeader machine = declarations.find(new TypeName("io.github.graphmaquina.api.Machine")).orElseThrow();
             assertEquals(ElementKind.INTERFACE, machine.kind());
-            assertEquals(List.of("E", "S", "T"), machine.typeParameters());
+            assertEquals(List.of(new TypeParameterName("E"), new TypeParameterName("S"), new TypeParameterName("T")),
+                    machine.typeParameters());
             assertEquals(Optional.empty(), machine.origin());
-            assertTrue(machine.members().stream()
-                    .anyMatch(member -> member.name().equals("transitionsFrom")));
+            assertTrue(machine.members().stream().anyMatch(member ->
+                    member.name().equals(new MemberName("transitionsFrom"))));
         }
     }
 
@@ -50,12 +59,13 @@ class ClasspathDeclarationsTest {
         List<Path> classpath = new ArrayList<>(SourceFiles.classpath());
         classpath.add(jar);
         try (ClasspathDeclarations declarations = ClasspathDeclarations.open(classpath)) {
-            TypeHeader base = declarations.find("fx.Base").orElseThrow();
-            assertEquals(List.of("T", "U", "V"), base.typeParameters());
-            assertEquals(List.of(new TypeUse.Declared("io.github.graphmaquina.api.Machine",
-                            List.of(new TypeUse.Variable("T", new TypeParameterKey("fx.Base", 0)),
-                                    new TypeUse.Variable("U", new TypeParameterKey("fx.Base", 1)),
-                                    new TypeUse.Variable("V", new TypeParameterKey("fx.Base", 2))),
+            TypeHeader base = declarations.find(new TypeName("fx.Base")).orElseThrow();
+            assertEquals(List.of(new TypeParameterName("T"), new TypeParameterName("U"), new TypeParameterName("V")),
+                    base.typeParameters());
+            assertEquals(List.of(new TypeUse.Declared(new SpelledName("io.github.graphmaquina.api.Machine"),
+                            List.of(new TypeUse.Variable(new TypeParameterName("T"), key("fx.Base", 0)),
+                                    new TypeUse.Variable(new TypeParameterName("U"), key("fx.Base", 1)),
+                                    new TypeUse.Variable(new TypeParameterName("V"), key("fx.Base", 2))),
                             Optional.empty())),
                     base.supertypes());
         }
@@ -77,21 +87,21 @@ class ClasspathDeclarationsTest {
         List<Path> classpath = new ArrayList<>(SourceFiles.classpath());
         classpath.add(jar);
         try (DeclarationIndex index = DeclarationIndex.open(List.of(), classpath)) {
-            TypeHeader inner = index.find("p.Box.Inner").orElseThrow();
+            TypeHeader inner = index.find(new TypeName("p.Box.Inner")).orElseThrow();
             TypeUse outer = member(inner, "outer").type();
             TypeUse own = member(inner, "inner").type();
-            assertEquals(new TypeUse.Variable("T", new TypeParameterKey("p.Box", 0)), outer);
-            assertEquals(new TypeUse.Variable("U", new TypeParameterKey("p.Box.Inner", 0)), own);
+            assertEquals(new TypeUse.Variable(new TypeParameterName("T"), key("p.Box", 0)), outer);
+            assertEquals(new TypeUse.Variable(new TypeParameterName("U"), key("p.Box.Inner", 0)), own);
 
             Map<TypeParameterKey, TypeUse> environment =
-                    Map.of(new TypeParameterKey("p.Box", 0), TypeUse.Declared.of("java.lang.String"));
-            assertEquals("java.lang.String", index.substitute(outer, environment).render());
-            assertEquals("U", index.substitute(own, environment).render());
-            assertEquals("p.Box<java.lang.String>.Inner<java.lang.Integer>",
-                    index.substitute(new TypeUse.Declared("p.Box.Inner",
-                                    List.of(TypeUse.Declared.of("java.lang.Integer")),
-                                    Optional.of(new TypeUse.Declared("p.Box",
-                                            List.of(new TypeUse.Variable("T", new TypeParameterKey("p.Box", 0))),
+                    Map.of(key("p.Box", 0), TypeUse.Declared.of(new TypeName("java.lang.String")));
+            assertEquals(new RenderedType("java.lang.String"), index.substitute(outer, environment).render());
+            assertEquals(new RenderedType("U"), index.substitute(own, environment).render());
+            assertEquals(new RenderedType("p.Box<java.lang.String>.Inner<java.lang.Integer>"),
+                    index.substitute(new TypeUse.Declared(new SpelledName("p.Box.Inner"),
+                                    List.of(TypeUse.Declared.of(new TypeName("java.lang.Integer"))),
+                                    Optional.of(new TypeUse.Declared(new SpelledName("p.Box"),
+                                            List.of(new TypeUse.Variable(new TypeParameterName("T"), key("p.Box", 0))),
                                             Optional.empty()))),
                             environment).render());
         }
@@ -128,11 +138,11 @@ class ClasspathDeclarationsTest {
                 directory.resolve("model.jar"));
         try (ClasspathDeclarations declarations = ClasspathDeclarations.open(List.of(jar))) {
             for (String name : List.of("Model", "Model.Order")) {
-                TypeHeader found = declarations.find(name).orElseThrow();
-                assertEquals(name, found.canonicalName());
-                assertEquals("", declarations.packageOf(found));
-                assertEquals(Optional.of(found), declarations.unnamed(name));
-                assertEquals(Optional.empty(), declarations.named(name), name);
+                TypeHeader found = declarations.find(new TypeName(name)).orElseThrow();
+                assertEquals(new TypeName(name), found.canonicalName());
+                assertEquals(new PackageName(""), declarations.packageOf(found));
+                assertEquals(Optional.of(found), declarations.unnamed(new TypeName(name)));
+                assertEquals(Optional.empty(), declarations.named(new TypeName(name)), name);
             }
         }
     }
@@ -146,10 +156,10 @@ class ClasspathDeclarationsTest {
                 directory.resolve("shop.jar"));
         try (ClasspathDeclarations declarations =
                 ClasspathDeclarations.open(List.of(jar), 8, StandardCharsets.UTF_8)) {
-            TypeHeader order = declarations.named("shop.Model.Order").orElseThrow();
+            TypeHeader order = declarations.named(new TypeName("shop.Model.Order")).orElseThrow();
 
-            assertEquals("shop", declarations.packageOf(order));
-            assertEquals(Optional.empty(), declarations.unnamed("shop.Model.Order"));
+            assertEquals(new PackageName("shop"), declarations.packageOf(order));
+            assertEquals(Optional.empty(), declarations.unnamed(new TypeName("shop.Model.Order")));
         }
     }
 
@@ -158,7 +168,7 @@ class ClasspathDeclarationsTest {
     void readsNoSourceOfTheClasspath() {
         SourceFiles.write(directory, Map.of("p.Lib", "package p;\npublic class Lib {}\n"));
         try (ClasspathDeclarations declarations = ClasspathDeclarations.open(List.of(directory))) {
-            assertEquals(Optional.empty(), declarations.find("p.Lib"));
+            assertEquals(Optional.empty(), declarations.find(new TypeName("p.Lib")));
         }
     }
 
@@ -185,13 +195,18 @@ class ClasspathDeclarationsTest {
         try (DeclarationIndex read = DeclarationIndex.open(units, List.of());
                 DeclarationIndex compiled = DeclarationIndex.open(List.of(), List.of(jar))) {
             for (DeclarationIndex index : List.of(read, compiled)) {
-                TypeHeader model = index.find("p.Model").orElseThrow();
-                assertEquals(List.of("java.lang.String", "int[]", "java.util.List"),
+                TypeHeader model = index.find(new TypeName("p.Model")).orElseThrow();
+                assertEquals(List.of(new SpelledName("java.lang.String"), new SpelledName("int[]"),
+                        new SpelledName("java.util.List")),
                         model.markers().get(0).classLiterals());
                 TypeHeader.Member first = member(model, "first");
-                assertEquals(List.of("p.Model"), first.markers().get(0).classLiterals());
-                assertEquals(new TypeUse.Variable("V", new TypeParameterKey("p.Model#first(K)", 1)), first.type());
-                assertEquals(List.of(new TypeUse.Variable("K", new TypeParameterKey("p.Model#second(K)", 0))),
+                assertEquals(List.of(new SpelledName("p.Model")), first.markers().get(0).classLiterals());
+                assertEquals(new TypeUse.Variable(new TypeParameterName("V"),
+                        new TypeParameterKey(new TypeParameterKey.OfMethod(new TypeName("p.Model"),
+                                new MemberName("first"), List.of(new RenderedType("K"))), 1)), first.type());
+                assertEquals(List.of(new TypeUse.Variable(new TypeParameterName("K"),
+                        new TypeParameterKey(new TypeParameterKey.OfMethod(new TypeName("p.Model"),
+                                new MemberName("second"), List.of(new RenderedType("K"))), 0))),
                         member(model, "second").parameterTypes());
             }
         }
@@ -202,7 +217,7 @@ class ClasspathDeclarationsTest {
     void closesTheJarsItRead() {
         WatchedFileSystem files = new WatchedFileSystem(Optional.empty());
         ClasspathDeclarations declarations = ClasspathDeclarations.open(List.of(files.watch(library())));
-        assertTrue(declarations.find("p.Lib").isPresent());
+        assertTrue(declarations.find(new TypeName("p.Lib")).isPresent());
         assertTrue(files.opened() > files.closed(), "no jar is open");
 
         declarations.close();
@@ -234,7 +249,7 @@ class ClasspathDeclarationsTest {
 
     private static TypeHeader.Member member(TypeHeader header, String name) {
         return header.members().stream()
-                .filter(candidate -> candidate.name().equals(name))
+                .filter(candidate -> candidate.name().equals(new MemberName(name)))
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("no member " + name));
     }
@@ -265,12 +280,13 @@ class ClasspathDeclarationsTest {
 
         List<SourceUnit> units = SourceDeclarations.parse(project, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, classpath)) {
-            GraphDescriptor descriptor = MachineHeaders.resolve(index, "fx.Orders");
-            assertEquals("fx.Order", descriptor.entityType());
-            assertEquals("fx.Status", descriptor.stateType());
-            assertEquals(List.of("NEW", "DONE"), descriptor.states());
-            assertEquals("fx.DocTransition", descriptor.transitionType());
-            assertEquals(List.of("SUBMIT", "PUBLISH", "ARCHIVE"), descriptor.transitions());
+            GraphDescriptor descriptor = MachineHeaders.resolve(index, new TypeName("fx.Orders"));
+            assertEquals(new RenderedType("fx.Order"), descriptor.entityType());
+            assertEquals(new TypeName("fx.Status"), descriptor.stateType());
+            assertEquals(List.of(new StateName("NEW"), new StateName("DONE")), descriptor.states());
+            assertEquals(new TypeName("fx.DocTransition"), descriptor.transitionType());
+            assertEquals(List.of(new TransitionName("SUBMIT"), new TransitionName("PUBLISH"),
+                    new TransitionName("ARCHIVE")), descriptor.transitions());
         }
     }
 
@@ -293,9 +309,15 @@ class ClasspathDeclarationsTest {
 
         List<SourceUnit> units = SourceDeclarations.parse(project, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, classpath)) {
-            TypeHeader probe = index.find("fx.Probe").orElseThrow();
-            assertEquals(Optional.empty(), index.find("p.Child.Nested"));
-            assertEquals("p.Base.Nested", index.resolve(probe, "Child.Nested").orElseThrow().canonicalName());
+            TypeHeader probe = index.find(new TypeName("fx.Probe")).orElseThrow();
+            assertEquals(Optional.empty(), index.find(new TypeName("p.Child.Nested")));
+            assertEquals(new TypeName("p.Base.Nested"),
+                    index.resolve(probe, new SpelledName("Child.Nested")).orElseThrow().canonicalName());
         }
+    }
+
+    /** The type parameter at {@code position} of the type {@code owner}. */
+    private static TypeParameterKey key(String owner, int position) {
+        return new TypeParameterKey(new TypeParameterKey.OfType(new TypeName(owner)), position);
     }
 }

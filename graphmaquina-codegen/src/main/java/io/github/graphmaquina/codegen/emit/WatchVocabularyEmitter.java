@@ -2,7 +2,10 @@ package io.github.graphmaquina.codegen.emit;
 
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Exit;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.GeneratedVocabulary;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Submachine;
@@ -50,16 +53,15 @@ final class WatchVocabularyEmitter {
     }
 
     /** The canonical name of the vocabulary of the pair {@code owner} over {@code peer}, in the owner's package. */
-    static String vocabularyName(GraphDescriptor owner, GraphDescriptor peer) {
-        String simpleName = MachineVocabularyEmitter.hostName(owner) + MachineVocabularyEmitter.hostName(peer);
-        return SymbolNames.qualified(owner.packageName(), simpleName);
+    static TypeName vocabularyName(GraphDescriptor owner, GraphDescriptor peer) {
+        return owner.packageName().type(new SimpleName(
+            MachineVocabularyEmitter.hostName(owner).value() + MachineVocabularyEmitter.hostName(peer)));
     }
 
     /** The canonical names of the annotations the pair declares, in declaration order. */
-    static List<String> annotationTypes(GraphDescriptor owner, GraphDescriptor peer) {
-        String vocabulary = vocabularyName(owner, peer);
-        return ANNOTATIONS.stream().map((VocabularyAnnotation annotation) ->
-            vocabulary + '.' + annotation.simpleName()).toList();
+    static List<TypeName> annotationTypes(GraphDescriptor owner, GraphDescriptor peer) {
+        TypeName vocabulary = vocabularyName(owner, peer);
+        return ANNOTATIONS.stream().map(VocabularyAnnotation::simpleName).map(vocabulary::member).toList();
     }
 
     /**
@@ -70,9 +72,10 @@ final class WatchVocabularyEmitter {
      *     vocabulary, or a top-level type generated in the owner's package, takes over the first segment of a
      *     machine or an enum it names
      */
-    static GeneratedSource emit(GraphDescriptor owner, GraphDescriptor peer, Map<String, Set<String>> generated) {
-        String vocabulary = vocabularyName(owner, peer);
-        String simpleName = SymbolNames.nameWithin(owner.packageName(), vocabulary);
+    static GeneratedSource emit(GraphDescriptor owner, GraphDescriptor peer,
+            Map<PackageName, Set<SimpleName>> generated) {
+        TypeName vocabulary = vocabularyName(owner, peer);
+        SimpleName simpleName = vocabulary.simpleName();
         requirePairTypesNameable(owner, peer, simpleName, generated);
 
         JavaSource source = new JavaSource();
@@ -89,7 +92,7 @@ final class WatchVocabularyEmitter {
         source.line("}");
 
         String machines = "{@link " + owner.facade() + "} over {@link " + peer.facade() + "}";
-        VocabularyWriter writer = new VocabularyWriter(source, new SimpleName(simpleName),
+        VocabularyWriter writer = new VocabularyWriter(source, simpleName,
             VocabularyWriter.argument(GeneratedVocabulary.MACHINE, owner.facade()) + ", "
                 + VocabularyWriter.argument(GeneratedVocabulary.PEER, peer.facade()));
         watch(writer, owner);
@@ -112,10 +115,10 @@ final class WatchVocabularyEmitter {
      *
      * @param generated the simple names of the top-level types generated in each package
      */
-    private static void requirePairTypesNameable(GraphDescriptor owner, GraphDescriptor peer, String simpleName,
-            Map<String, Set<String>> generated) {
+    private static void requirePairTypesNameable(GraphDescriptor owner, GraphDescriptor peer, SimpleName simpleName,
+            Map<PackageName, Set<SimpleName>> generated) {
         String unit = "the pair vocabulary " + simpleName;
-        Map<String, String> named = new LinkedHashMap<>();
+        Map<TypeName, String> named = new LinkedHashMap<>();
         named.put(owner.facade(), "the machine " + owner.facade());
         named.put(peer.facade(), "the peer machine " + peer.facade());
         named.put(owner.stateType(), "the state type " + owner.stateType() + " of " + owner.facade());
@@ -123,7 +126,7 @@ final class WatchVocabularyEmitter {
         named.put(peer.stateType(), "the state type " + peer.stateType() + " of " + peer.facade());
         Map<SimpleName, String> meanings = ApiEmitter.meanings(simpleName, owner.packageName(),
             ANNOTATIONS.stream().map(VocabularyAnnotation::simpleName).toList(), generated);
-        for (Map.Entry<String, String> name : named.entrySet()) {
+        for (Map.Entry<TypeName, String> name : named.entrySet()) {
             ApiEmitter.requireNameable(unit, meanings, name.getValue(), name.getKey(), owner.origin());
         }
     }
@@ -132,16 +135,17 @@ final class WatchVocabularyEmitter {
         writer.open(VocabularyAnnotation.WATCH,
             "Watches the peers of {@link " + owner.facade() + "} while it is in one state and",
             "executes the transition of the first rule that holds.");
-        String property = MachineVocabularyEmitter.symbolClass(PropertySymbol.class);
-        writer.element(owner.stateType(), Watch.STATE, "the state of the owner in which its peers are watched");
+        RenderedType property = MachineVocabularyEmitter.classOf(PropertySymbol.class);
+        writer.element(RenderedType.of(owner.stateType()), Watch.STATE,
+            "the state of the owner in which its peers are watched");
         writer.element(property, Watch.PEERS, "the property of the owner that reads its peers");
-        writer.element(property + "[]", Watch.OWNER, "{}", "the property of a peer that reads its owner, as an"
+        writer.element(property.array(), Watch.OWNER, "{}", "the property of a peer that reads its owner, as an"
             + " {@code Optional}, empty for a peer without one, or as the owner itself, never null; at most one, and a"
             + " watch declares exactly one of owner and ownerLookup");
-        writer.element(MachineVocabularyEmitter.symbolClass(LookupSymbol.class) + "[]", Watch.OWNER_LOOKUP, "{}",
+        writer.element(MachineVocabularyEmitter.classOf(LookupSymbol.class).array(), Watch.OWNER_LOOKUP, "{}",
             "the exported lookup that finds the owner of a peer, {@code Optional<Owner> name(Peer)}, empty for a peer"
                 + " without one; at most one, and a watch declares exactly one of owner and ownerLookup");
-        writer.element(writer.reference(VocabularyAnnotation.WHEN) + "[]", Watch.RULES,
+        writer.element(writer.array(VocabularyAnnotation.WHEN), Watch.RULES,
             "the rules, in order: the first that holds is applied");
         writer.close();
     }
@@ -150,15 +154,15 @@ final class WatchVocabularyEmitter {
         writer.open(VocabularyAnnotation.WHEN,
             "One watch rule: the condition or the filter over the peers' states that must hold,",
             "and the transition of {@link " + owner.facade() + "} the entity executes.");
-        writer.element(MachineVocabularyEmitter.symbolClass(ConditionSymbol.class) + "[]", When.CONDITION, "{}",
+        writer.element(MachineVocabularyEmitter.classOf(ConditionSymbol.class).array(), When.CONDITION, "{}",
             "the condition that must hold, at most one; none by default");
-        writer.element(peer.stateType() + "[]", When.ALL_IN, "{}",
+        writer.element(RenderedType.of(peer.stateType()).array(), When.ALL_IN, "{}",
             "the state all the peers, at least one, must be in; none by default");
-        writer.element(peer.stateType() + "[]", When.ANY_IN, "{}",
+        writer.element(RenderedType.of(peer.stateType()).array(), When.ANY_IN, "{}",
             "the state at least one peer must be in; none by default");
-        writer.element(peer.stateType() + "[]", When.NONE_IN, "{}",
+        writer.element(RenderedType.of(peer.stateType()).array(), When.NONE_IN, "{}",
             "the state no peer may be in, which holds for no peers too; none by default");
-        writer.element(owner.transitionType(), When.TRANSITION,
+        writer.element(RenderedType.of(owner.transitionType()), When.TRANSITION,
             "the transition the owner executes when the rule holds");
         writer.close();
     }
@@ -169,15 +173,16 @@ final class WatchVocabularyEmitter {
                 + "} that holds a {@link " + peer.facade() + "},",
             "how to reach the child from the parent and back, and the transition of {@link " + owner.facade() + "}",
             "each terminal state of the child selects.");
-        String property = MachineVocabularyEmitter.symbolClass(PropertySymbol.class);
-        writer.element(owner.stateType(), Submachine.STATE, "the state of the parent that holds the child");
-        writer.element(property + "[]", Submachine.CHILD, "{}",
+        RenderedType property = MachineVocabularyEmitter.classOf(PropertySymbol.class);
+        writer.element(RenderedType.of(owner.stateType()), Submachine.STATE,
+            "the state of the parent that holds the child");
+        writer.element(property.array(), Submachine.CHILD, "{}",
             "the property of the parent that reads the child, at most one; none by default");
-        writer.element(property + "[]", Submachine.PARENT, "{}",
+        writer.element(property.array(), Submachine.PARENT, "{}",
             "the property of the child that reads the parent, at most one; none by default");
-        writer.element(MachineVocabularyEmitter.symbolClass(LookupSymbol.class) + "[]", Submachine.PARENT_LOOKUP, "{}",
+        writer.element(MachineVocabularyEmitter.classOf(LookupSymbol.class).array(), Submachine.PARENT_LOOKUP, "{}",
             "the lookup that finds the parent of a child, at most one; none by default");
-        writer.element(writer.reference(VocabularyAnnotation.EXIT) + "[]", Submachine.EXITS,
+        writer.element(writer.array(VocabularyAnnotation.EXIT), Submachine.EXITS,
             "the exits, one per terminal state of the child");
         writer.close();
     }
@@ -187,8 +192,9 @@ final class WatchVocabularyEmitter {
             "One exit in the {@code exits} of a {@link " + writer.reference(VocabularyAnnotation.SUBMACHINE)
                 + "}: a terminal state of {@link " + peer.facade() + "}",
             "and the transition of {@link " + owner.facade() + "} it selects.");
-        writer.element(peer.stateType(), Exit.ON, "the terminal state of the child");
-        writer.element(owner.transitionType(), Exit.TRANSITION, "the transition of the parent that state selects");
+        writer.element(RenderedType.of(peer.stateType()), Exit.ON, "the terminal state of the child");
+        writer.element(RenderedType.of(owner.transitionType()), Exit.TRANSITION,
+            "the transition of the parent that state selects");
         writer.close();
     }
 }

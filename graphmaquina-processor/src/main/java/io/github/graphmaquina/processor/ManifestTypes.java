@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.RenderedType;
 import java.util.List;
 import java.util.stream.Collectors;
 import javax.lang.model.element.Element;
@@ -19,31 +20,35 @@ final class ManifestTypes {
     private ManifestTypes() { }
 
     /** The parameter types of {@code member}, none for a field. */
-    static List<String> parameters(Element member) {
+    static List<RenderedType> parameters(Element member) {
         return member instanceof ExecutableElement method ? method.getParameters().stream()
                 .map((VariableElement parameter) -> render(parameter.asType())).toList() : List.of();
     }
 
-    static String render(TypeMirror type) {
+    static RenderedType render(TypeMirror type) {
+        return new RenderedType(rendered(type));
+    }
+
+    private static String rendered(TypeMirror type) {
         if (type instanceof DeclaredType declared) {
             TypeElement element = (TypeElement) declared.asElement();
             String name = declared.getEnclosingType().getKind() == TypeKind.NONE
                     ? element.getQualifiedName().toString()
-                    : render(declared.getEnclosingType()) + '.' + element.getSimpleName();
+                    : rendered(declared.getEnclosingType()) + '.' + element.getSimpleName();
             return declared.getTypeArguments().isEmpty() ? name : name + declared.getTypeArguments().stream()
-                    .map(ManifestTypes::render).collect(Collectors.joining(", ", "<", ">"));
+                    .map(ManifestTypes::rendered).collect(Collectors.joining(", ", "<", ">"));
         }
         if (type instanceof ArrayType array) {
-            return render(array.getComponentType()) + "[]";
+            return rendered(array.getComponentType()) + "[]";
         }
         if (type instanceof TypeVariable variable) {
             return variable.asElement().getSimpleName().toString();
         }
         if (type instanceof WildcardType wildcard) {
             if (wildcard.getExtendsBound() != null) {
-                return "? extends " + render(wildcard.getExtendsBound());
+                return "? extends " + rendered(wildcard.getExtendsBound());
             }
-            return wildcard.getSuperBound() == null ? "?" : "? super " + render(wildcard.getSuperBound());
+            return wildcard.getSuperBound() == null ? "?" : "? super " + rendered(wildcard.getSuperBound());
         }
         // The remaining declaration types are primitives or void; their kind omits any type annotations.
         return type.getKind().name().toLowerCase(java.util.Locale.ROOT);

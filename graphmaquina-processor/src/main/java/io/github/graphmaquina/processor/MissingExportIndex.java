@@ -1,6 +1,8 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.codegen.manifest.PublishedEntries;
+import io.github.graphmaquina.codegen.name.BinaryName;
+import io.github.graphmaquina.processor.model.ElementNames;
 import java.io.IOException;
 import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.Path;
@@ -54,7 +56,7 @@ final class MissingExportIndex {
         return entry(type)
                 .filter((Path entry) -> classOutput
                         .filter((Path output) -> PublishedEntries.sameFile(output, entry)).isEmpty())
-                .flatMap((Path entry) -> PublishedEntries.unlisted(entry, type.getQualifiedName().toString()));
+                .flatMap((Path entry) -> PublishedEntries.unlisted(entry, ElementNames.type(type)));
     }
 
     /**
@@ -66,7 +68,7 @@ final class MissingExportIndex {
         return AwaitedTypes.file(elements, type)
                 .filter((JavaFileObject read) -> read.getKind() == JavaFileObject.Kind.CLASS)
                 .flatMap((JavaFileObject read) -> PublishedEntries.entry(read.toUri(),
-                        elements.getBinaryName(type).toString()));
+                        new BinaryName(elements.getBinaryName(type).toString())));
     }
 
     /**

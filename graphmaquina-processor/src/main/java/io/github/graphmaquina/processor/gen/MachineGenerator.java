@@ -9,11 +9,13 @@ import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.WatchCondition;
 import io.github.graphmaquina.codegen.SharedTypeNames;
 import io.github.graphmaquina.codegen.emit.SymbolNames;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.processor.model.Binding;
 import io.github.graphmaquina.processor.model.CheckModel;
 import io.github.graphmaquina.processor.model.ChoiceModel;
+import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.MachineModel;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import io.github.graphmaquina.processor.model.OperationModel;
@@ -215,18 +217,8 @@ public final class MachineGenerator {
         }
     }
 
-    public static String qualifiedName(MachineModel model) {
-        return SymbolNames.qualified(model.packageName(), SymbolNames.runtimeName(model.facadeName()));
-    }
-
-    /**
-     * The qualified name of the companion of the machine {@code machine}, a child of this compilation or of a
-     * dependency, which the processor generated under the same rule as {@link #qualifiedName}.
-     */
-    static String companionOf(MachineTypes machine) {
-        String packageName = Names.packageOf(machine.facade()).getQualifiedName().toString();
-        return SymbolNames.qualified(packageName, SymbolNames.runtimeName(
-                SymbolNames.nameWithin(packageName, machine.facade().getQualifiedName().toString())));
+    public static TypeName qualifiedName(MachineModel model) {
+        return ElementNames.companionOf(model.types().facade());
     }
 
     /**
@@ -277,9 +269,8 @@ public final class MachineGenerator {
         String facade = names.of(model.types().facade().getQualifiedName().toString());
         String objects = names.qualifier(OBJECTS);
         SourceWriter out = new SourceWriter();
-        openCompanion(out, names, model.packageName(), "Generated companion of {@link " + facade
-                + "}: builds its graph and implements its facade.", SymbolNames.runtimeName(model.facadeName()),
-                facade);
+        openCompanion(out, names, qualifiedName(model), "Generated companion of {@link " + facade
+                + "}: builds its graph and implements its facade.", facade);
         fieldsAndConstructor(model, names, variables, objects, out);
         GraphStatements.graph(model, names, variables, invocations, out);
         GraphStatements.structure(model, names, variables, invocations, out);
@@ -308,9 +299,8 @@ public final class MachineGenerator {
      * {@link #SUPPRESS_WARNINGS} hold and {@code names} claims, and the declaration of the class {@code companion},
      * which implements {@code implemented}.
      */
-    static void openCompanion(SourceWriter out, Names names, String packageName, String summary, String companion,
-                              String implemented) {
-        out.packageDeclaration(packageName);
+    static void openCompanion(SourceWriter out, Names names, TypeName companion, String summary, String implemented) {
+        out.packageDeclaration(companion.topLevelPackage());
         for (String type : names.imports()) {
             out.line("import " + type + ";");
         }
@@ -318,7 +308,7 @@ public final class MachineGenerator {
         out.line("/** " + summary + " Do not edit. */");
         out.line("@" + names.of(GENERATED));
         out.line("@" + names.of(SUPPRESS_WARNINGS) + "({\"deprecation\", \"removal\", \"rawtypes\"})");
-        out.open("public final class " + companion + " implements " + implemented);
+        out.open("public final class " + companion.simpleName() + " implements " + implemented);
         out.blank();
     }
 
@@ -341,7 +331,7 @@ public final class MachineGenerator {
         out.blank();
         out.javadoc("Implements the facade over the given state machine, which every method of it calls.",
                 List.of("@param " + machine + " the state machine of the facade"));
-        out.open("public " + SymbolNames.runtimeName(model.facadeName()) + "(" + names.of(STATE_MACHINE) + generics
+        out.open("public " + qualifiedName(model).simpleName() + "(" + names.of(STATE_MACHINE) + generics
                 + " " + machine + ")");
         out.line("this." + machine + " = " + objects + ".requireNonNull(" + machine + ", " + quote(machine) + ");");
         out.close();
@@ -650,7 +640,7 @@ public final class MachineGenerator {
         }
         for (MachineTypes child : model.children()) {
             claimMachineTypes(types, child);
-            Names.claim(types, companionOf(child));
+            Names.claim(types, ElementNames.companionOf(child.facade()));
         }
         claimWhereNeeded(types, model);
         claimMachineTypes(types, model.types());

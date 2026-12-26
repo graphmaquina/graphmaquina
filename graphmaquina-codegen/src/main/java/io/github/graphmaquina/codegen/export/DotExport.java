@@ -10,6 +10,8 @@ import io.github.graphmaquina.codegen.emit.SymbolNames;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.codegen.name.BinaryName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.output.CaseFolding;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.export.GraphView;
@@ -105,7 +107,7 @@ public final class DotExport {
                 + ": run its StateGraph build, generation to completion, before exporting it");
         }
         ExportIndex index = ManifestCodec.readExports(published);
-        String toolVersion = ToolVersion.current();
+        ToolVersion toolVersion = ToolVersion.current();
         if (!index.toolVersion().equals(toolVersion)) {
             throw new CodegenException(DiagnosticCode.SG602, "the StateGraph export index at " + published
                 + " was written by tool version " + index.toolVersion() + "; this tool is " + toolVersion);
@@ -113,10 +115,10 @@ public final class DotExport {
         return index;
     }
 
-    /** The qualified name of the companion the processor generated for {@code graph}. */
-    private static String companion(GraphDescriptor graph) {
-        return SymbolNames.qualified(graph.packageName(),
-                SymbolNames.runtimeName(SymbolNames.nameWithin(graph.packageName(), graph.facade())));
+    /** The binary name of the companion the processor generated for {@code graph}. */
+    private static BinaryName companion(GraphDescriptor graph) {
+        return graph.packageName().type(SymbolNames.runtimeName(graph.facade().within(graph.packageName())))
+                .topLevelBinaryName();
     }
 
     private static URL[] urls(List<Path> classpath) throws MalformedURLException {
@@ -178,9 +180,10 @@ public final class DotExport {
         }
 
         /** The DOT of the definition {@code companion}'s {@code structure()} builds, for the machine {@code facade}. */
-        String render(String facade, String companion, ClassLoader loader) {
+        String render(TypeName facade, BinaryName companion, ClassLoader loader) {
             try {
-                Method structure = Class.forName(companion, true, loader).getMethod(UnboundCollaborator.STRUCTURE);
+                Method structure = Class.forName(companion.value(), true, loader)
+                        .getMethod(UnboundCollaborator.STRUCTURE);
                 return (String) render.invoke(null, view.invoke(null, structure.invoke(null)));
             } catch (InvocationTargetException failed) {
                 throw new IllegalStateException(cannotDraw(facade, companion), failed.getCause());
@@ -189,7 +192,7 @@ public final class DotExport {
             }
         }
 
-        private static String cannotDraw(String facade, String companion) {
+        private static String cannotDraw(TypeName facade, BinaryName companion) {
             return "cannot draw the machine " + facade + " through " + companion + "." + UnboundCollaborator.STRUCTURE
                 + "()";
         }

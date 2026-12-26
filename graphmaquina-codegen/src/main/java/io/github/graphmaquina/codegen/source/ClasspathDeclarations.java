@@ -5,12 +5,16 @@ import com.sun.source.util.SourcePositions;
 import com.sun.source.util.Trees;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.manifest.PublishedEntries;
+import io.github.graphmaquina.codegen.name.BinaryName;
+import io.github.graphmaquina.codegen.name.ModuleName;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -19,18 +23,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import javax.lang.model.element.AnnotationMirror;
-import javax.lang.model.element.AnnotationValue;
-import javax.lang.model.element.Element;
-import javax.lang.model.element.ElementKind;
-import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.ModuleElement;
 import javax.lang.model.element.PackageElement;
 import javax.lang.model.element.TypeElement;
-import javax.lang.model.element.TypeParameterElement;
-import javax.lang.model.element.VariableElement;
-import javax.lang.model.type.TypeKind;
-import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
 import javax.lang.model.util.Elements;
 import javax.tools.DiagnosticCollector;
@@ -67,7 +62,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class ClasspathDeclarations implements AutoCloseable {
 
-    private static final String PROBE_NAME = "SgClasspathProbe";
+    /** The synthetic class the task compiles, of the unnamed package. */
+    private static final SimpleName PROBE_NAME = new SimpleName("SgClasspathProbe");
 
     private final StandardJavaFileManager fileManager;
     private final Elements elements;
@@ -78,12 +74,12 @@ final class ClasspathDeclarations implements AutoCloseable {
      */
     @Getter(AccessLevel.PACKAGE)
     private final SourcePositions sourcePositions;
-    private final Map<String, Optional<TypeHeader>> namedHeaders = new HashMap<>();
-    private final Map<String, Optional<TypeHeader>> unnamedHeaders = new HashMap<>();
+    private final Map<TypeName, Optional<TypeHeader>> namedHeaders = new HashMap<>();
+    private final Map<TypeName, Optional<TypeHeader>> unnamedHeaders = new HashMap<>();
     /** The packages {@link #exportedPackages} found for each module, by the module's name. */
-    private final Map<String, List<String>> exportedPackages = new HashMap<>();
+    private final Map<ModuleName, List<PackageName>> exportedPackages = new HashMap<>();
     /** The package of every header materialized here, by identity, since two headers can be equal records. */
-    private final Map<TypeHeader, String> packages = new IdentityHashMap<>();
+    private final Map<TypeHeader, PackageName> packages = new IdentityHashMap<>();
     /** The element every header materialized here was materialized from, by identity. */
     private final Map<TypeHeader, TypeElement> types = new IdentityHashMap<>();
     /**
@@ -91,8 +87,8 @@ final class ClasspathDeclarations implements AutoCloseable {
      * header names that belong to a named package, and of those that belong to the unnamed package, as
      * {@link #materialize} collects them.
      */
-    private final Map<TypeHeader, Set<String>> namedReferences = new IdentityHashMap<>();
-    private final Map<TypeHeader, Set<String>> unnamedReferences = new IdentityHashMap<>();
+    private final Map<TypeHeader, Set<TypeName>> namedReferences = new IdentityHashMap<>();
+    private final Map<TypeHeader, Set<TypeName>> unnamedReferences = new IdentityHashMap<>();
 
     /**
      * Opens a task over {@code classpath} at release {@value GenerationRequest#DEFAULT_RELEASE}, whose element
@@ -141,7 +137,7 @@ final class ClasspathDeclarations implements AutoCloseable {
      * named package when there is one, as {@link #named} finds it, and otherwise the type of the unnamed package, as
      * {@link #unnamed} finds it.
      */
-    Optional<TypeHeader> find(String canonicalName) {
+    Optional<TypeHeader> find(TypeName canonicalName) {
         return named(canonicalName).or(() -> unnamed(canonicalName));
     }
 
@@ -156,10 +152,10 @@ final class ClasspathDeclarations implements AutoCloseable {
      * Looking a package up makes javac list the names of its files, as it does for every package it reads a type of,
      * and read none of them.
      */
-    Optional<TypeHeader> named(String canonicalName) {
+    Optional<TypeHeader> named(TypeName canonicalName) {
         if (!namedHeaders.containsKey(canonicalName)) {
             namedHeaders.put(canonicalName,
-                    Optional.ofNullable(namedType(segments(canonicalName))).map(this::materialize));
+                    Optional.ofNullable(namedType(canonicalName.segments())).map(this::materialize));
         }
         return namedHeaders.get(canonicalName);
     }
@@ -169,13 +165,14 @@ final class ClasspathDeclarations implements AutoCloseable {
      * of that package named like its first segment, or the member type it declares under the second segment, and so
      * on to the last; never the synthetic class this task compiles.
      */
-    Optional<TypeHeader> unnamed(String canonicalName) {
+    Optional<TypeHeader> unnamed(TypeName canonicalName) {
         if (!unnamedHeaders.containsKey(canonicalName)) {
-            List<String> segments = segments(canonicalName);
-            unnamedHeaders.put(canonicalName, segments.get(0).isEmpty() || segments.get(0).equals(PROBE_NAME)
+            List<SimpleName> segments = canonicalName.segments();
+            unnamedHeaders.put(canonicalName, segments.get(0).value().isEmpty() || segments.get(0).equals(PROBE_NAME)
                     ? Optional.empty()
-                    : Optional.ofNullable(members(topLevel(elements.getTypeElement(segments.get(0)), segments, 0),
-                            segments, 0)).map(this::materialize));
+                    : Optional.ofNullable(members(
+                            topLevel(elements.getTypeElement(segments.get(0).value()), segments, 0), segments, 0))
+                            .map(this::materialize));
         }
         return unnamedHeaders.get(canonicalName);
     }
@@ -187,28 +184,35 @@ final class ClasspathDeclarations implements AutoCloseable {
      * compiles the import, or one of the project's module path, which this task, compiling over the classpath, never
      * sees, so a name only that import brings stays unresolved.
      */
-    List<String> exportedPackages(String module) {
+    List<PackageName> exportedPackages(ModuleName module) {
         return exportedPackages.computeIfAbsent(module,
-                (String name) -> ModuleExports.packages(Optional.ofNullable(elements.getModuleElement(name))));
+                (ModuleName name) -> ModuleExports.packages(
+                        Optional.ofNullable(elements.getModuleElement(name.value()))));
     }
 
     /**
-     * The package that declares {@code header}, empty for the unnamed package. A classpath header spells every name
+     * The package that declares {@code header}. A classpath header spells every name
      * canonically, so its scope carries no package; access checks read the package here instead. For a header this
      * task materialized, it was read from the element the header was materialized from, never looked up by a name
      * that a type of the other package may share. A header this task did not materialize, such as one a caller built,
-     * is looked up by its canonical name, as javac answers that name, empty when javac answers no type.
+     * is looked up by its canonical name, as javac answers that name, and is of the unnamed package when javac
+     * answers no type.
      */
-    String packageOf(TypeHeader header) {
-        String recorded = packages.get(header);
+    PackageName packageOf(TypeHeader header) {
+        PackageName recorded = packages.get(header);
         if (recorded != null) {
             return recorded;
         }
-        String canonicalName = header.canonicalName();
-        TypeElement element = canonicalName.isEmpty() || canonicalName.equals(PROBE_NAME)
+        TypeName canonicalName = header.canonicalName();
+        TypeElement element = canonicalName.value().isEmpty()
+                || canonicalName.equals(PackageName.UNNAMED.type(PROBE_NAME))
                 ? null
-                : elements.getTypeElement(canonicalName);
-        return element == null ? "" : elements.getPackageOf(element).getQualifiedName().toString();
+                : elements.getTypeElement(canonicalName.value());
+        return element == null ? PackageName.UNNAMED : declaringPackage(element);
+    }
+
+    private PackageName declaringPackage(TypeElement type) {
+        return new PackageName(elements.getPackageOf(type).getQualifiedName().toString());
     }
 
     /**
@@ -221,7 +225,7 @@ final class ClasspathDeclarations implements AutoCloseable {
         return Optional.ofNullable(types.get(header))
                 .flatMap((TypeElement type) -> Optional.ofNullable(elements.getFileObjectOf(type))
                         .flatMap((JavaFileObject file) -> PublishedEntries.entry(file.toUri(),
-                                elements.getBinaryName(type).toString())));
+                                new BinaryName(elements.getBinaryName(type).toString()))));
     }
 
     /**
@@ -232,8 +236,8 @@ final class ClasspathDeclarations implements AutoCloseable {
      * named package. Either way its class file names it by its binary name, whose canonical name a member type of such
      * a class may share.
      */
-    boolean namesNamedType(TypeHeader header, String canonicalName) {
-        Set<String> named = namedReferences.get(header);
+    boolean namesNamedType(TypeHeader header, TypeName canonicalName) {
+        Set<TypeName> named = namedReferences.get(header);
         return named != null && named.contains(canonicalName);
     }
 
@@ -242,8 +246,8 @@ final class ClasspathDeclarations implements AutoCloseable {
      * {@code canonicalName} both to a type of a named package and to a type of the unnamed package, which that name
      * alone does not tell apart.
      */
-    boolean namesBothTypes(TypeHeader header, String canonicalName) {
-        Set<String> unnamed = unnamedReferences.get(header);
+    boolean namesBothTypes(TypeHeader header, TypeName canonicalName) {
+        Set<TypeName> unnamed = unnamedReferences.get(header);
         return namesNamedType(header, canonicalName) && unnamed != null && unnamed.contains(canonicalName);
     }
 
@@ -265,15 +269,16 @@ final class ClasspathDeclarations implements AutoCloseable {
      */
     private TypeHeader materialize(TypeElement element) {
         Set<TypeElement> referenced = new HashSet<>();
-        TypeHeader header = header(element, referenced);
-        String packageName = elements.getPackageOf(element).getQualifiedName().toString();
+        TypeHeader header = BinaryHeaders.header(element, referenced);
+        PackageName packageName = declaringPackage(element);
         packages.put(header, packageName);
         types.put(header, element);
-        if (packageName.isEmpty()) {
-            Set<String> named = new HashSet<>();
-            Set<String> unnamed = new HashSet<>();
+        if (packageName.isUnnamed()) {
+            Set<TypeName> named = new HashSet<>();
+            Set<TypeName> unnamed = new HashSet<>();
             for (TypeElement type : referenced) {
-                (elements.getPackageOf(type).isUnnamed() ? unnamed : named).add(type.getQualifiedName().toString());
+                (elements.getPackageOf(type).isUnnamed() ? unnamed : named)
+                        .add(new TypeName(type.getQualifiedName().toString()));
             }
             namedReferences.put(header, named);
             unnamedReferences.put(header, unnamed);
@@ -282,27 +287,28 @@ final class ClasspathDeclarations implements AutoCloseable {
     }
 
     /** The type of a named package that {@code segments} name, as {@link #named} looks it up, or {@code null}. */
-    private TypeElement namedType(List<String> segments) {
-        TypeElement answered = elements.getTypeElement(prefix(segments, segments.size()));
+    private TypeElement namedType(List<SimpleName> segments) {
+        TypeElement answered = elements.getTypeElement(TypeName.of(segments).value());
         if (answered != null && !elements.getPackageOf(answered).isUnnamed()) {
             return answered;
         }
-        TypeElement obscuring = segments.get(0).isEmpty() ? null
-                : topLevel(elements.getTypeElement(segments.get(0)), segments, 0);
+        TypeElement obscuring = segments.get(0).value().isEmpty() ? null
+                : topLevel(elements.getTypeElement(segments.get(0).value()), segments, 0);
         if (obscuring == null) {
             return null;
         }
         ModuleElement unnamed = elements.getModuleOf(obscuring);
         for (int top = segments.size() - 1; top > 0; top--) {
-            PackageElement owner = unnamed == null ? elements.getPackageElement(prefix(segments, top))
-                    : elements.getPackageElement(unnamed, prefix(segments, top));
+            String packageText = PackageName.of(segments.subList(0, top)).value();
+            PackageElement owner = unnamed == null ? elements.getPackageElement(packageText)
+                    : elements.getPackageElement(unnamed, packageText);
             if (owner == null) {
                 continue;
             }
             ModuleElement module = elements.getModuleOf(owner);
-            String name = prefix(segments, top + 1);
-            TypeElement found = members(topLevel(module == null ? elements.getTypeElement(name)
-                    : elements.getTypeElement(module, name), segments, top), segments, top);
+            String typeText = TypeName.of(segments.subList(0, top + 1)).value();
+            TypeElement found = members(topLevel(module == null ? elements.getTypeElement(typeText)
+                    : elements.getTypeElement(module, typeText), segments, top), segments, top);
             if (found != null) {
                 return found;
             }
@@ -315,10 +321,10 @@ final class ClasspathDeclarations implements AutoCloseable {
      * segments before {@code top} name, the unnamed package for none, whose simple name is the one at {@code top};
      * {@code null} otherwise.
      */
-    private static TypeElement topLevel(TypeElement candidate, List<String> segments, int top) {
+    private static TypeElement topLevel(TypeElement candidate, List<SimpleName> segments, int top) {
         return candidate != null && candidate.getEnclosingElement() instanceof PackageElement owner
-                && owner.getQualifiedName().contentEquals(prefix(segments, top))
-                && candidate.getSimpleName().contentEquals(segments.get(top)) ? candidate : null;
+                && owner.getQualifiedName().contentEquals(PackageName.of(segments.subList(0, top)).value())
+                && candidate.getSimpleName().contentEquals(segments.get(top).value()) ? candidate : null;
     }
 
     /**
@@ -327,109 +333,19 @@ final class ClasspathDeclarations implements AutoCloseable {
      * segment, and {@code null} when {@code type} is {@code null} or one of these types declares no member type of the
      * next segment's name. An inherited member type is not declared, so it is never found here.
      */
-    private static TypeElement members(TypeElement type, List<String> segments, int top) {
+    private static TypeElement members(TypeElement type, List<SimpleName> segments, int top) {
         TypeElement found = type;
         for (int at = top + 1; found != null && at < segments.size(); at++) {
             TypeElement owner = found;
             found = null;
             for (TypeElement member : ElementFilter.typesIn(owner.getEnclosedElements())) {
-                if (member.getSimpleName().contentEquals(segments.get(at))) {
+                if (member.getSimpleName().contentEquals(segments.get(at).value())) {
                     found = member;
                     break;
                 }
             }
         }
         return found;
-    }
-
-    /** The segments of {@code canonicalName}, the identifiers its dots separate. */
-    private static List<String> segments(String canonicalName) {
-        return List.of(canonicalName.split("\\.", -1));
-    }
-
-    /** The first {@code count} segments, joined by dots: a package or a type name, empty for none. */
-    private static String prefix(List<String> segments, int count) {
-        return String.join(".", segments.subList(0, count));
-    }
-
-    /** The header of {@code element}; every type its header names is added to {@code referenced}. */
-    private static TypeHeader header(TypeElement element, Set<TypeElement> referenced) {
-        List<String> typeParameters = typeParameterNames(element.getTypeParameters());
-        List<TypeUse> supertypes = new ArrayList<>();
-        if (element.getSuperclass().getKind() == TypeKind.DECLARED) {
-            supertypes.add(MirrorTypeUses.use(element.getSuperclass(), referenced));
-        }
-        for (TypeMirror implemented : element.getInterfaces()) {
-            supertypes.add(MirrorTypeUses.use(implemented, referenced));
-        }
-        List<TypeHeader.Member> members = new ArrayList<>();
-        List<String> constants = new ArrayList<>();
-        for (Element enclosed : element.getEnclosedElements()) {
-            if (enclosed.getKind() == ElementKind.ENUM_CONSTANT) {
-                constants.add(enclosed.getSimpleName().toString());
-            } else if (enclosed.getKind() == ElementKind.FIELD) {
-                members.add(field((VariableElement) enclosed, referenced));
-            } else if (enclosed.getKind() == ElementKind.METHOD) {
-                members.add(method((ExecutableElement) enclosed, referenced));
-            }
-        }
-        return new TypeHeader(element.getQualifiedName().toString(), element.getKind(),
-                element.getModifiers(), typeParameters, supertypes, members, markers(element, referenced), List.of(),
-                constants, TypeHeader.Scope.BINARY, Optional.empty());
-    }
-
-    private static TypeHeader.Member method(ExecutableElement method, Set<TypeElement> referenced) {
-        List<String> typeParameters = typeParameterNames(method.getTypeParameters());
-        List<TypeUse> parameterTypes = new ArrayList<>();
-        for (VariableElement parameter : method.getParameters()) {
-            parameterTypes.add(MirrorTypeUses.use(parameter.asType(), referenced));
-        }
-        return new TypeHeader.Member(method.getSimpleName().toString(), ElementKind.METHOD,
-                method.getModifiers(), typeParameters, parameterTypes,
-                MirrorTypeUses.use(method.getReturnType(), referenced), markers(method, referenced), Optional.empty());
-    }
-
-    /** The simple names of the type parameters a type or a method declares, in declaration order. */
-    private static List<String> typeParameterNames(List<? extends TypeParameterElement> parameters) {
-        List<String> names = new ArrayList<>();
-        for (TypeParameterElement parameter : parameters) {
-            names.add(parameter.getSimpleName().toString());
-        }
-        return names;
-    }
-
-    private static TypeHeader.Member field(VariableElement field, Set<TypeElement> referenced) {
-        return new TypeHeader.Member(field.getSimpleName().toString(), ElementKind.FIELD,
-                field.getModifiers(), List.of(), List.of(), MirrorTypeUses.use(field.asType(), referenced),
-                markers(field, referenced), Optional.empty());
-    }
-
-    private static List<TypeHeader.Marker> markers(Element element, Set<TypeElement> referenced) {
-        List<TypeHeader.Marker> markers = new ArrayList<>();
-        for (AnnotationMirror annotation : element.getAnnotationMirrors()) {
-            List<String> classLiterals = new ArrayList<>();
-            for (AnnotationValue value : annotation.getElementValues().values()) {
-                classLiterals(value, classLiterals);
-            }
-            TypeElement annotationType = (TypeElement) annotation.getAnnotationType().asElement();
-            referenced.add(annotationType);
-            markers.add(new TypeHeader.Marker(annotationType.getQualifiedName().toString(), classLiterals,
-                    Optional.empty()));
-        }
-        return markers;
-    }
-
-    private static void classLiterals(AnnotationValue value, List<String> classLiterals) {
-        Object raw = value.getValue();
-        if (raw instanceof TypeMirror mirror) {
-            classLiterals.add(MirrorTypeUses.spell(mirror));
-        } else if (raw instanceof List<?> elements) {
-            for (Object element : elements) {
-                if (element instanceof AnnotationValue nested) {
-                    classLiterals(nested, classLiterals);
-                }
-            }
-        }
     }
 
     private static JavaFileObject probe() {

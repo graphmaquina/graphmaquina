@@ -13,7 +13,13 @@ import io.github.graphmaquina.codegen.model.MachineParameter;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.PropertyDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
+import io.github.graphmaquina.processor.model.ElementNames;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -22,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.AnnotationValue;
@@ -86,7 +93,7 @@ final class ManifestChecks {
 
     /** The manifest and every index it carries must be written by this exact tool, for this exact schema. */
     private static Optional<String> versions(CompileManifest manifest) {
-        String tool = ToolVersion.current();
+        ToolVersion tool = ToolVersion.current();
         if (manifest.schemaVersion() != GenerationFiles.SCHEMA_VERSION) {
             return Optional.of("declares schema version " + manifest.schemaVersion()
                 + ", but this processor reads version " + GenerationFiles.SCHEMA_VERSION);
@@ -110,11 +117,11 @@ final class ManifestChecks {
 
     /** One name may be claimed once. Two indexes claiming it would make the owner of a declaration ambiguous. */
     private static Optional<String> duplicates(CompileManifest manifest) {
-        Set<String> annotationTypes = new HashSet<>();
-        Set<String> facades = new HashSet<>();
-        Set<String> symbols = new HashSet<>();
+        Set<TypeName> annotationTypes = new HashSet<>();
+        Set<TypeName> facades = new HashSet<>();
+        Set<TypeName> symbols = new HashSet<>();
         for (ExportIndex index : indexes(manifest)) {
-            for (String type : index.annotationTypes()) {
+            for (TypeName type : index.annotationTypes()) {
                 if (!annotationTypes.add(type)) {
                     return Optional.of("lists the annotation type " + type + " twice");
                 }
@@ -135,7 +142,7 @@ final class ManifestChecks {
 
     private static Optional<String> index(ExportIndex index, MemberIndex members, Annotations annotations,
             Types types) {
-        Map<String, GraphDescriptor> graphs = new LinkedHashMap<>();
+        Map<TypeName, GraphDescriptor> graphs = new LinkedHashMap<>();
         for (GraphDescriptor graph : index.model().graphs()) {
             graphs.put(graph.facade(), graph);
             Optional<String> problem = enums(graph, members, types);
@@ -143,7 +150,7 @@ final class ManifestChecks {
                 return problem;
             }
         }
-        for (String type : index.annotationTypes()) {
+        for (TypeName type : index.annotationTypes()) {
             Optional<String> problem = vocabulary(type, graphs, members, annotations);
             if (problem.isPresent()) {
                 return problem;
@@ -164,23 +171,24 @@ final class ManifestChecks {
      */
     private static Optional<String> enums(GraphDescriptor graph, MemberIndex members, Types types) {
         Optional<String> states = constants(graph, MachineParameter.STATE, graph.stateType(), graph.states(),
-                members, types);
+                StateName::new, members, types);
         if (states.isPresent()) {
             return states;
         }
-        return constants(graph, MachineParameter.TRANSITION, graph.transitionType(), graph.transitions(), members,
-                types);
+        return constants(graph, MachineParameter.TRANSITION, graph.transitionType(), graph.transitions(),
+                TransitionName::new, members, types);
     }
 
     /**
-     * One enum of {@code graph}, which its facade passes to {@code Machine} for {@code parameter}: it must still be declared, still be an enum, and still declare {@code claimed}. An enum this
+     * One enum of {@code graph}, which its facade passes to {@code Machine} for {@code parameter}: it must still be
+     * declared, still be an enum, and still declare {@code claimed}, whose names {@code named} reads. An enum this
      * compilation does not declare that the facade, as javac reads it, still passes to {@code Machine}, a type javac
      * cannot resolve spelled as the index names it, is missing from this compilation's classpath, which says nothing
      * of the index: that type may live in another artifact the classpath leaves out, or the producer's artifact may
      * have lost it.
      */
-    private static Optional<String> constants(GraphDescriptor graph, MachineParameter parameter, String type,
-            List<String> claimed, MemberIndex members, Types types) {
+    private static <N> Optional<String> constants(GraphDescriptor graph, MachineParameter parameter, TypeName type,
+            List<N> claimed, Function<String, N> named, MemberIndex members, Types types) {
         Optional<TypeElement> found = Optional.ofNullable(CanonicalNames.type(members, type, graph.packageName()));
         if (found.isEmpty() && passesUnresolved(graph, parameter, type, members, types)) {
             return Optional.of("describes the machine " + graph.facade() + " over the " + parameter + " enum " + type
@@ -193,10 +201,10 @@ final class ManifestChecks {
             return Optional.of("describes the machine " + graph.facade() + " over the " + parameter + " enum " + type
                 + ", which this compilation does not declare");
         }
-        List<String> declared = new ArrayList<>();
+        List<N> declared = new ArrayList<>();
         for (Element member : declaration.get().getEnclosedElements()) {
             if (member.getKind() == ElementKind.ENUM_CONSTANT) {
-                declared.add(member.getSimpleName().toString());
+                declared.add(named.apply(member.getSimpleName().toString()));
             }
         }
         if (!declared.equals(claimed)) {
@@ -209,7 +217,7 @@ final class ManifestChecks {
      * Whether the facade of {@code graph}, as javac reads it, passes {@code Machine} for {@code parameter} a type javac
      * cannot resolve whose name is {@code type}.
      */
-    private static boolean passesUnresolved(GraphDescriptor graph, MachineParameter parameter, String type,
+    private static boolean passesUnresolved(GraphDescriptor graph, MachineParameter parameter, TypeName type,
             MemberIndex members, Types types) {
         return Optional.ofNullable(CanonicalNames.type(members, graph.facade(), graph.packageName()))
                 .flatMap((TypeElement facade) -> StructuralChecks.findMachine(types, facade.asType()))
@@ -220,7 +228,7 @@ final class ManifestChecks {
     }
 
     /** A listed annotation type must exist, be an annotation, and say which machine of this index it serves. */
-    private static Optional<String> vocabulary(String type, Map<String, GraphDescriptor> graphs,
+    private static Optional<String> vocabulary(TypeName type, Map<TypeName, GraphDescriptor> graphs,
             MemberIndex members, Annotations annotations) {
         Optional<TypeElement> element = Optional
                 .ofNullable(CanonicalNames.type(members, type, CanonicalNames.packageOfMemberType(type)))
@@ -234,7 +242,7 @@ final class ManifestChecks {
             return Optional.of("lists " + type + " as generated vocabulary, but that type carries no"
                 + " @GeneratedVocabulary metadata");
         }
-        Optional<String> machine = typeName(annotations.value(metadata.get(),
+        Optional<TypeName> machine = typeName(annotations.value(metadata.get(),
                 AnnotationElement.GeneratedVocabulary.MACHINE));
         if (machine.isEmpty()) {
             return Optional.of("lists " + type + ", whose machine this compilation does not declare");
@@ -245,7 +253,7 @@ final class ManifestChecks {
         }
         for (AnnotationValue peer : annotations.array(metadata.get(),
                 AnnotationElement.GeneratedVocabulary.PEER)) {
-            Optional<String> name = typeName(peer);
+            Optional<TypeName> name = typeName(peer);
             if (name.isEmpty()) {
                 return Optional.of("lists " + type + ", whose peer this compilation does not declare");
             }
@@ -261,14 +269,14 @@ final class ManifestChecks {
      * The name of the type a class literal of generated metadata names, and empty when this compilation does not
      * declare that type, as after its source was deleted: javac then gives the value as no type at all.
      */
-    private static Optional<String> typeName(AnnotationValue value) {
+    private static Optional<TypeName> typeName(AnnotationValue value) {
         return value.getValue() instanceof TypeMirror type ? Optional.of(name(type)) : Optional.empty();
     }
 
     /** A symbol must exist, name the host and member the manifest gives it, and still resolve to a member. */
     private static Optional<String> symbol(SymbolDescriptor symbol, MemberIndex members, Annotations annotations,
             Types types) {
-        String hostPackage = CanonicalNames.packageOfMemberType(symbol.qualifiedName());
+        PackageName hostPackage = CanonicalNames.packageOfMemberType(symbol.qualifiedName());
         Optional<TypeElement> element =
                 Optional.ofNullable(CanonicalNames.type(members, symbol.qualifiedName(), hostPackage));
         if (element.isEmpty()) {
@@ -280,7 +288,7 @@ final class ManifestChecks {
             return Optional.of("describes " + symbol.qualifiedName() + " as a generated symbol, but that type"
                 + " carries no @GeneratedSymbol metadata");
         }
-        Optional<String> host = typeName(annotations.value(metadata.get(),
+        Optional<TypeName> host = typeName(annotations.value(metadata.get(),
                 AnnotationElement.GeneratedSymbol.HOST));
         Optional<TypeElement> hostType =
                 Optional.ofNullable(CanonicalNames.type(members, symbol.host(), hostPackage));
@@ -288,7 +296,8 @@ final class ManifestChecks {
             return Optional.of("describes " + symbol.qualifiedName() + " on the host " + symbol.host()
                 + ", but that type names " + host.get());
         }
-        String member = annotations.string(metadata.get(), AnnotationElement.GeneratedSymbol.MEMBER);
+        MemberName member =
+                new MemberName(annotations.string(metadata.get(), AnnotationElement.GeneratedSymbol.MEMBER));
         if (!member.equals(symbol.member())) {
             return Optional.of("describes " + symbol.qualifiedName() + " as the member " + symbol.member()
                 + ", but that type names " + member);
@@ -327,7 +336,7 @@ final class ManifestChecks {
         Optional<PropertyDescriptor> property = symbol.property();
         if (property.isPresent() && !declares(members, host, property.get().declaringType(),
                 property.get().declarationName(), (Element member) ->
-                member.getSimpleName().contentEquals(property.get().declarationName()))) {
+                member.getSimpleName().contentEquals(property.get().declarationName().value()))) {
             return Optional.of("describes " + symbol.qualifiedName() + " over "
                 + property.get().declaringType() + '.' + property.get().declarationName()
                 + ", which that type no longer declares");
@@ -337,7 +346,7 @@ final class ManifestChecks {
 
     /** Compare declaration types, before substituting host arguments or selecting a role's effective overload. */
     private static boolean matches(Element member, MemberDescriptor candidate) {
-        if (!member.getSimpleName().contentEquals(candidate.name())
+        if (!member.getSimpleName().contentEquals(candidate.name().value())
                 || member.getModifiers().contains(Modifier.STATIC) != candidate.staticMember()) {
             return false;
         }
@@ -353,7 +362,7 @@ final class ManifestChecks {
      * Whether the type {@code declaringType} names declares a member named {@code name} that {@code wanted} accepts,
      * that type looked up as the declaring type of such a member of {@code host}.
      */
-    private static boolean declares(MemberIndex members, TypeElement host, String declaringType, String name,
+    private static boolean declares(MemberIndex members, TypeElement host, TypeName declaringType, MemberName name,
             Predicate<Element> wanted) {
         TypeElement type = CanonicalNames.declaring(members, host, declaringType, name, wanted);
         return type != null && members.declared(type, name).stream().anyMatch(wanted);
@@ -376,10 +385,10 @@ final class ManifestChecks {
     }
 
     /** The canonical name of a type an annotation value or a type argument names. */
-    private static String name(TypeMirror type) {
+    private static TypeName name(TypeMirror type) {
         if (type instanceof DeclaredType declared && declared.asElement() instanceof TypeElement element) {
-            return element.getQualifiedName().toString();
+            return ElementNames.type(element);
         }
-        return type.toString();
+        return new TypeName(type.toString());
     }
 }

@@ -1,5 +1,7 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.processor.model.ElementNames;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,7 +34,7 @@ final class AnnotationValueScan {
      * round, where the value names a type that round brought, and reports it once processing is over if none did.
      * The values of any other annotation are never read: no model is built from them.
      */
-    static boolean holdsUnresolvedValue(TypeElement type, Set<String> claimed) {
+    static boolean holdsUnresolvedValue(TypeElement type, Set<TypeName> claimed) {
         return anyDeclaration(type, (Element element) -> unresolved(element, claimed));
     }
 
@@ -41,7 +43,7 @@ final class AnnotationValueScan {
      * {@code invalidExports}, the exports that do not hold: its class literal is read wherever the vocabulary puts
      * it, nested annotations and arrays included.
      */
-    static boolean usesInvalidExport(TypeElement type, Set<String> invalidExports) {
+    static boolean usesInvalidExport(TypeElement type, Set<TypeName> invalidExports) {
         if (invalidExports.isEmpty()) {
             return false;
         }
@@ -64,10 +66,10 @@ final class AnnotationValueScan {
         return false;
     }
 
-    private static boolean unresolved(Element element, Set<String> claimed) {
+    private static boolean unresolved(Element element, Set<TypeName> claimed) {
         for (AnnotationMirror mirror : element.getAnnotationMirrors()) {
             if (mirror.getAnnotationType().asElement() instanceof TypeElement annotation
-                    && claimed.contains(annotation.getQualifiedName().toString())
+                    && claimed.contains(ElementNames.type(annotation))
                     && unresolved(mirror)) {
                 return true;
             }
@@ -97,7 +99,7 @@ final class AnnotationValueScan {
         };
     }
 
-    private static boolean names(Element element, Set<String> invalidExports) {
+    private static boolean names(Element element, Set<TypeName> invalidExports) {
         for (AnnotationMirror mirror : element.getAnnotationMirrors()) {
             if (names(mirror, invalidExports)) {
                 return true;
@@ -106,7 +108,7 @@ final class AnnotationValueScan {
         return false;
     }
 
-    private static boolean names(AnnotationMirror mirror, Set<String> invalidExports) {
+    private static boolean names(AnnotationMirror mirror, Set<TypeName> invalidExports) {
         for (AnnotationValue value : mirror.getElementValues().values()) {
             if (names(value, invalidExports)) {
                 return true;
@@ -115,10 +117,10 @@ final class AnnotationValueScan {
         return false;
     }
 
-    private static boolean names(AnnotationValue value, Set<String> invalidExports) {
+    private static boolean names(AnnotationValue value, Set<TypeName> invalidExports) {
         return switch (value.getValue()) {
             case DeclaredType type -> type.asElement() instanceof TypeElement element
-                    && invalidExports.contains(element.getQualifiedName().toString());
+                    && invalidExports.contains(ElementNames.type(element));
             case AnnotationMirror nested -> names(nested, invalidExports);
             case List<?> values -> values.stream()
                     .anyMatch((Object item) -> names((AnnotationValue) item, invalidExports));

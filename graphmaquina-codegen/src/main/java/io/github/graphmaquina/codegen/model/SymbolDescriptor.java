@@ -1,6 +1,8 @@
 package io.github.graphmaquina.codegen.model;
 
 import io.github.graphmaquina.annotation.internal.SymbolKind;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
@@ -16,7 +18,7 @@ import lombok.NonNull;
  * roles the same way in every run; a hash set of enums does not, because its iteration order is salted per
  * JVM.</p>
  */
-public record SymbolDescriptor(@NonNull String qualifiedName, @NonNull String host, @NonNull String member,
+public record SymbolDescriptor(@NonNull TypeName qualifiedName, @NonNull TypeName host, @NonNull MemberName member,
         @NonNull Set<SymbolKind> kinds, @NonNull List<MemberDescriptor> candidates,
         @NonNull Optional<PropertyDescriptor> property, @NonNull SourceLocation origin) {
 

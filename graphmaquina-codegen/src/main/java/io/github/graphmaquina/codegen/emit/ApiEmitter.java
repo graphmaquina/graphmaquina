@@ -6,7 +6,10 @@ import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -39,10 +42,10 @@ public final class ApiEmitter {
     }
 
     /**
-     * The compilation units of {@code model} without dependency peers, as
-     * {@link #emit(GenerationModel, List, String)} emits them: every declared peer must be a machine of the model.
+     * The compilation units of {@code model} without dependency peers, as {@link #emit(GenerationModel, List,
+     * CompilationId)} emits them: every declared peer must be a machine of the model.
      */
-    public static List<GeneratedSource> emit(@NonNull GenerationModel model, @NonNull String compilationId) {
+    public static List<GeneratedSource> emit(@NonNull GenerationModel model, @NonNull CompilationId compilationId) {
         return emit(model, List.of(), compilationId);
     }
 
@@ -56,9 +59,9 @@ public final class ApiEmitter {
      *     type it must name
      */
     public static List<GeneratedSource> emit(@NonNull GenerationModel model,
-            @NonNull List<GraphDescriptor> dependencyPeers, @NonNull String compilationId) {
-        Map<String, Set<String>> generated = generatedTypes(model, dependencyPeers);
-        Map<String, Claim> claims = new LinkedHashMap<>();
+            @NonNull List<GraphDescriptor> dependencyPeers, @NonNull CompilationId compilationId) {
+        Map<PackageName, Set<SimpleName>> generated = generatedTypes(model, dependencyPeers);
+        Map<TypeName, Claim> claims = new LinkedHashMap<>();
         List<GeneratedSource> sources = new ArrayList<>();
         for (GraphDescriptor graph : model.graphs()) {
             sources.add(claim(claims, MachineVocabularyEmitter.emit(graph, generated),
@@ -71,7 +74,7 @@ public final class ApiEmitter {
         }
         for (GeneratedSource container : SymbolEmitter.emit(model.symbols(), generated)) {
             sources.add(claim(claims, container,
-                new Claim("the exported members of " + container.qualifiedName(), Optional.empty())));
+                new Claim("the exported members of " + container.type(), Optional.empty())));
         }
         sources.add(CompilationMarkerEmitter.emit(compilationId));
         return List.copyOf(sources);
@@ -81,7 +84,7 @@ public final class ApiEmitter {
      * The annotations {@code model} generates without dependency peers, as
      * {@link #annotationTypes(GenerationModel, List)} lists them.
      */
-    public static List<String> annotationTypes(@NonNull GenerationModel model) {
+    public static List<TypeName> annotationTypes(@NonNull GenerationModel model) {
         return annotationTypes(model, List.of());
     }
 
@@ -93,9 +96,9 @@ public final class ApiEmitter {
      * @throws CodegenException {@code SG608} if a declared peer is neither a machine of the model nor one of
      *     {@code dependencyPeers}
      */
-    public static List<String> annotationTypes(@NonNull GenerationModel model,
+    public static List<TypeName> annotationTypes(@NonNull GenerationModel model,
             @NonNull List<GraphDescriptor> dependencyPeers) {
-        List<String> types = new ArrayList<>();
+        List<TypeName> types = new ArrayList<>();
         for (GraphDescriptor graph : model.graphs()) {
             types.addAll(MachineVocabularyEmitter.annotationTypes(graph));
             for (GraphDescriptor peer : peers(model, dependencyPeers, graph)) {
@@ -110,9 +113,9 @@ public final class ApiEmitter {
      * vocabulary of every machine, the pair vocabulary of every machine over each peer it declares and the
      * references container of every host. Each of them is in scope inside every unit generated in its package.
      */
-    private static Map<String, Set<String>> generatedTypes(GenerationModel model,
+    private static Map<PackageName, Set<SimpleName>> generatedTypes(GenerationModel model,
             List<GraphDescriptor> dependencyPeers) {
-        Map<String, Set<String>> generated = new LinkedHashMap<>();
+        Map<PackageName, Set<SimpleName>> generated = new LinkedHashMap<>();
         for (GraphDescriptor graph : model.graphs()) {
             addGenerated(generated, MachineVocabularyEmitter.vocabularyName(graph));
             for (GraphDescriptor peer : peers(model, dependencyPeers, graph)) {
@@ -120,19 +123,15 @@ public final class ApiEmitter {
             }
         }
         for (SymbolDescriptor symbol : model.symbols()) {
-            addGenerated(generated, symbol.qualifiedName().substring(0, symbol.qualifiedName().lastIndexOf('.')));
+            addGenerated(generated, symbol.qualifiedName().declaringType());
         }
         return generated;
     }
 
-    /**
-     * Records the top-level type {@code qualifiedName} under its package: what precedes its last dot, or the unnamed
-     * package when the name has no dot.
-     */
-    private static void addGenerated(Map<String, Set<String>> generated, String qualifiedName) {
-        int lastDot = qualifiedName.lastIndexOf('.');
-        generated.computeIfAbsent(lastDot < 0 ? "" : qualifiedName.substring(0, lastDot),
-                (String packageName) -> new LinkedHashSet<>()).add(qualifiedName.substring(lastDot + 1));
+    /** Records the top-level type {@code type} under its package. */
+    private static void addGenerated(Map<PackageName, Set<SimpleName>> generated, TypeName type) {
+        generated.computeIfAbsent(type.topLevelPackage(), (PackageName packageName) -> new LinkedHashSet<>())
+                .add(type.simpleName());
     }
 
     /**
@@ -145,7 +144,7 @@ public final class ApiEmitter {
      *
      * @return {@code SG608} anchored at the owner, naming the peer
      */
-    public static CodegenException unknownPeer(@NonNull String peer, @NonNull GraphDescriptor owner) {
+    public static CodegenException unknownPeer(@NonNull TypeName peer, @NonNull GraphDescriptor owner) {
         return new CodegenException(DiagnosticCode.SG608, "the peer machine " + peer + " declared by "
             + owner.facade() + " is not a @GenerateGraphApi machine of this compilation or of a dependency export"
             + " index", owner.origin());
@@ -160,7 +159,7 @@ public final class ApiEmitter {
     private static List<GraphDescriptor> peers(GenerationModel model, List<GraphDescriptor> dependencyPeers,
             GraphDescriptor graph) {
         List<GraphDescriptor> peers = new ArrayList<>();
-        for (String peer : graph.peers()) {
+        for (TypeName peer : graph.peers()) {
             peers.add(Stream.concat(model.graphs().stream(), dependencyPeers.stream())
                     .filter((GraphDescriptor candidate) -> candidate.facade().equals(peer))
                     .findFirst().orElseThrow(() -> unknownPeer(peer, graph)));
@@ -174,12 +173,12 @@ public final class ApiEmitter {
      *
      * @throws CodegenException {@code SG603} naming both declarations
      */
-    private static GeneratedSource claim(Map<String, Claim> claims, GeneratedSource source, Claim claim) {
-        Claim previous = claims.putIfAbsent(source.qualifiedName(), claim);
+    private static GeneratedSource claim(Map<TypeName, Claim> claims, GeneratedSource source, Claim claim) {
+        Claim previous = claims.putIfAbsent(source.type(), claim);
         if (previous == null) {
             return source;
         }
-        String message = "the generated type " + source.qualifiedName() + " is claimed by " + previous.declaration()
+        String message = "the generated type " + source.type() + " is claimed by " + previous.declaration()
             + " and by " + claim.declaration();
         Optional<SourceLocation> origin = previous.origin().or(claim::origin);
         throw origin.map(location -> new CodegenException(DiagnosticCode.SG603, message, location))
@@ -193,50 +192,44 @@ public final class ApiEmitter {
      *
      * @param generated the simple names of the top-level types generated in each package
      */
-    static Map<SimpleName, String> meanings(String simpleName, String packageName, Collection<SimpleName> nested,
-            Map<String, Set<String>> generated) {
+    static Map<SimpleName, String> meanings(SimpleName simpleName, PackageName packageName,
+            Collection<SimpleName> nested, Map<PackageName, Set<SimpleName>> generated) {
         Map<SimpleName, String> meanings = new LinkedHashMap<>();
         for (SimpleName type : nested) {
             meanings.put(type, "its own nested type " + simpleName + '.' + type);
         }
-        for (String type : generated.getOrDefault(packageName, Set.of())) {
-            meanings.putIfAbsent(new SimpleName(type), "the type " + SymbolNames.qualified(packageName, type)
-                + " generated in " + (packageName.isEmpty() ? "the unnamed package" : "package " + packageName));
+        for (SimpleName type : generated.getOrDefault(packageName, Set.of())) {
+            meanings.putIfAbsent(type, "the type " + packageName.type(type) + " generated in "
+                + packageName.describe());
         }
         return meanings;
     }
 
     /**
-     * Refuses {@code name}, which the generated unit {@code unit} must write, when {@code meanings} gives its first
+     * Refuses {@code name}, which a generated unit must write, when {@code meaningDescriptions} gives its first
      * segment a meaning inside the unit. A nested type there shadows a type of that name (JLS 6.4.1) and obscures a
      * package of that name, and a top-level type of the unit's package obscures a package of that name (JLS 6.4.2);
      * no qualified spelling in the body of the unit, where every name is written, reaches past either. Only a type
      * of the unnamed package, which nothing can qualify, or a package whose first segment is such a name, can be
      * taken over this way.
      *
-     * @param unit the generated unit as a diagnostic names it, for example {@code the vocabulary DocsGraph}
-     * @param meanings what each simple name taken by a type of this generator means inside the unit, as
+     * @param unitDescription the generated unit as a diagnostic names it, for example {@code the vocabulary DocsGraph}
+     * @param meaningDescriptions what each simple name taken by a type of this generator means inside the unit, as
      *     {@link #meanings} gives it
-     * @param described what {@code name} is, as a diagnostic names it
+     * @param description what {@code name} is, as a diagnostic names it
      * @param name the name the unit writes, qualified or, for a type of the unnamed package, simple
      * @param origin the declaration the refusal is anchored at
      * @throws CodegenException {@code SG603} anchored at {@code origin}
      */
-    static void requireNameable(String unit, Map<SimpleName, String> meanings, String described, String name,
-            SourceLocation origin) {
-        String first = firstSegment(name);
-        String meaning = meanings.get(new SimpleName(first));
+    static void requireNameable(String unitDescription, Map<SimpleName, String> meaningDescriptions, String description,
+            TypeName name, SourceLocation origin) {
+        SimpleName first = name.firstSegment();
+        String meaning = meaningDescriptions.get(first);
         if (meaning != null) {
             throw new CodegenException(DiagnosticCode.SG603,
-                unit + " cannot name " + described + ": inside it, " + first
+                unitDescription + " cannot name " + description + ": inside it, " + first
                 + " means " + meaning, origin);
         }
-    }
-
-    /** The first segment of {@code name}, the whole of it when it has no dot. */
-    static String firstSegment(String name) {
-        int dot = name.indexOf('.');
-        return dot < 0 ? name : name.substring(0, dot);
     }
 
     /** One declaration that generates a type: how to name it in a diagnostic and where it was read. */

@@ -34,7 +34,7 @@ class ToolVersionTest {
             stamp.load(resource);
         }
 
-        assertEquals(stamp.getProperty("version"), ToolVersion.current());
+        assertEquals(new ToolVersion(stamp.getProperty("version")), ToolVersion.current());
     }
 
     /**

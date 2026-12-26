@@ -3,6 +3,7 @@ package io.github.graphmaquina.codegen.source;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
+import io.github.graphmaquina.codegen.name.RenderedType;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +42,8 @@ class HiddenTypeParameterTest {
 
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             List<MemberDescriptor> hooks = ExportDeclarations.collect(index).getFirst().candidates();
-            assertEquals(List.of(List.of(type)), hooks.stream().map(MemberDescriptor::parameterTypes).toList());
+            assertEquals(List.of(List.of(new RenderedType(type))),
+                    hooks.stream().map(MemberDescriptor::parameterTypes).toList());
         }
     }
 }

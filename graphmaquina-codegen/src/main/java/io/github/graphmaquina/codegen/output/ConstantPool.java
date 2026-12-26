@@ -1,5 +1,6 @@
 package io.github.graphmaquina.codegen.output;
 
+import io.github.graphmaquina.codegen.name.BinaryName;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -65,13 +66,13 @@ record ConstantPool(String[] utf8, int[] classNameIndex) {
     }
 
     /**
-     * The binary name of the class the {@code CONSTANT_Class} entry at {@code index} names, with dots for slashes,
-     * such as {@code fx.DocsGraph$Definition}.
+     * The binary name of the class the {@code CONSTANT_Class} entry at {@code index} names, such as
+     * {@code fx.DocsGraph$Definition}.
      */
-    String className(int index, Path file) throws IOException {
+    BinaryName className(int index, Path file) throws IOException {
         if (index <= 0 || index >= classNameIndex.length || classNameIndex[index] == 0) {
             throw new IOException("constant pool entry " + index + " is not a class in " + file);
         }
-        return utf8(classNameIndex[index], file).replace('/', '.');
+        return new BinaryName(utf8(classNameIndex[index], file).replace('/', '.'));
     }
 }

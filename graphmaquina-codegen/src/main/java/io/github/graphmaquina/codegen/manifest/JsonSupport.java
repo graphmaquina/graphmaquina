@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -283,17 +284,22 @@ final class JsonSupport {
         return element.getAsJsonArray();
     }
 
-    static List<String> requireStringArray(JsonObject object, JsonMember member, Path file) {
+    /**
+     * The strings the member holds, each made what {@code type} makes of it, such as a name. All of them are known to
+     * be strings before the first is made anything, so what the document gets wrong is reported before what they say.
+     */
+    static <T> List<T> requireStringArray(JsonObject object, JsonMember member, Function<String, T> type,
+            Path file) {
         JsonArray array = requireArray(object, member, file);
-        List<String> values = new ArrayList<>(array.size());
+        List<String> texts = new ArrayList<>(array.size());
         for (JsonElement element : array) {
             if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
                 throw new CodegenException(DiagnosticCode.SG602,
                         "member '" + member.memberName() + "' must contain only strings in " + file);
             }
-            values.add(element.getAsString());
+            texts.add(element.getAsString());
         }
-        return values;
+        return texts.stream().map(type).toList();
     }
 
     /** The member as {@link #requireInt} reads it, or empty when the member is absent or {@code null}. */
@@ -333,15 +339,15 @@ final class JsonSupport {
     }
 
     /**
-     * Rejects a processor inventory that no path can spell, such as one holding the NUL character: every step that
-     * reads or writes that inventory makes a path of it.
+     * The processor inventory {@code spelling} spells, rejecting one that no path can spell, such as one holding the
+     * NUL character.
      */
-    static void requireProcessorInventory(String value, Path file) {
+    static Path processorInventory(String spelling, Path file) {
         try {
-            Path.of(value);
+            return Path.of(spelling);
         } catch (InvalidPathException unspellable) {
             throw new CodegenException(DiagnosticCode.SG602,
-                    "processor inventory '" + value + "' is not a path in " + file);
+                    "processor inventory '" + spelling + "' is not a path in " + file);
         }
     }
 
@@ -387,17 +393,19 @@ final class JsonSupport {
         }
     }
 
-    static void writeStringArray(JsonWriter writer, List<String> values) throws IOException {
+    /** Writes the text each of {@code values} holds, as {@code text} gives it, in the order given. */
+    static <T> void writeStringArray(JsonWriter writer, List<T> values, Function<T, String> text)
+            throws IOException {
         writer.beginArray();
-        for (String value : values) {
-            writer.value(value);
+        for (T value : values) {
+            writer.value(text.apply(value));
         }
         writer.endArray();
     }
 
-    /** A copy of {@code values} sorted lexicographically, for canonical serialization of identity lists. */
-    static List<String> sortedCopy(List<String> values) {
-        List<String> copy = new ArrayList<>(values);
+    /** A copy of {@code values} in their order, that of their texts, for canonical serialization of identity lists. */
+    static <T extends Comparable<T>> List<T> sortedCopy(List<T> values) {
+        List<T> copy = new ArrayList<>(values);
         copy.sort(Comparator.naturalOrder());
         return copy;
     }

@@ -12,8 +12,15 @@ import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.ProducerJars;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -36,16 +43,19 @@ class ExportIndexReportTest {
     @TempDir
     Path directory;
 
-    private static ExportIndex index(String toolVersion, String facade, List<String> symbols) {
+    private static ExportIndex index(ToolVersion toolVersion, String facade, List<String> symbols) {
         String name = facade.substring(facade.lastIndexOf('.') + 1);
-        GraphDescriptor graph = new GraphDescriptor(facade, "fx", "fx.Document", "fx." + name + "Status",
-                List.of("DRAFT"), "fx." + name + "Event", List.of("PUBLISH"), List.of(),
+        GraphDescriptor graph = new GraphDescriptor(new TypeName(facade), new PackageName("fx"),
+                new RenderedType("fx.Document"), new TypeName("fx." + name + "Status"), List.of(new StateName("DRAFT")),
+                new TypeName("fx." + name + "Event"), List.of(new TransitionName("PUBLISH")), List.of(),
                 new SourceLocation("src/fx/" + name + ".java", 1, 1));
-        List<SymbolDescriptor> described = symbols.stream().map((String symbol) -> new SymbolDescriptor(symbol,
-                "fx." + name + "Guards", "ready", Set.of(SymbolKind.GUARD), List.of(), Optional.empty(),
+        List<SymbolDescriptor> described = symbols.stream().map((String symbol) ->
+                new SymbolDescriptor(new TypeName(symbol), new TypeName("fx." + name + "Guards"),
+                new MemberName("ready"), Set.of(SymbolKind.GUARD), List.of(), Optional.empty(),
                 new SourceLocation("src/fx/" + name + "Guards.java", 1, 1))).toList();
-        return new ExportIndex(2, toolVersion, "io.github.graphmaquina:" + name.toLowerCase() + ":main",
-                new GenerationModel(List.of(graph), described), List.of(facade + "Graph.Transition"));
+        return new ExportIndex(2, toolVersion, new CompilationId("io.github.graphmaquina:" + name.toLowerCase()
+                + ":main"), new GenerationModel(List.of(graph), described),
+                List.of(new TypeName(facade + "Graph.Transition")));
     }
 
     @Test
@@ -86,7 +96,7 @@ class ExportIndexReportTest {
     @Test
     void marksAnIndexOfAnotherToolVersionAsRefused() throws IOException {
         Path docs = ProducerJars.archived(directory.resolve("docs.jar"), PUBLISHED,
-                index("0.0.1", "fx.Docs", List.of()));
+                index(new ToolVersion("0.0.1"), "fx.Docs", List.of()));
 
         List<String> report = ExportIndexReport.report(List.of(docs));
 

@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.GenerationResult;
 import io.github.graphmaquina.codegen.StateGraphCodegen;
+import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.output.CompilationOutputs;
 import java.io.File;
 import java.io.IOException;
@@ -339,7 +340,7 @@ final class Compilation {
             classpath.addAll(extraClasspath);
             return new GenerationRequest(project, List.of(originals), List.copyOf(classpath),
                     project.resolve("bootstrap"), project.resolve("processor"), project.resolve("classes"),
-                    project.resolve("work"), COMPILATION_ID, release, encoding);
+                    project.resolve("work"), new CompilationId(COMPILATION_ID), release, encoding);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

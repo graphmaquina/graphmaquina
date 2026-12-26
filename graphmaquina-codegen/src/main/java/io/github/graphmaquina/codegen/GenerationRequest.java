@@ -1,5 +1,6 @@
 package io.github.graphmaquina.codegen;
 
+import io.github.graphmaquina.codegen.name.CompilationId;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -51,7 +52,7 @@ public record GenerationRequest(
         @NonNull Path processorSourcesOutput,
         @NonNull Path classesOutput,
         @NonNull Path workDirectory,
-        @NonNull String compilationId,
+        @NonNull CompilationId compilationId,
         int release,
         @NonNull Charset encoding) {
 
@@ -62,7 +63,7 @@ public record GenerationRequest(
     public static final Charset DEFAULT_ENCODING = StandardCharsets.UTF_8;
 
     public GenerationRequest {
-        if (compilationId.isBlank()) {
+        if (compilationId.value().isBlank()) {
             throw new IllegalArgumentException("compilationId must not be blank");
         }
         sources = List.copyOf(sources);
@@ -72,7 +73,7 @@ public record GenerationRequest(
 
     /** A request that names neither a release nor an encoding: it is read at release 21 in UTF-8. */
     public GenerationRequest(Path projectDirectory, List<Path> sources, List<Path> classpath, Path sourcesOutput,
-            Path processorSourcesOutput, Path classesOutput, Path workDirectory, String compilationId) {
+            Path processorSourcesOutput, Path classesOutput, Path workDirectory, CompilationId compilationId) {
         this(projectDirectory, sources, classpath, sourcesOutput, processorSourcesOutput, classesOutput,
             workDirectory, compilationId, DEFAULT_RELEASE, DEFAULT_ENCODING);
     }

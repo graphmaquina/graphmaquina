@@ -17,6 +17,8 @@ import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.manifest.OwnedOutputs;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
+import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.codegen.source.SymbolicLinks;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -370,7 +372,8 @@ class CompilationOutputsTest {
         Path linkedMeta = Files.createDirectories(project.resolve("outside/meta/graphmaquina"));
         Path index = write(linkedMeta.resolve("exports.json"), new byte[] {2});
         SymbolicLinks.create(classesOutput.resolve("META-INF"), linkedMeta.getParent());
-        ManifestCodec.writeProcessorInventory(workDirectory.resolve("processor-inventory.json"), List.of("fx.Old_"));
+        ManifestCodec.writeProcessorInventory(workDirectory.resolve("processor-inventory.json"),
+                List.of(new TypeName("fx.Old_")));
 
         CompilationOutputs.prepare(request());
 
@@ -668,7 +671,8 @@ class CompilationOutputsTest {
     @Test
     void keepsTheGeneratedSourceWhereBothSourceOutputsAreOneDirectory() throws IOException {
         GenerationRequest shared = new GenerationRequest(project, List.of(project.resolve("originals")),
-                SourceFiles.classpath(), sourcesOutput, sourcesOutput, classesOutput, workDirectory, "fx:test:main");
+                SourceFiles.classpath(), sourcesOutput, sourcesOutput, classesOutput, workDirectory,
+                new CompilationId("fx:test:main"));
         ManifestCodec.writeOwned(workDirectory.resolve(INVENTORY), new OwnedOutputs(2,
                 List.of("fx/Docs_.java"), List.of(), List.of(PUBLISHED), List.of()));
         generate(shared, List.of(CARRIER, "fx.Docs_"));
@@ -693,7 +697,8 @@ class CompilationOutputsTest {
         assumeTrue(!alias.equals(sourcesOutput) && Files.isDirectory(alias) && Files.isSameFile(alias, sourcesOutput),
                 "only a case-insensitive volume finds a directory under another case");
         GenerationRequest shared = new GenerationRequest(project, List.of(project.resolve("originals")),
-                SourceFiles.classpath(), sourcesOutput, alias, classesOutput, workDirectory, "fx:test:main");
+                SourceFiles.classpath(), sourcesOutput, alias, classesOutput, workDirectory,
+                new CompilationId("fx:test:main"));
         ManifestCodec.writeOwned(workDirectory.resolve(INVENTORY), new OwnedOutputs(2,
                 List.of("fx/Docs_.java"), List.of(), List.of(PUBLISHED), List.of()));
         generate(shared, List.of(CARRIER, "fx.Docs_"));
@@ -714,7 +719,8 @@ class CompilationOutputsTest {
         writeManifest(List.of(CARRIER_SOURCE, "fx/DocsGraph.java"));
         CompilationOutputs.prepare(request());
         compileProcessorSources();
-        ManifestCodec.writeProcessorInventory(workDirectory.resolve("processor-inventory.json"), List.of("fx.Old_"));
+        ManifestCodec.writeProcessorInventory(workDirectory.resolve("processor-inventory.json"),
+                List.of(new TypeName("fx.Old_")));
 
         CompilationOutputs.prepare(request());
 
@@ -774,7 +780,7 @@ class CompilationOutputsTest {
         assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
         assertTrue(Files.isRegularFile(classesOutput.resolve("fx/" + simpleName + ".class")));
         ManifestCodec.writeProcessorInventory(workDirectory.resolve("processor-inventory.json"),
-                List.of("fx." + simpleName));
+                List.of(new TypeName("fx." + simpleName)));
 
         CompilationOutputs.prepare(request());
 
@@ -790,10 +796,12 @@ class CompilationOutputsTest {
     @Test
     void keepsTheGeneratedSourceThatTheProcessorInventoryOfAnInterruptedCompilationNames() throws IOException {
         GenerationRequest shared = new GenerationRequest(project, List.of(project.resolve("originals")),
-                SourceFiles.classpath(), sourcesOutput, sourcesOutput, classesOutput, workDirectory, "fx:test:main");
+                SourceFiles.classpath(), sourcesOutput, sourcesOutput, classesOutput, workDirectory,
+                new CompilationId("fx:test:main"));
         generate(shared, List.of(CARRIER, "fx.Docs_"));
         CompilationOutputs.prepare(shared);
-        ManifestCodec.writeProcessorInventory(workDirectory.resolve("processor-inventory.json"), List.of("fx.Docs_"));
+        ManifestCodec.writeProcessorInventory(workDirectory.resolve("processor-inventory.json"),
+                List.of(new TypeName("fx.Docs_")));
 
         CompilationOutputs.prepare(shared);
 
@@ -811,7 +819,7 @@ class CompilationOutputsTest {
         ManifestCodec.writeOwned(workDirectory.resolve(INVENTORY), new OwnedOutputs(2,
                 List.of("fx/Docs_.java"), List.of(), List.of(PUBLISHED), List.of()));
         ManifestCodec.writeProcessorInventory(workDirectory.resolve("processor-inventory.json"),
-                List.of("fx.Docs_", "fx.Other_"));
+                List.of(new TypeName("fx.Docs_"), new TypeName("fx.Other_")));
         Path other = write(processorSourcesOutput.resolve("fx/Other_.java"),
                 "package fx;\npublic final class Other_ { }\n".getBytes(StandardCharsets.UTF_8));
 
@@ -823,7 +831,7 @@ class CompilationOutputsTest {
     /** The request every test runs against: five roots that share no parent but the temporary file system. */
     private GenerationRequest request() {
         return new GenerationRequest(project, List.of(project.resolve("originals")), SourceFiles.classpath(),
-                sourcesOutput, processorSourcesOutput, classesOutput, workDirectory, "fx:test:main");
+                sourcesOutput, processorSourcesOutput, classesOutput, workDirectory, new CompilationId("fx:test:main"));
     }
 
     /** Writes the manifest of a compilation that owns {@code ownedSources}, as {@link #manifest} describes it. */
@@ -833,10 +841,10 @@ class CompilationOutputsTest {
 
     /** A manifest describing a compilation that owns {@code ownedSources} and writes its inventory in work. */
     private CompileManifest manifest(List<String> ownedSources) {
-        ExportIndex local = new ExportIndex(2, ToolVersion.current(), "fx:test:main",
+        ExportIndex local = new ExportIndex(2, ToolVersion.current(), new CompilationId("fx:test:main"),
                 new GenerationModel(List.of(), List.of()), List.of());
         return new CompileManifest(2, ToolVersion.current(), local, List.of(),
-                workDirectory.resolve("processor-inventory.json").toString(), ownedSources);
+                workDirectory.resolve("processor-inventory.json"), ownedSources);
     }
 
     /**
@@ -847,7 +855,7 @@ class CompilationOutputsTest {
         List<GeneratedSource> sources = new ArrayList<>();
         List<String> owned = new ArrayList<>();
         for (String type : types) {
-            sources.add(new GeneratedSource(type, "// " + type + "\n"));
+            sources.add(new GeneratedSource(new TypeName(type), "// " + type + "\n"));
             owned.add(type.replace('.', '/') + ".java");
         }
         GenerationOutput.publish(request, sources, manifest(owned), List.of());
@@ -955,20 +963,16 @@ class CompilationOutputsTest {
      */
     private static void writeProcessorInventoryNamingAnUnusableName(Path file, String inventory)
             throws IOException {
-        switch (inventory) {
-            case "NUL in a name" -> ManifestCodec.writeProcessorInventory(file, List.of("fx.Old_", "fx.Old_\u0000"));
-            case "a path" -> ManifestCodec.writeProcessorInventory(file, List.of("fx.Old_", "../outside/Victim"));
-            case "an empty name" -> ManifestCodec.writeProcessorInventory(file, List.of("fx.Old_", ""));
-            case "a Windows path" -> ManifestCodec.writeProcessorInventory(file, List.of("fx.Old_", "C:\\x"));
-            default -> throw new IllegalArgumentException(inventory);
-        }
+        TypeName invalid = new TypeName(Map.of("NUL in a name", "fx.Old_\u0000", "a path", "../outside/Victim",
+                "an empty name", "", "a Windows path", "C:\\x").get(inventory));
+        ManifestCodec.writeProcessorInventory(file, List.of(new TypeName("fx.Old_"), invalid));
     }
 
     /** The provisional index the processor writes through the Filer, and the bytes it must be promoted with. */
     private byte[] writeProvisionalIndex() throws IOException {
         Path pending = classesOutput.resolve(PENDING);
         Files.createDirectories(pending.getParent());
-        ManifestCodec.writeExports(pending, new ExportIndex(2, ToolVersion.current(), "fx:test:main",
+        ManifestCodec.writeExports(pending, new ExportIndex(2, ToolVersion.current(), new CompilationId("fx:test:main"),
                 new GenerationModel(List.of(), List.of()), List.of()));
         return Files.readAllBytes(pending);
     }

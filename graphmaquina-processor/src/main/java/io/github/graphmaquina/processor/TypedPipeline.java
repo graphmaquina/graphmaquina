@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.processor.gen.BoundInvocation;
 import java.util.Map;
 import javax.lang.model.util.Elements;
@@ -24,7 +25,7 @@ final class TypedPipeline {
             Signatures signatures, EffectiveMethods effective, BoundInvocation invocations,
             MissingExportIndex missingIndex, Diagnostics diagnostics) {
         StructuralChecks structure = new StructuralChecks(signatures, diagnostics);
-        Map<String, SymbolDescriptor> symbols = SymbolResolver.symbols(manifest);
+        Map<TypeName, SymbolDescriptor> symbols = SymbolResolver.symbols(manifest);
         VocabularyRegistry vocabulary = new VocabularyRegistry(manifest, elements);
         PropertyResolver propertyResolver = new PropertyResolver(symbols, missingIndex, signatures,
                 new Accessors(signatures), diagnostics);

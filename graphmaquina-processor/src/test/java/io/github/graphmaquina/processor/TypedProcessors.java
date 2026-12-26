@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.annotation.internal.SymbolKind;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.processor.gen.BoundInvocation;
 import io.github.graphmaquina.processor.model.Binding;
 import io.github.graphmaquina.processor.model.MachineTypes;
@@ -14,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
+import java.util.stream.Collectors;
 import javax.annotation.processing.AbstractProcessor;
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.annotation.processing.RoundEnvironment;
@@ -111,7 +113,8 @@ public final class TypedProcessors {
 
         @Override
         public Set<String> getSupportedAnnotationTypes() {
-            return registry.supportedAnnotationTypes();
+            return registry.supportedAnnotationTypes().stream().map(TypeName::value)
+                    .collect(Collectors.toUnmodifiableSet());
         }
 
         @Override
@@ -129,7 +132,7 @@ public final class TypedProcessors {
             Types types = processingEnv.getTypeUtils();
             Signatures signatures = new Signatures(elements, types);
             Diagnostics diagnostics = new Diagnostics(processingEnv);
-            Map<String, SymbolDescriptor> symbols = SymbolResolver.symbols(registry.manifest().orElseThrow());
+            Map<TypeName, SymbolDescriptor> symbols = SymbolResolver.symbols(registry.manifest().orElseThrow());
             MissingExportIndex missingIndex = new MissingExportIndex(elements, processingEnv.getFiler());
             BoundInvocation invocations = new BoundInvocation(elements, types);
             SymbolResolver methods = new SymbolResolver(symbols, missingIndex, signatures,

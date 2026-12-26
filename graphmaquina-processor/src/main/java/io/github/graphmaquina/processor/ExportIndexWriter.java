@@ -7,15 +7,16 @@ import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.tools.FileObject;
 import javax.tools.StandardLocation;
@@ -63,14 +64,15 @@ final class ExportIndexWriter {
      * compiles implicitly, from the source path, instead of being handed it. One that was handed is reported by
      * javac, which refuses, once processing is over, a value of its declarations that no round resolved.
      */
-    void publish(CompileManifest manifest, Set<String> verifiedLocalTypes, Set<String> handedMachines,
-            Set<String> generatedQualifiedNames) {
-        Set<String> unverified = unverified(manifest.local(), verifiedLocalTypes);
-        Set<String> unprocessed = new LinkedHashSet<>(unverified);
+    void publish(CompileManifest manifest, Set<TypeName> verifiedLocalTypes, Set<TypeName> handedMachines,
+            Set<TypeName> generatedQualifiedNames) {
+        Set<TypeName> unverified = unverified(manifest.local(), verifiedLocalTypes);
+        Set<TypeName> unprocessed = new LinkedHashSet<>(unverified);
         unprocessed.removeAll(handedMachines);
         if (!unprocessed.isEmpty()) {
             diagnostics.error(DiagnosticCode.SG602,
-                    "the index of this compilation names " + String.join(", ", unprocessed)
+                    "the index of this compilation names "
+                    + unprocessed.stream().map(TypeName::value).collect(Collectors.joining(", "))
                     + ", which this compilation never processed: javac does not process a source it compiles"
                     + " implicitly, from the source path, so pass every source of the compilation to javac");
             return;
@@ -85,8 +87,8 @@ final class ExportIndexWriter {
     }
 
     /** Every machine and every symbol {@code index} names that this compilation did not verify, in index order. */
-    private static Set<String> unverified(ExportIndex index, Set<String> verifiedLocalTypes) {
-        Set<String> unverified = new LinkedHashSet<>();
+    private static Set<TypeName> unverified(ExportIndex index, Set<TypeName> verifiedLocalTypes) {
+        Set<TypeName> unverified = new LinkedHashSet<>();
         for (GraphDescriptor graph : index.model().graphs()) {
             if (!verifiedLocalTypes.contains(graph.facade())) {
                 unverified.add(graph.facade());
@@ -133,15 +135,14 @@ final class ExportIndexWriter {
      * reads it to know which outputs of the compilation this processor owns, and the codec writes it, so the
      * format has exactly one definition.
      */
-    private void writeInventory(String inventory, Set<String> generatedQualifiedNames) {
+    private void writeInventory(Path inventory, Set<TypeName> generatedQualifiedNames) {
         try {
-            Path file = Path.of(inventory);
-            Path parent = file.getParent();
+            Path parent = inventory.getParent();
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            ManifestCodec.writeProcessorInventory(file, List.copyOf(generatedQualifiedNames));
-        } catch (IOException | InvalidPathException failure) {
+            ManifestCodec.writeProcessorInventory(inventory, List.copyOf(generatedQualifiedNames));
+        } catch (IOException failure) {
             diagnostics.error(DiagnosticCode.SG599, "could not write the processor inventory " + inventory + ": "
                     + failure.getMessage());
         }

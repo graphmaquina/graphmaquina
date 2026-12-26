@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor.gen;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -169,12 +170,13 @@ final class Names {
         types.putIfAbsent(type.getQualifiedName().toString(), packageOf(type).getQualifiedName().toString());
     }
 
-    /**
-     * The same for a top-level type known by its qualified name only, whose package is everything before the last dot.
-     */
-    static void claim(Map<String, String> types, String qualifiedName) {
-        int dot = qualifiedName.lastIndexOf('.');
-        types.putIfAbsent(qualifiedName, dot < 0 ? "" : qualifiedName.substring(0, dot));
+    /** The same for a top-level type known by its qualified name only. */
+    static void claim(Map<String, String> types, TypeName topLevel) {
+        types.putIfAbsent(topLevel.value(), topLevel.topLevelPackage().value());
+    }
+
+    static void claim(Map<String, String> types, String topLevel) {
+        claim(types, new TypeName(topLevel));
     }
 
     /**
@@ -202,6 +204,14 @@ final class Names {
         int dot = name.indexOf('.');
         expressions.putIfAbsent(dot < 0 ? name : name.substring(0, dot), qualifiedName);
         return name;
+    }
+
+    String of(TypeName type) {
+        return of(type.value());
+    }
+
+    String qualifier(TypeName type) {
+        return qualifier(type.value());
     }
 
     /**

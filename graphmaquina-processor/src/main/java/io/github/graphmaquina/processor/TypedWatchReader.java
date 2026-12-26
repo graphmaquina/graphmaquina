@@ -1,10 +1,12 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
+import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Watch;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.When;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.processor.model.Binding;
+import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import io.github.graphmaquina.processor.model.Property;
 import io.github.graphmaquina.processor.model.RuleKind;
@@ -134,7 +136,7 @@ final class TypedWatchReader {
      * watch. {@code SG509} otherwise, naming each type that package cannot access.
      */
     private boolean reachable(TypeElement facade, AnnotationMirror watch, MachineTypes peer) {
-        String packageName = Accessibility.packageOf(facade);
+        PackageName packageName = ElementNames.packageOf(facade);
         Set<String> inaccessible = new LinkedHashSet<>();
         for (TypeMirror type : List.of(peer.entity(), peer.states(), peer.transitions())) {
             inaccessible.addAll(Accessibility.inaccessible(type, packageName));
@@ -144,7 +146,7 @@ final class TypedWatchReader {
         }
         DiagnosticAnchor.of(facade, watch).report(diagnostics, DiagnosticCode.SG509, peer.facade().getQualifiedName()
                 + " is watched with " + String.join(" and ", inaccessible) + ", which "
-                + Accessibility.describe(packageName) + ", where the companion of " + facade.getSimpleName()
+                + packageName.describe() + ", where the companion of " + facade.getSimpleName()
                 + " is generated, cannot access: make " + (inaccessible.size() == 1 ? "it" : "them") + " public");
         return false;
     }

@@ -9,6 +9,7 @@ import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.LiteralTree;
 import com.sun.source.util.JavacTask;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
+import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -40,9 +41,9 @@ class CompilationMarkerEmitterTest {
     @Test
     void carriesAnIdentifierWithLineBreaksAndControlCharactersExactly() throws IOException {
         String compilationId = "acme:docs\nmain\r\t\001\037\177\200\205\237 \"quoted\" \\u0022 café";
-        GeneratedSource carrier = CompilationMarkerEmitter.emit(compilationId);
-        Path file = SourceFiles.write(directory.resolve("generated"),
-                Map.of(carrier.qualifiedName(), carrier.content())).get(0);
+        GeneratedSource carrier = CompilationMarkerEmitter.emit(new CompilationId(compilationId));
+        Path file = SourceFiles.write(directory.resolve("generated"), Map.of(carrier.type().value(), carrier.content()))
+                .get(0);
 
         SourceFiles.Compilation compilation = SourceFiles.compileStrict(List.of(file), directory.resolve("classes"));
 

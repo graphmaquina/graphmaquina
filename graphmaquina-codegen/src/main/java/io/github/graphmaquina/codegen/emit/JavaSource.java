@@ -1,5 +1,7 @@
 package io.github.graphmaquina.codegen.emit;
 
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.Collection;
 import java.util.List;
 
@@ -52,13 +54,13 @@ final class JavaSource {
      * import per entry of {@code imports}, in the order given. Each of the two parts is followed by a blank line
      * when it is written, so the unnamed package without imports writes nothing.
      */
-    void header(String packageName, Collection<String> imports) {
-        if (!packageName.isEmpty()) {
+    void header(PackageName packageName, Collection<TypeName> imports) {
+        if (!packageName.isUnnamed()) {
             line("package " + packageName + ";");
             line("");
         }
         if (!imports.isEmpty()) {
-            for (String type : imports) {
+            for (TypeName type : imports) {
                 line("import " + type + ";");
             }
             line("");

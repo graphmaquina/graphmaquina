@@ -8,6 +8,7 @@ import io.github.graphmaquina.codegen.ToolVersion;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,8 +32,8 @@ class StaleClaimsTest {
     @Test
     void refusesAnIndexAnotherToolVersionWrote() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
-        ManifestEdits.local(prepared, (ExportIndex index) -> new ExportIndex(index.schemaVersion(), "0.0.0-another",
-                index.compilationId(), index.model(), index.annotationTypes()));
+        ManifestEdits.local(prepared, (ExportIndex index) -> new ExportIndex(index.schemaVersion(),
+                new ToolVersion("0.0.0-another"), index.compilationId(), index.model(), index.annotationTypes()));
 
         assertRefused(prepared, "carries the index of fx:test:main, written by StateGraph 0.0.0-another, but this"
                 + " processor is StateGraph " + ToolVersion.current());
@@ -60,7 +61,7 @@ class StaleClaimsTest {
     void refusesAListedTypeThatIsNoAnnotation() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
         ManifestEdits.local(prepared, (ExportIndex index) -> ManifestEdits.index(index, index.model().graphs(),
-                index.model().symbols(), List.of("fx.Doc")));
+                index.model().symbols(), List.of(new TypeName("fx.Doc"))));
 
         assertRefused(prepared, "lists the annotation type fx.Doc, which this compilation does not declare as an"
                 + " annotation");
@@ -72,7 +73,7 @@ class StaleClaimsTest {
         sources.put("fx.Own", "package fx;\npublic final class Own {\n    public @interface Mark { }\n}\n");
         Compilation.Prepared prepared = Compilation.prepare(sources);
         ManifestEdits.local(prepared, (ExportIndex index) -> ManifestEdits.index(index, index.model().graphs(),
-                index.model().symbols(), List.of("fx.Own.Mark")));
+                index.model().symbols(), List.of(new TypeName("fx.Own.Mark"))));
 
         assertRefused(prepared, "lists fx.Own.Mark as generated vocabulary, but that type carries no"
                 + " @GeneratedVocabulary metadata");
@@ -82,7 +83,7 @@ class StaleClaimsTest {
     void refusesTheVocabularyOfAMachineTheIndexLeavesOut() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
         ManifestEdits.local(prepared, (ExportIndex index) -> ManifestEdits.index(index, List.of(),
-                index.model().symbols(), List.of("fx.DocsGraph.Transition")));
+                index.model().symbols(), List.of(new TypeName("fx.DocsGraph.Transition"))));
 
         assertRefused(prepared, "lists fx.DocsGraph.Transition, whose machine fx.Docs it does not describe");
     }
@@ -91,8 +92,8 @@ class StaleClaimsTest {
     void refusesTheVocabularyOfAPairTheMachineNoLongerDeclares() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.watching());
         ManifestEdits.local(prepared, (ExportIndex index) -> ManifestEdits.index(index,
-                index.model().graphs().stream().map(StaleClaimsTest::withoutPeers).toList(),
-                index.model().symbols(), List.of("fx.DocsPages.Watch")));
+                index.model().graphs().stream().map(StaleClaimsTest::withoutPeers).toList(), index.model().symbols(),
+                List.of(new TypeName("fx.DocsPages.Watch"))));
 
         assertRefused(prepared, "lists fx.DocsPages.Watch, whose peer fx.Pages is not a peer of fx.Docs");
     }
@@ -100,9 +101,9 @@ class StaleClaimsTest {
     @Test
     void refusesASymbolNoSourceDeclares() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
-        ManifestEdits.symbol(prepared, PUBLISH, (SymbolDescriptor symbol) -> new SymbolDescriptor(
-                "fx.DocActionsRefs.Retired", symbol.host(), symbol.member(), symbol.kinds(), symbol.candidates(),
-                symbol.property(), symbol.origin()));
+        ManifestEdits.symbol(prepared, PUBLISH, (SymbolDescriptor symbol) ->
+                new SymbolDescriptor(new TypeName("fx.DocActionsRefs.Retired"), symbol.host(), symbol.member(),
+                symbol.kinds(), symbol.candidates(), symbol.property(), symbol.origin()));
 
         assertRefused(prepared,
                 "describes the symbol fx.DocActionsRefs.Retired, which this compilation does not declare");

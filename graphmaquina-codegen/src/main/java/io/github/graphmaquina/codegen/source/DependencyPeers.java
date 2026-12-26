@@ -6,12 +6,16 @@ import io.github.graphmaquina.codegen.manifest.PublishedEntries;
 import io.github.graphmaquina.codegen.manifest.PublishedIndex;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.MachineParameter;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
@@ -79,11 +83,11 @@ final class DependencyPeers {
      */
     static List<GraphDescriptor> resolve(DeclarationIndex index, List<MachineHeaders.Resolved> machines,
             List<PublishedIndex> dependencies, Path classesOutput) {
-        Map<String, GraphDescriptor> peers = new LinkedHashMap<>();
+        Map<TypeName, GraphDescriptor> peers = new LinkedHashMap<>();
         for (MachineHeaders.Resolved owner : machines) {
             for (TypeHeader peer : owner.peers()) {
                 if (machines.stream().noneMatch((MachineHeaders.Resolved machine) -> machine.facade() == peer)) {
-                    String name = peer.canonicalName();
+                    TypeName name = peer.canonicalName();
                     Optional<PublishedIndex> published = peer.origin().isEmpty()
                             ? describing(dependencies, name)
                             : Optional.empty();
@@ -141,14 +145,14 @@ final class DependencyPeers {
     /**
      * What this classpath lacks of {@code peer}, a binary whose facade passes {@code Machine} no two enums it declares:
      * the first type the facade passes as either enum that it does not declare, as
-     * {@link MachineHeaders#undeclaredEnum} finds it, or else a supertype it does not declare when no supertype it
-     * declares takes the facade to {@code Machine}, as {@link MachineHeaders#undeclaredSupertype} finds it. Empty
+     * {@link MachineHeaders#describeUndeclaredEnum} finds it, or else a supertype it does not declare when no supertype
+     * it declares takes the facade to {@code Machine}, as {@link MachineHeaders#undeclaredSupertype} finds it. Empty
      * when it lacks neither.
      */
     private static Optional<String> missing(DeclarationIndex index, TypeHeader peer) {
-        return MachineHeaders.undeclaredEnum(index, peer)
-                .map((String type) -> type + " that it passes to Machine is missing from this classpath")
-                .or(() -> MachineHeaders.undeclaredSupertype(index, peer).map((String type) -> "its supertype " + type
+        return MachineHeaders.describeUndeclaredEnum(index, peer)
+                .map((String description) -> description + " that it passes to Machine is missing from this classpath")
+                .or(() -> MachineHeaders.undeclaredSupertype(index, peer).map((TypeName type) -> "its supertype " + type
                         + " is missing from this classpath, and it reaches Machine through no supertype this"
                         + " classpath declares"));
     }
@@ -159,14 +163,15 @@ final class DependencyPeers {
      * nothing.
      */
     private static Optional<String> staleness(GraphDescriptor descriptor, MachineHeaders.Enums enums) {
-        String state = enums.state().canonicalName();
-        String transition = enums.transition().canonicalName();
+        TypeName state = enums.state().canonicalName();
+        TypeName transition = enums.transition().canonicalName();
         if (!state.equals(descriptor.stateType()) || !transition.equals(descriptor.transitionType())) {
             return Optional.of(describedOver(descriptor) + ", but it extends Machine over " + state + " and "
                     + transition);
         }
-        return constants(MachineParameter.STATE, enums.state(), descriptor.states())
-                .or(() -> constants(MachineParameter.TRANSITION, enums.transition(), descriptor.transitions()));
+        return constants(MachineParameter.STATE, enums.state(), StateName::new, descriptor.states())
+                .or(() -> constants(MachineParameter.TRANSITION, enums.transition(),
+                        TransitionName::new, descriptor.transitions()));
     }
 
     /** What an index says of the enums it describes the machine of {@code descriptor} over. */
@@ -174,12 +179,16 @@ final class DependencyPeers {
         return "describes it over " + descriptor.stateType() + " and " + descriptor.transitionType();
     }
 
-    /** What an index that gives {@code type}, passed for {@code parameter}, the constants {@code claimed} contradicts. */
-    private static Optional<String> constants(MachineParameter parameter, TypeHeader type, List<String> claimed) {
-        return type.constants().equals(claimed)
+    /**
+     * What an index that gives {@code type}, passed for {@code parameter}, the constants {@code claimed} contradicts,
+     * each constant as the {@code name} it is there.
+     */
+    private static <N> Optional<String> constants(MachineParameter parameter, TypeHeader type,
+            Function<String, N> name, List<N> claimed) {
+        List<N> declared = MachineHeaders.constants(type, name);
+        return declared.equals(claimed)
                 ? Optional.empty()
-                : Optional.of(PublishedEntries.staleConstants(type.canonicalName(), parameter, claimed,
-                        type.constants()));
+                : Optional.of(PublishedEntries.staleConstants(type.canonicalName(), parameter, claimed, declared));
     }
 
     /**
@@ -194,7 +203,7 @@ final class DependencyPeers {
      */
     private static CodegenException unresolved(DeclarationIndex index, TypeHeader peer, GraphDescriptor owner,
             Path classesOutput) {
-        String name = peer.canonicalName();
+        TypeName name = peer.canonicalName();
         Optional<Path> entry = index.classpathEntry(peer);
         boolean dependencyMachine = peer.origin().isEmpty()
                 && entry.filter((Path read) -> PublishedEntries.sameFile(read, classesOutput)).isEmpty()
@@ -212,14 +221,14 @@ final class DependencyPeers {
     }
 
     /** The first index of {@code dependencies} that describes the machine {@code facade}. */
-    private static Optional<PublishedIndex> describing(List<PublishedIndex> dependencies, String facade) {
+    private static Optional<PublishedIndex> describing(List<PublishedIndex> dependencies, TypeName facade) {
         return dependencies.stream()
                 .filter((PublishedIndex published) -> descriptor(published, facade).isPresent())
                 .findFirst();
     }
 
     /** The descriptor of the machine {@code facade} in {@code published}, the first if it lists that machine twice. */
-    private static Optional<GraphDescriptor> descriptor(PublishedIndex published, String facade) {
+    private static Optional<GraphDescriptor> descriptor(PublishedIndex published, TypeName facade) {
         return published.index().model().graphs().stream()
                 .filter((GraphDescriptor graph) -> graph.facade().equals(facade))
                 .findFirst();

@@ -6,6 +6,7 @@ import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -51,17 +52,17 @@ final class ManifestEdits {
 
     /** {@code index} describing {@code graphs} and {@code symbols}, and listing {@code annotationTypes}. */
     static ExportIndex index(ExportIndex index, List<GraphDescriptor> graphs, List<SymbolDescriptor> symbols,
-            List<String> annotationTypes) {
+            List<TypeName> annotationTypes) {
         return new ExportIndex(index.schemaVersion(), index.toolVersion(), index.compilationId(),
                 new GenerationModel(graphs, symbols), annotationTypes);
     }
 
     /** Rewrites what the local index says of the symbol {@code qualifiedName}. */
     static void symbol(Compilation.Prepared prepared, String qualifiedName, UnaryOperator<SymbolDescriptor> edit) {
-        local(prepared, (ExportIndex index) -> index(index, index.model().graphs(), index.model().symbols().stream()
-                .map((SymbolDescriptor symbol) -> symbol.qualifiedName().equals(qualifiedName)
-                        ? edit.apply(symbol) : symbol)
-                .toList(), index.annotationTypes()));
+        local(prepared, (ExportIndex index) -> index(index, index.model().graphs(),
+                index.model().symbols().stream().map((SymbolDescriptor symbol) ->
+                symbol.qualifiedName().equals(new TypeName(qualifiedName)) ? edit.apply(symbol) : symbol).toList(),
+                index.annotationTypes()));
     }
 
     /** Rewrites the original source of {@code qualifiedName}, which the generator has already read. */

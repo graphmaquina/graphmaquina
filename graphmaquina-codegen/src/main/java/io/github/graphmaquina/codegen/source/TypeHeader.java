@@ -1,6 +1,13 @@
 package io.github.graphmaquina.codegen.source;
 
 import io.github.graphmaquina.codegen.model.SourceLocation;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.ModuleName;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.SpelledName;
+import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.name.TypeParameterName;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -35,9 +42,9 @@ import lombok.NonNull;
  * @param scope the lexical context this header's spelled names resolve in
  * @param origin the declaration's position in its original source, absent for a classpath header
  */
-public record TypeHeader(@NonNull String canonicalName, @NonNull ElementKind kind, Set<Modifier> modifiers,
-        List<String> typeParameters, List<TypeUse> supertypes, List<Member> members,
-        List<Marker> markers, List<LocalMarker> localMarkers, List<String> constants, @NonNull Scope scope,
+public record TypeHeader(@NonNull TypeName canonicalName, @NonNull ElementKind kind, Set<Modifier> modifiers,
+        List<TypeParameterName> typeParameters, List<TypeUse> supertypes, List<Member> members,
+        List<Marker> markers, List<LocalMarker> localMarkers, List<MemberName> constants, @NonNull Scope scope,
         @NonNull Optional<SourceLocation> origin) {
 
     public TypeHeader {
@@ -52,12 +59,12 @@ public record TypeHeader(@NonNull String canonicalName, @NonNull ElementKind kin
 
     /** The identity of the type parameter this declaration declares at {@code position}. */
     public TypeParameterKey parameterKey(int position) {
-        return new TypeParameterKey(canonicalName, position);
+        return new TypeParameterKey(new TypeParameterKey.OfType(canonicalName), position);
     }
 
     /** The last segment of the canonical name. */
-    public String simpleName() {
-        return canonicalName.substring(canonicalName.lastIndexOf('.') + 1);
+    public SimpleName simpleName() {
+        return canonicalName.simpleName();
     }
 
     /**
@@ -72,9 +79,9 @@ public record TypeHeader(@NonNull String canonicalName, @NonNull ElementKind kin
      * @param markers the annotations written on the member
      * @param origin the member's position in its original source, absent for a classpath header
      */
-    public record Member(@NonNull String name, @NonNull ElementKind kind, Set<Modifier> modifiers,
-            List<String> typeParameters, List<TypeUse> parameterTypes, @NonNull TypeUse type, List<Marker> markers,
-            @NonNull Optional<SourceLocation> origin) {
+    public record Member(@NonNull MemberName name, @NonNull ElementKind kind, Set<Modifier> modifiers,
+            List<TypeParameterName> typeParameters, List<TypeUse> parameterTypes, @NonNull TypeUse type,
+            List<Marker> markers, @NonNull Optional<SourceLocation> origin) {
 
         public Member {
             modifiers = Set.copyOf(modifiers);
@@ -89,11 +96,12 @@ public record TypeHeader(@NonNull String canonicalName, @NonNull ElementKind kin
      * needs that particular marker, so an annotation the generator is still about to produce never fails a
      * header that does not depend on it.
      *
-     * @param name the annotation type as spelled at the use site
+     * @param name the annotation type as spelled at the use site, by its canonical name for a classpath header
      * @param classLiterals the {@code X.class} arguments of the annotation, spelled and in order
      * @param origin the annotation's position in its original source, absent for a classpath header
      */
-    public record Marker(@NonNull String name, List<String> classLiterals, @NonNull Optional<SourceLocation> origin) {
+    public record Marker(@NonNull SpelledName name, List<SpelledName> classLiterals,
+            @NonNull Optional<SourceLocation> origin) {
 
         public Marker {
             classLiterals = List.copyOf(classLiterals);
@@ -112,7 +120,7 @@ public record TypeHeader(@NonNull String canonicalName, @NonNull ElementKind kin
      * @param localTypes the simple names of every local class the member declares, in any block: one of them may be
      *     what a name means where the annotation is written
      */
-    public record LocalMarker(@NonNull Marker marker, List<LocalScope> scopes, Set<String> localTypes) {
+    public record LocalMarker(@NonNull Marker marker, List<LocalScope> scopes, Set<SimpleName> localTypes) {
 
         public LocalMarker {
             scopes = List.copyOf(scopes);
@@ -131,7 +139,7 @@ public record TypeHeader(@NonNull String canonicalName, @NonNull ElementKind kin
      *     member of the type of an expression. The supertype of the class body of an enum constant is its enum, whose
      *     body is the next one out, so such a body spells none.
      */
-    public record LocalScope(List<String> memberTypes, Optional<List<String>> supertypes) {
+    public record LocalScope(List<SimpleName> memberTypes, Optional<List<SpelledName>> supertypes) {
 
         public LocalScope {
             memberTypes = List.copyOf(memberTypes);
@@ -143,17 +151,17 @@ public record TypeHeader(@NonNull String canonicalName, @NonNull ElementKind kin
      * The lexical context a source header's spelled names resolve in. Static and non-static imports are kept
      * alike because both make a nested type reachable by its simple name.
      *
-     * @param packageName the declaring package, empty for the unnamed package and for a classpath header
+     * @param packageName the declaring package, the unnamed one for a classpath header
      * @param singleImports the fully spelled targets of every single import, for example {@code a.b.C}
      * @param onDemandImports the prefixes of every on-demand import, for example {@code a.b}
      * @param moduleImports the modules every single-module-import declaration names, Java 25 syntax, for example
      *     {@code java.base}
      */
-    public record Scope(@NonNull String packageName, List<String> singleImports, List<String> onDemandImports,
-            List<String> moduleImports) {
+    public record Scope(@NonNull PackageName packageName, List<SpelledName> singleImports,
+            List<SpelledName> onDemandImports, List<ModuleName> moduleImports) {
 
         /** The scope of a classpath header, which spells every name canonically already. */
-        public static final Scope BINARY = new Scope("", List.of(), List.of(), List.of());
+        public static final Scope BINARY = new Scope(PackageName.UNNAMED, List.of(), List.of(), List.of());
 
         public Scope {
             singleImports = List.copyOf(singleImports);

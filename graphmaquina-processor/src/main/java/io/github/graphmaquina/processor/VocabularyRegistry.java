@@ -4,9 +4,11 @@ import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Container;
 import io.github.graphmaquina.codegen.vocabulary.VocabularyAnnotation;
+import io.github.graphmaquina.processor.model.ElementNames;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -27,7 +29,7 @@ import javax.lang.model.util.Elements;
  */
 final class VocabularyRegistry {
 
-    private final Set<String> generated;
+    private final Set<TypeName> generated;
     private final Annotations annotations;
 
     VocabularyRegistry(CompileManifest manifest, Elements elements) {
@@ -64,7 +66,7 @@ final class VocabularyRegistry {
     /** The role {@code mirror} plays, or empty when its type is not vocabulary the manifest lists. */
     private Optional<VocabularyKind> kindOf(AnnotationMirror mirror) {
         TypeElement type = (TypeElement) mirror.getAnnotationType().asElement();
-        if (!generated.contains(type.getQualifiedName().toString())) {
+        if (!generated.contains(ElementNames.type(type))) {
             return Optional.empty();
         }
         return annotations.find(type, GeneratedVocabulary.class)
@@ -74,8 +76,8 @@ final class VocabularyRegistry {
     }
 
     /** Every generated annotation type of the compilation: the ones it produces and the ones it depends on. */
-    private static Set<String> generated(CompileManifest manifest) {
-        Set<String> types = new LinkedHashSet<>(manifest.local().annotationTypes());
+    private static Set<TypeName> generated(CompileManifest manifest) {
+        Set<TypeName> types = new LinkedHashSet<>(manifest.local().annotationTypes());
         for (ExportIndex dependency : manifest.dependencies()) {
             types.addAll(dependency.annotationTypes());
         }

@@ -3,6 +3,9 @@ package io.github.graphmaquina.codegen.emit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.SpelledName;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -13,23 +16,28 @@ import org.junit.jupiter.api.Test;
 class SymbolNamesTest {
     @Test
     void normalizesWordSeparatorsAndPreservesExistingCase() {
-        assertEquals("OuterInner", SymbolNames.hostName("Outer.Inner"));
-        assertEquals("HTTPActions", SymbolNames.hostName("HTTP_actions"));
-        assertEquals("Id", SymbolNames.typeName("Host", "_id"));
-        assertEquals("HasTitle", SymbolNames.typeName("Host", "has_title"));
-        assertEquals("URL", SymbolNames.typeName("Host", "URL"));
-        assertEquals("Authorize", SymbolNames.typeName("Host", "Authorize"));
-        assertEquals("HostRefs", SymbolNames.typeName("Host", "hostRefs"));
-        assertEquals("TicketsRuntime", SymbolNames.runtimeName("Tickets"));
-        assertEquals("OuterHTTPActionsRuntime", SymbolNames.runtimeName("Outer.HTTP_actions"));
-        assertEquals("OuterInnerRefs", SymbolNames.containerName("Outer.Inner"));
+        assertEquals(new SimpleName("OuterInner"), SymbolNames.hostName(new SpelledName("Outer.Inner")));
+        assertEquals(new SimpleName("HTTPActions"), SymbolNames.hostName(new SpelledName("HTTP_actions")));
+        assertEquals(new SimpleName("Id"), SymbolNames.typeName(new SimpleName("Host"), new MemberName("_id")));
+        assertEquals(new SimpleName("HasTitle"), SymbolNames.typeName(new SimpleName("Host"),
+                new MemberName("has_title")));
+        assertEquals(new SimpleName("URL"), SymbolNames.typeName(new SimpleName("Host"), new MemberName("URL")));
+        assertEquals(new SimpleName("Authorize"), SymbolNames.typeName(new SimpleName("Host"),
+                new MemberName("Authorize")));
+        assertEquals(new SimpleName("HostRefs"), SymbolNames.typeName(new SimpleName("Host"),
+                new MemberName("hostRefs")));
+        assertEquals(new SimpleName("TicketsRuntime"), SymbolNames.runtimeName(new SpelledName("Tickets")));
+        assertEquals(new SimpleName("OuterHTTPActionsRuntime"),
+                SymbolNames.runtimeName(new SpelledName("Outer.HTTP_actions")));
+        assertEquals(new SimpleName("OuterInnerRefs"), SymbolNames.containerName(new SpelledName("Outer.Inner")));
     }
 
     @Test
     void rejectsNamesThatCannotNormalizeToJavaIdentifiers() {
         for (String name : new String[] {"", "___", "_1id", "bad-name"}) {
-            assertThrows(IllegalArgumentException.class, () -> SymbolNames.hostName(name), name);
-            assertThrows(IllegalArgumentException.class, () -> SymbolNames.typeName("Host", name), name);
+            assertThrows(IllegalArgumentException.class, () -> SymbolNames.hostName(new SpelledName(name)), name);
+            assertThrows(IllegalArgumentException.class, () ->
+                    SymbolNames.typeName(new SimpleName("Host"), new MemberName(name)), name);
         }
     }
 }

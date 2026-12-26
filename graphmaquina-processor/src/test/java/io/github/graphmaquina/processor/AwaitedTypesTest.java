@@ -301,7 +301,7 @@ class AwaitedTypesTest {
         sources.put("fx.Library", LIBRARY);
         Compilation.Prepared prepared = Compilation.prepare(sources);
         Path folder = prepared.request().processorSourcesOutput()
-                .resolve(GenerationFiles.CARRIER_PACKAGE.replace('.', '/'));
+                .resolve(GenerationFiles.CARRIER_PACKAGE.value().replace('.', '/'));
         Files.createDirectories(folder.getParent());
         Files.createFile(folder);
 

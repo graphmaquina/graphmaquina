@@ -7,6 +7,7 @@ import io.github.graphmaquina.codegen.SharedTypeNames;
 import io.github.graphmaquina.processor.gen.MachineGenerator.Variables;
 import io.github.graphmaquina.processor.model.AutomaticOrderModel;
 import io.github.graphmaquina.processor.model.Binding;
+import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.MachineModel;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import io.github.graphmaquina.processor.model.Property;
@@ -93,7 +94,7 @@ final class GraphStatements {
      */
     static void structure(MachineModel model, Names names, Variables variables, BoundInvocation invocations,
                           SourceWriter out) {
-        String companion = MachineGenerator.qualifiedName(model);
+        String companion = MachineGenerator.qualifiedName(model).value();
         String structure = UnboundCollaborator.STRUCTURE;
         List<String> declarations = new ArrayList<>();
         List<String> declared = new ArrayList<>();
@@ -103,8 +104,8 @@ final class GraphStatements {
             String declaration = MachineGenerator.definitionType(child, names) + " " + name;
             declarations.add(declaration);
             declared.add(name);
-            children.add(declaration + " = " + names.qualifier(MachineGenerator.companionOf(child)) + "." + structure
-                    + "();");
+            children.add(declaration + " = " + names.qualifier(ElementNames.companionOf(child.facade())) + "."
+                    + structure + "();");
         }
         Map<String, String> receivers = new LinkedHashMap<>();
         for (TypeElement dependency : model.instanceDependencies()) {

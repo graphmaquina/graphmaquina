@@ -7,6 +7,7 @@ import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.TransitionContext;
+import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import java.util.List;
 import java.util.Optional;
@@ -140,7 +141,7 @@ final class Bindings {
         };
     }
 
-    static String expected(String name, Role role, MachineTypes machine, Optional<MachineTypes> peer) {
+    static String expected(MemberName name, Role role, MachineTypes machine, Optional<MachineTypes> peer) {
         String e = machine.entityName();
         String s = machine.statesName();
         String t = machine.transitionsName();

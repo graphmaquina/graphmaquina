@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.sun.source.util.JavacTask;
 import io.github.graphmaquina.annotation.GraphAction;
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.SpelledName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -66,21 +69,21 @@ class DeclarationIndexTest {
                 "fx.Base", "package fx; public class Base<T> { public class Inner {} }",
                 "fx.Host", "package fx; public class Host extends Host.Part { class Part extends Base<Inner> {} }")));
         try (DeclarationIndex index = DeclarationIndex.open(units, List.of())) {
-            TypeUse raw = inner(TypeUse.Declared.of("fx.Base"));
+            TypeUse raw = inner(TypeUse.Declared.of(new TypeName("fx.Base")));
 
-            assertEquals(inner(base(inner(base(raw)))), index.canonicalize(
-                    index.find("fx.Host.Part").orElseThrow(), TypeUse.Declared.of("Inner")));
+            assertEquals(inner(base(inner(base(raw)))), index.canonicalize(index.find(new TypeName("fx.Host.Part"))
+                    .orElseThrow(), TypeUse.Declared.of(new TypeName("Inner"))));
         }
     }
 
     /** The type {@code fx.Base.Inner} of {@code owner}. */
     private static TypeUse inner(TypeUse owner) {
-        return new TypeUse.Declared("fx.Base.Inner", List.of(), Optional.of(owner));
+        return new TypeUse.Declared(new SpelledName("fx.Base.Inner"), List.of(), Optional.of(owner));
     }
 
     /** The type {@code fx.Base} of {@code argument}. */
     private static TypeUse base(TypeUse argument) {
-        return new TypeUse.Declared("fx.Base", List.of(argument), Optional.empty());
+        return new TypeUse.Declared(new SpelledName("fx.Base"), List.of(argument), Optional.empty());
     }
 
     @Test
@@ -117,12 +120,12 @@ class DeclarationIndexTest {
         List<SourceUnit> units = SourceDeclarations.parse(directory,
                 SourceFiles.write(directory, Map.of("fx.Order", "package fx; public class Order {}")));
         try (DeclarationIndex index = DeclarationIndex.open(units, List.of())) {
-            TypeHeader order = index.find("fx.Order").orElseThrow();
+            TypeHeader order = index.find(new TypeName("fx.Order")).orElseThrow();
 
-            assertTrue(index.find("java.lang.AbstractStringBuilder").isPresent());
-            assertEquals(Optional.empty(), index.resolve(order, "AbstractStringBuilder"));
-            assertEquals("java.lang.StringBuilder",
-                    index.resolve(order, "StringBuilder").orElseThrow().canonicalName());
+            assertTrue(index.find(new TypeName("java.lang.AbstractStringBuilder")).isPresent());
+            assertEquals(Optional.empty(), index.resolve(order, new SpelledName("AbstractStringBuilder")));
+            assertEquals(new TypeName("java.lang.StringBuilder"),
+                    index.resolve(order, new SpelledName("StringBuilder")).orElseThrow().canonicalName());
         }
     }
 
@@ -131,11 +134,14 @@ class DeclarationIndexTest {
     void resolvesNamesInAHeaderTheCallerBuilt() {
         try (DeclarationIndex index = DeclarationIndex.open(List.of(), List.of())) {
             TypeHeader list = header("java.util.List", TypeHeader.Scope.BINARY);
-            assertEquals("java.util.ArrayDeque", index.resolve(list, "ArrayDeque").orElseThrow().canonicalName());
+            assertEquals(new TypeName("java.util.ArrayDeque"),
+                    index.resolve(list, new SpelledName("ArrayDeque")).orElseThrow().canonicalName());
 
             TypeHeader torn = header("lib.Torn",
-                    new TypeHeader.Scope("lib", List.of(), List.of("java.util", "java.awt"), List.of()));
-            CodegenException ambiguous = assertThrows(CodegenException.class, () -> index.resolve(torn, "List"));
+                    new TypeHeader.Scope(new PackageName("lib"), List.of(),
+                            List.of(new SpelledName("java.util"), new SpelledName("java.awt")), List.of()));
+            CodegenException ambiguous =
+                    assertThrows(CodegenException.class, () -> index.resolve(torn, new SpelledName("List")));
             assertEquals(DiagnosticCode.SG601, ambiguous.code());
             assertEquals("the type List is ambiguous between java.util.List and java.awt.List",
                     ambiguous.getMessage());
@@ -154,11 +160,11 @@ class DeclarationIndexTest {
                 }
                 """), directory.resolve("base.jar"));
         try (DeclarationIndex index = DeclarationIndex.open(List.of(), List.of(jar))) {
-            TypeHeader base = index.find("lib.Base").orElseThrow();
+            TypeHeader base = index.find(new TypeName("lib.Base")).orElseThrow();
             TypeHeader.Marker marker = base.members().get(0).markers().get(0);
 
             CodegenException failure = assertThrows(CodegenException.class,
-                    () -> index.marks(base, marker, GraphAction.class.getName()));
+                    () -> index.marks(base, marker, new TypeName(GraphAction.class.getName())));
 
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("the marker @" + GraphAction.class.getName() + " in lib.Base cannot be recognized: "
@@ -182,13 +188,13 @@ class DeclarationIndexTest {
                         "lib.Base", "package lib; public class Base { public fx.shop.Status status; }"),
                         directory.resolve("package.jar")));
         try (DeclarationIndex index = DeclarationIndex.open(List.of(), jars)) {
-            TypeHeader base = index.find("lib.Base").orElseThrow();
-            TypeHeader status = index.resolve(base, "fx.shop.Status").orElseThrow();
-            TypeHeader shop = index.find("fx.shop").orElseThrow();
+            TypeHeader base = index.find(new TypeName("lib.Base")).orElseThrow();
+            TypeHeader status = index.resolve(base, new SpelledName("fx.shop.Status")).orElseThrow();
+            TypeHeader shop = index.find(new TypeName("fx.shop")).orElseThrow();
 
             assertEquals(Optional.of("fx.shop is not public and belongs to package fx"),
-                    index.inaccessibility(shop, "app"));
-            assertEquals(Optional.empty(), index.inaccessibility(status, "app"));
+                    index.inaccessibility(shop, new PackageName("app")));
+            assertEquals(Optional.empty(), index.inaccessibility(status, new PackageName("app")));
         }
     }
 
@@ -212,7 +218,8 @@ class DeclarationIndexTest {
 
     /** A public class named {@code canonicalName} whose names mean what {@code scope} gives, built by hand. */
     private static TypeHeader header(String canonicalName, TypeHeader.Scope scope) {
-        return new TypeHeader(canonicalName, ElementKind.CLASS, Set.of(Modifier.PUBLIC), List.of(), List.of(),
+        return new TypeHeader(new TypeName(canonicalName), ElementKind.CLASS, Set.of(Modifier.PUBLIC), List.of(),
+                List.of(),
                 List.of(), List.of(), List.of(), List.of(), scope, Optional.empty());
     }
 
@@ -233,9 +240,9 @@ class DeclarationIndexTest {
         assertEquals(expected, parametersAccordingToJavac(files));
 
         try (DeclarationIndex index = DeclarationIndex.open(SourceDeclarations.parse(directory, files), List.of())) {
-            TypeHeader host = index.find("fx.Host").orElseThrow();
+            TypeHeader host = index.find(new TypeName("fx.Host")).orElseThrow();
             assertEquals(expected, host.members().get(0).parameterTypes().stream()
-                    .map((TypeUse use) -> index.canonicalize(host, use).render()).toList());
+                    .map((TypeUse use) -> index.canonicalize(host, use).render().value()).toList());
         }
     }
 

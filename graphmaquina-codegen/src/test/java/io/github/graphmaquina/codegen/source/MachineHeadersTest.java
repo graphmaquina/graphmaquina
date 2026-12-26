@@ -9,7 +9,15 @@ import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.name.TypeParameterName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -73,12 +81,13 @@ class MachineHeadersTest {
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            GraphDescriptor descriptor = MachineHeaders.resolve(index, "fx.Orders");
-            assertEquals("fx.Order", descriptor.entityType());
-            assertEquals("fx.Status", descriptor.stateType());
-            assertEquals(List.of("NEW", "DONE"), descriptor.states());
-            assertEquals("fx.DocTransition", descriptor.transitionType());
-            assertEquals(List.of("SUBMIT", "PUBLISH", "ARCHIVE"), descriptor.transitions());
+            GraphDescriptor descriptor = MachineHeaders.resolve(index, new TypeName("fx.Orders"));
+            assertEquals(new RenderedType("fx.Order"), descriptor.entityType());
+            assertEquals(new TypeName("fx.Status"), descriptor.stateType());
+            assertEquals(List.of(new StateName("NEW"), new StateName("DONE")), descriptor.states());
+            assertEquals(new TypeName("fx.DocTransition"), descriptor.transitionType());
+            assertEquals(List.of(new TransitionName("SUBMIT"), new TransitionName("PUBLISH"),
+                    new TransitionName("ARCHIVE")), descriptor.transitions());
             assertEquals(List.of(), descriptor.peers());
             assertEquals("fx/Orders.java", descriptor.origin().path());
             assertEquals(3L, descriptor.origin().line());
@@ -104,7 +113,8 @@ class MachineHeadersTest {
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            assertEquals(List.of("fx.Bills"), MachineHeaders.resolve(index, "fx.Orders").peers());
+            assertEquals(List.of(new TypeName("fx.Bills")),
+                    MachineHeaders.resolve(index, new TypeName("fx.Orders")).peers());
         }
     }
 
@@ -132,7 +142,7 @@ class MachineHeadersTest {
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             CodegenException failure = assertThrows(CodegenException.class,
-                    () -> MachineHeaders.resolve(index, "fx.Orders"));
+                    () -> MachineHeaders.resolve(index, new TypeName("fx.Orders")));
 
             assertEquals(DiagnosticCode.SG608, failure.code());
             assertEquals("fx.Bills is declared twice as a peer of fx.Orders", failure.getMessage());
@@ -151,7 +161,8 @@ class MachineHeadersTest {
         List<SourceUnit> units = SourceDeclarations.parse(directory, SourceFiles.write(directory, sources));
 
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            assertEquals(List.of("fx.Bills", "fx.Acts"), MachineHeaders.resolve(index, "fx.Orders").peers());
+            assertEquals(List.of(new TypeName("fx.Bills"), new TypeName("fx.Acts")),
+                    MachineHeaders.resolve(index, new TypeName("fx.Orders")).peers());
         }
     }
 
@@ -170,7 +181,8 @@ class MachineHeadersTest {
         List<SourceUnit> units = SourceDeclarations.parse(directory, SourceFiles.write(directory, sources));
 
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            assertEquals("fx.Bases.Change", MachineHeaders.resolve(index, "fx.Orders").transitionType());
+            assertEquals(new TypeName("fx.Bases.Change"),
+                    MachineHeaders.resolve(index, new TypeName("fx.Orders")).transitionType());
         }
     }
 
@@ -228,7 +240,7 @@ class MachineHeadersTest {
 
             try (DeclarationIndex index = DeclarationIndex.open(SourceDeclarations.parse(root, files),
                     SourceFiles.classpath())) {
-                assertEquals(facade, MachineHeaders.resolve(index, facade).facade());
+                assertEquals(new TypeName(facade), MachineHeaders.resolve(index, new TypeName(facade)).facade());
             }
         }
     }
@@ -246,8 +258,8 @@ class MachineHeadersTest {
     private CodegenException refusal(Map<String, String> sources, String facade) {
         List<SourceUnit> units = SourceDeclarations.parse(directory, SourceFiles.write(directory, sources));
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            CodegenException failure =
-                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, facade));
+            CodegenException failure = assertThrows(CodegenException.class,
+                    () -> MachineHeaders.resolve(index, new TypeName(facade)));
             assertEquals(DiagnosticCode.SG601, failure.code());
             return failure;
         }
@@ -293,11 +305,11 @@ class MachineHeadersTest {
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            GraphDescriptor graph = MachineHeaders.resolve(index, "com.Acme.docs.Orders");
-            assertEquals("com.Acme.docs.Orders", graph.facade());
-            assertEquals("com.Acme.docs", graph.packageName());
-            assertEquals("com.Acme.docs.Status", graph.stateType());
-            assertEquals("com.Acme.docs.DocTransition", graph.transitionType());
+            GraphDescriptor graph = MachineHeaders.resolve(index, new TypeName("com.Acme.docs.Orders"));
+            assertEquals(new TypeName("com.Acme.docs.Orders"), graph.facade());
+            assertEquals(new PackageName("com.Acme.docs"), graph.packageName());
+            assertEquals(new TypeName("com.Acme.docs.Status"), graph.stateType());
+            assertEquals(new TypeName("com.Acme.docs.DocTransition"), graph.transitionType());
         }
     }
 
@@ -326,11 +338,11 @@ class MachineHeadersTest {
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            GraphDescriptor graph = MachineHeaders.resolve(index, "fx.Orders");
-            assertEquals("fx.Order", graph.entityType());
-            assertEquals("fx.Status", graph.stateType());
-            assertEquals("fx.DocTransition", graph.transitionType());
-            assertEquals(List.of("fx.Bills"), graph.peers());
+            GraphDescriptor graph = MachineHeaders.resolve(index, new TypeName("fx.Orders"));
+            assertEquals(new RenderedType("fx.Order"), graph.entityType());
+            assertEquals(new TypeName("fx.Status"), graph.stateType());
+            assertEquals(new TypeName("fx.DocTransition"), graph.transitionType());
+            assertEquals(List.of(new TypeName("fx.Bills")), graph.peers());
         }
     }
 
@@ -356,15 +368,17 @@ class MachineHeadersTest {
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            assertEquals(List.of("fx.Base", "fx.Holder", "fx.Holder.Id", "fx.Holder.Order", "fx.Holder.Status",
-                            "fx.Orders", "fx.Sub"),
+            assertEquals(List.of(new TypeName("fx.Base"), new TypeName("fx.Holder"), new TypeName("fx.Holder.Id"),
+                    new TypeName("fx.Holder.Order"), new TypeName("fx.Holder.Status"),
+                            new TypeName("fx.Orders"), new TypeName("fx.Sub")),
                     index.sourceHeaders().stream().map(TypeHeader::canonicalName).sorted().toList());
-            GraphDescriptor graph = MachineHeaders.resolve(index, "fx.Orders");
-            assertEquals("fx.Holder.Order", graph.entityType());
-            assertEquals("fx.Holder.Status", graph.stateType());
-            assertEquals(List.of("NEW", "DONE"), graph.states());
-            assertEquals("fx.Holder.Id", graph.transitionType());
-            assertEquals(List.of("SUBMIT", "PUBLISH", "ARCHIVE"), graph.transitions());
+            GraphDescriptor graph = MachineHeaders.resolve(index, new TypeName("fx.Orders"));
+            assertEquals(new RenderedType("fx.Holder.Order"), graph.entityType());
+            assertEquals(new TypeName("fx.Holder.Status"), graph.stateType());
+            assertEquals(List.of(new StateName("NEW"), new StateName("DONE")), graph.states());
+            assertEquals(new TypeName("fx.Holder.Id"), graph.transitionType());
+            assertEquals(List.of(new TransitionName("SUBMIT"), new TransitionName("PUBLISH"),
+                    new TransitionName("ARCHIVE")), graph.transitions());
         }
     }
 
@@ -388,7 +402,8 @@ class MachineHeadersTest {
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             CodegenException failure =
-                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, "fx.Orders"));
+                    assertThrows(CodegenException.class, () ->
+                    MachineHeaders.resolve(index, new TypeName("fx.Orders")));
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("the type Status is ambiguous between a.Status and b.Status", failure.getMessage());
             assertEquals("fx/Orders.java", failure.location().orElseThrow().path());
@@ -423,11 +438,13 @@ class MachineHeadersTest {
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            GraphDescriptor graph = MachineHeaders.resolve(index, "fx.Docs");
+            GraphDescriptor graph = MachineHeaders.resolve(index, new TypeName("fx.Docs"));
             assertEquals(List.of("fx.Doc", "b.Status", "c.Api.Step"),
-                    List.of(graph.entityType(), graph.stateType(), graph.transitionType()));
+                    List.of(graph.entityType().value(), graph.stateType().value(),
+                            graph.transitionType().value()));
             assertEquals(machineArgumentsAccordingToJavac(files, "fx.Docs"),
-                    List.of(graph.entityType(), graph.stateType(), graph.transitionType()));
+                    List.of(graph.entityType().value(), graph.stateType().value(),
+                            graph.transitionType().value()));
         }
     }
 
@@ -456,10 +473,11 @@ class MachineHeadersTest {
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            GraphDescriptor graph = MachineHeaders.resolve(index, "Docs");
+            GraphDescriptor graph = MachineHeaders.resolve(index, new TypeName("Docs"));
             assertEquals(List.of("Doc", "Doc.Status", "Doc.Step"),
-                    List.of(graph.entityType(), graph.stateType(), graph.transitionType()));
-            assertEquals(List.of("Pages"), graph.peers());
+                    List.of(graph.entityType().value(), graph.stateType().value(),
+                            graph.transitionType().value()));
+            assertEquals(List.of(new TypeName("Pages")), graph.peers());
         }
     }
 
@@ -486,22 +504,26 @@ class MachineHeadersTest {
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            TypeHeader base = index.find("fx.Base").orElseThrow();
+            TypeHeader base = index.find(new TypeName("fx.Base")).orElseThrow();
             TypeHeader.Member map = member(base, "map");
             TypeHeader.Member get = member(base, "get");
-            assertEquals(new TypeUse.Variable("T", new TypeParameterKey("fx.Base#map(T)", 0)), map.type());
-            assertEquals(List.of("T"), map.typeParameters());
-            assertEquals(new TypeUse.Variable("T", new TypeParameterKey("fx.Base", 0)), get.type());
+            assertEquals(new TypeUse.Variable(new TypeParameterName("T"),
+                    new TypeParameterKey(new TypeParameterKey.OfMethod(new TypeName("fx.Base"), new MemberName("map"),
+                            List.of(new RenderedType("T"))), 0)), map.type());
+            assertEquals(List.of(new TypeParameterName("T")), map.typeParameters());
+            assertEquals(new TypeUse.Variable(new TypeParameterName("T"),
+                    new TypeParameterKey(new TypeParameterKey.OfType(new TypeName("fx.Base")), 0)), get.type());
 
             Map<TypeParameterKey, TypeUse> environment =
-                    Map.of(new TypeParameterKey("fx.Base", 0), TypeUse.Declared.of("java.lang.String"));
-            assertEquals("java.lang.String", index.substitute(get.type(), environment).render());
-            assertEquals("T", index.substitute(map.type(), environment).render());
+                    Map.of(new TypeParameterKey(new TypeParameterKey.OfType(new TypeName("fx.Base")), 0),
+                    TypeUse.Declared.of(new TypeName("java.lang.String")));
+            assertEquals(new RenderedType("java.lang.String"), index.substitute(get.type(), environment).render());
+            assertEquals(new RenderedType("T"), index.substitute(map.type(), environment).render());
 
-            GraphDescriptor graph = MachineHeaders.resolve(index, "fx.Orders");
-            assertEquals("fx.Order", graph.entityType());
-            assertEquals("fx.Status", graph.stateType());
-            assertEquals("fx.DocTransition", graph.transitionType());
+            GraphDescriptor graph = MachineHeaders.resolve(index, new TypeName("fx.Orders"));
+            assertEquals(new RenderedType("fx.Order"), graph.entityType());
+            assertEquals(new TypeName("fx.Status"), graph.stateType());
+            assertEquals(new TypeName("fx.DocTransition"), graph.transitionType());
         }
     }
 
@@ -522,7 +544,8 @@ class MachineHeadersTest {
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             CodegenException failure =
-                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, "fx.Orders"));
+                    assertThrows(CodegenException.class, () ->
+                    MachineHeaders.resolve(index, new TypeName("fx.Orders")));
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("the state type fx.Status of fx.Orders is not an enum", failure.getMessage());
             assertEquals("fx/Orders.java", failure.location().orElseThrow().path());
@@ -546,7 +569,8 @@ class MachineHeadersTest {
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             CodegenException failure =
-                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, "fx.Orders"));
+                    assertThrows(CodegenException.class, () ->
+                    MachineHeaders.resolve(index, new TypeName("fx.Orders")));
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("the transition type fx.DocTransition of fx.Orders is not an enum", failure.getMessage());
             assertEquals("fx/Orders.java", failure.location().orElseThrow().path());
@@ -569,7 +593,8 @@ class MachineHeadersTest {
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             CodegenException failure =
-                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, "fx.Orders"));
+                    assertThrows(CodegenException.class, () ->
+                    MachineHeaders.resolve(index, new TypeName("fx.Orders")));
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("the machine fx.Orders uses fx.Status as both its state type and its transition type; "
                     + "states and transitions require distinct enum types", failure.getMessage());
@@ -593,7 +618,8 @@ class MachineHeadersTest {
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             CodegenException failure =
-                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, "fx.Orders"));
+                    assertThrows(CodegenException.class, () ->
+                    MachineHeaders.resolve(index, new TypeName("fx.Orders")));
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("the transition type DocTransition of fx.Orders is unresolved", failure.getMessage());
             assertEquals("fx/Orders.java", failure.location().orElseThrow().path());
@@ -619,7 +645,7 @@ class MachineHeadersTest {
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             CodegenException failure =
-                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, "fx.Docs"));
+                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, new TypeName("fx.Docs")));
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("the machine fx.Docs declares the type parameters <X, Y>; a @GenerateGraphApi machine "
                     + "cannot be generic", failure.getMessage());
@@ -672,7 +698,8 @@ class MachineHeadersTest {
             List<SourceUnit> units = SourceDeclarations.parse(project, files);
             try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
                 CodegenException failure =
-                        assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, shop[0]));
+                        assertThrows(CodegenException.class, () ->
+                        MachineHeaders.resolve(index, new TypeName(shop[0])));
                 assertEquals(DiagnosticCode.SG601, failure.code());
                 assertEquals(shop[1] + (shop[1].startsWith("the machine") ? "" : " of " + shop[0])
                         + " is not accessible to the vocabulary generated in package fx: " + shop[2]
@@ -715,7 +742,8 @@ class MachineHeadersTest {
         CodegenException failure = assertThrows(CodegenException.class, () -> Bootstrap.inspect(
                 new GenerationRequest(directory, List.of(sources), SourceFiles.classpath(),
                         directory.resolve("out/sources"), directory.resolve("out/processor"),
-                        directory.resolve("out/classes"), directory.resolve("out/work"), "shop:main")));
+                        directory.resolve("out/classes"), directory.resolve("out/work"),
+                        new CompilationId("shop:main"))));
 
         assertEquals(DiagnosticCode.SG608, failure.code());
         assertEquals("the peer machine stock.Stocks declared by shop.Orders cannot be named from package shop,"
@@ -752,7 +780,8 @@ class MachineHeadersTest {
             List<SourceUnit> units = SourceDeclarations.parse(project, files);
             try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
                 CodegenException failure =
-                        assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, "fx.Docs"));
+                        assertThrows(CodegenException.class, () ->
+                        MachineHeaders.resolve(index, new TypeName("fx.Docs")));
                 assertEquals(DiagnosticCode.SG603, failure.code(), obscured[0]);
                 assertEquals("the vocabulary generated for the machine fx.Docs in package fx cannot name "
                         + obscured[3] + ": the type " + obscured[0] + " obscures the package "
@@ -783,7 +812,7 @@ class MachineHeadersTest {
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             CodegenException failure =
-                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, "fx.Docs"));
+                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, new TypeName("fx.Docs")));
             assertEquals(DiagnosticCode.SG603, failure.code());
             assertEquals("the vocabulary generated for the machine fx.Docs in package fx cannot name String.Doc.Status:"
                     + " the type java.lang.String obscures the package String there", failure.getMessage());
@@ -824,7 +853,8 @@ class MachineHeadersTest {
         CodegenException failure = assertThrows(CodegenException.class, () -> Bootstrap.inspect(
                 new GenerationRequest(directory, List.of(sources), SourceFiles.classpath(),
                         directory.resolve("out/sources"), directory.resolve("out/processor"),
-                        directory.resolve("out/classes"), directory.resolve("out/work"), "fx:main")));
+                        directory.resolve("out/classes"), directory.resolve("out/work"),
+                        new CompilationId("fx:main"))));
 
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("the pair vocabulary generated for the machine fx.Docs over shop.Orders in package fx cannot"
@@ -845,7 +875,8 @@ class MachineHeadersTest {
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             CodegenException failure =
-                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, "fx.Orders"));
+                    assertThrows(CodegenException.class, () ->
+                    MachineHeaders.resolve(index, new TypeName("fx.Orders")));
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("fx.Orders does not extend io.github.graphmaquina.api.Machine", failure.getMessage());
         }
@@ -867,9 +898,10 @@ class MachineHeadersTest {
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            GraphDescriptor graph = MachineHeaders.resolve(index, "fx.Orders");
+            GraphDescriptor graph = MachineHeaders.resolve(index, new TypeName("fx.Orders"));
             assertEquals(machineArgumentsAccordingToJavac(files, "fx.Orders"),
-                    List.of(graph.entityType(), graph.stateType(), graph.transitionType()));
+                    List.of(graph.entityType().value(), graph.stateType().value(),
+                            graph.transitionType().value()));
         }
     }
 
@@ -904,12 +936,14 @@ class MachineHeadersTest {
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             for (String facade : List.of("fx.Docs", "fx.Pages")) {
-                GraphDescriptor graph = MachineHeaders.resolve(index, facade);
+                GraphDescriptor graph = MachineHeaders.resolve(index, new TypeName(facade));
                 assertEquals(List.of("fx.Doc", "fx.Status", "fx.Step"),
-                        List.of(graph.entityType(), graph.stateType(), graph.transitionType()), facade);
-                assertEquals(List.of("DRAFT", "LIVE"), graph.states(), facade);
+                        List.of(graph.entityType().value(), graph.stateType().value(),
+                            graph.transitionType().value()), facade);
+                assertEquals(List.of(new StateName("DRAFT"), new StateName("LIVE")), graph.states(), facade);
                 assertEquals(machineArgumentsAccordingToJavac(files, facade),
-                        List.of(graph.entityType(), graph.stateType(), graph.transitionType()), facade);
+                        List.of(graph.entityType().value(), graph.stateType().value(),
+                            graph.transitionType().value()), facade);
             }
         }
     }
@@ -942,13 +976,14 @@ class MachineHeadersTest {
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            assertEquals(List.of("fx.Pages"), MachineHeaders.resolve(index, "fx.Docs").peers());
+            assertEquals(List.of(new TypeName("fx.Pages")),
+                    MachineHeaders.resolve(index, new TypeName("fx.Docs")).peers());
         }
     }
 
     private static TypeHeader.Member member(TypeHeader header, String name) {
         return header.members().stream()
-                .filter(candidate -> candidate.name().equals(name))
+                .filter(candidate -> candidate.name().equals(new MemberName(name)))
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("no member " + name + " on " + header.canonicalName()));
     }

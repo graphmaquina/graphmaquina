@@ -2,14 +2,15 @@ package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.annotation.GenerateGraphApi;
 import io.github.graphmaquina.annotation.StateGraphs;
-import io.github.graphmaquina.codegen.emit.SymbolNames;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.processor.gen.BoundInvocation;
 import io.github.graphmaquina.processor.gen.Emitted;
 import io.github.graphmaquina.processor.gen.MachineGenerator;
 import io.github.graphmaquina.processor.gen.SetGenerator;
+import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.MachineModel;
 import io.github.graphmaquina.processor.model.SetModel;
 import java.io.IOException;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import javax.annotation.processing.AbstractProcessor;
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.annotation.processing.RoundEnvironment;
@@ -97,7 +99,7 @@ public final class StateGraphProcessor extends AbstractProcessor {
     private boolean validatedExports;
     private boolean awaiting;
     private boolean idle;
-    private Set<String> invalidExports = Set.of();
+    private Set<TypeName> invalidExports = Set.of();
     private Diagnostics diagnostics;
     private ExportValidator exports;
     private ExportIndexWriter indexes;
@@ -111,14 +113,14 @@ public final class StateGraphProcessor extends AbstractProcessor {
     private MissingExportIndex missingIndex;
     private GeneratedSources sources;
     private SetModelBuilder sets;
-    private Map<String, MachineModel> models;
-    private Set<String> failed;
-    private Set<String> withheld;
-    private Set<String> handed;
-    private Set<String> deferred;
-    private Set<String> deferredSets;
-    private Map<String, String> generated;
-    private Set<String> verified;
+    private Map<TypeName, MachineModel> models;
+    private Set<TypeName> failed;
+    private Set<TypeName> withheld;
+    private Set<TypeName> handed;
+    private Set<TypeName> deferred;
+    private Set<TypeName> deferredSets;
+    private Map<TypeName, String> generated;
+    private Set<TypeName> verified;
 
     @Override
     public Set<String> getSupportedOptions() {
@@ -127,7 +129,8 @@ public final class StateGraphProcessor extends AbstractProcessor {
 
     @Override
     public Set<String> getSupportedAnnotationTypes() {
-        return manifests.supportedAnnotationTypes();
+        return manifests.supportedAnnotationTypes().stream().map(TypeName::value)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     @Override
@@ -181,14 +184,14 @@ public final class StateGraphProcessor extends AbstractProcessor {
             resolve(type, round);
         }
         for (Element element : facades) {
-            handed.add(((TypeElement) element).getQualifiedName().toString());
+            handed.add(ElementNames.type((TypeElement) element));
             resolve((TypeElement) element, round);
         }
         List<TypeElement> declaredSets = waited(deferredSets);
         declaredSets.addAll(ElementFilter.typesIn(setDeclarations));
         for (TypeElement type : declaredSets) {
             if (awaiting && !round.processingOver() || holdsDeferred(type)) {
-                deferredSets.add(type.getQualifiedName().toString());
+                deferredSets.add(ElementNames.type(type));
                 if (idle) {
                     diagnostics.quietly(() -> generate(type, round));
                 }
@@ -207,9 +210,9 @@ public final class StateGraphProcessor extends AbstractProcessor {
     private void generate(TypeElement type, RoundEnvironment round) {
         Optional<SetModel> set = sets.build(type, (TypeElement machine) -> held(machine, type, round));
         Optional<Emitted> companion = set
-                .filter((SetModel model) -> !runtimeNames.refused(type.getQualifiedName().toString()))
+                .filter((SetModel model) -> !runtimeNames.refused(ElementNames.type(type)))
                 .map((SetModel model) -> SetGenerator.emit(model, invocations));
-        if (companion.isPresent() && scope.admits(type, SymbolNames.runtimeName(set.get().setName()),
+        if (companion.isPresent() && scope.admits(type, SetGenerator.qualifiedName(set.get()).simpleName(),
                 SetGenerator.MEMBER_TYPES, Set.of(), companion.get().written()) && invalidExports.isEmpty()) {
             write(SetGenerator.qualifiedName(set.get()), companion.get(), type);
         }
@@ -217,7 +220,8 @@ public final class StateGraphProcessor extends AbstractProcessor {
 
     /** Whether a machine waits for the type of an input, not only for a value of its annotations. */
     private boolean awaitsInput() {
-        return deferred.stream().map(processingEnv.getElementUtils()::getTypeElement).anyMatch(AwaitedTypes::taken);
+        return deferred.stream().map(TypeName::value).map(processingEnv.getElementUtils()::getTypeElement)
+                .anyMatch(AwaitedTypes::taken);
     }
 
     /**
@@ -225,10 +229,10 @@ public final class StateGraphProcessor extends AbstractProcessor {
      * every source again in each round and only the elements of that round see the types it brought. {@code names}
      * is emptied: a declaration that must wait still is put back in it.
      */
-    private List<TypeElement> waited(Set<String> names) {
+    private List<TypeElement> waited(Set<TypeName> names) {
         List<TypeElement> types = new ArrayList<>();
-        for (String name : names) {
-            types.add(processingEnv.getElementUtils().getTypeElement(name));
+        for (TypeName name : names) {
+            types.add(processingEnv.getElementUtils().getTypeElement(name.value()));
         }
         names.clear();
         return types;
@@ -242,7 +246,7 @@ public final class StateGraphProcessor extends AbstractProcessor {
         for (ExecutableElement method : ElementFilter.methodsIn(type.getEnclosedElements())) {
             if (method.getReturnType() instanceof DeclaredType returned
                     && returned.asElement() instanceof TypeElement machine
-                    && deferred.contains(machine.getQualifiedName().toString())) {
+                    && deferred.contains(ElementNames.type(machine))) {
                 return true;
             }
         }
@@ -300,9 +304,7 @@ public final class StateGraphProcessor extends AbstractProcessor {
         manifests.manifest().ifPresent((CompileManifest manifest) -> {
             invalidExports = exports.validate(manifest);
             if (invalidExports.isEmpty()) {
-                for (SymbolDescriptor symbol : manifest.local().model().symbols()) {
-                    verified.add(symbol.qualifiedName());
-                }
+                manifest.local().model().symbols().stream().map(SymbolDescriptor::qualifiedName).forEach(verified::add);
             }
         });
     }
@@ -316,7 +318,7 @@ public final class StateGraphProcessor extends AbstractProcessor {
      * it: its vocabulary is read only where an index lists it.
      */
     private Optional<MachineModel> held(TypeElement machine, TypeElement set, RoundEnvironment round) {
-        String name = machine.getQualifiedName().toString();
+        TypeName name = ElementNames.type(machine);
         if (!handed.contains(name) && (manifests.isLocal(name)
                 || !manifests.isListed(name) && AwaitedTypes.fromSource(processingEnv.getElementUtils(), machine))) {
             diagnostics.error(DiagnosticCode.SG602,
@@ -351,7 +353,7 @@ public final class StateGraphProcessor extends AbstractProcessor {
      * was refused, which is still built and checked like every other machine of the round.
      */
     private Optional<MachineModel> resolve(TypeElement type, RoundEnvironment round) {
-        String name = type.getQualifiedName().toString();
+        TypeName name = ElementNames.type(type);
         if (models.containsKey(name)) {
             return Optional.of(models.get(name));
         }
@@ -373,7 +375,7 @@ public final class StateGraphProcessor extends AbstractProcessor {
      * wrong with the machine, and whether it is verified or failed, is left for the round that resolves it, or for the
      * last one.
      */
-    private Optional<MachineModel> ahead(TypeElement type, String name) {
+    private Optional<MachineModel> ahead(TypeElement type, TypeName name) {
         diagnostics.quietly(() -> conclude(type, name, false));
         Optional<MachineModel> model = Optional.ofNullable(models.remove(name));
         failed.remove(name);
@@ -385,7 +387,7 @@ public final class StateGraphProcessor extends AbstractProcessor {
      * Builds the machine {@code type} named {@code name} and keeps what comes of it: its model, or that it failed, as
      * one with an {@code unresolved} part does.
      */
-    private Optional<MachineModel> conclude(TypeElement type, String name, boolean unresolved) {
+    private Optional<MachineModel> conclude(TypeElement type, TypeName name, boolean unresolved) {
         Optional<MachineModel> model = build(type, !withheld.contains(name) && !unresolved);
         if (model.isEmpty() || withheld.contains(name) || runtimeNames.refused(name) || unresolved) {
             failed.add(name);
@@ -400,10 +402,10 @@ public final class StateGraphProcessor extends AbstractProcessor {
      * and is written unless an export does not hold. A companion that would write a name its scope takes is refused,
      * as {@link CompanionScope} decides, and so is the model: the machine failed.
      */
-    private Optional<MachineModel> keepAndGenerate(TypeElement type, String name, MachineModel model) {
+    private Optional<MachineModel> keepAndGenerate(TypeElement type, TypeName name, MachineModel model) {
         Optional<Emitted> companion = handed.contains(name)
                 ? Optional.of(MachineGenerator.emit(model, invocations)) : Optional.empty();
-        if (companion.isPresent() && !scope.admits(type, SymbolNames.runtimeName(model.facadeName()), Set.of(),
+        if (companion.isPresent() && !scope.admits(type, MachineGenerator.qualifiedName(model).simpleName(), Set.of(),
                 MachineGenerator.FIXED_FIELDS, companion.get().written())) {
             failed.add(name);
             return Optional.empty();
@@ -453,7 +455,7 @@ public final class StateGraphProcessor extends AbstractProcessor {
      * is checked against it. One written ahead stands, and is reported as {@code SG599} if the type the machine waited
      * for makes it another one.
      */
-    private void write(String qualifiedName, Emitted companion, TypeElement origin) {
+    private void write(TypeName qualifiedName, Emitted companion, TypeElement origin) {
         String ahead = generated.putIfAbsent(qualifiedName, companion.source());
         if (ahead != null) {
             if (!ahead.equals(companion.source())) {

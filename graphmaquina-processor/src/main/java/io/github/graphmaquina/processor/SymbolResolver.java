@@ -6,10 +6,13 @@ import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.processor.gen.BoundInvocation;
 import io.github.graphmaquina.processor.model.Binding;
+import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -41,7 +44,7 @@ import javax.lang.model.type.TypeMirror;
  */
 final class SymbolResolver {
 
-    private final Map<String, SymbolDescriptor> symbols;
+    private final Map<TypeName, SymbolDescriptor> symbols;
     private final MissingExportIndex missingIndex;
     private final Signatures signatures;
     private final EffectiveMethods effective;
@@ -50,7 +53,7 @@ final class SymbolResolver {
     private final Annotations annotations;
     private final BoundInvocation invocations;
 
-    SymbolResolver(Map<String, SymbolDescriptor> symbols, MissingExportIndex missingIndex, Signatures signatures,
+    SymbolResolver(Map<TypeName, SymbolDescriptor> symbols, MissingExportIndex missingIndex, Signatures signatures,
             EffectiveMethods effective, Bindings bindings, BoundInvocation invocations, Diagnostics diagnostics) {
         this.symbols = symbols;
         this.missingIndex = missingIndex;
@@ -66,8 +69,8 @@ final class SymbolResolver {
     record Reference(SymbolDescriptor descriptor, DeclaredType host) { }
 
     /** Every symbol of the compilation by qualified name, the local exports and the dependencies alike. */
-    static Map<String, SymbolDescriptor> symbols(CompileManifest manifest) {
-        Map<String, SymbolDescriptor> symbols = new LinkedHashMap<>();
+    static Map<TypeName, SymbolDescriptor> symbols(CompileManifest manifest) {
+        Map<TypeName, SymbolDescriptor> symbols = new LinkedHashMap<>();
         for (SymbolDescriptor symbol : manifest.local().model().symbols()) {
             symbols.put(symbol.qualifiedName(), symbol);
         }
@@ -145,7 +148,7 @@ final class SymbolResolver {
      */
     private boolean reachable(Binding binding, SymbolDescriptor descriptor, MachineTypes machine,
             DiagnosticAnchor anchor) {
-        String packageName = Accessibility.packageOf(machine.facade());
+        PackageName packageName = ElementNames.packageOf(machine.facade());
         Set<String> inaccessible = new LinkedHashSet<>(Accessibility.inaccessible(binding.owner(), packageName));
         for (TypeMirror cast : invocations.casts(binding)) {
             inaccessible.addAll(Accessibility.inaccessible(cast, packageName));
@@ -155,7 +158,7 @@ final class SymbolResolver {
         }
         anchor.report(diagnostics, DiagnosticCode.SG505, descriptor.qualifiedName() + " makes the companion of "
                 + machine.facade().getSimpleName() + " name " + String.join(" and ", inaccessible) + ", which "
-                + Accessibility.describe(packageName) + ", where that companion is generated, cannot access: make "
+                + packageName.describe() + ", where that companion is generated, cannot access: make "
                 + (inaccessible.size() == 1 ? "it" : "them") + " public");
         return false;
     }
@@ -168,13 +171,13 @@ final class SymbolResolver {
      * not list it, it is refused as {@code SG602} instead, naming that dependency.
      */
     static Optional<Reference> reference(TypeMirror symbol, SymbolKind kind, DiagnosticAnchor anchor,
-            Map<String, SymbolDescriptor> symbols, MissingExportIndex missingIndex, Annotations annotations,
+            Map<TypeName, SymbolDescriptor> symbols, MissingExportIndex missingIndex, Annotations annotations,
             Diagnostics diagnostics) {
         if (!(symbol instanceof DeclaredType declared) || !(declared.asElement() instanceof TypeElement element)) {
             anchor.report(diagnostics, DiagnosticCode.SG605, symbol + " is not a generated symbol");
             return Optional.empty();
         }
-        String name = element.getQualifiedName().toString();
+        TypeName name = ElementNames.type(element);
         Optional<AnnotationMirror> metadata = annotations.find(element, GeneratedSymbol.class);
         SymbolDescriptor descriptor = symbols.get(name);
         if (metadata.isEmpty() || descriptor == null) {
@@ -208,12 +211,13 @@ final class SymbolResolver {
      */
     private boolean exported(Binding member, SymbolDescriptor descriptor, TypeElement host) {
         for (MemberDescriptor candidate : descriptor.candidates()) {
-            if (candidate.role() != member.role() || !candidate.name().equals(member.methodName())
+            if (candidate.role() != member.role()
+                    || !member.method().getSimpleName().contentEquals(candidate.name().value())
                     || candidate.parameterTypes().size() != member.method().getParameters().size()) {
                 continue;
             }
             TypeElement declaring = (TypeElement) member.method().getEnclosingElement();
-            if (declaring.getQualifiedName().contentEquals(candidate.declaringType())
+            if (candidate.declaringType().equals(ElementNames.type(declaring))
                     || overrides(member.method(), candidate, host)) {
                 return true;
             }
@@ -228,7 +232,7 @@ final class SymbolResolver {
      */
     private boolean overrides(ExecutableElement method, MemberDescriptor candidate, TypeElement host) {
         Predicate<Element> overridden = (Element member) -> member.getKind() == ElementKind.METHOD
-                && member.getSimpleName().contentEquals(candidate.name())
+                && member.getSimpleName().contentEquals(candidate.name().value())
                 && ((ExecutableElement) member).getParameters().size() == candidate.parameterTypes().size()
                 && signatures.elements().overrides(method, (ExecutableElement) member, host);
         TypeElement declaring = CanonicalNames.declaring(signatures.members(), host, candidate.declaringType(),

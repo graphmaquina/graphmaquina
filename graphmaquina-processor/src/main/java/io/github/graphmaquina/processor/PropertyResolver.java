@@ -4,6 +4,8 @@ import io.github.graphmaquina.annotation.GraphProperty;
 import io.github.graphmaquina.annotation.internal.SymbolKind;
 import io.github.graphmaquina.codegen.model.PropertyDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import io.github.graphmaquina.processor.model.Property;
@@ -34,14 +36,14 @@ import javax.lang.model.type.TypeMirror;
  */
 final class PropertyResolver {
 
-    private final Map<String, SymbolDescriptor> symbols;
+    private final Map<TypeName, SymbolDescriptor> symbols;
     private final MissingExportIndex missingIndex;
     private final Signatures signatures;
     private final Accessors accessors;
     private final Diagnostics diagnostics;
     private final Annotations annotations;
 
-    PropertyResolver(Map<String, SymbolDescriptor> symbols, MissingExportIndex missingIndex, Signatures signatures,
+    PropertyResolver(Map<TypeName, SymbolDescriptor> symbols, MissingExportIndex missingIndex, Signatures signatures,
             Accessors accessors, Diagnostics diagnostics) {
         this.symbols = symbols;
         this.missingIndex = missingIndex;
@@ -157,7 +159,7 @@ final class PropertyResolver {
                     candidates.add(accessors.property(entity, method)));
             return candidates;
         }
-        for (String name : Accessors.readerNames(property.logicalName())) {
+        for (MemberName name : Accessors.readerNames(property.logicalName())) {
             for (ExecutableElement method : accessors.methods(entity, name, 0)) {
                 candidates.add(accessors.property(entity, method));
             }
@@ -172,7 +174,7 @@ final class PropertyResolver {
      */
     private Optional<Property> write(PropertyDescriptor property, MachineTypes host, TypeMirror value,
             DiagnosticAnchor anchor) {
-        for (String name : Accessors.writerNames(property.logicalName())) {
+        for (MemberName name : Accessors.writerNames(property.logicalName())) {
             List<Property> fitting = new ArrayList<>();
             for (ExecutableElement method : accessors.methods(host.entity(), name, 1)) {
                 Property candidate = accessors.property(host.entity(), method);
@@ -193,7 +195,7 @@ final class PropertyResolver {
             return selected;
         }
         anchor.report(diagnostics, DiagnosticCode.SG503, host.entityName() + " has no public writer for property '"
-                + property.logicalName() + "': expected set" + Accessors.capitalize(property.logicalName())
+                + property.logicalName() + "': expected " + Accessors.writerNames(property.logicalName()).get(0)
                 + '(' + value + ") or " + property.logicalName() + '(' + value + ')');
         return Optional.empty();
     }
@@ -222,7 +224,7 @@ final class PropertyResolver {
      */
     private Optional<ExecutableElement> marked(PropertyDescriptor property, DeclaredType entity) {
         Predicate<Element> getter = (Element member) -> member.getKind() == ElementKind.METHOD
-                && member.getSimpleName().contentEquals(property.declarationName())
+                && member.getSimpleName().contentEquals(property.declarationName().value())
                 && ((ExecutableElement) member).getParameters().isEmpty();
         Optional<TypeElement> declaring = Optional.ofNullable(CanonicalNames.declaring(signatures.members(),
                 (TypeElement) entity.asElement(), property.declaringType(), property.declarationName(),

@@ -6,6 +6,7 @@ import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.PropertyDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -62,8 +63,8 @@ final class ExportValidator {
      * is declared; empty when every one holds. A declaration two exports reach is reported once, and makes both
      * of them exports that do not hold.
      */
-    Set<String> validate(CompileManifest manifest) {
-        Set<String> invalid = new LinkedHashSet<>();
+    Set<TypeName> validate(CompileManifest manifest) {
+        Set<TypeName> invalid = new LinkedHashSet<>();
         Map<ExecutableElement, Boolean> validated = new LinkedHashMap<>();
         for (SymbolDescriptor symbol : manifest.local().model().symbols()) {
             int before = diagnostics.errors();
@@ -286,14 +287,14 @@ final class ExportValidator {
 
     /** Whether {@code member} is a method of the name and the arity of {@code candidate} that carries a marker. */
     private boolean marks(Element member, MemberDescriptor candidate) {
-        return member.getKind() == ElementKind.METHOD && member.getSimpleName().contentEquals(candidate.name())
+        return member.getKind() == ElementKind.METHOD && member.getSimpleName().contentEquals(candidate.name().value())
                 && ((ExecutableElement) member).getParameters().size() == candidate.parameterTypes().size()
                 && effective.marker((ExecutableElement) member).isPresent();
     }
 
     /** Whether {@code member} has the name and the kind, getter or field, of the declaration {@code property} names. */
     private static boolean reads(Element member, PropertyDescriptor property) {
-        return member.getSimpleName().contentEquals(property.declarationName()) && (property.directGetter()
+        return member.getSimpleName().contentEquals(property.declarationName().value()) && (property.directGetter()
                 ? member.getKind() == ElementKind.METHOD && ((ExecutableElement) member).getParameters().isEmpty()
                 : member.getKind() == ElementKind.FIELD);
     }

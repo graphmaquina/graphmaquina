@@ -1,5 +1,7 @@
 package io.github.graphmaquina.codegen.source;
 
+import io.github.graphmaquina.codegen.name.MemberName;
+import java.util.List;
 import lombok.NonNull;
 
 /**
@@ -13,23 +15,28 @@ import lombok.NonNull;
  */
 public final class PropertyNames {
 
+    /** The prefix of a reader, as JavaBeans spells it. */
+    public static final String GETTER_PREFIX = "get";
+    /** The prefix of a reader of a boolean, as JavaBeans spells it. */
+    public static final String BOOLEAN_GETTER_PREFIX = "is";
+
     private PropertyNames() {
     }
 
     /** The logical property name {@code getter} declares. */
-    public static String fromGetter(@NonNull String getter) {
-        String name = getter;
-        if (getter.startsWith("get") && getter.length() > 3
-                && Character.isUpperCase(getter.charAt(3))) {
-            name = getter.substring(3);
-        } else if (getter.startsWith("is") && getter.length() > 2
-                && Character.isUpperCase(getter.charAt(2))) {
-            name = getter.substring(2);
+    public static MemberName fromGetter(@NonNull MemberName getter) {
+        String name = getter.value();
+        for (String prefix : List.of(GETTER_PREFIX, BOOLEAN_GETTER_PREFIX)) {
+            if (name.startsWith(prefix) && name.length() > prefix.length()
+                    && Character.isUpperCase(name.charAt(prefix.length()))) {
+                name = name.substring(prefix.length());
+                break;
+            }
         }
         if (name.length() > 1 && Character.isUpperCase(name.charAt(0))
                 && Character.isUpperCase(name.charAt(1))) {
-            return name;
+            return new MemberName(name);
         }
-        return Character.toLowerCase(name.charAt(0)) + name.substring(1);
+        return new MemberName(Character.toLowerCase(name.charAt(0)) + name.substring(1));
     }
 }

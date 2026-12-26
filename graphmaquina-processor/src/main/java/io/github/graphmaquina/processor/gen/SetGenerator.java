@@ -3,7 +3,10 @@ package io.github.graphmaquina.processor.gen;
 import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.api.MachineObserver;
 import io.github.graphmaquina.codegen.emit.SymbolNames;
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.processor.model.Binding;
+import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.MachineAccessor;
 import io.github.graphmaquina.processor.model.MachineModel;
 import io.github.graphmaquina.processor.model.MachineTypes;
@@ -138,8 +141,8 @@ public final class SetGenerator {
                              Map<String, String> definitions, String entity, String state,
                              Map<String, String> setters, String rethrow, String failure) { }
 
-    public static String qualifiedName(SetModel model) {
-        return SymbolNames.qualified(model.packageName(), SymbolNames.runtimeName(model.setName()));
+    public static TypeName qualifiedName(SetModel model) {
+        return ElementNames.companionOf(model.type());
     }
 
     /**
@@ -161,15 +164,15 @@ public final class SetGenerator {
      * {@link MachineGenerator#emit} answers them for a machine.
      */
     public static Emitted emit(SetModel model, BoundInvocation invocations) {
-        String companion = SymbolNames.runtimeName(model.setName());
+        TypeName companion = qualifiedName(model);
         Names names = names(model, invocations);
         Written rendered = rendered(model, invocations);
         Variables variables = variables(model, names.written().and(rendered), invocations);
         String set = names.of(model.type().getQualifiedName().toString());
         SourceWriter out = new SourceWriter();
-        MachineGenerator.openCompanion(out, names, model.packageName(), "Generated set of {@link " + set
-                + "}: builds the registry once and hands out the facades.", companion, set);
-        fieldsAndConstructor(model, names, variables, companion, out);
+        MachineGenerator.openCompanion(out, names, companion, "Generated set of {@link " + set
+                + "}: builds the registry once and hands out the facades.", set);
+        fieldsAndConstructor(model, names, variables, companion.simpleName(), out);
         List<String> parameters = parameters(names, variables);
         builderFactory(model, variables, parameters, out);
         builder(model, names, invocations, variables, parameters, out);
@@ -185,7 +188,7 @@ public final class SetGenerator {
      * The fields that keep the registry and the facade of each machine, and the private constructor that creates
      * each facade, the machine's companion, over the registry's machine of the companion's {@code KEY}.
      */
-    private static void fieldsAndConstructor(SetModel model, Names names, Variables variables, String companion,
+    private static void fieldsAndConstructor(SetModel model, Names names, Variables variables, SimpleName companion,
                                              SourceWriter out) {
         String registry = variables.registry();
         out.line("private final " + names.of(MACHINE_REGISTRY) + " " + registry + ";");
@@ -478,7 +481,7 @@ public final class SetGenerator {
         out.open("private void checkUnused()");
         out.open("if (" + used + ")");
         out.line("throw new " + names.of(ILLEGAL_STATE) + "("
-                + MachineGenerator.quote("this " + SymbolNames.runtimeName(model.setName())
+                + MachineGenerator.quote("this " + qualifiedName(model).simpleName()
                         + ".Builder was already used") + ");");
         out.close();
         out.close();

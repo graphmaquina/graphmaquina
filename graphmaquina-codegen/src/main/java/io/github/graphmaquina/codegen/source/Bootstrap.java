@@ -7,6 +7,8 @@ import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.manifest.PublishedIndex;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -44,8 +46,8 @@ import lombok.NonNull;
  */
 public final class Bootstrap {
 
-    static final String GENERATE_GRAPH_API = GenerateGraphApi.class.getName();
-    private static final String STATE_GRAPHS = StateGraphs.class.getName();
+    static final TypeName GENERATE_GRAPH_API = TypeName.of(GenerateGraphApi.class);
+    private static final TypeName STATE_GRAPHS = TypeName.of(StateGraphs.class);
 
     /**
      * The names the default excludes of Ant 1.10 name outright: the files and directories of version control systems,
@@ -333,9 +335,9 @@ public final class Bootstrap {
                 Path relative = directory.get().relativize(file);
                 return SourceDeclarations.portable(relative.toString(), relative.getFileSystem().getSeparator());
             }
-            String packageName = SourceDeclarations.packageName(unit);
+            PackageName packageName = SourceDeclarations.packageName(unit);
             String name = file.getFileName().toString();
-            return packageName.isEmpty() ? name : packageName.replace('.', '/') + '/' + name;
+            return packageName.isUnnamed() ? name : packageName.value().replace('.', '/') + '/' + name;
         }
     }
 
@@ -369,9 +371,10 @@ public final class Bootstrap {
      * @param path where the file stands below its source root, separated by {@code /}: below the directory the
      *     request names when the walk found it there; for a file the request names itself, in the directories of
      *     the package it declares, which is where javac and every build place it
-     * @param types the qualified names of the top-level types the file declares, in declaration order
+     * @param types the canonical names of the top-level types the file declares, in declaration order
      */
-    public record OriginalSource(@NonNull Path file, @NonNull String origin, @NonNull String path, List<String> types) {
+    public record OriginalSource(@NonNull Path file, @NonNull String origin, @NonNull String path,
+            List<TypeName> types) {
 
         /** Copies the list, so a source never reflects a later change of the list it was built from. */
         public OriginalSource {

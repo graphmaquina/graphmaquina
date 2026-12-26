@@ -1,5 +1,6 @@
 package io.github.graphmaquina.codegen.source;
 
+import io.github.graphmaquina.codegen.name.PackageName;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashSet;
@@ -22,8 +23,8 @@ final class ModuleExports {
     }
 
     /** The packages an import of {@code module} brings, in the order the modules declare them; none without one. */
-    static List<String> packages(Optional<ModuleElement> module) {
-        Set<String> packages = new LinkedHashSet<>();
+    static List<PackageName> packages(Optional<ModuleElement> module) {
+        Set<PackageName> packages = new LinkedHashSet<>();
         Set<ModuleElement> visited = new HashSet<>();
         Deque<ModuleElement> pending = new ArrayDeque<>();
         module.ifPresent(pending::add);
@@ -34,7 +35,7 @@ final class ModuleExports {
             }
             for (ModuleElement.Directive directive : current.getDirectives()) {
                 if (directive instanceof ModuleElement.ExportsDirective exports && exports.getTargetModules() == null) {
-                    packages.add(exports.getPackage().getQualifiedName().toString());
+                    packages.add(new PackageName(exports.getPackage().getQualifiedName().toString()));
                 } else if (directive instanceof ModuleElement.RequiresDirective requires && requires.isTransitive()) {
                     pending.add(requires.getDependency());
                 }
