@@ -2,6 +2,7 @@ package io.github.graphmaquina.codegen.source;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import javax.lang.model.element.Element;
@@ -45,7 +46,7 @@ final class MirrorTypeUses {
                         : Optional.empty();
                 TypeElement type = (TypeElement) declared.asElement();
                 referenced.add(type);
-                return new TypeUse.Declared(type.getQualifiedName().toString(), arguments, owner);
+                return new TypeUse.Declared(typeName(declared), arguments, owner);
             }
             case TYPEVAR -> {
                 TypeParameterElement parameter = (TypeParameterElement) ((TypeVariable) mirror).asElement();
@@ -67,7 +68,10 @@ final class MirrorTypeUses {
                 return TypeUse.Wildcard.unbounded();
             }
             case BOOLEAN, BYTE, SHORT, INT, LONG, CHAR, FLOAT, DOUBLE, VOID -> {
-                return new TypeUse.Primitive(mirror.toString());
+                return new TypeUse.Primitive(primitiveName(mirror));
+            }
+            case ERROR -> {
+                return TypeUse.Declared.of(typeName((DeclaredType) mirror));
             }
             default -> {
                 return TypeUse.Declared.of(mirror.toString());
@@ -113,9 +117,9 @@ final class MirrorTypeUses {
      */
     static String spell(TypeMirror mirror) {
         switch (mirror.getKind()) {
-            case DECLARED -> {
+            case DECLARED, ERROR -> {
                 DeclaredType declared = (DeclaredType) mirror;
-                String name = ((TypeElement) declared.asElement()).getQualifiedName().toString();
+                String name = typeName(declared);
                 if (declared.getTypeArguments().isEmpty()) {
                     return name;
                 }
@@ -141,9 +145,22 @@ final class MirrorTypeUses {
                 }
                 return "?";
             }
+            case BOOLEAN, BYTE, SHORT, INT, LONG, CHAR, FLOAT, DOUBLE, VOID -> {
+                return primitiveName(mirror);
+            }
             default -> {
                 return mirror.toString();
             }
         }
+    }
+
+    /** The keyword of a primitive type or {@code void}; the mirror's own text would carry its type annotations. */
+    private static String primitiveName(TypeMirror mirror) {
+        return mirror.getKind().name().toLowerCase(Locale.ROOT);
+    }
+
+    /** The canonical name of a type, one missing from the classpath included, without its type annotations. */
+    private static String typeName(DeclaredType type) {
+        return ((TypeElement) type.asElement()).getQualifiedName().toString();
     }
 }
