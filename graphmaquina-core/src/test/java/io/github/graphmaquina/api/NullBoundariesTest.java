@@ -46,7 +46,7 @@ class NullBoundariesTest {
                 Arguments.of("otherwise", (Executable) () ->
                         new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, null, Map.of())),
                 Arguments.of("transition", (Executable) () -> new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, "why",
-                        Map.of()).reason(null)),
+                        Map.of()).reasonFor(null)),
                 Arguments.of("condition", (Executable) () ->
                         new WatchRule<String, DayOfWeek, Month, String, DayOfWeek, Month>(null, Month.JANUARY)),
                 Arguments.of("transition", (Executable) () ->

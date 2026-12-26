@@ -31,7 +31,7 @@ public record StatePolicy<S extends Enum<S>, T extends Enum<T>>(@NonNull S state
     }
 
     /** The reason a request for {@code transition}, which has no edge from the state, is rejected with. */
-    public String reason(@NonNull T transition) {
+    public String reasonFor(@NonNull T transition) {
         return rejectionReasons.getOrDefault(transition, otherwiseReason);
     }
 }

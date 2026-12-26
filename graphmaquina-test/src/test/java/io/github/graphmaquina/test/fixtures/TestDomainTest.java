@@ -83,7 +83,7 @@ class TestDomainTest {
         assertEquals("finish only", graph.policy(State.READY).otherwiseReason());
         assertEquals("terminal state DONE accepts no transitions", graph.policy(State.DONE).otherwiseReason());
         assertEquals("terminal state FAILED accepts no transitions", graph.policy(State.FAILED).otherwiseReason());
-        assertEquals("prepare first", graph.policy(State.NEW).reason(Id.ABANDON));
+        assertEquals("prepare first", graph.policy(State.NEW).reasonFor(Id.ABANDON));
     }
 
     @Test

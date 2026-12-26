@@ -262,7 +262,7 @@ final class Steps {
             tx.log().trace(depth, noEdge(ref, from, id));
         }
         return rejected(tx, machine, ref, from, id, Optional.empty(), depth,
-                machine.definition().policy(from).reason(id), RejectionKind.NO_TRANSITION, Optional.empty(), exitOf);
+                machine.definition().policy(from).reasonFor(id), RejectionKind.NO_TRANSITION, Optional.empty(), exitOf);
     }
 
     /** The text of the TRACE line of a step that found no edge: {@code no-edge <ref> <from> <T>}. */

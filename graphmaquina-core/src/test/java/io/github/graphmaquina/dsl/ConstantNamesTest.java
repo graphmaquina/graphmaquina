@@ -150,7 +150,7 @@ class ConstantNamesTest {
                                 PeerView<Box, Opaque, OpaqueMove> view) -> false), OpaqueMove.GO)));
         assertEquals(OpaqueMove.BACK, rule.transition());
         assertEquals(OpaqueMove.GO, spec.transition());
-        assertEquals("start moves on", policy.reason(OpaqueMove.GO));
+        assertEquals("start moves on", policy.reasonFor(OpaqueMove.GO));
         assertEquals(Opaque.START, watch.state());
     }
 

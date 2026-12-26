@@ -51,7 +51,7 @@ public final class StatePolicyAssert<S extends Enum<S>, T extends Enum<T>> {
         String where = context + " " + transition.name();
         StatePolicy<S, T> policy = Checks.subject(where, "reason", expected, actual);
         Checks.equal(where, "transition", Optional.empty(), transitionTarget.apply(transition));
-        Checks.equal(where, "reason", expected, policy.reason(transition));
+        Checks.equal(where, "reason", expected, policy.reasonFor(transition));
         return this;
     }
 }
