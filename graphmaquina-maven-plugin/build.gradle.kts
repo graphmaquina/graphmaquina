@@ -83,7 +83,8 @@ tasks.named<JavaExec>("pitest") {
     // These tests run the plugin in the mvn they start, where PIT changes nothing, and these classes run only there.
     argumentProviders.add(CommandLineArgumentProvider {
         listOf("--excludedTestClasses=*.Maven*Test,*.CrossModuleIntegrationTest",
-            "--excludedClasses=*Mojo*,*.Comp*,*.ProcessorPathRequirements,*.CarrierTimestamp")
+            "--excludedClasses=*Mojo*,*.Compile*,*.ProcessorPathRequirements,*.CarrierTimestamp,*.ClassName,"
+                + "*.Coordinates*,*.ExecutionId,*.JdkTool,*.Phase,*.PluginGoal,*.ToolchainType,*.UserProperty")
     })
 }
 
