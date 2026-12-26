@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.RecordComponent;
@@ -19,6 +20,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -47,7 +50,7 @@ class CodegenProcessTest {
 
     @Test
     void encodesEveryMemberOfTheRequestInTheDocumentedOrder() {
-        String json = CodegenProcess.encode(request());
+        String json = CodegenProcess.render(request());
         JsonObject decoded = JsonParser.parseString(json).getAsJsonObject();
 
         assertEquals(List.of("projectDirectory", "sources", "classpath", "sourcesOutput",
@@ -58,8 +61,8 @@ class CodegenProcessTest {
     /** The export request carries its three members in the order the generator's codec documents them. */
     @Test
     void encodesTheExportRequestInTheDocumentedOrder() {
-        String json = CodegenProcess.encodeExport(new CodegenProcess.ExportRequest("/p q/classes",
-                List.of("/p q/classes", "/r/\"core\".jar"), "/p q/dot ñ"));
+        String json = CodegenProcess.renderExport(new CodegenProcess.ExportRequest(new File("/p q/classes"),
+                files("/p q/classes", "/r/\"core\".jar"), new File("/p q/dot ñ")));
 
         assertEquals("""
                 {
@@ -74,15 +77,61 @@ class CodegenProcessTest {
     }
 
     /**
+     * The whole text of a generation request: two spaces before each member and four before each entry of an array,
+     * an empty array on one line, and the release and the encoding last, when they are known.
+     */
+    @Test
+    void writesEachMemberOfTheRequestOnALineOfItsOwn() {
+        String members = """
+                {
+                  "projectDirectory": "/p q",
+                  "sources": [
+                    "/p q/src/main/java",
+                    "/p q/\\"a\\"\\\\b\\tc.java"
+                  ],
+                  "classpath": [],
+                  "sourcesOutput": "/p q/sources",
+                  "processorSourcesOutput": "/p q/annotations",
+                  "classesOutput": "/p q/classes",
+                  "workDirectory": "/p q/work ñ",
+                  "compilationId": "fx:main\
+                """;
+        CodegenProcess.Request unknown = new CodegenProcess.Request(new File("/p q"),
+                files("/p q/src/main/java", "/p q/\"a\"\\b\tc.java"), List.of(), new File("/p q/sources"),
+                new File("/p q/annotations"), new File("/p q/classes"), new File("/p q/work ñ"),
+                new CompilationId("fx:main"));
+
+        assertEquals(members + "\"\n}\n", CodegenProcess.render(unknown));
+        assertEquals(members + "\",\n  \"release\": 25,\n  \"encoding\": \"latin1\"\n}\n",
+                CodegenProcess.render(compiledAt(unknown, 25, "latin1")));
+    }
+
+    /** The request of {@code list-exports} holds the classpath alone, laid out as the other requests are. */
+    @Test
+    void writesTheClasspathOfAListExportsRequest() throws IOException {
+        Path file = tempDirectory.resolve("work/list-exports-request.json");
+
+        CodegenProcess.writeListExports(file, files("/p q/classes", "/r/\"core\".jar"));
+
+        assertEquals("""
+                {
+                  "classpath": [
+                    "/p q/classes",
+                    "/r/\\"core\\".jar"
+                  ]
+                }
+                """, Files.readString(file));
+    }
+
+    /**
      * The release and the encoding of the compilation follow the eight members when the build knows them: the
      * release as a number and the encoding as the name of its charset.
      */
     @Test
     void encodesTheReleaseAndTheEncodingOfTheCompilationWhenTheyAreKnown() {
-        CodegenProcess.Request known = new CodegenProcess.Request(AWKWARD, List.of(AWKWARD), List.of(), AWKWARD,
-                AWKWARD, AWKWARD, AWKWARD, "fx:main", 25, "ISO-8859-1");
+        CodegenProcess.Request known = compiledAt(request(), 25, "ISO-8859-1");
 
-        JsonObject decoded = JsonParser.parseString(CodegenProcess.encode(known)).getAsJsonObject();
+        JsonObject decoded = JsonParser.parseString(CodegenProcess.render(known)).getAsJsonObject();
 
         assertEquals(List.of("projectDirectory", "sources", "classpath", "sourcesOutput",
                 "processorSourcesOutput", "classesOutput", "workDirectory", "compilationId", "release", "encoding"),
@@ -95,7 +144,7 @@ class CodegenProcessTest {
 
     @Test
     void roundTripsSpacesQuotesBackslashesAndNonAsciiText() {
-        JsonObject decoded = JsonParser.parseString(CodegenProcess.encode(request())).getAsJsonObject();
+        JsonObject decoded = JsonParser.parseString(CodegenProcess.render(request())).getAsJsonObject();
 
         assertEquals(AWKWARD, decoded.get("projectDirectory").getAsString());
         assertEquals(AWKWARD + "/ünïcode", decoded.get("sourcesOutput").getAsString());
@@ -116,9 +165,11 @@ class CodegenProcessTest {
         Path file = tempDirectory.resolve("request.json");
         String identity = "gröup \"x\":näme\\y:main\twith a tab";
 
-        CodegenProcess.write(file, new CodegenProcess.Request(SPACED, List.of(SPACED + "/src/main/java"),
-                List.of(SPACED + "/lib/dependency.jar"), SPACED + "/build/ünïcode", SPACED + "/build/annotations",
-                SPACED + "/build/classes", SPACED + "/build/work", identity, 25, "ISO-8859-1"));
+        CodegenProcess.write(file, compiledAt(new CodegenProcess.Request(new File(SPACED),
+                files(SPACED + "/src/main/java"), files(SPACED + "/lib/dependency.jar"),
+                new File(SPACED + "/build/ünïcode"), new File(SPACED + "/build/annotations"),
+                new File(SPACED + "/build/classes"), new File(SPACED + "/build/work"),
+                new CompilationId(identity)), 25, "ISO-8859-1"));
 
         Map<String, Object> read = readWithTheGeneratorCodec(file);
         assertEquals(Path.of(SPACED), read.get("projectDirectory"), read::toString);
@@ -178,10 +229,22 @@ class CodegenProcessTest {
     }
 
     private static CodegenProcess.Request request() {
-        return new CodegenProcess.Request(AWKWARD,
-                List.of(AWKWARD + "/src/main/java", "tab\there\nand a newline"),
+        return new CodegenProcess.Request(new File(AWKWARD),
+                files(AWKWARD + "/src/main/java", "tab\there\nand a newline"),
                 List.of(),
-                AWKWARD + "/ünïcode", AWKWARD, AWKWARD, AWKWARD,
-                "gröup \"x\":näme\\y:main");
+                new File(AWKWARD + "/ünïcode"), new File(AWKWARD), new File(AWKWARD), new File(AWKWARD),
+                new CompilationId("gröup \"x\":näme\\y:main"));
+    }
+
+    /** {@code request} for a compilation known to run at {@code release} and to read its sources in {@code charset}. */
+    private static CodegenProcess.Request compiledAt(CodegenProcess.Request request, int release, String charset) {
+        return new CodegenProcess.Request(request.projectDirectory(), request.sources(), request.classpath(),
+                request.sourcesOutput(), request.processorSourcesOutput(), request.classesOutput(),
+                request.workDirectory(), request.compilationId(), Optional.of(release),
+                Optional.of(new EncodingName(charset)));
+    }
+
+    private static List<File> files(String... paths) {
+        return Stream.of(paths).map(File::new).toList();
     }
 }

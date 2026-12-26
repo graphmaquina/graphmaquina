@@ -311,47 +311,35 @@ public abstract class GenerateGraphApi extends DefaultTask {
     public void generate() {
         JavaLauncher launcher = getJavaLauncher().get();
         CodegenProcess process = CodegenProcess.of(launcher, getGeneratorClasspath().getFiles(), getExecOperations());
-        Integer release = getRelease().getOrNull();
-        requireRelease(launcher.getMetadata(), release);
+        java.util.Optional<Integer> release = java.util.Optional.ofNullable(getRelease().getOrNull());
+        release.ifPresent((Integer known) -> requireRelease(launcher.getMetadata(), known));
         Path requestFile = getRequestFile().get().getAsFile().toPath();
         CodegenProcess.write(requestFile, new CodegenProcess.Request(
-            absolute(getProjectDirectory()),
-            absolutePaths(getSources()),
-            absolutePaths(getApplicationClasspath()),
-            absolute(getSourcesOutput()),
-            absolute(getProcessorSourcesOutput()),
-            absolute(getClassesOutput()),
-            absolute(getWorkDirectory()),
-            getCompilationId().get(),
+            getProjectDirectory().get().getAsFile(),
+            List.copyOf(getSources().getFiles()),
+            List.copyOf(getApplicationClasspath().getFiles()),
+            getSourcesOutput().get().getAsFile(),
+            getProcessorSourcesOutput().get().getAsFile(),
+            getClassesOutput().get().getAsFile(),
+            getWorkDirectory().get().getAsFile(),
+            new CompilationId(getCompilationId().get()),
             release,
-            getEncoding().getOrNull()));
-        process.run("generate", requestFile);
+            java.util.Optional.ofNullable(getEncoding().getOrNull()).map(EncodingName::new)));
+        process.run(GeneratorOperation.GENERATE, requestFile);
     }
 
     /**
      * Refuses a launcher whose JDK, {@code installation}, is older than {@code release}: the generator parses the
      * sources with the compiler of the JDK it runs on, and a JDK supports no release later than its own.
      */
-    private void requireRelease(JavaInstallationMetadata installation, Integer release) {
+    private void requireRelease(JavaInstallationMetadata installation, int release) {
         int languageVersion = installation.getLanguageVersion().asInt();
-        if (release != null && release > languageVersion) {
+        if (release > languageVersion) {
             throw new GradleException("the StateGraph generator cannot parse the sources of " + this + " at release "
                 + release + " under its javaLauncher, Java " + languageVersion + " at "
                 + installation.getInstallationPath().getAsFile() + ", since a JDK supports no release later than its"
                 + " own. Give javaLauncher a JDK " + release + " or later. A build that does not set it runs the"
                 + " generator on the JDK javac compiles with, which must support that release as well.");
         }
-    }
-
-    private static String absolute(DirectoryProperty directory) {
-        return directory.get().getAsFile().getAbsolutePath();
-    }
-
-    private static List<String> absolutePaths(ConfigurableFileCollection files) {
-        List<String> paths = new ArrayList<>();
-        for (File file : files) {
-            paths.add(file.getAbsolutePath());
-        }
-        return paths;
     }
 }

@@ -256,6 +256,23 @@ class StateGraphPluginFunctionalTest {
     }
 
     /**
+     * The sealed inventory is an output of the compilation, so a build whose inventory is gone compiles again, which
+     * seals another, instead of taking the compilation for up to date.
+     */
+    @Test
+    void compilesAgainWhenTheSealedInventoryIsGone() throws IOException {
+        PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
+        fixture.run("compileJava");
+        assertEquals(TaskOutcome.UP_TO_DATE, fixture.run("compileJava").task(":compileJava").getOutcome());
+        Files.delete(fixture.projectDirectory().resolve("build/graphmaquina/main/owned-outputs.json"));
+
+        BuildResult result = fixture.run("compileJava");
+
+        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome(), result::getOutput);
+        assertTrue(fixture.inventoryIsSealed("main"));
+    }
+
+    /**
      * Each source set owns its own generation, its own work directory and its own index, so compiling the tests
      * publishes beside the test classes and leaves the index of the main compilation exactly as it was.
      */
@@ -685,7 +702,7 @@ class StateGraphPluginFunctionalTest {
     /**
      * The compilation carrier is tool-internal: the completion keeps its class out of the jar, and the plugin
      * keeps its source out of the sources jar and the API documentation of the source set as well, so a
-     * published project never shows it.
+     * published project never shows it, whatever the package the generator emits it into.
      */
     @Test
     void keepsTheCarrierOutOfThePublishedSourcesAndDocumentation() throws IOException {
@@ -704,11 +721,47 @@ class StateGraphPluginFunctionalTest {
         List<String> documentation = fixture.archiveEntries("build/libs/fixture-1.0.0-javadoc.jar");
         assertTrue(sources.contains("fx/OrdersGraph.java"), sources::toString);
         assertTrue(documentation.contains("fx/OrdersGraph.html"), documentation::toString);
+        for (String carrier : fixture.carrierNames()) {
+            assertFalse(sources.stream().anyMatch((String entry) -> entry.endsWith("/" + carrier + ".java")),
+                    sources::toString);
+            assertFalse(documentation.stream().anyMatch((String entry) -> entry.endsWith("/" + carrier + ".html")),
+                    documentation::toString);
+        }
         assertFalse(sources.stream().anyMatch((String entry) -> entry.startsWith(CARRIER_PACKAGE)),
                 sources::toString);
         assertFalse(documentation.stream().anyMatch((String entry) -> entry.startsWith(CARRIER_PACKAGE)),
                 documentation::toString);
         assertFalse(fixture.jarContainsGraphCompilationCarrier());
+    }
+
+    /**
+     * A dependency on files has no group, so it is no coordinates the plugin could take for the StateGraph processor:
+     * a source set that declares nothing else takes no part, and the one that declares the processor too still does.
+     */
+    @Test
+    void readsPastAnAnnotationProcessorDeclaredAsAFile() throws IOException {
+        PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
+        fixture.appendToBuildScript("""
+                sourceSets.create("tools")
+                dependencies {
+                    annotationProcessor(files("lib/absent.jar"))
+                    "toolsAnnotationProcessor"(files("lib/absent.jar"))
+                }
+                """);
+        fixture.writeFile("src/tools/java/fx/tools/Tool.java", """
+                package fx.tools;
+
+                /** A class of a source set without graphs. */
+                public final class Tool {
+                }
+                """);
+
+        BuildResult result = fixture.run("jar", "toolsClasses");
+
+        assertEquals(TaskOutcome.SUCCESS, result.task(":generateStateGraphApi").getOutcome());
+        assertNull(result.task(":generateToolsStateGraphApi"), result::getOutput);
+        assertEquals(TaskOutcome.SUCCESS, result.task(":compileToolsJava").getOutcome());
+        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
     }
 
     /** The index of the first line that reports {@code SG304} at {@code lineNumber} of {@code Tickets.java}, or -1. */

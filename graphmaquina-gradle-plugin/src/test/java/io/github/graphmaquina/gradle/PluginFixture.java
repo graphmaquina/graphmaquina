@@ -1586,19 +1586,32 @@ public final class PluginFixture {
      * @throws IllegalStateException if the sealed inventory excluded no binary, which leaves nothing to look for
      */
     public boolean jarContainsGraphCompilationCarrier() {
+        List<String> entries = jarEntries();
+        return excludedBinaries().stream().anyMatch(entries::contains);
+    }
+
+    /**
+     * The simple names of the binaries the sealed inventory of the main compilation excluded, which name the
+     * compilation carrier in whatever package the generator emitted it.
+     *
+     * @return the simple names, never none
+     * @throws IllegalStateException if the sealed inventory excluded no binary, which leaves nothing to look for
+     */
+    public List<String> carrierNames() {
+        return excludedBinaries().stream()
+                .map((String binary) -> binary.substring(binary.lastIndexOf('/') + 1, binary.lastIndexOf('.')))
+                .toList();
+    }
+
+    /** The binaries the sealed inventory of the main compilation excluded, relative to the classes directory. */
+    private List<String> excludedBinaries() {
         JsonObject inventory = readJson(directory.resolve("build/graphmaquina/main/owned-outputs.json"));
         JsonArray excluded = inventory.getAsJsonArray("excludedBinaries");
         if (excluded.isEmpty()) {
             throw new IllegalStateException("the sealed inventory excluded no binary, so this fixture cannot"
-                    + " tell whether the carrier reached the jar");
+                    + " tell where the carrier went");
         }
-        List<String> entries = jarEntries();
-        for (JsonElement binary : excluded) {
-            if (entries.contains(binary.getAsString())) {
-                return true;
-            }
-        }
-        return false;
+        return excluded.asList().stream().map(JsonElement::getAsString).toList();
     }
 
     /**

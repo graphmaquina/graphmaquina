@@ -23,9 +23,7 @@ import org.gradle.jvm.toolchain.JavaLauncher;
 import org.gradle.process.ExecOperations;
 
 import javax.inject.Inject;
-import java.io.File;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -42,12 +40,6 @@ import java.util.List;
  */
 public abstract class ExportStateGraphDot extends DefaultTask {
 
-    /** The directory, under {@code build/graphmaquina/<sourceSet>}, the diagrams are written into by convention. */
-    private static final String DIAGRAMS = "dot";
-
-    /** The request the task writes for the generator, in the work directory of the source set's generation. */
-    private static final String EXPORT_REQUEST = "export-request.json";
-
     /**
      * Registers the export task of {@code sourceSet}, {@code exportStateGraphDot} for {@code main} and
      * {@code export<SourceSet>StateGraphDot} for any other, which draws the machines {@code compile} compiled under the
@@ -63,19 +55,18 @@ public abstract class ExportStateGraphDot extends DefaultTask {
             TaskProvider<GenerateGraphApi> generate) {
         project.getTasks().register(sourceSet.getTaskName("export", "StateGraphDot"), ExportStateGraphDot.class,
                 task -> {
-            task.setGroup("graphmaquina");
+            task.setGroup(StateGraphPlugin.TASK_GROUP_LABEL);
             task.setDescription("Writes the Graphviz DOT of every StateGraph machine of the '" + sourceSet.getName()
                     + "' source set.");
             task.getParticipates().convention(generate.flatMap(GenerateGraphApi::getParticipates));
-            task.onlyIf(ProcessorDeclarations.declaresProcessor(sourceSet), new Participation());
+            task.onlyIf(ProcessorDeclarations.participationReason(sourceSet), new Participation());
             task.getRuntimeClasspath().convention(sourceSet.getRuntimeClasspath());
             task.getClassesOutput().convention(compile.flatMap(JavaCompile::getDestinationDirectory));
             task.getGeneratorClasspath().convention(generate.map(GenerateGraphApi::getGeneratorClasspath));
             task.getJavaLauncher().convention(generate.flatMap(GenerateGraphApi::getJavaLauncher));
-            task.getOutputDirectory().convention(project.getLayout().getBuildDirectory()
-                    .dir("graphmaquina/" + sourceSet.getName() + "/" + DIAGRAMS));
+            task.getOutputDirectory().convention(BuildLocation.DIAGRAMS.of(project, sourceSet));
             task.getRequestFile().convention(generate.flatMap(GenerateGraphApi::getWorkDirectory)
-                    .map((Directory work) -> work.file(EXPORT_REQUEST)));
+                    .map((Directory work) -> work.file(WorkFile.EXPORT_REQUEST.toString())));
         });
     }
 
@@ -150,15 +141,11 @@ public abstract class ExportStateGraphDot extends DefaultTask {
     public void export() {
         CodegenProcess process =
                 CodegenProcess.of(getJavaLauncher().get(), getGeneratorClasspath().getFiles(), getExecOperations());
-        List<String> classpath = new ArrayList<>();
-        for (File entry : getRuntimeClasspath()) {
-            classpath.add(entry.getAbsolutePath());
-        }
         Path requestFile = getRequestFile().get().getAsFile().toPath();
         CodegenProcess.writeExport(requestFile, new CodegenProcess.ExportRequest(
-                getClassesOutput().get().getAsFile().getAbsolutePath(), classpath,
-                getOutputDirectory().get().getAsFile().getAbsolutePath()));
-        process.run("export-dot", requestFile);
+                getClassesOutput().get().getAsFile(), List.copyOf(getRuntimeClasspath().getFiles()),
+                getOutputDirectory().get().getAsFile()));
+        process.run(GeneratorOperation.EXPORT_DOT, requestFile);
     }
 
     /**

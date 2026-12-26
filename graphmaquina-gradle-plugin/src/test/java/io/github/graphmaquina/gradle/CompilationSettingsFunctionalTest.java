@@ -686,8 +686,8 @@ class CompilationSettingsFunctionalTest {
     }
 
     /**
-     * A compilation that names no encoding gives the request none, and the generator then reads UTF-8. This one
-     * names no release either, so the request carries 21, the language version of the fixture's toolchain, which a
+     * A compilation that names no encoding gives the request none, and the generator then reads UTF-8: an accented
+     * identifier of a project kept in UTF-8 reaches the generated vocabulary intact. This one names no release either, so the request carries 21, the language version of the fixture's toolchain, which a
      * constant 21 would match too; {@code passesTheReleaseOfTheToolchainWhenTheCompilationNamesNone} tells the two
      * apart.
      */
@@ -696,6 +696,7 @@ class CompilationSettingsFunctionalTest {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
         fixture.replaceInBuildScript("options.encoding = \"UTF-8\"\n", "");
         fixture.replaceInBuildScript("options.release = 21\n", "");
+        fixture.writeSources(accentedDomain());
 
         BuildResult result = fixture.run("jar");
 
@@ -703,6 +704,8 @@ class CompilationSettingsFunctionalTest {
         JsonObject request = fixture.request("main");
         assertEquals(21, request.get("release").getAsInt(), request::toString);
         assertFalse(request.has("encoding"), request::toString);
+        assertTrue(fixture.localExports().contains("fx.ActionsRefs.ApproveRésumé"), fixture.localExports()::toString);
+        assertTrue(fixture.jarContains("fx/ActionsRefs$ApproveRésumé.class"));
     }
 
     /**
