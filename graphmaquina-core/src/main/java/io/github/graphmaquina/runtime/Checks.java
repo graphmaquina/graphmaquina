@@ -184,6 +184,6 @@ final class Checks {
 
     /** The reason of a failure that is no abort of the check: {@code the engine could not go on: <error>}. */
     private static String stopped(Throwable error) {
-        return "the engine could not go on: " + Texts.shown(error);
+        return "the engine could not go on: " + Texts.show(error);
     }
 }

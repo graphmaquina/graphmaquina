@@ -22,7 +22,7 @@ public final class AmbiguousIdentityException extends StateMachineException {
     public AmbiguousIdentityException(MachineKey<?, ?, ?> key, Object id, @NonNull Object first,
                                       @NonNull Object second) {
         super("two distinct objects with the identity " + Objects.requireNonNull(key, "key") + "#"
-                + Texts.identity(Objects.requireNonNull(id, "id")) + " within the same transaction");
+                + Texts.showIdentity(Objects.requireNonNull(id, "id")) + " within the same transaction");
         this.key = key;
         this.id = id;
         this.first = first;

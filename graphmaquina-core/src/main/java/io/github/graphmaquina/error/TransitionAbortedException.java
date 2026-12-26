@@ -110,7 +110,7 @@ public class TransitionAbortedException extends CallFailedException {
     @Override
     public Optional<Throwable> guardFailure() { return details.guardFailure(); }
 
-    public List<String> cascadePath() { return details.cascadePath(); }
+    public List<String> cascadePathTexts() { return details.cascadePathTexts(); }
 
     private static CallPhase beforeTheCommit(@NonNull CallPhase phase) {
         if (phase != CallPhase.RESOLVE && phase != CallPhase.GUARD && phase != CallPhase.ACTION) {
@@ -120,9 +120,9 @@ public class TransitionAbortedException extends CallFailedException {
     }
 
     private static String describe(@NonNull AbortDetails details, @NonNull String message) {
-        String path = details.cascadePath().isEmpty()
+        String path = details.cascadePathTexts().isEmpty()
                 ? ""
-                : " [route " + String.join(" → ", details.cascadePath()) + "]";
+                : " [route " + String.join(" → ", details.cascadePathTexts()) + "]";
         return "transition aborted in " + details.key() + " " + details.describeEdge() + ": " + message + path;
     }
 }

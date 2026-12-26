@@ -200,7 +200,8 @@ class CascadeTest {
             StateMachine<Order, OrderStatus, OrderTransition> orders = registry(10).of(ORDERS);
             CascadeCycleException error = assertThrows(CascadeCycleException.class,
                     () -> orders.execute(order, OrderTransition.SHIP));
-            assertEquals(List.of("Order/OrderStatus#o1", "Item/ItemStatus#i1", "Order/OrderStatus#o1"), error.route());
+            assertEquals(List.of("Order/OrderStatus#o1", "Item/ItemStatus#i1", "Order/OrderStatus#o1"),
+                    error.routeTexts());
             assertEquals(OrderTransition.SHIP, error.inFlightTransition());
             assertEquals(nested, error.requestedTransition());
             assertEquals(OrderStatus.PAID, order.status());

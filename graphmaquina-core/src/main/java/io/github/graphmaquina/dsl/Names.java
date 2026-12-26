@@ -30,27 +30,28 @@ final class Names {
     }
 
     /**
-     * The name, which {@code type} makes of the declared {@code label} or else of the simple name of the class of
+     * The name, which {@code fromLabel} makes of the declared {@code label} or else of the simple name of the class of
      * {@code instance}; or records SG106/SG107 and returns empty. The label is checked before the name is made, so a
-     * blank one is a problem of the graph like any other instead of the refusal of {@code type}.
+     * blank one is a problem of the graph like any other instead of the refusal of {@code fromLabel}.
      */
     static <N extends CallbackName> Optional<N> resolve(Optional<String> label, Object instance,
-                                                        Function<String, N> type, Callback callback, String where,
-                                                        int fromOrdinal, int toOrdinal, Problems problems) {
+                                                        Function<String, N> fromLabel, Callback callback,
+                                                        String edgeText, int fromOrdinal, int toOrdinal,
+                                                        Problems problems) {
         if (label.isPresent()) {
             if (label.get().isBlank()) {
                 problems.add(DiagnosticCode.SG107, fromOrdinal, toOrdinal,
-                        callback.description + " of " + where + " has a blank name");
+                        callback.description + " of " + edgeText + " has a blank name");
                 return Optional.empty();
             }
-            return label.map(type);
+            return label.map(fromLabel);
         }
         Optional<String> derived = defaultLabel(instance);
         if (derived.isEmpty()) {
             problems.add(DiagnosticCode.SG106, fromOrdinal, toOrdinal,
-                    callback.description + " of " + where
+                    callback.description + " of " + edgeText
                             + " is a lambda or anonymous class and has no name: use the named overload");
         }
-        return derived.map(type);
+        return derived.map(fromLabel);
     }
 }

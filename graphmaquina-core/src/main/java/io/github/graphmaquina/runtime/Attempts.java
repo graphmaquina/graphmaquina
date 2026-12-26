@@ -10,6 +10,7 @@ import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.error.AbortDetails;
 import io.github.graphmaquina.error.AutomaticChainExceededException;
 import io.github.graphmaquina.internal.Interrupts;
+import io.github.graphmaquina.internal.Texts;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -52,7 +53,7 @@ final class Attempts {
         List<TransitionSpec<E, S, T>> candidates;
         try {
             if (log.debug()) {
-                log.start(machine.key(), "advance");
+                log.start(machine.key(), Texts.describe(CallRequest.ADVANCE));
             }
             Reentrancy.Cell cell = Reentrancy.enter(machine.key(), entity);
             try {

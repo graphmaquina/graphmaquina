@@ -949,7 +949,7 @@ class CascadeRecoveryTest {
                 assertSame(cycle.get(), error, scenario);
                 assertEquals(TicketChange.SCHEDULE_RETRY, error.inFlightTransition(), scenario);
                 assertEquals(TicketChange.PUBLISH, error.requestedTransition(), scenario);
-                assertEquals(List.of("Ticket/TicketState#t1", "Ticket/TicketState#t1"), error.route(), scenario);
+                assertEquals(List.of("Ticket/TicketState#t1", "Ticket/TicketState#t1"), error.routeTexts(), scenario);
                 assertEquals(List.of("publish FAILED", "schedule retry THREW"), journal(error), scenario);
                 assertEquals(List.of("publish", "schedule retry"), ticket.calls, scenario);
                 assertEquals("ticket READY after 0 write(s)", written(ticket), scenario);

@@ -32,7 +32,7 @@ import lombok.NonNull;
  *     chain limit, the automatic chain limit and an abort raised for the caller of a cascade or a peer read, even
  *     when that caller is a running action, and the abort the engine raises when its own code lets a failure
  *     through, which names no action even while one ran
- * @param cascadePath the entities in flight, outermost first; the engine prints each as {@code key#id}, with
+ * @param cascadePathTexts the entities in flight, outermost first; the engine prints each as {@code key#id}, with
  *     {@code <toString threw <class name>>} in place of an id whose {@code toString()} throws anything but an Error,
  *     and as its machine key alone in the abort that poisons a cascade when printing threw an Error
  * @param journal the actions that ran, in order, with their status
@@ -43,13 +43,13 @@ import lombok.NonNull;
  */
 public record AbortDetails(@NonNull MachineKey<?, ?, ?> key, @NonNull Object entity, @NonNull Optional<Enum<?>> from,
                            @NonNull Optional<Enum<?>> transition, @NonNull Optional<Enum<?>> to,
-                           @NonNull Optional<ActionName> action, @NonNull List<String> cascadePath,
+                           @NonNull Optional<ActionName> action, @NonNull List<String> cascadePathTexts,
                            @NonNull List<ActionRecord> journal, @NonNull Optional<GuardName> guard,
                            @NonNull Optional<Throwable> guardFailure) {
 
     /** Copies the path and the journal, and refuses a guard without its failure or a failure without its guard. */
     public AbortDetails {
-        cascadePath = List.copyOf(cascadePath);
+        cascadePathTexts = List.copyOf(cascadePathTexts);
         // The runtime's snapshot of a journal never changes: the aborts of a call share it instead of copying it.
         journal = journal instanceof JournalSnapshot ? journal : List.copyOf(journal);
         if (guard.isPresent() != guardFailure.isPresent()) {
@@ -59,9 +59,9 @@ public record AbortDetails(@NonNull MachineKey<?, ?, ?> key, @NonNull Object ent
 
     /** The details of an abort that no guard's own throwable caused. */
     public AbortDetails(MachineKey<?, ?, ?> key, Object entity, Optional<Enum<?>> from, Optional<Enum<?>> transition,
-                        Optional<Enum<?>> to, Optional<ActionName> action, List<String> cascadePath,
+                        Optional<Enum<?>> to, Optional<ActionName> action, List<String> cascadePathTexts,
                         List<ActionRecord> journal) {
-        this(key, entity, from, transition, to, action, cascadePath, journal, Optional.empty(), Optional.empty());
+        this(key, entity, from, transition, to, action, cascadePathTexts, journal, Optional.empty(), Optional.empty());
     }
 
     /**

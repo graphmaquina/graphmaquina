@@ -1,5 +1,7 @@
 package io.github.graphmaquina.internal;
 
+import io.github.graphmaquina.api.CallRequest;
+import java.util.Locale;
 import lombok.NonNull;
 
 /**
@@ -12,6 +14,14 @@ public final class Texts {
     private Texts() { }
 
     /**
+     * What {@code request} asks of a machine, in the word a call and its log print: {@code execute},
+     * {@code reevaluate}, {@code advance} or {@code choose}.
+     */
+    public static String describe(@NonNull CallRequest request) {
+        return request.name().toLowerCase(Locale.ROOT);
+    }
+
+    /**
      * {@code value.toString()}: {@code <toString returned null>} when that answers null, and
      * {@code <toString threw <class name>>} when it throws anything but an Error, a checked exception included, which
      * interrupts the thread again when it is an InterruptedException. An Error propagates.
@@ -20,7 +30,7 @@ public final class Texts {
      * @return the text of {@code value}, never null
      * @throws NullPointerException if {@code value} is null
      */
-    public static String shown(@NonNull Object value) {
+    public static String show(@NonNull Object value) {
         try {
             String text = String.valueOf(value);
             return text != null ? text : "<toString returned null>";
@@ -41,7 +51,7 @@ public final class Texts {
      * @return the text of {@code id}, never null
      * @throws NullPointerException if {@code id} is null
      */
-    public static String identity(@NonNull Object id) {
+    public static String showIdentity(@NonNull Object id) {
         try {
             String text = id.toString();
             return text != null ? text : "null";

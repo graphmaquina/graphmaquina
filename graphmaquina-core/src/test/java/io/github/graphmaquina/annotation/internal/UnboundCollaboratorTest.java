@@ -23,7 +23,8 @@ class UnboundCollaboratorTest {
     }
 
     @Test
-    void theMethodTheCompanionDeclaresIsNamedStructure() {
-        assertEquals("structure", UnboundCollaborator.STRUCTURE);
+    void theMethodsTheCompanionDeclaresAreNamedGraphAndStructure() {
+        assertEquals("graph", UnboundCollaborator.GRAPH_SPELLING);
+        assertEquals("structure", UnboundCollaborator.STRUCTURE_SPELLING);
     }
 }

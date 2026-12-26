@@ -289,7 +289,7 @@ class SingleMachineTest {
         assertEquals(SUBMIT, record.transition());
         assertEquals(ActionStatus.THREW, record.status());
         assertEquals(List.of("Doc/DocStatus#@" + Integer.toHexString(System.identityHashCode(doc))),
-                error.cascadePath());
+                error.cascadePathTexts());
     }
 
     @Test

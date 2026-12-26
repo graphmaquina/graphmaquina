@@ -47,13 +47,13 @@ public final class CommitFailedException extends CallFailedException {
     public CommitFailedException(MachineCall call, List<ActionRecord> journal, List<?> applied, Object failedEntity,
                                  List<?> pending, Throwable cause) {
         this(call, journal, applied, Optional.of(Objects.requireNonNull(failedEntity, "failedEntity")), pending,
-                "a setter threw " + Texts.shown(Objects.requireNonNull(cause, "cause")), Optional.of(cause));
+                "a setter threw " + Texts.show(Objects.requireNonNull(cause, "cause")), Optional.of(cause));
     }
 
     /** Phase 2 stopped before calling any setter because {@code cause} was thrown, by a state read for instance. */
     public CommitFailedException(MachineCall call, List<ActionRecord> journal, List<?> pending, Throwable cause) {
         this(call, journal, List.of(), Optional.empty(), pending,
-                "preparing the commit threw " + Texts.shown(Objects.requireNonNull(cause, "cause")),
+                "preparing the commit threw " + Texts.show(Objects.requireNonNull(cause, "cause")),
                 Optional.of(cause));
     }
 

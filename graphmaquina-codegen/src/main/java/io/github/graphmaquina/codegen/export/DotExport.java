@@ -180,7 +180,8 @@ public final class DotExport {
         /** The DOT of the definition {@code companion}'s {@code structure()} builds, for the machine {@code facade}. */
         String render(String facade, String companion, ClassLoader loader) {
             try {
-                Method structure = Class.forName(companion, true, loader).getMethod(UnboundCollaborator.STRUCTURE);
+                Method structure = Class.forName(companion, true, loader)
+                        .getMethod(UnboundCollaborator.STRUCTURE_SPELLING);
                 return (String) render.invoke(null, view.invoke(null, structure.invoke(null)));
             } catch (InvocationTargetException failed) {
                 throw new IllegalStateException(cannotDraw(facade, companion), failed.getCause());
@@ -190,8 +191,8 @@ public final class DotExport {
         }
 
         private static String cannotDraw(String facade, String companion) {
-            return "cannot draw the machine " + facade + " through " + companion + "." + UnboundCollaborator.STRUCTURE
-                + "()";
+            return "cannot draw the machine " + facade + " through " + companion + "."
+                + UnboundCollaborator.STRUCTURE_SPELLING + "()";
         }
     }
 }

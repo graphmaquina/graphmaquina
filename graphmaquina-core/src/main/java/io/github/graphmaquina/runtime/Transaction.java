@@ -292,7 +292,7 @@ sealed class Transaction permits Transaction.Admission {
                                           GuardName guard, Throwable thrown) {
         AbortDetails base = details(machine, ref, from, id, to, Optional.empty());
         AbortDetails details = new AbortDetails(base.key(), base.entity(), base.from(), base.transition(), base.to(),
-                base.action(), base.cascadePath(), base.journal(), Optional.of(guard), Optional.of(thrown));
+                base.action(), base.cascadePathTexts(), base.journal(), Optional.of(guard), Optional.of(thrown));
         aborted(message);
         return poisonIfNested(depth, new TransitionAbortedException(call(), phase, details, message, thrown));
     }
@@ -317,8 +317,8 @@ sealed class Transaction permits Transaction.Admission {
         Interrupts.keep(error);
         Throwable cause = Unwrap.unwrap(error);
         AbortDetails details = new AbortDetails(machine.key(), entity, Optional.empty(), Optional.of(id),
-                Optional.empty(), Optional.empty(), uow.path(), uow.journal());
-        String message = "reading the entity threw " + Texts.shown(cause);
+                Optional.empty(), Optional.empty(), uow.describePath(), uow.journal());
+        String message = "reading the entity threw " + Texts.show(cause);
         aborted(message);
         return new TransitionAbortedException(call(), CallPhase.RESOLVE, details, message, cause);
     }
@@ -342,9 +342,9 @@ sealed class Transaction permits Transaction.Admission {
         Optional<Enum<?>> transition = rootStep.isPresent() ? Optional.of(rootStep.get().id()) : requested;
         Optional<Enum<?>> to = rootStep.isPresent() ? rootStep.get().to() : Optional.empty();
         AbortDetails details = new AbortDetails(callKey, callEntity, from, transition, to, Optional.empty(),
-                uow.path(), uow.journal());
+                uow.describePath(), uow.journal());
         return new TransitionAbortedException(call(), phase, details,
-                "the engine could not go on: " + Texts.shown(error), error);
+                "the engine could not go on: " + Texts.show(error), error);
     }
 
     /** At depth greater than zero, the failure poisons the UoW: the parent cannot go on as if nothing happened. */
@@ -389,7 +389,7 @@ sealed class Transaction permits Transaction.Admission {
     AbortDetails details(DefaultStateMachine<?, ?, ?> machine, EntityRef ref, Enum<?> from, Optional<Enum<?>> id,
                          Optional<Enum<?>> to, Optional<ActionName> action) {
         uow.markRunningAsThrew();
-        return new AbortDetails(machine.key(), ref.instance(), Optional.of(from), id, to, action, uow.path(),
+        return new AbortDetails(machine.key(), ref.instance(), Optional.of(from), id, to, action, uow.describePath(),
                 uow.journal());
     }
 
@@ -397,7 +397,7 @@ sealed class Transaction permits Transaction.Admission {
         uow.markRunningAsThrew();
         return new AbortDetails(caller.machineKey(), caller.entityInstance(),
                 Optional.of(caller.fromState()), Optional.of(caller.requestedTransition()),
-                Optional.of(caller.toState()), Optional.empty(), uow.path(), uow.journal());
+                Optional.of(caller.toState()), Optional.empty(), uow.describePath(), uow.journal());
     }
 
     /**
@@ -408,7 +408,7 @@ sealed class Transaction permits Transaction.Admission {
         uow.markRunningAsThrew();
         return new AbortDetails(caller.machineKey(), caller.entityInstance(),
                 Optional.of(caller.fromState()), Optional.of(caller.requestedTransition()),
-                Optional.of(caller.toState()), Optional.empty(), uow.machinePath(), uow.journal());
+                Optional.of(caller.toState()), Optional.empty(), uow.describeMachines(), uow.journal());
     }
 
     /**

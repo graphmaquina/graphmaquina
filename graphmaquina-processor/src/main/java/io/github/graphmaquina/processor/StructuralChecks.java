@@ -447,8 +447,8 @@ final class StructuralChecks {
             takes = "the definition of each machine it binds as a sub-machine, then every class with instance members"
                     + " the machine binds";
         }
-        refuseClash(model, "graph", parameters, takes);
-        refuseClash(model, UnboundCollaborator.STRUCTURE, List.of(), "no parameter");
+        refuseClash(model, UnboundCollaborator.GRAPH_SPELLING, parameters, takes);
+        refuseClash(model, UnboundCollaborator.STRUCTURE_SPELLING, List.of(), "no parameter");
     }
 
     /**

@@ -74,7 +74,8 @@ final class GraphStatements {
                 + (model.children().isEmpty() ? "One parameter"
                         : "One parameter per machine it binds as a sub-machine, which takes its definition, then one")
                 + " per class with instance members.", tags);
-        out.open("public static " + MachineGenerator.definitionType(model.types(), names) + " graph("
+        out.open("public static " + MachineGenerator.definitionType(model.types(), names) + " "
+                + UnboundCollaborator.GRAPH_SPELLING + "("
                 + String.join(", ", declarations) + ")");
         for (String name : declared) {
             out.line(objects + ".requireNonNull(" + name + ", \"" + name + "\");");
@@ -82,7 +83,7 @@ final class GraphStatements {
         out.line(builder + " " + variables.builder() + " = " + names.qualifier(MachineGenerator.STATE_GRAPH)
                 + ".define(KEY);");
         declareAndBuild(statements, declared, variables, out);
-        partMethods(statements, declarations, builder, "graph(...)", variables, out);
+        partMethods(statements, declarations, builder, UnboundCollaborator.GRAPH_SPELLING + "(...)", variables, out);
     }
 
     /**
@@ -94,7 +95,7 @@ final class GraphStatements {
     static void structure(MachineModel model, Names names, Variables variables, BoundInvocation invocations,
                           SourceWriter out) {
         String companion = MachineGenerator.qualifiedName(model);
-        String structure = UnboundCollaborator.STRUCTURE;
+        String structure = UnboundCollaborator.STRUCTURE_SPELLING;
         List<String> declarations = new ArrayList<>();
         List<String> declared = new ArrayList<>();
         List<String> children = new ArrayList<>();

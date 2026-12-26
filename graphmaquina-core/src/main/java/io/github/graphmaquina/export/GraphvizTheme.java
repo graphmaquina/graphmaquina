@@ -15,20 +15,21 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>The defaults are the light palette of graphmaquina.dev. Fonts, sizes and spacing are not part of a theme.
  *
- * @param canvas the background
- * @param ink state names and outlines, the initial dot, the fill of terminal states, edge identifiers and titles
- * @param muted the arrows of edges that are not automatic and the initial arrow, the text under an edge identifier,
- *     and the child machine in a sub-machine's title
- * @param stateFill the body of a state that is not terminal, and the names written on terminal states
- * @param automatic the arrow and identifier of an automatic edge
- * @param clusterFill the body of the region that holds a sub-machine
- * @param clusterBorder the outline of that region
- * @param watch the outline and text of a watch note, and its dashed line
- * @param watchFill the body of a watch note
+ * @param canvasText the background
+ * @param inkText state names and outlines, the initial dot, the fill of terminal states, edge identifiers and titles
+ * @param mutedText the arrows of edges that are not automatic and the initial arrow, the text under an edge
+ *     identifier, and the child machine in a sub-machine's title
+ * @param stateFillText the body of a state that is not terminal, and the names written on terminal states
+ * @param automaticText the arrow and identifier of an automatic edge
+ * @param clusterFillText the body of the region that holds a sub-machine
+ * @param clusterBorderText the outline of that region
+ * @param watchText the outline and text of a watch note, and its dashed line
+ * @param watchFillText the body of a watch note
  */
-public record GraphvizTheme(@NonNull String canvas, @NonNull String ink, @NonNull String muted,
-                            @NonNull String stateFill, @NonNull String automatic, @NonNull String clusterFill,
-                            @NonNull String clusterBorder, @NonNull String watch, @NonNull String watchFill) {
+public record GraphvizTheme(@NonNull String canvasText, @NonNull String inkText, @NonNull String mutedText,
+                            @NonNull String stateFillText, @NonNull String automaticText,
+                            @NonNull String clusterFillText, @NonNull String clusterBorderText,
+                            @NonNull String watchText, @NonNull String watchFillText) {
 
     /** What a color is drawn on, in the word the refusal of a text that is no color uses. */
     @RequiredArgsConstructor
@@ -57,15 +58,15 @@ public record GraphvizTheme(@NonNull String canvas, @NonNull String ink, @NonNul
      * @throws IllegalArgumentException naming the first role whose color is not {@code #RRGGBB} or {@code #RRGGBBAA}
      */
     public GraphvizTheme {
-        requireColor(Role.CANVAS, canvas);
-        requireColor(Role.INK, ink);
-        requireColor(Role.MUTED, muted);
-        requireColor(Role.STATE_FILL, stateFill);
-        requireColor(Role.AUTOMATIC, automatic);
-        requireColor(Role.CLUSTER_FILL, clusterFill);
-        requireColor(Role.CLUSTER_BORDER, clusterBorder);
-        requireColor(Role.WATCH, watch);
-        requireColor(Role.WATCH_FILL, watchFill);
+        requireColor(Role.CANVAS, canvasText);
+        requireColor(Role.INK, inkText);
+        requireColor(Role.MUTED, mutedText);
+        requireColor(Role.STATE_FILL, stateFillText);
+        requireColor(Role.AUTOMATIC, automaticText);
+        requireColor(Role.CLUSTER_FILL, clusterFillText);
+        requireColor(Role.CLUSTER_BORDER, clusterBorderText);
+        requireColor(Role.WATCH, watchText);
+        requireColor(Role.WATCH_FILL, watchFillText);
     }
 
     /** The light palette of graphmaquina.dev: indigo ink on white, blue automatic edges, amber watches. */
@@ -73,55 +74,55 @@ public record GraphvizTheme(@NonNull String canvas, @NonNull String ink, @NonNul
         return DEFAULTS;
     }
 
-    public GraphvizTheme withCanvas(String canvas) {
-        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
-                watchFill);
+    public GraphvizTheme withCanvas(String colorText) {
+        return new GraphvizTheme(colorText, inkText, mutedText, stateFillText, automaticText,
+                clusterFillText, clusterBorderText, watchText, watchFillText);
     }
 
-    public GraphvizTheme withInk(String ink) {
-        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
-                watchFill);
+    public GraphvizTheme withInk(String colorText) {
+        return new GraphvizTheme(canvasText, colorText, mutedText, stateFillText, automaticText,
+                clusterFillText, clusterBorderText, watchText, watchFillText);
     }
 
-    public GraphvizTheme withMuted(String muted) {
-        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
-                watchFill);
+    public GraphvizTheme withMuted(String colorText) {
+        return new GraphvizTheme(canvasText, inkText, colorText, stateFillText, automaticText,
+                clusterFillText, clusterBorderText, watchText, watchFillText);
     }
 
-    public GraphvizTheme withStateFill(String stateFill) {
-        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
-                watchFill);
+    public GraphvizTheme withStateFill(String colorText) {
+        return new GraphvizTheme(canvasText, inkText, mutedText, colorText, automaticText,
+                clusterFillText, clusterBorderText, watchText, watchFillText);
     }
 
-    public GraphvizTheme withAutomatic(String automatic) {
-        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
-                watchFill);
+    public GraphvizTheme withAutomatic(String colorText) {
+        return new GraphvizTheme(canvasText, inkText, mutedText, stateFillText, colorText,
+                clusterFillText, clusterBorderText, watchText, watchFillText);
     }
 
-    public GraphvizTheme withClusterFill(String clusterFill) {
-        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
-                watchFill);
+    public GraphvizTheme withClusterFill(String colorText) {
+        return new GraphvizTheme(canvasText, inkText, mutedText, stateFillText, automaticText,
+                colorText, clusterBorderText, watchText, watchFillText);
     }
 
-    public GraphvizTheme withClusterBorder(String clusterBorder) {
-        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
-                watchFill);
+    public GraphvizTheme withClusterBorder(String colorText) {
+        return new GraphvizTheme(canvasText, inkText, mutedText, stateFillText, automaticText,
+                clusterFillText, colorText, watchText, watchFillText);
     }
 
-    public GraphvizTheme withWatch(String watch) {
-        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
-                watchFill);
+    public GraphvizTheme withWatch(String colorText) {
+        return new GraphvizTheme(canvasText, inkText, mutedText, stateFillText, automaticText,
+                clusterFillText, clusterBorderText, colorText, watchFillText);
     }
 
-    public GraphvizTheme withWatchFill(String watchFill) {
-        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
-                watchFill);
+    public GraphvizTheme withWatchFill(String colorText) {
+        return new GraphvizTheme(canvasText, inkText, mutedText, stateFillText, automaticText,
+                clusterFillText, clusterBorderText, watchText, colorText);
     }
 
-    private static void requireColor(Role role, String color) {
-        if (!COLOR.matcher(color).matches()) {
+    private static void requireColor(Role role, String colorText) {
+        if (!COLOR.matcher(colorText).matches()) {
             throw new IllegalArgumentException(
-                    role.description + " must be a #RRGGBB or #RRGGBBAA color: \"" + color + "\"");
+                    role.description + " must be a #RRGGBB or #RRGGBBAA color: \"" + colorText + "\"");
         }
     }
 }

@@ -500,7 +500,7 @@ final class UnitOfWork {
         return index.positions;
     }
 
-    List<String> path() {
+    List<String> describePath() {
         List<String> path = new ArrayList<>();
         for (InFlight flight : inFlight) {
             path.add(flight.ref().toString());
@@ -509,7 +509,7 @@ final class UnitOfWork {
     }
 
     /** The machine of each entity in flight, outermost first: a path that prints no identity. */
-    List<String> machinePath() {
+    List<String> describeMachines() {
         List<String> path = new ArrayList<>();
         for (InFlight flight : inFlight) {
             path.add(flight.ref().key().toString());

@@ -8,6 +8,7 @@ import io.github.graphmaquina.api.Eligibility;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StatesWritten;
+import io.github.graphmaquina.internal.Texts;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -44,7 +45,7 @@ final class Choices {
                 CallOrigin.APPLICATION, log);
         if (log.debug()) {
             try {
-                log.start(machine.key(), "choose " + names(tried));
+                log.start(machine.key(), Texts.describe(CallRequest.CHOOSE) + " " + names(tried));
             } catch (Error fatal) {
                 RootCall.failed(observed, CallPhase.RESOLVE, StatesWritten.NONE, fatal);
                 throw fatal;

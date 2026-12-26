@@ -1,6 +1,6 @@
 package io.github.graphmaquina.api;
 
-import java.util.Locale;
+import io.github.graphmaquina.internal.Texts;
 import java.util.Optional;
 import lombok.Getter;
 import lombok.NonNull;
@@ -75,7 +75,7 @@ public final class MachineCall {
      */
     @Override
     public String toString() {
-        return key + " " + transition.map(Enum::name).orElseGet(() -> request.name().toLowerCase(Locale.ROOT))
+        return key + " " + transition.map(Enum::name).orElseGet(() -> Texts.describe(request))
                 + (origin == CallOrigin.WATCH_REACTION ? " (watch reaction)"
                 : origin == CallOrigin.AUTOMATIC_STEP ? " (automatic step)" : "");
     }

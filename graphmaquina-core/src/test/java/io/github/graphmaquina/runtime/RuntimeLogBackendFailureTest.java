@@ -63,7 +63,7 @@ class RuntimeLogBackendFailureTest {
             @Override
             public void close() { }
         };
-        Logger runtime = Logger.getLogger(CallLog.LOGGER_NAME);
+        Logger runtime = Logger.getLogger(CallLog.class.getPackageName());
         try (MachineRegistry registry = registry(plain()); LibraryLog log = LibraryLog.runtime(Level.FINE)) {
             runtime.addHandler(failing);
             try {
@@ -92,7 +92,7 @@ class RuntimeLogBackendFailureTest {
             @Override
             public void close() { }
         };
-        Logger runtime = Logger.getLogger(CallLog.LOGGER_NAME);
+        Logger runtime = Logger.getLogger(CallLog.class.getPackageName());
         try (MachineRegistry registry = registry(plain()); LibraryLog log = LibraryLog.runtime(Level.FINE)) {
             runtime.addHandler(failing);
             try {
@@ -137,7 +137,7 @@ class RuntimeLogBackendFailureTest {
                 heard.add(failure.error() == broken ? "failed with the backend's Error" : "failed with another");
             }
         };
-        Logger runtime = Logger.getLogger(CallLog.LOGGER_NAME);
+        Logger runtime = Logger.getLogger(CallLog.class.getPackageName());
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(plain()).state(Doc::status, Doc::setStatus).identity(Doc::id))
                 .observer(observer)
@@ -264,7 +264,7 @@ class RuntimeLogBackendFailureTest {
                 heard.add("failed with " + with + " in " + failure.phase() + ", " + failure.statesWritten());
             }
         };
-        Logger runtime = Logger.getLogger(CallLog.LOGGER_NAME);
+        Logger runtime = Logger.getLogger(CallLog.class.getPackageName());
         try (MachineRegistry registry = MachineRegistry.builder().add(machine).observer(observer).build();
              LibraryLog log = LibraryLog.runtime(Level.FINE)) {
             runtime.addHandler(failing);

@@ -102,32 +102,32 @@ final class Cascades {
      * they call this, poisons through an abort of the caller's step that names the cascade and carries it as cause;
      * COLLECT never collects that abort. A transaction keeps its first poison. An Error poisons without a TRACE line:
      * the cascade rethrows it as itself, and no line follows an Error that ends a call. The abort prints the failure
-     * and the entities in flight through {@link Texts#shown} and {@link EntityRef#toString()}, so one that cannot be
+     * and the entities in flight through {@link Texts#show} and {@link EntityRef#toString()}, so one that cannot be
      * printed shows a marker; when printing them throws an Error, the transaction is first poisoned by an abort that
      * names the failure's class and each entity's machine alone, and then that Error propagates, unless the failure is
      * itself an Error: that failure then propagates as itself, with the Error of printing it as suppressed.
      */
-    static CallFailedException poisonWith(Transaction tx, ContextHandle caller, String target, Throwable error) {
+    static CallFailedException poisonWith(Transaction tx, ContextHandle caller, String targetText, Throwable error) {
         if (error instanceof CallFailedException own && tx.owns(own)) {
             tx.poisonAt(caller.contextDepth(), own);
             return own;
         }
-        return poisonThrough(tx, caller, target, error);
+        return poisonThrough(tx, caller, targetText, error);
     }
 
     /**
      * {@link #poisonWith} for what it wraps, whatever {@code error} is: poisons the transaction, unless it is already
-     * poisoned, through an abort of the caller's step that names the cascade to {@code target} and carries
+     * poisoned, through an abort of the caller's step that names the cascade to {@code targetText} and carries
      * {@code error}, and returns that abort.
      */
-    private static TransitionAbortedException poisonThrough(Transaction tx, ContextHandle caller, String target,
+    private static TransitionAbortedException poisonThrough(Transaction tx, ContextHandle caller, String targetText,
                                                             Throwable error) {
         Interrupts.keep(error);
-        String cascade = "the cascade to " + target + " failed: ";
+        String cascade = "the cascade to " + targetText + " failed: ";
         TransitionAbortedException wrapper;
         try {
             wrapper = new TransitionAbortedException(tx.call(), tx.phase(), tx.details(caller),
-                    cascade + Texts.shown(error), error);
+                    cascade + Texts.show(error), error);
         } catch (Error fatal) {
             tx.uow().poisonWrapping(new TransitionAbortedException(tx.call(), tx.phase(), tx.bareDetails(caller),
                     cascade + error.getClass().getName(), error));
@@ -193,7 +193,7 @@ final class Cascades {
     /** The cascade path plus the entity that was re-entered, with the identifier in flight and the one requested. */
     private static CascadeCycleException cascadeCycle(Transaction tx, ContextHandle caller, InFlight flight,
                                                       Enum<?> requested) {
-        List<String> route = new ArrayList<>(tx.uow().path());
+        List<String> route = new ArrayList<>(tx.uow().describePath());
         route.add(flight.ref().toString());
         return new CascadeCycleException(tx.call(), tx.details(caller), route, flight.transition(), requested);
     }

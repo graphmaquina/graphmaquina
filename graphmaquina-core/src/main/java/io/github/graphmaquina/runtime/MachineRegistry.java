@@ -169,10 +169,11 @@ public final class MachineRegistry implements AutoCloseable {
             if (builder.hasAsyncTimeout()) {
                 continue;
             }
-            Optional<String> edge = ImplicitAsyncEdges.firstAsyncImplicitEdge(builder.definition(), exitsByChild);
+            Optional<ImplicitAsyncEdges.ImplicitEdge<?, ?, ?>> edge =
+                    ImplicitAsyncEdges.firstAsyncImplicitEdge(builder.definition(), exitsByChild);
             if (edge.isPresent()) {
                 throw new IllegalStateException("the machine " + builder.key() + " can run the asynchronous edge "
-                        + edge.get() + " implicitly and does not declare asyncTimeout(...)");
+                        + edge.get().describe() + " implicitly and does not declare asyncTimeout(...)");
             }
         }
         boolean automatic = false;
@@ -220,9 +221,9 @@ public final class MachineRegistry implements AutoCloseable {
                 CallRequest.class, CascadePolicy.class, IgnoreReason.class, OutcomeCode.class, OutcomeStatus.class,
                 RejectionKind.class, StatesWritten.class, TransitionKind.class, CallFailedException.class,
                 ReentrantTransitionException.Refusal.class, CallFailureFlows.class, FrozenFlow.class, Await.class,
-                CallLog.class, ChainLevels.class, CommitSummary.class, FlowHandle.Hook.class, Observers.class,
-                PostCommitScope.class, Reentrancy.class, Submachines.Hold.class, Submit.class, UnitOfWork.class,
-                Watcher.NoOwner.class);
+                CallLog.class, CallLog.Kind.class, ChainLevels.class, CommitSummary.class, FlowHandle.Hook.class,
+                Observers.class, Observers.Callback.class, PostCommitScope.class, Reentrancy.class,
+                Submachines.Hold.class, Submit.class, UnitOfWork.class, Watcher.NoOwner.class);
     }
 
     /**

@@ -24,6 +24,6 @@ record EntityRef(MachineKey<?, ?, ?> key, Object id, Object instance) {
      */
     @Override
     public String toString() {
-        return key + "#" + Texts.identity(id);
+        return key + "#" + Texts.showIdentity(id);
     }
 }

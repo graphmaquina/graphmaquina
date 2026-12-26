@@ -20,10 +20,10 @@ class FlowKeyTest {
     void aKeyKeepsItsNameItsTypeAndWhetherItIsVisible() {
         FlowKey<String> hidden = FlowKey.of("batch", String.class);
         FlowKey<String> shown = FlowKey.visible("batch", String.class);
-        assertEquals("batch", hidden.name());
+        assertEquals("batch", hidden.label());
         assertSame(String.class, hidden.type());
         assertFalse(hidden.visible());
-        assertEquals("batch", shown.name());
+        assertEquals("batch", shown.label());
         assertSame(String.class, shown.type());
         assertTrue(shown.visible());
     }
@@ -51,11 +51,11 @@ class FlowKeyTest {
 
     @Test
     void aNullNameOrTypeIsRefusedByName() {
-        assertEquals("name is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals("label is marked non-null but is null", assertThrows(NullPointerException.class,
                 () -> FlowKey.of(null, String.class)).getMessage());
         assertEquals("type is marked non-null but is null", assertThrows(NullPointerException.class,
                 () -> FlowKey.of("batch", null)).getMessage());
-        assertEquals("name is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals("label is marked non-null but is null", assertThrows(NullPointerException.class,
                 () -> FlowKey.visible(null, String.class)).getMessage());
         assertEquals("type is marked non-null but is null", assertThrows(NullPointerException.class,
                 () -> FlowKey.visible("batch", null)).getMessage());

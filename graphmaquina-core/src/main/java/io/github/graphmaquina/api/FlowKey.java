@@ -20,7 +20,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class FlowKey<V> {
 
-    private final String name;
+    private final String label;
     private final Class<V> type;
 
     /** Whether the runtime log prints the value of a put made with this key. */
@@ -29,50 +29,50 @@ public final class FlowKey<V> {
     /**
      * A key whose writes the runtime log prints as {@code name:Type}, without the value.
      *
-     * @throws NullPointerException if {@code name} or {@code type} is null
-     * @throws IllegalArgumentException if {@code name} is blank, or {@code type} is a primitive class token; use its
+     * @throws NullPointerException if {@code label} or {@code type} is null
+     * @throws IllegalArgumentException if {@code label} is blank, or {@code type} is a primitive class token; use its
      *     wrapper class instead
      */
-    public static <V> FlowKey<V> of(String name, Class<V> type) {
-        return create(name, type, false);
+    public static <V> FlowKey<V> of(String label, Class<V> type) {
+        return create(label, type, false);
     }
 
     /**
      * A key whose puts the runtime log prints as {@code name:Type=value}, with the value's {@code toString()}; a
      * remove prints {@code name:Type} alone. Use it only for values you accept to see in your logs.
      *
-     * @throws NullPointerException if {@code name} or {@code type} is null
-     * @throws IllegalArgumentException if {@code name} is blank, or {@code type} is a primitive class token; use its
+     * @throws NullPointerException if {@code label} or {@code type} is null
+     * @throws IllegalArgumentException if {@code label} is blank, or {@code type} is a primitive class token; use its
      *     wrapper class instead
      */
-    public static <V> FlowKey<V> visible(String name, Class<V> type) {
-        return create(name, type, true);
+    public static <V> FlowKey<V> visible(String label, Class<V> type) {
+        return create(label, type, true);
     }
 
-    private static <V> FlowKey<V> create(@NonNull String name, @NonNull Class<V> type, boolean visible) {
-        if (name.isBlank()) {
+    private static <V> FlowKey<V> create(@NonNull String label, @NonNull Class<V> type, boolean visible) {
+        if (label.isBlank()) {
             throw new IllegalArgumentException("flow key name must not be blank");
         }
         if (type.isPrimitive()) {
             throw new IllegalArgumentException("flow key type must be a reference type; use its wrapper class");
         }
-        return new FlowKey<>(name, type, visible);
+        return new FlowKey<>(label, type, visible);
     }
 
     /** Equal to another key with an equal name and the same type, whatever the visibility of either. */
     @Override
     public boolean equals(Object other) {
-        return other instanceof FlowKey<?> that && name.equals(that.name) && type == that.type;
+        return other instanceof FlowKey<?> that && label.equals(that.label) && type == that.type;
     }
 
     @Override
     public int hashCode() {
-        return 31 * name.hashCode() + type.hashCode();
+        return 31 * label.hashCode() + type.hashCode();
     }
 
     /** {@code name:SimpleType}, the simple name of the key's type. */
     @Override
     public String toString() {
-        return name + ":" + type.getSimpleName();
+        return label + ":" + type.getSimpleName();
     }
 }

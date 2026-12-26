@@ -10,6 +10,7 @@ import java.lang.System.Logger.Level;
 import java.time.Duration;
 import java.util.List;
 import java.util.function.Consumer;
+import lombok.RequiredArgsConstructor;
 
 /**
  * The observers of a registry, notified in the order they were added. Each callback runs with the reentrancy marker
@@ -24,6 +25,16 @@ final class Observers {
 
     /** The observers of a standalone machine's registry, and of a registry built without any. */
     static final Observers NONE = new Observers(List.of());
+
+    /** A callback of {@link MachineObserver}, by the method name that the warning of a contained throwable prints. */
+    @RequiredArgsConstructor
+    enum Callback {
+        STARTED("onStarted"),
+        COMPLETED("onCompleted"),
+        FAILED("onFailed");
+
+        private final String description;
+    }
 
     private final List<MachineObserver> observers;
     private final Logger logger;
@@ -47,19 +58,20 @@ final class Observers {
      * event of the call measures from; the caller reads it just before.
      */
     Observed started(MachineCall call, long startNanos) {
-        notifyEach(call, "onStarted", (MachineObserver observer) -> observer.onStarted(call));
+        notifyEach(call, Callback.STARTED, (MachineObserver observer) -> observer.onStarted(call));
         return new Observed(this, call, startNanos);
     }
 
     void completed(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
-        notifyEach(call, "onCompleted", (MachineObserver observer) -> observer.onCompleted(call, outcome, elapsed));
+        notifyEach(call, Callback.COMPLETED,
+                (MachineObserver observer) -> observer.onCompleted(call, outcome, elapsed));
     }
 
     void failed(MachineCall call, CallFailure failure, Duration elapsed) {
-        notifyEach(call, "onFailed", (MachineObserver observer) -> observer.onFailed(call, failure, elapsed));
+        notifyEach(call, Callback.FAILED, (MachineObserver observer) -> observer.onFailed(call, failure, elapsed));
     }
 
-    private void notifyEach(MachineCall call, String callback, Consumer<MachineObserver> event) {
+    private void notifyEach(MachineCall call, Callback callback, Consumer<MachineObserver> event) {
         for (MachineObserver observer : observers) {
             Reentrancy.Cell cell = Reentrancy.enter(call.key(), call.entity());
             try {
@@ -70,7 +82,7 @@ final class Observers {
                 Interrupts.keep(e);
                 try {
                     logger.log(Level.WARNING, () -> "the observer " + observer.getClass().getName() + " threw in "
-                            + callback + " for " + call, e);
+                            + callback.description + " for " + call, e);
                 } catch (Error fatal) {
                     throw fatal;
                 } catch (Throwable backend) {

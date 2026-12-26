@@ -119,7 +119,7 @@ public final class AbortAssert extends BaseCallFailureAssert<AbortAssert> {
     /** Order and multiplicity included, compared against the engine's own strings. */
     public AbortAssert hasCascadePathExactly(@NonNull List<String> expected) {
         List<String> wanted = List.copyOf(expected);
-        Checks.equal(context, "cascade path", wanted, abort.cascadePath());
+        Checks.equal(context, "cascade path", wanted, abort.cascadePathTexts());
         return this;
     }
 }

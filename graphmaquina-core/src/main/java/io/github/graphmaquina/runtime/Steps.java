@@ -131,8 +131,8 @@ final class Steps {
             if (!machine.bindingsAsChild().isEmpty()) {
                 Submachines.BindingCheck check = Submachines.checkBindings(tx, machine, ref, entity, from, id, depth);
                 traceCheck(tx, ref, depth, check);
-                if (check.detached().isPresent()) {
-                    return rejected(tx, machine, ref, from, id, Optional.empty(), depth, check.detached().get(),
+                if (check.detachedReason().isPresent()) {
+                    return rejected(tx, machine, ref, from, id, Optional.empty(), depth, check.detachedReason().get(),
                             RejectionKind.DETACHED, Optional.empty(), exitOf);
                 }
                 holder = check.holder();
@@ -237,9 +237,10 @@ final class Steps {
      * binding that holds it, with its parent; nothing for a free child.
      */
     private static void traceCheck(Transaction tx, EntityRef ref, int depth, Submachines.BindingCheck check) {
-        if (check.detached().isPresent()) {
+        if (check.detachedReason().isPresent()) {
             if (tx.log().trace()) {
-                tx.log().trace(depth, "detached " + CallLog.show(ref) + " reason=\"" + check.detached().get() + "\"");
+                tx.log().trace(depth, "detached " + CallLog.show(ref) + " reason=\""
+                        + check.detachedReason().get() + "\"");
             }
         } else if (check.holder().isPresent() && tx.log().trace()) {
             tx.log().trace(depth, "binding " + CallLog.show(ref) + " parent="
@@ -397,7 +398,7 @@ final class Steps {
             String said = verdict instanceof GuardResult.Reject reject
                     ? " REJECT reason=\"" + reject.reason() + "\"" : " PASS";
             tx.log().trace(depth, "guard " + guard.name() + said + " elapsed="
-                    + CallLog.micros(System.nanoTime() - started));
+                    + CallLog.showMicros(System.nanoTime() - started));
         }
         return verdict;
     }
@@ -439,7 +440,7 @@ final class Steps {
         if (e instanceof NullMemoValue nullMemo) {
             return tx.abort(machine, ref, transition.from(), Optional.of(transition.transition()),
                     Optional.of(transition.to()), Optional.empty(), depth, "the guard " + guard.name()
-                            + " kept null for the memo key " + nullMemo.key().name(), Optional.empty());
+                            + " kept null for the memo key " + nullMemo.key().label(), Optional.empty());
         }
         Interrupts.keep(e);
         return guardFailure(tx, machine, ref, transition, depth, guard, "threw", Unwrap.unwrap(e));
@@ -489,13 +490,13 @@ final class Steps {
      */
     private static StateMachineException guardFailure(Transaction tx, DefaultStateMachine<?, ?, ?> machine,
                                                       EntityRef ref, TransitionSpec<?, ?, ?> transition, int depth,
-                                                      GuardRef<?, ?, ?> guard, String what, Throwable cause) {
+                                                      GuardRef<?, ?, ?> guard, String problem, Throwable cause) {
         if (cause instanceof CallFailedException own && tx.owns(own)) {
             return tx.poisonOr(own);
         }
         return tx.guardAbort(machine, ref, transition.from(), Optional.of(transition.transition()),
                 Optional.of(transition.to()), depth,
-                "the guard " + guard.name() + " " + what + " " + Texts.shown(cause), guard.name(), cause);
+                "the guard " + guard.name() + " " + problem + " " + Texts.show(cause), guard.name(), cause);
     }
 
     /**

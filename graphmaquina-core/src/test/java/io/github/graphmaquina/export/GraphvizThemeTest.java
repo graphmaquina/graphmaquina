@@ -33,15 +33,15 @@ class GraphvizThemeTest {
 
     private static Stream<Role> roles() {
         return Stream.of(
-                new Role("canvas", GraphvizTheme::canvas, GraphvizTheme::withCanvas),
-                new Role("ink", GraphvizTheme::ink, GraphvizTheme::withInk),
-                new Role("muted", GraphvizTheme::muted, GraphvizTheme::withMuted),
-                new Role("stateFill", GraphvizTheme::stateFill, GraphvizTheme::withStateFill),
-                new Role("automatic", GraphvizTheme::automatic, GraphvizTheme::withAutomatic),
-                new Role("clusterFill", GraphvizTheme::clusterFill, GraphvizTheme::withClusterFill),
-                new Role("clusterBorder", GraphvizTheme::clusterBorder, GraphvizTheme::withClusterBorder),
-                new Role("watch", GraphvizTheme::watch, GraphvizTheme::withWatch),
-                new Role("watchFill", GraphvizTheme::watchFill, GraphvizTheme::withWatchFill));
+                new Role("canvas", GraphvizTheme::canvasText, GraphvizTheme::withCanvas),
+                new Role("ink", GraphvizTheme::inkText, GraphvizTheme::withInk),
+                new Role("muted", GraphvizTheme::mutedText, GraphvizTheme::withMuted),
+                new Role("stateFill", GraphvizTheme::stateFillText, GraphvizTheme::withStateFill),
+                new Role("automatic", GraphvizTheme::automaticText, GraphvizTheme::withAutomatic),
+                new Role("clusterFill", GraphvizTheme::clusterFillText, GraphvizTheme::withClusterFill),
+                new Role("clusterBorder", GraphvizTheme::clusterBorderText, GraphvizTheme::withClusterBorder),
+                new Role("watch", GraphvizTheme::watchText, GraphvizTheme::withWatch),
+                new Role("watchFill", GraphvizTheme::watchFillText, GraphvizTheme::withWatchFill));
     }
 
     @Test
@@ -70,7 +70,7 @@ class GraphvizThemeTest {
     @ParameterizedTest
     @ValueSource(strings = {"#AABBCC", "#aabbcc", "#00000000", "#FfEe0080"})
     void hexColorsWithOrWithoutAlphaAreAccepted(String color) {
-        assertEquals(color, GraphvizTheme.defaults().withInk(color).ink());
+        assertEquals(color, GraphvizTheme.defaults().withInk(color).inkText());
     }
 
     static Stream<Arguments> refusedColors() {

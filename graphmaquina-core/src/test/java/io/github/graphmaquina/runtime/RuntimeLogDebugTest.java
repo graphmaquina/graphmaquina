@@ -587,7 +587,7 @@ class RuntimeLogDebugTest {
                                 (GuardContext<Order, OrderStatus, OrderTransition> ctx) -> GuardResult.pass()))
                         .state(Order::status, Order::setStatus).identity(Order::id).asyncTimeout(Duration.ofSeconds(5)))
                 .add(StateMachines.from(OrderGraphs.item((TransitionContext<Item, ItemStatus, ItemTransition> ctx) -> {
-                    Logger.getLogger(CallLog.LOGGER_NAME).setLevel(Level.FINE);
+                    Logger.getLogger(CallLog.class.getPackageName()).setLevel(Level.FINE);
                     return ActionOutcome.ok();
                 })).state(Item::status, Item::setStatus).identity(Item::id))
                 .build(); LibraryLog log = LibraryLog.runtime(Level.INFO)) {
@@ -610,8 +610,8 @@ class RuntimeLogDebugTest {
                 .add(StateMachines.from(plain()).state(Doc::status, Doc::setStatus)
                         .identity((Doc target) -> new CountedId(target.id(), printed)))
                 .build()) {
-            assertFalse(Logger.getLogger(CallLog.LOGGER_NAME).isLoggable(Level.FINE));
-            assertFalse(Logger.getLogger(CallLog.LOGGER_NAME).isLoggable(Level.FINER));
+            assertFalse(Logger.getLogger(CallLog.class.getPackageName()).isLoggable(Level.FINE));
+            assertFalse(Logger.getLogger(CallLog.class.getPackageName()).isLoggable(Level.FINER));
             registry.of(DOCS).execute(quiet, SUBMIT);
             assertEquals(0, printed.get());
             try (LibraryLog log = LibraryLog.runtime(Level.FINE)) {
@@ -629,7 +629,7 @@ class RuntimeLogDebugTest {
         GraphDefinition<Doc, DocStatus, DocTransition> raising = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Raise",
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            Logger.getLogger(CallLog.LOGGER_NAME).setLevel(Level.FINE);
+                            Logger.getLogger(CallLog.class.getPackageName()).setLevel(Level.FINE);
                             return ActionOutcome.ok();
                         }));
         try (MachineRegistry registry = registry(raising); LibraryLog log = LibraryLog.runtime(Level.INFO)) {
@@ -705,7 +705,7 @@ class RuntimeLogDebugTest {
                 .statePolicy(PUBLISHED, "a publication is archived")
                 .transition(SUBMIT, DRAFT, REVIEW)
                     .action("Raise", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                        Logger.getLogger(CallLog.LOGGER_NAME).setLevel(Level.FINE);
+                        Logger.getLogger(CallLog.class.getPackageName()).setLevel(Level.FINE);
                         return ActionOutcome.ok();
                     }).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).automatic().endTransition()

@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor.gen;
 
+import io.github.graphmaquina.annotation.internal.UnboundCollaborator;
 import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.api.MachineObserver;
 import io.github.graphmaquina.codegen.emit.SymbolNames;
@@ -547,7 +548,8 @@ public final class SetGenerator {
         for (TypeElement dependency : accessor.machine().instanceDependencies()) {
             arguments.add(variables.parameters().get(dependency.getQualifiedName().toString()));
         }
-        return companionQualifier(accessor, names) + ".graph(" + String.join(", ", arguments) + ")";
+        return companionQualifier(accessor, names) + "." + UnboundCollaborator.GRAPH_SPELLING + "("
+                + String.join(", ", arguments) + ")";
     }
 
     /**

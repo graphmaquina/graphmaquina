@@ -93,7 +93,7 @@ class EligibilityLogBackendTest {
      */
     private static List<LogRecord> run(MachineRegistry registry, Handler failing, String docId,
                                        Consumer<Scene> check) {
-        Logger runtime = Logger.getLogger(CallLog.LOGGER_NAME);
+        Logger runtime = Logger.getLogger(CallLog.class.getPackageName());
         try (LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             runtime.addHandler(failing);
             try {

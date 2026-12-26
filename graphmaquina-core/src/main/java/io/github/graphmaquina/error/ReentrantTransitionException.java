@@ -104,12 +104,12 @@ public final class ReentrantTransitionException extends StateMachineException {
         KEPT_CASCADE("a cascade through a retained action context of ", ", in the scope of a check that a guard"
                 + " started: a nested check cannot move an entity of the call it is nested in");
 
-        private final String lead;
-        private final String rest;
+        private final String prefix;
+        private final String suffix;
 
-        Refusal(String lead, String rest) {
-            this.lead = lead;
-            this.rest = rest;
+        Refusal(String prefix, String suffix) {
+            this.prefix = prefix;
+            this.suffix = suffix;
         }
     }
 
@@ -118,8 +118,8 @@ public final class ReentrantTransitionException extends StateMachineException {
 
     /** The refusal of {@code refusal}'s kind, whose message names {@code key}, of the call, check, read or cascade. */
     public ReentrantTransitionException(MachineKey<?, ?, ?> key, @NonNull Object entity, @NonNull Refusal refusal) {
-        super(Objects.requireNonNull(refusal, "refusal").lead + Objects.requireNonNull(key, "key")
-                + refusal.rest);
+        super(Objects.requireNonNull(refusal, "refusal").prefix + Objects.requireNonNull(key, "key")
+                + refusal.suffix);
         this.key = key;
         this.entity = entity;
     }

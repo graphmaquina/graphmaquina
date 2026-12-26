@@ -312,7 +312,7 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
      * {@link TransitionSpec} is constructed until every check has passed, so neither constructor ever refuses it.
      */
     Optional<TransitionSpec<E, S, T>> toSpec(Problems problems) {
-        String where = where();
+        String edgeText = where();
         int fromIndex = from.ordinal();
         int idIndex = transition.ordinal();
         boolean valid = true;
@@ -320,26 +320,26 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
         if (actions > 1) {
             // Names are resolved for a single action only: with more, the edge is refused whatever they are called.
             problems.add(DiagnosticCode.SG507, fromIndex, idIndex, syncAction.isPresent() && asyncAction.isPresent()
-                    ? where + " declares both a synchronous and an asynchronous action"
-                    : where + " declares " + actions + " actions, but an edge runs at most one");
+                    ? edgeText + " declares both a synchronous and an asynchronous action"
+                    : edgeText + " declares " + actions + " actions, but an edge runs at most one");
             valid = false;
         } else if (syncAction.isPresent() || asyncAction.isPresent()) {
-            actionRef = actionRef(where, fromIndex, idIndex, problems);
+            actionRef = actionRef(edgeText, fromIndex, idIndex, problems);
             valid = actionRef.isPresent();
         } else {
-            valid = checkWithoutAction(where, fromIndex, idIndex, problems);
+            valid = checkWithoutAction(edgeText, fromIndex, idIndex, problems);
         }
-        if (!checkTimeoutAndOnFailure(where, fromIndex, idIndex, problems)) {
+        if (!checkTimeoutAndOnFailure(edgeText, fromIndex, idIndex, problems)) {
             valid = false;
         }
         List<GuardRef<E, S, T>> guardRefs = new ArrayList<>();
-        if (!collectGuards(where, fromIndex, idIndex, problems, guardRefs)) {
+        if (!collectGuards(edgeText, fromIndex, idIndex, problems, guardRefs)) {
             valid = false;
         }
-        if (!checkFailsOn(where, fromIndex, idIndex, problems)) {
+        if (!checkFailsOn(edgeText, fromIndex, idIndex, problems)) {
             valid = false;
         }
-        if (!checkRecoveries(where, fromIndex, idIndex, problems)) {
+        if (!checkRecoveries(edgeText, fromIndex, idIndex, problems)) {
             valid = false;
         }
         if (!valid) {
@@ -351,12 +351,12 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
     }
 
     /** Records SG302 for each forbidden throwable type in failsOn, and answers whether it recorded none. */
-    private boolean checkFailsOn(String where, int fromIndex, int idIndex, Problems problems) {
+    private boolean checkFailsOn(String edgeText, int fromIndex, int idIndex, Problems problems) {
         boolean valid = true;
         for (Class<? extends Throwable> type : failsOn) {
             if (FailureTypes.isForbiddenThrowable(type)) {
                 problems.add(DiagnosticCode.SG302,
-                        fromIndex, idIndex, where + ": failsOn does not allow " + type.getSimpleName()
+                        fromIndex, idIndex, edgeText + ": failsOn does not allow " + type.getSimpleName()
                         + "; " + FailureTypes.FORBIDDEN_THROWABLE_RULE);
                 valid = false;
             }
@@ -365,13 +365,14 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
     }
 
     /** SG302 for each type of {@code propagates}, the guard {@code guard}'s, that failsOn may not list either. */
-    private static boolean checkPropagates(String where, int fromIndex, int idIndex, Problems problems, GuardName guard,
-                                           List<Class<? extends Throwable>> propagates) {
+    private static boolean checkPropagates(String edgeText, int fromIndex, int idIndex, Problems problems,
+                                           GuardName guard, List<Class<? extends Throwable>> propagates) {
         boolean valid = true;
         for (Class<? extends Throwable> type : propagates) {
             if (FailureTypes.isForbiddenThrowable(type)) {
-                problems.add(DiagnosticCode.SG302, fromIndex, idIndex, where + ": the guard " + guard + " propagates "
-                        + type.getSimpleName() + ", which it may not; " + FailureTypes.FORBIDDEN_THROWABLE_RULE);
+                problems.add(DiagnosticCode.SG302, fromIndex, idIndex, edgeText + ": the guard " + guard
+                        + " propagates " + type.getSimpleName() + ", which it may not; "
+                        + FailureTypes.FORBIDDEN_THROWABLE_RULE);
                 valid = false;
             }
         }
@@ -392,10 +393,10 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
      * The single action declared, under the name it resolves to, or empty once {@link Names#resolve} recorded why it
      * has none.
      */
-    private Optional<ActionRef<E, S, T>> actionRef(String where, int fromIndex, int idIndex, Problems problems) {
+    private Optional<ActionRef<E, S, T>> actionRef(String edgeText, int fromIndex, int idIndex, Problems problems) {
         Object instance = syncAction.isPresent() ? syncAction.get() : asyncAction.orElseThrow();
-        Optional<ActionName> name = Names.resolve(actionLabel, instance, ActionName::new, Names.Callback.ACTION, where,
-                fromIndex, idIndex, problems);
+        Optional<ActionName> name = Names.resolve(actionLabel, instance, ActionName::new, Names.Callback.ACTION,
+                edgeText, fromIndex, idIndex, problems);
         if (name.isEmpty()) {
             return Optional.empty();
         } else if (syncAction.isPresent()) {
@@ -409,20 +410,20 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
      * Records SG507 for each part an edge without an action cannot declare, onFailure or failsOn, recover and a
      * timeout, and answers whether it recorded nothing.
      */
-    private boolean checkWithoutAction(String where, int fromIndex, int idIndex, Problems problems) {
+    private boolean checkWithoutAction(String edgeText, int fromIndex, int idIndex, Problems problems) {
         boolean valid = true;
         if (onFailure.isPresent() || !failsOn.isEmpty()) {
             problems.add(DiagnosticCode.SG507,
-                    fromIndex, idIndex, where + " declares onFailure or failsOn without an action");
+                    fromIndex, idIndex, edgeText + " declares onFailure or failsOn without an action");
             valid = false;
         }
         if (!recoveries.isEmpty()) {
-            problems.add(DiagnosticCode.SG507, fromIndex, idIndex, where + " declares recover without an action");
+            problems.add(DiagnosticCode.SG507, fromIndex, idIndex, edgeText + " declares recover without an action");
             valid = false;
         }
         if (timeout.isPresent()) {
             problems.add(DiagnosticCode.SG507,
-                    fromIndex, idIndex, where + " declares a timeout without an asynchronous action");
+                    fromIndex, idIndex, edgeText + " declares a timeout without an asynchronous action");
             valid = false;
         }
         return valid;
@@ -432,40 +433,41 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
      * Records SG507 for a timeout on a synchronous action and for more than one onFailure, timeout or automatic
      * mark, then SG511 for a timeout that is not positive, and answers whether it recorded nothing.
      */
-    private boolean checkTimeoutAndOnFailure(String where, int fromIndex, int idIndex, Problems problems) {
+    private boolean checkTimeoutAndOnFailure(String edgeText, int fromIndex, int idIndex, Problems problems) {
         boolean valid = true;
         if (timeout.isPresent() && syncAction.isPresent()) {
             problems.add(DiagnosticCode.SG507,
-                    fromIndex, idIndex, where + " declares a timeout on a synchronous action");
+                    fromIndex, idIndex, edgeText + " declares a timeout on a synchronous action");
             valid = false;
         }
         if (onFailures > 1) {
             problems.add(DiagnosticCode.SG507, fromIndex, idIndex,
-                    where + " declares " + onFailures + " onFailure routes, but an edge has at most one");
+                    edgeText + " declares " + onFailures + " onFailure routes, but an edge has at most one");
             valid = false;
         }
         if (timeouts > 1) {
             problems.add(DiagnosticCode.SG507, fromIndex, idIndex,
-                    where + " declares " + timeouts + " timeouts, but an edge has at most one");
+                    edgeText + " declares " + timeouts + " timeouts, but an edge has at most one");
             valid = false;
         }
         if (automatics > 1) {
             problems.add(DiagnosticCode.SG507, fromIndex, idIndex,
-                    where + " declares " + automatics + " automatic marks, but an edge has at most one");
+                    edgeText + " declares " + automatics + " automatic marks, but an edge has at most one");
             valid = false;
         }
         if (gates > 1) {
             problems.add(DiagnosticCode.SG507, fromIndex, idIndex,
-                    where + " declares " + gates + " gate marks, but an edge has at most one");
+                    edgeText + " declares " + gates + " gate marks, but an edge has at most one");
             valid = false;
         }
         if (externals > 1) {
             problems.add(DiagnosticCode.SG507, fromIndex, idIndex,
-                    where + " declares " + externals + " external marks, but an edge has at most one");
+                    edgeText + " declares " + externals + " external marks, but an edge has at most one");
             valid = false;
         }
         if (timeout.isPresent() && (timeout.get().isZero() || timeout.get().isNegative())) {
-            problems.add(DiagnosticCode.SG511, fromIndex, idIndex, where + " declares a timeout that is not positive");
+            problems.add(DiagnosticCode.SG511, fromIndex, idIndex,
+                    edgeText + " declares a timeout that is not positive");
             valid = false;
         }
         return valid;
@@ -476,7 +478,7 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
      * every guard got one: SG105 for a guard declared twice and for two guards with one name, and what
      * {@link Names#resolve} records for a guard it cannot name.
      */
-    private boolean collectGuards(String where, int fromIndex, int idIndex, Problems problems,
+    private boolean collectGuards(String edgeText, int fromIndex, int idIndex, Problems problems,
                                   List<GuardRef<E, S, T>> guardRefs) {
         if (guards.isEmpty()) {
             return true;
@@ -487,23 +489,23 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
         Set<GuardName> named = new HashSet<>();
         for (GuardDraft<E, S, T> guard : guards) {
             if (!seen.add(guard.instance())) {
-                problems.add(DiagnosticCode.SG105, fromIndex, idIndex, where + " declares the same guard twice");
+                problems.add(DiagnosticCode.SG105, fromIndex, idIndex, edgeText + " declares the same guard twice");
                 valid = false;
                 continue;
             }
             Optional<GuardName> name = Names.resolve(guard.label(), guard.instance(), GuardName::new,
-                    Names.Callback.GUARD, where, fromIndex, idIndex, problems);
+                    Names.Callback.GUARD, edgeText, fromIndex, idIndex, problems);
             if (name.isEmpty()) {
                 valid = false;
                 continue;
             }
             if (!named.add(name.get())) {
                 problems.add(DiagnosticCode.SG105,
-                        fromIndex, idIndex, where + " declares two guards named " + name.get());
+                        fromIndex, idIndex, edgeText + " declares two guards named " + name.get());
                 valid = false;
                 continue;
             }
-            if (!checkPropagates(where, fromIndex, idIndex, problems, name.get(), guard.propagates())) {
+            if (!checkPropagates(edgeText, fromIndex, idIndex, problems, name.get(), guard.propagates())) {
                 valid = false;
                 continue;
             }
@@ -518,7 +520,7 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
      * SG304 once for each kind two rules declare and once for each throwable type declared twice across the rules and
      * failsOn. A type that only failsOn repeats is no problem.
      */
-    private boolean checkRecoveries(String where, int fromIndex, int idIndex, Problems problems) {
+    private boolean checkRecoveries(String edgeText, int fromIndex, int idIndex, Problems problems) {
         if (recoveries.isEmpty()) {
             return true;
         }
@@ -533,23 +535,23 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
             if (kinds.add(kind)) {
                 if (!FailureTypes.isValidKind(kind)) {
                     problems.add(DiagnosticCode.SG303,
-                            fromIndex, idIndex, where + ": " + FailureTypes.invalidKindMessage(kind));
+                            fromIndex, idIndex, edgeText + ": " + FailureTypes.invalidKindMessage(kind));
                     valid = false;
                 }
             } else if (repeatedKinds.add(kind)) {
                 problems.add(DiagnosticCode.SG304, fromIndex, idIndex,
-                        where + ": failure kind " + kind.getName() + " is declared by more than one recover");
+                        edgeText + ": failure kind " + kind.getName() + " is declared by more than one recover");
                 valid = false;
             }
             for (Class<? extends Throwable> type : recovery.failsOn()) {
                 if (FailureTypes.isForbiddenThrowable(type)) {
-                    problems.add(DiagnosticCode.SG302, fromIndex, idIndex, where + ": recover(" + kind.getName() + ", "
-                            + recovery.transition().name() + ") does not allow " + type.getName() + "; "
+                    problems.add(DiagnosticCode.SG302, fromIndex, idIndex, edgeText + ": recover(" + kind.getName()
+                            + ", " + recovery.transition().name() + ") does not allow " + type.getName() + "; "
                             + FailureTypes.FORBIDDEN_THROWABLE_RULE);
                     valid = false;
                 }
                 if ((!declared.add(type) || failsOnTypes.contains(type)) && repeatedTypes.add(type)) {
-                    problems.add(DiagnosticCode.SG304, fromIndex, idIndex, where + ": " + type.getName()
+                    problems.add(DiagnosticCode.SG304, fromIndex, idIndex, edgeText + ": " + type.getName()
                             + " is declared more than once across recover and failsOn; a throwable type selects a"
                             + " single route");
                     valid = false;

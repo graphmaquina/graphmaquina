@@ -260,7 +260,7 @@ class UnprintableFailurePoisonTest {
             TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(DOCS).execute(root, SUBMIT));
             assertEquals(List.of("Doc/DocStatus#<toString threw java.lang.IllegalStateException>"),
-                    thrown.cascadePath());
+                    thrown.cascadePathTexts());
             assertEquals(List.of(thrown), caught);
         }
         assertEquals(List.of(DRAFT, REVIEW), List.of(root.status(), peer.status()));
@@ -290,7 +290,7 @@ class UnprintableFailurePoisonTest {
                 }, Doc::setStatus).identity((Doc doc) -> doc == root ? rootId : doc.id())).build()) {
             TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(DOCS).execute(root, SUBMIT));
-            assertEquals(List.of("Doc/DocStatus"), thrown.cascadePath());
+            assertEquals(List.of("Doc/DocStatus"), thrown.cascadePathTexts());
             assertInstanceOf(IllegalStateException.class, thrown.getCause());
         }
         assertEquals(List.of(fatal), caught);
@@ -321,7 +321,7 @@ class UnprintableFailurePoisonTest {
                 .state(Doc::status, Doc::setStatus).identity((Doc doc) -> doc == root ? rootId : doc.id())).build()) {
             CascadeException thrown = assertThrows(CascadeException.class,
                     () -> registry.of(DOCS).execute(root, SUBMIT));
-            assertEquals(List.of("Doc/DocStatus"), thrown.cascadePath());
+            assertEquals(List.of("Doc/DocStatus"), thrown.cascadePathTexts());
             assertEquals(1, thrown.errors().size());
         }
         assertEquals(List.of(fatal), caught);

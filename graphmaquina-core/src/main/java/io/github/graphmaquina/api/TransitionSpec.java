@@ -106,22 +106,22 @@ public record TransitionSpec<E, S extends Enum<S>, T extends Enum<T>>(
     }
 
     /**
-     * Refuses, for the edge {@code where} names, a failure kind that two of {@code recoveryRules} declare, and a
+     * Refuses, for the edge {@code edgeText} names, a failure kind that two of {@code recoveryRules} declare, and a
      * throwable type that two rules declare or that a rule and {@code failsOn} both declare, in the rules' order.
      */
-    private static <T extends Enum<T>> void requireDistinctRules(String where, List<RecoveryRule<T>> recoveryRules,
+    private static <T extends Enum<T>> void requireDistinctRules(String edgeText, List<RecoveryRule<T>> recoveryRules,
                                                                  List<Class<? extends Throwable>> failsOn) {
         Set<Class<? extends FailureKind>> kinds = new HashSet<>();
         Set<Class<? extends Throwable>> ruleTypes = new HashSet<>();
         for (RecoveryRule<T> rule : recoveryRules) {
             if (!kinds.add(rule.kind())) {
-                throw new IllegalArgumentException(where + ": failure kind " + rule.kind().getName()
+                throw new IllegalArgumentException(edgeText + ": failure kind " + rule.kind().getName()
                         + " is declared by more than one recovery rule");
             }
             for (Class<? extends Throwable> type : rule.failsOn()) {
                 // failsOn may repeat its own types; a rule's type may appear nowhere else on the edge.
                 if (!ruleTypes.add(type) || failsOn.contains(type)) {
-                    throw new IllegalArgumentException(where + ": " + type.getName()
+                    throw new IllegalArgumentException(edgeText + ": " + type.getName()
                             + " is declared more than once across recovery rules and failsOn");
                 }
             }

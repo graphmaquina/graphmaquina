@@ -25,7 +25,7 @@ final class Submachines {
      * What the binding check found for a child's step: the binding that holds the child, or, when some binding found
      * a parent and none holds the child, the reason of the DETACHED rejection. Both are empty for a free child.
      */
-    record BindingCheck(Optional<Holder> holder, Optional<String> detached) { }
+    record BindingCheck(Optional<Holder> holder, Optional<String> detachedReason) { }
 
     /**
      * The binding that holds a child for one step, the parent it found, registered in the unit of work, and the size
@@ -283,7 +283,7 @@ final class Submachines {
             Interrupts.keep(e);
             Throwable cause = Unwrap.unwrap(e);
             throw bindingAbort(tx, machine, ref, from, id, depth,
-                    "the parentOf of " + bindingName(binding) + " threw " + Texts.shown(cause), Optional.of(cause));
+                    "the parentOf of " + bindingName(binding) + " threw " + Texts.show(cause), Optional.of(cause));
         }
         if (parent == null) {
             throw bindingAbort(tx, machine, ref, from, id, depth,
@@ -325,7 +325,7 @@ final class Submachines {
             Interrupts.keep(e);
             Throwable cause = Unwrap.unwrap(e);
             throw bindingAbort(tx, machine, ref, from, id, depth,
-                    "the childOf of " + bindingName(binding) + " threw " + Texts.shown(cause), Optional.of(cause));
+                    "the childOf of " + bindingName(binding) + " threw " + Texts.show(cause), Optional.of(cause));
         }
         if (child == null) {
             throw bindingAbort(tx, machine, ref, from, id, depth,
@@ -417,7 +417,7 @@ final class Submachines {
                                                                Throwable thrown) {
         Interrupts.keep(thrown);
         TransitionAbortedException abort = tx.unpoisonedAbort(machine, ref, from, Optional.of(id), Optional.empty(),
-                Optional.empty(), "checking the binding " + bindingName(binding) + " threw " + Texts.shown(thrown),
+                Optional.empty(), "checking the binding " + bindingName(binding) + " threw " + Texts.show(thrown),
                 Optional.of(thrown));
         if (depth > 0) {
             boolean first = !tx.uow().isPoisoned();
@@ -461,7 +461,7 @@ final class Submachines {
         } catch (Throwable e) {
             Interrupts.keep(e);
             throw entryAbort(tx, machine, ref, edge, depth, "reading the sub-machine of " + parentMachine.key() + "."
-                    + spec.state().name() + " threw " + Texts.shown(e), Optional.of(e));
+                    + spec.state().name() + " threw " + Texts.show(e), Optional.of(e));
         }
         Q initial = childMachine.definition().initial();
         tx.uow().appendStart(new LogEntry.Start(childRef, previous, initial, parentRef, spec.state(), depth));
@@ -494,7 +494,7 @@ final class Submachines {
             Interrupts.keep(e);
             Throwable cause = Unwrap.unwrap(e);
             throw entryAbort(tx, machine, ref, edge, depth,
-                    "the childOf of " + bindingName(parentMachine, spec) + " threw " + Texts.shown(cause),
+                    "the childOf of " + bindingName(parentMachine, spec) + " threw " + Texts.show(cause),
                     Optional.of(cause));
         }
         if (child == null) {
