@@ -3,7 +3,7 @@ package io.github.graphmaquina.name;
 import lombok.NonNull;
 
 /** The name of a guard, as rejections, checks, drawings, logs and messages report it. */
-public record GuardName(@NonNull String value) implements CallbackName, Comparable<GuardName> {
+public record GuardName(@NonNull String value) implements CallbackName {
 
     /** Refuses a blank text. */
     public GuardName {
@@ -21,11 +21,6 @@ public record GuardName(@NonNull String value) implements CallbackName, Comparab
     @Override
     public int hashCode() {
         return value.hashCode();
-    }
-
-    @Override
-    public int compareTo(GuardName other) {
-        return value.compareTo(other.value);
     }
 
     @Override
