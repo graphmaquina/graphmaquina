@@ -27,14 +27,13 @@ import lombok.NonNull;
  */
 public final class AutomaticStepsAssert {
 
-    private static final String ROOT = "automatic steps";
-    private static final String ABORTED = "aborted automatic step";
+    private static final ViewContext ROOT = new ViewContext("automatic steps");
 
-    private final String context;
+    private final ViewContext context;
     private final List<AutomaticStep> actual;
 
     /** The view of a list that came from another view, which names it as that view's own. */
-    AutomaticStepsAssert(String context, List<? extends AutomaticStep> actual) {
+    AutomaticStepsAssert(ViewContext context, List<? extends AutomaticStep> actual) {
         this.context = context;
         this.actual = actual == null ? null : Collections.unmodifiableList(new ArrayList<>(actual));
     }
@@ -44,14 +43,14 @@ public final class AutomaticStepsAssert {
     }
 
     public AutomaticStepsAssert hasSize(int expected) {
-        List<AutomaticStep> steps = Checks.subject(context, "size", expected, actual);
-        Checks.equal(context, "size", expected, steps.size());
+        List<AutomaticStep> steps = Checks.subject(context, FixedProperty.SIZE, expected, actual);
+        Checks.equal(context, FixedProperty.SIZE, expected, steps.size());
         return this;
     }
 
     public AutomaticStepsAssert isEmpty() {
-        List<AutomaticStep> steps = Checks.subject(context, "size", 0, actual);
-        Checks.equal(context, "size", 0, steps.size());
+        List<AutomaticStep> steps = Checks.subject(context, FixedProperty.SIZE, 0, actual);
+        Checks.equal(context, FixedProperty.SIZE, 0, steps.size());
         return this;
     }
 
@@ -61,10 +60,11 @@ public final class AutomaticStepsAssert {
      * names the position that aborted and carries its cause as the actual value.
      */
     public AutomaticStepsAssert hasNoAborted() {
-        List<AutomaticStep> steps = Checks.subject(context, ABORTED, Checks.NONE_TEXT, actual);
+        List<AutomaticStep> steps = Checks.subject(
+                context, FixedProperty.ABORTED_AUTOMATIC_STEP, Checks.NONE_TEXT, actual);
         for (int index = 0; index < steps.size(); index++) {
             if (steps.get(index) instanceof AutomaticStep.Aborted aborted) {
-                Checks.fail(context + "[" + index + "]", ABORTED, Checks.NONE_TEXT, aborted.cause());
+                Checks.fail(context.at(index), FixedProperty.ABORTED_AUTOMATIC_STEP, Checks.NONE_TEXT, aborted.cause());
             }
         }
         return this;
@@ -78,7 +78,8 @@ public final class AutomaticStepsAssert {
      * descended into once.
      */
     public AutomaticStepsAssert hasNoAbortedRecursively() {
-        List<AutomaticStep> steps = Checks.subject(context, ABORTED, Checks.NONE_TEXT, actual);
+        List<AutomaticStep> steps = Checks.subject(
+                context, FixedProperty.ABORTED_AUTOMATIC_STEP, Checks.NONE_TEXT, actual);
         Set<Outcome<?, ?, ?>> visited =
                 Collections.newSetFromMap(new IdentityHashMap<Outcome<?, ?, ?>, Boolean>());
         Deque<Level> pending = new ArrayDeque<>();
@@ -86,14 +87,15 @@ public final class AutomaticStepsAssert {
         while (!pending.isEmpty()) {
             Level level = pending.removeFirst();
             for (int index = 0; index < level.steps().size(); index++) {
-                String path = level.path() + "[" + index + "]";
+                ViewContext path = level.path().at(index);
                 switch (level.steps().get(index)) {
                     case null -> { }
-                    case AutomaticStep.Aborted aborted -> Checks.fail(path, ABORTED, Checks.NONE_TEXT, aborted.cause());
+                    case AutomaticStep.Aborted aborted ->
+                            Checks.fail(path, FixedProperty.ABORTED_AUTOMATIC_STEP, Checks.NONE_TEXT, aborted.cause());
                     case AutomaticStep.Done done -> {
                         if (visited.add(done.outcome())) {
                             pending.addLast(new Level(done.outcome().automaticSteps(),
-                                    path + ".outcome.automaticSteps"));
+                                    path.part(ViewPart.OUTCOME).part(ViewPart.AUTOMATIC_STEPS)));
                         }
                     }
                 }
@@ -105,13 +107,13 @@ public final class AutomaticStepsAssert {
     /** Selects by key and by entity identity; an entity with no automatic steps yields an empty view, not a failure. */
     public <E, S extends Enum<S>, T extends Enum<T>> TypedAutomaticStepsAssert<E, S, T> forEntity(
             @NonNull MachineKey<E, S, T> key, @NonNull E entity) {
-        List<AutomaticStep> steps = Checks.subject(context, "entity automatic steps", entity, actual);
+        List<AutomaticStep> steps = Checks.subject(context, FixedProperty.ENTITY_AUTOMATIC_STEPS, entity, actual);
         List<AutomaticStep> selected = steps.stream()
                 .filter((AutomaticStep step) -> step != null && step.key().equals(key) && step.entity() == entity)
                 .toList();
-        return new TypedAutomaticStepsAssert<>(context + " for " + key, key, selected);
+        return new TypedAutomaticStepsAssert<>(context.forMachine(key), key, selected);
     }
 
     /** One level of the breadth-first walk of {@link #hasNoAbortedRecursively()}: a list and the path naming it. */
-    private record Level(List<AutomaticStep> steps, String path) { }
+    private record Level(List<AutomaticStep> steps, ViewContext path) { }
 }

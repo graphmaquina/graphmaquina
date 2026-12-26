@@ -4,6 +4,7 @@ import io.github.graphmaquina.api.AsyncTransitionGuard;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.test.GraphAssertionError;
+import io.github.graphmaquina.test.ViewContext;
 import io.github.graphmaquina.test.internal.Waits;
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -41,7 +42,8 @@ import lombok.NonNull;
 public final class ControlledAsyncGuard<E, S extends Enum<S>, T extends Enum<T>>
         implements AsyncTransitionGuard<E, S, T>, AutoCloseable {
 
-    private static final InvocationFailures FAILURES = new InvocationFailures("controlled async guard");
+    private static final InvocationFailures FAILURES =
+            new InvocationFailures(new ViewContext("controlled async guard"));
 
     private final List<PendingInvocation<GuardCall<E, S, T>, GuardResult>> invocations = new ArrayList<>();
     // The handles published and not yet taken, and the flag below, are guarded by the monitor of invocations,

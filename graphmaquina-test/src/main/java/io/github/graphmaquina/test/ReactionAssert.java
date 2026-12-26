@@ -20,7 +20,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class ReactionAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
-    private final String context;
+    private final ViewContext context;
     private final MachineKey<E, S, T> key;
     private final Reaction actual;
 
@@ -33,6 +33,6 @@ public final class ReactionAssert<E, S extends Enum<S>, T extends Enum<T>> {
     }
 
     private <V extends Reaction> V narrow(Class<V> variant) {
-        return Checks.narrow(context, "kind", variant, actual);
+        return Checks.narrow(context, FixedProperty.KIND, variant, actual);
     }
 }

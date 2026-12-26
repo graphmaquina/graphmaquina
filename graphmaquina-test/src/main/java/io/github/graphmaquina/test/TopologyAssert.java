@@ -23,34 +23,34 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class TopologyAssert<S extends Enum<S>> {
 
-    private final String context;
+    private final ViewContext context;
     private final Graph<S> actual;
 
     /** The nodes are every declared state, whether or not any edge reaches them. */
     public TopologyAssert<S> hasNodesExactly(@NonNull Set<S> expected) {
         Set<S> wanted = Set.copyOf(expected);
-        Graph<S> graph = Checks.subject(context, "nodes", wanted, actual);
-        Checks.equal(context, "nodes", wanted, graph.nodes());
+        Graph<S> graph = Checks.subject(context, FixedProperty.NODES, wanted, actual);
+        Checks.equal(context, FixedProperty.NODES, wanted, graph.nodes());
         return this;
     }
 
     /** The destinations reachable in one step, so a state with no outgoing edge has none. */
     public TopologyAssert<S> hasSuccessorsExactly(@NonNull S from, @NonNull Set<S> expected) {
         Set<S> wanted = Set.copyOf(expected);
-        String where = context + " " + from.name();
-        Graph<S> graph = Checks.subject(where, "successors", wanted, actual);
+        ViewContext where = context.about(from);
+        Graph<S> graph = Checks.subject(where, FixedProperty.SUCCESSORS, wanted, actual);
         requireNode(graph, from);
-        Checks.equal(where, "successors", wanted, graph.successors(from));
+        Checks.equal(where, FixedProperty.SUCCESSORS, wanted, graph.successors(from));
         return this;
     }
 
     /** Everything reachable in one step or more. The origin belongs there only if a cycle leads back to it. */
     public TopologyAssert<S> hasReachableExactly(@NonNull S origin, @NonNull Set<S> expected) {
         Set<S> wanted = Set.copyOf(expected);
-        String where = context + " " + origin.name();
-        Graph<S> graph = Checks.subject(where, "reachable", wanted, actual);
+        ViewContext where = context.about(origin);
+        Graph<S> graph = Checks.subject(where, FixedProperty.REACHABLE, wanted, actual);
         requireNode(graph, origin);
-        Checks.equal(where, "reachable", wanted, graph.reachableFrom(origin));
+        Checks.equal(where, FixedProperty.REACHABLE, wanted, graph.reachableFrom(origin));
         return this;
     }
 
@@ -65,14 +65,15 @@ public final class TopologyAssert<S extends Enum<S>> {
         if (walk.isEmpty()) {
             throw new IllegalArgumentException("path must not be empty");
         }
-        Graph<S> graph = Checks.subject(context, "path", walk, actual);
+        Graph<S> graph = Checks.subject(context, FixedProperty.PATH, walk, actual);
         for (S node : walk) {
             requireNode(graph, node);
         }
         for (int index = 1; index < walk.size(); index++) {
             S from = walk.get(index - 1);
             S to = walk.get(index);
-            Checks.equal(context, "path[" + index + "]", Boolean.TRUE, graph.successors(from).contains(to));
+            Checks.equal(context, new CheckedProperty.PathStep(index), Boolean.TRUE,
+                    graph.successors(from).contains(to));
         }
         return this;
     }
@@ -85,29 +86,29 @@ public final class TopologyAssert<S extends Enum<S>> {
      */
     public TopologyAssert<S> hasNoPath(@NonNull S from, @NonNull S to) {
         Optional<List<S>> none = Optional.empty();
-        String where = where(from, to);
-        Graph<S> graph = Checks.subject(where, "path", none, actual);
+        ViewContext where = where(from, to);
+        Graph<S> graph = Checks.subject(where, FixedProperty.PATH, none, actual);
         requireNode(graph, from);
         requireNode(graph, to);
-        Checks.equal(where, "path", none, graph.shortestPath(from, to));
+        Checks.equal(where, FixedProperty.PATH, none, graph.shortestPath(from, to));
         return this;
     }
 
     /** The shortest walk the graph finds, which is the single node {@code [from]} when {@code from == to}. */
     public TopologyAssert<S> hasShortestPath(@NonNull S from, @NonNull S to, @NonNull List<S> expected) {
         Optional<List<S>> wanted = Optional.of(List.copyOf(expected));
-        String where = where(from, to);
-        Graph<S> graph = Checks.subject(where, "shortest path", wanted, actual);
+        ViewContext where = where(from, to);
+        Graph<S> graph = Checks.subject(where, FixedProperty.SHORTEST_PATH, wanted, actual);
         requireNode(graph, from);
         requireNode(graph, to);
-        Checks.equal(where, "shortest path", wanted, graph.shortestPath(from, to));
+        Checks.equal(where, FixedProperty.SHORTEST_PATH, wanted, graph.shortestPath(from, to));
         return this;
     }
 
     public TopologyAssert<S> hasNoCycles() {
         List<List<S>> none = List.of();
-        Graph<S> graph = Checks.subject(context, "cycles", none, actual);
-        Checks.equal(context, "cycles", none, graph.cycles());
+        Graph<S> graph = Checks.subject(context, FixedProperty.CYCLES, none, actual);
+        Checks.equal(context, FixedProperty.CYCLES, none, graph.cycles());
         return this;
     }
 
@@ -117,13 +118,13 @@ public final class TopologyAssert<S extends Enum<S>> {
      */
     public TopologyAssert<S> hasCyclesExactly(@NonNull List<List<S>> expected) {
         List<List<S>> wanted = expected.stream().map(List::copyOf).toList();
-        Graph<S> graph = Checks.subject(context, "cycles", wanted, actual);
-        Checks.equal(context, "cycles", wanted, graph.cycles());
+        Graph<S> graph = Checks.subject(context, FixedProperty.CYCLES, wanted, actual);
+        Checks.equal(context, FixedProperty.CYCLES, wanted, graph.cycles());
         return this;
     }
 
-    private String where(S from, S to) {
-        return context + " " + from.name() + " -> " + to.name();
+    private ViewContext where(S from, S to) {
+        return context.route(from, to);
     }
 
     private static <S extends Enum<S>> void requireNode(Graph<S> graph, S node) {

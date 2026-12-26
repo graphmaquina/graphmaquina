@@ -32,7 +32,7 @@ import java.util.concurrent.TimeoutException;
  */
 public final class AsyncAssertions {
 
-    private static final String CONTEXT = "async test";
+    private static final ViewContext CONTEXT = new ViewContext("async test");
 
     private AsyncAssertions() { }
 
@@ -41,39 +41,42 @@ public final class AsyncAssertions {
             CompletionStage<? extends Outcome<E, S, T>> stage, Duration budget) {
         long nanos = Waits.budgetNanos(budget);
         CompletionStage<? extends Outcome<E, S, T>> awaited =
-                Checks.subject(CONTEXT, "completion", "a stage to await", stage);
+                Checks.subject(CONTEXT, FixedProperty.COMPLETION, "a stage to await", stage);
         try {
             return OutcomeAssert.assertThat(join(awaited, nanos));
         } catch (TimeoutException timeout) {
-            throw new GraphAssertionError(CONTEXT, "completion", Waits.describeBudget(budget), "test wait expired");
+            throw new GraphAssertionError(
+                    CONTEXT, FixedProperty.COMPLETION, Waits.describeBudget(budget), "test wait expired");
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            throw new GraphAssertionError(CONTEXT, "completion", "completed", Waits.INTERRUPTED_TEXT);
+            throw new GraphAssertionError(CONTEXT, FixedProperty.COMPLETION, "completed", Waits.INTERRUPTED_TEXT);
         } catch (CancellationException cancelled) {
-            throw new GraphAssertionError(CONTEXT, "outcome", "normal result", cancelled);
+            throw new GraphAssertionError(CONTEXT, FixedProperty.OUTCOME, "normal result", cancelled);
         } catch (ExecutionException execution) {
-            throw new GraphAssertionError(CONTEXT, "outcome", "normal result", execution.getCause());
+            throw new GraphAssertionError(CONTEXT, FixedProperty.OUTCOME, "normal result", execution.getCause());
         }
     }
 
     /** Waits for the throwable the stage ended with, and hands it to the view that knows the phases apart. */
     public static TransitionFailureAssert awaitFailure(CompletionStage<?> stage, Duration budget) {
         long nanos = Waits.budgetNanos(budget);
-        CompletionStage<?> awaited = Checks.subject(CONTEXT, "failure", "a stage to await", stage);
+        CompletionStage<?> awaited = Checks.subject(CONTEXT, FixedProperty.FAILURE, "a stage to await", stage);
         Object completed;
         try {
             completed = join(awaited, nanos);
         } catch (TimeoutException timeout) {
-            throw new GraphAssertionError(CONTEXT, "completion", Waits.describeBudget(budget), "test wait expired");
+            throw new GraphAssertionError(
+                    CONTEXT, FixedProperty.COMPLETION, Waits.describeBudget(budget), "test wait expired");
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            throw new GraphAssertionError(CONTEXT, "completion", "completed", Waits.INTERRUPTED_TEXT);
+            throw new GraphAssertionError(CONTEXT, FixedProperty.COMPLETION, "completed", Waits.INTERRUPTED_TEXT);
         } catch (CancellationException cancelled) {
             return TransitionFailureAssert.assertThat(cancelled);
         } catch (ExecutionException execution) {
             return TransitionFailureAssert.assertThat(execution.getCause());
         }
-        throw new GraphAssertionError(CONTEXT, "failure", TransitionFailureAssert.EXCEPTION_TEXT, completed);
+        throw new GraphAssertionError(
+                CONTEXT, FixedProperty.FAILURE, TransitionFailureAssert.EXCEPTION_TEXT, completed);
     }
 
     /**

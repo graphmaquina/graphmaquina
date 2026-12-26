@@ -10,6 +10,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class GuardResultAssert {
 
+    private static final ViewContext CONTEXT = new ViewContext("guard result");
+
     private final GuardResult actual;
 
     public static GuardResultAssert assertThat(GuardResult actual) {
@@ -28,11 +30,11 @@ public final class GuardResultAssert {
 
     public GuardResultAssert hasReason(@NonNull String reason) {
         GuardResult.Reject reject = narrow(GuardResult.Reject.class);
-        Checks.equal("guard result", "reason", reason, reject.reason());
+        Checks.equal(CONTEXT, FixedProperty.REASON, reason, reject.reason());
         return this;
     }
 
     private <V extends GuardResult> V narrow(Class<V> variant) {
-        return Checks.narrow("guard result", "kind", variant, actual);
+        return Checks.narrow(CONTEXT, FixedProperty.KIND, variant, actual);
     }
 }

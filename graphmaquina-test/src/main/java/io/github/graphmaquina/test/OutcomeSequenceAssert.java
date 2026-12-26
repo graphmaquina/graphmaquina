@@ -20,25 +20,21 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class OutcomeSequenceAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
-    private final String context;
+    private final ViewContext context;
     private final List<Outcome<E, S, T>> actual;
 
     public OutcomeSequenceAssert<E, S, T> hasSize(int expected) {
-        Checks.equal(context, "size", expected, actual.size());
+        Checks.equal(context, FixedProperty.SIZE, expected, actual.size());
         return this;
     }
 
     /** The one completed call about this entity; a selection of any other size fails rather than picking the first. */
     public OutcomeAssert<E, S, T> single() {
-        Checks.equal(context, "size", 1, actual.size());
+        Checks.equal(context, FixedProperty.SIZE, 1, actual.size());
         return atIndex(0);
     }
 
     public OutcomeAssert<E, S, T> atIndex(int index) {
-        if (index < 0) {
-            throw new IllegalArgumentException("index must not be negative: " + index);
-        }
-        Checks.equal(context, "index " + index + " present", Boolean.TRUE, index < actual.size());
-        return new OutcomeAssert<>(context + "[" + index + "]", actual.get(index));
+        return new OutcomeAssert<>(context.at(index), Checks.elementAt(context, actual, index));
     }
 }

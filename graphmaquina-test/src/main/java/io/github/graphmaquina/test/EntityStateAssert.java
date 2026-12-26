@@ -17,6 +17,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class EntityStateAssert<E, S extends Enum<S>> {
 
+    private static final ViewContext CONTEXT = new ViewContext("entity");
+
     private final E actual;
     private final Function<? super E, ? extends S> getter;
 
@@ -26,8 +28,8 @@ public final class EntityStateAssert<E, S extends Enum<S>> {
     }
 
     public EntityStateAssert<E, S> isIn(@NonNull S expected) {
-        E entity = Checks.subject("entity", "state", expected, actual);
-        Checks.equal("entity", "state", expected, getter.apply(entity));
+        E entity = Checks.subject(CONTEXT, FixedProperty.STATE, expected, actual);
+        Checks.equal(CONTEXT, FixedProperty.STATE, expected, getter.apply(entity));
         return this;
     }
 }

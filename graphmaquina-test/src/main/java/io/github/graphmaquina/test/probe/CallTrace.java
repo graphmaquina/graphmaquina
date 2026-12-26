@@ -1,7 +1,9 @@
 package io.github.graphmaquina.test.probe;
 
 import io.github.graphmaquina.name.CallbackName;
+import io.github.graphmaquina.test.FixedProperty;
 import io.github.graphmaquina.test.GraphAssertionError;
+import io.github.graphmaquina.test.ViewContext;
 import io.github.graphmaquina.test.internal.Checks;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,7 +57,7 @@ public final class CallTrace {
             actual.add(event.name().value());
         }
         if (!expected.equals(actual)) {
-            Checks.fail("call trace", "names", expected, List.copyOf(actual));
+            Checks.fail(new ViewContext("call trace"), FixedProperty.NAMES, expected, List.copyOf(actual));
         }
         return this;
     }

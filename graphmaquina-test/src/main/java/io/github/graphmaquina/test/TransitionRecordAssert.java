@@ -23,39 +23,39 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class TransitionRecordAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
-    private final String context;
+    private final ViewContext context;
     private final TransitionRecord<E, S, T> actual;
 
     public TransitionRecordAssert<E, S, T> from(@NonNull S expected) {
-        Checks.equal(context, "from", expected, actual.from());
+        Checks.equal(context, FixedProperty.FROM, expected, actual.from());
         return this;
     }
 
     /** The identifier of the edge that ran, which is what selected it. */
     public TransitionRecordAssert<E, S, T> hasTransition(@NonNull T expected) {
-        Checks.equal(context, "transition", expected, actual.transition());
+        Checks.equal(context, FixedProperty.TRANSITION, expected, actual.transition());
         return this;
     }
 
     public TransitionRecordAssert<E, S, T> to(@NonNull S expected) {
-        Checks.equal(context, "to", expected, actual.to());
+        Checks.equal(context, FixedProperty.TO, expected, actual.to());
         return this;
     }
 
     public TransitionRecordAssert<E, S, T> hasKind(@NonNull TransitionKind expected) {
-        Checks.equal(context, "kind", expected, actual.kind());
+        Checks.equal(context, FixedProperty.KIND, expected, actual.kind());
         return this;
     }
 
     /** The runtime name of the action that ran; a hop that ran none never satisfies it. */
     public TransitionRecordAssert<E, S, T> hasActionNamed(@NonNull ActionName expected) {
-        Checks.equal(context, "action", Optional.of(expected), actual.action());
+        Checks.equal(context, FixedProperty.ACTION, Optional.of(expected), actual.action());
         return this;
     }
 
     public TransitionRecordAssert<E, S, T> hasNoAction() {
         Optional<ActionName> none = Optional.empty();
-        Checks.equal(context, "action", none, actual.action());
+        Checks.equal(context, FixedProperty.ACTION, none, actual.action());
         return this;
     }
 
@@ -66,7 +66,7 @@ public final class TransitionRecordAssert<E, S extends Enum<S>, T extends Enum<T
      * level below it.
      */
     public TransitionRecordAssert<E, S, T> hasDepth(int expected) {
-        Checks.equal(context, "depth", expected, actual.depth());
+        Checks.equal(context, FixedProperty.DEPTH, expected, actual.depth());
         return this;
     }
 }

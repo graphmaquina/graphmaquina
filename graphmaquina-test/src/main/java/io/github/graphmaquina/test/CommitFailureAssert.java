@@ -17,7 +17,7 @@ public final class CommitFailureAssert extends BaseCallFailureAssert<CommitFailu
 
     private final CommitFailedException failure;
 
-    CommitFailureAssert(String context, CommitFailedException failure) {
+    CommitFailureAssert(ViewContext context, CommitFailedException failure) {
         super(context, failure);
         this.failure = failure;
     }
@@ -28,33 +28,34 @@ public final class CommitFailureAssert extends BaseCallFailureAssert<CommitFailu
     }
 
     public CommitFailureAssert hasAppliedExactly(Object... expected) {
-        return hasExactly("applied", expected, failure.applied());
+        return hasExactly(FixedProperty.APPLIED, FixedProperty.APPLIED_SIZE, expected, failure.applied());
     }
 
     public CommitFailureAssert hasPendingExactly(Object... expected) {
-        return hasExactly("pending", expected, failure.pending());
+        return hasExactly(FixedProperty.PENDING, FixedProperty.PENDING_SIZE, expected, failure.pending());
     }
 
     /** The entity whose setter threw, matched by reference. */
     public CommitFailureAssert hasFailedEntity(@NonNull Object expected) {
         Optional<Object> actual = failure.failedEntity();
         if (actual.isEmpty() || actual.get() != expected) {
-            Checks.fail(context, "failed entity", Optional.of(expected), actual);
+            Checks.fail(context, FixedProperty.FAILED_ENTITY, Optional.of(expected), actual);
         }
         return this;
     }
 
     /** No setter threw: phase 2 stopped before its first write. */
     public CommitFailureAssert hasNoFailedEntity() {
-        Checks.equal(context, "failed entity", Optional.empty(), failure.failedEntity());
+        Checks.equal(context, FixedProperty.FAILED_ENTITY, Optional.empty(), failure.failedEntity());
         return this;
     }
 
-    private CommitFailureAssert hasExactly(String property, Object[] expected, List<Object> entities) {
+    private CommitFailureAssert hasExactly(FixedProperty property, FixedProperty size, Object[] expected,
+            List<Object> entities) {
         List<Object> wanted = List.of(expected);
-        Checks.equal(context, property + " size", wanted.size(), entities.size());
+        Checks.equal(context, size, wanted.size(), entities.size());
         for (int index = 0; index < wanted.size(); index++) {
-            Checks.same(context + "[" + index + "]", property, wanted.get(index), entities.get(index));
+            Checks.same(context.at(index), property, wanted.get(index), entities.get(index));
         }
         return this;
     }

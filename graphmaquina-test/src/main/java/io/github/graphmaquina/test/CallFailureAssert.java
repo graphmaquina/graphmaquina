@@ -9,7 +9,7 @@ import io.github.graphmaquina.error.CallFailedException;
  */
 public final class CallFailureAssert extends BaseCallFailureAssert<CallFailureAssert> {
 
-    CallFailureAssert(String context, CallFailedException failure) {
+    CallFailureAssert(ViewContext context, CallFailedException failure) {
         super(context, failure);
     }
 

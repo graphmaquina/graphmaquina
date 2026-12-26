@@ -23,7 +23,7 @@ public final class TransitionFailureAssert extends BaseFailureAssert<TransitionF
     static final String EXCEPTION_TEXT = "an exception";
 
     private TransitionFailureAssert(Throwable actual) {
-        super("failure", actual);
+        super(new ViewContext("failure"), actual);
     }
 
     public static TransitionFailureAssert assertThat(Throwable actual) {
@@ -47,7 +47,8 @@ public final class TransitionFailureAssert extends BaseFailureAssert<TransitionF
             }
             return failure;
         }
-        throw new GraphAssertionError("operation", "failure", EXCEPTION_TEXT, "completed normally");
+        throw new GraphAssertionError(
+                new ViewContext("operation"), FixedProperty.FAILURE, EXCEPTION_TEXT, "completed normally");
     }
 
     @Override
@@ -60,27 +61,27 @@ public final class TransitionFailureAssert extends BaseFailureAssert<TransitionF
      * {@link TransitionAbortedException}, and narrowing here does not contradict that hierarchy.
      */
     public AbortAssert isAbort() {
-        return new AbortAssert("abort", narrow(TransitionAbortedException.class));
+        return new AbortAssert(new ViewContext("abort"), narrow(TransitionAbortedException.class));
     }
 
     /** The aggregate a COLLECT cascade raises, narrowed to the {@link CascadeException} it is. */
     public CascadeAbortAssert isCascadeAbort() {
-        return new CascadeAbortAssert("cascade abort", narrow(CascadeException.class));
+        return new CascadeAbortAssert(new ViewContext("cascade abort"), narrow(CascadeException.class));
     }
 
     /** A commit that stopped in phase COMMIT, narrowed to the {@link CommitFailedException} it is. */
     public CommitFailureAssert isCommitFailure() {
-        return new CommitFailureAssert("commit failure", narrow(CommitFailedException.class));
+        return new CommitFailureAssert(new ViewContext("commit failure"), narrow(CommitFailedException.class));
     }
 
     /** A hook that threw after the states were written, narrowed to the {@link AfterCommitException} it is. */
     public AfterCommitAssert isAfterCommit() {
-        return new AfterCommitAssert("after-commit failure", narrow(AfterCommitException.class));
+        return new AfterCommitAssert(new ViewContext("after-commit failure"), narrow(AfterCommitException.class));
     }
 
     /** Any failure of a call, read through what every kind shares: phase, states written, call, journal and flow. */
     public CallFailureAssert isCallFailure() {
-        return new CallFailureAssert("call failure", narrow(CallFailedException.class));
+        return new CallFailureAssert(new ViewContext("call failure"), narrow(CallFailedException.class));
     }
 
     /**
@@ -94,9 +95,9 @@ public final class TransitionFailureAssert extends BaseFailureAssert<TransitionF
     }
 
     private <T extends Throwable> T narrow(Class<T> kind) {
-        Throwable failure = Checks.subject(context, "type", kind, actual);
+        Throwable failure = Checks.subject(context, FixedProperty.TYPE, kind, actual);
         if (!kind.isInstance(failure)) {
-            Checks.fail(context, "type", kind, failure);
+            Checks.fail(context, FixedProperty.TYPE, kind, failure);
         }
         return kind.cast(failure);
     }

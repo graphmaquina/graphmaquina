@@ -19,7 +19,7 @@ public final class AppliedOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>>
 
     private final Outcome.Applied<E, S, T> applied;
 
-    AppliedOutcomeAssert(String context, Outcome.Applied<E, S, T> applied) {
+    AppliedOutcomeAssert(ViewContext context, Outcome.Applied<E, S, T> applied) {
         super(context, applied);
         this.applied = applied;
     }
@@ -34,7 +34,7 @@ public final class AppliedOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>>
      * commits when a cascade did. It says nothing about where the entity is read to be now.
      */
     public AppliedOutcomeAssert<E, S, T> movedTo(@NonNull S expected) {
-        Checks.equal(context, "moved to", expected, applied.to());
+        Checks.equal(context, FixedProperty.MOVED_TO, expected, applied.to());
         return this;
     }
 }

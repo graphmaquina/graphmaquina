@@ -72,8 +72,8 @@ class GoldenStoreTest {
             GraphAssertionError error = assertThrows(GraphAssertionError.class,
                     () -> GoldenStore.assertMatches("golden/x.dot", "a\nc\n",
                             GoldenOptions.readOnly(loader), DIFF));
-            assertEquals("golden/x.dot", error.context());
-            assertEquals("content", error.property());
+            assertEquals("golden/x.dot", error.context().value());
+            assertEquals("content", error.property().label());
             assertEquals("matching golden", error.expected());
             assertEquals("<a\nb\n|a\nc\n>", error.actual());
             assertEquals("golden/x.dot: content expected <matching golden> but was <<a\nb\n|a\nc\n>>"
@@ -87,8 +87,8 @@ class GoldenStoreTest {
             GraphAssertionError error = assertThrows(GraphAssertionError.class,
                     () -> GoldenStore.assertMatches("golden/absent.dot", "a\n",
                             GoldenOptions.readOnly(loader), DIFF));
-            assertEquals("golden/absent.dot", error.context());
-            assertEquals("content", error.property());
+            assertEquals("golden/absent.dot", error.context().value());
+            assertEquals("content", error.property().label());
             assertEquals("an existing golden resource", error.expected());
             assertTrue(String.valueOf(error.actual()).contains("-D" + GoldenOptions.UPDATE_PROPERTY + "=true"),
                     String.valueOf(error.actual()));
@@ -109,8 +109,8 @@ class GoldenStoreTest {
             GraphAssertionError error = assertThrows(GraphAssertionError.class,
                     () -> GoldenStore.assertMatches("golden", "digraph {}\n",
                             GoldenOptions.readOnly(loader), DIFF));
-            assertEquals("golden", error.context());
-            assertEquals("content", error.property());
+            assertEquals("golden", error.context().value());
+            assertEquals("content", error.property().label());
             assertEquals("an existing golden resource", error.expected());
             assertEquals("a directory", error.actual());
             assertEquals("golden: content expected <an existing golden resource> but was <a directory>",

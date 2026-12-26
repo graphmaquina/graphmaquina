@@ -20,7 +20,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class AutomaticStepAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
-    private final String context;
+    private final ViewContext context;
     private final MachineKey<E, S, T> key;
     private final AutomaticStep actual;
 
@@ -33,6 +33,6 @@ public final class AutomaticStepAssert<E, S extends Enum<S>, T extends Enum<T>> 
     }
 
     private <V extends AutomaticStep> V narrow(Class<V> variant) {
-        return Checks.narrow(context, "kind", variant, actual);
+        return Checks.narrow(context, FixedProperty.KIND, variant, actual);
     }
 }

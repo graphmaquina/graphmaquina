@@ -32,13 +32,13 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class TransitionAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
-    private final String context;
+    private final ViewContext context;
     private final TransitionSpec<E, S, T> actual;
 
     /** The destination this identifier reaches from this origin; the only reading of a target there is. */
     public TransitionAssert<E, S, T> hasTarget(@NonNull S expected) {
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "target", expected, actual);
-        Checks.equal(context, "target", expected, spec.to());
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.TARGET, expected, actual);
+        Checks.equal(context, FixedProperty.TARGET, expected, spec.to());
         return this;
     }
 
@@ -52,15 +52,15 @@ public final class TransitionAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
     public TransitionAssert<E, S, T> hasActionNamed(@NonNull ActionName expected) {
         Optional<ActionName> wanted = Optional.of(expected);
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "action", wanted, actual);
-        Checks.equal(context, "action", wanted, spec.action().map(ActionRef::name));
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.ACTION, wanted, actual);
+        Checks.equal(context, FixedProperty.ACTION, wanted, spec.action().map(ActionRef::name));
         return this;
     }
 
     public TransitionAssert<E, S, T> hasNoAction() {
         Optional<ActionName> wanted = Optional.empty();
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "action", wanted, actual);
-        Checks.equal(context, "action", wanted, spec.action().map(ActionRef::name));
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.ACTION, wanted, actual);
+        Checks.equal(context, FixedProperty.ACTION, wanted, spec.action().map(ActionRef::name));
         return this;
     }
 
@@ -69,16 +69,16 @@ public final class TransitionAssert<E, S extends Enum<S>, T extends Enum<T>> {
      * action under an asynchronous guard.
      */
     public TransitionAssert<E, S, T> hasAsyncAction() {
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "async action", Boolean.TRUE, actual);
-        Checks.equal(context, "async action", Boolean.TRUE,
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.ASYNC_ACTION, Boolean.TRUE, actual);
+        Checks.equal(context, FixedProperty.ASYNC_ACTION, Boolean.TRUE,
                 spec.action().isPresent() && spec.action().get().isAsync());
         return this;
     }
 
     /** The mirror of {@link #hasAsyncAction()}: an action is present and it is synchronous. */
     public TransitionAssert<E, S, T> hasSyncAction() {
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "sync action", Boolean.TRUE, actual);
-        Checks.equal(context, "sync action", Boolean.TRUE,
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.SYNC_ACTION, Boolean.TRUE, actual);
+        Checks.equal(context, FixedProperty.SYNC_ACTION, Boolean.TRUE,
                 spec.action().isPresent() && !spec.action().get().isAsync());
         return this;
     }
@@ -86,15 +86,15 @@ public final class TransitionAssert<E, S extends Enum<S>, T extends Enum<T>> {
     /** Compares names and asynchrony in declaration order, keeping duplicates. */
     public TransitionAssert<E, S, T> hasGuardsExactly(GuardExpectation... expected) {
         List<GuardExpectation> wanted = List.of(expected);
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "guards", wanted, actual);
-        Checks.equal(context, "guards", wanted, guardsOf(spec));
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.GUARDS, wanted, actual);
+        Checks.equal(context, FixedProperty.GUARDS, wanted, guardsOf(spec));
         return this;
     }
 
     public TransitionAssert<E, S, T> hasNoGuards() {
         List<GuardExpectation> wanted = List.of();
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "guards", wanted, actual);
-        Checks.equal(context, "guards", wanted, guardsOf(spec));
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.GUARDS, wanted, actual);
+        Checks.equal(context, FixedProperty.GUARDS, wanted, guardsOf(spec));
         return this;
     }
 
@@ -105,15 +105,15 @@ public final class TransitionAssert<E, S extends Enum<S>, T extends Enum<T>> {
      */
     public TransitionAssert<E, S, T> hasFailureTransition(@NonNull T expected) {
         Optional<T> wanted = Optional.of(expected);
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "failure transition", wanted, actual);
-        Checks.equal(context, "failure transition", wanted, spec.onFailure());
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.FAILURE_TRANSITION, wanted, actual);
+        Checks.equal(context, FixedProperty.FAILURE_TRANSITION, wanted, spec.onFailure());
         return this;
     }
 
     public TransitionAssert<E, S, T> hasNoFailureTransition() {
         Optional<T> wanted = Optional.empty();
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "failure transition", wanted, actual);
-        Checks.equal(context, "failure transition", wanted, spec.onFailure());
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.FAILURE_TRANSITION, wanted, actual);
+        Checks.equal(context, FixedProperty.FAILURE_TRANSITION, wanted, spec.onFailure());
         return this;
     }
 
@@ -128,8 +128,8 @@ public final class TransitionAssert<E, S extends Enum<S>, T extends Enum<T>> {
             declared.add(type);
         }
         List<Class<? extends Throwable>> wanted = List.copyOf(declared);
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "failsOn", wanted, actual);
-        Checks.equal(context, "failsOn", wanted, spec.failsOn());
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.FAILS_ON, wanted, actual);
+        Checks.equal(context, FixedProperty.FAILS_ON, wanted, spec.failsOn());
         return this;
     }
 
@@ -144,50 +144,50 @@ public final class TransitionAssert<E, S extends Enum<S>, T extends Enum<T>> {
      */
     public TransitionAssert<E, S, T> recoversExactly(@NonNull List<RecoveryRule<T>> expected) {
         List<RecoveryRule<T>> wanted = List.copyOf(expected);
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "recovery rules", wanted, actual);
-        Checks.equal(context, "recovery rules", wanted, spec.recoveryRules());
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.RECOVERY_RULES, wanted, actual);
+        Checks.equal(context, FixedProperty.RECOVERY_RULES, wanted, spec.recoveryRules());
         return this;
     }
 
     public TransitionAssert<E, S, T> hasTimeout(@NonNull Duration expected) {
         Optional<Duration> wanted = Optional.of(expected);
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "timeout", wanted, actual);
-        Checks.equal(context, "timeout", wanted, spec.timeout());
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.TIMEOUT, wanted, actual);
+        Checks.equal(context, FixedProperty.TIMEOUT, wanted, spec.timeout());
         return this;
     }
 
     public TransitionAssert<E, S, T> hasNoTimeout() {
         Optional<Duration> wanted = Optional.empty();
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "timeout", wanted, actual);
-        Checks.equal(context, "timeout", wanted, spec.timeout());
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.TIMEOUT, wanted, actual);
+        Checks.equal(context, FixedProperty.TIMEOUT, wanted, spec.timeout());
         return this;
     }
 
     public TransitionAssert<E, S, T> hasHookNamed(@NonNull HookName expected) {
         Optional<HookName> wanted = Optional.of(expected);
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "hook", wanted, actual);
-        Checks.equal(context, "hook", wanted, spec.afterCommit().map(HookRef::name));
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.HOOK, wanted, actual);
+        Checks.equal(context, FixedProperty.HOOK, wanted, spec.afterCommit().map(HookRef::name));
         return this;
     }
 
     public TransitionAssert<E, S, T> hasNoHook() {
         Optional<HookName> wanted = Optional.empty();
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "hook", wanted, actual);
-        Checks.equal(context, "hook", wanted, spec.afterCommit().map(HookRef::name));
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.HOOK, wanted, actual);
+        Checks.equal(context, FixedProperty.HOOK, wanted, spec.afterCommit().map(HookRef::name));
         return this;
     }
 
     /** The graph declares the edge as automatic: an advance of an entity in its origin may take it. */
     public TransitionAssert<E, S, T> isAutomatic() {
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "automatic", Boolean.TRUE, actual);
-        Checks.equal(context, "automatic", Boolean.TRUE, spec.automatic());
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.AUTOMATIC, Boolean.TRUE, actual);
+        Checks.equal(context, FixedProperty.AUTOMATIC, Boolean.TRUE, spec.automatic());
         return this;
     }
 
     /** The mirror of {@link #isAutomatic()}: only a request for its identifier takes the edge. */
     public TransitionAssert<E, S, T> isManual() {
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "automatic", Boolean.FALSE, actual);
-        Checks.equal(context, "automatic", Boolean.FALSE, spec.automatic());
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.AUTOMATIC, Boolean.FALSE, actual);
+        Checks.equal(context, FixedProperty.AUTOMATIC, Boolean.FALSE, spec.automatic());
         return this;
     }
 
@@ -196,15 +196,15 @@ public final class TransitionAssert<E, S extends Enum<S>, T extends Enum<T>> {
      * never takes.
      */
     public TransitionAssert<E, S, T> isGate() {
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "gate", Boolean.TRUE, actual);
-        Checks.equal(context, "gate", Boolean.TRUE, spec.gate());
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.GATE, Boolean.TRUE, actual);
+        Checks.equal(context, FixedProperty.GATE, Boolean.TRUE, spec.gate());
         return this;
     }
 
     /** The graph declares the edge as external: one that another system takes, and this machine never does. */
     public TransitionAssert<E, S, T> isExternal() {
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "external", Boolean.TRUE, actual);
-        Checks.equal(context, "external", Boolean.TRUE, spec.external());
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.EXTERNAL, Boolean.TRUE, actual);
+        Checks.equal(context, FixedProperty.EXTERNAL, Boolean.TRUE, spec.external());
         return this;
     }
 
@@ -213,8 +213,9 @@ public final class TransitionAssert<E, S extends Enum<S>, T extends Enum<T>> {
      * its recovery edge. An edge without a fallback route does not satisfy it.
      */
     public TransitionAssert<E, S, T> onFailureContinues() {
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "failure route continues", Boolean.TRUE, actual);
-        Checks.equal(context, "failure route continues", Boolean.TRUE,
+        TransitionSpec<E, S, T> spec = Checks.subject(
+                context, FixedProperty.FAILURE_ROUTE_CONTINUES, Boolean.TRUE, actual);
+        Checks.equal(context, FixedProperty.FAILURE_ROUTE_CONTINUES, Boolean.TRUE,
                 spec.onFailure().isPresent() && spec.onFailureContinues());
         return this;
     }
@@ -224,21 +225,22 @@ public final class TransitionAssert<E, S extends Enum<S>, T extends Enum<T>> {
      * identity, and a failure names the kinds the edge's rules do declare when it declares none for {@code kind}.
      */
     public TransitionAssert<E, S, T> recoveryContinues(@NonNull Class<? extends FailureKind> kind) {
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "recovery continues", kind, actual);
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.RECOVERY_CONTINUES, kind, actual);
         Optional<RecoveryRule<T>> rule = spec.recoveryRules().stream()
                 .filter((RecoveryRule<T> candidate) -> candidate.kind() == kind)
                 .findFirst();
         if (rule.isEmpty()) {
-            Checks.fail(context, "recovery rule", kind, spec.recoveryRules().stream().map(RecoveryRule::kind).toList());
+            Checks.fail(context, FixedProperty.RECOVERY_RULE, kind,
+                    spec.recoveryRules().stream().map(RecoveryRule::kind).toList());
         }
-        Checks.equal(context, "recovery continues for " + kind.getName(), Boolean.TRUE,
+        Checks.equal(context, new CheckedProperty.RecoveryContinues(kind), Boolean.TRUE,
                 rule.orElseThrow().continueChain());
         return this;
     }
 
     private TransitionAssert<E, S, T> hasKind(TransitionKind expected) {
-        TransitionSpec<E, S, T> spec = Checks.subject(context, "kind", expected, actual);
-        Checks.equal(context, "kind", expected, spec.kind());
+        TransitionSpec<E, S, T> spec = Checks.subject(context, FixedProperty.KIND, expected, actual);
+        Checks.equal(context, FixedProperty.KIND, expected, spec.kind());
         return this;
     }
 

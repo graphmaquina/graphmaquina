@@ -28,14 +28,13 @@ import lombok.NonNull;
  */
 public final class TrailAssert {
 
-    private static final String ROOT = "trail";
-    private static final String LAST = "last entry";
+    private static final ViewContext ROOT = new ViewContext("trail");
 
-    private final String context;
+    private final ViewContext context;
     private final Optional<List<FlowEntry>> actual;
 
     /** The view of a trail that came from another view, which names it as that view's own. */
-    TrailAssert(String context, Optional<? extends List<? extends FlowEntry>> actual) {
+    TrailAssert(ViewContext context, Optional<? extends List<? extends FlowEntry>> actual) {
         this.context = context;
         this.actual = actual.map(TrailAssert::copy);
     }
@@ -45,14 +44,14 @@ public final class TrailAssert {
     }
 
     public TrailAssert hasSize(int expected) {
-        List<FlowEntry> trail = Checks.present(context, "size", expected, actual);
-        Checks.equal(context, "size", expected, trail.size());
+        List<FlowEntry> trail = Checks.present(context, FixedProperty.SIZE, expected, actual);
+        Checks.equal(context, FixedProperty.SIZE, expected, trail.size());
         return this;
     }
 
     public TrailAssert isEmpty() {
-        List<FlowEntry> trail = Checks.present(context, "size", 0, actual);
-        Checks.equal(context, "size", 0, trail.size());
+        List<FlowEntry> trail = Checks.present(context, FixedProperty.SIZE, 0, actual);
+        Checks.equal(context, FixedProperty.SIZE, 0, trail.size());
         return this;
     }
 
@@ -67,12 +66,12 @@ public final class TrailAssert {
             declared.add(type);
         }
         List<Class<? extends FlowEntry>> wanted = List.copyOf(declared);
-        List<FlowEntry> trail = Checks.present(context, "entry types", wanted, actual);
+        List<FlowEntry> trail = Checks.present(context, FixedProperty.ENTRY_TYPES, wanted, actual);
         List<Class<? extends FlowEntry>> taken = new ArrayList<>();
         for (FlowEntry entry : trail) {
             taken.add(entry.getClass());
         }
-        Checks.equal(context, "entry types", wanted, taken);
+        Checks.equal(context, FixedProperty.ENTRY_TYPES, wanted, taken);
         return this;
     }
 
@@ -83,12 +82,12 @@ public final class TrailAssert {
      */
     public TrailAssert hasHopsExactly(@NonNull Enum<?>... transitions) {
         List<Enum<?>> wanted = List.of(transitions);
-        List<FlowEntry> trail = Checks.present(context, "hops", wanted, actual);
+        List<FlowEntry> trail = Checks.present(context, FixedProperty.HOPS, wanted, actual);
         List<Enum<?>> hops = new ArrayList<>();
         for (TransitionRecord<?, ?, ?> hop : hopsOf(trail)) {
             hops.add(hop.transition());
         }
-        Checks.equal(context, "hops", wanted, hops);
+        Checks.equal(context, FixedProperty.HOPS, wanted, hops);
         return this;
     }
 
@@ -99,7 +98,7 @@ public final class TrailAssert {
      * records that the outcome's {@code records()} lists.
      */
     public TransitionRecordsAssert hops() {
-        return new TransitionRecordsAssert(context + ".hops", actual.map(TrailAssert::hopsOf));
+        return new TransitionRecordsAssert(context.part(ViewPart.HOPS), actual.map(TrailAssert::hopsOf));
     }
 
     /**
@@ -107,12 +106,12 @@ public final class TrailAssert {
      * The first entry out of order is reported by its position, with the instant it should not precede.
      */
     public TrailAssert isInTimeOrder() {
-        List<FlowEntry> trail = Checks.present(context, "at", "never decreasing", actual);
+        List<FlowEntry> trail = Checks.present(context, FixedProperty.AT, "never decreasing", actual);
         for (int index = 1; index < trail.size(); index++) {
             Instant previous = trail.get(index - 1).at();
             Instant at = trail.get(index).at();
             if (at.isBefore(previous)) {
-                Checks.fail(context + "[" + index + "]", "at", "not before " + previous, at);
+                Checks.fail(context.at(index), FixedProperty.AT, "not before " + previous, at);
             }
         }
         return this;
@@ -120,28 +119,28 @@ public final class TrailAssert {
 
     /** The last entry is the {@link FlowEntry.Rejected} of a rejection of that kind. */
     public TrailAssert endsWithRejection(@NonNull RejectionKind kind) {
-        List<FlowEntry> trail = Checks.present(context, LAST, FlowEntry.Rejected.class, actual);
+        List<FlowEntry> trail = Checks.present(context, FixedProperty.LAST_ENTRY, FlowEntry.Rejected.class, actual);
         FlowEntry.Rejected rejected = last(trail, FlowEntry.Rejected.class);
-        Checks.equal(context + "[" + (trail.size() - 1) + "]", "kind", kind, rejected.kind());
+        Checks.equal(context.at(trail.size() - 1), FixedProperty.KIND, kind, rejected.kind());
         return this;
     }
 
     /** The last entry is the {@link FlowEntry.Failed} of a failure in that phase. */
     public TrailAssert endsWithFailure(@NonNull CallPhase phase) {
-        List<FlowEntry> trail = Checks.present(context, LAST, FlowEntry.Failed.class, actual);
+        List<FlowEntry> trail = Checks.present(context, FixedProperty.LAST_ENTRY, FlowEntry.Failed.class, actual);
         FlowEntry.Failed failed = last(trail, FlowEntry.Failed.class);
-        Checks.equal(context + "[" + (trail.size() - 1) + "]", "phase", phase, failed.failure().phase());
+        Checks.equal(context.at(trail.size() - 1), FixedProperty.PHASE, phase, failed.failure().phase());
         return this;
     }
 
     /** The last entry, once it is known to be of {@code type}; an empty trail reports {@code none}. */
     private <T extends FlowEntry> T last(List<FlowEntry> trail, Class<T> type) {
         if (trail.isEmpty()) {
-            Checks.fail(context, LAST, type, Checks.NONE_TEXT);
+            Checks.fail(context, FixedProperty.LAST_ENTRY, type, Checks.NONE_TEXT);
         }
         FlowEntry entry = trail.get(trail.size() - 1);
         if (!type.isInstance(entry)) {
-            Checks.fail(context, LAST, type, entry);
+            Checks.fail(context, FixedProperty.LAST_ENTRY, type, entry);
         }
         return type.cast(entry);
     }

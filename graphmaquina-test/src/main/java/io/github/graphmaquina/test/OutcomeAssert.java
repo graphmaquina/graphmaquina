@@ -21,13 +21,13 @@ import io.github.graphmaquina.test.internal.Checks;
 public final class OutcomeAssert<E, S extends Enum<S>, T extends Enum<T>>
         extends BaseOutcomeAssert<E, S, T, OutcomeAssert<E, S, T>> {
 
-    private static final String ROOT = "outcome";
+    private static final ViewContext ROOT = new ViewContext("outcome");
 
     private OutcomeAssert(Outcome<E, S, T> actual) {
         super(ROOT, actual);
     }
 
-    OutcomeAssert(String context, Outcome<E, S, T> actual) {
+    OutcomeAssert(ViewContext context, Outcome<E, S, T> actual) {
         super(context, actual);
     }
 
@@ -43,33 +43,33 @@ public final class OutcomeAssert<E, S extends Enum<S>, T extends Enum<T>>
 
     public AppliedOutcomeAssert<E, S, T> isApplied() {
         Outcome.Applied<E, S, T> applied = narrow(OutcomeStatus.APPLIED).asApplied().orElseThrow();
-        return new AppliedOutcomeAssert<>(narrowed("applied"), applied);
+        return new AppliedOutcomeAssert<>(narrowed(OutcomeStatus.APPLIED), applied);
     }
 
     public FailedOutcomeAssert<E, S, T> isFailed() {
         Outcome.Failed<E, S, T> failed = narrow(OutcomeStatus.FAILED).asFailed().orElseThrow();
-        return new FailedOutcomeAssert<>(narrowed("failed"), failed);
+        return new FailedOutcomeAssert<>(narrowed(OutcomeStatus.FAILED), failed);
     }
 
     public RejectedOutcomeAssert<E, S, T> isRejected() {
         Outcome.Rejected<E, S, T> rejected = narrow(OutcomeStatus.REJECTED).asRejected().orElseThrow();
-        return new RejectedOutcomeAssert<>(narrowed("rejected"), rejected);
+        return new RejectedOutcomeAssert<>(narrowed(OutcomeStatus.REJECTED), rejected);
     }
 
     public IgnoredOutcomeAssert<E, S, T> isIgnored() {
         Outcome.Ignored<E, S, T> ignored = narrow(OutcomeStatus.IGNORED).asIgnored().orElseThrow();
-        return new IgnoredOutcomeAssert<>(narrowed("ignored"), ignored);
+        return new IgnoredOutcomeAssert<>(narrowed(OutcomeStatus.IGNORED), ignored);
     }
 
     /** A subject handed in directly is named by its variant alone; one from another view keeps that view's name. */
-    private String narrowed(String variant) {
-        return ROOT.equals(context) ? variant + " outcome" : context + " (" + variant + ")";
+    private ViewContext narrowed(OutcomeStatus status) {
+        return ROOT.equals(context) ? ViewContext.ofOutcome(status) : context.narrowed(status);
     }
 
     /** The subject, once it is known to report {@code status}; the narrowing that follows cannot come back empty. */
     private Outcome<E, S, T> narrow(OutcomeStatus status) {
-        Outcome<E, S, T> outcome = Checks.subject(context, "status", status, actual);
-        Checks.equal(context, "status", status, outcome.status());
+        Outcome<E, S, T> outcome = Checks.subject(context, FixedProperty.STATUS, status, actual);
+        Checks.equal(context, FixedProperty.STATUS, status, outcome.status());
         return outcome;
     }
 }

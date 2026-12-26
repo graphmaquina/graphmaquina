@@ -54,7 +54,8 @@ public final class GraphSnapshots {
             GoldenOptions options) {
         GoldenStore.validateResource(resource);
         Objects.requireNonNull(options, "options");
-        GraphDefinition<?, ?, ?> graph = Checks.subject(resource, "content", GoldenStore.MATCHING_TEXT, definition);
+        GraphDefinition<?, ?, ?> graph = Checks.subject(
+                new ViewContext(resource), FixedProperty.CONTENT, GoldenStore.MATCHING_TEXT, definition);
         GoldenStore.assertMatches(resource, GraphSnapshot.capture(graph).serialize(), options,
                 (expected, produced) -> diff(resource, expected, produced));
     }

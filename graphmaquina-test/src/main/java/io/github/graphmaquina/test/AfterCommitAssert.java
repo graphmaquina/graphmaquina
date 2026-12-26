@@ -18,7 +18,7 @@ public final class AfterCommitAssert extends BaseCallFailureAssert<AfterCommitAs
 
     private final AfterCommitException failure;
 
-    AfterCommitAssert(String context, AfterCommitException failure) {
+    AfterCommitAssert(ViewContext context, AfterCommitException failure) {
         super(context, failure);
         this.failure = failure;
     }
@@ -29,7 +29,7 @@ public final class AfterCommitAssert extends BaseCallFailureAssert<AfterCommitAs
     }
 
     public AfterCommitAssert hasHookNamed(@NonNull HookName expected) {
-        Checks.equal(context, "hook", expected, failure.hook());
+        Checks.equal(context, FixedProperty.HOOK, expected, failure.hook());
         return this;
     }
 
@@ -37,21 +37,21 @@ public final class AfterCommitAssert extends BaseCallFailureAssert<AfterCommitAs
     public <E, S extends Enum<S>, T extends Enum<T>> AfterCommitAssert at(@NonNull MachineKey<E, S, T> key,
             @NonNull E entity, @NonNull S from, @NonNull T transition, @NonNull S to) {
         TransitionRecord<?, ?, ?> hop = failure.hop();
-        Checks.equal(context, "key", key, hop.key());
-        Checks.same(context, "entity", entity, hop.entity());
-        Checks.equal(context, "from", from, hop.from());
-        Checks.equal(context, "transition", transition, hop.transition());
-        Checks.equal(context, "to", to, hop.to());
+        Checks.equal(context, FixedProperty.KEY, key, hop.key());
+        Checks.same(context, FixedProperty.ENTITY, entity, hop.entity());
+        Checks.equal(context, FixedProperty.FROM, from, hop.from());
+        Checks.equal(context, FixedProperty.TRANSITION, transition, hop.transition());
+        Checks.equal(context, FixedProperty.TO, to, hop.to());
         return this;
     }
 
     /** Every hop the call committed, in log order. */
     public TransitionRecordsAssert records() {
-        return new TransitionRecordsAssert(context + ".records", Optional.of(failure.records()));
+        return new TransitionRecordsAssert(context.part(ViewPart.RECORDS), Optional.of(failure.records()));
     }
 
     /** Every sub-machine the call started, in log order; a start runs no hook. */
     public StartsAssert starts() {
-        return new StartsAssert(context + ".starts", Optional.of(failure.starts()));
+        return new StartsAssert(context.part(ViewPart.STARTS), Optional.of(failure.starts()));
     }
 }

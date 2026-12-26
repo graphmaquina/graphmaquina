@@ -23,18 +23,18 @@ import lombok.NonNull;
 @Getter
 public final class GraphAssertionError extends AssertionError {
 
-    private final String context;
-    private final String property;
+    private final ViewContext context;
+    private final CheckedProperty property;
     private final Object expected;
     private final Object actual;
 
-    public GraphAssertionError(String context, String property, Object expected, Object actual) {
+    public GraphAssertionError(ViewContext context, CheckedProperty property, Object expected, Object actual) {
         this(context, property, expected, actual, null);
     }
 
     /** @param advice how to fix the failure, appended to the message on its own line and kept out of the
      *     inspectable fields; null when there is none */
-    public GraphAssertionError(String context, String property, Object expected, Object actual,
+    public GraphAssertionError(ViewContext context, CheckedProperty property, Object expected, Object actual,
             String advice) {
         super(render(context, property, expected, actual, advice));
         this.context = context;
@@ -46,11 +46,11 @@ public final class GraphAssertionError extends AssertionError {
         }
     }
 
-    private static String render(@NonNull String context, @NonNull String property, Object expected, Object actual,
-            String advice) {
+    private static String render(@NonNull ViewContext context, @NonNull CheckedProperty property, Object expected,
+            Object actual, String advice) {
         String shownExpected = describe(expected);
         String shownActual = describe(actual);
-        String message = context + ": " + property
+        String message = context + ": " + property.label()
                 + " expected <" + shownExpected + "> but was <" + shownActual + ">";
         if (expected != actual && shownExpected.equals(shownActual)) {
             message = message + " (different instances: expected " + instanceOf(expected)

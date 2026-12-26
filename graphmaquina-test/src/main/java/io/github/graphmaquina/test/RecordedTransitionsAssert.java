@@ -21,21 +21,21 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class RecordedTransitionsAssert {
 
-    private static final String CONTEXT = "recorded transitions";
+    private static final ViewContext CONTEXT = new ViewContext("recorded transitions");
 
     private final List<RecordedTransition> actual;
 
     public RecordedTransitionsAssert hasSize(int expected) {
-        Checks.equal(CONTEXT, "size", expected, actual.size());
+        Checks.equal(CONTEXT, FixedProperty.SIZE, expected, actual.size());
         return this;
     }
 
     /** The machine of every completed call in order, which is how a test pins which machines were notified. */
     public RecordedTransitionsAssert hasKeysExactly(MachineKey<?, ?, ?>... expected) {
         List<MachineKey<?, ?, ?>> wanted = List.of(expected);
-        Checks.equal(CONTEXT, "size", wanted.size(), actual.size());
+        Checks.equal(CONTEXT, FixedProperty.SIZE, wanted.size(), actual.size());
         for (int index = 0; index < wanted.size(); index++) {
-            Checks.equal(CONTEXT + "[" + index + "]", "key", wanted.get(index), actual.get(index).key());
+            Checks.equal(CONTEXT.at(index), FixedProperty.KEY, wanted.get(index), actual.get(index).key());
         }
         return this;
     }
@@ -46,9 +46,9 @@ public final class RecordedTransitionsAssert {
      */
     public RecordedTransitionsAssert hasStatusesExactly(OutcomeStatus... expected) {
         List<OutcomeStatus> wanted = List.of(expected);
-        Checks.equal(CONTEXT, "size", wanted.size(), actual.size());
+        Checks.equal(CONTEXT, FixedProperty.SIZE, wanted.size(), actual.size());
         for (int index = 0; index < wanted.size(); index++) {
-            Checks.equal(CONTEXT + "[" + index + "]", "status", wanted.get(index),
+            Checks.equal(CONTEXT.at(index), FixedProperty.STATUS, wanted.get(index),
                     actual.get(index).outcome().status());
         }
         return this;
@@ -61,6 +61,6 @@ public final class RecordedTransitionsAssert {
                 .filter(recorded -> recorded.key().equals(key) && recorded.outcome().entity() == entity)
                 .map(recorded -> CheckedTypes.outcome(key, recorded.outcome()))
                 .toList();
-        return new OutcomeSequenceAssert<>(CONTEXT + " for " + key, selected);
+        return new OutcomeSequenceAssert<>(CONTEXT.forMachine(key), selected);
     }
 }

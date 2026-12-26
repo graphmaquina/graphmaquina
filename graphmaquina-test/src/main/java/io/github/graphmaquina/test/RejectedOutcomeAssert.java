@@ -24,7 +24,7 @@ public final class RejectedOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>
 
     private final Outcome.Rejected<E, S, T> rejected;
 
-    RejectedOutcomeAssert(String context, Outcome.Rejected<E, S, T> rejected) {
+    RejectedOutcomeAssert(ViewContext context, Outcome.Rejected<E, S, T> rejected) {
         super(context, rejected);
         this.rejected = rejected;
     }
@@ -36,14 +36,14 @@ public final class RejectedOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>
 
     /** No edge is keyed by the origin and the requested identifier, so no guard was ever reached. */
     public RejectedOutcomeAssert<E, S, T> hasNoTransition() {
-        Checks.equal(context, "kind", RejectionKind.NO_TRANSITION, rejected.kind());
+        Checks.equal(context, FixedProperty.KIND, RejectionKind.NO_TRANSITION, rejected.kind());
         return this;
     }
 
     /** The edge existed and a guard rejected it, which is what carries a guard name. */
     public RejectedOutcomeAssert<E, S, T> isRejectedByGuardNamed(@NonNull GuardName expected) {
-        Checks.equal(context, "kind", RejectionKind.GUARD, rejected.kind());
-        Checks.equal(context, "guard", Optional.of(expected), rejected.guard());
+        Checks.equal(context, FixedProperty.KIND, RejectionKind.GUARD, rejected.kind());
+        Checks.equal(context, FixedProperty.GUARD, Optional.of(expected), rejected.guard());
         return this;
     }
 
@@ -52,18 +52,18 @@ public final class RejectedOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>
      * resolved.
      */
     public RejectedOutcomeAssert<E, S, T> isDetached() {
-        Checks.equal(context, "kind", RejectionKind.DETACHED, rejected.kind());
+        Checks.equal(context, FixedProperty.KIND, RejectionKind.DETACHED, rejected.kind());
         return this;
     }
 
     /** The identifier is an exit of the sub-machine bound to the origin, which only the end of that child runs. */
     public RejectedOutcomeAssert<E, S, T> isReservedExit() {
-        Checks.equal(context, "kind", RejectionKind.RESERVED_EXIT, rejected.kind());
+        Checks.equal(context, FixedProperty.KIND, RejectionKind.RESERVED_EXIT, rejected.kind());
         return this;
     }
 
     public RejectedOutcomeAssert<E, S, T> hasReason(@NonNull String expected) {
-        Checks.equal(context, "reason", expected, rejected.reason());
+        Checks.equal(context, FixedProperty.REASON, expected, rejected.reason());
         return this;
     }
 }

@@ -106,7 +106,7 @@ class GraphAssertionsTest {
     void aGraphWithoutTerminalsDoesNotMatchATerminalExpectation() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(graphWithoutTerminals()).hasTerminalsExactly(Cycle.B));
-        assertEquals("terminals", error.property());
+        assertEquals("terminals", error.property().label());
         assertEquals(Set.of(Cycle.B), error.expected());
         assertEquals(Set.of(), error.actual());
     }
@@ -280,8 +280,8 @@ class GraphAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> view.hasNoWatch(WatchState.WAITING));
         assertEquals(String.class.getName() + "/" + WatchState.class.getName() + " WAITING",
-                error.context());
-        assertEquals("watch", error.property());
+                error.context().value());
+        assertEquals("watch", error.property().label());
         assertEquals(Optional.empty(), error.expected());
         assertEquals(graph.watch(WatchState.WAITING), error.actual());
     }

@@ -21,7 +21,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class StatePolicyAssert<S extends Enum<S>, T extends Enum<T>> {
 
-    private final String context;
+    private final ViewContext context;
 
     /** The machine's catalogue, so a foreign identifier is refused; null only when there is no definition. */
     private final Class<T> transitions;
@@ -31,8 +31,8 @@ public final class StatePolicyAssert<S extends Enum<S>, T extends Enum<T>> {
 
     /** The reason given for every identifier the policy does not name on its own. */
     public StatePolicyAssert<S, T> hasDefaultReason(@NonNull String expected) {
-        StatePolicy<S, T> policy = Checks.subject(context, "default reason", expected, actual);
-        Checks.equal(context, "default reason", expected, policy.otherwiseReason());
+        StatePolicy<S, T> policy = Checks.subject(context, FixedProperty.DEFAULT_REASON, expected, actual);
+        Checks.equal(context, FixedProperty.DEFAULT_REASON, expected, policy.otherwiseReason());
         return this;
     }
 
@@ -48,10 +48,10 @@ public final class StatePolicyAssert<S extends Enum<S>, T extends Enum<T>> {
         if (transitions != null) {
             GraphAssert.requireDeclaredTransition(transitions, transition);
         }
-        String where = context + " " + transition.name();
-        StatePolicy<S, T> policy = Checks.subject(where, "reason", expected, actual);
-        Checks.equal(where, "transition", Optional.empty(), transitionTarget.apply(transition));
-        Checks.equal(where, "reason", expected, policy.reason(transition));
+        ViewContext where = context.about(transition);
+        StatePolicy<S, T> policy = Checks.subject(where, FixedProperty.REASON, expected, actual);
+        Checks.equal(where, FixedProperty.TRANSITION, Optional.empty(), transitionTarget.apply(transition));
+        Checks.equal(where, FixedProperty.REASON, expected, policy.reason(transition));
         return this;
     }
 }

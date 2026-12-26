@@ -16,6 +16,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ActionOutcomeAssert {
 
+    private static final ViewContext CONTEXT = new ViewContext("action outcome");
+
     private final ActionOutcome actual;
 
     public static ActionOutcomeAssert assertThat(ActionOutcome actual) {
@@ -34,7 +36,7 @@ public final class ActionOutcomeAssert {
 
     public ActionOutcomeAssert hasReason(@NonNull String reason) {
         ActionOutcome.Failed failed = narrow(ActionOutcome.Failed.class);
-        Checks.equal("action outcome", "reason", reason, failed.reason());
+        Checks.equal(CONTEXT, FixedProperty.REASON, reason, failed.reason());
         return this;
     }
 
@@ -47,18 +49,18 @@ public final class ActionOutcomeAssert {
      */
     public ActionOutcomeAssert hasFailureKind(@NonNull Class<? extends FailureKind> expected) {
         ActionOutcome.Failed failed = narrow(ActionOutcome.Failed.class);
-        Checks.same("action outcome", "failure kind", expected, failed.failureKind().orElse(null));
+        Checks.same(CONTEXT, FixedProperty.FAILURE_KIND, expected, failed.failureKind().orElse(null));
         return this;
     }
 
     public ActionOutcomeAssert hasNoFailureKind() {
         ActionOutcome.Failed failed = narrow(ActionOutcome.Failed.class);
         Optional<Class<? extends FailureKind>> none = Optional.empty();
-        Checks.equal("action outcome", "failure kind", none, failed.failureKind());
+        Checks.equal(CONTEXT, FixedProperty.FAILURE_KIND, none, failed.failureKind());
         return this;
     }
 
     private <V extends ActionOutcome> V narrow(Class<V> variant) {
-        return Checks.narrow("action outcome", "kind", variant, actual);
+        return Checks.narrow(CONTEXT, FixedProperty.KIND, variant, actual);
     }
 }

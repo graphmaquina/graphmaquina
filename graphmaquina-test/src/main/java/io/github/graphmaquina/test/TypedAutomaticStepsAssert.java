@@ -20,26 +20,22 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class TypedAutomaticStepsAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
-    private final String context;
+    private final ViewContext context;
     private final MachineKey<E, S, T> key;
     private final List<AutomaticStep> actual;
 
     public TypedAutomaticStepsAssert<E, S, T> hasSize(int expected) {
-        Checks.equal(context, "size", expected, actual.size());
+        Checks.equal(context, FixedProperty.SIZE, expected, actual.size());
         return this;
     }
 
     /** The one step of this entity; a selection of any other size fails rather than picking the first. */
     public AutomaticStepAssert<E, S, T> single() {
-        Checks.equal(context, "size", 1, actual.size());
+        Checks.equal(context, FixedProperty.SIZE, 1, actual.size());
         return atIndex(0);
     }
 
     public AutomaticStepAssert<E, S, T> atIndex(int index) {
-        if (index < 0) {
-            throw new IllegalArgumentException("index must not be negative: " + index);
-        }
-        Checks.equal(context, "index " + index + " present", Boolean.TRUE, index < actual.size());
-        return new AutomaticStepAssert<>(context + "[" + index + "]", key, actual.get(index));
+        return new AutomaticStepAssert<>(context.at(index), key, Checks.elementAt(context, actual, index));
     }
 }

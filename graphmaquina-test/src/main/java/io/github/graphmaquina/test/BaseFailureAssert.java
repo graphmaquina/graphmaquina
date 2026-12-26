@@ -16,7 +16,7 @@ import lombok.RequiredArgsConstructor;
 public abstract class BaseFailureAssert<SELF extends BaseFailureAssert<SELF>> {
 
     /** Prefix of every failure message raised by this view. */
-    final String context;
+    final ViewContext context;
 
     /** The throwable under test, null only for a view built straight from a null subject. */
     final Throwable actual;
@@ -26,26 +26,26 @@ public abstract class BaseFailureAssert<SELF extends BaseFailureAssert<SELF>> {
 
     /** Satisfied by any cause the type accepts, subclasses included; a failure without a cause never does. */
     public SELF hasCause(@NonNull Class<? extends Throwable> expected) {
-        Throwable failure = Checks.subject(context, "cause", expected, actual);
+        Throwable failure = Checks.subject(context, FixedProperty.CAUSE, expected, actual);
         Throwable cause = failure.getCause();
         if (!expected.isInstance(cause)) {
-            Checks.fail(context, "cause", expected, cause);
+            Checks.fail(context, FixedProperty.CAUSE, expected, cause);
         }
         return self();
     }
 
     /** Compares by reference, so a distinct throwable that compares equal does not satisfy it. */
     public SELF hasCauseSameAs(@NonNull Throwable expected) {
-        Throwable failure = Checks.subject(context, "cause", expected, actual);
-        Checks.same(context, "cause", expected, failure.getCause());
+        Throwable failure = Checks.subject(context, FixedProperty.CAUSE, expected, actual);
+        Checks.same(context, FixedProperty.CAUSE, expected, failure.getCause());
         return self();
     }
 
     public SELF hasNoCause() {
-        Throwable failure = Checks.subject(context, "cause", "no cause", actual);
+        Throwable failure = Checks.subject(context, FixedProperty.CAUSE, "no cause", actual);
         Throwable cause = failure.getCause();
         if (cause != null) {
-            Checks.fail(context, "cause", "no cause", cause);
+            Checks.fail(context, FixedProperty.CAUSE, "no cause", cause);
         }
         return self();
     }

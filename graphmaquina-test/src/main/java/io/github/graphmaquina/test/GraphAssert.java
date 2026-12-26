@@ -5,7 +5,6 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.api.TransitionSpec;
-import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.test.internal.Checks;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -44,17 +43,17 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
     }
 
     public GraphAssert<E, S, T> hasInitial(@NonNull S expected) {
-        String context = context();
-        GraphDefinition<E, S, T> definition = Checks.subject(context, "initial", expected, actual);
-        Checks.equal(context, "initial", expected, definition.initial());
+        ViewContext context = context();
+        GraphDefinition<E, S, T> definition = Checks.subject(context, FixedProperty.INITIAL, expected, actual);
+        Checks.equal(context, FixedProperty.INITIAL, expected, definition.initial());
         return this;
     }
 
     /** When the machine takes its automatic edges, which a graph that declares nothing leaves at AFTER_COMMIT. */
     public GraphAssert<E, S, T> hasAutomaticChain(@NonNull AutomaticChain expected) {
-        String context = context();
-        GraphDefinition<E, S, T> definition = Checks.subject(context, "automaticChain", expected, actual);
-        Checks.equal(context, "automaticChain", expected, definition.automaticChain());
+        ViewContext context = context();
+        GraphDefinition<E, S, T> definition = Checks.subject(context, FixedProperty.AUTOMATIC_CHAIN, expected, actual);
+        Checks.equal(context, FixedProperty.AUTOMATIC_CHAIN, expected, definition.automaticChain());
         return this;
     }
 
@@ -66,9 +65,9 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
             declared.add(terminal);
         }
         Set<S> wanted = Set.copyOf(declared);
-        String context = context();
-        GraphDefinition<E, S, T> definition = Checks.subject(context, "terminals", wanted, actual);
-        Checks.equal(context, "terminals", wanted, definition.terminals());
+        ViewContext context = context();
+        GraphDefinition<E, S, T> definition = Checks.subject(context, FixedProperty.TERMINALS, wanted, actual);
+        Checks.equal(context, FixedProperty.TERMINALS, wanted, definition.terminals());
         return this;
     }
 
@@ -84,10 +83,10 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
             declared.add(transition);
         }
         Set<T> wanted = Set.copyOf(declared);
-        String context = context() + " " + from.name();
-        GraphDefinition<E, S, T> definition = Checks.subject(context, "transitions", wanted, actual);
+        ViewContext context = context().about(from);
+        GraphDefinition<E, S, T> definition = Checks.subject(context, FixedProperty.TRANSITIONS, wanted, actual);
         requireDeclaredState(definition, from, StateRole.FROM);
-        Checks.equal(context, "transitions", wanted, outgoing(definition, from));
+        Checks.equal(context, FixedProperty.TRANSITIONS, wanted, outgoing(definition, from));
         return this;
     }
 
@@ -98,37 +97,37 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
      */
     public GraphAssert<E, S, T> hasNoTransition(@NonNull S from, @NonNull T transition) {
         Optional<?> none = Optional.empty();
-        String context = context() + " " + EdgeTexts.describeKey(from, transition);
-        GraphDefinition<E, S, T> definition = Checks.subject(context, "transition", none, actual);
+        ViewContext context = context().edge(from, transition);
+        GraphDefinition<E, S, T> definition = Checks.subject(context, FixedProperty.TRANSITION, none, actual);
         requireDeclaredState(definition, from, StateRole.FROM);
         requireDeclaredTransition(definition.key().transitions(), transition);
-        Checks.equal(context, "transition", none,
+        Checks.equal(context, FixedProperty.TRANSITION, none,
                 definition.findTransition(from, transition).map(TransitionSpec::to));
         return this;
     }
 
     /** The graph is asynchronous when some edge declares an asynchronous action OR an asynchronous guard. */
     public GraphAssert<E, S, T> hasAsync() {
-        String context = context();
-        GraphDefinition<E, S, T> definition = Checks.subject(context, "async", Boolean.TRUE, actual);
-        Checks.equal(context, "async", Boolean.TRUE, definition.hasAsync());
+        ViewContext context = context();
+        GraphDefinition<E, S, T> definition = Checks.subject(context, FixedProperty.ASYNC, Boolean.TRUE, actual);
+        Checks.equal(context, FixedProperty.ASYNC, Boolean.TRUE, definition.hasAsync());
         return this;
     }
 
     /** Fails as soon as any edge declares an asynchronous action OR an asynchronous guard. */
     public GraphAssert<E, S, T> hasNoAsync() {
-        String context = context();
-        GraphDefinition<E, S, T> definition = Checks.subject(context, "async", Boolean.FALSE, actual);
-        Checks.equal(context, "async", Boolean.FALSE, definition.hasAsync());
+        ViewContext context = context();
+        GraphDefinition<E, S, T> definition = Checks.subject(context, FixedProperty.ASYNC, Boolean.FALSE, actual);
+        Checks.equal(context, FixedProperty.ASYNC, Boolean.FALSE, definition.hasAsync());
         return this;
     }
 
     public GraphAssert<E, S, T> hasNoWatch(@NonNull S state) {
         Optional<?> none = Optional.empty();
-        String context = context() + " " + state.name();
-        GraphDefinition<E, S, T> definition = Checks.subject(context, "watch", none, actual);
+        ViewContext context = context().about(state);
+        GraphDefinition<E, S, T> definition = Checks.subject(context, FixedProperty.WATCH, none, actual);
         requireDeclaredState(definition, state, StateRole.STATE);
-        Checks.equal(context, "watch", none, definition.watch(state));
+        Checks.equal(context, FixedProperty.WATCH, none, definition.watch(state));
         return this;
     }
 
@@ -139,10 +138,11 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
      */
     public GraphAssert<E, S, T> hasNoSubmachine(@NonNull S state) {
         Optional<?> none = Optional.empty();
-        String context = context() + " " + state.name();
-        GraphDefinition<E, S, T> definition = Checks.present(context, "submachine", none, definition());
+        ViewContext context = context().about(state);
+        GraphDefinition<E, S, T> definition = Checks.present(context, FixedProperty.SUBMACHINE, none, definition());
         requireDeclaredState(definition, state, StateRole.STATE);
-        Checks.equal(context, "submachine", none, definition.submachine(state).map(SubmachineSpec::childKey));
+        Checks.equal(context, FixedProperty.SUBMACHINE, none,
+                definition.submachine(state).map(SubmachineSpec::childKey));
         return this;
     }
 
@@ -154,7 +154,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
      * expectation on it reports that as an assertion failure.
      */
     public TransitionAssert<E, S, T> transition(@NonNull S from, @NonNull T transition) {
-        String context = context() + " " + EdgeTexts.describeKey(from, transition);
+        ViewContext context = context().edge(from, transition);
         if (actual == null) {
             return new TransitionAssert<>(context, null);
         }
@@ -169,7 +169,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
      * without a subject, and the first expectation on it reports that as an assertion failure.
      */
     public AutomaticEdgesAssert<T> automaticFrom(@NonNull S state) {
-        String context = context() + " " + state.name() + " automatic";
+        ViewContext context = context().automaticFrom(state);
         if (actual == null) {
             return new AutomaticEdgesAssert<>(context, null);
         }
@@ -184,7 +184,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
      * assertion failure.
      */
     public StatePolicyAssert<S, T> policy(@NonNull S state) {
-        String context = context() + " policy " + state.name();
+        ViewContext context = context().policy(state);
         if (actual == null) {
             return new StatePolicyAssert<>(context, null, null, null);
         }
@@ -199,7 +199,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
      * view without a subject, and the first expectation on it reports that as an assertion failure.
      */
     public WatchAssert<E, S, T> watch(@NonNull S state) {
-        String context = context() + " watch " + state.name();
+        ViewContext context = context().watch(state);
         if (actual == null) {
             return new WatchAssert<>(context, null);
         }
@@ -216,7 +216,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
      */
     public <P, Q extends Enum<Q>, U extends Enum<U>> SubmachineAssert<E, S, T, P, Q, U> submachine(
             @NonNull S state, @NonNull MachineKey<P, Q, U> child) {
-        String context = context() + " submachine " + state.name();
+        ViewContext context = context().submachine(state);
         Optional<GraphDefinition<E, S, T>> definition = definition();
         definition.ifPresent((GraphDefinition<E, S, T> declared) ->
                 requireDeclaredState(declared, state, StateRole.STATE));
@@ -231,7 +231,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
      * failure.
      */
     public TopologyAssert<S> topology() {
-        String context = context() + " topology";
+        ViewContext context = context().topology();
         if (actual == null) {
             return new TopologyAssert<>(context, null);
         }
@@ -243,12 +243,12 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
         return Optional.ofNullable(actual);
     }
 
-    private String context() {
+    private ViewContext context() {
         if (actual == null) {
-            return "graph";
+            return new ViewContext("graph");
         }
         MachineKey<E, S, T> key = actual.key();
-        return key.entity().getName() + "/" + key.states().getName();
+        return new ViewContext(key.entity().getName() + "/" + key.states().getName());
     }
 
     private static <E, S extends Enum<S>, T extends Enum<T>> Set<T> outgoing(

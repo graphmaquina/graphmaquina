@@ -1,6 +1,8 @@
 package io.github.graphmaquina.test.internal;
 
+import io.github.graphmaquina.test.FixedProperty;
 import io.github.graphmaquina.test.GraphAssertionError;
+import io.github.graphmaquina.test.ViewContext;
 import io.github.graphmaquina.test.snapshot.GoldenOptions;
 import java.io.IOException;
 import java.io.InputStream;
@@ -84,7 +86,7 @@ public final class GoldenStore {
         if (expected.equals(produced)) {
             return;
         }
-        throw new GraphAssertionError(resource, "content", MATCHING_TEXT,
+        throw new GraphAssertionError(new ViewContext(resource), FixedProperty.CONTENT, MATCHING_TEXT,
                 diff.apply(expected, produced), updateHint("regenerate it"));
     }
 
@@ -92,7 +94,7 @@ public final class GoldenStore {
         requireNotADirectory(resource, options.loader());
         try (InputStream stream = options.loader().getResourceAsStream(resource)) {
             if (stream == null) {
-                throw new GraphAssertionError(resource, "content", EXISTING_TEXT,
+                throw new GraphAssertionError(new ViewContext(resource), FixedProperty.CONTENT, EXISTING_TEXT,
                         "missing; " + updateHint("write it"));
             }
             return decode(resource, stream.readAllBytes());
@@ -113,7 +115,8 @@ public final class GoldenStore {
         }
         try {
             if (Files.isDirectory(Path.of(location.toURI()))) {
-                throw new GraphAssertionError(resource, "content", EXISTING_TEXT, "a directory");
+                throw new GraphAssertionError(
+                        new ViewContext(resource), FixedProperty.CONTENT, EXISTING_TEXT, "a directory");
             }
         } catch (URISyntaxException | IllegalArgumentException | FileSystemNotFoundException unlocatable) {
             // not a path this class can inspect: leave it to the read, which reports what it finds

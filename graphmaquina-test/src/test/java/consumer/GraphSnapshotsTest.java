@@ -64,8 +64,8 @@ class GraphSnapshotsTest {
     void aChangedTimeoutFailsWithThePathThatDiffers() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class, () -> GraphSnapshots
                 .assertMatches(TestDomain.graph(Duration.ofSeconds(30)), RESOURCE, READ_ONLY));
-        assertEquals(RESOURCE, error.context());
-        assertEquals("content", error.property());
+        assertEquals(RESOURCE, error.context().value());
+        assertEquals("content", error.property().label());
         assertEquals("matching golden", error.expected());
         assertEquals("/transitions/NEW/PREPARE/timeout: expected \"PT1S\" but was \"PT30S\"\n",
                 error.actual());
@@ -200,8 +200,8 @@ class GraphSnapshotsTest {
     void aNullDefinitionFailsTheTwoArgumentAssertion() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphSnapshots.assertMatches(null, RESOURCE));
-        assertEquals(RESOURCE, error.context());
-        assertEquals("content", error.property());
+        assertEquals(RESOURCE, error.context().value());
+        assertEquals("content", error.property().label());
         assertEquals("matching golden", error.expected());
         assertNull(error.actual());
     }
@@ -235,8 +235,8 @@ class GraphSnapshotsTest {
     void aNullDefinitionFailsTheThreeArgumentAssertion() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphSnapshots.assertMatches(null, RESOURCE, READ_ONLY));
-        assertEquals(RESOURCE, error.context());
-        assertEquals("content", error.property());
+        assertEquals(RESOURCE, error.context().value());
+        assertEquals("content", error.property().label());
         assertNull(error.actual());
     }
 

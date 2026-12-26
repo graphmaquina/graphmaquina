@@ -229,8 +229,8 @@ class ProbeTest {
         Entity entity = new Entity("e", State.READY);
         hook.accept(entity);
         GraphAssertionError error = assertThrows(GraphAssertionError.class, () -> hook.accept(entity));
-        assertEquals("probe audit", error.context());
-        assertEquals("scripted response for call 2", error.property());
+        assertEquals("probe audit", error.context().value());
+        assertEquals("scripted response for call 2", error.property().label());
         assertEquals("a scripted response or a default", error.expected());
         assertEquals("no response left", error.actual());
         hook.calls().assertCount(2);
@@ -243,8 +243,8 @@ class ProbeTest {
         Entity entity = new Entity("e", State.NEW);
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> transition(graph(PASS_FIRST, PASS_SECOND, action, NO_HOOK), entity));
-        assertEquals("probe prepare", error.context());
-        assertEquals("scripted response for call 1", error.property());
+        assertEquals("probe prepare", error.context().value());
+        assertEquals("scripted response for call 1", error.property().label());
         assertEquals(State.NEW, entity.state());
         trace.assertNamesExactly("prepare");
     }
@@ -415,8 +415,8 @@ class ProbeTest {
         hook.accept(new Entity("e", State.READY));
         GraphAssertionError error =
                 assertThrows(GraphAssertionError.class, () -> hook.calls().assertCount(3));
-        assertEquals("probe audit calls", error.context());
-        assertEquals("count", error.property());
+        assertEquals("probe audit calls", error.context().value());
+        assertEquals("count", error.property().label());
         assertEquals(Integer.valueOf(3), error.expected());
         assertEquals(Integer.valueOf(1), error.actual());
         hook.calls().assertCount(1);
@@ -426,8 +426,8 @@ class ProbeTest {
     void singleReturnsTheOnlyCallAndReportsEveryOtherCount() {
         HookProbe<Entity> hook = HookProbe.<Entity>create("audit", CallTrace.create()).otherwiseSucceed();
         GraphAssertionError empty = assertThrows(GraphAssertionError.class, () -> hook.calls().single());
-        assertEquals("probe audit calls", empty.context());
-        assertEquals("count", empty.property());
+        assertEquals("probe audit calls", empty.context().value());
+        assertEquals("count", empty.property().label());
         assertEquals(Integer.valueOf(1), empty.expected());
         assertEquals(Integer.valueOf(0), empty.actual());
         Entity first = new Entity("first", State.READY);
@@ -450,8 +450,8 @@ class ProbeTest {
         assertSame(trace, trace.assertNamesExactly("audit", "notify", "audit"));
         GraphAssertionError order = assertThrows(GraphAssertionError.class,
                 () -> trace.assertNamesExactly("notify", "audit", "audit"));
-        assertEquals("call trace", order.context());
-        assertEquals("names", order.property());
+        assertEquals("call trace", order.context().value());
+        assertEquals("names", order.property().label());
         assertEquals(List.of("notify", "audit", "audit"), order.expected());
         assertEquals(List.of("audit", "notify", "audit"), order.actual());
         GraphAssertionError multiplicity = assertThrows(GraphAssertionError.class,
@@ -521,7 +521,7 @@ class ProbeTest {
         hook.calls().assertCount(total);
         assertEquals((long) total, trace.events().stream().map(TraceEvent::sequence).distinct().count());
         GraphAssertionError error = assertThrows(GraphAssertionError.class, () -> hook.accept(entity));
-        assertEquals("scripted response for call " + (total + 1), error.property());
+        assertEquals("scripted response for call " + (total + 1), error.property().label());
     }
 
     /**

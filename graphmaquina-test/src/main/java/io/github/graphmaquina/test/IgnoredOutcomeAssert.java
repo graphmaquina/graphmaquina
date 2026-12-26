@@ -22,7 +22,7 @@ public final class IgnoredOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>>
 
     private final Outcome.Ignored<E, S, T> ignored;
 
-    IgnoredOutcomeAssert(String context, Outcome.Ignored<E, S, T> ignored) {
+    IgnoredOutcomeAssert(ViewContext context, Outcome.Ignored<E, S, T> ignored) {
         super(context, ignored);
         this.ignored = ignored;
     }
@@ -33,7 +33,7 @@ public final class IgnoredOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>>
     }
 
     public IgnoredOutcomeAssert<E, S, T> hasReason(@NonNull IgnoreReason expected) {
-        Checks.equal(context, "reason", expected, ignored.reason());
+        Checks.equal(context, FixedProperty.REASON, expected, ignored.reason());
         return this;
     }
 
@@ -42,6 +42,6 @@ public final class IgnoredOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>>
      * gave a choice, in the order it tried them: empty for every reason but {@link IgnoreReason#NO_CANDIDATE_ADMITTED}.
      */
     public RejectionsAssert<E, S, T> rejections() {
-        return new RejectionsAssert<>(context + ".rejections", ignored.rejections());
+        return new RejectionsAssert<>(context.part(ViewPart.REJECTIONS), ignored.rejections());
     }
 }

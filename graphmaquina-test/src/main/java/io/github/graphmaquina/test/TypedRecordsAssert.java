@@ -20,25 +20,21 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class TypedRecordsAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
-    private final String context;
+    private final ViewContext context;
     private final List<TransitionRecord<E, S, T>> actual;
 
     public TypedRecordsAssert<E, S, T> hasSize(int expected) {
-        Checks.equal(context, "size", expected, actual.size());
+        Checks.equal(context, FixedProperty.SIZE, expected, actual.size());
         return this;
     }
 
     /** The one record of this entity; a selection of any other size fails rather than picking the first. */
     public TransitionRecordAssert<E, S, T> single() {
-        Checks.equal(context, "size", 1, actual.size());
+        Checks.equal(context, FixedProperty.SIZE, 1, actual.size());
         return atIndex(0);
     }
 
     public TransitionRecordAssert<E, S, T> atIndex(int index) {
-        if (index < 0) {
-            throw new IllegalArgumentException("index must not be negative: " + index);
-        }
-        Checks.equal(context, "index " + index + " present", Boolean.TRUE, index < actual.size());
-        return new TransitionRecordAssert<>(context + "[" + index + "]", actual.get(index));
+        return new TransitionRecordAssert<>(context.at(index), Checks.elementAt(context, actual, index));
     }
 }

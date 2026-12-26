@@ -212,8 +212,8 @@ class ControlledAsyncGuardTest {
             gate.close();
             GraphAssertionError error =
                     assertThrows(GraphAssertionError.class, () -> gate.awaitInvocation(GENEROUS));
-            assertEquals("controlled async guard", error.context());
-            assertEquals("invocation", error.property());
+            assertEquals("controlled async guard", error.context().value());
+            assertEquals("invocation", error.property().label());
             assertEquals("an open fixture", error.expected());
             assertEquals("closed", error.actual());
             AsyncAssertions.awaitFailure(result, GENEROUS).isAbort().hasCause(CancellationException.class);
@@ -266,8 +266,8 @@ class ControlledAsyncGuardTest {
             gate.close();
             GraphAssertionError error =
                     assertInstanceOf(GraphAssertionError.class, ended.get(2, TimeUnit.SECONDS));
-            assertEquals("controlled async guard", error.context());
-            assertEquals("invocation", error.property());
+            assertEquals("controlled async guard", error.context().value());
+            assertEquals("invocation", error.property().label());
             assertEquals("an open fixture", error.expected());
             assertEquals("closed", error.actual());
         } finally {
@@ -335,8 +335,8 @@ class ControlledAsyncGuardTest {
         ControlledAsyncGuard<Parcel, Status, Move> gate = ControlledAsyncGuard.create();
         GraphAssertionError error =
                 assertThrows(GraphAssertionError.class, () -> gate.awaitInvocation(BUDGET));
-        assertEquals("controlled async guard", error.context());
-        assertEquals("invocation", error.property());
+        assertEquals("controlled async guard", error.context().value());
+        assertEquals("invocation", error.property().label());
         assertEquals("within " + BUDGET, error.expected());
         assertEquals("no invocation arrived", error.actual());
         gate.close();
@@ -349,7 +349,7 @@ class ControlledAsyncGuardTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> gate.awaitInvocation(Duration.ofSeconds(30)));
         assertTrue(Thread.interrupted(), "the wait must leave the interrupt flag set");
-        assertEquals("controlled async guard", error.context());
+        assertEquals("controlled async guard", error.context().value());
         assertEquals("test thread interrupted", error.actual());
         gate.close();
     }

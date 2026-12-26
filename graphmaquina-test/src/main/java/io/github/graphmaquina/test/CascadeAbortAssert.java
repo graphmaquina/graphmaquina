@@ -15,7 +15,7 @@ public final class CascadeAbortAssert extends BaseCallFailureAssert<CascadeAbort
 
     private final CascadeException cascade;
 
-    CascadeAbortAssert(String context, CascadeException cascade) {
+    CascadeAbortAssert(ViewContext context, CascadeException cascade) {
         super(context, cascade);
         this.cascade = cascade;
     }
@@ -26,19 +26,12 @@ public final class CascadeAbortAssert extends BaseCallFailureAssert<CascadeAbort
     }
 
     public CascadeAbortAssert hasErrorCount(int expected) {
-        Checks.equal(context, "error count", expected, cascade.errors().size());
+        Checks.equal(context, FixedProperty.ERROR_COUNT, expected, cascade.errors().size());
         return this;
     }
 
     /** One collected element, by its position among the failures rather than among the cascaded entities. */
     public AbortAssert error(int index) {
-        if (index < 0) {
-            throw new IllegalArgumentException("index must not be negative: " + index);
-        }
-        List<TransitionAbortedException> errors = cascade.errors();
-        if (index >= errors.size()) {
-            Checks.fail(context, "index " + index + " present", true, false);
-        }
-        return new AbortAssert(context + "[" + index + "]", errors.get(index));
+        return new AbortAssert(context.at(index), Checks.elementAt(context, cascade.errors(), index));
     }
 }

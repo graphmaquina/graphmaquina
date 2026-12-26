@@ -33,7 +33,7 @@ class CallInputAssertionsTest {
             GraphAssertionError error = assertThrows(GraphAssertionError.class,
                     () -> view.hasInputSameAs(new String("eligible")));
             assertSame(value, error.actual());
-            assertEquals("input identity", error.property());
+            assertEquals("input identity", error.property().label());
         }
     }
 
@@ -42,12 +42,12 @@ class CallInputAssertionsTest {
         for (CallInputAssert view : views(Optional.empty())) {
             assertSame(view, view.hasNoInput());
             GraphAssertionError missing = assertThrows(GraphAssertionError.class, () -> view.hasInput("yes"));
-            assertEquals("input", missing.property());
+            assertEquals("input", missing.property().label());
             assertEquals("yes", missing.expected());
             assertEquals(null, missing.actual());
             GraphAssertionError typed = assertThrows(GraphAssertionError.class,
                     () -> view.inputSatisfies(String.class, input -> { throw new AssertionError("unreached"); }));
-            assertEquals("input type", typed.property());
+            assertEquals("input type", typed.property().label());
             assertEquals(String.class, typed.expected());
         }
         for (CallInputAssert view : views(Optional.of(7))) {
@@ -55,7 +55,7 @@ class CallInputAssertionsTest {
             assertEquals(7, wrong.actual());
             assertEquals(8, wrong.expected());
             GraphAssertionError unexpected = assertThrows(GraphAssertionError.class, view::hasNoInput);
-            assertEquals("input", unexpected.property());
+            assertEquals("input", unexpected.property().label());
             assertEquals(7, unexpected.actual());
             GraphAssertionError type = assertThrows(GraphAssertionError.class,
                     () -> view.inputSatisfies(String.class, input -> { throw new AssertionError("unreached"); }));
@@ -67,8 +67,8 @@ class CallInputAssertionsTest {
     void nullSubjectsFailAsAssertionsAndBadArgumentsRemainProgrammingErrors() {
         CallInputAssert guard = assertThat((GuardCall<Entity, State, Id>) null);
         CallInputAssert action = assertThat((ActionCall<Entity, State, Id>) null);
-        assertEquals("guard call", assertThrows(GraphAssertionError.class, guard::hasNoInput).context());
-        assertEquals("action call", assertThrows(GraphAssertionError.class, action::hasNoInput).context());
+        assertEquals("guard call", assertThrows(GraphAssertionError.class, guard::hasNoInput).context().value());
+        assertEquals("action call", assertThrows(GraphAssertionError.class, action::hasNoInput).context().value());
         for (CallInputAssert view : List.of(guard, action, views(Optional.empty()).getFirst())) {
             assertThrows(NullPointerException.class, () -> view.hasInput(null));
             assertThrows(NullPointerException.class, () -> view.hasInputSameAs(null));

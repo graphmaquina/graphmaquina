@@ -270,8 +270,8 @@ class OutcomeAssertionsTest {
         OutcomeAssert.assertThat(outcome).hasEntitySameAs(entity);
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> OutcomeAssert.assertThat(outcome).hasEntitySameAs(sameValue));
-        assertEquals("outcome", error.context());
-        assertEquals("entity", error.property());
+        assertEquals("outcome", error.context().value());
+        assertEquals("entity", error.property().label());
         assertSame(sameValue, error.expected());
         assertSame(entity, error.actual());
     }

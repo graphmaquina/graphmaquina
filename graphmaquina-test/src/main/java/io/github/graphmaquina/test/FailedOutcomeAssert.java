@@ -24,7 +24,7 @@ public final class FailedOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>>
 
     private final Outcome.Failed<E, S, T> failed;
 
-    FailedOutcomeAssert(String context, Outcome.Failed<E, S, T> failed) {
+    FailedOutcomeAssert(ViewContext context, Outcome.Failed<E, S, T> failed) {
         super(context, failed);
         this.failed = failed;
     }
@@ -39,13 +39,13 @@ public final class FailedOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>>
      * {@link #movedTo(Enum)} reads where the recovery edge landed instead.
      */
     public FailedOutcomeAssert<E, S, T> hasTarget(@NonNull S expected) {
-        Checks.equal(context, "target", expected, failed.to());
+        Checks.equal(context, FixedProperty.TARGET, expected, failed.to());
         return this;
     }
 
     /** The identifier of the recovery edge the engine resolved from the failed edge's origin. */
     public FailedOutcomeAssert<E, S, T> hasFailureTransition(@NonNull T expected) {
-        Checks.equal(context, "failure transition", expected, failed.failureTransition());
+        Checks.equal(context, FixedProperty.FAILURE_TRANSITION, expected, failed.failureTransition());
         return this;
     }
 
@@ -57,13 +57,13 @@ public final class FailedOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>>
      * @return this view
      */
     public FailedOutcomeAssert<E, S, T> hasFailureKind(@NonNull Class<? extends FailureKind> expected) {
-        Checks.same(context, "failure kind", expected, failed.failureKind().orElse(null));
+        Checks.same(context, FixedProperty.FAILURE_KIND, expected, failed.failureKind().orElse(null));
         return this;
     }
 
     public FailedOutcomeAssert<E, S, T> hasNoFailureKind() {
         Optional<Class<? extends FailureKind>> none = Optional.empty();
-        Checks.equal(context, "failure kind", none, failed.failureKind());
+        Checks.equal(context, FixedProperty.FAILURE_KIND, none, failed.failureKind());
         return this;
     }
 
@@ -72,12 +72,12 @@ public final class FailedOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>>
      * its root commits when a cascade did.
      */
     public FailedOutcomeAssert<E, S, T> movedTo(@NonNull S expected) {
-        Checks.equal(context, "moved to", expected, failed.movedTo());
+        Checks.equal(context, FixedProperty.MOVED_TO, expected, failed.movedTo());
         return this;
     }
 
     public FailedOutcomeAssert<E, S, T> hasReason(@NonNull String expected) {
-        Checks.equal(context, "reason", expected, failed.reason());
+        Checks.equal(context, FixedProperty.REASON, expected, failed.reason());
         return this;
     }
 
@@ -85,20 +85,20 @@ public final class FailedOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>>
     public FailedOutcomeAssert<E, S, T> hasCause(@NonNull Class<? extends Throwable> expected) {
         Optional<Throwable> cause = failed.cause();
         if (cause.isEmpty() || !expected.isInstance(cause.get())) {
-            Checks.fail(context, "cause", expected, cause.orElse(null));
+            Checks.fail(context, FixedProperty.CAUSE, expected, cause.orElse(null));
         }
         return this;
     }
 
     /** Compares by reference, so a distinct throwable of the same type does not satisfy it. */
     public FailedOutcomeAssert<E, S, T> hasCauseSameAs(@NonNull Throwable expected) {
-        Checks.same(context, "cause", expected, failed.cause().orElse(null));
+        Checks.same(context, FixedProperty.CAUSE, expected, failed.cause().orElse(null));
         return this;
     }
 
     public FailedOutcomeAssert<E, S, T> hasNoCause() {
         Optional<Throwable> none = Optional.empty();
-        Checks.equal(context, "cause", none, failed.cause());
+        Checks.equal(context, FixedProperty.CAUSE, none, failed.cause());
         return this;
     }
 }
