@@ -6,10 +6,54 @@ it, and what no longer compiles.
 
 ## Contents
 
+- [2.0.11](#2011)
 - [2.0.8](#208)
 - [2.0.7](#207)
 - [2.0.6](#206)
 - [2.0.5](#205)
+
+## 2.0.11
+
+Names, diagnostic codes, colors and paths that the library took and answered as a `String` have a type of their own, so a
+misspelled or a swapped one no longer compiles. A name is a record of one `value` that prints as the text it holds, and
+is built from it, as in `new ActionName("pay")`. Reasons, explanations and messages are still text, and the DSL still takes
+the name of a callback as text where you declare it. What the library logs, draws and writes in a golden file does not
+change.
+
+| If your code does this | Use this instead |
+| --- | --- |
+| A guard's name written as a text, in the application or in a test | The `NAME` of the guard's generated symbol, now a `GuardName`; the symbols of hooks and watch conditions have one too, a `HookName` and a `ConditionName` |
+| A diagnostic code written as a text | The constant of `io.github.graphmaquina.diagnostic.DiagnosticCode` |
+| A step of a cascade path, such as `Order/OrderStatus#o1`, taken apart | `CascadeStep.key()` and `CascadeStep.identityText()` |
+
+**Look for comparisons first: they compile and are now always false.** `equals`, `contains`, `indexOf`, `Map.get` and the
+`assertEquals` of a test library accept any object, so `codes().contains("SG105")`, `"hasTitle".equals(guard)` and
+`states().contains("PAID")` compile and never match. Compare constants of the new types, or the texts their `value()` answers.
+
+What no longer compiles:
+
+| Where | It was | It is |
+| --- | --- | --- |
+| The `NAME` of a guard's symbol; the guard of `GuardRef`, `Outcome.Rejected`, `StepResult.Rejected`, `Eligibility.Ineligible`, `FlowEntry.Rejected`, `AbortDetails`, `TransitionAbortedException`, `EligibilityCheckException` and `TransitionView` | `String` | `GuardName` |
+| The action of `ActionRef`, `ActionRecord`, `TransitionRecord`, `AbortDetails`, `TransitionAbortedException` and `TransitionView` | `String` | `ActionName` |
+| The hook of `HookRef` and `AfterCommitException` | `String` | `HookName` |
+| The condition of `NamedCondition` | `String` | `ConditionName` |
+| The states, identifiers and machines of `GraphView`, the views it holds and every record whose name ends in `Outline` | `String` | `StateName`, `TransitionName`, `MachineName` |
+| `TransitionOutline.key()` | `String` | `EdgeKey` |
+| `RecoveryView.kind()` and `failsOn()` | The names of classes | The classes |
+| `cascadePath()` of `AbortDetails` and `TransitionAbortedException`, and `CascadeCycleException.route()` | `List<String>` | `List<CascadeStep>` |
+| `InvalidGraphException.codes()` and `Problem.code()` | `String` | `DiagnosticCode` |
+| The colors of `GraphvizTheme` | `String` | `Color`, which refuses what is not `#RRGGBB` or `#RRGGBBAA` |
+| In `graphmaquina-test`: `hasActionNamed`, `hasActionsExactly`, `hasHookNamed`, `isRejectedByGuardNamed`, `JournalAssert.hasEntry`, `GuardExpectation`, `WatchRuleExpectation` and `TraceEvent` | `String` | The name types above |
+| `hasCodesExactly` and `hasCascadePathExactly` | `String` | `DiagnosticCode` and `CascadeStep` |
+| `GraphAssertionError.context()` and `property()`, and its constructors | `String` | `ViewContext` and `CheckedProperty` |
+| The paths of `GraphSnapshot` and `GraphDiff.Change` | `String` | `SnapshotPath` |
+
+- A guard's `NAME` is no longer a constant expression: it cannot be a `case` label nor the value of an annotation.
+- Renamed: `PolicyOutline.rejections()` and `PolicyView.rejections()` to `rejectionReasons()`, which answers each reason by
+  its identifier; `TransitionView.watch()` to `watchText()`; `WatchView.peerMachine()` to `peerEntity()`, which answers the
+  entity's class; `GraphSnapshot.fields()` to `fieldTexts()`; and `expected()` and `actual()` of `GraphDiff.Change` to
+  `expectedText()` and `actualText()`.
 
 ## 2.0.8
 
