@@ -221,47 +221,67 @@ final class ManifestChecks {
     /** A listed annotation type must exist, be an annotation, and say which machine of this index it serves. */
     private static Optional<String> vocabulary(String type, Map<String, GraphDescriptor> graphs,
             MemberIndex members, Annotations annotations) {
-        TypeElement element = CanonicalNames.type(members, type, CanonicalNames.packageOfMemberType(type));
-        if (element == null || element.getKind() != ElementKind.ANNOTATION_TYPE) {
+        Optional<TypeElement> element = Optional
+                .ofNullable(CanonicalNames.type(members, type, CanonicalNames.packageOfMemberType(type)))
+                .filter((TypeElement found) -> found.getKind() == ElementKind.ANNOTATION_TYPE);
+        if (element.isEmpty()) {
             return Optional.of("lists the annotation type " + type
                 + ", which this compilation does not declare as an annotation");
         }
-        Optional<AnnotationMirror> metadata = annotations.find(element, GeneratedVocabulary.class);
+        Optional<AnnotationMirror> metadata = annotations.find(element.get(), GeneratedVocabulary.class);
         if (metadata.isEmpty()) {
             return Optional.of("lists " + type + " as generated vocabulary, but that type carries no"
                 + " @GeneratedVocabulary metadata");
         }
-        String machine = name(TypedValues.classLiteral(annotations.value(metadata.get(), "machine")));
-        GraphDescriptor graph = graphs.get(machine);
-        if (graph == null) {
-            return Optional.of("lists " + type + ", whose machine " + machine + " it does not describe");
+        Optional<String> machine = typeName(annotations.value(metadata.get(), "machine"));
+        if (machine.isEmpty()) {
+            return Optional.of("lists " + type + ", whose machine this compilation does not declare");
+        }
+        Optional<GraphDescriptor> graph = Optional.ofNullable(graphs.get(machine.get()));
+        if (graph.isEmpty()) {
+            return Optional.of("lists " + type + ", whose machine " + machine.get() + " it does not describe");
         }
         for (AnnotationValue peer : annotations.array(metadata.get(), "peer")) {
-            String name = name(TypedValues.classLiteral(peer));
-            if (!graph.peers().contains(name)) {
-                return Optional.of("lists " + type + ", whose peer " + name + " is not a peer of " + machine);
+            Optional<String> name = typeName(peer);
+            if (name.isEmpty()) {
+                return Optional.of("lists " + type + ", whose peer this compilation does not declare");
+            }
+            if (!graph.get().peers().contains(name.get())) {
+                return Optional.of("lists " + type + ", whose peer " + name.get() + " is not a peer of "
+                    + machine.get());
             }
         }
         return Optional.empty();
     }
 
+    /**
+     * The name of the type a class literal of generated metadata names, and empty when this compilation does not
+     * declare that type, as after its source was deleted: javac then gives the value as no type at all.
+     */
+    private static Optional<String> typeName(AnnotationValue value) {
+        return value.getValue() instanceof TypeMirror type ? Optional.of(name(type)) : Optional.empty();
+    }
+
     /** A symbol must exist, name the host and member the manifest gives it, and still resolve to a member. */
     private static Optional<String> symbol(SymbolDescriptor symbol, MemberIndex members, Annotations annotations) {
         String hostPackage = CanonicalNames.packageOfMemberType(symbol.qualifiedName());
-        TypeElement element = CanonicalNames.type(members, symbol.qualifiedName(), hostPackage);
-        if (element == null) {
+        Optional<TypeElement> element =
+                Optional.ofNullable(CanonicalNames.type(members, symbol.qualifiedName(), hostPackage));
+        if (element.isEmpty()) {
             return Optional.of("describes the symbol " + symbol.qualifiedName()
                 + ", which this compilation does not declare");
         }
-        Optional<AnnotationMirror> metadata = annotations.find(element, GeneratedSymbol.class);
+        Optional<AnnotationMirror> metadata = annotations.find(element.get(), GeneratedSymbol.class);
         if (metadata.isEmpty()) {
             return Optional.of("describes " + symbol.qualifiedName() + " as a generated symbol, but that type"
                 + " carries no @GeneratedSymbol metadata");
         }
-        String host = name(TypedValues.classLiteral(annotations.value(metadata.get(), "host")));
-        if (!host.equals(symbol.host())) {
+        Optional<String> host = typeName(annotations.value(metadata.get(), "host"));
+        Optional<TypeElement> hostType =
+                Optional.ofNullable(CanonicalNames.type(members, symbol.host(), hostPackage));
+        if (host.isPresent() && !host.get().equals(symbol.host())) {
             return Optional.of("describes " + symbol.qualifiedName() + " on the host " + symbol.host()
-                + ", but that type names " + host);
+                + ", but that type names " + host.get());
         }
         String member = annotations.string(metadata.get(), "member");
         if (!member.equals(symbol.member())) {
@@ -276,12 +296,11 @@ final class ManifestChecks {
             return Optional.of("gives " + symbol.qualifiedName() + " the roles " + names(symbol.kinds())
                 + ", but that type declares " + declared);
         }
-        TypeElement hostType = CanonicalNames.type(members, symbol.host(), hostPackage);
-        if (hostType == null) {
+        if (host.isEmpty() || hostType.isEmpty()) {
             return Optional.of("describes the symbol " + symbol.qualifiedName() + " on the host " + symbol.host()
                 + ", which this compilation does not declare");
         }
-        return originals(symbol, hostType, members);
+        return originals(symbol, hostType.get(), members);
     }
 
     /**
