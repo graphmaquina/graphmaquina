@@ -15,9 +15,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link Jdk} finds a bare name on the {@code PATH} where a process start finds it, on systems other than Windows. The
- * {@code PATH} is read from the environment, so {@link #main} runs in a JVM started with the one a test sets: it prints
- * the launcher the plugin finds and then what a process started by that name prints, its own path.
+ * {@link Jdk} finds a bare name on the {@code PATH} where a process start finds it. The {@code PATH} is read from the
+ * environment, so {@link #main} runs in a JVM started with the one a test sets: it prints the launcher the plugin finds
+ * and then what a process started by that name prints, its own path; or, asked for Windows, that launcher alone.
  */
 @DisabledOnOs(OS.WINDOWS)
 class JdkOnPathTest {
