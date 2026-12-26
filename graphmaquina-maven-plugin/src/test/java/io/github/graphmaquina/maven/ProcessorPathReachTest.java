@@ -1,0 +1,113 @@
+package io.github.graphmaquina.maven;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.jar.Attributes;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * {@link ProcessorPath} reaches the processor on every path on which javac runs it, however the path or the
+ * {@code Class-Path} of a manifest names its jar: a path it did not reach would refuse a build javac compiles. Each test
+ * first runs the javac of this JVM on the path, then asks the plugin.
+ */
+class ProcessorPathReachTest {
+
+    private static final String FILE = "p/Probe.class";
+    private static final String PROBE = """
+            package p;
+            @javax.annotation.processing.SupportedAnnotationTypes("*")
+            public class Probe extends javax.annotation.processing.AbstractProcessor {
+                @Override
+                public boolean process(java.util.Set<? extends javax.lang.model.element.TypeElement> annotations,
+                        javax.annotation.processing.RoundEnvironment round) {
+                    if (round.processingOver()) {
+                        System.out.println("probe ran");
+                    }
+                    return false;
+                }
+            }
+            """;
+
+    @TempDir
+    Path directory;
+
+    @BeforeEach
+    void compileTheProcessor() throws IOException, InterruptedException {
+        Path source = Files.writeString(directory.resolve("Probe.java"), PROBE);
+        run("-proc:none", "-d", directory.resolve("classes").toString(), source.toString());
+        Files.createDirectories(directory.resolve("lib"));
+    }
+
+    @Test
+    void aJarBelowADirectoryWhoseNameEndsInAnExclamationMark() throws Exception {
+        Files.createDirectories(directory.resolve("wow!"));
+        assertReached(jar("wow!/processor.jar", null, true));
+    }
+
+    @Test
+    void aClassPathUrlThatNamesTheLocalHost() throws Exception {
+        Path processor = jar("lib/processor.jar", null, true);
+        assertReached(jar("pathing.jar", "file://localhost" + processor.toUri().getRawPath(), false));
+        assertReached(jar("pathing.jar", "file://LocalHost" + processor.toUri().getRawPath(), false));
+    }
+
+    @Test
+    void aClassPathNameThatHoldsAQuestionMark() throws Exception {
+        jar("lib/what?.jar", null, true);
+        assertReached(jar("pathing.jar", "lib/what?.jar", false));
+    }
+
+    @Test
+    void aClassPathNameThatEndsInAFragment() throws Exception {
+        jar("lib/processor.jar", null, true);
+        assertReached(jar("pathing.jar", "lib/processor.jar#v1", false));
+    }
+
+    private void assertReached(Path entry) throws IOException, InterruptedException {
+        Path source = Files.writeString(directory.resolve("X.java"), "class X { }\n");
+        String output = run("-d", directory.resolve("out").toString(), "-processorpath", entry.toString(),
+                "-processor", "p.Probe", source.toString());
+        assertTrue(output.contains("probe ran"), "javac itself did not run the processor: " + output);
+        assertTrue(ProcessorPath.reaches(List.of(entry), FILE, Runtime.version().feature()),
+                "javac runs the processor from " + entry + ", and the plugin says the path does not reach it");
+    }
+
+    private static String run(String... arguments) throws IOException, InterruptedException {
+        List<String> command = new ArrayList<>(List.of(
+                Path.of(System.getProperty("java.home"), "bin", "javac").toString()));
+        command.addAll(List.of(arguments));
+        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        process.waitFor();
+        return output;
+    }
+
+    private Path jar(String name, String classPath, boolean holding) throws IOException {
+        Manifest manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        if (classPath != null) {
+            manifest.getMainAttributes().put(Attributes.Name.CLASS_PATH, classPath);
+        }
+        Path jar = directory.resolve(name);
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar), manifest)) {
+            if (holding) {
+                out.putNextEntry(new JarEntry(FILE));
+                out.write(Files.readAllBytes(directory.resolve("classes").resolve(FILE)));
+                out.closeEntry();
+            }
+        }
+        return jar;
+    }
+}

@@ -153,6 +153,18 @@ class ProcessorPathTest {
         assertTrue(ProcessorPath.reaches(List.of(jar), FILE, 21));
     }
 
+    /**
+     * The class loader of Java 21 throws on such a name and the one of Java 25 skips it, so nothing is known of a path
+     * that holds one: it is not refused, and javac says what it makes of it.
+     */
+    @Test
+    void aClassPathNameWithAMalformedEscapeRefusesNothing(@TempDir Path directory) throws IOException {
+        jar(directory.resolve("processor.jar"), new Manifest(), FILE);
+        Path pathing = jar(directory.resolve("pathing.jar"), classPath("%zz.jar processor.jar"), "q/Other.class");
+
+        assertTrue(ProcessorPath.reaches(List.of(pathing), FILE, 21));
+    }
+
     /** A manifest whose {@code Class-Path} is {@code value}. */
     private static Manifest classPath(String value) {
         Manifest manifest = new Manifest();

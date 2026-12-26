@@ -2,10 +2,7 @@ package io.github.graphmaquina.maven;
 
 import java.io.File;
 import java.io.IOException;
-import java.net.JarURLConnection;
 import java.net.MalformedURLException;
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.net.URLDecoder;
@@ -14,6 +11,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Optional;
 import java.util.jar.JarFile;
 import java.util.zip.ZipFile;
 
@@ -32,6 +30,12 @@ final class ProcessorPath {
     private static final Runtime.Version ABOVE_EVERY_RELEASE =
         Runtime.Version.parse(Integer.toString(Integer.MAX_VALUE));
 
+    /** What the URL of a file starts with. */
+    private static final String FILE_SCHEME = "file:";
+
+    /** What follows the scheme in the URL of a file that names this machine. */
+    private static final String LOCAL_HOST = "//localhost";
+
     private ProcessorPath() {
     }
 
@@ -43,7 +47,13 @@ final class ProcessorPath {
      * release, as a multi-release jar when its manifest declares it one, finds the file. The jars read are those in
      * which the loader finds the file under its own name, as it does in every jar that holds the file outside
      * {@code META-INF/versions/}, and those in which it finds {@code META-INF/MANIFEST.MF}, under which name the
-     * {@code jar} tool writes the manifest a multi-release jar needs. A jar that cannot be opened holds nothing.
+     * {@code jar} tool writes the manifest a multi-release jar needs. A jar that cannot be opened holds nothing. A
+     * jar that the loader reaches but does not name, as one a {@code Class-Path} names with a {@code #} after it, holds
+     * the file when the loader finds it there.
+     *
+     * <p>The loader of Java 21 cannot search a path on which a {@code Class-Path} holds a malformed {@code %} escape,
+     * and the one of Java 25 leaves that name out. Nothing is known of such a path here, so it is taken to reach the
+     * file, and javac says what it makes of it.</p>
      *
      * <p>Where the release is unknown, a multi-release jar is read for a release above every release, so it holds
      * the file under any of its versioned entries: the check then refuses no path that a javac of some release could
@@ -70,8 +80,8 @@ final class ProcessorPath {
                 Enumeration<URL> found = loader.findResources(name);
                 while (found.hasMoreElements()) {
                     URL resource = found.nextElement();
-                    boolean inJar = "jar".equals(resource.getProtocol());
-                    if (inJar ? holds(resource, file, release) : name.equals(file)) {
+                    Optional<File> jar = jarOf(resource);
+                    if (jar.isPresent() ? holds(jar.get(), file, release) : name.equals(file)) {
                         return true;
                     }
                 }
@@ -80,6 +90,8 @@ final class ProcessorPath {
         } catch (IOException unreadable) {
             // findResources declares this failure; its implementations in Java 21 and 25 never throw it.
             return false;
+        } catch (IllegalArgumentException malformedEscape) {
+            return true;
         } finally {
             try {
                 loader.close();
@@ -90,34 +102,35 @@ final class ProcessorPath {
     }
 
     /**
-     * Whether the jar that {@code resource} is an entry of holds {@code file} for {@code release}, read as a
-     * multi-release jar when its manifest declares it one. A jar that cannot be opened holds nothing.
+     * Whether {@code jar} holds {@code file} for {@code release}, read as a multi-release jar when its manifest declares
+     * it one. A jar that cannot be opened holds nothing.
      */
-    private static boolean holds(URL resource, String file, Runtime.Version release) {
-        try {
-            URL jar = ((JarURLConnection) resource.openConnection()).getJarFileURL();
-            try (JarFile read = new JarFile(fileOf(jar), true, ZipFile.OPEN_READ, release)) {
-                return read.getJarEntry(file) != null;
-            }
-        } catch (IOException | URISyntaxException | IllegalArgumentException unreadable) {
+    private static boolean holds(File jar, String file, Runtime.Version release) {
+        try (JarFile read = new JarFile(jar, true, ZipFile.OPEN_READ, release)) {
+            return read.getJarEntry(file) != null;
+        } catch (IOException unreadable) {
             return false;
         }
     }
 
     /**
-     * The file the URL of a jar the loader reaches names. The loader resolves a name the {@code Class-Path} of a
-     * manifest gives against the URL of that jar as a URL, which keeps the name as the manifest spells it, so it may
-     * hold a character a URI does not allow, such as {@code [}, <code>&#123;</code> or {@code ^}. The loader then opens
-     * the file its URL names with the {@code %} escapes decoded, and so does this.
+     * The jar {@code resource} is an entry of, empty for a file of a directory and for an entry whose URL names no jar
+     * file. The loader resolves a name the {@code Class-Path} of a manifest gives against the URL of that jar as a URL,
+     * which keeps the name as the manifest spells it, so it may hold a character a URI does not allow, such as
+     * {@code [}, <code>&#123;</code> or {@code ^}, or one that has a meaning in it, such as {@code ?}. The loader then
+     * opens the file its URL names, on this machine when the host is {@code localhost}, with the {@code %} escapes
+     * decoded, and so does this. The path of the jar may hold {@code !/} too, so its end is the last one.
      */
-    private static File fileOf(URL jar) throws URISyntaxException {
-        URI uri;
-        try {
-            uri = jar.toURI();
-        } catch (URISyntaxException notQuoted) {
-            String file = URLDecoder.decode(jar.getFile().replace("+", "%2B"), StandardCharsets.UTF_8);
-            uri = new URI(jar.getProtocol(), jar.getHost(), file, null);
+    private static Optional<File> jarOf(URL resource) {
+        String entry = resource.getFile();
+        int end = entry.lastIndexOf("!/");
+        if (!"jar".equals(resource.getProtocol()) || end < 0 || !entry.startsWith(FILE_SCHEME)) {
+            return Optional.empty();
         }
-        return Path.of(uri).toFile();
+        String path = entry.substring(FILE_SCHEME.length(), end);
+        if (path.regionMatches(true, 0, LOCAL_HOST, 0, LOCAL_HOST.length())) {
+            path = path.substring(LOCAL_HOST.length());
+        }
+        return Optional.of(new File(URLDecoder.decode(path.replace("+", "%2B"), StandardCharsets.UTF_8)));
     }
 }
