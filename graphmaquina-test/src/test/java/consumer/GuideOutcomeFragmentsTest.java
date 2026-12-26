@@ -251,17 +251,21 @@ class GuideOutcomeFragmentsTest {
                 /** Identifiers of a subscription. */
                 enum SubscriptionTransition { START_RENEWAL, RENEWED, LAPSE }
 
+                /** Payment identifier stand-in. */
+                record PaymentId(String value) { }
+                /** Booking identifier stand-in. */
+                record BookingId(String value) { }
                 /** Payment entity stand-in. */
                 static final class Payment {
-                    private final String id;
-                    Payment(String id) { this.id = id; }
-                    String id() { return id; }
+                    private final PaymentId id;
+                    Payment(PaymentId id) { this.id = id; }
+                    PaymentId id() { return id; }
                 }
                 /** Booking entity stand-in, which holds its deposit and its balance. */
                 static final class Booking {
                     private final Payment deposit;
                     private final Payment balance;
-                    Booking(String id, Payment deposit, Payment balance) {
+                    Booking(BookingId id, Payment deposit, Payment balance) {
                         this.deposit = deposit;
                         this.balance = balance;
                     }
@@ -505,7 +509,7 @@ class GuideOutcomeFragmentsTest {
                     private final List<Item> items = new ArrayList<>();
                     private final List<Item> restocked = new ArrayList<>();
                     private OrderStatus status = OrderStatus.NEW;
-                    String id() { return "o-1"; }
+                    OrderId id() { return new OrderId("o-1"); }
                     OrderStatus status() { return status; }
                     void setStatus(OrderStatus next) { status = next; }
                     List<Item> items() { return items; }
@@ -515,11 +519,15 @@ class GuideOutcomeFragmentsTest {
                 static final class Item {
                     private Optional<BatchId> restockedIn = Optional.empty();
                     private ItemStatus status = ItemStatus.PENDING;
-                    String id() { return "i-1"; }
+                    ItemId id() { return new ItemId("i-1"); }
                     ItemStatus status() { return status; }
                     void setStatus(ItemStatus next) { status = next; }
                     void restockedIn(BatchId batch) { restockedIn = Optional.of(batch); }
                 }
+                /** Order identifier stand-in. */
+                record OrderId(String value) { }
+                /** Item identifier stand-in. */
+                record ItemId(String value) { }
                 /** Batch identifier stand-in. */
                 record BatchId(String value) { }
                 /** Restock stand-in: the batch an item goes back to stock in and the order it leaves. */
@@ -632,8 +640,9 @@ class GuideOutcomeFragmentsTest {
         source.append("    // --- block 2 (the lookups), on their host\n");
         source.append("    /** Lookup host stand-in. */\n");
         source.append("    static final class BillingLookups {\n");
-        source.append("        private final Map<String, Booking> bookings = new ConcurrentHashMap<>();\n");
-        source.append("        private final Map<String, Subscription> subscriptions = new ConcurrentHashMap<>();\n");
+        source.append("        private final Map<PaymentId, Booking> bookings = new ConcurrentHashMap<>();\n");
+        source.append("        private final Map<PaymentId, Subscription> subscriptions =\n");
+        source.append("                new ConcurrentHashMap<>();\n");
         source.append("        void register(Booking booking) { }\n");
         source.append(blockAfter(guide, COMPOSITION_HEADING, 2)).append("    }\n\n");
         source.append("    // --- blocks 3 and 4 (the set, then a booking and its deposit), wrapped in a method\n");

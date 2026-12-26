@@ -13,7 +13,7 @@ public final class Subscription {
     @GraphProperty
     @Getter
     @NonNull
-    private final String id;
+    private final SubscriptionId id;
     @NonNull
     private final Payment renewal;
     @GraphProperty

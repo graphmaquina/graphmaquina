@@ -12,7 +12,7 @@ public final class Payment {
     @GraphProperty
     @Getter
     @NonNull
-    private final String id;
+    private final PaymentId id;
     @GraphProperty
     @Getter
     private PaymentStatus status = PaymentStatus.AUTHORIZING;

@@ -138,7 +138,7 @@ the third once `ACTIVATE_PREMIUM` refused an account that is not premium. A prem
 the same, ends in `PREMIUM`:
 
 ```java
-Account account = new Account("a1");
+Account account = new Account(new AccountId("a1"));
 account.setInfoComplete(true);
 account.setAddressComplete(true);
 
@@ -151,7 +151,7 @@ steps.atIndex(0).isDone().outcome().isApplied().requestedTransition(COMPLETE_INF
 steps.atIndex(1).isDone().outcome().isApplied().requestedTransition(COMPLETE_ADDRESS).movedTo(ADDRESS_SET);
 steps.atIndex(2).isDone().outcome().isApplied().requestedTransition(ACTIVATE).movedTo(ACTIVE);
 
-Account premium = new Account("a2");
+Account premium = new Account(new AccountId("a2"));
 premium.setInfoComplete(true);
 premium.setAddressComplete(true);
 premium.setPremium(true);
@@ -196,7 +196,7 @@ an account stopped at `INFO_SET` for want of its address goes on once the addres
 on `ACTIVE`, has nothing left to do:
 
 ```java
-Account account = new Account("a5");
+Account account = new Account(new AccountId("a5"));
 account.setInfoComplete(true);
 accounts.setPassword(account);
 account.setAddressComplete(true);
@@ -348,7 +348,7 @@ The call's outcome is still `Applied`, and it carries the failure:
 
 ```java
 verifier.refuse();
-Account account = new Account("a4");
+Account account = new Account(new AccountId("a4"));
 account.setInfoComplete(true);
 account.setAddressComplete(true);
 
@@ -377,7 +377,7 @@ In [OnboardingFlowTest](../graphmaquina-example/src/test/java/io/github/graphmaq
 an account without its address stops at `INFO_SET`, and the block says why:
 
 ```java
-Account account = new Account("a3");
+Account account = new Account(new AccountId("a3"));
 account.setInfoComplete(true);
 
 Outcome<Account, AccountStatus, AccountTransition> outcome = accounts.setPassword(account);

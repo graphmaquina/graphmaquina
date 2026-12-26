@@ -128,7 +128,7 @@ In [ShipmentFlowTest](../graphmaquina-example/src/test/java/io/github/graphmaqui
 a report of a delivery delivers the shipment:
 
 ```java
-Shipment shipment = new Shipment("s1");
+Shipment shipment = new Shipment(new ShipmentId("s1"));
 
 Outcome<Shipment, ShipmentStatus, ShipmentTransition> outcome =
         shipments.observe(shipment, new CarrierReport(CarrierEvent.DELIVERED));
@@ -142,7 +142,7 @@ refusals of the candidates before the one it ran; the check reports them. A repo
 the shipment in transit:
 
 ```java
-Shipment shipment = new Shipment("s2");
+Shipment shipment = new Shipment(new ShipmentId("s2"));
 
 Outcome<Shipment, ShipmentStatus, ShipmentTransition> outcome =
         shipments.observe(shipment, new CarrierReport(CarrierEvent.DELAYED));
@@ -194,7 +194,7 @@ In [ShipmentFlowTest](../graphmaquina-example/src/test/java/io/github/graphmaqui
 the check of a delivery report chooses `DELIVER` once `RETURN` was refused, and moves nothing:
 
 ```java
-Shipment shipment = new Shipment("s3");
+Shipment shipment = new Shipment(new ShipmentId("s3"));
 
 assertThat(shipments.canObserve(shipment, new CarrierReport(CarrierEvent.DELIVERED)))
         .chose(DELIVER).from(IN_TRANSIT)
@@ -261,7 +261,7 @@ the `rejections()` of a `NoneAdmitted` one, each refusal with the view of an
 a delivered shipment refuses both candidates with the reason of its policy, and its check admits none:
 
 ```java
-Shipment shipment = new Shipment("s4");
+Shipment shipment = new Shipment(new ShipmentId("s4"));
 shipments.observe(shipment, new CarrierReport(CarrierEvent.DELIVERED));
 
 RejectionsAssert<Shipment, ShipmentStatus, ShipmentTransition> rejections =

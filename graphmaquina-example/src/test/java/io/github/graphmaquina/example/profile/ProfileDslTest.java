@@ -47,9 +47,9 @@ class ProfileDslTest {
     void aMachineOfTheDslGraphChainsOnlyOnAdvance() {
         StateMachine<Profile, ProfileStatus, ProfileTransition> profiles = StateMachines.from(graph())
                 .state(Profile::status, Profile::setStatus).identity(Profile::id).build();
-        Profile profile = new Profile("d1");
-        profile.setName("Ada");
-        profile.setAddress("1 Main Street");
+        Profile profile = new Profile(new ProfileId("d1"));
+        profile.setName(new ProfileName("Ada"));
+        profile.setAddress(new PostalAddress("1 Main Street"));
 
         assertEquals(List.of(), profiles.execute(profile, EDIT).automaticSteps());
         assertEquals(DRAFT, profile.status());

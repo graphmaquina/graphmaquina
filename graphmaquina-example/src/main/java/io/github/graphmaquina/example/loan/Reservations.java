@@ -8,5 +8,5 @@ public interface Reservations {
      *
      * @throws ReservationsUnavailable if the service cannot answer
      */
-    ReservationSummary summaryFor(String loanId);
+    ReservationSummary summaryFor(LoanId loanId);
 }

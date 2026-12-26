@@ -16,7 +16,7 @@ public final class Loan {
     @GraphProperty
     @Getter
     @NonNull
-    private final String id;
+    private final LoanId id;
     @Getter
     @NonNull
     private final Instant dueAt;

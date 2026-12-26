@@ -12,7 +12,7 @@ public final class Item {
 
     @GraphProperty
     @Getter
-    private final String id;
+    private final ItemId id;
     @GraphProperty
     @Getter
     private ItemStatus status = ItemStatus.PENDING;
@@ -22,7 +22,7 @@ public final class Item {
     @Getter
     private Optional<BatchId> restockedIn = Optional.empty();
 
-    public Item(@NonNull String id, @NonNull Optional<Order> order) {
+    public Item(@NonNull ItemId id, @NonNull Optional<Order> order) {
         this.id = id;
         this.order = order;
         order.ifPresent((Order owner) -> owner.attach(this));

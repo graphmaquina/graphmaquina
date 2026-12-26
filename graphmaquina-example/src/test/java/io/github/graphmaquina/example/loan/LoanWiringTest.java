@@ -14,7 +14,7 @@ class LoanWiringTest {
 
     @Test
     void theWiringHandsOutTheFacadeAndClosesTheSet() {
-        Loan loan = new Loan("w1", Instant.parse("2026-12-01T00:00:00Z"));
+        Loan loan = new Loan(new LoanId("w1"), Instant.parse("2026-12-01T00:00:00Z"));
 
         try (LoanWiring wiring = new LoanWiring(new FakeReservations())) {
             assertTrue(wiring.loans().returnBook(loan).isApplied());

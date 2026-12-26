@@ -92,7 +92,7 @@ subject, so the two enums of the machine under test are the only ones the compil
 ```java
 @Test
 void anIdentifierWithNoEdgeFromTheCurrentStateIsRejectedByTheNodePolicy() {
-    Order order = new Order("o1");
+    Order order = new Order(new OrderId("o1"));
 
     assertThat(orders.ship(order)).isRejected()
             .hasReason("cannot ship without payment")

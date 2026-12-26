@@ -12,8 +12,8 @@ import lombok.NonNull;
  */
 public final class BillingLookups {
 
-    private final Map<String, Booking> bookings = new ConcurrentHashMap<>();
-    private final Map<String, Subscription> subscriptions = new ConcurrentHashMap<>();
+    private final Map<PaymentId, Booking> bookings = new ConcurrentHashMap<>();
+    private final Map<PaymentId, Subscription> subscriptions = new ConcurrentHashMap<>();
 
     /** Registers the deposit and the balance of {@code booking}. */
     public void register(@NonNull Booking booking) {

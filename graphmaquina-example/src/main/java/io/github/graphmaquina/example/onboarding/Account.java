@@ -16,7 +16,7 @@ public final class Account {
     @GraphProperty
     @Getter
     @NonNull
-    private final String id;
+    private final AccountId id;
     @GraphProperty
     @Getter
     private AccountStatus status = AccountStatus.NEW;

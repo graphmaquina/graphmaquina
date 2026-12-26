@@ -75,7 +75,7 @@ class OnboardingDslTest {
         StateMachine<Account, AccountStatus, AccountTransition> accounts =
                 StateMachines.from(graph(new AccountActions(new FakeAddressVerifier())))
                         .state(Account::status, Account::setStatus).identity(Account::id).build();
-        Account account = new Account("d1");
+        Account account = new Account(new AccountId("d1"));
         account.setInfoComplete(true);
         account.setAddressComplete(true);
 

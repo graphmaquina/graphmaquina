@@ -49,7 +49,7 @@ class BookingFlowTest {
      */
     @Test
     void aBookingPaysItsDepositThenItsBalance() {
-        Booking booking = booking("b1");
+        Booking booking = booking(new BookingId("b1"));
         Payment deposit = booking.deposit().orElseThrow();
         Payment balance = booking.balance().orElseThrow();
 
@@ -85,7 +85,7 @@ class BookingFlowTest {
      */
     @Test
     void aCancelledBookingVoidsItsDepositAndDetachesIt() {
-        Booking booking = booking("b2");
+        Booking booking = booking(new BookingId("b2"));
         Payment deposit = booking.deposit().orElseThrow();
         bookings.book(booking);
 
@@ -109,7 +109,7 @@ class BookingFlowTest {
      */
     @Test
     void aDetachedDepositCannotBeCaptured() {
-        Booking booking = booking("b4");
+        Booking booking = booking(new BookingId("b4"));
         Payment deposit = booking.deposit().orElseThrow();
         bookings.book(booking);
 
@@ -128,7 +128,7 @@ class BookingFlowTest {
     @Test
     void aDeskWithNoRoomRoutesTheDepositsExitThroughNoRoom() {
         desk.full();
-        Booking booking = booking("b3");
+        Booking booking = booking(new BookingId("b3"));
         Payment deposit = booking.deposit().orElseThrow();
         bookings.book(booking);
 
@@ -140,8 +140,9 @@ class BookingFlowTest {
         assertThat(booking, Booking::status).isIn(BookingStatus.CANCELLED);
     }
 
-    private Booking booking(String id) {
-        Booking booking = new Booking(id, new Payment(id + "-deposit"), new Payment(id + "-balance"));
+    private Booking booking(BookingId id) {
+        Booking booking = new Booking(id,
+                new Payment(new PaymentId(id + "-deposit")), new Payment(new PaymentId(id + "-balance")));
         lookups.register(booking);
         return booking;
     }

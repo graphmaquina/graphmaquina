@@ -9,6 +9,7 @@ import io.github.graphmaquina.example.item.ItemActions;
 import io.github.graphmaquina.example.order.Order;
 import io.github.graphmaquina.example.order.OrderActions;
 import io.github.graphmaquina.example.order.OrderActionsRefs;
+import io.github.graphmaquina.example.order.OrderId;
 import io.github.graphmaquina.example.order.OrderStatus;
 import io.github.graphmaquina.example.order.OrderTransition;
 import io.github.graphmaquina.example.order.Orders;
@@ -42,7 +43,7 @@ class EligibilityTest {
 
     @Test
     void aDeclinedOrderMayRetryWhileItsBudgetLasts() {
-        Order order = new Order("o1");
+        Order order = new Order(new OrderId("o1"));
         gateway.decline("51");
         orders.pay(order);
 
@@ -53,7 +54,7 @@ class EligibilityTest {
 
     @Test
     void anExhaustedBudgetExplainsWhy() {
-        Order order = new Order("o1");
+        Order order = new Order(new OrderId("o1"));
         gateway.decline("51").decline("51").decline("05");
         orders.pay(order);
         orders.retry(order);
@@ -116,7 +117,7 @@ class EligibilityTest {
     }
 
     private static Order orderIn(OrderStatus status) {
-        Order order = new Order("o-" + status);
+        Order order = new Order(new OrderId("o-" + status));
         order.setStatus(status);
         return order;
     }

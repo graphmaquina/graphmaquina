@@ -30,7 +30,7 @@ class ShipmentFlowTest {
 
     @Test
     void aDeliveryReportDelivers() {
-        Shipment shipment = new Shipment("s1");
+        Shipment shipment = new Shipment(new ShipmentId("s1"));
 
         Outcome<Shipment, ShipmentStatus, ShipmentTransition> outcome =
                 shipments.observe(shipment, new CarrierReport(CarrierEvent.DELIVERED));
@@ -41,7 +41,7 @@ class ShipmentFlowTest {
 
     @Test
     void aReportNoGuardAdmitsLeavesTheShipmentInTransit() {
-        Shipment shipment = new Shipment("s2");
+        Shipment shipment = new Shipment(new ShipmentId("s2"));
 
         Outcome<Shipment, ShipmentStatus, ShipmentTransition> outcome =
                 shipments.observe(shipment, new CarrierReport(CarrierEvent.DELAYED));
@@ -57,7 +57,7 @@ class ShipmentFlowTest {
 
     @Test
     void theCheckNamesTheCandidateItWouldTake() {
-        Shipment shipment = new Shipment("s3");
+        Shipment shipment = new Shipment(new ShipmentId("s3"));
 
         assertThat(shipments.canObserve(shipment, new CarrierReport(CarrierEvent.DELIVERED)))
                 .chose(DELIVER).from(IN_TRANSIT)
@@ -67,7 +67,7 @@ class ShipmentFlowTest {
 
     @Test
     void aDeliveredShipmentRefusesEveryCandidateWithItsPolicy() {
-        Shipment shipment = new Shipment("s4");
+        Shipment shipment = new Shipment(new ShipmentId("s4"));
         shipments.observe(shipment, new CarrierReport(CarrierEvent.DELIVERED));
 
         RejectionsAssert<Shipment, ShipmentStatus, ShipmentTransition> rejections =

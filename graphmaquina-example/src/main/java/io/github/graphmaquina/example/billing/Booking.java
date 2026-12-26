@@ -13,7 +13,7 @@ public final class Booking {
     @GraphProperty
     @Getter
     @NonNull
-    private final String id;
+    private final BookingId id;
     @NonNull
     private final Payment deposit;
     @NonNull

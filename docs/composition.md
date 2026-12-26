@@ -201,7 +201,8 @@ very definition its parents bind; the check matters when you assemble machines y
 A booking holds its two payments, and `lookups.register(booking)` lets `bookingOf` find it from either one:
 
 ```java
-Booking booking = new Booking("b1", new Payment("b1-deposit"), new Payment("b1-balance"));
+Booking booking = new Booking(new BookingId("b1"),
+        new Payment(new PaymentId("b1-deposit")), new Payment(new PaymentId("b1-balance")));
 lookups.register(booking);
 Payment deposit = booking.deposit().orElseThrow();
 

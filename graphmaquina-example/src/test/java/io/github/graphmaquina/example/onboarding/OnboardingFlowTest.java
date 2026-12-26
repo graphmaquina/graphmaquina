@@ -42,7 +42,7 @@ class OnboardingFlowTest {
 
     @Test
     void setPasswordAdvancesAsFarAsTheDataAllows() {
-        Account account = new Account("a1");
+        Account account = new Account(new AccountId("a1"));
         account.setInfoComplete(true);
         account.setAddressComplete(true);
 
@@ -55,7 +55,7 @@ class OnboardingFlowTest {
         steps.atIndex(1).isDone().outcome().isApplied().requestedTransition(COMPLETE_ADDRESS).movedTo(ADDRESS_SET);
         steps.atIndex(2).isDone().outcome().isApplied().requestedTransition(ACTIVATE).movedTo(ACTIVE);
 
-        Account premium = new Account("a2");
+        Account premium = new Account(new AccountId("a2"));
         premium.setInfoComplete(true);
         premium.setAddressComplete(true);
         premium.setPremium(true);
@@ -65,7 +65,7 @@ class OnboardingFlowTest {
 
     @Test
     void aMissingAddressIsReportedByItsGuard() {
-        Account account = new Account("a3");
+        Account account = new Account(new AccountId("a3"));
         account.setInfoComplete(true);
 
         Outcome<Account, AccountStatus, AccountTransition> outcome = accounts.setPassword(account);
@@ -81,7 +81,7 @@ class OnboardingFlowTest {
     @Test
     void anUnverifiableAddressContinuesToReview() {
         verifier.refuse();
-        Account account = new Account("a4");
+        Account account = new Account(new AccountId("a4"));
         account.setInfoComplete(true);
         account.setAddressComplete(true);
 
@@ -95,7 +95,7 @@ class OnboardingFlowTest {
 
     @Test
     void advanceContinuesAfterTheDataArrives() {
-        Account account = new Account("a5");
+        Account account = new Account(new AccountId("a5"));
         account.setInfoComplete(true);
         accounts.setPassword(account);
         account.setAddressComplete(true);
@@ -110,7 +110,7 @@ class OnboardingFlowTest {
 
     @Test
     void aSelfLoopRunsTheChainToo() {
-        Account account = new Account("a6");
+        Account account = new Account(new AccountId("a6"));
         accounts.setPassword(account);
         account.setInfoComplete(true);
 
@@ -123,12 +123,12 @@ class OnboardingFlowTest {
     @Test
     void theControllerAnswersBadRequest() {
         OnboardingController controller = new OnboardingController(accounts);
-        Account complete = new Account("a7");
+        Account complete = new Account(new AccountId("a7"));
         complete.setInfoComplete(true);
         complete.setAddressComplete(true);
         assertEquals(ACTIVE, controller.setPassword(complete));
 
-        Account incomplete = new Account("a8");
+        Account incomplete = new Account(new AccountId("a8"));
         incomplete.setInfoComplete(true);
         BadRequestException blocked =
                 assertThrows(BadRequestException.class, () -> controller.setPassword(incomplete));
@@ -136,7 +136,7 @@ class OnboardingFlowTest {
         assertEquals(INFO_SET, incomplete.status());
 
         verifier.refuse();
-        Account unverifiable = new Account("a9");
+        Account unverifiable = new Account(new AccountId("a9"));
         unverifiable.setInfoComplete(true);
         unverifiable.setAddressComplete(true);
         BadRequestException failed =

@@ -27,8 +27,8 @@ class SubscriptionRenewalTest {
 
     @Test
     void aSubscriptionRestartsItsRenewalPaymentInEveryPeriod() {
-        Payment renewal = new Payment("s1-renewal");
-        Subscription subscription = new Subscription("s1", renewal);
+        Payment renewal = new Payment(new PaymentId("s1-renewal"));
+        Subscription subscription = new Subscription(new SubscriptionId("s1"), renewal);
         lookups.register(subscription);
 
         assertThat(subscriptions.startRenewal(subscription)).isApplied().movedTo(SubscriptionStatus.RENEWAL)

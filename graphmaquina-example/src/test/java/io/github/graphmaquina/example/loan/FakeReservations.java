@@ -10,7 +10,7 @@ final class FakeReservations implements Reservations {
     boolean down;
 
     @Override
-    public ReservationSummary summaryFor(String loanId) {
+    public ReservationSummary summaryFor(LoanId loanId) {
         calls.incrementAndGet();
         if (down) {
             throw new ReservationsUnavailable("the reservations service is down");

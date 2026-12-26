@@ -15,6 +15,7 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.example.item.Item;
 import io.github.graphmaquina.example.item.ItemActions;
+import io.github.graphmaquina.example.item.ItemId;
 import io.github.graphmaquina.example.item.ItemStatus;
 import io.github.graphmaquina.example.item.ItemTransition;
 import io.github.graphmaquina.example.item.Items;
@@ -23,6 +24,7 @@ import io.github.graphmaquina.example.item.Restock;
 import io.github.graphmaquina.example.order.Order;
 import io.github.graphmaquina.example.order.OrderActions;
 import io.github.graphmaquina.example.order.OrderActionsRefs;
+import io.github.graphmaquina.example.order.OrderId;
 import io.github.graphmaquina.example.order.OrderStatus;
 import io.github.graphmaquina.example.order.OrderTransition;
 import io.github.graphmaquina.example.order.Orders;
@@ -61,9 +63,9 @@ class OrderFlowTest {
 
     @Test
     void happyPathShipsWhenTheLastItemIsPacked() {
-        Order order = new Order("o1");
-        Item i1 = new Item("i1", Optional.of(order));
-        Item i2 = new Item("i2", Optional.of(order));
+        Order order = new Order(new OrderId("o1"));
+        Item i1 = new Item(new ItemId("i1"), Optional.of(order));
+        Item i2 = new Item(new ItemId("i2"), Optional.of(order));
         gateway.accept();
 
         assertThat(orders.pay(order)).isApplied().movedTo(OrderStatus.PAID)
@@ -109,8 +111,8 @@ class OrderFlowTest {
 
     @Test
     void threeDeclinesExhaustTheRetryBudget() {
-        Order order = new Order("o1");
-        new Item("i1", Optional.of(order));
+        Order order = new Order(new OrderId("o1"));
+        new Item(new ItemId("i1"), Optional.of(order));
         gateway.decline("51").decline("51").decline("05");
 
         for (int attempt = 1; attempt <= 3; attempt++) {
@@ -129,7 +131,7 @@ class OrderFlowTest {
 
     @Test
     void gatewayIOExceptionIsADomainFailure() {
-        Order order = new Order("o1");
+        Order order = new Order(new OrderId("o1"));
         IOException down = new IOException("gateway down");
         gateway.fail(down);
 
@@ -139,9 +141,9 @@ class OrderFlowTest {
 
     @Test
     void cancelFromNewCascadesToItems() {
-        Order order = new Order("o1");
-        Item i1 = new Item("i1", Optional.of(order));
-        Item i2 = new Item("i2", Optional.of(order));
+        Order order = new Order(new OrderId("o1"));
+        Item i1 = new Item(new ItemId("i1"), Optional.of(order));
+        Item i2 = new Item(new ItemId("i2"), Optional.of(order));
 
         assertThat(orders.cancel(order, new BatchId("B-7"))).isApplied()
                 .hasEntityState(Order::status, OrderStatus.CANCELLED)
@@ -157,9 +159,9 @@ class OrderFlowTest {
      */
     @Test
     void cancelRestocksEachItemInTheBatchOnceTheCallCommits() {
-        Order order = new Order("o1");
-        Item i1 = new Item("i1", Optional.of(order));
-        Item i2 = new Item("i2", Optional.of(order));
+        Order order = new Order(new OrderId("o1"));
+        Item i1 = new Item(new ItemId("i1"), Optional.of(order));
+        Item i2 = new Item(new ItemId("i2"), Optional.of(order));
 
         Outcome<Order, OrderStatus, OrderTransition> outcome = orders.cancel(order, new BatchId("B-7"));
 
@@ -186,8 +188,8 @@ class OrderFlowTest {
     /** A cancellation names its batch: a null one is refused before the call starts, so nothing is cancelled. */
     @Test
     void aCancellationWithoutABatchIsRefusedBeforeTheCallStarts() {
-        Order order = new Order("o1");
-        Item item = new Item("i1", Optional.of(order));
+        Order order = new Order(new OrderId("o1"));
+        Item item = new Item(new ItemId("i1"), Optional.of(order));
 
         NullPointerException refused = assertThrows(NullPointerException.class, () -> orders.cancel(order, null));
         assertEquals("cancellationId", refused.getMessage());
@@ -203,9 +205,9 @@ class OrderFlowTest {
      */
     @Test
     void cancelWithAPackedItemAbortsAndReportsTheJournal() {
-        Order order = new Order("o1");
-        Item packed = new Item("i1", Optional.of(order));
-        Item pending = new Item("i2", Optional.of(order));
+        Order order = new Order(new OrderId("o1"));
+        Item packed = new Item(new ItemId("i1"), Optional.of(order));
+        Item pending = new Item(new ItemId("i2"), Optional.of(order));
         items.startPacking(packed);
         items.pack(packed);
 
@@ -236,7 +238,7 @@ class OrderFlowTest {
     /** No edge carries SHIP from NEW, so the node's policy answers and nothing else is attempted. */
     @Test
     void anIdentifierWithNoEdgeFromTheCurrentStateIsRejectedByTheNodePolicy() {
-        Order order = new Order("o1");
+        Order order = new Order(new OrderId("o1"));
 
         assertThat(orders.ship(order)).isRejected()
                 .hasReason("cannot ship without payment")
@@ -252,7 +254,7 @@ class OrderFlowTest {
      */
     @Test
     void anAbsentIdentifierIsNeverServedByTheOtherEdgeLeavingTheSameState() {
-        Item item = new Item("i1", Optional.empty());
+        Item item = new Item(new ItemId("i1"), Optional.empty());
 
         assertThat(items.pack(item)).isRejected()
                 .hasReason("an item is packed by going through PACKING")

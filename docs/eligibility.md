@@ -90,7 +90,7 @@ asks these checks. `RETRY` leaves `PAYMENT_DECLINED` under the guard `retryBudge
 has made fewer than three charge attempts. After one declined charge, the order may retry:
 
 ```java
-Order order = new Order("o1");
+Order order = new Order(new OrderId("o1"));
 gateway.decline("51");
 orders.pay(order);
 
@@ -103,7 +103,7 @@ assertThat(orders.canRetry(order)).isEligible()
 the guard refuses, and the answer names it and gives its reason:
 
 ```java
-Order order = new Order("o1");
+Order order = new Order(new OrderId("o1"));
 gateway.decline("51").decline("51").decline("05");
 orders.pay(order);
 orders.retry(order);
@@ -324,7 +324,7 @@ checks a deposit while its booking holds it in `DEPOSIT`, and again once the boo
 holds it: the check says so before it looks for an edge, as the call does.
 
 ```java
-Booking booking = booking("b4");
+Booking booking = booking(new BookingId("b4"));
 Payment deposit = booking.deposit().orElseThrow();
 bookings.book(booking);
 

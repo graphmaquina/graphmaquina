@@ -12,7 +12,7 @@ public final class Shipment {
     @GraphProperty
     @Getter
     @NonNull
-    private final String id;
+    private final ShipmentId id;
     @GraphProperty
     @Getter
     private ShipmentStatus status = ShipmentStatus.IN_TRANSIT;

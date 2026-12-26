@@ -15,7 +15,7 @@ public final class Order {
     @GraphProperty
     @Getter
     @NonNull
-    private final String id;
+    private final OrderId id;
     @GraphProperty
     @Getter
     private OrderStatus status = OrderStatus.NEW;

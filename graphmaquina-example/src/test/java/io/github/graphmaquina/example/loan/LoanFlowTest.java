@@ -47,7 +47,7 @@ class LoanFlowTest {
     @Test
     void theGateIsCheckedNotExecuted() {
         Loans loans = machines.loans();
-        Loan loan = new Loan("l1", DUE);
+        Loan loan = new Loan(new LoanId("l1"), DUE);
 
         assertTrue(loans.canRequestExtension(loan).isEligible());
         assertThrows(IllegalArgumentException.class, () -> loans.execute(loan, REQUEST_EXTENSION));
@@ -60,7 +60,7 @@ class LoanFlowTest {
         reservations.answer = new ReservationSummary(0, true);
 
         Eligibility.Ineligible<Loan, LoanStatus, LoanTransition> refused =
-                machines.loans().canRequestExtension(new Loan("l2", DUE)).asIneligible().orElseThrow();
+                machines.loans().canRequestExtension(new Loan(new LoanId("l2"), DUE)).asIneligible().orElseThrow();
 
         assertEquals("the book is held for a course", refused.reason());
         assertEquals(1, reservations.calls());
@@ -71,14 +71,14 @@ class LoanFlowTest {
         reservations.down = true;
 
         ReservationsUnavailable thrown = assertThrows(ReservationsUnavailable.class,
-                () -> machines.loans().canRequestExtension(new Loan("l3", DUE)));
+                () -> machines.loans().canRequestExtension(new Loan(new LoanId("l3"), DUE)));
 
         assertEquals("the reservations service is down", thrown.getMessage());
     }
 
     @Test
     void markOverdueUsesTheSetsClock() {
-        Loan loan = new Loan("l4", DUE);
+        Loan loan = new Loan(new LoanId("l4"), DUE);
 
         assertEquals(RejectionKind.GUARD, machines.loans().markOverdue(loan).asRejected().orElseThrow().kind());
         machines.close();
@@ -93,8 +93,8 @@ class LoanFlowTest {
         StateMachine<Loan, LoanStatus, LoanTransition> machine =
                 StateMachines.from(LoansRuntime.graph(new LoanGuards(reservations)))
                         .state(Loan::status, Loan::setStatus).identity(Loan::id).build();
-        Loan borrowed = new Loan("l5", DUE);
-        Loan lost = new Loan("l6", DUE);
+        Loan borrowed = new Loan(new LoanId("l5"), DUE);
+        Loan lost = new Loan(new LoanId("l6"), DUE);
         lost.setStatus(LOST);
 
         Outcome.Rejected<Loan, LoanStatus, LoanTransition> reported =
@@ -109,7 +109,7 @@ class LoanFlowTest {
 
     @Test
     void theSelectorRunsReturn() {
-        Loan loan = new Loan("l7", DUE);
+        Loan loan = new Loan(new LoanId("l7"), DUE);
 
         Outcome<Loan, LoanStatus, LoanTransition> outcome = machines.loans().execute(loan, RETURN);
 
