@@ -1,5 +1,6 @@
 plugins {
     id("graphmaquina.java-conventions")
+    id("graphmaquina.mutation-testing")
     `maven-publish`
 }
 dependencies {

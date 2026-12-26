@@ -1,5 +1,6 @@
 plugins {
     id("graphmaquina.java-conventions")
+    id("graphmaquina.mutation-testing")
     `maven-publish`
 }
 
@@ -76,6 +77,14 @@ publishing {
             }
         }
     }
+}
+
+tasks.named<JavaExec>("pitest") {
+    // These tests run the plugin in the mvn they start, where PIT changes nothing, and these classes run only there.
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf("--excludedTestClasses=*.Maven*Test,*.CrossModuleIntegrationTest",
+            "--excludedClasses=*Mojo,*.Comp*,*.ProcessorPathRequirements,*.CarrierTimestamp")
+    })
 }
 
 val clearFixtureReleases = tasks.register<Delete>("clearFixtureReleases") {

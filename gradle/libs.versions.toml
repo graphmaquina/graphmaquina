@@ -4,6 +4,8 @@ gson   = "2.13.2"
 junit  = "5.13.4"
 lombok = "1.18.48"
 maven  = "3.9.12"
+pitest = "1.31.1"
+pitest-junit5 = "1.2.3"
 
 [libraries]
 gson             = { module = "com.google.code.gson:gson", version.ref = "gson" }
@@ -14,6 +16,8 @@ junit-testkit    = { module = "org.junit.platform:junit-platform-testkit" }
 lombok           = { module = "org.projectlombok:lombok", version.ref = "lombok" }
 maven-core       = { module = "org.apache.maven:maven-core", version.ref = "maven" }
 maven-plugin-api = { module = "org.apache.maven:maven-plugin-api", version.ref = "maven" }
+pitest           = { module = "org.pitest:pitest-command-line", version.ref = "pitest" }
+pitest-junit5    = { module = "org.pitest:pitest-junit5-plugin", version.ref = "pitest-junit5" }
 
 [plugins]
 fray = { id = "org.pastalab.fray.gradle", version.ref = "fray" }
