@@ -109,6 +109,7 @@ class GuideOutcomeFragmentsTest {
             import io.github.graphmaquina.api.TransitionContext;
             import io.github.graphmaquina.dsl.StateGraph;
             import io.github.graphmaquina.dsl.TransitionBuilder;
+            import io.github.graphmaquina.name.ActionName;
             import io.github.graphmaquina.symbol.ActionSymbol;
             import io.github.graphmaquina.symbol.GuardSymbol;
             import io.github.graphmaquina.symbol.HookSymbol;
