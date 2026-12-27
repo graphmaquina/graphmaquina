@@ -35,7 +35,7 @@ public abstract class ManifestArguments implements CommandLineArgumentProvider {
     @Override
     public Iterable<String> asArguments() {
         Set<File> manifests = getManifest().getFiles();
-        // The name of the option is a copy: ManifestRegistry, in graphmaquina-processor, owns it.
+        // The name of the option is a copy: ProcessorOption, in graphmaquina-processor, owns it.
         return manifests.isEmpty()
                 ? List.of()
                 : List.of("-Agraphmaquina.annotationManifest=" + manifests.iterator().next().getAbsolutePath());
