@@ -22,7 +22,7 @@ import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.AsyncAssertions;
 import io.github.graphmaquina.test.GraphAssertionError;
-import io.github.graphmaquina.test.fixtures.EntityIds;
+import io.github.graphmaquina.test.fixtures.EntityId;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
 import io.github.graphmaquina.test.fixtures.TestDomain.State;
@@ -32,6 +32,7 @@ import io.github.graphmaquina.test.probe.GuardCall;
 import io.github.graphmaquina.test.probe.PendingInvocation;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -52,7 +53,6 @@ import org.junit.jupiter.api.Test;
 class ControlledAsyncGuardTest {
 
     private static final String CLOSED_FOR_THE_DAY = "closed for the day";
-    private static final String PARCEL_ID = "p";
 
     private static final MachineKey<Parcel, Status, Move> PARCEL =
             MachineKey.of(Parcel.class, Status.class, Move.class);
@@ -65,15 +65,15 @@ class ControlledAsyncGuardTest {
     void anAsyncGuardRejectionLeavesTheActionUnreached() {
         ControlledAsyncGuard<Parcel, Status, Move> gate = ControlledAsyncGuard.create();
         ControlledAsyncAction<Parcel, Status, Move> send = ControlledAsyncAction.create();
-        CompletableFuture<String> seen = new CompletableFuture<>();
-        gate.onCall(context -> seen.complete(context.entity().id() + ":" + context.to()));
+        CompletableFuture<Map.Entry<String, Status>> seen = new CompletableFuture<>();
+        gate.onCall(context -> seen.complete(Map.entry(context.entity().id(), context.to())));
         MachineRegistry registry = gatedRegistry(gate, send);
         try (registry; gate; send) {
-            Parcel parcel = new Parcel(PARCEL_ID, Status.NEW);
+            Parcel parcel = new Parcel(EntityId.GATED_PARCEL.text(), Status.NEW);
             CompletableFuture<Outcome<Parcel, Status, Move>> result =
                     registry.of(PARCEL).async().execute(parcel, Move.SEND);
             PendingInvocation<GuardCall<Parcel, Status, Move>, GuardResult> call = gate.awaitInvocation(GENEROUS);
-            assertEquals("p:SENT", seen.getNow(null));
+            assertEquals(Map.entry(EntityId.GATED_PARCEL.text(), Status.SENT), seen.getNow(null));
             assertEquals(List.of(call), gate.invocations());
             assertSame(parcel, call.call().entity());
             assertEquals(Status.NEW, call.call().from());
@@ -94,7 +94,7 @@ class ControlledAsyncGuardTest {
         ControlledAsyncAction<Parcel, Status, Move> send = ControlledAsyncAction.create();
         MachineRegistry registry = gatedRegistry(gate, send);
         try (registry; gate; send) {
-            Parcel first = new Parcel(EntityIds.FIRST, Status.NEW);
+            Parcel first = new Parcel(EntityId.FIRST.text(), Status.NEW);
             CompletableFuture<Outcome<Parcel, Status, Move>> firstResult =
                     registry.of(PARCEL).async().execute(first, Move.SEND);
             PendingInvocation<GuardCall<Parcel, Status, Move>, GuardResult> call = gate.awaitInvocation(GENEROUS);
@@ -103,7 +103,7 @@ class ControlledAsyncGuardTest {
             assertTrue(call.complete(GuardResult.reject(CLOSED_FOR_THE_DAY)));
             AsyncAssertions.await(firstResult, GENEROUS).isRejected().hasReason(CLOSED_FOR_THE_DAY);
 
-            Parcel later = new Parcel(EntityIds.LATER, Status.NEW);
+            Parcel later = new Parcel(EntityId.LATER.text(), Status.NEW);
             CompletableFuture<Outcome<Parcel, Status, Move>> secondResult =
                     registry.of(PARCEL).async().execute(later, Move.SEND);
             PendingInvocation<GuardCall<Parcel, Status, Move>, GuardResult> laterCall =
@@ -128,7 +128,7 @@ class ControlledAsyncGuardTest {
         CountDownLatch releaseFirst = new CountDownLatch(1);
         ControlledAsyncGuard<Parcel, Status, Move> gate = ControlledAsyncGuard.<Parcel, Status, Move>create()
                 .onCall((GuardContext<Parcel, Status, Move> context) -> {
-                    if (context.entity().id().equals(EntityIds.FIRST)) {
+                    if (context.entity().id().equals(EntityId.FIRST.text())) {
                         firstEntered.countDown();
                         awaitLatch(releaseFirst, "first side effect was not released");
                     }
@@ -136,8 +136,8 @@ class ControlledAsyncGuardTest {
         ControlledAsyncAction<Parcel, Status, Move> send = ControlledAsyncAction.create();
         MachineRegistry registry = gatedRegistry(gate, send);
         try (registry; gate; send) {
-            Parcel first = new Parcel(EntityIds.FIRST, Status.NEW);
-            Parcel second = new Parcel(EntityIds.SECOND, Status.NEW);
+            Parcel first = new Parcel(EntityId.FIRST.text(), Status.NEW);
+            Parcel second = new Parcel(EntityId.SECOND.text(), Status.NEW);
             CompletableFuture<Outcome<Parcel, Status, Move>> firstResult =
                     registry.of(PARCEL).async().execute(first, Move.SEND);
             try {
@@ -172,7 +172,7 @@ class ControlledAsyncGuardTest {
         ControlledAsyncAction<Parcel, Status, Move> send = ControlledAsyncAction.create();
         MachineRegistry registry = gatedRegistry(gate, send);
         try (registry; send) {
-            Parcel parcel = new Parcel(PARCEL_ID, Status.NEW);
+            Parcel parcel = new Parcel(EntityId.GATED_PARCEL.text(), Status.NEW);
             CompletableFuture<Outcome<Parcel, Status, Move>> result =
                     registry.of(PARCEL).async().execute(parcel, Move.SEND);
             PendingInvocation<GuardCall<Parcel, Status, Move>, GuardResult> call = gate.awaitInvocation(GENEROUS);
@@ -192,7 +192,7 @@ class ControlledAsyncGuardTest {
         gate.close();
         MachineRegistry registry = gatedRegistry(gate, send);
         try (registry; send) {
-            Parcel parcel = new Parcel(PARCEL_ID, Status.NEW);
+            Parcel parcel = new Parcel(EntityId.GATED_PARCEL.text(), Status.NEW);
             CompletableFuture<Outcome<Parcel, Status, Move>> result =
                     registry.of(PARCEL).async().execute(parcel, Move.SEND);
             AsyncAssertions.awaitFailure(result, GENEROUS).isAbort().hasCause(IllegalStateException.class);
@@ -209,7 +209,7 @@ class ControlledAsyncGuardTest {
         ControlledAsyncAction<Parcel, Status, Move> send = ControlledAsyncAction.create();
         MachineRegistry registry = gatedRegistry(gate, send);
         try (registry; gate; send) {
-            Parcel parcel = new Parcel(PARCEL_ID, Status.NEW);
+            Parcel parcel = new Parcel(EntityId.GATED_PARCEL.text(), Status.NEW);
             CompletableFuture<Outcome<Parcel, Status, Move>> result =
                     registry.of(PARCEL).async().execute(parcel, Move.SEND);
             awaitLatch(entered, "the guard was not entered");
@@ -236,7 +236,7 @@ class ControlledAsyncGuardTest {
         ControlledAsyncAction<Parcel, Status, Move> send = ControlledAsyncAction.create();
         MachineRegistry registry = gatedRegistry(gate, send);
         try (registry; gate; send) {
-            Parcel parcel = new Parcel(PARCEL_ID, Status.NEW);
+            Parcel parcel = new Parcel(EntityId.GATED_PARCEL.text(), Status.NEW);
             CompletableFuture<Outcome<Parcel, Status, Move>> result =
                     registry.of(PARCEL).async().execute(parcel, Move.SEND);
             awaitLatch(entered, "the guard was not entered");
@@ -290,7 +290,7 @@ class ControlledAsyncGuardTest {
         });
         MachineRegistry registry = gatedRegistry(gate, send);
         try (registry; gate; send) {
-            Parcel parcel = new Parcel(PARCEL_ID, Status.NEW);
+            Parcel parcel = new Parcel(EntityId.GATED_PARCEL.text(), Status.NEW);
             CompletableFuture<Outcome<Parcel, Status, Move>> result =
                     registry.of(PARCEL).async().execute(parcel, Move.SEND);
             AsyncAssertions.awaitFailure(result, GENEROUS).isAbort().hasCauseSameAs(boom);
@@ -314,7 +314,7 @@ class ControlledAsyncGuardTest {
         });
         MachineRegistry registry = gatedRegistry(gate, send);
         try (registry; gate; send) {
-            Parcel parcel = new Parcel(PARCEL_ID, Status.NEW);
+            Parcel parcel = new Parcel(EntityId.GATED_PARCEL.text(), Status.NEW);
             CompletableFuture<Outcome<Parcel, Status, Move>> result =
                     registry.of(PARCEL).async().execute(parcel, Move.SEND);
             ExecutionException raised =

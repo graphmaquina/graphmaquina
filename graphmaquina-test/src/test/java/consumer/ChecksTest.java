@@ -20,10 +20,10 @@ class ChecksTest {
 
     @Test
     void theVariantAViewRequiresComesBackAsItsType() {
-        GuardResult result = GuardResult.reject(Reasons.NOT_READY);
+        GuardResult result = GuardResult.reject(Reason.NOT_READY.text());
         GuardResult.Reject reject = Checks.narrow(CONTEXT, FixedProperty.KIND, GuardResult.Reject.class, result);
         assertSame(result, reject);
-        assertEquals(Reasons.NOT_READY, reject.reason());
+        assertEquals(Reason.NOT_READY.text(), reject.reason());
     }
 
     @Test

@@ -18,7 +18,7 @@ import io.github.graphmaquina.test.GraphAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.WatchAssert;
 import io.github.graphmaquina.test.WatchRuleExpectation;
-import io.github.graphmaquina.test.fixtures.EntityIds;
+import io.github.graphmaquina.test.fixtures.EntityId;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -62,7 +62,7 @@ class WatchAssertionsTest {
         };
         GraphDefinition<String, WatchState, WatchId> graph = base()
                 .watch(WatchState.WAITING, TestDomain.KEY, owner -> List.<Entity>of(),
-                        peer -> Optional.of(EntityIds.OWNER))
+                        peer -> Optional.of(EntityId.OWNER.text()))
                     .when(FIRST_CONDITION.value(), condition).execute(WatchId.FINISH)
                     .when(SECOND_CONDITION.value(), condition).execute(WatchId.FINISH)
                     .endWatch()
@@ -255,7 +255,7 @@ class WatchAssertionsTest {
         };
         WatchBuilder<String, WatchState, WatchId, Entity, State, Id> watch = base()
                 .watch(WatchState.WAITING, TestDomain.KEY, owner -> List.<Entity>of(),
-                        peer -> Optional.of(EntityIds.OWNER));
+                        peer -> Optional.of(EntityId.OWNER.text()));
         for (WatchRuleExpectation<WatchId> rule : rules) {
             watch = watch.when(rule.condition().value(), condition).execute(rule.transition());
         }

@@ -92,6 +92,7 @@ record Property(String text) {
     static final Property SHORTEST_PATH = new Property("shortest path");
     static final Property SIZE = new Property("size");
     static final Property STATE = new Property("state");
+    static final Property STATES = new Property("states");
     static final Property STATES_WRITTEN = new Property("states written");
     static final Property STATUS = new Property("status");
     static final Property STATUSES = new Property("statuses");

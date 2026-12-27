@@ -18,7 +18,8 @@ import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.test.AsyncAssertions;
-import io.github.graphmaquina.test.fixtures.EntityIds;
+import io.github.graphmaquina.test.fixtures.EntityId;
+import io.github.graphmaquina.test.fixtures.Policy;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -60,8 +61,8 @@ class ProbeInputTest {
         Object first = new Object();
         Object second = new Object();
         try (MachineRegistry registry = TestDomain.registry(graph(guard, action))) {
-            registry.of(KEY).execute(new Entity(EntityIds.FIRST, State.NEW), Id.PREPARE, first);
-            registry.of(KEY).execute(new Entity(EntityIds.SECOND, State.NEW), Id.PREPARE, second);
+            registry.of(KEY).execute(new Entity(EntityId.FIRST.text(), State.NEW), Id.PREPARE, first);
+            registry.of(KEY).execute(new Entity(EntityId.SECOND.text(), State.NEW), Id.PREPARE, second);
             registry.of(KEY).execute(new Entity("empty", State.NEW), Id.PREPARE);
         }
         assertSame(first, guard.calls().snapshot().get(0).input(Object.class).orElseThrow());
@@ -81,8 +82,8 @@ class ProbeInputTest {
     @Test
     void cascadedCallbacksRecordEmptyInputWhileRootKeepsItsArgument() {
         CallTrace trace = CallTrace.create();
-        Entity root = new Entity(EntityIds.ROOT, State.NEW);
-        Entity child = new Entity(EntityIds.CHILD, State.NEW);
+        Entity root = new Entity(EntityId.ROOT.text(), State.NEW);
+        Entity child = new Entity(EntityId.CHILD.text(), State.NEW);
         Object input = new Object();
         GuardProbe<Entity, State, Id> guard =
                 GuardProbe.<Entity, State, Id>create(GATE_GUARD.value(), trace).otherwiseReturn(GuardResult.pass());
@@ -118,7 +119,7 @@ class ProbeInputTest {
                     ActionProbe.<Entity, State, Id>create(RECOVER_ACTION.value(), trace).thenReturn(ActionOutcome.ok());
             GraphDefinition<Entity, State, Id> definition = StateGraph.define(KEY).initial(State.NEW)
                     .terminal(State.DONE).terminal(State.FAILED)
-                    .statePolicy(State.NEW, Reasons.UNREAD_POLICY).statePolicy(State.READY, Reasons.UNREAD_POLICY)
+                    .statePolicy(State.NEW, Policy.UNREAD.text()).statePolicy(State.READY, Policy.UNREAD.text())
                     .transition(Id.PREPARE, State.NEW, State.READY).action(WORK_ACTION.value(), work)
                         .onFailure(Id.RECOVER).failsOn(IllegalStateException.class).endTransition()
                     .transition(Id.RECOVER, State.NEW, State.FAILED).action(RECOVER_ACTION.value(), recovery)
@@ -144,7 +145,7 @@ class ProbeInputTest {
         ControlledAsyncAction<Entity, State, Id> action = ControlledAsyncAction.create();
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, Reasons.UNREAD_POLICY).statePolicy(State.READY, Reasons.UNREAD_POLICY)
+                .statePolicy(State.NEW, Policy.UNREAD.text()).statePolicy(State.READY, Policy.UNREAD.text())
                 .transition(Id.PREPARE, State.NEW, State.READY)
                     .asyncAction(PREPARE_ACTION.value(), action).asyncGuard(GATE_GUARD.value(), guard).timeout(BUDGET)
                     .endTransition()
@@ -230,7 +231,7 @@ class ProbeInputTest {
             ActionProbe<Entity, State, Id> action) {
         return StateGraph.define(KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, Reasons.UNREAD_POLICY).statePolicy(State.READY, Reasons.UNREAD_POLICY)
+                .statePolicy(State.NEW, Policy.UNREAD.text()).statePolicy(State.READY, Policy.UNREAD.text())
                 .transition(Id.PREPARE, State.NEW, State.READY)
                     .action(PREPARE_ACTION.value(), action).guard(GATE_GUARD.value(), guard).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()

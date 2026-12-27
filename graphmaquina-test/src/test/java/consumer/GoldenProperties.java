@@ -2,6 +2,7 @@ package consumer;
 
 import io.github.graphmaquina.test.snapshot.GoldenOptions;
 import java.nio.file.Path;
+import java.util.Optional;
 
 /**
  * The two system properties that configure the goldens, for a test that changes them. Closing it puts back the values
@@ -15,8 +16,10 @@ final class GoldenProperties implements AutoCloseable {
     /** A value of the root that no path can have. */
     static final String NOT_A_PATH = "bad" + (char) 0 + "root";
 
-    private final String previousUpdate = System.getProperty(GoldenOptions.UPDATE_PROPERTY);
-    private final String previousRoot = System.getProperty(GoldenOptions.ROOT_PROPERTY);
+    private final Optional<String> previousUpdate =
+            Optional.ofNullable(System.getProperty(GoldenOptions.UPDATE_PROPERTY));
+    private final Optional<String> previousRoot =
+            Optional.ofNullable(System.getProperty(GoldenOptions.ROOT_PROPERTY));
 
     void update(boolean update) {
         updateSpelled(String.valueOf(update));
@@ -50,11 +53,8 @@ final class GoldenProperties implements AutoCloseable {
         restore(GoldenOptions.ROOT_PROPERTY, previousRoot);
     }
 
-    private static void restore(String property, String previous) {
-        if (previous == null) {
-            System.clearProperty(property);
-        } else {
-            System.setProperty(property, previous);
-        }
+    private static void restore(String property, Optional<String> previous) {
+        previous.ifPresentOrElse((String value) -> System.setProperty(property, value),
+                () -> System.clearProperty(property));
     }
 }

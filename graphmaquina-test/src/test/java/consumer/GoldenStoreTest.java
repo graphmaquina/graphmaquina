@@ -110,9 +110,9 @@ class GoldenStoreTest {
             assertEquals(Golden.GOLDEN_ABSENT.path(), error.context().value());
             assertEquals(Property.CONTENT.text(), error.property().label());
             assertEquals(Reported.EXISTING_GOLDEN, error.expected());
-            assertTrue(String.valueOf(error.actual()).contains("-D" + GoldenOptions.UPDATE_PROPERTY + "=true"),
+            assertTrue(String.valueOf(error.actual()).contains("-D" + Reported.UPDATE_PROPERTY + "=true"),
                     String.valueOf(error.actual()));
-            assertTrue(String.valueOf(error.actual()).contains("-D" + GoldenOptions.ROOT_PROPERTY + "="),
+            assertTrue(String.valueOf(error.actual()).contains("-D" + Reported.ROOT_PROPERTY + "="),
                     String.valueOf(error.actual()));
         }
     }
@@ -729,7 +729,7 @@ class GoldenStoreTest {
                 properties.updateSpelled(value);
                 IllegalArgumentException error =
                         assertThrows(IllegalArgumentException.class, GoldenOptions::defaults);
-                assertTrue(error.getMessage().contains(GoldenOptions.UPDATE_PROPERTY), error.getMessage());
+                assertTrue(error.getMessage().contains(Reported.UPDATE_PROPERTY), error.getMessage());
             }
         }
     }
@@ -742,7 +742,7 @@ class GoldenStoreTest {
             properties.clearRoot();
             IllegalStateException error =
                     assertThrows(IllegalStateException.class, GoldenOptions::defaults);
-            assertTrue(error.getMessage().contains(GoldenOptions.ROOT_PROPERTY), error.getMessage());
+            assertTrue(error.getMessage().contains(Reported.ROOT_PROPERTY), error.getMessage());
         }
     }
 

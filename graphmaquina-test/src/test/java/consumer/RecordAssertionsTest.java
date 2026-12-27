@@ -32,7 +32,7 @@ import io.github.graphmaquina.test.OutcomeAssert;
 import io.github.graphmaquina.test.TransitionRecordAssert;
 import io.github.graphmaquina.test.TransitionRecordsAssert;
 import io.github.graphmaquina.test.TypedRecordsAssert;
-import io.github.graphmaquina.test.fixtures.EntityIds;
+import io.github.graphmaquina.test.fixtures.EntityId;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -55,9 +55,6 @@ import org.junit.jupiter.api.Test;
  */
 class RecordAssertionsTest {
 
-    private static final String BOX_ID = "b1";
-    private static final String TAG_ID = "t1";
-
     private static final ActionName FLIP_ACTION = new ActionName("flip");
     private static final ActionName STICK_TAG = new ActionName("StickTag");
     private static final ActionName SEAL_BOX = new ActionName("SealBox");
@@ -67,8 +64,8 @@ class RecordAssertionsTest {
 
     @Test
     void recordSelectionKeepsEntityIdentityAndDepth() {
-        Entity entity = new Entity(EntityIds.SAME, State.READY);
-        Entity other = new Entity(EntityIds.SAME, State.READY);
+        Entity entity = new Entity(EntityId.SAME.text(), State.READY);
+        Entity other = new Entity(EntityId.SAME.text(), State.READY);
         List<TransitionRecord<?, ?, ?>> records = List.of(
                 new TransitionRecord<>(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY,
                         TransitionKind.ACTION, Optional.of(PREPARE_ACTION), 1));
@@ -126,8 +123,8 @@ class RecordAssertionsTest {
 
     @Test
     void containsExactlyComparesEntitiesByReferenceNotByEquality() {
-        Other other = new Other(EntityIds.STRANGER);
-        Other twin = new Other(EntityIds.STRANGER);
+        Other other = new Other(EntityId.STRANGER.text());
+        Other twin = new Other(EntityId.STRANGER.text());
         assertEquals(other, twin);
         assertNotSame(other, twin);
         TransitionRecordsAssert view = TransitionRecordsAssert.assertThat(List.of(foreign(other)));
@@ -186,7 +183,7 @@ class RecordAssertionsTest {
     @Test
     void containsExactlyComparesTheMachineKey() {
         Entity entity = entity(State.NEW);
-        Other other = new Other(EntityIds.STRANGER);
+        Other other = new Other(EntityId.STRANGER.text());
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionRecordsAssert.assertThat(List.of(foreign(other)))
                         .containsExactly(List.of(hop(entity, State.NEW, State.READY, 0)))),
@@ -210,7 +207,7 @@ class RecordAssertionsTest {
     @Test
     void selectionSkipsRecordsOfAnotherMachine() {
         Entity entity = entity(State.NEW);
-        Other other = new Other(EntityIds.STRANGER);
+        Other other = new Other(EntityId.STRANGER.text());
         List<TransitionRecord<?, ?, ?>> mixed = List.of(foreign(other), hop(entity, State.NEW, State.READY, 0));
         TransitionRecordsAssert view = TransitionRecordsAssert.assertThat(mixed);
         view.hasSize(2);
@@ -232,8 +229,8 @@ class RecordAssertionsTest {
 
     @Test
     void selectionIsByReferenceNotByEquality() {
-        Other other = new Other(EntityIds.STRANGER);
-        Other twin = new Other(EntityIds.STRANGER);
+        Other other = new Other(EntityId.STRANGER.text());
+        Other twin = new Other(EntityId.STRANGER.text());
         assertEquals(other, twin);
         assertNotSame(other, twin);
         TransitionRecordsAssert view = TransitionRecordsAssert.assertThat(List.of(foreign(other)));
@@ -244,7 +241,7 @@ class RecordAssertionsTest {
     @Test
     void anEntityWithNoRecordsSelectsAnEmptyViewRatherThanFailing() {
         Entity entity = entity(State.NEW);
-        Entity absent = new Entity(EntityIds.ABSENT, State.NEW);
+        Entity absent = new Entity(EntityId.ABSENT.text(), State.NEW);
         TypedRecordsAssert<Entity, State, Id> selected = TransitionRecordsAssert
                 .assertThat(List.of(hop(entity, State.NEW, State.READY, 0)))
                 .forEntity(TestDomain.KEY, absent);
@@ -334,11 +331,10 @@ class RecordAssertionsTest {
 
     @Test
     void aRecordOfAnotherMachineIsNeverCastIntoThisOne() {
-        Other other = new Other(EntityIds.STRANGER);
+        Other other = new Other(EntityId.STRANGER.text());
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> CheckedTypes.record(TestDomain.KEY, foreign(other)));
-        assertEquals("record does not belong to the machine: key expected " + TestDomain.KEY
-                + " but was " + OTHERS, error.getMessage());
+        assertEquals(notOfTheMachine(Property.KEY, TestDomain.KEY, OTHERS), error.getMessage());
     }
 
     @Test
@@ -346,12 +342,12 @@ class RecordAssertionsTest {
         @SuppressWarnings("unchecked")
         MachineKey<Other, State, Id> disguised =
                 (MachineKey<Other, State, Id>) (MachineKey<?, ?, ?>) TestDomain.KEY;
-        TransitionRecord<Other, State, Id> corrupt = new TransitionRecord<>(disguised, new Other(EntityIds.STRANGER),
+        TransitionRecord<Other, State, Id> corrupt =
+                new TransitionRecord<>(disguised, new Other(EntityId.STRANGER.text()),
                 State.NEW, Id.PREPARE, State.READY, TransitionKind.MOVE, Optional.empty(), 0);
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> CheckedTypes.record(TestDomain.KEY, corrupt));
-        assertEquals("record does not belong to the machine: entity expected " + Entity.class
-                + " but was " + corrupt.entity(), error.getMessage());
+        assertEquals(notOfTheMachine(Property.ENTITY, Entity.class, corrupt.entity()), error.getMessage());
     }
 
     @Test
@@ -364,8 +360,7 @@ class RecordAssertionsTest {
                 Optional.empty(), 0);
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> CheckedTypes.record(TestDomain.KEY, corrupt));
-        assertEquals("record does not belong to the machine: states expected " + State.class
-                + " but was " + List.of(Flag.OFF, Flag.ON), error.getMessage());
+        assertEquals(notOfTheMachine(Property.STATES, State.class, List.of(Flag.OFF, Flag.ON)), error.getMessage());
     }
 
     @Test
@@ -378,8 +373,7 @@ class RecordAssertionsTest {
                 Optional.empty(), 0);
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> CheckedTypes.record(TestDomain.KEY, corrupt));
-        assertEquals("record does not belong to the machine: transitions expected " + Id.class
-                + " but was " + Switch.FLIP, error.getMessage());
+        assertEquals(notOfTheMachine(Property.TRANSITIONS, Id.class, Switch.FLIP), error.getMessage());
     }
 
     // --- a subject built by hand may hold a null element --------------------------------------------
@@ -477,8 +471,8 @@ class RecordAssertionsTest {
 
     @Test
     void journalEntrySelectsTheEntityByReferenceNotByEquality() {
-        Other other = new Other(EntityIds.STRANGER);
-        Other twin = new Other(EntityIds.STRANGER);
+        Other other = new Other(EntityId.STRANGER.text());
+        Other twin = new Other(EntityId.STRANGER.text());
         assertEquals(other, twin);
         assertNotSame(other, twin);
         JournalAssert view = JournalAssert.assertThat(List.of(
@@ -495,7 +489,7 @@ class RecordAssertionsTest {
 
     @Test
     void journalEntryComparesTheMachineKey() {
-        Other other = new Other(EntityIds.STRANGER);
+        Other other = new Other(EntityId.STRANGER.text());
         List<ActionRecord> journal = List.of(
                 new ActionRecord(OTHERS, other, Flag.OFF, Switch.FLIP, Flag.ON, FLIP_ACTION, 0,
                 ActionStatus.OK));
@@ -531,7 +525,7 @@ class RecordAssertionsTest {
     void aFailedOutcomeExposesTheHopsItCommitted() {
         Entity entity = entity(State.NEW);
         Outcome<Entity, State, Id> outcome = new Outcome.Failed<>(entity, State.NEW, Id.PREPARE,
-                State.READY, Id.RECOVER, State.FAILED, Reasons.BOOM, Optional.empty(),
+                State.READY, Id.RECOVER, State.FAILED, Reason.BOOM.text(), Optional.empty(),
                 List.of(hop(entity, State.NEW, State.FAILED, 0)), List.of());
         TransitionRecordsAssert records = OutcomeAssert.assertThat(outcome).isFailed().records();
         assertSame(records, records.hasSize(1));
@@ -670,8 +664,8 @@ class RecordAssertionsTest {
      */
     @Test
     void everyHopOfACascadeIsRecordedWithTheIdentifierThatSelectedIt() {
-        Box box = new Box(BOX_ID, Crate.OPEN);
-        Tag tag = new Tag(TAG_ID, TagState.LOOSE, box);
+        Box box = new Box(EntityId.BOX.text(), Crate.OPEN);
+        Tag tag = new Tag(EntityId.TAG.text(), TagState.LOOSE, box);
         sealBox = (TransitionContext<Box, Crate, Handling> ctx) -> {
             ctx.cascade(TAGS, tag, Sticking.STICK);
             return ActionOutcome.ok();
@@ -699,8 +693,8 @@ class RecordAssertionsTest {
      */
     @Test
     void aCascadeBackIntoAnEntityInFlightAbortsAsACascadeCycle() {
-        Box box = new Box(BOX_ID, Crate.OPEN);
-        Tag tag = new Tag(TAG_ID, TagState.LOOSE, box);
+        Box box = new Box(EntityId.BOX.text(), Crate.OPEN);
+        Tag tag = new Tag(EntityId.TAG.text(), TagState.LOOSE, box);
         sealBox = (TransitionContext<Box, Crate, Handling> ctx) -> {
             ctx.cascade(TAGS, tag, Sticking.STICK);
             return ActionOutcome.ok();
@@ -728,11 +722,11 @@ class RecordAssertionsTest {
      */
     @Test
     void aParentThatFailsAfterACascadeJournalsWhatItNeverCommitted() {
-        Box box = new Box(BOX_ID, Crate.OPEN);
-        Tag tag = new Tag(TAG_ID, TagState.LOOSE, box);
+        Box box = new Box(EntityId.BOX.text(), Crate.OPEN);
+        Tag tag = new Tag(EntityId.TAG.text(), TagState.LOOSE, box);
         dropBox = (TransitionContext<Box, Crate, Handling> ctx) -> {
             ctx.cascadeAll(TAGS, List.of(tag), Sticking.STICK, CascadePolicy.FAIL_FAST);
-            return ActionOutcome.failed(Reasons.CHANGE_OF_MIND);
+            return ActionOutcome.failed(Reason.CHANGE_OF_MIND.text());
         };
         stickTag = (TransitionContext<Tag, TagState, Sticking> ctx) -> ActionOutcome.ok();
 
@@ -869,6 +863,11 @@ class RecordAssertionsTest {
         return new ActionRecord(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY, PREPARE_ACTION,
                 1,
                 status);
+    }
+
+    /** The answer about a record whose {@code part} is {@code actual} where the machine's key names {@code expected}. */
+    private static String notOfTheMachine(Property part, Object expected, Object actual) {
+        return "record does not belong to the machine: " + part + " expected " + expected + " but was " + actual;
     }
 
     private static void assertEntryMiss(JournalAssert view, Entity entity, State from, Id transition, State to,

@@ -7,8 +7,8 @@ import static io.github.graphmaquina.test.fixtures.CallbackNames.NOTIFY_HOOK;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.REMOTE_GUARD;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.SECOND_GUARD;
-import static io.github.graphmaquina.test.fixtures.TestDomain.FINISH_ONLY;
-import static io.github.graphmaquina.test.fixtures.TestDomain.PREPARE_FIRST;
+import static io.github.graphmaquina.test.fixtures.Policy.FINISH_ONLY;
+import static io.github.graphmaquina.test.fixtures.Policy.PREPARE_FIRST;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -611,8 +611,8 @@ class TransitionAssertionsTest {
     private static GraphDefinition<Entity, State, Id> syncActionWithAsyncGuard() {
         return StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, PREPARE_FIRST)
-                .statePolicy(State.READY, FINISH_ONLY)
+                .statePolicy(State.NEW, PREPARE_FIRST.text())
+                .statePolicy(State.READY, FINISH_ONLY.text())
                 .transition(Id.PREPARE, State.NEW, State.READY)
                     .action(PREPARE_ACTION.value(), ctx -> ActionOutcome.ok())
                     .asyncGuard(REMOTE_GUARD.value(), ctx -> CompletableFuture.completedFuture(GuardResult.pass()))
@@ -625,8 +625,8 @@ class TransitionAssertionsTest {
     private static GraphDefinition<Entity, State, Id> parallelGraph() {
         return StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, PREPARE_FIRST)
-                .statePolicy(State.READY, FINISH_ONLY)
+                .statePolicy(State.NEW, PREPARE_FIRST.text())
+                .statePolicy(State.READY, FINISH_ONLY.text())
                 .transition(Id.PREPARE, State.NEW, State.READY)
                     .action(PREPARE_ACTION.value(), ctx -> ActionOutcome.ok()).endTransition()
                 .transition(Id.ABANDON, State.NEW, State.READY)
@@ -639,8 +639,8 @@ class TransitionAssertionsTest {
     private static GraphDefinition<Entity, State, Id> graphWithRepeatedFailureClasses() {
         return StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, PREPARE_FIRST)
-                .statePolicy(State.READY, FINISH_ONLY)
+                .statePolicy(State.NEW, PREPARE_FIRST.text())
+                .statePolicy(State.READY, FINISH_ONLY.text())
                 .transition(Id.PREPARE, State.NEW, State.READY)
                     .action(PREPARE_ACTION.value(), ctx -> ActionOutcome.ok())
                     .onFailure(Id.RECOVER)
@@ -656,8 +656,8 @@ class TransitionAssertionsTest {
     private static GraphDefinition<Entity, State, Id> graphWithOtherHookAndFailureClass() {
         return StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, PREPARE_FIRST)
-                .statePolicy(State.READY, FINISH_ONLY)
+                .statePolicy(State.NEW, PREPARE_FIRST.text())
+                .statePolicy(State.READY, FINISH_ONLY.text())
                 .transition(Id.PREPARE, State.NEW, State.READY)
                     .asyncAction(PREPARE_ACTION.value(), ctx -> CompletableFuture.completedFuture(ActionOutcome.ok()))
                     .guard(FIRST_GUARD.value(), ctx -> GuardResult.pass())
@@ -673,8 +673,8 @@ class TransitionAssertionsTest {
     private static GraphDefinition<Entity, State, Id> graphWhoseCallbacksFail() {
         return StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, PREPARE_FIRST)
-                .statePolicy(State.READY, FINISH_ONLY)
+                .statePolicy(State.NEW, PREPARE_FIRST.text())
+                .statePolicy(State.READY, FINISH_ONLY.text())
                 .transition(Id.PREPARE, State.NEW, State.READY)
                     .asyncAction(PREPARE_ACTION.value(), ctx -> { throw new AssertionError("the action ran"); })
                     .guard(FIRST_GUARD.value(), ctx -> { throw new AssertionError("the guard ran"); })

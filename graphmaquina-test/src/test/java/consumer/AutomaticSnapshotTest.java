@@ -2,8 +2,8 @@ package consumer;
 
 import static consumer.SnapshotChanges.HEADER;
 import static consumer.SnapshotChanges.TRUE;
-import static io.github.graphmaquina.test.fixtures.TestDomain.FINISH_ONLY;
-import static io.github.graphmaquina.test.fixtures.TestDomain.PREPARE_FIRST;
+import static io.github.graphmaquina.test.fixtures.Policy.FINISH_ONLY;
+import static io.github.graphmaquina.test.fixtures.Policy.PREPARE_FIRST;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -118,7 +118,7 @@ class AutomaticSnapshotTest {
                 GraphSnapshot.capture(refusingAutomaticFrom(none)).serialize());
         GraphDefinition<Entity, State, Id> single = StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, PREPARE_FIRST).statePolicy(State.READY, FINISH_ONLY)
+                .statePolicy(State.NEW, PREPARE_FIRST.text()).statePolicy(State.READY, FINISH_ONLY.text())
                 .transition(Id.PREPARE, State.NEW, State.READY).automatic().endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).automatic().endTransition()

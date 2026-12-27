@@ -33,7 +33,8 @@ import io.github.graphmaquina.test.CommitFailureAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.InvalidGraphAssert;
 import io.github.graphmaquina.test.TransitionFailureAssert;
-import io.github.graphmaquina.test.fixtures.EntityIds;
+import io.github.graphmaquina.test.fixtures.EntityId;
+import io.github.graphmaquina.test.fixtures.Policy;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -149,7 +150,7 @@ class EngineFailureAssertionsTest {
         IllegalStateException setterFailure = new IllegalStateException("setter wrote then failed");
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, Reasons.UNREAD_POLICY).statePolicy(State.READY, Reasons.UNREAD_POLICY)
+                .statePolicy(State.NEW, Policy.UNREAD.text()).statePolicy(State.READY, Policy.UNREAD.text())
                 .transition(Id.PREPARE, State.NEW, State.READY).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
@@ -175,7 +176,7 @@ class EngineFailureAssertionsTest {
      */
     @Test
     void aSetterThatThrowsLeavesTheEarlierWriteApplied() {
-        Parcel parcel = new Parcel(EntityIds.PARCEL, ParcelStatus.HELD);
+        Parcel parcel = new Parcel(EntityId.PARCEL.text(), ParcelStatus.HELD);
         Label label = new Label("l1", LabelStatus.BLANK);
         IllegalStateException boom = new IllegalStateException("the label store is down");
         label.failOnWrite(boom);
@@ -203,7 +204,7 @@ class EngineFailureAssertionsTest {
      */
     @Test
     void aCollectedCascadeAggregatesOneErrorPerForbiddenElement() {
-        Parcel parcel = new Parcel(EntityIds.PARCEL, ParcelStatus.HELD);
+        Parcel parcel = new Parcel(EntityId.PARCEL.text(), ParcelStatus.HELD);
         Label first = new Label("l1", LabelStatus.VOID);
         Label second = new Label("l2", LabelStatus.VOID);
         send = (TransitionContext<Parcel, ParcelStatus, Delivery> ctx) -> {
@@ -217,7 +218,7 @@ class EngineFailureAssertionsTest {
             CascadeAbortAssert view = TransitionFailureAssert.assertThat(failure).isCascadeAbort();
             assertSame(view, view.hasErrorCount(2).hasNoCause());
             view.error(0).atUnresolved(LABELS, first, LabelStatus.VOID, Printing.PRINT).hasNoAction()
-                    .hasCascadePathExactly(List.of(new CascadeStep(PARCELS, Optional.of(EntityIds.PARCEL))));
+                    .hasCascadePathExactly(List.of(new CascadeStep(PARCELS, Optional.of(EntityId.PARCEL.text()))));
             view.error(1).atUnresolved(LABELS, second, LabelStatus.VOID, Printing.PRINT).hasNoAction();
             view.journal().hasActionsExactly(SEND_ACTION).hasStatusesExactly(ActionStatus.THREW);
             TransitionFailureAssert.assertThat(failure).isAbort()
@@ -234,8 +235,8 @@ class EngineFailureAssertionsTest {
      */
     @Test
     void aHookThatThrowsArrivesWithTheEntityAlreadyMoved() {
-        Parcel parcel = new Parcel(EntityIds.PARCEL, ParcelStatus.HELD);
-        IllegalStateException boom = new IllegalStateException(Reasons.AUDIT_DOWN);
+        Parcel parcel = new Parcel(EntityId.PARCEL.text(), ParcelStatus.HELD);
+        IllegalStateException boom = new IllegalStateException(Reason.AUDIT_DOWN.text());
         send = (TransitionContext<Parcel, ParcelStatus, Delivery> ctx) -> ActionOutcome.ok();
         audit = (Parcel sent) -> { throw boom; };
 
@@ -254,8 +255,9 @@ class EngineFailureAssertionsTest {
     /** An action that fails without an onFailure route aborts: nothing moved, and the journal says so. */
     @Test
     void anActionThatFailsWithoutARouteAbortsAndLeavesEverythingWhereItWas() {
-        Parcel parcel = new Parcel(EntityIds.PARCEL, ParcelStatus.HELD);
-        send = (TransitionContext<Parcel, ParcelStatus, Delivery> ctx) -> ActionOutcome.failed(Reasons.CHANGE_OF_MIND);
+        Parcel parcel = new Parcel(EntityId.PARCEL.text(), ParcelStatus.HELD);
+        send = (TransitionContext<Parcel, ParcelStatus, Delivery> ctx) ->
+                ActionOutcome.failed(Reason.CHANGE_OF_MIND.text());
 
         try (MachineRegistry registry = registry()) {
             Throwable failure = TransitionFailureAssert.captureFailure(
@@ -263,7 +265,7 @@ class EngineFailureAssertionsTest {
             TransitionFailureAssert.assertThat(failure).isAbort()
                     .at(PARCELS, parcel, ParcelStatus.HELD, Delivery.SEND, ParcelStatus.SENT)
                     .hasActionNamed(SEND_ACTION)
-                    .hasCascadePathExactly(List.of(new CascadeStep(PARCELS, Optional.of(EntityIds.PARCEL))))
+                    .hasCascadePathExactly(List.of(new CascadeStep(PARCELS, Optional.of(EntityId.PARCEL.text()))))
                     .journal().hasActionsExactly(SEND_ACTION).hasStatusesExactly(ActionStatus.FAILED);
             assertEquals(ParcelStatus.HELD, parcel.status());
         }
@@ -379,8 +381,8 @@ class EngineFailureAssertionsTest {
     private static MachineRegistry pingPong(int maxWatchChain) {
         GraphDefinition<Doc, Phase, Step> graph = StateGraph.define(DOCS)
                 .initial(Phase.DRAFT).terminal(Phase.ARCHIVED).allowsCycle(Phase.REVIEW)
-                .statePolicy(Phase.DRAFT, Reasons.UNREAD_POLICY).statePolicy(Phase.REVIEW,
-                        Reasons.UNREAD_POLICY).statePolicy(Phase.PUBLISHED, Reasons.UNREAD_POLICY)
+                .statePolicy(Phase.DRAFT, Policy.UNREAD.text()).statePolicy(Phase.REVIEW, Policy.UNREAD.text())
+                .statePolicy(Phase.PUBLISHED, Policy.UNREAD.text())
                 .transition(Step.SUBMIT, Phase.DRAFT, Phase.REVIEW).endTransition()
                 .transition(Step.SEND_BACK, Phase.REVIEW, Phase.DRAFT).endTransition()
                 .transition(Step.PUBLISH, Phase.REVIEW, Phase.PUBLISHED).endTransition()

@@ -21,7 +21,7 @@ import io.github.graphmaquina.test.fixtures.Checkout.OrderState;
 import io.github.graphmaquina.test.fixtures.Checkout.Payment;
 import io.github.graphmaquina.test.fixtures.Checkout.PaymentChange;
 import io.github.graphmaquina.test.fixtures.Checkout.PaymentState;
-import io.github.graphmaquina.test.fixtures.EntityIds;
+import io.github.graphmaquina.test.fixtures.EntityId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -42,15 +42,15 @@ class StartAssertionsTest {
             MachineKey.of(Twin.class, PaymentState.class, PaymentChange.class);
     private static final Context FOR_PAYMENTS = Context.STARTS.forKey(Checkout.PAYMENTS);
 
-    private final Payment payment = new Payment(EntityIds.PARCEL, PaymentState.DECLINED);
-    private final Order order = new Order("o1", payment);
+    private final Payment payment = new Payment(EntityId.PARCEL.text(), PaymentState.DECLINED);
+    private final Order order = new Order(EntityId.ORDER.text(), payment);
 
     // --- the premise of this view: identity, not equality, selects a child --------------------------
 
     @Test
     void selectionKeepsTheChildsIdentity() {
-        Twin child = new Twin(EntityIds.SAME);
-        Twin twin = new Twin(EntityIds.SAME);
+        Twin child = new Twin(EntityId.SAME.text());
+        Twin twin = new Twin(EntityId.SAME.text());
         assertEquals(child, twin);
         assertNotSame(child, twin);
         List<SubmachineStart<?, ?, ?>> starts = List.of(new SubmachineStart<>(TWINS, child, PaymentState.DECLINED,
@@ -102,8 +102,8 @@ class StartAssertionsTest {
 
     @Test
     void selectionSkipsStartsOfAnotherMachineOrAnotherChild() {
-        Payment other = new Payment(EntityIds.OTHER_PARCEL, PaymentState.AUTHORIZING);
-        Twin twin = new Twin(EntityIds.PARCEL);
+        Payment other = new Payment(EntityId.OTHER_PARCEL.text(), PaymentState.AUTHORIZING);
+        Twin twin = new Twin(EntityId.PARCEL.text());
         StartsAssert view = StartsAssert.assertThat(List.of(
                 new SubmachineStart<>(TWINS, twin, PaymentState.DECLINED, PaymentState.AUTHORIZING,
                         Checkout.ORDERS, order, OrderState.PAYING, 0),
@@ -182,7 +182,7 @@ class StartAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.byParent(otherKey, order, PaymentState.AUTHORIZING)),
                 context, Property.PARENT_KEY, otherKey, Checkout.ORDERS);
-        Order other = new Order("o1", new Payment(EntityIds.PARCEL, PaymentState.DECLINED));
+        Order other = new Order(EntityId.ORDER.text(), new Payment(EntityId.PARCEL.text(), PaymentState.DECLINED));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.byParent(Checkout.ORDERS, other, OrderState.PAYING)),
                 context, Property.PARENT, other, order);

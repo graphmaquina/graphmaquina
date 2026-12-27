@@ -2,8 +2,8 @@ package consumer;
 
 import static consumer.GraphAssertionErrors.assertFailure;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.FINISH_ACTION;
-import static io.github.graphmaquina.test.fixtures.TestDomain.FINISH_ONLY;
-import static io.github.graphmaquina.test.fixtures.TestDomain.PREPARE_FIRST;
+import static io.github.graphmaquina.test.fixtures.Policy.FINISH_ONLY;
+import static io.github.graphmaquina.test.fixtures.Policy.PREPARE_FIRST;
 import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -23,7 +23,7 @@ import io.github.graphmaquina.test.AutomaticStepsAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.OutcomeAssert;
 import io.github.graphmaquina.test.TypedAutomaticStepsAssert;
-import io.github.graphmaquina.test.fixtures.EntityIds;
+import io.github.graphmaquina.test.fixtures.EntityId;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -49,7 +49,7 @@ class AutomaticStepsAssertionsTest {
     void directAndRecursiveChecksHaveDifferentScopes() {
         Entity entity = entity(State.READY);
         AutomaticStep.Aborted aborted =
-                new AutomaticStep.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reasons.DOWN));
+                new AutomaticStep.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reason.DOWN.text()));
         List<AutomaticStep> steps = List.of(done(entity, withSteps(entity, aborted)));
         AutomaticStepsAssert.assertThat(steps).hasNoAborted();
         assertThrows(GraphAssertionError.class, () -> AutomaticStepsAssert.assertThat(steps).hasNoAbortedRecursively());
@@ -63,7 +63,7 @@ class AutomaticStepsAssertionsTest {
     void sizeIsReadOffTheWholeList() {
         Entity entity = entity(State.READY);
         AutomaticStepsAssert view = AutomaticStepsAssert.assertThat(List.of(done(entity, applied(entity)),
-                new AutomaticStep.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reasons.DOWN))));
+                new AutomaticStep.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reason.DOWN.text()))));
         assertSame(view, view.hasSize(2));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasSize(1)), Context.AUTOMATIC_STEPS,
                 Property.SIZE, 1, 2);
@@ -86,7 +86,7 @@ class AutomaticStepsAssertionsTest {
         List<AutomaticStep> mutable = new ArrayList<>();
         mutable.add(done(entity, applied(entity)));
         AutomaticStepsAssert view = AutomaticStepsAssert.assertThat(mutable);
-        mutable.add(new AutomaticStep.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reasons.DOWN)));
+        mutable.add(new AutomaticStep.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reason.DOWN.text())));
         mutable.clear();
         view.hasSize(1);
         view.hasNoAborted();
@@ -96,7 +96,7 @@ class AutomaticStepsAssertionsTest {
     @Test
     void hasNoAbortedNamesThePositionAndCarriesTheCause() {
         Entity entity = entity(State.READY);
-        IllegalStateException cause = new IllegalStateException(Reasons.DOWN);
+        IllegalStateException cause = new IllegalStateException(Reason.DOWN.text());
         AutomaticStepsAssert view = AutomaticStepsAssert.assertThat(List.of(done(entity, applied(entity)),
                 new AutomaticStep.Aborted(TestDomain.KEY, entity, cause)));
         GraphAssertionError error = assertThrows(GraphAssertionError.class, view::hasNoAborted);
@@ -108,7 +108,7 @@ class AutomaticStepsAssertionsTest {
     @Test
     void hasNoAbortedRecursivelyNamesThePathDownToTheNearestAbort() {
         Entity entity = entity(State.READY);
-        IllegalStateException cause = new IllegalStateException(Reasons.DOWN);
+        IllegalStateException cause = new IllegalStateException(Reason.DOWN.text());
         AutomaticStep.Aborted aborted = new AutomaticStep.Aborted(TestDomain.KEY, entity, cause);
         Outcome<Entity, State, Id> inner = withSteps(entity, done(entity, applied(entity)), aborted);
         AutomaticStepsAssert view = AutomaticStepsAssert.assertThat(List.of(done(entity, inner)));
@@ -159,7 +159,8 @@ class AutomaticStepsAssertionsTest {
         Entity entity = entity(State.READY);
         TypedAutomaticStepsAssert<Entity, State, Id> view = AutomaticStepsAssert.assertThat(List.of(
                         done(entity, applied(entity)),
-                        new AutomaticStep.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reasons.DOWN))))
+                        new AutomaticStep.Aborted(TestDomain.KEY, entity,
+                                new IllegalStateException(Reason.DOWN.text()))))
                 .forEntity(TestDomain.KEY, entity);
         assertSame(view, view.hasSize(2));
         view.atIndex(0).isDone();
@@ -187,7 +188,8 @@ class AutomaticStepsAssertionsTest {
         Entity entity = entity(State.READY);
         AutomaticStepAssert<Entity, State, Id> done = single(done(entity, applied(entity)), entity);
         AutomaticStepAssert<Entity, State, Id> aborted = single(
-                new AutomaticStep.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reasons.DOWN)), entity);
+                new AutomaticStep.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reason.DOWN.text())),
+                entity);
         Context context = Context.AUTOMATIC_STEPS.forKey(TestDomain.KEY).then("[0]");
         done.isDone();
         aborted.isAborted();
@@ -202,7 +204,7 @@ class AutomaticStepsAssertionsTest {
         Entity entity = entity(State.READY);
         single(done(entity, applied(entity)), entity).isDone().outcome().isApplied().hasEntitySameAs(entity);
         Outcome<?, ?, ?> foreign =
-                new Outcome.Applied<>(EntityIds.FOREIGN, Other.A, Other.GO, Other.B, List.of(), List.of());
+                new Outcome.Applied<>(EntityId.FOREIGN.text(), Other.A, Other.GO, Other.B, List.of(), List.of());
         AutomaticStepAssert<Entity, State, Id> mismatched = single(done(entity, foreign), entity);
         assertThrows(IllegalArgumentException.class, () -> mismatched.isDone().outcome());
     }
@@ -210,7 +212,7 @@ class AutomaticStepsAssertionsTest {
     @Test
     void anAbortedStepMatchesItsCauseByTypeAndByReference() {
         Entity entity = entity(State.READY);
-        IllegalStateException cause = new IllegalStateException(Reasons.DOWN);
+        IllegalStateException cause = new IllegalStateException(Reason.DOWN.text());
         AbortedAutomaticStepAssert<Entity, State, Id> view =
                 single(new AutomaticStep.Aborted(TestDomain.KEY, entity, cause), entity).isAborted();
         Context context = Context.AUTOMATIC_STEPS.forKey(TestDomain.KEY).then("[0]");
@@ -218,7 +220,7 @@ class AutomaticStepsAssertionsTest {
         assertSame(view, view.hasCauseSameAs(cause));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasCause(IllegalArgumentException.class)),
                 context, Property.CAUSE, IllegalArgumentException.class, cause);
-        IllegalStateException twin = new IllegalStateException(Reasons.DOWN);
+        IllegalStateException twin = new IllegalStateException(Reason.DOWN.text());
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasCauseSameAs(twin)),
                 context, Property.CAUSE, twin, cause);
     }
@@ -260,7 +262,8 @@ class AutomaticStepsAssertionsTest {
         assertEquals(ArgumentError.NULL_ENTITY.message(),
                 assertThrows(NullPointerException.class, () -> view.forEntity(TestDomain.KEY, null)).getMessage());
         AbortedAutomaticStepAssert<Entity, State, Id> aborted = single(
-                new AutomaticStep.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reasons.DOWN)), entity)
+                new AutomaticStep.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reason.DOWN.text())),
+                entity)
                 .isAborted();
         assertEquals(ArgumentError.NULL_EXPECTED.message(),
                 assertThrows(NullPointerException.class, () -> aborted.hasCause(null)).getMessage());
@@ -280,7 +283,8 @@ class AutomaticStepsAssertionsTest {
         try (MachineRegistry registry = MachineRegistry.builder().add(StateMachines.from(
                         StateGraph.define(TestDomain.KEY).initial(State.NEW).terminal(State.DONE)
                                 .terminal(State.FAILED)
-                                .statePolicy(State.NEW, PREPARE_FIRST).statePolicy(State.READY, FINISH_ONLY)
+                                .statePolicy(State.NEW, PREPARE_FIRST.text())
+                                .statePolicy(State.READY, FINISH_ONLY.text())
                                 .transition(Id.PREPARE, State.NEW, State.READY).endTransition()
                                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                                 .transition(Id.FINISH, State.READY, State.DONE).automatic()

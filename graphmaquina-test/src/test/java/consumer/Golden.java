@@ -38,8 +38,8 @@ enum Golden {
         return new GoldenResource(path);
     }
 
-    /** The file that holds it when {@code root} is the source root. */
-    Path in(Path root) {
-        return root.resolve(path);
+    /** The file of its name under {@code directory}, which is the golden itself when that is the source root. */
+    Path in(Path directory) {
+        return directory.resolve(path);
     }
 }

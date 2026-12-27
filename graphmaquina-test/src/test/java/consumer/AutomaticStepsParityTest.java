@@ -35,8 +35,8 @@ class AutomaticStepsParityTest {
     }
 
     private static Outcome.Failed<Entity, State, Id> failed() {
-        return new Outcome.Failed<>(ENTITY, State.READY, Id.FINISH, State.DONE, Id.RECOVER, State.FAILED, Reasons.BOOM,
-                Optional.empty(), List.of(), List.of());
+        return new Outcome.Failed<>(ENTITY, State.READY, Id.FINISH, State.DONE, Id.RECOVER, State.FAILED,
+                Reason.BOOM.text(), Optional.empty(), List.of(), List.of());
     }
 
     /** An attempt whose only candidate, FINISH, was refused by its guard {@code open}. */

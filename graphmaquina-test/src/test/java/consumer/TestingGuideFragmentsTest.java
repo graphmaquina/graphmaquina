@@ -34,9 +34,6 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class TestingGuideFragmentsTest {
 
-    /** The page, as the failures of this test call it. */
-    private static final String TESTING_GUIDE = "the testing guide";
-
     /** The class that {@link #HEADER} declares, and the last line its {@code main} prints. */
     private static final String SAMPLES_CLASS = "TestingFragments";
     private static final String SAMPLES_MARKER = "TESTING_GUIDE_OK";
@@ -574,7 +571,7 @@ class TestingGuideFragmentsTest {
 
     /** Fails unless the section under {@code heading} holds exactly {@code expected} java blocks. */
     private static void assertBlockCount(List<String> page, String heading, int expected) {
-        MarkdownPage.assertJavaBlocks(page, heading, expected, TESTING_GUIDE);
+        MarkdownPage.assertJavaBlocks(page, heading, expected, MarkdownPage.Title.TESTING_GUIDE);
     }
 
     /**
@@ -582,7 +579,7 @@ class TestingGuideFragmentsTest {
      * Headings are matched outside code fences only. Fails when the block is missing or blank.
      */
     private static String blockAfter(List<String> page, String heading, int n) {
-        return MarkdownPage.javaBlock(page, heading, n, TESTING_GUIDE);
+        return MarkdownPage.javaBlock(page, heading, n, MarkdownPage.Title.TESTING_GUIDE);
     }
 
     /** Resolves one staged jar without allowing project classes onto the sample class path. */

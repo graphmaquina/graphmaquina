@@ -21,7 +21,7 @@ import io.github.graphmaquina.test.fixtures.Checkout.OrderChange;
 import io.github.graphmaquina.test.fixtures.Checkout.OrderState;
 import io.github.graphmaquina.test.fixtures.Checkout.Payment;
 import io.github.graphmaquina.test.fixtures.Checkout.PaymentState;
-import io.github.graphmaquina.test.fixtures.EntityIds;
+import io.github.graphmaquina.test.fixtures.EntityId;
 import io.github.graphmaquina.test.fixtures.Parcels;
 import io.github.graphmaquina.test.fixtures.Parcels.Move;
 import io.github.graphmaquina.test.fixtures.Parcels.Parcel;
@@ -139,7 +139,7 @@ class TrailAssertionsTest {
                     .forEntity(Checkout.ORDERS, order).single()
                     .from(OrderState.CART).hasTransition(OrderChange.CHECKOUT).to(OrderState.PAYING);
         }
-        Parcel held = new Parcel(EntityIds.OTHER_PARCEL, Spot.SHIPPED);
+        Parcel held = new Parcel(EntityId.OTHER_PARCEL.text(), Spot.SHIPPED);
         List<FlowEntry> aborted = assertThrows(CallFailedException.class,
                 () -> Parcels.machine(Parcels.ticking()).execute(held, Move.HOLD)).flow().trail();
         TransitionRecordsAssert hops = TrailAssert.assertThat(aborted).hasSize(2).hops();
@@ -204,7 +204,7 @@ class TrailAssertionsTest {
                 Context.TRAIL, Property.LAST_ENTRY, FlowEntry.Rejected.class, aborted.get(1));
 
         checkout.audit = (Order audited) -> {
-            throw new IllegalStateException(Reasons.AUDIT_DOWN);
+            throw new IllegalStateException(Reason.AUDIT_DOWN.text());
         };
         Order order = new Order("o2", new Payment("pay2", PaymentState.DECLINED));
         try (MachineRegistry registry = checkout.registry(Parcels.ticking())) {
@@ -330,26 +330,26 @@ class TrailAssertionsTest {
 
     /** The trail of a new parcel shipped on a ticking clock: one hop, {@code SHIP}, one second after the epoch. */
     private static List<FlowEntry> shipping() {
-        return Parcels.machine(Parcels.ticking()).execute(new Parcel(EntityIds.PARCEL, Spot.PACKED),
+        return Parcels.machine(Parcels.ticking()).execute(new Parcel(EntityId.PARCEL.text(), Spot.PACKED),
                 Move.SHIP).flow().trail();
     }
 
     /** The trail of a shipped parcel whose {@code DELIVER} its guard rejects, on a ticking clock: the rejection. */
     private static List<FlowEntry> delivering() {
-        return Parcels.machine(Parcels.ticking()).execute(new Parcel(EntityIds.OTHER_PARCEL, Spot.SHIPPED),
+        return Parcels.machine(Parcels.ticking()).execute(new Parcel(EntityId.OTHER_PARCEL.text(), Spot.SHIPPED),
                 Move.DELIVER).flow().trail();
     }
 
     /** The trail of a shipped parcel whose {@code HOLD} aborts: its hop, then the failure, both on {@code clock}. */
     private static List<FlowEntry> holding(InstantSource clock) {
-        Parcel shipped = new Parcel(EntityIds.OTHER_PARCEL, Spot.SHIPPED);
+        Parcel shipped = new Parcel(EntityId.OTHER_PARCEL.text(), Spot.SHIPPED);
         return assertThrows(CallFailedException.class, () -> Parcels.machine(clock).execute(shipped, Move.HOLD))
                 .flow().trail();
     }
 
     /** The trail of a new order checked out on a ticking clock: its hop, then the start of its payment. */
     private List<FlowEntry> checkingOut() {
-        Order order = new Order("o1", new Payment("pay1", PaymentState.DECLINED));
+        Order order = new Order(EntityId.ORDER.text(), new Payment("pay1", PaymentState.DECLINED));
         try (MachineRegistry registry = checkout.registry(Parcels.ticking())) {
             return registry.of(Checkout.ORDERS).execute(order, OrderChange.CHECKOUT).flow().trail();
         }

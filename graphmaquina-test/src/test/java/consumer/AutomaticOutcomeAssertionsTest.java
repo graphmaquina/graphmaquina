@@ -22,7 +22,7 @@ import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.IgnoredOutcomeAssert;
 import io.github.graphmaquina.test.OutcomeAssert;
 import io.github.graphmaquina.test.RejectionsAssert;
-import io.github.graphmaquina.test.fixtures.EntityIds;
+import io.github.graphmaquina.test.fixtures.EntityId;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -39,8 +39,6 @@ import org.junit.jupiter.api.Test;
  * {@link AutomaticStepsAssertionsTest}.
  */
 class AutomaticOutcomeAssertionsTest {
-
-    private static final String PEER_ID = "p";
 
     private static final GuardName PEER_GUARD = new GuardName("peerGuard");
     private static final GuardName SIBLING_GUARD = new GuardName("siblingGuard");
@@ -104,10 +102,10 @@ class AutomaticOutcomeAssertionsTest {
     void aFailureOfAnotherMachineIsAProgrammingErrorNotAWrongAnswer() {
         Entity entity = entity(State.READY);
         Outcome<?, ?, ?> foreign =
-                new Outcome.Failed<>(EntityIds.FOREIGN, Other.A, Other.GO, Other.B, Other.GO, Other.B,
-                        Reasons.BOOM, Optional.empty(), List.of(), List.of());
+                new Outcome.Failed<>(EntityId.FOREIGN.text(), Other.A, Other.GO, Other.B, Other.GO, Other.B,
+                        Reason.BOOM.text(), Optional.empty(), List.of(), List.of());
         OutcomeAssert<Entity, State, Id> view =
-                OutcomeAssert.assertThat(withSteps(entity, done(EntityIds.FOREIGN, foreign)));
+                OutcomeAssert.assertThat(withSteps(entity, done(EntityId.FOREIGN.text(), foreign)));
         assertThrows(IllegalArgumentException.class, view::automaticFailure);
     }
 
@@ -138,7 +136,7 @@ class AutomaticOutcomeAssertionsTest {
     @Test
     void anAutomaticAbortIsFoundAndReadByItsCause() {
         Entity entity = entity(State.READY);
-        IllegalStateException cause = new IllegalStateException(Reasons.DOWN);
+        IllegalStateException cause = new IllegalStateException(Reason.DOWN.text());
         OutcomeAssert.assertThat(withSteps(entity, done(entity, applied(entity)),
                         new AutomaticStep.Aborted(TestDomain.KEY, entity, cause)))
                 .automaticAbort().hasCause(IllegalStateException.class).hasCauseSameAs(cause);
@@ -164,7 +162,7 @@ class AutomaticOutcomeAssertionsTest {
         Entity entity = entity(State.READY);
         OutcomeAssert<Entity, State, Id> clean = OutcomeAssert.assertThat(applied(entity));
         assertSame(clean, clean.hasNoAutomaticAbort());
-        IllegalStateException cause = new IllegalStateException(Reasons.DOWN);
+        IllegalStateException cause = new IllegalStateException(Reason.DOWN.text());
         OutcomeAssert<Entity, State, Id> broken = OutcomeAssert.assertThat(withSteps(entity,
                 new AutomaticStep.Aborted(TestDomain.KEY, entity, cause)));
         assertFailure(assertThrows(GraphAssertionError.class, broken::hasNoAutomaticAbort),
@@ -210,12 +208,13 @@ class AutomaticOutcomeAssertionsTest {
     @Test
     void aBlockOfAnotherMachineIsAProgrammingErrorNotAWrongAnswer() {
         Entity entity = entity(State.READY);
-        Outcome<?, ?, ?> foreign = new Outcome.Ignored<>(EntityIds.FOREIGN, Other.A, IgnoreReason.NO_CANDIDATE_ADMITTED,
-                List.of(new Eligibility.Ineligible<>(EntityIds.FOREIGN, Other.A, Other.GO, Reasons.REFUSED,
+        Outcome<?, ?, ?> foreign =
+                new Outcome.Ignored<>(EntityId.FOREIGN.text(), Other.A, IgnoreReason.NO_CANDIDATE_ADMITTED,
+                List.of(new Eligibility.Ineligible<>(EntityId.FOREIGN.text(), Other.A, Other.GO, Reason.REFUSED.text(),
                         RejectionKind.NO_TRANSITION,
                         Optional.empty())));
         OutcomeAssert<Entity, State, Id> view =
-                OutcomeAssert.assertThat(withSteps(entity, done(EntityIds.FOREIGN, foreign)));
+                OutcomeAssert.assertThat(withSteps(entity, done(EntityId.FOREIGN.text(), foreign)));
         assertThrows(IllegalArgumentException.class, view::automaticBlock);
     }
 
@@ -268,12 +267,15 @@ class AutomaticOutcomeAssertionsTest {
      */
     private static Outcome<Entity, State, Id> peerFirst(Entity entity, AutomaticStep... own) {
         Outcome<String, PeerState, PeerId> peerRun =
-                new Outcome.Applied<>(PEER_ID, PeerState.A, PeerId.GO, PeerState.B,
-                        List.of(), List.of(), List.of(), FlowView.empty(), List.of(new AutomaticStep.Done(PEER, PEER_ID,
-                        new Outcome.Failed<>(PEER_ID, PeerState.A, PeerId.GO, PeerState.B, PeerId.BACK, PeerState.B,
-                                        Reasons.BOOM, Optional.empty(), List.of(), List.of()))));
+                new Outcome.Applied<>(EntityId.PEER.text(), PeerState.A, PeerId.GO, PeerState.B,
+                        List.of(), List.of(), List.of(), FlowView.empty(),
+                        List.of(new AutomaticStep.Done(PEER, EntityId.PEER.text(),
+                                new Outcome.Failed<>(EntityId.PEER.text(), PeerState.A, PeerId.GO, PeerState.B,
+                                        PeerId.BACK, PeerState.B, Reason.BOOM.text(), Optional.empty(), List.of(),
+                                        List.of()))));
         return new Outcome.Applied<>(entity, State.NEW, Id.PREPARE, State.READY, List.of(),
-                List.of(new Reaction.Done(PEER, PEER_ID, peerRun)), List.of(), FlowView.empty(), List.of(own));
+                List.of(new Reaction.Done(PEER, EntityId.PEER.text(), peerRun)), List.of(), FlowView.empty(),
+                List.of(own));
     }
 
     private static String name(MachineKey<?, ?, ?> key) {
@@ -297,16 +299,16 @@ class AutomaticOutcomeAssertionsTest {
     @Test
     void aPeersBlockFoundFirstThroughAReactionDoesNotHideTheMachinesOwn() {
         Entity entity = entity(State.READY);
-        Outcome<String, PeerState, PeerId> peerBlocked = new Outcome.Ignored<>(PEER_ID, PeerState.A,
+        Outcome<String, PeerState, PeerId> peerBlocked = new Outcome.Ignored<>(EntityId.PEER.text(), PeerState.A,
                 IgnoreReason.NO_CANDIDATE_ADMITTED,
-                List.of(new Eligibility.Ineligible<>(PEER_ID, PeerState.A, PeerId.GO,
-                        Reasons.REFUSED, RejectionKind.GUARD, Optional.of(PEER_GUARD))));
+                List.of(new Eligibility.Ineligible<>(EntityId.PEER.text(), PeerState.A, PeerId.GO,
+                        Reason.REFUSED.text(), RejectionKind.GUARD, Optional.of(PEER_GUARD))));
         Outcome<String, PeerState, PeerId> peerRun =
-                new Outcome.Applied<>(PEER_ID, PeerState.A, PeerId.GO, PeerState.B,
+                new Outcome.Applied<>(EntityId.PEER.text(), PeerState.A, PeerId.GO, PeerState.B,
                         List.of(), List.of(), List.of(), FlowView.empty(),
-                        List.of(new AutomaticStep.Done(PEER, PEER_ID, peerBlocked)));
+                        List.of(new AutomaticStep.Done(PEER, EntityId.PEER.text(), peerBlocked)));
         Outcome<Entity, State, Id> outcome = new Outcome.Applied<>(entity, State.NEW, Id.PREPARE, State.READY,
-                List.of(), List.of(new Reaction.Done(PEER, PEER_ID, peerRun)), List.of(), FlowView.empty(),
+                List.of(), List.of(new Reaction.Done(PEER, EntityId.PEER.text(), peerRun)), List.of(), FlowView.empty(),
                 List.of(done(entity, blockedAttempt(entity))));
         OutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(outcome);
         IllegalArgumentException keyless = assertThrows(IllegalArgumentException.class, view::automaticBlock);
@@ -323,11 +325,11 @@ class AutomaticOutcomeAssertionsTest {
         IllegalStateException peerCause = new IllegalStateException("peer down");
         IllegalArgumentException ownCause = new IllegalArgumentException("own down");
         Outcome<String, PeerState, PeerId> peerRun =
-                new Outcome.Applied<>(PEER_ID, PeerState.A, PeerId.GO, PeerState.B,
+                new Outcome.Applied<>(EntityId.PEER.text(), PeerState.A, PeerId.GO, PeerState.B,
                         List.of(), List.of(), List.of(), FlowView.empty(),
-                        List.of(new AutomaticStep.Aborted(PEER, PEER_ID, peerCause)));
+                        List.of(new AutomaticStep.Aborted(PEER, EntityId.PEER.text(), peerCause)));
         Outcome<Entity, State, Id> outcome = new Outcome.Applied<>(entity, State.NEW, Id.PREPARE, State.READY,
-                List.of(), List.of(new Reaction.Done(PEER, PEER_ID, peerRun)), List.of(), FlowView.empty(),
+                List.of(), List.of(new Reaction.Done(PEER, EntityId.PEER.text(), peerRun)), List.of(), FlowView.empty(),
                 List.of(new AutomaticStep.Aborted(TestDomain.KEY, entity, ownCause)));
         OutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(outcome);
         view.automaticAbort().hasCauseSameAs(peerCause);
@@ -339,7 +341,7 @@ class AutomaticOutcomeAssertionsTest {
     void twoMachinesOfOneEntityAndOneStateEnumAreToldApartByTheirKeys() {
         Entity entity = entity(State.READY);
         Outcome.Failed<Entity, State, Id2> other = new Outcome.Failed<>(entity, State.READY, Id2.FINISH, State.DONE,
-                Id2.RECOVER, State.FAILED, Reasons.BOOM, Optional.empty(), List.of(), List.of());
+                Id2.RECOVER, State.FAILED, Reason.BOOM.text(), Optional.empty(), List.of(), List.of());
         OutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(withSteps(entity,
                 new AutomaticStep.Done(SIBLING, entity, other), done(entity, failed(entity))));
         assertThrows(IllegalArgumentException.class, view::automaticFailure);
@@ -351,7 +353,7 @@ class AutomaticOutcomeAssertionsTest {
     void aFailureOfTheSameEntityClassOverAnotherStateEnumIsNotTheMachinesOwn() {
         Entity entity = entity(State.READY);
         Outcome<?, ?, ?> foreign = new Outcome.Failed<>(entity, PeerState.A, PeerId.GO, PeerState.B, PeerId.BACK,
-                PeerState.B, Reasons.BOOM, Optional.empty(), List.of(), List.of());
+                PeerState.B, Reason.BOOM.text(), Optional.empty(), List.of(), List.of());
         OutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(withSteps(entity,
                 new AutomaticStep.Done(PEER, entity, foreign)));
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class, view::automaticFailure);
@@ -364,10 +366,10 @@ class AutomaticOutcomeAssertionsTest {
         Entity entity = entity(State.READY);
         MachineKey<String, State, Id> namesake = MachineKey.of(String.class, State.class, Id.class);
         Outcome<String, State, Id> foreign =
-                new Outcome.Failed<>(PEER_ID, State.READY, Id.FINISH, State.DONE, Id.RECOVER,
-                        State.FAILED, Reasons.BOOM, Optional.empty(), List.of(), List.of());
+                new Outcome.Failed<>(EntityId.PEER.text(), State.READY, Id.FINISH, State.DONE, Id.RECOVER,
+                        State.FAILED, Reason.BOOM.text(), Optional.empty(), List.of(), List.of());
         OutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(withSteps(entity,
-                new AutomaticStep.Done(namesake, PEER_ID, foreign)));
+                new AutomaticStep.Done(namesake, EntityId.PEER.text(), foreign)));
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class, view::automaticFailure);
         assertTrue(error.getMessage().contains("entity expected " + Entity.class + " but was p"), error.getMessage());
     }
@@ -378,7 +380,7 @@ class AutomaticOutcomeAssertionsTest {
         Entity entity = entity(State.READY);
         Outcome<Entity, State, Id2> foreign = new Outcome.Ignored<>(entity, State.READY,
                 IgnoreReason.NO_CANDIDATE_ADMITTED, List.of(new Eligibility.Ineligible<>(entity, State.READY,
-                        Id2.FINISH, Reasons.REFUSED, RejectionKind.GUARD, Optional.of(SIBLING_GUARD))));
+                        Id2.FINISH, Reason.REFUSED.text(), RejectionKind.GUARD, Optional.of(SIBLING_GUARD))));
         OutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(withSteps(entity,
                 new AutomaticStep.Done(SIBLING, entity, foreign)));
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class, view::automaticBlock);
@@ -391,7 +393,7 @@ class AutomaticOutcomeAssertionsTest {
         Entity entity = entity(State.READY);
         OutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(withSteps(entity,
                 done(entity, failed(entity)), done(entity, blockedAttempt(entity)),
-                new AutomaticStep.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reasons.DOWN))));
+                new AutomaticStep.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reason.DOWN.text()))));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.automaticFailure(PEER)),
                 Context.OUTCOME, Property.AUTOMATIC_FAILURE, "a failed automatic attempt of " + name(PEER), null);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.automaticBlock(PEER)),
@@ -450,8 +452,8 @@ class AutomaticOutcomeAssertionsTest {
     }
 
     private static Outcome.Failed<Entity, State, Id> failed(Entity entity) {
-        return new Outcome.Failed<>(entity, State.READY, Id.FINISH, State.DONE, Id.RECOVER, State.FAILED, Reasons.BOOM,
-                Optional.empty(), List.of(), List.of());
+        return new Outcome.Failed<>(entity, State.READY, Id.FINISH, State.DONE, Id.RECOVER, State.FAILED,
+                Reason.BOOM.text(), Optional.empty(), List.of(), List.of());
     }
 
     /** An attempt whose only candidate, FINISH, was refused by its guard {@code open}. */

@@ -26,6 +26,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -45,15 +46,17 @@ class TestDomainTest {
      * The declared edges, in the canonical order the definition keeps them: by origin, then identifier, then
      * destination. The fixture declares them in neither that order nor its reverse.
      */
-    private static final List<String> EXPECTED_EDGES =
-            List.of("NEW/PREPARE->READY", "NEW/RECOVER->FAILED", "READY/FINISH->DONE");
+    private static final List<Map.Entry<TransitionKey<State, Id>, State>> EXPECTED_EDGES = List.of(
+            Map.entry(new TransitionKey<>(State.NEW, Id.PREPARE), State.READY),
+            Map.entry(new TransitionKey<>(State.NEW, Id.RECOVER), State.FAILED),
+            Map.entry(new TransitionKey<>(State.READY, Id.FINISH), State.DONE));
 
     @Test
     void onlyTheDeclaredEdgesExistAndTheyKeepTheirCanonicalOrder() {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(TIMEOUT);
-        List<String> edges = new ArrayList<>();
+        List<Map.Entry<TransitionKey<State, Id>, State>> edges = new ArrayList<>();
         for (TransitionSpec<Entity, State, Id> spec : graph.transitions()) {
-            edges.add(spec.key() + "->" + spec.to().name());
+            edges.add(Map.entry(spec.key(), spec.to()));
         }
         assertEquals(EXPECTED_EDGES, edges);
         assertEquals(Optional.empty(), graph.findTransition(State.NEW, Id.ABANDON));
@@ -81,11 +84,11 @@ class TestDomainTest {
     @Test
     void everyStateCarriesTheRejectionPolicyItDeclaredOrTheGeneratedTerminalOne() {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(TIMEOUT);
-        assertEquals(TestDomain.PREPARE_FIRST, graph.policy(State.NEW).otherwise());
-        assertEquals(TestDomain.FINISH_ONLY, graph.policy(State.READY).otherwise());
-        assertEquals(TestDomain.DONE_IS_TERMINAL, graph.policy(State.DONE).otherwise());
-        assertEquals(TestDomain.FAILED_IS_TERMINAL, graph.policy(State.FAILED).otherwise());
-        assertEquals(TestDomain.PREPARE_FIRST, graph.policy(State.NEW).reasonFor(Id.ABANDON));
+        assertEquals(Policy.PREPARE_FIRST.text(), graph.policy(State.NEW).otherwise());
+        assertEquals(Policy.FINISH_ONLY.text(), graph.policy(State.READY).otherwise());
+        assertEquals(Policy.DONE_IS_TERMINAL.text(), graph.policy(State.DONE).otherwise());
+        assertEquals(Policy.FAILED_IS_TERMINAL.text(), graph.policy(State.FAILED).otherwise());
+        assertEquals(Policy.PREPARE_FIRST.text(), graph.policy(State.NEW).reasonFor(Id.ABANDON));
     }
 
     @Test
@@ -116,8 +119,8 @@ class TestDomainTest {
     private static GraphDefinition<Entity, State, Id> graphWithoutAsyncEdges() {
         return StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, TestDomain.PREPARE_FIRST)
-                .statePolicy(State.READY, TestDomain.FINISH_ONLY)
+                .statePolicy(State.NEW, Policy.PREPARE_FIRST.text())
+                .statePolicy(State.READY, Policy.FINISH_ONLY.text())
                 .transition(Id.PREPARE, State.NEW, State.READY).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()

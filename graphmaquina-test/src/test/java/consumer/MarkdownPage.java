@@ -14,6 +14,7 @@ import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 
 /**
  * The sections and fenced code blocks of a Markdown page, read the way the guides write them: a fence is skipped as a
@@ -23,6 +24,17 @@ final class MarkdownPage {
 
     /** A fenced block: its content, each line followed by a newline, and whether a closing line ended it. */
     record Block(String content, boolean closed) { }
+
+    /** What the failures of the tests call the page they read. */
+    @RequiredArgsConstructor
+    enum Title {
+
+        GUIDE("the guide"),
+        TESTING_GUIDE("the testing guide"),
+        PATTERNS_PAGE("the patterns page");
+
+        private final String text;
+    }
 
     private static final Pattern HEADING = Pattern.compile("^(#{1,6})(?: |$)");
 
@@ -70,9 +82,9 @@ final class MarkdownPage {
      * Fails unless the section that {@code heading} opens, as {@link #sectionBlocks} reads it, has {@code expected} java
      * blocks. The failure calls the page {@code title}.
      */
-    static void assertJavaBlocks(List<String> lines, String heading, int expected, String title) {
+    static void assertJavaBlocks(List<String> lines, String heading, int expected, Title title) {
         int actual = sectionBlocks(lines, heading, Language.JAVA).size();
-        assertEquals(expected, actual, title + "'s section '" + heading + "' has " + actual
+        assertEquals(expected, actual, title.text + "'s section '" + heading + "' has " + actual
                 + " java blocks; this test covers exactly " + expected + ": update the test to match the section");
     }
 
@@ -80,11 +92,11 @@ final class MarkdownPage {
      * Returns the {@code n}th java block, counted from 1, of the section that {@code heading} opens, as
      * {@link #sectionBlocks} reads it. Fails when the block is missing or blank, calling the page {@code title}.
      */
-    static String javaBlock(List<String> lines, String heading, int n, String title) {
+    static String javaBlock(List<String> lines, String heading, int n, Title title) {
         List<Block> blocks = sectionBlocks(lines, heading, Language.JAVA);
         String block = n <= blocks.size() ? blocks.get(n - 1).content() : "";
         assertFalse(block.isBlank(), "no non-blank java block number " + n + " after the heading '" + heading + "' of "
-                + title);
+                + title.text);
         return block;
     }
 

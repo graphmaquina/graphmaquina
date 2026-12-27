@@ -195,7 +195,7 @@ class GraphGoldensTest {
                 () -> GraphGoldens.assertMatches(TestDomain.graph(Duration.ofSeconds(1)),
                         Golden.GOLDEN_ABSENT.path(), READ_ONLY));
         assertEquals(Reported.EXISTING_GOLDEN, error.expected());
-        assertTrue(String.valueOf(error.actual()).contains(GoldenOptions.UPDATE_PROPERTY),
+        assertTrue(String.valueOf(error.actual()).contains(Reported.UPDATE_PROPERTY),
                 String.valueOf(error.actual()));
     }
 

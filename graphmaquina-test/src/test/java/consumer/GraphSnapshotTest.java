@@ -17,9 +17,9 @@ import static io.github.graphmaquina.test.fixtures.CallbackNames.PUBLISH_ACTION;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.READY_CONDITION;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.SECOND_GUARD;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.STALLED_CONDITION;
-import static io.github.graphmaquina.test.fixtures.TestDomain.DONE_IS_TERMINAL;
-import static io.github.graphmaquina.test.fixtures.TestDomain.FAILED_IS_TERMINAL;
-import static io.github.graphmaquina.test.fixtures.TestDomain.PREPARE_FIRST;
+import static io.github.graphmaquina.test.fixtures.Policy.DONE_IS_TERMINAL;
+import static io.github.graphmaquina.test.fixtures.Policy.FAILED_IS_TERMINAL;
+import static io.github.graphmaquina.test.fixtures.Policy.PREPARE_FIRST;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -32,6 +32,7 @@ import io.github.graphmaquina.api.RecoveryRule;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.test.fixtures.AutomaticDomain;
+import io.github.graphmaquina.test.fixtures.Policy;
 import io.github.graphmaquina.test.fixtures.SnapshotGraphs.Flow;
 import io.github.graphmaquina.test.fixtures.SnapshotGraphs.InvalidResponseException;
 import io.github.graphmaquina.test.fixtures.SnapshotGraphs.ProviderRejectedException;
@@ -197,11 +198,11 @@ class GraphSnapshotTest {
     void everyStateCarriesItsRejectionPolicy() {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.variant().build());
         Map<SnapshotPath, String> expected = new LinkedHashMap<>();
-        expected.put(path("/policies/DONE/otherwise"), DONE_IS_TERMINAL);
-        expected.put(path("/policies/FAILED/otherwise"), FAILED_IS_TERMINAL);
-        expected.put(path("/policies/NEW/otherwise"), PREPARE_FIRST);
-        expected.put(path("/policies/READY/otherwise"), SnapshotGraphs.ONLY_PREPARE);
-        expected.put(path("/policies/READY/rejects/PREPARE"), SnapshotGraphs.PREPARE_BELONGS_TO_NEW);
+        expected.put(path("/policies/DONE/otherwise"), DONE_IS_TERMINAL.text());
+        expected.put(path("/policies/FAILED/otherwise"), FAILED_IS_TERMINAL.text());
+        expected.put(path("/policies/NEW/otherwise"), PREPARE_FIRST.text());
+        expected.put(path("/policies/READY/otherwise"), Policy.ONLY_PREPARE.text());
+        expected.put(path("/policies/READY/rejects/PREPARE"), Policy.PREPARE_BELONGS_TO_NEW.text());
         assertEquals(expected, under(snapshot, "/policies/"));
     }
 

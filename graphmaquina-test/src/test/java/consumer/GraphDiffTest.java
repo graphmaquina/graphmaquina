@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.test.fixtures.Policy;
 import io.github.graphmaquina.test.fixtures.SnapshotGraphs.Flow;
 import io.github.graphmaquina.test.fixtures.SnapshotGraphs;
 import io.github.graphmaquina.test.fixtures.SnapshotGraphs.Gate;
@@ -163,7 +164,7 @@ class GraphDiffTest {
 
     @Test
     void theDefaultReasonOfAStateIsOneChange() {
-        assertEquals(List.of(change(path("/policies/READY/otherwise"), SnapshotGraphs.ONLY_PREPARE, "no way back")),
+        assertEquals(List.of(change(path("/policies/READY/otherwise"), Policy.ONLY_PREPARE.text(), "no way back")),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().policyReason("no way back").build()));
     }
@@ -171,7 +172,7 @@ class GraphDiffTest {
     @Test
     void theReasonDeclaredForOneIdentifierIsOneChange() {
         assertEquals(List.of(change(path("/policies/READY/rejects/PREPARE"),
-                        SnapshotGraphs.PREPARE_BELONGS_TO_NEW, "already prepared")),
+                        Policy.PREPARE_BELONGS_TO_NEW.text(), "already prepared")),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().rejectReason("already prepared").build()));
     }

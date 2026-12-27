@@ -19,9 +19,13 @@ final class Reported {
     static final String MATCHING_GOLDEN = "matching golden";
     static final String EXISTING_GOLDEN = "an existing golden resource";
 
+    /** The system properties of the goldens, by the names a user types. */
+    static final String UPDATE_PROPERTY = "graphmaquina.goldens.update";
+    static final String ROOT_PROPERTY = "graphmaquina.goldens.root";
+
     /** Ends every mismatch of a golden, after the difference it reports. */
-    static final String REGENERATE = "\nrun with -Dgraphmaquina.goldens.update=true"
-            + " -Dgraphmaquina.goldens.root=<source root> to regenerate it";
+    static final String REGENERATE = "\nrun with -D" + UPDATE_PROPERTY + "=true -D" + ROOT_PROPERTY
+            + "=<source root> to regenerate it";
 
     private Reported() { }
 

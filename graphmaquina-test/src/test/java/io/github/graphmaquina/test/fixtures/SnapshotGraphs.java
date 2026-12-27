@@ -109,12 +109,6 @@ public final class SnapshotGraphs {
             PublicationFailures.Rejected.class, TicketChange.RECORD_REJECTION,
             List.of(ProviderRejectedException.class), false);
 
-    /** The reason READY of a {@link Variant} gives an identifier that has no reason of its own, unless changed. */
-    public static final String ONLY_PREPARE = "only prepare";
-
-    /** The reason READY of a {@link Variant} declares for PREPARE, unless changed. */
-    public static final String PREPARE_BELONGS_TO_NEW = "prepare belongs to NEW";
-
     private static final MachineKey<String, State, Id> KEY =
             MachineKey.of(String.class, State.class, Id.class);
     private static final MachineKey<String, Step, Move> STEP_KEY =
@@ -270,8 +264,8 @@ public final class SnapshotGraphs {
         private Id onFailure = Id.RECOVER;
         private Class<? extends Throwable> failsOn = IOException.class;
         private HookName hookName = CallbackNames.AUDIT_HOOK;
-        private String policyReason = ONLY_PREPARE;
-        private String rejectReason = PREPARE_BELONGS_TO_NEW;
+        private String policyReason = Policy.ONLY_PREPARE.text();
+        private String rejectReason = Policy.PREPARE_BELONGS_TO_NEW.text();
         private Duration timeout = Duration.ofSeconds(1);
         private boolean sqlPeer;
         private boolean reversedRules;
@@ -346,7 +340,7 @@ public final class SnapshotGraphs {
         public GraphDefinition<String, State, Id> build() {
             TransitionBuilder<String, State, Id> edge = StateGraph.define(KEY).initial(State.NEW)
                     .terminal(State.DONE).terminal(State.FAILED)
-                    .statePolicy(State.NEW, TestDomain.PREPARE_FIRST)
+                    .statePolicy(State.NEW, Policy.PREPARE_FIRST.text())
                     .statePolicy(State.READY, policyReason)
                     .reject(State.READY, Id.PREPARE, rejectReason)
                     .transition(Id.PREPARE, State.NEW, State.READY).asyncAction(actionName.value(), ACTION);
@@ -378,7 +372,7 @@ public final class SnapshotGraphs {
             WatchCondition<String, P, TestDomain.State, TestDomain.Id> condition =
                     (owner, peers, view) -> { throw new AssertionError("a watch condition ran during a capture"); };
             WatchBuilder<String, State, Id, P, TestDomain.State, TestDomain.Id> watch =
-                    graph.watch(State.READY, peer, owner -> List.<P>of(), other -> Optional.of(EntityIds.OWNER));
+                    graph.watch(State.READY, peer, owner -> List.<P>of(), other -> Optional.of(EntityId.OWNER.text()));
             if (reversedRules) {
                 return watch.when(CallbackNames.STALLED_CONDITION.value(), condition).execute(Id.ABANDON)
                         .when(CallbackNames.READY_CONDITION.value(), condition).execute(Id.FINISH).endWatch();

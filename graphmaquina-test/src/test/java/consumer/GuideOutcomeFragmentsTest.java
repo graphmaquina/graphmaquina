@@ -35,9 +35,6 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class GuideOutcomeFragmentsTest {
 
-    /** The guide, as the failures of this test call it. */
-    private static final String GUIDE = "the guide";
-
     private static final String SECTION_HEADING = "# Handle transition outcomes";
     private static final String RECOVERY_HEADING = "## Recover by failure kind and exception type";
     private static final String COMPOSITION_HEADING = "# Compose machines";
@@ -748,7 +745,7 @@ class GuideOutcomeFragmentsTest {
      * level or higher. Headings are matched outside code fences only.
      */
     private static void assertJavaBlockCount(List<String> guide, String heading, int expected) {
-        MarkdownPage.assertJavaBlocks(guide, heading, expected, GUIDE);
+        MarkdownPage.assertJavaBlocks(guide, heading, expected, MarkdownPage.Title.GUIDE);
     }
 
     /**
@@ -756,7 +753,7 @@ class GuideOutcomeFragmentsTest {
      * Headings are matched outside code fences only. Fails when the block is missing or blank.
      */
     private static String blockAfter(List<String> guide, String heading, int n) {
-        return MarkdownPage.javaBlock(guide, heading, n, GUIDE);
+        return MarkdownPage.javaBlock(guide, heading, n, MarkdownPage.Title.GUIDE);
     }
 
     /** Reads the guide's page {@code name} from the directory the {@code docsPath} property names. */

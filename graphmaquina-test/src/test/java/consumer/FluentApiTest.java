@@ -75,16 +75,16 @@ class FluentApiTest {
 
     @Test
     void theActionOutcomeOverloadAssertsOverTheValueItWasGiven() {
-        ActionOutcomeAssert view = GraphAssertions.assertThat(ActionOutcome.failed(Reasons.DECLINED));
-        assertSame(view, view.hasReason(Reasons.DECLINED));
+        ActionOutcomeAssert view = GraphAssertions.assertThat(ActionOutcome.failed(Reason.DECLINED.text()));
+        assertSame(view, view.hasReason(Reason.DECLINED.text()));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.isOk()),
                 Context.ACTION_OUTCOME, Property.KIND, Variant.OK.text(), Variant.FAILED.text());
     }
 
     @Test
     void theGuardResultOverloadAssertsOverTheValueItWasGiven() {
-        GuardResultAssert view = GraphAssertions.assertThat(GuardResult.reject(Reasons.NOT_READY));
-        assertSame(view, view.hasReason(Reasons.NOT_READY));
+        GuardResultAssert view = GraphAssertions.assertThat(GuardResult.reject(Reason.NOT_READY.text()));
+        assertSame(view, view.hasReason(Reason.NOT_READY.text()));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.isPass()),
                 Context.GUARD_RESULT, Property.KIND, Variant.PASS.text(), Variant.REJECT.text());
     }
@@ -117,7 +117,7 @@ class FluentApiTest {
         Throwable failure = GraphAssertions.captureFailure(
                 () -> StateGraph.define(TestDomain.KEY).build());
         GraphAssertions.assertThat(failure).isInvalidGraph().hasCodesExactly(DiagnosticCode.SG201);
-        IllegalStateException other = new IllegalStateException(Reasons.BOOM);
+        IllegalStateException other = new IllegalStateException(Reason.BOOM.text());
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> GraphAssertions.assertThat(other).isInvalidGraph()),
                 Context.FAILURE, Property.TYPE, InvalidGraphException.class, other);
@@ -126,7 +126,7 @@ class FluentApiTest {
     @Test
     void anyOtherThrowableBindsToTheFailureView() {
         IllegalStateException cause = new IllegalStateException("underlying");
-        TransitionFailureAssert view = GraphAssertions.assertThat(new RuntimeException(Reasons.BOOM, cause));
+        TransitionFailureAssert view = GraphAssertions.assertThat(new RuntimeException(Reason.BOOM.text(), cause));
         assertSame(view, view.hasCauseSameAs(cause));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasNoCause()),
                 Context.FAILURE, Property.CAUSE, Reported.NO_CAUSE, cause);
@@ -134,7 +134,7 @@ class FluentApiTest {
 
     @Test
     void captureFailureReturnsTheExceptionTheBodyThrew() {
-        IllegalStateException thrown = new IllegalStateException(Reasons.BOOM);
+        IllegalStateException thrown = new IllegalStateException(Reason.BOOM.text());
         assertSame(thrown, GraphAssertions.captureFailure(() -> {
             throw thrown;
         }));

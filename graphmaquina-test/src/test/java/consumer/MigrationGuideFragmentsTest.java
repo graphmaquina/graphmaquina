@@ -48,8 +48,6 @@ class MigrationGuideFragmentsTest {
 
     private static final String CONCEPTS = "migrate-from-another-library.md";
     private static final String PATTERNS = "migration-patterns.md";
-    /** The patterns page, as the failures of this test call it. */
-    private static final String PATTERNS_PAGE = "the patterns page";
     /** The Java blocks of both migration pages, all on the patterns page; each one is built below. */
     private static final int MIGRATION_BLOCKS = 12;
 
@@ -992,9 +990,9 @@ class MigrationGuideFragmentsTest {
                 .filter((Map.Entry<String, String> type) -> type.getValue().contains("public enum "))
                 .map(Map.Entry::getKey)
                 .toList();
-        writeFiles(project.resolve("src/main/java/" + BASE + name), name, enums, IMPORTS, main);
+        writeFiles(project.resolve("src/main/java/" + BASE + name), example, enums, IMPORTS, main);
         Map<String, String> tests = topLevelTypes(example.test);
-        writeFiles(project.resolve("src/test/java/" + BASE + name), name, enums, TEST_IMPORTS + IMPORTS, tests);
+        writeFiles(project.resolve("src/test/java/" + BASE + name), example, enums, TEST_IMPORTS + IMPORTS, tests);
         topLevelTypes(blocks).keySet().forEach((String type) ->
                 BLOCK_CLASSES.add(BASE + name + "/" + type + JavaFileObject.Kind.CLASS.extension));
         tests.forEach((String type, String source) -> {
@@ -1008,8 +1006,9 @@ class MigrationGuideFragmentsTest {
     }
 
     /** Writes each type to its own file, after the package and static imports of the other enums' constants. */
-    private static void writeFiles(Path directory, String name, List<String> enums, String imports,
+    private static void writeFiles(Path directory, Example example, List<String> enums, String imports,
             Map<String, String> types) throws IOException {
+        String name = example.packageName;
         Files.createDirectories(directory);
         for (Map.Entry<String, String> type : types.entrySet()) {
             StringBuilder source = new StringBuilder("package com.example.migration." + name + ";\n\n");
@@ -1133,7 +1132,7 @@ class MigrationGuideFragmentsTest {
 
     /** Fails unless the section under {@code heading} holds exactly {@code expected} java blocks. */
     private static void assertBlockCount(List<String> page, String heading, int expected) {
-        MarkdownPage.assertJavaBlocks(page, heading, expected, PATTERNS_PAGE);
+        MarkdownPage.assertJavaBlocks(page, heading, expected, MarkdownPage.Title.PATTERNS_PAGE);
     }
 
     /**
@@ -1141,7 +1140,7 @@ class MigrationGuideFragmentsTest {
      * Headings are matched outside code fences only. Fails when the block is missing or blank.
      */
     private static String blockAfter(List<String> page, String heading, int n) {
-        return MarkdownPage.javaBlock(page, heading, n, PATTERNS_PAGE);
+        return MarkdownPage.javaBlock(page, heading, n, MarkdownPage.Title.PATTERNS_PAGE);
     }
 
     /** Reads the guide's page {@code name} from the directory the {@code docsPath} property names. */

@@ -4,10 +4,10 @@ import static consumer.GraphAssertionErrors.assertFailure;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.READY_CONDITION;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.REMOTE_GUARD;
-import static io.github.graphmaquina.test.fixtures.TestDomain.DONE_IS_TERMINAL;
-import static io.github.graphmaquina.test.fixtures.TestDomain.FAILED_IS_TERMINAL;
-import static io.github.graphmaquina.test.fixtures.TestDomain.FINISH_ONLY;
-import static io.github.graphmaquina.test.fixtures.TestDomain.PREPARE_FIRST;
+import static io.github.graphmaquina.test.fixtures.Policy.DONE_IS_TERMINAL;
+import static io.github.graphmaquina.test.fixtures.Policy.FAILED_IS_TERMINAL;
+import static io.github.graphmaquina.test.fixtures.Policy.FINISH_ONLY;
+import static io.github.graphmaquina.test.fixtures.Policy.PREPARE_FIRST;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -23,7 +23,7 @@ import io.github.graphmaquina.test.AutomaticEdgesAssert;
 import io.github.graphmaquina.test.GraphAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.fixtures.AutomaticDomain;
-import io.github.graphmaquina.test.fixtures.EntityIds;
+import io.github.graphmaquina.test.fixtures.EntityId;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -217,10 +217,10 @@ class GraphAssertionsTest {
     void everyStateCarriesARejectionPolicy() {
         GraphAssert<Entity, State, Id> graph = GraphAssert.assertThat(TestDomain.graph(TIMEOUT));
         Map<State, String> defaultReasons = Map.of(
-                State.NEW, PREPARE_FIRST,
-                State.READY, FINISH_ONLY,
-                State.DONE, DONE_IS_TERMINAL,
-                State.FAILED, FAILED_IS_TERMINAL);
+                State.NEW, PREPARE_FIRST.text(),
+                State.READY, FINISH_ONLY.text(),
+                State.DONE, DONE_IS_TERMINAL.text(),
+                State.FAILED, FAILED_IS_TERMINAL.text());
         assertEquals(Set.of(State.values()), defaultReasons.keySet(), "this test must list every state");
         for (State state : State.values()) {
             graph.policy(state).hasDefaultReason(defaultReasons.get(state))
@@ -232,12 +232,12 @@ class GraphAssertionsTest {
     void aDeclaredRejectionReplacesTheDefaultForThatIdentifierAlone() {
         GraphDefinition<Entity, State, Id> graph = graphWithADeclaredRejection();
         GraphAssert.assertThat(graph).policy(State.NEW)
-                .hasDefaultReason(PREPARE_FIRST)
+                .hasDefaultReason(PREPARE_FIRST.text())
                 .rejects(Id.ABANDON, NEVER_ABANDONED)
-                .rejects(Id.FINISH, PREPARE_FIRST);
+                .rejects(Id.FINISH, PREPARE_FIRST.text());
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> GraphAssert.assertThat(graph).policy(State.NEW).rejects(Id.ABANDON, PREPARE_FIRST));
-        assertFailure(error, GRAPH.then(" policy NEW ABANDON"), Property.REASON, PREPARE_FIRST,
+                () -> GraphAssert.assertThat(graph).policy(State.NEW).rejects(Id.ABANDON, PREPARE_FIRST.text()));
+        assertFailure(error, GRAPH.then(" policy NEW ABANDON"), Property.REASON, PREPARE_FIRST.text(),
                 NEVER_ABANDONED);
     }
 
@@ -245,15 +245,16 @@ class GraphAssertionsTest {
     void aPolicyMismatchIsReportedAgainstItsOwnState() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT)).policy(State.READY)
-                        .hasDefaultReason(PREPARE_FIRST));
-        assertFailure(error, GRAPH.then(" policy READY"), Property.DEFAULT_REASON, PREPARE_FIRST, FINISH_ONLY);
+                        .hasDefaultReason(PREPARE_FIRST.text()));
+        assertFailure(error, GRAPH.then(" policy READY"), Property.DEFAULT_REASON, PREPARE_FIRST.text(),
+                FINISH_ONLY.text());
     }
 
     @Test
     void aPolicyCannotAssertRejectionOfAnExistingTransition() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT)).policy(State.NEW)
-                        .rejects(Id.PREPARE, PREPARE_FIRST));
+                        .rejects(Id.PREPARE, PREPARE_FIRST.text()));
         assertFailure(error, GRAPH.then(" policy NEW PREPARE"), Property.TRANSITION, Optional.empty(),
                 Optional.of(State.READY));
     }
@@ -346,7 +347,7 @@ class GraphAssertionsTest {
                 () -> raw.policy(Foreign.OTHER));
         assertTrue(policy.getMessage().startsWith(ArgumentError.FOREIGN_STATE.message()), policy.getMessage());
         IllegalArgumentException rejected = assertThrows(IllegalArgumentException.class,
-                () -> raw.policy(State.NEW).rejects(Foreign.OTHER, PREPARE_FIRST));
+                () -> raw.policy(State.NEW).rejects(Foreign.OTHER, PREPARE_FIRST.text()));
         assertTrue(rejected.getMessage().startsWith(ArgumentError.FOREIGN_TRANSITION.message()),
                 rejected.getMessage());
         IllegalArgumentException watched = assertThrows(IllegalArgumentException.class,
@@ -519,8 +520,8 @@ class GraphAssertionsTest {
     void nullDefinitionFailsThePolicyView() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.<Entity, State, Id>assertThat(null).policy(State.NEW)
-                        .hasDefaultReason(PREPARE_FIRST));
-        assertFailure(error, Context.GRAPH.then(" policy NEW"), Property.DEFAULT_REASON, PREPARE_FIRST, null);
+                        .hasDefaultReason(PREPARE_FIRST.text()));
+        assertFailure(error, Context.GRAPH.then(" policy NEW"), Property.DEFAULT_REASON, PREPARE_FIRST.text(), null);
     }
 
     // --- helpers -----------------------------------------------------------------------------------
@@ -536,8 +537,8 @@ class GraphAssertionsTest {
     private static GraphDefinition<Entity, State, Id> synchronousGraph() {
         return StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, PREPARE_FIRST)
-                .statePolicy(State.READY, FINISH_ONLY)
+                .statePolicy(State.NEW, PREPARE_FIRST.text())
+                .statePolicy(State.READY, FINISH_ONLY.text())
                 .transition(Id.PREPARE, State.NEW, State.READY)
                     .action(PREPARE_ACTION.value(), ctx -> ActionOutcome.ok()).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
@@ -548,8 +549,8 @@ class GraphAssertionsTest {
     private static GraphDefinition<Entity, State, Id> syncActionWithAsyncGuard() {
         return StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, PREPARE_FIRST)
-                .statePolicy(State.READY, FINISH_ONLY)
+                .statePolicy(State.NEW, PREPARE_FIRST.text())
+                .statePolicy(State.READY, FINISH_ONLY.text())
                 .transition(Id.PREPARE, State.NEW, State.READY)
                     .action(PREPARE_ACTION.value(), ctx -> ActionOutcome.ok())
                     .asyncGuard(REMOTE_GUARD.value(), ctx -> CompletableFuture.completedFuture(GuardResult.pass()))
@@ -562,8 +563,8 @@ class GraphAssertionsTest {
     private static GraphDefinition<Entity, State, Id> graphWithADeclaredRejection() {
         return StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, PREPARE_FIRST)
-                .statePolicy(State.READY, FINISH_ONLY)
+                .statePolicy(State.NEW, PREPARE_FIRST.text())
+                .statePolicy(State.READY, FINISH_ONLY.text())
                 .reject(State.NEW, Id.ABANDON, NEVER_ABANDONED)
                 .transition(Id.PREPARE, State.NEW, State.READY)
                     .action(PREPARE_ACTION.value(), ctx -> ActionOutcome.ok()).endTransition()
@@ -597,7 +598,7 @@ class GraphAssertionsTest {
                 .statePolicy(WatchState.WAITING, "waiting")
                 .transition(WatchId.FINISH, WatchState.WAITING, WatchState.DONE).endTransition()
                 .watch(WatchState.WAITING, TestDomain.KEY, owner -> List.<Entity>of(),
-                        peer -> Optional.of(EntityIds.OWNER))
+                        peer -> Optional.of(EntityId.OWNER.text()))
                     .when(READY_CONDITION.value(),
                             (owner, peers, view) -> { throw new AssertionError("the condition ran"); })
                         .execute(WatchId.FINISH)

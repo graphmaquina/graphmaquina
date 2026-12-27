@@ -37,7 +37,7 @@ import io.github.graphmaquina.test.OutcomeAssert;
 import io.github.graphmaquina.test.ReactionAssert;
 import io.github.graphmaquina.test.ReactionsAssert;
 import io.github.graphmaquina.test.TypedReactionsAssert;
-import io.github.graphmaquina.test.fixtures.EntityIds;
+import io.github.graphmaquina.test.fixtures.EntityId;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -66,7 +66,6 @@ class ReactionAssertionsTest {
 
     private static final String FORBIDDEN = "forbidden";
     private static final String DEEP = "deep";
-    private static final String SHIPMENT_ID = "s1";
 
     private static final ActionName SEND_SHIPMENT = new ActionName("SendShipment");
 
@@ -76,7 +75,7 @@ class ReactionAssertionsTest {
     void directAndRecursiveChecksHaveDifferentScopes() {
         Entity entity = entity(State.READY);
         Reaction.Aborted aborted =
-                new Reaction.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reasons.DOWN));
+                new Reaction.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reason.DOWN.text()));
         Outcome.Applied<Entity, State, Id> nested = new Outcome.Applied<>(entity, State.NEW, Id.PREPARE, State.READY,
                 List.of(), List.of(aborted));
         List<Reaction> reactions = List.of(new Reaction.Done(TestDomain.KEY, entity, nested));
@@ -93,7 +92,7 @@ class ReactionAssertionsTest {
     void sizeIsReadOffTheWholeList() {
         Entity entity = entity(State.READY);
         ReactionsAssert view = ReactionsAssert.assertThat(List.of(done(entity, applied(entity)),
-                new Reaction.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reasons.DOWN))));
+                new Reaction.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reason.DOWN.text()))));
         assertSame(view, view.hasSize(2));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasSize(1)),
                 Context.REACTIONS, Property.SIZE, 1, 2);
@@ -116,7 +115,7 @@ class ReactionAssertionsTest {
         List<Reaction> mutable = new ArrayList<>();
         mutable.add(done(entity, applied(entity)));
         ReactionsAssert view = ReactionsAssert.assertThat(mutable);
-        mutable.add(new Reaction.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reasons.DOWN)));
+        mutable.add(new Reaction.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reason.DOWN.text())));
         mutable.clear();
         view.hasSize(1);
         view.hasNoAborted();
@@ -128,7 +127,7 @@ class ReactionAssertionsTest {
     @Test
     void hasNoAbortedNamesThePositionAndCarriesTheCause() {
         Entity entity = entity(State.READY);
-        IllegalStateException cause = new IllegalStateException(Reasons.DOWN);
+        IllegalStateException cause = new IllegalStateException(Reason.DOWN.text());
         ReactionsAssert view = ReactionsAssert.assertThat(List.of(done(entity, applied(entity)),
                 new Reaction.Aborted(TestDomain.KEY, entity, cause)));
         GraphAssertionError error = assertThrows(GraphAssertionError.class, view::hasNoAborted);
@@ -141,7 +140,7 @@ class ReactionAssertionsTest {
     @Test
     void hasNoAbortedChainsTheCauseOfTheAbortItNames() {
         Entity entity = entity(State.READY);
-        IllegalStateException cause = new IllegalStateException(Reasons.DOWN);
+        IllegalStateException cause = new IllegalStateException(Reason.DOWN.text());
         ReactionsAssert view =
                 ReactionsAssert.assertThat(List.of(new Reaction.Aborted(TestDomain.KEY, entity, cause)));
         GraphAssertionError error = assertThrows(GraphAssertionError.class, view::hasNoAborted);
@@ -155,7 +154,7 @@ class ReactionAssertionsTest {
                 new Reaction.Aborted(TestDomain.KEY, entity, new IllegalStateException(DEEP));
         Outcome.Failed<Entity, State, Id> failed = new Outcome.Failed<>(entity, State.NEW, Id.PREPARE,
                 State.READY, Id.RECOVER,
-                State.FAILED, Reasons.BOOM, Optional.empty(), List.of(), List.of(deep));
+                State.FAILED, Reason.BOOM.text(), Optional.empty(), List.of(), List.of(deep));
         ReactionsAssert view = ReactionsAssert.assertThat(List.of(done(entity, failed)));
         assertSame(view, view.hasNoAborted());
         assertFailure(assertThrows(GraphAssertionError.class, view::hasNoAbortedRecursively),
@@ -259,9 +258,9 @@ class ReactionAssertionsTest {
 
     @Test
     void selectionIsByEntityIdentityAndByKey() {
-        Entity entity = new Entity(EntityIds.SAME, State.READY);
-        Entity twin = new Entity(EntityIds.SAME, State.READY);
-        Other other = new Other(EntityIds.STRANGER);
+        Entity entity = new Entity(EntityId.SAME.text(), State.READY);
+        Entity twin = new Entity(EntityId.SAME.text(), State.READY);
+        Other other = new Other(EntityId.STRANGER.text());
         List<Reaction> reactions = List.of(done(entity, applied(entity)),
                 new Reaction.Done(OTHERS, other, new Outcome.Ignored<>(other, Flag.OFF, IgnoreReason.NO_WATCH)));
         ReactionsAssert view = ReactionsAssert.assertThat(reactions);
@@ -273,8 +272,8 @@ class ReactionAssertionsTest {
 
     @Test
     void selectionIsByReferenceNotByEquality() {
-        Other other = new Other(EntityIds.STRANGER);
-        Other twin = new Other(EntityIds.STRANGER);
+        Other other = new Other(EntityId.STRANGER.text());
+        Other twin = new Other(EntityId.STRANGER.text());
         assertEquals(other, twin);
         assertNotSame(other, twin);
         ReactionsAssert view = ReactionsAssert.assertThat(List.of(
@@ -298,7 +297,7 @@ class ReactionAssertionsTest {
     @Test
     void anEntityWithNoReactionsSelectsAnEmptyViewRatherThanFailing() {
         Entity entity = entity(State.READY);
-        Entity absent = new Entity(EntityIds.ABSENT, State.READY);
+        Entity absent = new Entity(EntityId.ABSENT.text(), State.READY);
         TypedReactionsAssert<Entity, State, Id> selected = ReactionsAssert
                 .assertThat(List.of(done(entity, applied(entity)))).forEntity(TestDomain.KEY, absent);
         assertSame(selected, selected.hasSize(0));
@@ -310,7 +309,7 @@ class ReactionAssertionsTest {
     void selectionKeepsDuplicatesAndTheirOrder() {
         Entity entity = entity(State.READY);
         Reaction.Aborted aborted =
-                new Reaction.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reasons.DOWN));
+                new Reaction.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reason.DOWN.text()));
         TypedReactionsAssert<Entity, State, Id> selected = ReactionsAssert
                 .assertThat(List.of(done(entity, applied(entity)), aborted,
                         done(entity, new Outcome.Ignored<>(entity, State.READY, IgnoreReason.NO_WATCH))))
@@ -353,7 +352,7 @@ class ReactionAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class, ok::isAborted),
                 where, Property.KIND, Variant.ABORTED.text(), Variant.DONE.text());
         ReactionAssert<Entity, State, Id> broken = single(
-                new Reaction.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reasons.DOWN)), entity);
+                new Reaction.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reason.DOWN.text())), entity);
         assertFailure(assertThrows(GraphAssertionError.class, broken::isDone),
                 where, Property.KIND, Variant.DONE.text(), Variant.ABORTED.text());
     }
@@ -369,15 +368,15 @@ class ReactionAssertionsTest {
                 RejectionKind.NO_TRANSITION, Optional.empty())), entity)
                 .isDone().outcome().isRejected().hasNoTransition().hasReason(FORBIDDEN);
         single(done(entity, new Outcome.Failed<>(entity, State.NEW, Id.PREPARE, State.READY, Id.RECOVER,
-                State.FAILED, Reasons.BOOM, Optional.empty(), List.of(), List.of())), entity)
+                State.FAILED, Reason.BOOM.text(), Optional.empty(), List.of(), List.of())), entity)
                 .isDone().outcome().isFailed().movedTo(State.FAILED).hasTarget(State.READY);
     }
 
     @Test
     void anAbortedReactionComparesItsCauseByTypeAndByReference() {
         Entity entity = entity(State.READY);
-        IllegalStateException cause = new IllegalStateException(Reasons.DOWN);
-        IllegalStateException twin = new IllegalStateException(Reasons.DOWN);
+        IllegalStateException cause = new IllegalStateException(Reason.DOWN.text());
+        IllegalStateException twin = new IllegalStateException(Reason.DOWN.text());
         AbortedReactionAssert<Entity, State, Id> view =
                 single(new Reaction.Aborted(TestDomain.KEY, entity, cause), entity).isAborted();
         Context where = Context.REACTIONS.forKey(TestDomain.KEY).then("[0]");
@@ -500,13 +499,12 @@ class ReactionAssertionsTest {
 
     @Test
     void anOutcomeWhoseEntityDoesNotMatchTheKeyIsNeverCast() {
-        Other other = new Other(EntityIds.STRANGER);
+        Other other = new Other(EntityId.STRANGER.text());
         Outcome<Other, Flag, Switch> corrupt =
                 new Outcome.Applied<>(other, Flag.OFF, Switch.FLIP, Flag.ON, List.of(), List.of());
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> CheckedTypes.outcome(TestDomain.KEY, corrupt));
-        assertEquals("outcome does not belong to the machine: entity expected " + Entity.class
-                + " but was " + other, error.getMessage());
+        assertEquals(notOfTheMachine(Property.ENTITY, Entity.class, other), error.getMessage());
     }
 
     @Test
@@ -516,8 +514,8 @@ class ReactionAssertionsTest {
                 new Outcome.Applied<>(entity, Flag.OFF, Switch.FLIP, Flag.ON, List.of(), List.of());
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> CheckedTypes.outcome(TestDomain.KEY, corrupt));
-        assertEquals("outcome does not belong to the machine: states expected " + State.class
-                + " but was " + List.of(Flag.OFF, Flag.ON, Flag.ON), error.getMessage());
+        assertEquals(notOfTheMachine(Property.STATES, State.class, List.of(Flag.OFF, Flag.ON, Flag.ON)),
+                error.getMessage());
     }
 
     /**
@@ -531,16 +529,14 @@ class ReactionAssertionsTest {
     void aForeignEnumIsNeverCastWhicheverFieldCarriesIt() {
         Entity entity = entity(State.READY);
         Outcome<?, ?, ?> foreignRoute = (Outcome<?, ?, ?>) new Outcome.Failed(
-                entity, State.NEW, Id.PREPARE, State.READY, Id.RECOVER, Flag.ON, Reasons.BOOM, Optional.empty(),
+                entity, State.NEW, Id.PREPARE, State.READY, Id.RECOVER, Flag.ON, Reason.BOOM.text(), Optional.empty(),
                 List.of(), List.of());
-        assertEquals("outcome does not belong to the machine: states expected " + State.class
-                        + " but was " + List.of(State.NEW, Flag.ON, State.READY),
+        assertEquals(notOfTheMachine(Property.STATES, State.class, List.of(State.NEW, Flag.ON, State.READY)),
                 assertThrows(IllegalArgumentException.class,
                         () -> CheckedTypes.outcome(TestDomain.KEY, foreignRoute)).getMessage());
         Outcome<?, ?, ?> foreignTransition = (Outcome<?, ?, ?>) new Outcome.Rejected(
                 entity, State.NEW, Flag.ON, FORBIDDEN, RejectionKind.NO_TRANSITION, Optional.empty());
-        assertEquals("outcome does not belong to the machine: transitions expected " + Id.class
-                        + " but was " + Optional.of(Flag.ON),
+        assertEquals(notOfTheMachine(Property.TRANSITIONS, Id.class, Optional.of(Flag.ON)),
                 assertThrows(IllegalArgumentException.class,
                         () -> CheckedTypes.outcome(TestDomain.KEY, foreignTransition)).getMessage());
     }
@@ -557,13 +553,13 @@ class ReactionAssertionsTest {
     void aForeignRecoveryIdentifierIsNeverCast() {
         Entity entity = entity(State.READY);
         Outcome<?, ?, ?> own = new Outcome.Failed<>(entity, State.NEW, Id.PREPARE, State.READY, Id.RECOVER,
-                State.FAILED, Reasons.BOOM, Optional.empty(), List.of(), List.of());
+                State.FAILED, Reason.BOOM.text(), Optional.empty(), List.of(), List.of());
         assertSame(own, CheckedTypes.outcome(TestDomain.KEY, own));
         Outcome<?, ?, ?> foreignRecovery = (Outcome<?, ?, ?>) new Outcome.Failed(
-                entity, State.NEW, Id.PREPARE, State.READY, Switch.FLIP, State.FAILED, Reasons.BOOM, Optional.empty(),
+                entity, State.NEW, Id.PREPARE, State.READY, Switch.FLIP, State.FAILED, Reason.BOOM.text(),
+                Optional.empty(),
                 List.of(), List.of());
-        assertEquals("outcome does not belong to the machine: transitions expected " + Id.class
-                        + " but was " + Switch.FLIP,
+        assertEquals(notOfTheMachine(Property.TRANSITIONS, Id.class, Switch.FLIP),
                 assertThrows(IllegalArgumentException.class,
                         () -> CheckedTypes.outcome(TestDomain.KEY, foreignRecovery)).getMessage());
     }
@@ -595,9 +591,9 @@ class ReactionAssertionsTest {
         Entity entity = entity(State.READY);
         List<TransitionRecord<?, ?, ?>> records = List.of();
         Reaction.Aborted aborted =
-                new Reaction.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reasons.DOWN));
+                new Reaction.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reason.DOWN.text()));
         Outcome<Entity, State, Id> outcome = new Outcome.Failed<>(entity, State.NEW, Id.PREPARE, State.READY,
-                Id.RECOVER, State.FAILED, Reasons.BOOM, Optional.empty(), records, List.of(aborted));
+                Id.RECOVER, State.FAILED, Reason.BOOM.text(), Optional.empty(), records, List.of(aborted));
         ReactionsAssert reactions = OutcomeAssert.assertThat(outcome).isFailed().reactions();
         reactions.hasSize(1);
         assertThrows(GraphAssertionError.class, reactions::hasNoAborted);
@@ -685,7 +681,7 @@ class ReactionAssertionsTest {
     void aNullExpectedCauseIsAnArgumentError() {
         Entity entity = entity(State.READY);
         AbortedReactionAssert<Entity, State, Id> view = single(
-                new Reaction.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reasons.DOWN)), entity)
+                new Reaction.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reason.DOWN.text())), entity)
                 .isAborted();
         assertEquals(ArgumentError.NULL_EXPECTED.message(),
                 assertThrows(NullPointerException.class, () -> view.hasCause(null)).getMessage());
@@ -710,8 +706,8 @@ class ReactionAssertionsTest {
      */
     @Test
     void aReactionThatAbortsIsReportedOnTheCommitThatTriggeredIt() {
-        Shipment shipment = new Shipment(SHIPMENT_ID, ShipmentStatus.OPEN);
-        Parcel parcel = new Parcel(EntityIds.PARCEL, ParcelStatus.LOADING, Optional.of(shipment));
+        Shipment shipment = new Shipment(EntityId.SHIPMENT.text(), ShipmentStatus.OPEN);
+        Parcel parcel = new Parcel(EntityId.PARCEL.text(), ParcelStatus.LOADING, Optional.of(shipment));
         sendShipment = (TransitionContext<Shipment, ShipmentStatus, Sending> ctx) -> {
             throw new IllegalStateException("the carrier is down");
         };
@@ -733,8 +729,8 @@ class ReactionAssertionsTest {
     /** The owner cannot even be read, so the abort is attributed to the peer that moved, not to the owner. */
     @Test
     void anOwnerThatCannotBeReadKeepsThePeersKey() {
-        Shipment shipment = new Shipment(SHIPMENT_ID, null);
-        Parcel parcel = new Parcel(EntityIds.PARCEL, ParcelStatus.LOADING, Optional.of(shipment));
+        Shipment shipment = new Shipment(EntityId.SHIPMENT.text(), null);
+        Parcel parcel = new Parcel(EntityId.PARCEL.text(), ParcelStatus.LOADING, Optional.of(shipment));
 
         try (MachineRegistry registry = registry()) {
             Outcome<Parcel, ParcelStatus, Loading> outcome =
@@ -750,9 +746,9 @@ class ReactionAssertionsTest {
     /** The watch runs and no rule matches, which is a completed re-evaluation carrying an ignored outcome. */
     @Test
     void aWatchThatMatchesNoRuleIsADoneReactionWithAnIgnoredOutcome() {
-        Shipment shipment = new Shipment(SHIPMENT_ID, ShipmentStatus.OPEN);
-        Parcel first = new Parcel(EntityIds.PARCEL, ParcelStatus.LOADING, Optional.of(shipment));
-        Parcel second = new Parcel(EntityIds.OTHER_PARCEL, ParcelStatus.LOADING, Optional.of(shipment));
+        Shipment shipment = new Shipment(EntityId.SHIPMENT.text(), ShipmentStatus.OPEN);
+        Parcel first = new Parcel(EntityId.PARCEL.text(), ParcelStatus.LOADING, Optional.of(shipment));
+        Parcel second = new Parcel(EntityId.OTHER_PARCEL.text(), ParcelStatus.LOADING, Optional.of(shipment));
         // Building a parcel registers it with its shipment, and this second one stays loading, so no rule holds.
         assertEquals(List.of(first, second), shipment.parcels());
 
@@ -770,8 +766,8 @@ class ReactionAssertionsTest {
     /** The rule matches, so the reaction carries the owner's own applied outcome and its hops. */
     @Test
     void aWatchThatMatchesCarriesTheOwnersAppliedOutcome() {
-        Shipment shipment = new Shipment(SHIPMENT_ID, ShipmentStatus.OPEN);
-        Parcel parcel = new Parcel(EntityIds.PARCEL, ParcelStatus.LOADING, Optional.of(shipment));
+        Shipment shipment = new Shipment(EntityId.SHIPMENT.text(), ShipmentStatus.OPEN);
+        Parcel parcel = new Parcel(EntityId.PARCEL.text(), ParcelStatus.LOADING, Optional.of(shipment));
 
         try (MachineRegistry registry = registry()) {
             Outcome<Parcel, ParcelStatus, Loading> outcome =
@@ -927,6 +923,11 @@ class ReactionAssertionsTest {
 
     private static Reaction.Done done(Entity entity, Outcome<?, ?, ?> outcome) {
         return new Reaction.Done(TestDomain.KEY, entity, outcome);
+    }
+
+    /** The answer about an outcome whose {@code part} is {@code actual} where the machine's key names {@code expected}. */
+    private static String notOfTheMachine(Property part, Object expected, Object actual) {
+        return "outcome does not belong to the machine: " + part + " expected " + expected + " but was " + actual;
     }
 
     private static ReactionAssert<Entity, State, Id> single(Reaction reaction, Entity entity) {

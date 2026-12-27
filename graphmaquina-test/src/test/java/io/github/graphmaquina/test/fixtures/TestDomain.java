@@ -48,18 +48,6 @@ public final class TestDomain {
     public static final MachineKey<Entity, State, Id> KEY =
             MachineKey.of(Entity.class, State.class, Id.class);
 
-    /** The reason the NEW of a machine over {@link Id} gives an identifier it has no edge for. */
-    public static final String PREPARE_FIRST = "prepare first";
-
-    /** The reason the READY of a machine over {@link Id} gives an identifier it has no edge for. */
-    public static final String FINISH_ONLY = "finish only";
-
-    /** The reason the library writes for DONE when it is terminal. */
-    public static final String DONE_IS_TERMINAL = "terminal state DONE accepts no transitions";
-
-    /** The reason the library writes for FAILED when it is terminal. */
-    public static final String FAILED_IS_TERMINAL = "terminal state FAILED accepts no transitions";
-
     private TestDomain() { }
 
     /** The entity of a test that needs only one, in {@code state}; two of them have the same id. */
@@ -75,8 +63,8 @@ public final class TestDomain {
             Duration timeout, AsyncTransitionAction<Entity, State, Id> action) {
         return StateGraph.define(KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, PREPARE_FIRST)
-                .statePolicy(State.READY, FINISH_ONLY)
+                .statePolicy(State.NEW, Policy.PREPARE_FIRST.text())
+                .statePolicy(State.READY, Policy.FINISH_ONLY.text())
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
                 .transition(Id.PREPARE, State.NEW, State.READY).asyncAction(PREPARE_ACTION.value(), action)

@@ -10,7 +10,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.StateChange;
 import io.github.graphmaquina.test.StateSnapshot;
-import io.github.graphmaquina.test.fixtures.EntityIds;
+import io.github.graphmaquina.test.fixtures.EntityId;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.State;
@@ -34,8 +34,8 @@ class StateSnapshotTest {
 
     @Test
     void snapshotReportsOnlyTrackedStateChanges() {
-        Entity first = new Entity(EntityIds.FIRST, State.NEW);
-        Entity second = new Entity(EntityIds.SECOND, State.NEW);
+        Entity first = new Entity(EntityId.FIRST.text(), State.NEW);
+        Entity second = new Entity(EntityId.SECOND.text(), State.NEW);
         StateSnapshot snapshot = StateSnapshot.builder()
                 .track(TestDomain.KEY, first, Entity::state)
                 .track(TestDomain.KEY, second, Entity::state)
@@ -88,8 +88,8 @@ class StateSnapshotTest {
 
     @Test
     void captureFreezesTheMembershipItWasGiven() {
-        Entity first = new Entity(EntityIds.FIRST, State.NEW);
-        Entity second = new Entity(EntityIds.SECOND, State.NEW);
+        Entity first = new Entity(EntityId.FIRST.text(), State.NEW);
+        Entity second = new Entity(EntityId.SECOND.text(), State.NEW);
         StateSnapshot.Builder builder = StateSnapshot.builder().track(TestDomain.KEY, first, Entity::state);
         StateSnapshot one = builder.capture();
         StateSnapshot two = builder.track(TestDomain.KEY, second, Entity::state).capture();
@@ -101,8 +101,8 @@ class StateSnapshotTest {
 
     @Test
     void changesAreImmutableAndInTrackingOrder() {
-        Entity first = new Entity(EntityIds.FIRST, State.NEW);
-        Entity second = new Entity(EntityIds.SECOND, State.NEW);
+        Entity first = new Entity(EntityId.FIRST.text(), State.NEW);
+        Entity second = new Entity(EntityId.SECOND.text(), State.NEW);
         StateSnapshot snapshot = StateSnapshot.builder()
                 .track(TestDomain.KEY, second, Entity::state)
                 .track(TestDomain.KEY, first, Entity::state)
@@ -162,8 +162,8 @@ class StateSnapshotTest {
 
     @Test
     void assertUnchangedReportsEveryEntityThatMoved() {
-        Entity first = new Entity(EntityIds.FIRST, State.NEW);
-        Entity second = new Entity(EntityIds.SECOND, State.NEW);
+        Entity first = new Entity(EntityId.FIRST.text(), State.NEW);
+        Entity second = new Entity(EntityId.SECOND.text(), State.NEW);
         Entity still = new Entity("still", State.NEW);
         StateSnapshot snapshot = StateSnapshot.builder()
                 .track(TestDomain.KEY, first, Entity::state)
