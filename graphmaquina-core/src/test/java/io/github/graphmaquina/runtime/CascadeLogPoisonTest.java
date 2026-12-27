@@ -86,6 +86,9 @@ class CascadeLogPoisonTest {
     private static final ActionName CASCADE_ACTION = new ActionName("cascade");
     private static final String STATE_A_POLICY = "GO leaves A";
 
+    /** What the Error of the TRACE backend says. */
+    private static final String BACKEND_BROKEN = "the TRACE backend failed";
+
     /** A cascade of the root one of whose log lines breaks: the rollback of its collected elements, or its poison. */
     private enum BrokenCascade { COLLECT_ROLLBACK, AGGREGATE, CYCLE, UNKNOWN, EMPTY_UNKNOWN }
 
@@ -133,7 +136,7 @@ class CascadeLogPoisonTest {
         Node refused = new Node(REFUSED.id(), true, List.of());
         Node last = new Node(LAST.id(), false, List.of());
         Node root = new Node(ROOT.id(), false, List.of(first, refused, last));
-        AssertionError fatal = new AssertionError("the TRACE backend failed");
+        AssertionError fatal = new AssertionError(BACKEND_BROKEN);
         List<Error> caught = new ArrayList<>();
         GraphDefinition<Node, State, Step> graph = graphWhoseRootCatchesTheCascadeError(scenario, key, missing, root,
                 caught);
@@ -214,7 +217,7 @@ class CascadeLogPoisonTest {
         Node grandchild = new Node(GRANDCHILD.id(), false, List.of());
         Node child = new Node(CHILD.id(), false, List.of(grandchild));
         Node root = new Node(ROOT.id(), false, List.of(child));
-        AssertionError fatal = new AssertionError("the TRACE backend failed");
+        AssertionError fatal = new AssertionError(BACKEND_BROKEN);
         List<Error> caught = new ArrayList<>();
         GraphDefinition<Node, State, Step> graph = graphWhoseRootCollectsItsElements(scenario, key, root, caught);
         Predicate<LogRecord> line = lineToBreakFor(scenario);

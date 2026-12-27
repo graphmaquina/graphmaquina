@@ -75,6 +75,9 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class EligibilitySubmachineTest {
 
+    /** What a childOf that throws says. */
+    private static final String NO_DEPOSIT = "no deposit";
+
     private static final String ENDED_REASON = "terminal state CAPTURED accepts no transitions";
 
     /** States of an escrow, which holds a payment while it is {@code HOLDING}. */
@@ -299,7 +302,7 @@ class EligibilitySubmachineTest {
     void anEligibleEntryPredictsNothingOfTheChildItStarts() {
         Billing billing = new Billing();
         billing.depositOf = (Booking booking) -> {
-            throw new IllegalStateException("no deposit");
+            throw new IllegalStateException(NO_DEPOSIT);
         };
         try (Scene scene = scene(billing, REQUESTED, HELD)) {
             assertEquals(new Eligibility.Eligible<>(scene.booking(), REQUESTED, BOOK),
@@ -427,7 +430,7 @@ class EligibilitySubmachineTest {
                     throw new IllegalStateException("no booking");
                 }), causedBy(IllegalStateException.class)),
                 new Broken("childOf throws", () -> held((Billing billing) -> billing.depositOf = (Booking booking) -> {
-                    throw new IllegalStateException("no deposit");
+                    throw new IllegalStateException(NO_DEPOSIT);
                 }), causedBy(IllegalStateException.class)),
                 new Broken("parent identity is null", () -> scene(new Billing(), null, DEPOSIT, AUTHORIZING),
                         causedBy(NullPointerException.class)),

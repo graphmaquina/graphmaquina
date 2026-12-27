@@ -60,6 +60,12 @@ class CallLogTest {
     /** Lines given to a log; the lines expected from it are written out, whole. */
     private static final String HOOK_LINE = "hook Notify";
 
+    /** What a backend says that cannot tell its levels. */
+    private static final String NO_CONFIGURATION = "no configuration";
+
+    /** What the Error of a backend says. */
+    private static final String BACKEND_BROKEN = "backend invariant";
+
     /** A System.Logger with the levels a test enables, which records each line and can be made to throw. */
     static final class Backend implements System.Logger {
 
@@ -252,7 +258,7 @@ class CallLogTest {
         assertDoesNotThrow(() -> log.debug(LogLines.START));
         assertDoesNotThrow(() -> log.trace(0, "no-edge"));
         assertDoesNotThrow(() -> log.trace(HOOK_LINE));
-        backend.failsOnCheck = Optional.of(new IllegalStateException("no configuration"));
+        backend.failsOnCheck = Optional.of(new IllegalStateException(NO_CONFIGURATION));
         assertSame(CallLog.OFF, CallLog.open(backend, Optional.empty()));
     }
 
@@ -263,9 +269,9 @@ class CallLogTest {
     @Test
     void aCheckWhoseLevelsCannotBeReadGetsTheOffLog() {
         Backend backend = new Backend(Level.DEBUG, Level.TRACE);
-        backend.failsOnCheck = Optional.of(new IllegalStateException("no configuration"));
+        backend.failsOnCheck = Optional.of(new IllegalStateException(NO_CONFIGURATION));
         assertSame(CallLog.OFF, CallLog.openCheck(backend));
-        AssertionError broken = new AssertionError("backend invariant");
+        AssertionError broken = new AssertionError(BACKEND_BROKEN);
         backend.failsOnCheck = Optional.of(broken);
         assertSame(broken, assertThrows(AssertionError.class, () -> CallLog.openCheck(backend)));
     }
@@ -274,7 +280,7 @@ class CallLogTest {
     void aBackendErrorPropagates() {
         Backend backend = new Backend(Level.DEBUG, Level.TRACE);
         CallLog log = CallLog.open(backend, Optional.empty());
-        AssertionError broken = new AssertionError("backend invariant");
+        AssertionError broken = new AssertionError(BACKEND_BROKEN);
         backend.failsOnLog = Optional.of(broken);
         assertSame(broken, assertThrows(AssertionError.class, () -> log.debug(LogLines.START)));
         assertSame(broken, assertThrows(AssertionError.class, () -> log.trace(0, "no-edge")));

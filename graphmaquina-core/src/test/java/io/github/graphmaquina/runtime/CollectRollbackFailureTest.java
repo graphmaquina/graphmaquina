@@ -56,6 +56,9 @@ import org.junit.jupiter.api.Test;
  */
 class CollectRollbackFailureTest {
 
+    /** What an identity says that cannot be hashed while a collected element is rolled back. */
+    private static final String HASH_FAILED = "identity hash failed during rollback";
+
     /** An identity whose hashCode runs {@link #onHash} once it is armed; it prints by name. */
     @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     static final class ArmedId {
@@ -84,7 +87,7 @@ class CollectRollbackFailureTest {
         Doc root = ROOT.doc(DRAFT);
         Doc child = CHILD.doc(REVIEW);
         ArmedId childId = new ArmedId(CHILD.id());
-        IllegalStateException hashFailure = new IllegalStateException("identity hash failed during rollback");
+        IllegalStateException hashFailure = new IllegalStateException(HASH_FAILED);
         List<RuntimeException> caught = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = graphWhoseChildArmsItsIdentityBeforeFailing(
                 child, childId, hashFailure, caught);
@@ -161,7 +164,7 @@ class CollectRollbackFailureTest {
         Doc second = SECOND.doc(DRAFT);
         Doc element = ELEMENT.doc(REVIEW);
         ArmedId elementId = new ArmedId(ELEMENT.id());
-        IllegalStateException hashFailure = new IllegalStateException("identity hash failed during rollback");
+        IllegalStateException hashFailure = new IllegalStateException(HASH_FAILED);
         List<String> ran = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)

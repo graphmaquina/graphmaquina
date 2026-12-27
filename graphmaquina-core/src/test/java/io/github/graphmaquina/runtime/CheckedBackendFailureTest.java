@@ -12,6 +12,7 @@ import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNREACHED;
 import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
 import static io.github.graphmaquina.runtime.AskedCall.SUBMIT_OF_A_DOC;
+import static io.github.graphmaquina.runtime.GivenReasons.CLOCK_STOPPED;
 import static io.github.graphmaquina.runtime.GivenReasons.DISK_FULL;
 import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -223,7 +224,7 @@ class CheckedBackendFailureTest {
     void aTrailClockThatThrowsACheckedExceptionOnAHopFailsTheCall() {
         Doc doc = new Doc("1", DRAFT);
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
-        IOException offline = new IOException("clock offline");
+        IOException offline = new IOException(CLOCK_STOPPED);
         InstantSource clock = () -> {
             throwUndeclared(offline);
             return Instant.EPOCH;
@@ -245,7 +246,7 @@ class CheckedBackendFailureTest {
     void aTrailClockThatThrowsACheckedExceptionOnTheFailedEntryIsSuppressed() {
         Doc doc = new Doc("1", DRAFT);
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
-        IOException offline = new IOException("clock offline");
+        IOException offline = new IOException(CLOCK_STOPPED);
         int[] reads = {0};
         InstantSource clock = () -> {
             if (++reads[0] == 2) {
