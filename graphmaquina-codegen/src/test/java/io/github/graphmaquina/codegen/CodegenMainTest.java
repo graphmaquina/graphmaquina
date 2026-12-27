@@ -5,13 +5,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.CommandLine.Operation;
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.FxSources;
+import io.github.graphmaquina.codegen.fixture.OutputFile;
+import io.github.graphmaquina.codegen.fixture.RequestFile;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.SourceLocation;
-import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.SourcePath;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
@@ -40,8 +46,7 @@ import org.junit.jupiter.api.io.TempDir;
 class CodegenMainTest {
 
     private static final String MAIN = "io.github.graphmaquina.codegen.CodegenMain";
-    private static final String PUBLISHED = "META-INF/graphmaquina/exports.json";
-    private static final String PENDING = "META-INF/graphmaquina/pending-exports.json";
+    private static final String GENERATE = Operation.GENERATE.toString();
     private static final String USAGE = "usage: " + MAIN
             + " <generate|prepare-compile|complete-compile|export-dot|list-exports> --request <file>";
     private static final String CARRIER_PACKAGE = "io/github/graphmaquina/generated/bootstrap";
@@ -56,73 +61,75 @@ class CodegenMainTest {
     void generatesPreparesAndCompletesOneCompilation() throws IOException {
         Path request = request();
 
-        assertEquals(0, run("generate", request).exitCode());
-        assertTrue(Files.isRegularFile(directory.resolve("work/annotation-manifest.json")));
-        assertTrue(Files.isRegularFile(directory.resolve("bootstrap/fx/DocsGraph.java")));
+        assertEquals(0, run(Operation.GENERATE, request).exitCode());
+        assertTrue(Files.isRegularFile(OutputFile.ANNOTATION_MANIFEST.in(Folder.WORK.in(directory))));
+        assertTrue(Files.isRegularFile(SourceFiles.source(bootstrap(), Fx.DOCS_GRAPH)));
 
-        Files.createDirectories(directory.resolve("classes").resolve(PUBLISHED).getParent());
-        Files.writeString(directory.resolve("classes").resolve(PUBLISHED), "stale", StandardCharsets.UTF_8);
-        assertEquals(0, run("prepare-compile", request).exitCode());
-        assertFalse(Files.exists(directory.resolve("classes").resolve(PUBLISHED)));
-        assertTrue(Files.isRegularFile(directory.resolve("work/owned-outputs.pending.json")));
+        Files.createDirectories(OutputFile.PUBLISHED_INDEX.in(Folder.CLASSES.in(directory)).getParent());
+        Files.writeString(OutputFile.PUBLISHED_INDEX.in(Folder.CLASSES.in(directory)), "stale", StandardCharsets.UTF_8);
+        assertEquals(0, run(Operation.PREPARE_COMPILE, request).exitCode());
+        assertFalse(Files.exists(OutputFile.PUBLISHED_INDEX.in(Folder.CLASSES.in(directory))));
+        assertTrue(Files.isRegularFile(OutputFile.PENDING_OWNED_OUTPUTS.in(Folder.WORK.in(directory))));
 
         compile();
         byte[] index = writeProvisionalIndex();
         writeProcessorInventory();
 
-        assertEquals(0, run("complete-compile", request).exitCode());
-        assertArrayEquals(index, Files.readAllBytes(directory.resolve("classes").resolve(PUBLISHED)));
-        assertFalse(Files.exists(directory.resolve("classes").resolve(PENDING)));
-        assertFalse(Files.exists(directory.resolve("classes").resolve(CARRIER_PACKAGE)));
-        assertTrue(Files.isRegularFile(directory.resolve("work/owned-outputs.json")));
-        assertFalse(Files.exists(directory.resolve("work/owned-outputs.pending.json")));
+        assertEquals(0, run(Operation.COMPLETE_COMPILE, request).exitCode());
+        assertArrayEquals(index, Files.readAllBytes(OutputFile.PUBLISHED_INDEX.in(Folder.CLASSES.in(directory))));
+        assertFalse(Files.exists(OutputFile.PENDING_INDEX.in(Folder.CLASSES.in(directory))));
+        assertFalse(Files.exists(Folder.CLASSES.in(directory).resolve(CARRIER_PACKAGE)));
+        assertTrue(Files.isRegularFile(OutputFile.OWNED_OUTPUTS.in(Folder.WORK.in(directory))));
+        assertFalse(Files.exists(OutputFile.PENDING_OWNED_OUTPUTS.in(Folder.WORK.in(directory))));
     }
 
     @Test
     void refusesAnUnknownOperationAndArgumentsItDoesNotAccept() throws IOException {
         Path request = request();
 
-        Invocation unknown = run("compile", request);
+        Invocation unknown = run(Operation.COMPILE, request);
         assertEquals(2, unknown.exitCode(), unknown.errors());
-        assertTrue(unknown.errors().contains("compile"), unknown.errors());
+        assertTrue(unknown.errors().contains(Operation.COMPILE.toString()), unknown.errors());
 
-        Invocation extra = launch(List.of("generate", "--request", request.toString(), "--force"));
+        Invocation extra = launch(
+                List.of(GENERATE, CommandLine.REQUEST_OPTION, request.toString(), "--force"));
         assertEquals(2, extra.exitCode(), extra.errors());
 
-        Invocation missing = launch(List.of("generate"));
+        Invocation missing = launch(List.of(GENERATE));
         assertEquals(2, missing.exitCode(), missing.errors());
 
-        Invocation misspelled = launch(List.of("generate", "-request", request.toString()));
+        Invocation misspelled = launch(List.of(GENERATE, "-request", request.toString()));
         assertEquals(2, misspelled.exitCode(), misspelled.errors());
-        assertTrue(misspelled.errors().contains("--request"), misspelled.errors());
+        assertTrue(misspelled.errors().contains(CommandLine.REQUEST_OPTION), misspelled.errors());
     }
 
     @Test
     void saysWhatIsWrongWithTheArgumentsAndHowToCallTheTool() {
         assertEquals(new CommandLine(2, List.of(), List.of("graphmaquina: expected one operation and --request <file>,"
-                + " got 2 argument(s): generate --request", USAGE)), CommandLine.run("generate", "--request"));
+                + " got 2 argument(s): generate --request", USAGE)),
+                CommandLine.run(GENERATE, CommandLine.REQUEST_OPTION));
         assertEquals(new CommandLine(2, List.of(), List.of("graphmaquina: unknown operation 'compile'; expected one of"
                 + " generate, prepare-compile, complete-compile, export-dot, list-exports", USAGE)),
-                CommandLine.run("compile", "--request", "request.json"));
+                CommandLine.run(Operation.COMPILE, Path.of("request.json")));
         assertEquals(new CommandLine(2, List.of(), List.of("graphmaquina: generate: expected --request as the second"
-                + " argument, got '-request'", USAGE)), CommandLine.run("generate", "-request", "request.json"));
+                + " argument, got '-request'", USAGE)), CommandLine.run(GENERATE, "-request", "request.json"));
     }
 
     /** The three steps print nothing and return 0, each only after it left on disk what the next one needs. */
     @Test
     void returnsZeroWhenAStepOfACompilationCompleted() throws IOException {
         CommandLine completed = new CommandLine(0, List.of(), List.of());
-        String request = request().toString();
+        Path request = request();
 
-        assertEquals(completed, CommandLine.run("generate", "--request", request));
-        assertTrue(Files.isRegularFile(directory.resolve("bootstrap/fx/DocsGraph.java")));
-        assertEquals(completed, CommandLine.run("prepare-compile", "--request", request));
-        assertTrue(Files.isRegularFile(directory.resolve("work/owned-outputs.pending.json")));
+        assertEquals(completed, CommandLine.run(Operation.GENERATE, request));
+        assertTrue(Files.isRegularFile(SourceFiles.source(bootstrap(), Fx.DOCS_GRAPH)));
+        assertEquals(completed, CommandLine.run(Operation.PREPARE_COMPILE, request));
+        assertTrue(Files.isRegularFile(OutputFile.PENDING_OWNED_OUTPUTS.in(Folder.WORK.in(directory))));
         compile();
         byte[] index = writeProvisionalIndex();
         writeProcessorInventory();
-        assertEquals(completed, CommandLine.run("complete-compile", "--request", request));
-        assertArrayEquals(index, Files.readAllBytes(directory.resolve("classes").resolve(PUBLISHED)));
+        assertEquals(completed, CommandLine.run(Operation.COMPLETE_COMPILE, request));
+        assertArrayEquals(index, Files.readAllBytes(OutputFile.PUBLISHED_INDEX.in(Folder.CLASSES.in(directory))));
     }
 
     @Test
@@ -131,12 +138,12 @@ class CodegenMainTest {
 
         assertEquals(new CommandLine(1, List.of(), List.of("graphmaquina: generate failed for " + request
                 + ": java.nio.file.NoSuchFileException: " + request)),
-                CommandLine.run("generate", "--request", request.toString()));
+                CommandLine.run(Operation.GENERATE, request));
     }
 
     @Test
     void namesTheExportAmongTheOperationsItAccepts() throws IOException {
-        Invocation unknown = run("export", request());
+        Invocation unknown = run(Operation.EXPORT, request());
 
         assertEquals(2, unknown.exitCode(), unknown.errors());
         assertTrue(unknown.errors().contains(
@@ -149,17 +156,17 @@ class CodegenMainTest {
 
     @Test
     void reportsAnExportOfAClassOutputThatPublishesNoIndex() throws IOException {
-        Path classes = Files.createDirectories(directory.resolve("classes"));
-        Path request = directory.resolve("export-request.json");
+        Path classes = Files.createDirectories(Folder.CLASSES.in(directory));
+        Path request = RequestFile.EXPORT.in(directory);
         ManifestCodec.writeExportRequest(request,
                 new ExportRequest(classes, List.of(classes), directory.resolve("dot")));
 
-        Invocation invocation = run("export-dot", request);
+        Invocation invocation = run(Operation.EXPORT_DOT, request);
 
         assertEquals(1, invocation.exitCode(), invocation.errors());
         assertTrue(invocation.errors().contains("graphmaquina: export-dot failed for " + request + ": ["
                 + DiagnosticCode.SG602 + "] the compilation whose classes are in " + classes
-                + " publishes no StateGraph index at " + classes.resolve(PUBLISHED)), invocation.errors());
+                + " publishes no StateGraph index at " + OutputFile.PUBLISHED_INDEX.in(classes)), invocation.errors());
         assertFalse(Files.exists(directory.resolve("dot")));
     }
 
@@ -168,10 +175,10 @@ class CodegenMainTest {
         Path corrupt = directory.resolve("corrupt-request.json");
         Files.writeString(corrupt, "{\"projectDirectory\": \"" + directory + "\"}", StandardCharsets.UTF_8);
 
-        Invocation invocation = launch(List.of("prepare-compile", "--request", corrupt.toString()));
+        Invocation invocation = run(Operation.PREPARE_COMPILE, corrupt);
 
         assertEquals(1, invocation.exitCode(), invocation.errors());
-        assertTrue(invocation.errors().contains("prepare-compile"), invocation.errors());
+        assertTrue(invocation.errors().contains(Operation.PREPARE_COMPILE.toString()), invocation.errors());
         assertTrue(invocation.errors().contains(corrupt.toString()), invocation.errors());
         assertTrue(invocation.errors().contains(DiagnosticCode.SG602.name()), invocation.errors());
     }
@@ -180,10 +187,10 @@ class CodegenMainTest {
     void reportsACompilationItCannotPrepare() throws IOException {
         Path request = request();
 
-        Invocation invocation = run("prepare-compile", request);
+        Invocation invocation = run(Operation.PREPARE_COMPILE, request);
 
         assertEquals(1, invocation.exitCode(), invocation.errors());
-        assertTrue(invocation.errors().contains("prepare-compile"), invocation.errors());
+        assertTrue(invocation.errors().contains(Operation.PREPARE_COMPILE.toString()), invocation.errors());
         assertTrue(invocation.errors().contains(request.toString()), invocation.errors());
         assertTrue(invocation.errors().contains(DiagnosticCode.SG602.name()), invocation.errors());
     }
@@ -195,15 +202,16 @@ class CodegenMainTest {
     @Test
     void refusesADependencyIndexWithAnUnpairedSurrogateNamingItsEntry() throws IOException {
         Path dependency = directory.resolve("dependency-classes");
-        Path metadata = Files.createDirectories(dependency.resolve("META-INF/graphmaquina"));
-        Files.writeString(metadata.resolve("exports.json"), "{\"schemaVersion\": 2, \"toolVersion\": \""
+        Path published = OutputFile.PUBLISHED_INDEX.in(dependency);
+        Files.createDirectories(published.getParent());
+        Files.writeString(published, "{\"schemaVersion\": 2, \"toolVersion\": \""
                 + ToolVersion.current() + "\", \"compilationId\": \"other:lib:main\", \"model\": {\"graphs\": [],"
                 + " \"symbols\": []}, \"annotationTypes\": [\"lib.Orders\\ud800.Transition\"]}",
                 StandardCharsets.US_ASCII);
         List<Path> classpath = new ArrayList<>(SourceFiles.classpath());
         classpath.add(dependency);
 
-        Invocation invocation = run("generate", request(classpath));
+        Invocation invocation = run(Operation.GENERATE, request(classpath));
 
         assertEquals(1, invocation.exitCode(), invocation.errors());
         assertTrue(invocation.errors().contains(DiagnosticCode.SG602.name())
@@ -211,7 +219,7 @@ class CodegenMainTest {
                         + " published by " + dependency + " cannot be read"), invocation.errors());
         assertTrue(invocation.errors().contains("an unpaired surrogate \\ud800 at path $.annotationTypes[0]"),
                 invocation.errors());
-        try (Stream<Path> files = Files.list(Files.createDirectories(directory.resolve("work")))) {
+        try (Stream<Path> files = Files.list(Files.createDirectories(Folder.WORK.in(directory)))) {
             assertEquals(List.of(), files.map((Path file) -> file.getFileName().toString()).toList());
         }
     }
@@ -224,14 +232,14 @@ class CodegenMainTest {
      */
     @Test
     void keepsTheClassFilesOfAnApplicationClassNamedLikeThePrefixOfAGeneratedType() throws IOException {
-        Map<String, String> sources = new LinkedHashMap<>(ORIGINALS);
-        sources.put("fx.My", """
+        Map<TypeName, String> sources = new LinkedHashMap<>(ORIGINALS);
+        sources.put(new TypeName("fx.My"), """
                 package fx;
                 public class My {
                     public static class Nested { }
                 }
                 """);
-        sources.put("fx.My$Host", """
+        sources.put(new TypeName("fx.My$Host"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 public class My$Host {
@@ -240,22 +248,22 @@ class CodegenMainTest {
                 }
                 """);
         Path request = request(SourceFiles.classpath(), sources);
-        Path classes = directory.resolve("classes");
-        assertEquals(0, run("generate", request).exitCode());
-        assertEquals(0, run("prepare-compile", request).exitCode());
+        Path classes = Folder.CLASSES.in(directory);
+        assertEquals(0, run(Operation.GENERATE, request).exitCode());
+        assertEquals(0, run(Operation.PREPARE_COMPILE, request).exitCode());
         compile();
         writeProvisionalIndex();
         writeProcessorInventory();
-        assertEquals(0, run("complete-compile", request).exitCode());
-        assertEquals(0, run("generate", request).exitCode());
-        assertEquals(0, run("prepare-compile", request).exitCode());
+        assertEquals(0, run(Operation.COMPLETE_COMPILE, request).exitCode());
+        assertEquals(0, run(Operation.GENERATE, request).exitCode());
+        assertEquals(0, run(Operation.PREPARE_COMPILE, request).exitCode());
         compile();
         byte[] application = Files.readAllBytes(classes.resolve("fx/My.class"));
         byte[] nested = Files.readAllBytes(classes.resolve("fx/My$Nested.class"));
         assertTrue(Files.isRegularFile(classes.resolve("fx/My$HostRefs.class")));
 
-        assertEquals(0, run("generate", request).exitCode());
-        Invocation prepared = run("prepare-compile", request);
+        assertEquals(0, run(Operation.GENERATE, request).exitCode());
+        Invocation prepared = run(Operation.PREPARE_COMPILE, request);
 
         assertEquals(0, prepared.exitCode(), prepared.errors());
         assertArrayEquals(application, Files.readAllBytes(classes.resolve("fx/My.class")));
@@ -300,8 +308,7 @@ class CodegenMainTest {
     void reportsAnErrorTheJvmRaisesLikeAnyOtherFailure() throws IOException {
         Path request = request();
 
-        Invocation invocation = launch(List.of("--limit-modules", "java.se"), List.of("generate", "--request",
-                request.toString()));
+        Invocation invocation = launch(List.of("--limit-modules", "java.se"), Operation.GENERATE.over(request));
 
         assertEquals(1, invocation.exitCode(), invocation.errors());
         assertTrue(invocation.errors().startsWith("graphmaquina: generate failed for " + request
@@ -313,7 +320,7 @@ class CodegenMainTest {
     void describesACyclicCauseChainWithoutRepeatingIt() throws IOException, InterruptedException {
         Path output = directory.resolve("cyclic-cause.log");
         Process process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-Xmx32m", "-cp", System.getProperty("java.class.path"), CyclicCause.class.getName())
+                "-Xmx32m", "-cp", SourceFiles.classpathText(), CyclicCause.class.getName())
                 .redirectErrorStream(true).redirectOutput(output.toFile()).start();
         try {
             assertTrue(process.waitFor(5, TimeUnit.SECONDS), "describing a cyclic cause must terminate");
@@ -346,12 +353,12 @@ class CodegenMainTest {
     }
 
     /** The same, with {@code sources} as the fixture. */
-    private Path request(List<Path> classpath, Map<String, String> sources) throws IOException {
-        SourceFiles.write(directory.resolve("originals"), sources);
-        GenerationRequest request = new GenerationRequest(directory, List.of(directory.resolve("originals")), classpath,
-                directory.resolve("bootstrap"), directory.resolve("processor"), directory.resolve("classes"),
-                directory.resolve("work"), new CompilationId("fx:test:main"));
-        Path file = directory.resolve("request.json");
+    private Path request(List<Path> classpath, Map<TypeName, String> sources) throws IOException {
+        SourceFiles.write(Folder.ORIGINALS.in(directory), sources);
+        GenerationRequest request = new GenerationRequest(directory, List.of(Folder.ORIGINALS.in(directory)), classpath,
+                bootstrap(), Folder.PROCESSOR.in(directory), Folder.CLASSES.in(directory),
+                Folder.WORK.in(directory), Fx.COMPILATION);
+        Path file = RequestFile.GENERATION.in(directory);
         ManifestCodec.writeRequest(file, request);
         return file;
     }
@@ -360,8 +367,8 @@ class CodegenMainTest {
      * Runs {@code operation} over {@code request} in a new JVM, of the same runtime and with the same class path as
      * the one the test itself runs on.
      */
-    private Invocation run(String operation, Path request) {
-        return launch(List.of(operation, "--request", request.toString()));
+    private Invocation run(Operation operation, Path request) {
+        return launch(operation.over(request));
     }
 
     private Invocation launch(List<String> arguments) {
@@ -373,7 +380,7 @@ class CodegenMainTest {
         List<String> command = new ArrayList<>();
         command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
         command.addAll(jvmOptions);
-        command.addAll(List.of("-cp", System.getProperty("java.class.path"), MAIN));
+        command.addAll(List.of("-cp", SourceFiles.classpathText(), MAIN));
         command.addAll(arguments);
         try {
             Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
@@ -389,10 +396,10 @@ class CodegenMainTest {
 
     /** Compiles the originals with the generated bootstrap, which is what javac does between the two steps. */
     private void compile() {
-        List<Path> files = new ArrayList<>(javaFiles(directory.resolve("originals")));
-        files.addAll(javaFiles(directory.resolve("bootstrap")));
+        List<Path> files = new ArrayList<>(javaFiles(Folder.ORIGINALS.in(directory)));
+        files.addAll(javaFiles(bootstrap()));
         SourceFiles.Compilation compilation =
-                SourceFiles.compileStrict(files, directory.resolve("classes"));
+                SourceFiles.compileStrict(files, Folder.CLASSES.in(directory));
         assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
     }
 
@@ -401,9 +408,9 @@ class CodegenMainTest {
      * and returns its bytes.
      */
     private byte[] writeProvisionalIndex() throws IOException {
-        Path pending = directory.resolve("classes").resolve(PENDING);
+        Path pending = OutputFile.PENDING_INDEX.in(Folder.CLASSES.in(directory));
         Files.createDirectories(pending.getParent());
-        ManifestCodec.writeExports(pending, new ExportIndex(2, ToolVersion.current(), new CompilationId("fx:test:main"),
+        ManifestCodec.writeExports(pending, new ExportIndex(2, ToolVersion.current(), Fx.COMPILATION,
                 new GenerationModel(List.of(), List.of()), List.of()));
         return Files.readAllBytes(pending);
     }
@@ -411,9 +418,14 @@ class CodegenMainTest {
     /** The processor's own inventory, empty here because this compilation ran no annotation processor. */
     private void writeProcessorInventory() throws IOException {
         CompileManifest manifest =
-                ManifestCodec.readCompile(directory.resolve("work/annotation-manifest.json"));
+                ManifestCodec.readCompile(OutputFile.ANNOTATION_MANIFEST.in(Folder.WORK.in(directory)));
         Files.writeString(manifest.processorInventory(), "{\n  \"schemaVersion\": 2,\n  \"generatedTypes\": []\n}\n",
                 StandardCharsets.UTF_8);
+    }
+
+    /** Where the generated sources go, as a build plugin names the directory. */
+    private Path bootstrap() {
+        return directory.resolve("bootstrap");
     }
 
     private static List<Path> javaFiles(Path root) {
@@ -430,19 +442,13 @@ class CodegenMainTest {
      * The sources {@link #request()} writes and names: an entity with one property, its two enums, the machine over
      * them and an action host.
      */
-    private static final Map<String, String> ORIGINALS = originals();
+    private static final Map<TypeName, String> ORIGINALS = originals();
 
-    private static Map<String, String> originals() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", """
-                package fx;
-                public enum DocStatus { DRAFT, PUBLISHED }
-                """);
-        sources.put("fx.DocTransition", """
-                package fx;
-                public enum DocTransition { SUBMIT, PUBLISH, ARCHIVE }
-                """);
-        sources.put("fx.Doc", """
+    private static Map<TypeName, String> originals() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Fx.DOC_STATUS, FxSources.DOC_STATUS);
+        sources.put(Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION);
+        sources.put(Fx.DOC, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public class Doc {
@@ -452,14 +458,8 @@ class CodegenMainTest {
                     public void setStatus(DocStatus next) { this.status = next; }
                 }
                 """);
-        sources.put("fx.Docs", """
-                package fx;
-                import io.github.graphmaquina.annotation.GenerateGraphApi;
-                import io.github.graphmaquina.api.Machine;
-                @GenerateGraphApi
-                public interface Docs extends Machine<Doc, DocStatus, DocTransition> {}
-                """);
-        sources.put("fx.DocActions", """
+        sources.put(Fx.DOCS, FxSources.DOCS);
+        sources.put(Fx.DOC_ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 public class DocActions {

@@ -3,7 +3,10 @@ package io.github.graphmaquina.codegen.source;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.sun.source.util.JavacTask;
+import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.source.SourceFiles.JavacOption;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -39,7 +42,7 @@ final class JavacParameterTypes {
      * the processor renders them before comparing them with a candidate: qualified, with an enclosing type only
      * for an inner class.
      */
-    static List<RenderedType> of(List<Path> files, Path classes, String type, String method) {
+    static List<RenderedType> of(List<Path> files, Path classes, TypeName type, MemberName method) {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
         try (StandardJavaFileManager fileManager =
@@ -48,7 +51,8 @@ final class JavacParameterTypes {
             fileManager.setLocationFromPaths(StandardLocation.CLASS_OUTPUT,
                     List.of(Files.createDirectories(classes)));
             JavacTask task = (JavacTask) compiler.getTask(null, fileManager, diagnostics,
-                    List.of("-proc:none", "--release", "21"), null, fileManager.getJavaFileObjectsFromPaths(files));
+                    JavacOption.line(List.of(JavacOption.NO_PROCESSING, JavacOption.release(21))), null,
+                    fileManager.getJavaFileObjectsFromPaths(files));
             task.analyze();
             assertEquals(List.of(), diagnostics.getDiagnostics().stream()
                     .filter((Diagnostic<? extends JavaFileObject> diagnostic) ->
@@ -56,8 +60,8 @@ final class JavacParameterTypes {
                     .map(Object::toString)
                     .toList());
             for (ExecutableElement candidate : ElementFilter.methodsIn(
-                    task.getElements().getTypeElement(type).getEnclosedElements())) {
-                if (candidate.getSimpleName().contentEquals(method)) {
+                    task.getElements().getTypeElement(type.value()).getEnclosedElements())) {
+                if (candidate.getSimpleName().contentEquals(method.value())) {
                     List<RenderedType> rendered = new ArrayList<>();
                     for (VariableElement parameter : candidate.getParameters()) {
                         rendered.add(new RenderedType(render(parameter.asType())));

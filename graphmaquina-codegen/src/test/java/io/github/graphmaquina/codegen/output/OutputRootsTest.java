@@ -9,14 +9,17 @@ import io.github.graphmaquina.annotation.internal.GeneratedCompanion;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.ToolVersion;
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.OutputFile;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.manifest.OwnedOutputs;
 import io.github.graphmaquina.codegen.model.GenerationModel;
-import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.RelativePath;
 import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.source.ProducerJars;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.codegen.source.SymbolicLinks;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -26,7 +29,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -40,9 +42,11 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 class OutputRootsTest {
 
-    private static final String CARRIER = "io.github.graphmaquina.generated.bootstrap.GraphCompilation0123456789abcdef";
-    private static final String INVENTORY = "owned-outputs.json";
-    private static final String PENDING_INVENTORY = "owned-outputs.pending.json";
+    private static final RelativePath DOCS_CLASS = new RelativePath("Docs.class");
+    private static final RelativePath DOCS_COMPANION_SOURCE = new RelativePath("Docs_.java");
+    private static final TypeName DOCS_RUNTIME = new TypeName("fx.DocsRuntime");
+    private static final TypeName OLD_RUNTIME = new TypeName("fx.OldRuntime");
+    private static final String GENERATED = "// generated\n";
 
     @TempDir
     Path directory;
@@ -51,16 +55,16 @@ class OutputRootsTest {
 
     @BeforeEach
     void createRoots() throws IOException {
-        request = new GenerationRequest(directory, List.of(directory.resolve("originals")), List.of(),
-                Files.createDirectory(directory.resolve("generated")),
-                Files.createDirectory(directory.resolve("processor")),
-                Files.createDirectory(directory.resolve("classes")), Files.createDirectory(directory.resolve("work")),
-                new CompilationId("fx:test:main"));
+        request = new GenerationRequest(directory, List.of(Folder.ORIGINALS.in(directory)), List.of(),
+                Files.createDirectory(Folder.GENERATED.in(directory)),
+                Files.createDirectory(Folder.PROCESSOR.in(directory)),
+                Files.createDirectory(Folder.CLASSES.in(directory)), Files.createDirectory(Folder.WORK.in(directory)),
+                Fx.COMPILATION);
         ExportIndex local = index();
-        ManifestCodec.writeCompile(request.workDirectory().resolve("annotation-manifest.json"),
+        ManifestCodec.writeCompile(OutputFile.ANNOTATION_MANIFEST.in(request.workDirectory()),
                 new CompileManifest(2, ToolVersion.current(), local, List.of(),
-                request.workDirectory().resolve("processor-inventory.json"),
-                List.of(new RelativePath(CARRIER.replace('.', '/') + ".java"), new RelativePath("fx/DocsGraph.java"))));
+                OutputFile.PROCESSOR_INVENTORY.in(request.workDirectory()),
+                List.of(UnitFiles.CARRIER_SOURCE, UnitFiles.DOCS_GRAPH_SOURCE)));
     }
 
     /**
@@ -69,19 +73,19 @@ class OutputRootsTest {
      */
     @Test
     void refusesASourceThatASymbolicLinkTakesOutOfTheProcessorOutput() throws IOException {
-        Path outside = Files.createDirectory(directory.resolve("outside"));
-        Path application = Files.writeString(outside.resolve("Docs_.java"), "// the application's\n");
+        Path outside = Files.createDirectory(Folder.OUTSIDE.in(directory));
+        Path application = Files.writeString(DOCS_COMPANION_SOURCE.under(outside), "// the application's\n");
         SymbolicLinks.create(request.processorSourcesOutput().resolve("link"), outside);
-        sealSources("link/Docs_.java");
-        Path kept = Files.write(request.classesOutput().resolve("Docs.class"), new byte[] {1});
-        ManifestCodec.writeOwned(request.workDirectory().resolve(PENDING_INVENTORY),
-                new OwnedOutputs(2, List.of(), List.of(new RelativePath("Docs.class")), List.of(), List.of()));
+        sealSources(new RelativePath("link/Docs_.java"));
+        Path kept = Files.write(DOCS_CLASS.under(request.classesOutput()), new byte[] {1});
+        ManifestCodec.writeOwned(OutputFile.PENDING_OWNED_OUTPUTS.in(request.workDirectory()),
+                new OwnedOutputs(2, List.of(), List.of(DOCS_CLASS), List.of(), List.of()));
 
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> CompilationOutputs.prepare(request));
 
         assertEquals(DiagnosticCode.SG603, failure.code());
-        assertEquals("the inventory " + INVENTORY + " claims 'link/Docs_.java', which a symbolic link takes out of "
+        assertEquals("the inventory owned-outputs.json claims 'link/Docs_.java', which a symbolic link takes out of "
                 + request.processorSourcesOutput(), failure.getMessage());
         assertEquals("// the application's\n", Files.readString(application));
         assertTrue(Files.exists(kept));
@@ -90,17 +94,20 @@ class OutputRootsTest {
     /** A hard link is another name of the same file, so one to a source of the generation is that source and stays. */
     @Test
     void keepsAHardLinkToASourceOfTheGeneration() throws IOException {
-        Path generated = Files.createDirectory(request.sourcesOutput().resolve("fx")).resolve("DocsGraph.java");
-        Files.writeString(generated, "// generated\n");
-        Path processor = Files.createDirectory(request.processorSourcesOutput().resolve("fx"));
-        Path link = Files.createLink(processor.resolve("DocsGraph.java"), generated);
-        Path stale = Files.writeString(processor.resolve("Docs_.java"), companion("Docs_"));
-        sealSources("fx/DocsGraph.java", "fx/Docs_.java");
+        Path generated = UnitFiles.DOCS_GRAPH_SOURCE.under(request.sourcesOutput());
+        Files.createDirectory(generated.getParent());
+        Files.writeString(generated, GENERATED);
+        Path linked = UnitFiles.DOCS_GRAPH_SOURCE.under(request.processorSourcesOutput());
+        Files.createDirectory(linked.getParent());
+        Path link = Files.createLink(linked, generated);
+        Path stale = Files.writeString(UnitFiles.COMPANION_SOURCE.under(request.processorSourcesOutput()),
+                companion(Fx.DOCS_COMPANION));
+        sealSources(UnitFiles.DOCS_GRAPH_SOURCE, UnitFiles.COMPANION_SOURCE);
 
         CompilationOutputs.prepare(request);
 
-        assertEquals("// generated\n", Files.readString(link));
-        assertEquals("// generated\n", Files.readString(generated));
+        assertEquals(GENERATED, Files.readString(link));
+        assertEquals(GENERATED, Files.readString(generated));
         assertFalse(Files.exists(stale));
     }
 
@@ -113,16 +120,18 @@ class OutputRootsTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void keepsAFileOfAMovedProcessorOutputThatIsNoCompanion(boolean interrupted) throws IOException {
-        Path packageDirectory = Files.createDirectory(request.processorSourcesOutput().resolve("fx"));
-        Path manual = Files.writeString(packageDirectory.resolve("DocsRuntime.java"), "// written by hand\n");
-        Path companion = Files.writeString(packageDirectory.resolve("OldRuntime.java"), companion("OldRuntime"));
+        Files.createDirectory(request.processorSourcesOutput().resolve("fx"));
+        Path manual = Files.writeString(SourceFiles.source(request.processorSourcesOutput(), DOCS_RUNTIME),
+                "// written by hand\n");
+        Path companion = Files.writeString(SourceFiles.source(request.processorSourcesOutput(), OLD_RUNTIME),
+                companion(OLD_RUNTIME));
         if (interrupted) {
-            ManifestCodec.writeOwned(request.workDirectory().resolve(PENDING_INVENTORY),
+            ManifestCodec.writeOwned(OutputFile.PENDING_OWNED_OUTPUTS.in(request.workDirectory()),
                     new OwnedOutputs(2, List.of(), List.of(), List.of(), List.of()));
-            ManifestCodec.writeProcessorInventory(request.workDirectory().resolve("processor-inventory.json"),
-                    List.of(new TypeName("fx.DocsRuntime"), new TypeName("fx.OldRuntime")));
+            ManifestCodec.writeProcessorInventory(OutputFile.PROCESSOR_INVENTORY.in(request.workDirectory()),
+                    List.of(DOCS_RUNTIME, OLD_RUNTIME));
         } else {
-            sealSources("fx/DocsRuntime.java", "fx/OldRuntime.java");
+            sealSources(new RelativePath("fx/DocsRuntime.java"), new RelativePath("fx/OldRuntime.java"));
         }
 
         CompilationOutputs.prepare(request);
@@ -138,24 +147,23 @@ class OutputRootsTest {
     @Test
     void refusesToSealASourceOutsideTheProcessorOutput() throws IOException {
         CompilationOutputs.prepare(request);
-        assertTrue(SourceFiles.compileStrict(SourceFiles.write(request.sourcesOutput(), Map.of(CARRIER, """
+        assertTrue(SourceFiles.compileStrict(SourceFiles.write(request.sourcesOutput(), Map.of(UnitFiles.CARRIER, """
                 package io.github.graphmaquina.generated.bootstrap;
                 final class GraphCompilation0123456789abcdef { }
                 """)), request.classesOutput()).success());
-        Path metadata = Files.createDirectories(request.classesOutput().resolve("META-INF/graphmaquina"));
-        ManifestCodec.writeExports(metadata.resolve("pending-exports.json"), index());
-        ManifestCodec.writeProcessorInventory(request.workDirectory().resolve("processor-inventory.json"),
-                List.of(new TypeName("fx.Docs_"), new TypeName(".Docs_")));
+        ProducerJars.published(request.classesOutput(), OutputFile.PENDING_INDEX, index());
+        ManifestCodec.writeProcessorInventory(OutputFile.PROCESSOR_INVENTORY.in(request.workDirectory()),
+                List.of(Fx.DOCS_COMPANION, new TypeName(".Docs_")));
 
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> CompilationOutputs.complete(request));
 
         assertEquals(DiagnosticCode.SG603, failure.code());
-        assertEquals("the inventory " + INVENTORY + " claims '/Docs_.java', which is not a file under "
+        assertEquals("the inventory owned-outputs.json claims '/Docs_.java', which is not a file under "
                 + request.processorSourcesOutput(), failure.getMessage());
-        assertFalse(Files.exists(request.workDirectory().resolve(INVENTORY)));
-        assertFalse(Files.exists(metadata.resolve("exports.json")));
-        assertTrue(Files.isRegularFile(request.classesOutput().resolve(CARRIER.replace('.', '/') + ".class")));
+        assertFalse(Files.exists(OutputFile.OWNED_OUTPUTS.in(request.workDirectory())));
+        assertFalse(Files.exists(OutputFile.PUBLISHED_INDEX.in(request.classesOutput())));
+        assertTrue(Files.isRegularFile(UnitFiles.CARRIER_CLASS.under(request.classesOutput())));
     }
 
     /** No file can stand where its directory or the root is missing, and the root of a volume is in no directory. */
@@ -165,9 +173,9 @@ class OutputRootsTest {
         Path missing = classes.resolve("missing");
         Path volume = classes.toAbsolutePath().getRoot();
 
-        assertTrue(CompilationOutputs.standsUnder(classes.resolve("Docs.class"), classes));
-        assertFalse(CompilationOutputs.standsUnder(missing.resolve("Docs.class"), classes));
-        assertFalse(CompilationOutputs.standsUnder(classes.resolve("Docs.class"), missing));
+        assertTrue(CompilationOutputs.standsUnder(DOCS_CLASS.under(classes), classes));
+        assertFalse(CompilationOutputs.standsUnder(DOCS_CLASS.under(missing), classes));
+        assertFalse(CompilationOutputs.standsUnder(DOCS_CLASS.under(classes), missing));
         assertFalse(CompilationOutputs.standsUnder(volume, volume));
     }
 
@@ -178,30 +186,31 @@ class OutputRootsTest {
                 request.classpath(), request.sourcesOutput(), request.processorSourcesOutput(),
                 request.classesOutput(), request.workDirectory(), request.compilationId(), request.release(),
                 StandardCharsets.UTF_16);
-        Path companion = Files.writeString(encoded.processorSourcesOutput().resolve("Docs_.java"),
-                companion("Docs_"), StandardCharsets.UTF_16);
-        sealSources("Docs_.java");
+        Path companion = Files.writeString(DOCS_COMPANION_SOURCE.under(encoded.processorSourcesOutput()),
+                companion(Fx.DOCS_COMPANION), StandardCharsets.UTF_16);
+        sealSources(DOCS_COMPANION_SOURCE);
 
         CompilationOutputs.prepare(encoded);
 
         assertFalse(Files.exists(companion));
     }
 
-    /** The source of a companion {@code fx.<simpleName>}, with the mark the annotation processor writes in it. */
-    static String companion(String simpleName) {
-        return "package fx;\n@" + GeneratedCompanion.class.getName() + "\npublic final class " + simpleName + " { }\n";
+    /** The source of the companion {@code type}, of package {@code fx}, with the mark the processor writes in it. */
+    static String companion(TypeName type) {
+        return "package fx;\n@" + GeneratedCompanion.class.getName() + "\npublic final class "
+                + type.simpleName() + " { }\n";
     }
 
     /** Seals an inventory whose sources, the processor's, are {@code sources}. */
-    private void sealSources(String... sources) throws IOException {
-        ManifestCodec.writeOwned(request.workDirectory().resolve(INVENTORY),
-                new OwnedOutputs(2, Stream.of(sources).map(RelativePath::new).toList(), List.of(), List.of(),
+    private void sealSources(RelativePath... sources) throws IOException {
+        ManifestCodec.writeOwned(OutputFile.OWNED_OUTPUTS.in(request.workDirectory()),
+                new OwnedOutputs(2, List.of(sources), List.of(), List.of(),
                 List.of()));
     }
 
     /** The index of a compilation that declares no machine and no symbol. */
     private static ExportIndex index() {
-        return new ExportIndex(2, ToolVersion.current(), new CompilationId("fx:test:main"),
+        return new ExportIndex(2, ToolVersion.current(), Fx.COMPILATION,
                 new GenerationModel(List.of(), List.of()), List.of());
     }
 }

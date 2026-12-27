@@ -7,9 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.sun.source.util.JavacTask;
 import io.github.graphmaquina.annotation.GraphAction;
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.FxSources;
+import io.github.graphmaquina.codegen.fixture.Jdk;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.source.SourceFiles.JavacOption;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -39,6 +43,11 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class DeclarationIndexTest {
 
+    /** A class of another package than the sources, which a jar declares. */
+    private static final TypeName LIB_BASE = new TypeName("lib.Base");
+    /** {@link Fx#BASE}, a generic class with an inner one. */
+    private static final String GENERIC_BASE = "package fx; public class Base<T> { public class Inner {} }";
+
     @TempDir
     Path directory;
 
@@ -49,11 +58,13 @@ class DeclarationIndexTest {
     @Test
     void readsTheOwnerOfAnInheritedInnerTypeAsJavacDoes() {
         assertParameters("Text.Inner text, Upper<Order>.Inner upper, Lower<Order>.Inner lower", "", Map.of(
-                "fx.Order", "package fx; public class Order {}",
-                "fx.Base", "package fx; public class Base<T> { public class Inner {} }",
-                "fx.Text", "package fx; public class Text extends Base<String> {}",
-                "fx.Upper", "package fx; public class Upper<T> extends Base<java.util.List<? extends T>> {}",
-                "fx.Lower", "package fx; public class Lower<T> extends Base<java.util.List<? super T>> {}"),
+                Fx.ORDER, FxSources.ORDER,
+                Fx.BASE, GENERIC_BASE,
+                new TypeName("fx.Text"), "package fx; public class Text extends Base<String> {}",
+                new TypeName("fx.Upper"),
+                "package fx; public class Upper<T> extends Base<java.util.List<? extends T>> {}",
+                new TypeName("fx.Lower"),
+                "package fx; public class Lower<T> extends Base<java.util.List<? super T>> {}"),
                 List.of("fx.Base<java.lang.String>.Inner",
                         "fx.Base<java.util.List<? extends fx.Order>>.Inner",
                         "fx.Base<java.util.List<? super fx.Order>>.Inner"));
@@ -66,10 +77,10 @@ class DeclarationIndexTest {
     @Test
     void takesTheOwnerInsideAnInheritanceCycleRaw() {
         List<SourceUnit> units = SourceDeclarations.parse(directory, SourceFiles.write(directory, Map.of(
-                "fx.Base", "package fx; public class Base<T> { public class Inner {} }",
-                "fx.Host", "package fx; public class Host extends Host.Part { class Part extends Base<Inner> {} }")));
+                Fx.BASE, GENERIC_BASE,
+                Fx.HOST, "package fx; public class Host extends Host.Part { class Part extends Base<Inner> {} }")));
         try (DeclarationIndex index = DeclarationIndex.open(units, List.of())) {
-            TypeUse raw = inner(TypeUse.Declared.of(new TypeName("fx.Base")));
+            TypeUse raw = inner(TypeUse.Declared.of(Fx.BASE));
 
             assertEquals(inner(base(inner(base(raw)))), index.canonicalize(index.find(new TypeName("fx.Host.Part"))
                     .orElseThrow(), TypeUse.Declared.of(new TypeName("Inner"))));
@@ -83,13 +94,13 @@ class DeclarationIndexTest {
 
     /** The type {@code fx.Base} of {@code argument}. */
     private static TypeUse base(TypeUse argument) {
-        return new TypeUse.Declared(new SpelledName("fx.Base"), List.of(argument), Optional.empty());
+        return new TypeUse.Declared(SpelledName.of(Fx.BASE), List.of(argument), Optional.empty());
     }
 
     @Test
     void readsTheBoundsOfAWildcardAsJavacDoes() {
         assertParameters("List<? extends Order> upper, List<? super Order> lower, List<?> any",
-                "import java.util.List;", Map.of("fx.Order", "package fx; public class Order {}"),
+                "import java.util.List;", Map.of(Fx.ORDER, FxSources.ORDER),
                 List.of("java.util.List<? extends fx.Order>", "java.util.List<? super fx.Order>",
                         "java.util.List<?>"));
     }
@@ -102,9 +113,9 @@ class DeclarationIndexTest {
     @Test
     void importsTheTypesTheImportingPackageCanAccessAsJavacDoes() {
         assertParameters("Status status, Kind kind", "import fx.Holder.Status;\nimport static lib.Tools.Kind;", Map.of(
-                "fx.Holder", "package fx; public class Holder { enum Status { OPEN } }",
-                "fx.Kind", "package fx; public enum Kind { OWN }",
-                "lib.Tools", """
+                Fx.HOLDER, "package fx; public class Holder { enum Status { OPEN } }",
+                new TypeName("fx.Kind"), "package fx; public enum Kind { OWN }",
+                new TypeName("lib.Tools"), """
                     package lib;
                     public class Tools {
                         public static void Kind() {}
@@ -118,9 +129,9 @@ class DeclarationIndexTest {
     @Test
     void resolvesNoTypeOfJavaLangThatIsNotPublic() {
         List<SourceUnit> units = SourceDeclarations.parse(directory,
-                SourceFiles.write(directory, Map.of("fx.Order", "package fx; public class Order {}")));
+                SourceFiles.write(directory, Map.of(Fx.ORDER, FxSources.ORDER)));
         try (DeclarationIndex index = DeclarationIndex.open(units, List.of())) {
-            TypeHeader order = index.find(new TypeName("fx.Order")).orElseThrow();
+            TypeHeader order = index.find(Fx.ORDER).orElseThrow();
 
             assertTrue(index.find(new TypeName("java.lang.AbstractStringBuilder")).isPresent());
             assertEquals(Optional.empty(), index.resolve(order, new SpelledName("AbstractStringBuilder")));
@@ -133,11 +144,11 @@ class DeclarationIndexTest {
     @Test
     void resolvesNamesInAHeaderTheCallerBuilt() {
         try (DeclarationIndex index = DeclarationIndex.open(List.of(), List.of())) {
-            TypeHeader list = header("java.util.List", TypeHeader.Scope.BINARY);
+            TypeHeader list = header(Jdk.LIST, TypeHeader.Scope.BINARY);
             assertEquals(new TypeName("java.util.ArrayDeque"),
                     index.resolve(list, new SpelledName("ArrayDeque")).orElseThrow().canonicalName());
 
-            TypeHeader torn = header("lib.Torn",
+            TypeHeader torn = header(new TypeName("lib.Torn"),
                     new TypeHeader.Scope(new PackageName("lib"), List.of(),
                             List.of(new SpelledName("java.util"), new SpelledName("java.awt")), List.of()));
             CodegenException ambiguous =
@@ -152,15 +163,15 @@ class DeclarationIndexTest {
     /** A classpath without graphmaquina-core is reported even for a marker of a class file, which has no position. */
     @Test
     void reportsAMarkerOfAClassFileWhoseAnnotationTypeIsMissing() {
-        Path jar = SourceFiles.compileToJar(directory, Map.of("lib.Base", """
+        Path jar = SourceFiles.compileToJar(directory, Map.of(LIB_BASE, """
                 package lib;
                 public class Base {
                     @io.github.graphmaquina.annotation.GraphAction
                     public void run(Object entity) {}
                 }
-                """), directory.resolve("base.jar"));
+                """));
         try (DeclarationIndex index = DeclarationIndex.open(List.of(), List.of(jar))) {
-            TypeHeader base = index.find(new TypeName("lib.Base")).orElseThrow();
+            TypeHeader base = index.find(LIB_BASE).orElseThrow();
             TypeHeader.Marker marker = base.members().get(0).markers().get(0);
 
             CodegenException failure = assertThrows(CodegenException.class,
@@ -180,17 +191,19 @@ class DeclarationIndexTest {
      */
     @Test
     void enclosesNoTypeOfAPackageInAClassNamedLikeThePackage() {
+        TypeName shopClass = new TypeName("fx.shop");
+        TypeName statusType = new TypeName("fx.shop.Status");
         List<Path> jars = List.of(
                 SourceFiles.compileToJar(directory.resolve("class"),
-                        Map.of("fx.shop", "package fx; class shop {}"), directory.resolve("class.jar")),
+                        Map.of(shopClass, "package fx; class shop {}"), directory.resolve("class.jar")),
                 SourceFiles.compileToJar(directory.resolve("package"), Map.of(
-                        "fx.shop.Status", "package fx.shop; public enum Status { OPEN }",
-                        "lib.Base", "package lib; public class Base { public fx.shop.Status status; }"),
+                        statusType, "package fx.shop; public enum Status { OPEN }",
+                        LIB_BASE, "package lib; public class Base { public fx.shop.Status status; }"),
                         directory.resolve("package.jar")));
         try (DeclarationIndex index = DeclarationIndex.open(List.of(), jars)) {
-            TypeHeader base = index.find(new TypeName("lib.Base")).orElseThrow();
-            TypeHeader status = index.resolve(base, new SpelledName("fx.shop.Status")).orElseThrow();
-            TypeHeader shop = index.find(new TypeName("fx.shop")).orElseThrow();
+            TypeHeader base = index.find(LIB_BASE).orElseThrow();
+            TypeHeader status = index.resolve(base, SpelledName.of(statusType)).orElseThrow();
+            TypeHeader shop = index.find(shopClass).orElseThrow();
 
             assertEquals(Optional.of("fx.shop is not public and belongs to package fx"),
                     index.inaccessibilityReason(shop, new PackageName("app")));
@@ -201,8 +214,8 @@ class DeclarationIndexTest {
     /** Closing the index closes the jars of its classpath, and so does an index that a broken source keeps shut. */
     @Test
     void closesTheJarsOfItsClasspath() {
-        Path jar = SourceFiles.compileToJar(directory, Map.of("lib.Base", "package lib; public class Base {}"),
-                directory.resolve("base.jar"));
+        Path jar = SourceFiles.compileToJar(directory,
+                Map.of(LIB_BASE, "package lib; public class Base {}"));
         WatchedFileSystem files = new WatchedFileSystem(Optional.empty());
         DeclarationIndex index = DeclarationIndex.open(List.of(), List.of(files.watch(jar)));
         assertTrue(files.opened() > files.closed(), "no jar is open");
@@ -217,8 +230,8 @@ class DeclarationIndexTest {
     }
 
     /** A public class named {@code canonicalName} whose names mean what {@code scope} gives, built by hand. */
-    private static TypeHeader header(String canonicalName, TypeHeader.Scope scope) {
-        return new TypeHeader(new TypeName(canonicalName), ElementKind.CLASS, Set.of(Modifier.PUBLIC), List.of(),
+    private static TypeHeader header(TypeName canonicalName, TypeHeader.Scope scope) {
+        return new TypeHeader(canonicalName, ElementKind.CLASS, Set.of(Modifier.PUBLIC), List.of(),
                 List.of(),
                 List.of(), List.of(), List.of(), List.of(), scope, Optional.empty());
     }
@@ -227,10 +240,10 @@ class DeclarationIndexTest {
      * Asserts that the index reads the types of {@code parameters}, those of a method in a source of the package
      * {@code fx} with {@code imports} beside {@code sources}, as {@code expected}, and that javac gives the same.
      */
-    private void assertParameters(String parameters, String imports, Map<String, String> sources,
+    private void assertParameters(String parameters, String imports, Map<TypeName, String> sources,
             List<String> expected) {
         List<Path> files = new ArrayList<>(SourceFiles.write(directory, sources));
-        files.addAll(SourceFiles.write(directory, Map.of("fx.Host", """
+        files.addAll(SourceFiles.write(directory, Map.of(Fx.HOST, """
                 package fx;
                 %s
                 public class Host {
@@ -240,7 +253,7 @@ class DeclarationIndexTest {
         assertEquals(expected, parametersAccordingToJavac(files));
 
         try (DeclarationIndex index = DeclarationIndex.open(SourceDeclarations.parse(directory, files), List.of())) {
-            TypeHeader host = index.find(new TypeName("fx.Host")).orElseThrow();
+            TypeHeader host = index.find(Fx.HOST).orElseThrow();
             assertEquals(expected, host.members().get(0).parameterTypes().stream()
                     .map((TypeUse use) -> index.canonicalize(host, use).render().value()).toList());
         }
@@ -251,11 +264,12 @@ class DeclarationIndexTest {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         try (StandardJavaFileManager fileManager =
                 compiler.getStandardFileManager(null, Locale.ROOT, StandardCharsets.UTF_8)) {
-            JavacTask task = (JavacTask) compiler.getTask(null, fileManager, null, List.of("-proc:none"), null,
+            JavacTask task = (JavacTask) compiler.getTask(null, fileManager, null,
+                    JavacOption.line(List.of(JavacOption.NO_PROCESSING)), null,
                     fileManager.getJavaFileObjectsFromPaths(files));
             task.analyze();
             ExecutableElement run = ElementFilter.methodsIn(
-                    task.getElements().getTypeElement("fx.Host").getEnclosedElements()).get(0);
+                    task.getElements().getTypeElement(Fx.HOST.value()).getEnclosedElements()).get(0);
             return run.getParameters().stream()
                     .map((VariableElement parameter) -> parameter.asType().toString()).toList();
         } catch (IOException failure) {

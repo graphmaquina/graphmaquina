@@ -7,18 +7,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.sun.source.util.JavacTask;
 import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.codegen.CodegenException;
-import io.github.graphmaquina.codegen.GenerationRequest;
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.FxSources;
+import io.github.graphmaquina.codegen.fixture.Jdk;
+import io.github.graphmaquina.codegen.fixture.Requests;
+import io.github.graphmaquina.codegen.fixture.Shop;
+import io.github.graphmaquina.codegen.fixture.Unnamed;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.SourcePath;
+import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.name.TypeParameterName;
+import io.github.graphmaquina.codegen.source.SourceFiles.JavacOption;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.name.StateName;
-import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -52,26 +59,31 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class MachineHeadersTest {
 
+    /** A second machine over the types of {@link Fx#ORDERS}, which names it its peer. */
+    private static final TypeName BILLS = new TypeName("fx.Bills");
+    private static final String BILLS_SOURCE =
+            "package fx; public interface Bills extends Base<Order, Status, DocTransition> {}";
+    private static final TypeName STEP = new TypeName("fx.Step");
+    private static final String STEP_SOURCE = "package fx; public enum Step { PUBLISH }";
+    private static final TypeName HOLDER_ID = new TypeName("fx.Holder.Id");
+    private static final TypeName HOLDER_ORDER = new TypeName("fx.Holder.Order");
+    /** A type of the package {@code fx} named like the package of {@link Shop#ORDERS}. */
+    private static final TypeName FX_SHOP = new TypeName("fx.shop");
+
+    /** A state enum that {@code fx} reaches by an on-demand import. */
+    private static final TypeName B_STATUS = new TypeName("b.Status");
+
     @TempDir
     Path directory;
 
-    private static final String BASE = """
-        package fx;
-        import io.github.graphmaquina.api.Machine;
-        public interface Base<T, U extends Enum<U>, V extends Enum<V>> extends Machine<T, U, V> {}
-        """;
-
-    private static final String TRANSITION =
-            "package fx; public enum DocTransition { SUBMIT, PUBLISH, ARCHIVE }";
-
     @Test
     void resolvesEntityStateAndConstantsThroughAGenericBase() {
-        Map<String, String> sources = Map.of(
-                "fx.Status", "package fx; public enum Status { NEW, DONE }",
-                "fx.DocTransition", TRANSITION,
-                "fx.Order", "package fx; public class Order {}",
-                "fx.Base", BASE,
-                "fx.Orders", """
+        Map<TypeName, String> sources = Map.of(
+                Fx.STATUS, FxSources.STATUS,
+                Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION,
+                Fx.ORDER, FxSources.ORDER,
+                Fx.BASE, FxSources.BASE,
+                Fx.ORDERS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     @GenerateGraphApi
@@ -82,28 +94,27 @@ class MachineHeadersTest {
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            GraphDescriptor descriptor = MachineHeaders.resolve(index, new TypeName("fx.Orders"));
-            assertEquals(new RenderedType("fx.Order"), descriptor.entityType());
-            assertEquals(new TypeName("fx.Status"), descriptor.stateType());
-            assertEquals(List.of(new StateName("NEW"), new StateName("DONE")), descriptor.states());
-            assertEquals(new TypeName("fx.DocTransition"), descriptor.transitionType());
-            assertEquals(List.of(new TransitionName("SUBMIT"), new TransitionName("PUBLISH"),
-                    new TransitionName("ARCHIVE")), descriptor.transitions());
+            GraphDescriptor descriptor = MachineHeaders.resolve(index, Fx.ORDERS);
+            assertEquals(Fx.RENDERED_ORDER, descriptor.entityType());
+            assertEquals(Fx.STATUS, descriptor.stateType());
+            assertEquals(List.of(Fx.NEW, Fx.DONE), descriptor.states());
+            assertEquals(Fx.DOC_TRANSITION, descriptor.transitionType());
+            assertEquals(List.of(Fx.SUBMIT, Fx.PUBLISH, Fx.ARCHIVE), descriptor.transitions());
             assertEquals(List.of(), descriptor.peers());
-            assertEquals(new SourcePath("fx/Orders.java"), descriptor.origin().path());
+            assertEquals(Fx.ORDERS_PATH, descriptor.origin().path());
             assertEquals(3L, descriptor.origin().line());
         }
     }
 
     @Test
     void resolvesPeersDeclaredAsClassLiterals() {
-        Map<String, String> sources = new LinkedHashMap<>(Map.of(
-                "fx.Status", "package fx; public enum Status { NEW, DONE }",
-                "fx.DocTransition", TRANSITION,
-                "fx.Order", "package fx; public class Order {}",
-                "fx.Base", BASE,
-                "fx.Bills", "package fx; public interface Bills extends Base<Order, Status, DocTransition> {}",
-                "fx.Orders", """
+        Map<TypeName, String> sources = new LinkedHashMap<>(Map.of(
+                Fx.STATUS, FxSources.STATUS,
+                Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION,
+                Fx.ORDER, FxSources.ORDER,
+                Fx.BASE, FxSources.BASE,
+                BILLS, BILLS_SOURCE,
+                Fx.ORDERS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.annotation.GraphPeers;
@@ -114,8 +125,8 @@ class MachineHeadersTest {
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            assertEquals(List.of(new TypeName("fx.Bills")),
-                    MachineHeaders.resolve(index, new TypeName("fx.Orders")).peers());
+            assertEquals(List.of(BILLS),
+                    MachineHeaders.resolve(index, Fx.ORDERS).peers());
         }
     }
 
@@ -125,13 +136,13 @@ class MachineHeadersTest {
      */
     @Test
     void refusesAPeerDeclaredTwice() {
-        Map<String, String> sources = new LinkedHashMap<>(Map.of(
-                "fx.Status", "package fx; public enum Status { NEW, DONE }",
-                "fx.DocTransition", TRANSITION,
-                "fx.Order", "package fx; public class Order {}",
-                "fx.Base", BASE,
-                "fx.Bills", "package fx; public interface Bills extends Base<Order, Status, DocTransition> {}",
-                "fx.Orders", """
+        Map<TypeName, String> sources = new LinkedHashMap<>(Map.of(
+                Fx.STATUS, FxSources.STATUS,
+                Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION,
+                Fx.ORDER, FxSources.ORDER,
+                Fx.BASE, FxSources.BASE,
+                BILLS, BILLS_SOURCE,
+                Fx.ORDERS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.annotation.GraphPeers;
@@ -143,11 +154,11 @@ class MachineHeadersTest {
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             CodegenException failure = assertThrows(CodegenException.class,
-                    () -> MachineHeaders.resolve(index, new TypeName("fx.Orders")));
+                    () -> MachineHeaders.resolve(index, Fx.ORDERS));
 
             assertEquals(DiagnosticCode.SG608, failure.code());
             assertEquals("fx.Bills is declared twice as a peer of fx.Orders", failure.getMessage());
-            assertEquals(new SourcePath("fx/Orders.java"), failure.location().orElseThrow().path());
+            assertEquals(Fx.ORDERS_PATH, failure.location().orElseThrow().path());
             assertEquals(5L, failure.location().orElseThrow().line());
         }
     }
@@ -155,24 +166,26 @@ class MachineHeadersTest {
     /** Each of several peers is kept, in the order the annotation names them. */
     @Test
     void resolvesEveryPeerInTheOrderDeclared() {
-        Map<String, String> sources = machineOver("Order");
-        sources.put("fx.Bills", "package fx; public interface Bills extends Base<Order, Status, DocTransition> {}");
-        sources.put("fx.Acts", "package fx; public interface Acts extends Base<Order, Status, DocTransition> {}");
-        sources.put("fx.Orders", peered("Bills.class, Acts.class"));
+        TypeName acts = new TypeName("fx.Acts");
+        Map<TypeName, String> sources = machine();
+        sources.put(BILLS, BILLS_SOURCE);
+        sources.put(acts,
+                "package fx; public interface Acts extends Base<Order, Status, DocTransition> {}");
+        sources.put(Fx.ORDERS, peered("Bills.class, Acts.class"));
         List<SourceUnit> units = SourceDeclarations.parse(directory, SourceFiles.write(directory, sources));
 
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            assertEquals(List.of(new TypeName("fx.Bills"), new TypeName("fx.Acts")),
-                    MachineHeaders.resolve(index, new TypeName("fx.Orders")).peers());
+            assertEquals(List.of(BILLS, acts),
+                    MachineHeaders.resolve(index, Fx.ORDERS).peers());
         }
     }
 
     /** A base in the body of a generic type names the member type that hides a type parameter of that one. */
     @Test
     void readsTheMemberTypeABaseNamesOverATypeParameter() {
-        Map<String, String> sources = machineOver("Order");
-        sources.put("fx.Orders", "package fx; public interface Orders extends Bases.Held {}");
-        sources.put("fx.Bases", """
+        Map<TypeName, String> sources = machine();
+        sources.put(Fx.ORDERS, "package fx; public interface Orders extends Bases.Held {}");
+        sources.put(new TypeName("fx.Bases"), """
                 package fx;
                 public class Bases<Change> {
                     public enum Change { PUBLISH }
@@ -183,17 +196,17 @@ class MachineHeadersTest {
 
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             assertEquals(new TypeName("fx.Bases.Change"),
-                    MachineHeaders.resolve(index, new TypeName("fx.Orders")).transitionType());
+                    MachineHeaders.resolve(index, Fx.ORDERS).transitionType());
         }
     }
 
     /** A peer no source and no classpath entry declares is reported at the annotation that names it. */
     @Test
     void reportsAPeerNoDeclarationResolves() {
-        Map<String, String> sources = machineOver("Order");
-        sources.put("fx.Orders", peered("Missing.class"));
+        Map<TypeName, String> sources = machine();
+        sources.put(Fx.ORDERS, peered("Missing.class"));
 
-        CodegenException failure = refusal(sources, "fx.Orders");
+        CodegenException failure = refusal(sources, Fx.ORDERS);
 
         assertEquals("the peer machine Missing declared by fx.Orders is unresolved", failure.getMessage());
         assertEquals(5L, failure.location().orElseThrow().line());
@@ -203,21 +216,21 @@ class MachineHeadersTest {
     @Test
     void reportsAnEntityThatIsNoDeclaredType() {
         assertEquals("the entity type of fx.Orders is not a declared type: fx.Order[]",
-                refusal(machineOver("Order[]"), "fx.Orders").getMessage());
+                refusal(machineOver("Order[]"), Fx.ORDERS).getMessage());
 
-        Map<String, String> raw = machineOver("Order");
-        raw.put("fx.Orders", "package fx; public interface Orders extends io.github.graphmaquina.api.Machine {}");
+        Map<TypeName, String> raw = machine();
+        raw.put(Fx.ORDERS, "package fx; public interface Orders extends io.github.graphmaquina.api.Machine {}");
         assertEquals("the entity type of fx.Orders is not a declared type",
-                refusal(raw, "fx.Orders").getMessage());
+                refusal(raw, Fx.ORDERS).getMessage());
     }
 
     /** A machine is an original source: neither a name nothing declares nor a type of the classpath is one. */
     @Test
     void reportsAFacadeThatIsNoOriginalSource() {
         assertEquals("the machine interface fx.Missing is not declared",
-                refusal(machineOver("Order"), "fx.Missing").getMessage());
+                refusal(machine(), new TypeName("fx.Missing")).getMessage());
         assertEquals("the machine interface " + Machine.class.getName() + " is not an original source declaration",
-                refusal(machineOver("Order"), Machine.class.getName()).getMessage());
+                refusal(machine(), new TypeName(Machine.class.getName())).getMessage());
     }
 
     /**
@@ -227,27 +240,28 @@ class MachineHeadersTest {
      */
     @Test
     void acceptsAPackageThatNoTypeInScopeObscures() {
-        Map<String, String> beside = Map.of(
-                "fx", "public class fx { public static class io {} public static class java {} }",
-                "fx.Orders", unobscured("fx"));
-        Map<String, String> named = Map.of("AbstractStringBuilder.Orders", unobscured("AbstractStringBuilder"));
-        for (Map<String, String> sources : List.of(beside, named)) {
-            String facade = sources.keySet().stream().filter((String name) -> name.endsWith(".Orders"))
-                    .findFirst().orElseThrow();
-            Path root = directory.resolve(facade);
-            List<Path> files = SourceFiles.write(root, sources);
-            SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, root.resolve("classes"));
+        TypeName named = new TypeName("AbstractStringBuilder.Orders");
+        Map<TypeName, Map<TypeName, String>> machines = Map.of(
+                Fx.ORDERS, Map.of(
+                        new TypeName("fx"), "public class fx { public static class io {} public static class java {} }",
+                        Fx.ORDERS, unobscured(Fx.PACKAGE)),
+                named, Map.of(named, unobscured(new PackageName("AbstractStringBuilder"))));
+        for (Map.Entry<TypeName, Map<TypeName, String>> machine : machines.entrySet()) {
+            TypeName facade = machine.getKey();
+            Path root = directory.resolve(facade.value());
+            List<Path> files = SourceFiles.write(root, machine.getValue());
+            SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, Folder.CLASSES.in(root));
             assertTrue(compilation.success(), () -> compilation.messages().toString());
 
             try (DeclarationIndex index = DeclarationIndex.open(SourceDeclarations.parse(root, files),
                     SourceFiles.classpath())) {
-                assertEquals(new TypeName(facade), MachineHeaders.resolve(index, new TypeName(facade)).facade());
+                assertEquals(facade, MachineHeaders.resolve(index, facade).facade());
             }
         }
     }
 
     /** A machine {@code Orders} of {@code packageName} over types of the JDK, all written by qualified name. */
-    private static String unobscured(String packageName) {
+    private static String unobscured(PackageName packageName) {
         return """
             package %s;
             public interface Orders extends
@@ -256,24 +270,29 @@ class MachineHeadersTest {
     }
 
     /** The refusal, with {@code SG601}, of the facade {@code facade} of {@code sources}. */
-    private CodegenException refusal(Map<String, String> sources, String facade) {
+    private CodegenException refusal(Map<TypeName, String> sources, TypeName facade) {
         List<SourceUnit> units = SourceDeclarations.parse(directory, SourceFiles.write(directory, sources));
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             CodegenException failure = assertThrows(CodegenException.class,
-                    () -> MachineHeaders.resolve(index, new TypeName(facade)));
+                    () -> MachineHeaders.resolve(index, facade));
             assertEquals(DiagnosticCode.SG601, failure.code());
             return failure;
         }
     }
 
+    /** The sources of the machine {@link Fx#ORDERS} over {@link Fx#ORDER}. */
+    private static Map<TypeName, String> machine() {
+        return machineOver("Order");
+    }
+
     /** The sources of a machine {@code fx.Orders} whose entity type argument is {@code entity}. */
-    private static Map<String, String> machineOver(String entity) {
+    private static Map<TypeName, String> machineOver(String entity) {
         return new LinkedHashMap<>(Map.of(
-                "fx.Status", "package fx; public enum Status { NEW, DONE }",
-                "fx.DocTransition", TRANSITION,
-                "fx.Order", "package fx; public class Order {}",
-                "fx.Base", BASE,
-                "fx.Orders", "package fx; public interface Orders extends Base<%s, Status, DocTransition> {}"
+                Fx.STATUS, FxSources.STATUS,
+                Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION,
+                Fx.ORDER, FxSources.ORDER,
+                Fx.BASE, FxSources.BASE,
+                Fx.ORDERS, "package fx; public interface Orders extends Base<%s, Status, DocTransition> {}"
                         .formatted(entity)));
     }
 
@@ -291,12 +310,14 @@ class MachineHeadersTest {
 
     @Test
     void resolvesThePackageOfAFacadeWhoseSegmentsAreNotAllLowerCase() {
-        Map<String, String> sources = Map.of(
-                "com.Acme.docs.Status", "package com.Acme.docs; public enum Status { NEW, DONE }",
-                "com.Acme.docs.DocTransition",
-                    "package com.Acme.docs; public enum DocTransition { SUBMIT, PUBLISH, ARCHIVE }",
-                "com.Acme.docs.Order", "package com.Acme.docs; public class Order {}",
-                "com.Acme.docs.Orders", """
+        TypeName orders = new TypeName("com.Acme.docs.Orders");
+        TypeName status = new TypeName("com.Acme.docs.Status");
+        TypeName transition = new TypeName("com.Acme.docs.DocTransition");
+        Map<TypeName, String> sources = Map.of(
+                status, "package com.Acme.docs; public enum Status { NEW, DONE }",
+                transition, "package com.Acme.docs; public enum DocTransition { SUBMIT, PUBLISH, ARCHIVE }",
+                new TypeName("com.Acme.docs.Order"), "package com.Acme.docs; public class Order {}",
+                orders, """
                     package com.Acme.docs;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
@@ -306,23 +327,23 @@ class MachineHeadersTest {
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            GraphDescriptor graph = MachineHeaders.resolve(index, new TypeName("com.Acme.docs.Orders"));
-            assertEquals(new TypeName("com.Acme.docs.Orders"), graph.facade());
+            GraphDescriptor graph = MachineHeaders.resolve(index, orders);
+            assertEquals(orders, graph.facade());
             assertEquals(new PackageName("com.Acme.docs"), graph.packageName());
-            assertEquals(new TypeName("com.Acme.docs.Status"), graph.stateType());
-            assertEquals(new TypeName("com.Acme.docs.DocTransition"), graph.transitionType());
+            assertEquals(status, graph.stateType());
+            assertEquals(transition, graph.transitionType());
         }
     }
 
     @Test
     void resolvesAMarkedFacadeWhoseGeneratedImportsAndAnnotationsDoNotExistYet() {
-        Map<String, String> sources = Map.of(
-                "fx.Status", "package fx; public enum Status { NEW, DONE }",
-                "fx.DocTransition", TRANSITION,
-                "fx.Order", "package fx; public class Order {}",
-                "fx.Base", BASE,
-                "fx.Bills", "package fx; public interface Bills extends Base<Order, Status, DocTransition> {}",
-                "fx.Orders", """
+        Map<TypeName, String> sources = Map.of(
+                Fx.STATUS, FxSources.STATUS,
+                Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION,
+                Fx.ORDER, FxSources.ORDER,
+                Fx.BASE, FxSources.BASE,
+                BILLS, BILLS_SOURCE,
+                Fx.ORDERS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.annotation.GraphPeers;
@@ -339,18 +360,18 @@ class MachineHeadersTest {
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            GraphDescriptor graph = MachineHeaders.resolve(index, new TypeName("fx.Orders"));
-            assertEquals(new RenderedType("fx.Order"), graph.entityType());
-            assertEquals(new TypeName("fx.Status"), graph.stateType());
-            assertEquals(new TypeName("fx.DocTransition"), graph.transitionType());
-            assertEquals(List.of(new TypeName("fx.Bills")), graph.peers());
+            GraphDescriptor graph = MachineHeaders.resolve(index, Fx.ORDERS);
+            assertEquals(Fx.RENDERED_ORDER, graph.entityType());
+            assertEquals(Fx.STATUS, graph.stateType());
+            assertEquals(Fx.DOC_TRANSITION, graph.transitionType());
+            assertEquals(List.of(BILLS), graph.peers());
         }
     }
 
     @Test
     void resolvesNestedTypesInheritedThroughTheOwnerHierarchy() {
-        Map<String, String> sources = Map.of(
-                "fx.Holder", """
+        Map<TypeName, String> sources = Map.of(
+                Fx.HOLDER, """
                     package fx;
                     public class Holder {
                         public static class Order {}
@@ -358,9 +379,9 @@ class MachineHeadersTest {
                         public enum Id { SUBMIT, PUBLISH, ARCHIVE }
                     }
                     """,
-                "fx.Sub", "package fx; public class Sub extends Holder {}",
-                "fx.Base", BASE,
-                "fx.Orders", """
+                new TypeName("fx.Sub"), "package fx; public class Sub extends Holder {}",
+                Fx.BASE, FxSources.BASE,
+                Fx.ORDERS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     @GenerateGraphApi
@@ -369,29 +390,27 @@ class MachineHeadersTest {
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            assertEquals(List.of(new TypeName("fx.Base"), new TypeName("fx.Holder"), new TypeName("fx.Holder.Id"),
-                    new TypeName("fx.Holder.Order"), new TypeName("fx.Holder.Status"),
-                            new TypeName("fx.Orders"), new TypeName("fx.Sub")),
+            assertEquals(List.of(Fx.BASE, Fx.HOLDER, HOLDER_ID,
+                    HOLDER_ORDER, Fx.HOLDER_STATUS, Fx.ORDERS, new TypeName("fx.Sub")),
                     index.sourceHeaders().stream().map(TypeHeader::canonicalName).sorted().toList());
-            GraphDescriptor graph = MachineHeaders.resolve(index, new TypeName("fx.Orders"));
+            GraphDescriptor graph = MachineHeaders.resolve(index, Fx.ORDERS);
             assertEquals(new RenderedType("fx.Holder.Order"), graph.entityType());
-            assertEquals(new TypeName("fx.Holder.Status"), graph.stateType());
-            assertEquals(List.of(new StateName("NEW"), new StateName("DONE")), graph.states());
-            assertEquals(new TypeName("fx.Holder.Id"), graph.transitionType());
-            assertEquals(List.of(new TransitionName("SUBMIT"), new TransitionName("PUBLISH"),
-                    new TransitionName("ARCHIVE")), graph.transitions());
+            assertEquals(Fx.HOLDER_STATUS, graph.stateType());
+            assertEquals(List.of(Fx.NEW, Fx.DONE), graph.states());
+            assertEquals(HOLDER_ID, graph.transitionType());
+            assertEquals(List.of(Fx.SUBMIT, Fx.PUBLISH, Fx.ARCHIVE), graph.transitions());
         }
     }
 
     @Test
     void reportsAmbiguousOnDemandImportsInsteadOfChoosingByOrder() {
-        Map<String, String> sources = Map.of(
-                "a.Status", "package a; public enum Status { NEW }",
-                "b.Status", "package b; public enum Status { DONE }",
-                "fx.DocTransition", TRANSITION,
-                "fx.Order", "package fx; public class Order {}",
-                "fx.Base", BASE,
-                "fx.Orders", """
+        Map<TypeName, String> sources = Map.of(
+                new TypeName("a.Status"), "package a; public enum Status { NEW }",
+                B_STATUS, "package b; public enum Status { DONE }",
+                Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION,
+                Fx.ORDER, FxSources.ORDER,
+                Fx.BASE, FxSources.BASE,
+                Fx.ORDERS, """
                     package fx;
                     import a.*;
                     import b.*;
@@ -403,11 +422,10 @@ class MachineHeadersTest {
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             CodegenException failure =
-                    assertThrows(CodegenException.class, () ->
-                    MachineHeaders.resolve(index, new TypeName("fx.Orders")));
+                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, Fx.ORDERS));
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("the type Status is ambiguous between a.Status and b.Status", failure.getMessage());
-            assertEquals(new SourcePath("fx/Orders.java"), failure.location().orElseThrow().path());
+            assertEquals(Fx.ORDERS_PATH, failure.location().orElseThrow().path());
         }
     }
 
@@ -418,13 +436,13 @@ class MachineHeadersTest {
      */
     @Test
     void ignoresTypesAnOnDemandImportCannotAccess() {
-        Map<String, String> sources = Map.of(
-                "a.Status", "package a; enum Status { HIDDEN }",
-                "a.Tools", "package a; public class Tools {}",
-                "b.Status", "package b; public enum Status { DRAFT, LIVE }",
-                "c.Api", "package c; public interface Api { enum Step { GO } }",
-                "fx.Doc", "package fx; public class Doc {}",
-                "fx.Docs", """
+        Map<TypeName, String> sources = Map.of(
+                new TypeName("a.Status"), "package a; enum Status { HIDDEN }",
+                new TypeName("a.Tools"), "package a; public class Tools {}",
+                B_STATUS, "package b; public enum Status { DRAFT, LIVE }",
+                new TypeName("c.Api"), "package c; public interface Api { enum Step { GO } }",
+                Fx.DOC, FxSources.DOC,
+                Fx.DOCS, """
                     package fx;
                     import a.*;
                     import b.*;
@@ -439,32 +457,30 @@ class MachineHeadersTest {
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            GraphDescriptor graph = MachineHeaders.resolve(index, new TypeName("fx.Docs"));
-            assertEquals(List.of("fx.Doc", "b.Status", "c.Api.Step"),
-                    List.of(graph.entityType().value(), graph.stateType().value(),
-                            graph.transitionType().value()));
-            assertEquals(machineArgumentsAccordingToJavac(files, "fx.Docs"),
-                    List.of(graph.entityType().value(), graph.stateType().value(),
-                            graph.transitionType().value()));
+            GraphDescriptor graph = MachineHeaders.resolve(index, Fx.DOCS);
+            assertEquals(List.of(Fx.RENDERED_DOC, new RenderedType("b.Status"),
+                    new RenderedType("c.Api.Step")), machineArguments(graph));
+            assertEquals(machineArgumentsAccordingToJavac(files, Fx.DOCS), machineArguments(graph));
         }
     }
 
     /** In the unnamed package a sibling's canonical name is its simple name, and it resolves like any sibling. */
     @Test
     void resolvesSiblingsOfTheUnnamedPackage() {
-        Map<String, String> sources = Map.of(
-                "Doc", "public class Doc { public enum Status { DRAFT, LIVE } public enum Step { PUBLISH } }",
-                "Base", """
+        Map<TypeName, String> sources = Map.of(
+                Unnamed.DOC,
+                    "public class Doc { public enum Status { DRAFT, LIVE } public enum Step { PUBLISH } }",
+                Unnamed.BASE, """
                     import io.github.graphmaquina.api.Machine;
                     public interface Base<E> extends Machine<E, Doc.Status, Doc.Step> {}
                     """,
-                "Pages", """
+                Unnamed.PAGES, """
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
                     @GenerateGraphApi
                     public interface Pages extends Machine<Doc, Doc.Status, Doc.Step> {}
                     """,
-                "Docs", """
+                Unnamed.DOCS, """
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.annotation.GraphPeers;
                     @GenerateGraphApi
@@ -474,21 +490,20 @@ class MachineHeadersTest {
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            GraphDescriptor graph = MachineHeaders.resolve(index, new TypeName("Docs"));
-            assertEquals(List.of("Doc", "Doc.Status", "Doc.Step"),
-                    List.of(graph.entityType().value(), graph.stateType().value(),
-                            graph.transitionType().value()));
-            assertEquals(List.of(new TypeName("Pages")), graph.peers());
+            GraphDescriptor graph = MachineHeaders.resolve(index, Unnamed.DOCS);
+            assertEquals(List.of(new RenderedType("Doc"), new RenderedType("Doc.Status"),
+                    new RenderedType("Doc.Step")), machineArguments(graph));
+            assertEquals(List.of(Unnamed.PAGES), graph.peers());
         }
     }
 
     @Test
     void keepsMethodTypeVariablesOutOfTheClassSubstitutionEnvironment() {
-        Map<String, String> sources = Map.of(
-                "fx.Status", "package fx; public enum Status { NEW, DONE }",
-                "fx.DocTransition", TRANSITION,
-                "fx.Order", "package fx; public class Order {}",
-                "fx.Base", """
+        Map<TypeName, String> sources = Map.of(
+                Fx.STATUS, FxSources.STATUS,
+                Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION,
+                Fx.ORDER, FxSources.ORDER,
+                Fx.BASE, """
                     package fx;
                     import io.github.graphmaquina.api.Machine;
                     public interface Base<T, U extends Enum<U>, V extends Enum<V>> extends Machine<T, U, V> {
@@ -496,94 +511,77 @@ class MachineHeadersTest {
                         T get();
                     }
                     """,
-                "fx.Orders", """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GenerateGraphApi;
-                    @GenerateGraphApi
-                    public interface Orders extends Base<Order, Status, DocTransition> {}
-                    """);
+                Fx.ORDERS, FxSources.ORDERS_THROUGH_BASE);
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            TypeHeader base = index.find(new TypeName("fx.Base")).orElseThrow();
-            TypeHeader.Member map = member(base, "map");
-            TypeHeader.Member get = member(base, "get");
-            assertEquals(new TypeUse.Variable(new TypeParameterName("T"),
-                    new TypeParameterKey(new TypeParameterKey.OfMethod(new TypeName("fx.Base"), new MemberName("map"),
+            TypeHeader base = index.find(Fx.BASE).orElseThrow();
+            MemberName mapMethod = new MemberName("map");
+            TypeParameterName t = new TypeParameterName("T");
+            TypeHeader.Member map = member(base, mapMethod);
+            TypeHeader.Member get = member(base, new MemberName("get"));
+            assertEquals(new TypeUse.Variable(t,
+                    new TypeParameterKey(new TypeParameterKey.OfMethod(Fx.BASE, mapMethod,
                             List.of(new RenderedType("T"))), 0)), map.type());
-            assertEquals(List.of(new TypeParameterName("T")), map.typeParameters());
-            assertEquals(new TypeUse.Variable(new TypeParameterName("T"),
-                    new TypeParameterKey(new TypeParameterKey.OfType(new TypeName("fx.Base")), 0)), get.type());
+            assertEquals(List.of(t), map.typeParameters());
+            assertEquals(new TypeUse.Variable(t,
+                    new TypeParameterKey(new TypeParameterKey.OfType(Fx.BASE), 0)), get.type());
 
             Map<TypeParameterKey, TypeUse> environment =
-                    Map.of(new TypeParameterKey(new TypeParameterKey.OfType(new TypeName("fx.Base")), 0),
-                    TypeUse.Declared.of(new TypeName("java.lang.String")));
-            assertEquals(new RenderedType("java.lang.String"), index.substitute(get.type(), environment).render());
+                    Map.of(new TypeParameterKey(new TypeParameterKey.OfType(Fx.BASE), 0),
+                    TypeUse.Declared.of(Jdk.STRING));
+            assertEquals(Jdk.RENDERED_STRING, index.substitute(get.type(), environment).render());
             assertEquals(new RenderedType("T"), index.substitute(map.type(), environment).render());
 
-            GraphDescriptor graph = MachineHeaders.resolve(index, new TypeName("fx.Orders"));
-            assertEquals(new RenderedType("fx.Order"), graph.entityType());
-            assertEquals(new TypeName("fx.Status"), graph.stateType());
-            assertEquals(new TypeName("fx.DocTransition"), graph.transitionType());
+            GraphDescriptor graph = MachineHeaders.resolve(index, Fx.ORDERS);
+            assertEquals(Fx.RENDERED_ORDER, graph.entityType());
+            assertEquals(Fx.STATUS, graph.stateType());
+            assertEquals(Fx.DOC_TRANSITION, graph.transitionType());
         }
     }
 
     @Test
     void reportsAStateTypeThatIsNotAnEnum() {
-        Map<String, String> sources = Map.of(
-                "fx.Order", "package fx; public class Order {}",
-                "fx.Status", "package fx; public class Status {}",
-                "fx.DocTransition", TRANSITION,
-                "fx.Orders", """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GenerateGraphApi;
-                    import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
-                    public interface Orders extends Machine<Order, Status, DocTransition> {}
-                    """);
+        Map<TypeName, String> sources = Map.of(
+                Fx.ORDER, FxSources.ORDER,
+                Fx.STATUS, "package fx; public class Status {}",
+                Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION,
+                Fx.ORDERS, FxSources.ORDERS);
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             CodegenException failure =
-                    assertThrows(CodegenException.class, () ->
-                    MachineHeaders.resolve(index, new TypeName("fx.Orders")));
+                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, Fx.ORDERS));
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("the state type fx.Status of fx.Orders is not an enum", failure.getMessage());
-            assertEquals(new SourcePath("fx/Orders.java"), failure.location().orElseThrow().path());
+            assertEquals(Fx.ORDERS_PATH, failure.location().orElseThrow().path());
         }
     }
 
     @Test
     void reportsATransitionTypeThatIsNotAnEnum() {
-        Map<String, String> sources = Map.of(
-                "fx.Order", "package fx; public class Order {}",
-                "fx.Status", "package fx; public enum Status { NEW, DONE }",
-                "fx.DocTransition", "package fx; public class DocTransition {}",
-                "fx.Orders", """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GenerateGraphApi;
-                    import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
-                    public interface Orders extends Machine<Order, Status, DocTransition> {}
-                    """);
+        Map<TypeName, String> sources = Map.of(
+                Fx.ORDER, FxSources.ORDER,
+                Fx.STATUS, FxSources.STATUS,
+                Fx.DOC_TRANSITION, "package fx; public class DocTransition {}",
+                Fx.ORDERS, FxSources.ORDERS);
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             CodegenException failure =
-                    assertThrows(CodegenException.class, () ->
-                    MachineHeaders.resolve(index, new TypeName("fx.Orders")));
+                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, Fx.ORDERS));
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("the transition type fx.DocTransition of fx.Orders is not an enum", failure.getMessage());
-            assertEquals(new SourcePath("fx/Orders.java"), failure.location().orElseThrow().path());
+            assertEquals(Fx.ORDERS_PATH, failure.location().orElseThrow().path());
         }
     }
 
     @Test
     void reportsAMachineWhoseStatesAndTransitionsAreTheSameEnum() {
-        Map<String, String> sources = Map.of(
-                "fx.Order", "package fx; public class Order {}",
-                "fx.Status", "package fx; public enum Status { NEW, DONE }",
-                "fx.Orders", """
+        Map<TypeName, String> sources = Map.of(
+                Fx.ORDER, FxSources.ORDER,
+                Fx.STATUS, FxSources.STATUS,
+                Fx.ORDERS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
@@ -594,36 +592,28 @@ class MachineHeadersTest {
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             CodegenException failure =
-                    assertThrows(CodegenException.class, () ->
-                    MachineHeaders.resolve(index, new TypeName("fx.Orders")));
+                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, Fx.ORDERS));
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("the machine fx.Orders uses fx.Status as both its state type and its transition type; "
                     + "states and transitions require distinct enum types", failure.getMessage());
-            assertEquals(new SourcePath("fx/Orders.java"), failure.location().orElseThrow().path());
+            assertEquals(Fx.ORDERS_PATH, failure.location().orElseThrow().path());
         }
     }
 
     @Test
     void reportsATransitionTypeNoDeclarationResolves() {
-        Map<String, String> sources = Map.of(
-                "fx.Order", "package fx; public class Order {}",
-                "fx.Status", "package fx; public enum Status { NEW, DONE }",
-                "fx.Orders", """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GenerateGraphApi;
-                    import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
-                    public interface Orders extends Machine<Order, Status, DocTransition> {}
-                    """);
+        Map<TypeName, String> sources = Map.of(
+                Fx.ORDER, FxSources.ORDER,
+                Fx.STATUS, FxSources.STATUS,
+                Fx.ORDERS, FxSources.ORDERS);
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             CodegenException failure =
-                    assertThrows(CodegenException.class, () ->
-                    MachineHeaders.resolve(index, new TypeName("fx.Orders")));
+                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, Fx.ORDERS));
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("the transition type DocTransition of fx.Orders is unresolved", failure.getMessage());
-            assertEquals(new SourcePath("fx/Orders.java"), failure.location().orElseThrow().path());
+            assertEquals(Fx.ORDERS_PATH, failure.location().orElseThrow().path());
         }
     }
 
@@ -633,9 +623,9 @@ class MachineHeadersTest {
      */
     @Test
     void reportsAFacadeThatDeclaresTypeParameters() {
-        Map<String, String> sources = Map.of(
-                "fx.Doc", "package fx; public class Doc { public enum Status { DRAFT } public enum Step { GO } }",
-                "fx.Docs", """
+        Map<TypeName, String> sources = Map.of(
+                Fx.DOC, FxSources.DOC_WITH_ENUMS,
+                Fx.DOCS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
@@ -646,38 +636,45 @@ class MachineHeadersTest {
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             CodegenException failure =
-                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, new TypeName("fx.Docs")));
+                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, Fx.DOCS));
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("the machine fx.Docs declares the type parameters <X, Y>; a @GenerateGraphApi machine "
                     + "cannot be generic", failure.getMessage());
-            assertEquals(new SourcePath("fx/Docs.java"), failure.location().orElseThrow().path());
+            assertEquals(Fx.DOCS_PATH, failure.location().orElseThrow().path());
         }
     }
 
     /**
-     * The vocabulary is a top-level type of the facade's package that names the facade and both of its enums,
-     * so a facade or an enum that is private, or nested in a private type, is refused at the facade.
+     * A machine {@code facade} of the body {@code source} of {@code fx.Shop}, whose vocabulary cannot name what
+     * {@code unnamed} says because {@code hidden} is private.
      */
-    @Test
-    void refusesAMachineWhoseVocabularyCannotNameItsFacadeOrItsEnums() {
-        List<String[]> cases = List.of(
-                new String[] {"fx.Shop.Flow", "the state type fx.Shop.Phase", "fx.Shop.Phase", """
+    private record Inaccessible(TypeName facade, String unnamed, TypeName hidden, String source) {
+    }
+
+    /** A machine over a private state enum, one over a private transition enum, and one a private class nests. */
+    private static List<Inaccessible> machinesAVocabularyCannotName() {
+        TypeName flow = new TypeName("fx.Shop.Flow");
+        return List.of(
+                new Inaccessible(flow, "the state type fx.Shop.Phase of fx.Shop.Flow",
+                        new TypeName("fx.Shop.Phase"), """
                     public class Shop {
                         private enum Phase { OPEN, CLOSED }
                         enum Step { CLOSE }
                         @GenerateGraphApi
                         interface Flow extends Machine<Doc, Phase, Step> {}
                     }
-                    """},
-                new String[] {"fx.Shop.Flow", "the transition type fx.Shop.Step", "fx.Shop.Step", """
+                    """),
+                new Inaccessible(flow, "the transition type fx.Shop.Step of fx.Shop.Flow",
+                        new TypeName("fx.Shop.Step"), """
                     public class Shop {
                         enum Phase { OPEN, CLOSED }
                         private enum Step { CLOSE }
                         @GenerateGraphApi
                         interface Flow extends Machine<Doc, Phase, Step> {}
                     }
-                    """},
-                new String[] {"fx.Shop.Hidden.Flow", "the machine interface fx.Shop.Hidden.Flow", "fx.Shop.Hidden", """
+                    """),
+                new Inaccessible(new TypeName("fx.Shop.Hidden.Flow"), "the machine interface fx.Shop.Hidden.Flow",
+                        new TypeName("fx.Shop.Hidden"), """
                     public class Shop {
                         enum Phase { OPEN, CLOSED }
                         enum Step { CLOSE }
@@ -686,25 +683,32 @@ class MachineHeadersTest {
                             interface Flow extends Machine<Doc, Phase, Step> {}
                         }
                     }
-                    """});
-        for (String[] shop : cases) {
+                    """));
+    }
+
+    /**
+     * The vocabulary is a top-level type of the facade's package that names the facade and both of its enums,
+     * so a facade or an enum that is private, or nested in a private type, is refused at the facade.
+     */
+    @Test
+    void refusesAMachineWhoseVocabularyCannotNameItsFacadeOrItsEnums() {
+        List<Inaccessible> cases = machinesAVocabularyCannotName();
+        for (Inaccessible shop : cases) {
             Path project = directory.resolve(String.valueOf(cases.indexOf(shop)));
             List<Path> files = SourceFiles.write(project, Map.of(
-                    "fx.Doc", "package fx; public class Doc {}",
-                    "fx.Shop", """
+                    Fx.DOC, FxSources.DOC,
+                    Fx.SHOP, """
                         package fx;
                         import io.github.graphmaquina.annotation.GenerateGraphApi;
                         import io.github.graphmaquina.api.Machine;
-                        """ + shop[3]));
+                        """ + shop.source()));
             List<SourceUnit> units = SourceDeclarations.parse(project, files);
             try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
                 CodegenException failure =
-                        assertThrows(CodegenException.class, () ->
-                        MachineHeaders.resolve(index, new TypeName(shop[0])));
+                        assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, shop.facade()));
                 assertEquals(DiagnosticCode.SG601, failure.code());
-                assertEquals(shop[1] + (shop[1].startsWith("the machine") ? "" : " of " + shop[0])
-                        + " is not accessible to the vocabulary generated in package fx: " + shop[2]
-                        + " is private", failure.getMessage());
+                assertEquals(shop.unnamed() + " is not accessible to the vocabulary generated in package fx: "
+                        + shop.hidden() + " is private", failure.getMessage());
                 assertEquals(new SourcePath("fx/Shop.java"), failure.location().orElseThrow().path());
             }
         }
@@ -716,11 +720,11 @@ class MachineHeadersTest {
      */
     @Test
     void refusesAPeerWhoseStateTypeTheOwnersPackageCannotName() {
-        Path sources = directory.resolve("src");
+        Path sources = Folder.SRC.in(directory);
         SourceFiles.write(sources, Map.of(
-                "shop.Order",
+                Shop.ORDER,
                     "package shop; public class Order { public enum Status { OPEN } public enum Step { GO } }",
-                "shop.Orders", """
+                Shop.ORDERS, """
                     package shop;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.annotation.GraphPeers;
@@ -729,10 +733,10 @@ class MachineHeadersTest {
                     @GraphPeers(stock.Stocks.class)
                     public interface Orders extends Machine<Order, Order.Status, Order.Step> {}
                     """,
-                "stock.Move", "package stock; public enum Move { SELL }",
-                "stock.Stock", "package stock; public class Stock {}",
-                "stock.StockState", "package stock; enum StockState { IN_STOCK, SOLD_OUT }",
-                "stock.Stocks", """
+                new TypeName("stock.Move"), "package stock; public enum Move { SELL }",
+                new TypeName("stock.Stock"), "package stock; public class Stock {}",
+                new TypeName("stock.StockState"), "package stock; enum StockState { IN_STOCK, SOLD_OUT }",
+                new TypeName("stock.Stocks"), """
                     package stock;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
@@ -741,16 +745,20 @@ class MachineHeadersTest {
                     """));
 
         CodegenException failure = assertThrows(CodegenException.class, () -> Bootstrap.inspect(
-                new GenerationRequest(directory, List.of(sources), SourceFiles.classpath(),
-                        directory.resolve("out/sources"), directory.resolve("out/processor"),
-                        directory.resolve("out/classes"), directory.resolve("out/work"),
-                        new CompilationId("shop:main"))));
+                Requests.of(directory, sources, new CompilationId("shop:main"))));
 
         assertEquals(DiagnosticCode.SG608, failure.code());
         assertEquals("the peer machine stock.Stocks declared by shop.Orders cannot be named from package shop,"
                 + " where its pair vocabulary is generated: stock.StockState is not public and belongs to package"
                 + " stock", failure.getMessage());
         assertEquals(new SourcePath("src/shop/Orders.java"), failure.location().orElseThrow().path());
+    }
+
+    /**
+     * A {@code type} of the package {@code fx} that hides the package {@code name} starts with from the vocabulary of
+     * {@link Fx#DOCS}, whose source has {@code imports} and spells its state enum {@code state}.
+     */
+    private record Obscurer(TypeName type, SpelledName name, String imports, SpelledName state) {
     }
 
     /**
@@ -761,33 +769,33 @@ class MachineHeadersTest {
      */
     @Test
     void refusesAMachineWhosePackageObscuresAPackageItsVocabularyNames() {
-        List<String[]> cases = List.of(
-                new String[] {"fx.io", "package fx; public class io {}", "", "io.github.graphmaquina"},
-                new String[] {"fx.java", "package fx; public class java {}", "", "java.lang"},
-                new String[] {"fx.shop", "package fx; public class shop {}", "import shop.Status;\n", "shop.Status"},
-                new String[] {"fx.fx", "package fx; public class fx {}", "", "fx.Docs"});
-        for (String[] obscured : cases) {
-            Path project = directory.resolve(obscured[0]);
+        SpelledName nested = new SpelledName("Doc.Status");
+        List<Obscurer> cases = List.of(
+                new Obscurer(new TypeName("fx.io"), new SpelledName("io.github.graphmaquina"), "", nested),
+                new Obscurer(new TypeName("fx.java"), new SpelledName("java.lang"), "", nested),
+                new Obscurer(FX_SHOP, SpelledName.of(Shop.STATUS), "import shop.Status;\n", new SpelledName("Status")),
+                new Obscurer(new TypeName("fx.fx"), SpelledName.of(Fx.DOCS), "", nested));
+        for (Obscurer obscured : cases) {
+            Path project = directory.resolve(obscured.type().value());
             List<Path> files = SourceFiles.write(project, Map.of(
-                    obscured[0], obscured[1],
-                    "shop.Status", "package shop; public enum Status { DRAFT, LIVE }",
-                    "fx.Doc", "package fx; public class Doc { public enum Status { DRAFT } public enum Step { GO } }",
-                    "fx.Docs", "package fx;\n" + obscured[2] + """
+                    obscured.type(), "package fx; public class " + obscured.type().simpleName() + " {}",
+                    Shop.STATUS, "package shop; public enum Status { DRAFT, LIVE }",
+                    Fx.DOC, FxSources.DOC_WITH_ENUMS,
+                    Fx.DOCS, "package fx;\n" + obscured.imports() + """
                         import io.github.graphmaquina.annotation.GenerateGraphApi;
                         import io.github.graphmaquina.api.Machine;
                         @GenerateGraphApi
                         public interface Docs extends Machine<Doc, %s, Doc.Step> {}
-                        """.formatted(obscured[2].isEmpty() ? "Doc.Status" : "Status")));
+                        """.formatted(obscured.state())));
             List<SourceUnit> units = SourceDeclarations.parse(project, files);
             try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
                 CodegenException failure =
-                        assertThrows(CodegenException.class, () ->
-                        MachineHeaders.resolve(index, new TypeName("fx.Docs")));
-                assertEquals(DiagnosticCode.SG603, failure.code(), obscured[0]);
+                        assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, Fx.DOCS));
+                assertEquals(DiagnosticCode.SG603, failure.code(), obscured.type()::value);
                 assertEquals("the vocabulary generated for the machine fx.Docs in package fx cannot name "
-                        + obscured[3] + ": the type " + obscured[0] + " obscures the package "
-                        + obscured[3].substring(0, obscured[3].indexOf('.')) + " there", failure.getMessage());
-                assertEquals(new SourcePath("fx/Docs.java"), failure.location().orElseThrow().path());
+                        + obscured.name() + ": the type " + obscured.type() + " obscures the package "
+                        + obscured.type().simpleName() + " there", failure.getMessage());
+                assertEquals(Fx.DOCS_PATH, failure.location().orElseThrow().path());
             }
         }
     }
@@ -800,9 +808,9 @@ class MachineHeadersTest {
     @Test
     void refusesAMachineWhoseEnumPackageIsNamedLikeAJavaLangType() {
         List<Path> files = SourceFiles.write(directory, Map.of(
-                "String.Doc",
+                new TypeName("String.Doc"),
                     "package String; public class Doc { public enum Status { DRAFT } public enum Step { GO } }",
-                "fx.Docs", """
+                Fx.DOCS, """
                     package fx;
                     import String.Doc;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -813,11 +821,11 @@ class MachineHeadersTest {
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             CodegenException failure =
-                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, new TypeName("fx.Docs")));
+                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, Fx.DOCS));
             assertEquals(DiagnosticCode.SG603, failure.code());
             assertEquals("the vocabulary generated for the machine fx.Docs in package fx cannot name String.Doc.Status:"
                     + " the type java.lang.String obscures the package String there", failure.getMessage());
-            assertEquals(new SourcePath("fx/Docs.java"), failure.location().orElseThrow().path());
+            assertEquals(Fx.DOCS_PATH, failure.location().orElseThrow().path());
         }
     }
 
@@ -827,20 +835,20 @@ class MachineHeadersTest {
      */
     @Test
     void refusesAPeerWhosePackageTheOwnersPackageObscures() {
-        Path sources = directory.resolve("src");
+        Path sources = Folder.SRC.in(directory);
         SourceFiles.write(sources, Map.of(
-                "shop.Order",
+                Shop.ORDER,
                     "package shop; public class Order { public enum Status { OPEN } public enum Step { GO } }",
-                "shop.Orders", """
+                Shop.ORDERS, """
                     package shop;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
                     @GenerateGraphApi
                     public interface Orders extends Machine<Order, Order.Status, Order.Step> {}
                     """,
-                "fx.shop", "package fx; public class shop {}",
-                "fx.Doc", "package fx; public class Doc { public enum Status { DRAFT } public enum Step { GO } }",
-                "fx.Docs", """
+                FX_SHOP, "package fx; public class shop {}",
+                Fx.DOC, FxSources.DOC_WITH_ENUMS,
+                Fx.DOCS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.annotation.GraphPeers;
@@ -852,10 +860,7 @@ class MachineHeadersTest {
                     """));
 
         CodegenException failure = assertThrows(CodegenException.class, () -> Bootstrap.inspect(
-                new GenerationRequest(directory, List.of(sources), SourceFiles.classpath(),
-                        directory.resolve("out/sources"), directory.resolve("out/processor"),
-                        directory.resolve("out/classes"), directory.resolve("out/work"),
-                        new CompilationId("fx:main"))));
+                Requests.of(directory, sources, new CompilationId("fx:main"))));
 
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("the pair vocabulary generated for the machine fx.Docs over shop.Orders in package fx cannot"
@@ -865,8 +870,8 @@ class MachineHeadersTest {
 
     @Test
     void reportsAFacadeThatDoesNotSpecializeMachine() {
-        Map<String, String> sources = Map.of(
-                "fx.Orders", """
+        Map<TypeName, String> sources = Map.of(
+                Fx.ORDERS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     @GenerateGraphApi
@@ -876,8 +881,7 @@ class MachineHeadersTest {
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             CodegenException failure =
-                    assertThrows(CodegenException.class, () ->
-                    MachineHeaders.resolve(index, new TypeName("fx.Orders")));
+                    assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, Fx.ORDERS));
             assertEquals(DiagnosticCode.SG601, failure.code());
             assertEquals("fx.Orders does not extend io.github.graphmaquina.api.Machine", failure.getMessage());
         }
@@ -885,24 +889,17 @@ class MachineHeadersTest {
 
     @Test
     void agreesWithJavacDirectSupertypesOnTheSameCompilableFixture() {
-        Map<String, String> sources = Map.of(
-                "fx.Status", "package fx; public enum Status { NEW, DONE }",
-                "fx.DocTransition", TRANSITION,
-                "fx.Order", "package fx; public class Order {}",
-                "fx.Base", BASE,
-                "fx.Orders", """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GenerateGraphApi;
-                    @GenerateGraphApi
-                    public interface Orders extends Base<Order, Status, DocTransition> {}
-                    """);
+        Map<TypeName, String> sources = Map.of(
+                Fx.STATUS, FxSources.STATUS,
+                Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION,
+                Fx.ORDER, FxSources.ORDER,
+                Fx.BASE, FxSources.BASE,
+                Fx.ORDERS, FxSources.ORDERS_THROUGH_BASE);
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            GraphDescriptor graph = MachineHeaders.resolve(index, new TypeName("fx.Orders"));
-            assertEquals(machineArgumentsAccordingToJavac(files, "fx.Orders"),
-                    List.of(graph.entityType().value(), graph.stateType().value(),
-                            graph.transitionType().value()));
+            GraphDescriptor graph = MachineHeaders.resolve(index, Fx.ORDERS);
+            assertEquals(machineArgumentsAccordingToJavac(files, Fx.ORDERS), machineArguments(graph));
         }
     }
 
@@ -912,12 +909,12 @@ class MachineHeadersTest {
      */
     @Test
     void resolvesTheSupertypesOfAFacadeWithoutTheMemberTypesItDeclaresOrInherits() {
-        Map<String, String> sources = Map.of(
-                "fx.Status", "package fx; public enum Status { DRAFT, LIVE }",
-                "fx.Step", "package fx; public enum Step { PUBLISH }",
-                "fx.Doc", "package fx; public class Doc {}",
-                "fx.Base", "package fx; public interface Base { enum Status { INHERITED } }",
-                "fx.Docs", """
+        Map<TypeName, String> sources = Map.of(
+                Fx.STATUS, FxSources.STATUS_OF_A_DRAFT,
+                STEP, STEP_SOURCE,
+                Fx.DOC, FxSources.DOC,
+                Fx.BASE, "package fx; public interface Base { enum Status { INHERITED } }",
+                Fx.DOCS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
@@ -926,7 +923,7 @@ class MachineHeadersTest {
                         enum Status { ARCHIVED }
                     }
                     """,
-                "fx.Pages", """
+                Fx.PAGES, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
@@ -936,15 +933,12 @@ class MachineHeadersTest {
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            for (String facade : List.of("fx.Docs", "fx.Pages")) {
-                GraphDescriptor graph = MachineHeaders.resolve(index, new TypeName(facade));
-                assertEquals(List.of("fx.Doc", "fx.Status", "fx.Step"),
-                        List.of(graph.entityType().value(), graph.stateType().value(),
-                            graph.transitionType().value()), facade);
-                assertEquals(List.of(new StateName("DRAFT"), new StateName("LIVE")), graph.states(), facade);
-                assertEquals(machineArgumentsAccordingToJavac(files, facade),
-                        List.of(graph.entityType().value(), graph.stateType().value(),
-                            graph.transitionType().value()), facade);
+            for (TypeName facade : List.of(Fx.DOCS, Fx.PAGES)) {
+                GraphDescriptor graph = MachineHeaders.resolve(index, facade);
+                assertEquals(List.of(Fx.RENDERED_DOC, new RenderedType("fx.Status"),
+                        new RenderedType("fx.Step")), machineArguments(graph), facade::value);
+                assertEquals(List.of(Fx.DRAFT, new StateName("LIVE")), graph.states(), facade::value);
+                assertEquals(machineArgumentsAccordingToJavac(files, facade), machineArguments(graph), facade::value);
             }
         }
     }
@@ -952,18 +946,18 @@ class MachineHeadersTest {
     /** The peers of a facade are named by its own annotation, which javac also resolves in the enclosing scope. */
     @Test
     void resolvesThePeersOfAFacadeWithoutTheMemberTypesItDeclares() {
-        Map<String, String> sources = Map.of(
-                "fx.Status", "package fx; public enum Status { DRAFT, LIVE }",
-                "fx.Step", "package fx; public enum Step { PUBLISH }",
-                "fx.Doc", "package fx; public class Doc {}",
-                "fx.Pages", """
+        Map<TypeName, String> sources = Map.of(
+                Fx.STATUS, FxSources.STATUS_OF_A_DRAFT,
+                STEP, STEP_SOURCE,
+                Fx.DOC, FxSources.DOC,
+                Fx.PAGES, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
                     @GenerateGraphApi
                     public interface Pages extends Machine<Doc, Status, Step> {}
                     """,
-                "fx.Docs", """
+                Fx.DOCS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.annotation.GraphPeers;
@@ -977,20 +971,25 @@ class MachineHeadersTest {
         List<Path> files = SourceFiles.write(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
-            assertEquals(List.of(new TypeName("fx.Pages")),
-                    MachineHeaders.resolve(index, new TypeName("fx.Docs")).peers());
+            assertEquals(List.of(Fx.PAGES),
+                    MachineHeaders.resolve(index, Fx.DOCS).peers());
         }
     }
 
-    private static TypeHeader.Member member(TypeHeader header, String name) {
+    private static TypeHeader.Member member(TypeHeader header, MemberName name) {
         return header.members().stream()
-                .filter(candidate -> candidate.name().equals(new MemberName(name)))
+                .filter(candidate -> candidate.name().equals(name))
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("no member " + name + " on " + header.canonicalName()));
     }
 
+    /** The arguments {@code graph} says its facade passes to {@code Machine}. */
+    private static List<RenderedType> machineArguments(GraphDescriptor graph) {
+        return List.of(graph.entityType(), RenderedType.of(graph.stateType()), RenderedType.of(graph.transitionType()));
+    }
+
     /** Compiles the same fixture for real and reads the {@code Machine} specialization javac itself computes. */
-    private List<String> machineArgumentsAccordingToJavac(List<Path> files, String facade) {
+    private List<RenderedType> machineArgumentsAccordingToJavac(List<Path> files, TypeName facade) {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
         try (StandardJavaFileManager fileManager =
@@ -999,7 +998,7 @@ class MachineHeadersTest {
             fileManager.setLocationFromPaths(StandardLocation.CLASS_OUTPUT,
                     List.of(Files.createDirectories(directory.resolve("oracle-classes"))));
             JavacTask task = (JavacTask) compiler.getTask(null, fileManager, diagnostics,
-                    List.of("-proc:none", "--release", "21"), null,
+                    JavacOption.line(List.of(JavacOption.NO_PROCESSING, JavacOption.release(21))), null,
                     fileManager.getJavaFileObjectsFromPaths(files));
             task.analyze();
             assertEquals(List.of(), diagnostics.getDiagnostics().stream()
@@ -1008,24 +1007,24 @@ class MachineHeadersTest {
                     .toList());
             Elements elements = task.getElements();
             Types types = task.getTypes();
-            return machineArguments(types, elements.getTypeElement(facade).asType());
+            return machineArguments(types, elements.getTypeElement(facade.value()).asType());
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
     }
 
     /** The type arguments of the {@code Machine} among the supertypes of {@code facade}, breadth first. */
-    private static List<String> machineArguments(Types types, TypeMirror facade) {
+    private static List<RenderedType> machineArguments(Types types, TypeMirror facade) {
         Deque<TypeMirror> pending = new ArrayDeque<>();
         pending.add(facade);
         while (!pending.isEmpty()) {
             TypeMirror current = pending.removeFirst();
             if (current instanceof DeclaredType declared
                     && ((TypeElement) declared.asElement()).getQualifiedName()
-                            .contentEquals("io.github.graphmaquina.api.Machine")) {
-                List<String> arguments = new ArrayList<>();
+                            .contentEquals(Machine.class.getName())) {
+                List<RenderedType> arguments = new ArrayList<>();
                 for (TypeMirror argument : declared.getTypeArguments()) {
-                    arguments.add(argument.toString());
+                    arguments.add(new RenderedType(argument.toString()));
                 }
                 return List.copyOf(arguments);
             }

@@ -4,9 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -17,8 +19,14 @@ import org.junit.jupiter.params.provider.CsvSource;
  */
 class HiddenTypeParameterTest {
 
-    private static final String HOOK =
-            "@io.github.graphmaquina.annotation.GraphHook public void clear(Item item) { }";
+    /** The hooks that a host of the table holds where it writes their names. */
+    @RequiredArgsConstructor
+    private enum Hook {
+        HOOK("@io.github.graphmaquina.annotation.GraphHook public void clear(Item item) { }"),
+        GENERIC("@io.github.graphmaquina.annotation.GraphHook public <Item> void clear(Item item) { }");
+
+        private final String source;
+    }
 
     @TempDir
     Path directory;
@@ -36,9 +44,9 @@ class HiddenTypeParameterTest {
             """)
     void readsTheTypeJavacReads(String type, String host) {
         List<SourceUnit> units = SourceDeclarations.parse(directory, SourceFiles.write(directory, Map.of(
-                "fx.Items", "package fx; public class Items { public static class Item { } }",
-                "fx.Box", "package fx; " + host.replace("HOOK", HOOK)
-                        .replace("GENERIC", HOOK.replace("void", "<Item> void")))));
+                new TypeName("fx.Items"), "package fx; public class Items { public static class Item { } }",
+                new TypeName("fx.Box"), "package fx; " + host.replace(Hook.HOOK.name(), Hook.HOOK.source)
+                        .replace(Hook.GENERIC.name(), Hook.GENERIC.source))));
 
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             List<MemberDescriptor> hooks = ExportDeclarations.collect(index).getFirst().candidates();
