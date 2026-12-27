@@ -24,9 +24,7 @@ import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import java.time.Duration;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -68,45 +66,33 @@ class EnumBoundariesTest {
         assertThrows(IllegalArgumentException.class, () -> new MachineKey(Entity.class, State.class, String.class));
     }
 
+    /** Each role of a declaration, given a constant of an enum that is not the machine's. */
+    @RequiredArgsConstructor
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private enum ForeignDeclaration {
+
+        INITIAL((GraphBuilder raw) -> raw.initial(Foreign.OPEN)),
+        TERMINAL((GraphBuilder raw) -> raw.terminal(Foreign.DONE)),
+        CYCLE((GraphBuilder raw) -> raw.allowsCycle(Foreign.OPEN)),
+        POLICY((GraphBuilder raw) -> raw.statePolicy(Foreign.OPEN, NO)),
+        REJECT_STATE((GraphBuilder raw) -> raw.reject(Foreign.OPEN, Id.GO, NO)),
+        REJECT_ID((GraphBuilder raw) -> raw.reject(State.OPEN, Foreign.GO, NO)),
+        FROM((GraphBuilder raw) -> raw.transition(Id.GO, Foreign.OPEN, State.DONE)),
+        TO((GraphBuilder raw) -> raw.transition(Id.GO, State.OPEN, Foreign.DONE)),
+        ID((GraphBuilder raw) -> raw.transition(Foreign.GO, State.OPEN, State.DONE)),
+        FAILURE((GraphBuilder raw) -> raw.transition(Id.GO, State.OPEN, State.DONE).onFailure(Foreign.RECOVER)),
+        WATCH_STATE((GraphBuilder raw) -> raw.watch(Foreign.OPEN, KEY, e -> List.of(), e -> Optional.empty())),
+        WATCH_ID((GraphBuilder raw) -> raw.watch(State.OPEN, KEY, e -> List.of(), e -> Optional.empty())
+                .when(new ConditionName("ready"), (e, peers, view) -> true).execute(Foreign.GO));
+
+        private final Consumer<GraphBuilder> declaration;
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"initial", "terminal", "cycle", "policy", "reject-state", "reject-id",
-            "from", "to", "id", "failure", "watch-state", "watch-id"})
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    void refusesForeignEnumsBeforeAcceptingADeclaration(String role) {
-        GraphBuilder raw = StateGraph.define(KEY);
-        assertThrows(IllegalArgumentException.class, () -> applyNamed(foreignDeclarations(), role, raw));
-    }
-
-    /** Applies the action that {@code table} lists under {@code name} to {@code target}; an unlisted name is a bug. */
-    private static <T> void applyNamed(Map<String, Consumer<T>> table, String name, T target) {
-        Consumer<T> action = table.get(name);
-        if (action == null) {
-            throw new AssertionError(name);
-        }
-        action.accept(target);
-    }
-
-    /** Each role of a declaration, with a declaration that uses an enum that is not the machine's. */
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    private static Map<String, Consumer<GraphBuilder>> foreignDeclarations() {
-        Map<String, Consumer<GraphBuilder>> declarations = new LinkedHashMap<>();
-        declarations.put("initial", (GraphBuilder raw) -> raw.initial(Foreign.OPEN));
-        declarations.put("terminal", (GraphBuilder raw) -> raw.terminal(Foreign.DONE));
-        declarations.put("cycle", (GraphBuilder raw) -> raw.allowsCycle(Foreign.OPEN));
-        declarations.put("policy", (GraphBuilder raw) -> raw.statePolicy(Foreign.OPEN, NO));
-        declarations.put("reject-state", (GraphBuilder raw) -> raw.reject(Foreign.OPEN, Id.GO, NO));
-        declarations.put("reject-id", (GraphBuilder raw) -> raw.reject(State.OPEN, Foreign.GO, NO));
-        declarations.put("from", (GraphBuilder raw) -> raw.transition(Id.GO, Foreign.OPEN, State.DONE));
-        declarations.put("to", (GraphBuilder raw) -> raw.transition(Id.GO, State.OPEN, Foreign.DONE));
-        declarations.put("id", (GraphBuilder raw) -> raw.transition(Foreign.GO, State.OPEN, State.DONE));
-        declarations.put("failure", (GraphBuilder raw) ->
-                raw.transition(Id.GO, State.OPEN, State.DONE).onFailure(Foreign.RECOVER));
-        declarations.put("watch-state", (GraphBuilder raw) ->
-                raw.watch(Foreign.OPEN, KEY, e -> List.of(), e -> Optional.empty()));
-        declarations.put("watch-id", (GraphBuilder raw) ->
-                raw.watch(State.OPEN, KEY, e -> List.of(), e -> Optional.empty())
-                        .when(new ConditionName("ready"), (e, peers, view) -> true).execute(Foreign.GO));
-        return declarations;
+    @EnumSource
+    void refusesForeignEnumsBeforeAcceptingADeclaration(ForeignDeclaration foreign) {
+        GraphBuilder<Entity, State, Id> graph = StateGraph.define(KEY);
+        assertThrows(IllegalArgumentException.class, () -> foreign.declaration.accept(graph));
     }
 
     @Test void enumConstantsWithClassBodiesRemainExecutable() {
@@ -147,24 +133,25 @@ class EnumBoundariesTest {
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"lookup-state", "lookup-id", "watch", "policy", "outgoing"})
+    /** Each structural query, asked with a constant of an enum that is not the machine's. */
+    @RequiredArgsConstructor
     @SuppressWarnings({"rawtypes", "unchecked"})
-    void structuralQueriesDoNotTreatForeignEnumsAsAbsentEdges(String query) {
-        GraphDefinition raw = graph(new int[1]);
-        assertThrows(IllegalArgumentException.class, () -> applyNamed(foreignQueries(), query, raw));
+    private enum ForeignQuery {
+
+        LOOKUP_STATE((GraphDefinition raw) -> raw.findTransition(Foreign.OPEN, Id.GO)),
+        LOOKUP_ID((GraphDefinition raw) -> raw.findTransition(State.OPEN, Foreign.GO)),
+        WATCH((GraphDefinition raw) -> raw.watch(Foreign.OPEN)),
+        POLICY((GraphDefinition raw) -> raw.policy(Foreign.OPEN)),
+        OUTGOING((GraphDefinition raw) -> raw.outgoingFrom(Foreign.OPEN));
+
+        private final Consumer<GraphDefinition> query;
     }
 
-    /** Each structural query, asked with an enum that is not the machine's. */
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    private static Map<String, Consumer<GraphDefinition>> foreignQueries() {
-        Map<String, Consumer<GraphDefinition>> queries = new LinkedHashMap<>();
-        queries.put("lookup-state", (GraphDefinition raw) -> raw.findTransition(Foreign.OPEN, Id.GO));
-        queries.put("lookup-id", (GraphDefinition raw) -> raw.findTransition(State.OPEN, Foreign.GO));
-        queries.put("watch", (GraphDefinition raw) -> raw.watch(Foreign.OPEN));
-        queries.put("policy", (GraphDefinition raw) -> raw.policy(Foreign.OPEN));
-        queries.put("outgoing", (GraphDefinition raw) -> raw.outgoingFrom(Foreign.OPEN));
-        return queries;
+    @ParameterizedTest
+    @EnumSource
+    void structuralQueriesDoNotTreatForeignEnumsAsAbsentEdges(ForeignQuery foreign) {
+        GraphDefinition<Entity, State, Id> graph = graph(new int[1]);
+        assertThrows(IllegalArgumentException.class, () -> foreign.query.accept(graph));
     }
 
     @Test

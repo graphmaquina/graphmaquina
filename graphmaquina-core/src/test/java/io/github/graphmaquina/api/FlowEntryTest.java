@@ -13,8 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.name.GuardName;
 import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -36,42 +36,80 @@ class FlowEntryTest {
         return new SubmachineStart<>(DOCS, child, DRAFT, DRAFT, DOCS, parent, REVIEW, 0);
     }
 
-    @Test
-    void everyEntryRefusesANullComponentByName() {
+    /** The components that the entries of a trail are made of. */
+    private enum Component {
+        HOP, RECOVERY, AT, FAILED, REASON, CAUSE, KIND, START, KEY, ENTITY, FROM, TRANSITION, GUARD, FAILURE;
+
+        /** The component as the message of a refusal spells it. */
+        private String text() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    /** A call that makes an entry, or the recovery that a hop holds, with null for one of its components. */
+    private record NullComponent(Class<? extends Record> entry, Component component, Executable call) {
+
+        @Override
+        public String toString() {
+            return entry.getSimpleName() + "." + component.text();
+        }
+    }
+
+    private static List<NullComponent> nullComponents() {
         Doc doc = new Doc(1, DRAFT);
         CallFailure failure = new CallFailure(CallPhase.ACTION, StatesWritten.NONE, new IllegalStateException("x"));
-        Map<String, Executable> calls = new LinkedHashMap<>();
-        calls.put("Hop.hop", () -> new FlowEntry.Hop(null, Optional.empty(), AT));
-        calls.put("Hop.recovery", () -> new FlowEntry.Hop(record(doc), null, AT));
-        calls.put("Hop.at", () -> new FlowEntry.Hop(record(doc), Optional.empty(), null));
-        calls.put("Recovery.failed", () -> new FlowEntry.Recovery(null, REASON, Optional.empty(), Optional.empty()));
-        calls.put("Recovery.reason", () -> new FlowEntry.Recovery(SUBMIT, null, Optional.empty(), Optional.empty()));
-        calls.put("Recovery.cause", () -> new FlowEntry.Recovery(SUBMIT, REASON, null, Optional.empty()));
-        calls.put("Recovery.kind", () -> new FlowEntry.Recovery(SUBMIT, REASON, Optional.empty(), null));
-        calls.put("Start.start", () -> new FlowEntry.Start(null, AT));
-        calls.put("Start.at", () -> new FlowEntry.Start(start(doc, new Doc(2, DRAFT)), null));
-        calls.put("Rejected.key", () -> new FlowEntry.Rejected(null, doc, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION,
-                REASON, Optional.empty(), AT));
-        calls.put("Rejected.entity", () -> new FlowEntry.Rejected(DOCS, null, DRAFT, SUBMIT,
-                RejectionKind.NO_TRANSITION, REASON, Optional.empty(), AT));
-        calls.put("Rejected.from", () -> new FlowEntry.Rejected(DOCS, doc, null, SUBMIT, RejectionKind.NO_TRANSITION,
-                REASON, Optional.empty(), AT));
-        calls.put("Rejected.transition", () -> new FlowEntry.Rejected(DOCS, doc, DRAFT, null,
-                RejectionKind.NO_TRANSITION, REASON, Optional.empty(), AT));
-        calls.put("Rejected.kind", () -> new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, null, REASON,
-                Optional.empty(), AT));
-        calls.put("Rejected.reason", () -> new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT,
-                RejectionKind.NO_TRANSITION, null, Optional.empty(), AT));
-        calls.put("Rejected.guard", () -> new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT,
-                RejectionKind.NO_TRANSITION, REASON, null, AT));
-        calls.put("Rejected.at", () -> new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION,
-                REASON, Optional.empty(), null));
-        calls.put("Failed.failure", () -> new FlowEntry.Failed(null, AT));
-        calls.put("Failed.at", () -> new FlowEntry.Failed(failure, null));
-        for (Map.Entry<String, Executable> call : calls.entrySet()) {
-            String component = call.getKey().substring(call.getKey().indexOf('.') + 1);
-            NullPointerException error = assertThrows(NullPointerException.class, call.getValue(), call.getKey());
-            assertTrue(error.getMessage().startsWith(component + " "), call.getKey() + ": " + error.getMessage());
+        return List.of(
+                new NullComponent(FlowEntry.Hop.class, Component.HOP, () ->
+                        new FlowEntry.Hop(null, Optional.empty(), AT)),
+                new NullComponent(FlowEntry.Hop.class, Component.RECOVERY, () ->
+                        new FlowEntry.Hop(record(doc), null, AT)),
+                new NullComponent(FlowEntry.Hop.class, Component.AT, () ->
+                        new FlowEntry.Hop(record(doc), Optional.empty(), null)),
+                new NullComponent(FlowEntry.Recovery.class, Component.FAILED, () ->
+                        new FlowEntry.Recovery(null, REASON, Optional.empty(), Optional.empty())),
+                new NullComponent(FlowEntry.Recovery.class, Component.REASON, () ->
+                        new FlowEntry.Recovery(SUBMIT, null, Optional.empty(), Optional.empty())),
+                new NullComponent(FlowEntry.Recovery.class, Component.CAUSE, () ->
+                        new FlowEntry.Recovery(SUBMIT, REASON, null, Optional.empty())),
+                new NullComponent(FlowEntry.Recovery.class, Component.KIND, () ->
+                        new FlowEntry.Recovery(SUBMIT, REASON, Optional.empty(), null)),
+                new NullComponent(FlowEntry.Start.class, Component.START, () -> new FlowEntry.Start(null, AT)),
+                new NullComponent(FlowEntry.Start.class, Component.AT, () ->
+                        new FlowEntry.Start(start(doc, new Doc(2, DRAFT)), null)),
+                new NullComponent(FlowEntry.Rejected.class, Component.KEY, () ->
+                        new FlowEntry.Rejected(null, doc, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION, REASON,
+                                Optional.empty(), AT)),
+                new NullComponent(FlowEntry.Rejected.class, Component.ENTITY, () ->
+                        new FlowEntry.Rejected(DOCS, null, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION, REASON,
+                                Optional.empty(), AT)),
+                new NullComponent(FlowEntry.Rejected.class, Component.FROM, () ->
+                        new FlowEntry.Rejected(DOCS, doc, null, SUBMIT, RejectionKind.NO_TRANSITION, REASON,
+                                Optional.empty(), AT)),
+                new NullComponent(FlowEntry.Rejected.class, Component.TRANSITION, () ->
+                        new FlowEntry.Rejected(DOCS, doc, DRAFT, null, RejectionKind.NO_TRANSITION, REASON,
+                                Optional.empty(), AT)),
+                new NullComponent(FlowEntry.Rejected.class, Component.KIND, () ->
+                        new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, null, REASON, Optional.empty(), AT)),
+                new NullComponent(FlowEntry.Rejected.class, Component.REASON, () ->
+                        new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION, null,
+                                Optional.empty(), AT)),
+                new NullComponent(FlowEntry.Rejected.class, Component.GUARD, () ->
+                        new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION, REASON, null,
+                                AT)),
+                new NullComponent(FlowEntry.Rejected.class, Component.AT, () ->
+                        new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION, REASON,
+                                Optional.empty(), null)),
+                new NullComponent(FlowEntry.Failed.class, Component.FAILURE, () -> new FlowEntry.Failed(null, AT)),
+                new NullComponent(FlowEntry.Failed.class, Component.AT, () -> new FlowEntry.Failed(failure, null)));
+    }
+
+    @Test
+    void everyEntryRefusesANullComponentByName() {
+        for (NullComponent absent : nullComponents()) {
+            NullPointerException error =
+                    assertThrows(NullPointerException.class, absent.call(), absent.toString());
+            assertTrue(error.getMessage().startsWith(absent.component().text() + " "),
+                    absent + ": " + error.getMessage());
         }
     }
 
