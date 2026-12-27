@@ -1,5 +1,7 @@
 package io.github.graphmaquina.example.profile;
 
+import static io.github.graphmaquina.example.profile.ProfileData.ADA;
+import static io.github.graphmaquina.example.profile.ProfileData.MAIN_STREET;
 import static io.github.graphmaquina.example.profile.ProfileStatus.COMPLETE;
 import static io.github.graphmaquina.example.profile.ProfileStatus.DRAFT;
 import static io.github.graphmaquina.example.profile.ProfileStatus.NAMED;
@@ -48,8 +50,8 @@ class ProfileDslTest {
         StateMachine<Profile, ProfileStatus, ProfileTransition> profiles = StateMachines.from(graph())
                 .state(Profile::status, Profile::setStatus).identity(Profile::id).build();
         Profile profile = new Profile(new ProfileId("d1"));
-        profile.setName(new ProfileName("Ada"));
-        profile.setAddress(new PostalAddress("1 Main Street"));
+        profile.setName(ADA);
+        profile.setAddress(MAIN_STREET);
 
         assertEquals(List.of(), profiles.execute(profile, EDIT).automaticSteps());
         assertEquals(DRAFT, profile.status());
