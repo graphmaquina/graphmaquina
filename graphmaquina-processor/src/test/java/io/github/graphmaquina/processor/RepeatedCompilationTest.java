@@ -53,6 +53,10 @@ class RepeatedCompilationTest {
     private static final String PENDING = PublishedJars.PENDING;
     private static final String CARRIER_PACKAGE = "io/github/graphmaquina/generated/bootstrap";
 
+    /** The symbols of the property and of the action that the rename retires. */
+    private static final RelativePath ID_SYMBOL = new RelativePath("fx/DocRefs$Id.class");
+    private static final RelativePath PUBLISH_SYMBOL = new RelativePath("fx/DocActionsRefs$Publish.class");
+
     @TempDir
     Path project;
 
@@ -62,18 +66,18 @@ class RepeatedCompilationTest {
         Compilation.Result initial = Compilation.compilePrepared(first);
         assertTrue(initial.success(), initial.describe());
         GenerationRequest request = first.request();
-        assertTrue(exists(request, "fx/DocRefs$Id.class"));
-        assertTrue(exists(request, "fx/DocActionsRefs$Publish.class"));
-        assertTrue(exists(request, "fx/DocsGraph.class"));
-        assertTrue(exists(request, "fx/DocsRuntime.class"));
+        assertTrue(exists(request, ID_SYMBOL));
+        assertTrue(exists(request, PUBLISH_SYMBOL));
+        assertTrue(exists(request, new RelativePath("fx/DocsGraph.class")));
+        assertTrue(exists(request, new RelativePath("fx/DocsRuntime.class")));
         assertTrue(symbols(request).contains("fx.DocRefs.Id"), () -> symbols(request).toString());
 
         Compilation.Result renamed = Compilation.compilePrepared(Compilation.prepare(project, renamed()));
         assertTrue(renamed.success(), renamed.describe());
-        assertFalse(exists(request, "fx/DocRefs$Id.class"), "the retired property symbol survived");
-        assertFalse(exists(request, "fx/DocActionsRefs$Publish.class"), "the retired action symbol survived");
-        assertTrue(exists(request, "fx/DocRefs$Code.class"));
-        assertTrue(exists(request, "fx/DocActionsRefs$Release.class"));
+        assertFalse(exists(request, ID_SYMBOL), "the retired property symbol survived");
+        assertFalse(exists(request, PUBLISH_SYMBOL), "the retired action symbol survived");
+        assertTrue(exists(request, new RelativePath("fx/DocRefs$Code.class")));
+        assertTrue(exists(request, new RelativePath("fx/DocActionsRefs$Release.class")));
         assertEquals(List.of("fx.DocActionsRefs.Release", "fx.DocRefs.Code", "fx.DocRefs.Status"),
                 symbols(request));
 
@@ -279,7 +283,7 @@ class RepeatedCompilationTest {
         assertEquals(List.of(), classFiles(request, "fx/DocsGraph"));
         assertEquals(List.of(), classFiles(request, "fx/DocsRuntime"));
         assertEquals(List.of(), classFiles(request, CARRIER_PACKAGE));
-        assertTrue(exists(request, "fx/Unrelated.class"));
+        assertTrue(exists(request, new RelativePath("fx/Unrelated.class")));
 
         OwnedOutputs owned = ManifestCodec.readOwned(inventory(request));
         assertEquals(List.of(), owned.sources());
@@ -294,8 +298,8 @@ class RepeatedCompilationTest {
         return request.workDirectory().resolve("owned-outputs.json");
     }
 
-    private static boolean exists(GenerationRequest request, String relative) {
-        return Files.isRegularFile(request.classesOutput().resolve(relative));
+    private static boolean exists(GenerationRequest request, RelativePath classFile) {
+        return Files.isRegularFile(classFile.under(request.classesOutput()));
     }
 
     /** Every class file under the class output whose path starts with {@code prefix}, for an absence check. */

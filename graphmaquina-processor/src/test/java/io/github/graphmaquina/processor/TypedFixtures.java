@@ -18,6 +18,7 @@ final class TypedFixtures {
     static final TransitionName PUBLISH = new TransitionName("PUBLISH");
     static final TransitionName ARCHIVE = new TransitionName("ARCHIVE");
     static final TransitionName SUBMIT = new TransitionName("SUBMIT");
+    static final TransitionName PEEK = new TransitionName("PEEK");
 
     /** The header of a machine that takes a draft to review and publishes it: three states, one of them terminal. */
     static final FacadeHeader REVIEW_HEADER = new FacadeHeader("""

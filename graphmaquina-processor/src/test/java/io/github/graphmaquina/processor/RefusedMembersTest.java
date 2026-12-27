@@ -27,8 +27,6 @@ class RefusedMembersTest {
             @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published")
             """ + EXTERNAL_PUBLICATION);
 
-    private static final TransitionName PEEK = new TransitionName("PEEK");
-
     /** What every message about the shape of a check opens with, up to the parameters it should have. */
     private static final String CHECK_SHAPE = "[" + DiagnosticCode.SG513
             + "] %1$s must be declared as Eligibility<Doc, DocStatus, DocTransition> %1$s(Doc";
@@ -50,7 +48,7 @@ class RefusedMembersTest {
 
     @Test
     void aCheckOfAGateTakesTheEntity() {
-        assertErrors(HEADER.with(FacadeTexts.PEEK_GATE), check(PEEK, "canPeek()"),
+        assertErrors(HEADER.with(FacadeTexts.PEEK_GATE), check(TypedFixtures.PEEK, "canPeek()"),
                 CHECK_SHAPE.formatted("canPeek") + ") or with one input after the entity, which the gate's guards"
                         + " read");
     }
@@ -61,7 +59,7 @@ class RefusedMembersTest {
         assertErrors(HEADER, new FacadeMembers("""
                     @DocsGraph.Transition(id = PEEK, from = REVIEW, to = REVIEW, gate = true)
                     Outcome<Doc, DocStatus, DocTransition> peek(Doc doc);
-                """).with(check(PEEK, "canPeek(Doc doc, String reader)").source()),
+                """).with(check(TypedFixtures.PEEK, "canPeek(Doc doc, String reader)").source()),
                 "[" + DiagnosticCode.SG517 + "] peek executes PEEK, which is a gate: no operation runs a gate; declare"
                         + " it on the facade and ask it with a Check");
     }

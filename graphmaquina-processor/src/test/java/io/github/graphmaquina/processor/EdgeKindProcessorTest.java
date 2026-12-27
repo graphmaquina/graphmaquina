@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,8 @@ class EdgeKindProcessorTest {
             @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
             @DocsGraph.Transition(id = RETIRE, from = PUBLISHED, to = RETIRED, external = true)
             """);
+
+    private static final TransitionName RETIRE = new TransitionName("RETIRE");
 
     private static final String CHOICE = "io.github.graphmaquina.api.ChoiceEligibility<Doc, DocStatus, DocTransition>";
 
@@ -60,10 +63,11 @@ class EdgeKindProcessorTest {
         return sources;
     }
 
-    private static void assertSg517(Compilation.Result result, String fragment) {
+    /** Asserts that {@code result} has one {@code SG517}, about {@code misused}. */
+    private static void assertSg517(Compilation.Result result, TransitionName misused) {
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG517), result.describe());
-        assertTrue(result.errors().stream().anyMatch((String error) -> error.contains(fragment)), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG517, misused.value()), result.describe());
     }
 
     @Test
@@ -78,41 +82,47 @@ class EdgeKindProcessorTest {
 
     @Test
     void anOperationOfAGateIsSg517() {
-        assertSg517(Compilation.compileTyped(sources(HEADER, TypedFixtures.REVIEW_OPERATIONS.with("""
+        Compilation.Result result = Compilation.compileTyped(sources(HEADER, TypedFixtures.REVIEW_OPERATIONS.with("""
                     @DocsGraph.Transition(id = PEEK, from = REVIEW, to = REVIEW, gate = true)
                     Outcome<Doc, DocStatus, DocTransition> peek(Doc doc);
-                """))), "peek");
+                """)));
+
+        assertSg517(result, TypedFixtures.PEEK);
+        assertTrue(result.hasError(DiagnosticCode.SG517, "peek executes"), result.describe());
     }
 
     @Test
     void anOperationOfAnExternalIdentifierIsSg517() {
-        assertSg517(Compilation.compileTyped(sources(HEADER.replace(
+        Compilation.Result result = Compilation.compileTyped(sources(HEADER.replace(
                 "@DocsGraph.Transition(id = RETIRE, from = PUBLISHED, to = RETIRED, external = true)\n", ""),
                 TypedFixtures.REVIEW_OPERATIONS.with("""
                     @DocsGraph.Transition(id = RETIRE, from = PUBLISHED, to = RETIRED, external = true)
                     Outcome<Doc, DocStatus, DocTransition> retire(Doc doc);
-                """))), "retire");
+                """)));
+
+        assertSg517(result, RETIRE);
+        assertTrue(result.hasError(DiagnosticCode.SG517, "retire executes"), result.describe());
     }
 
     @Test
     void aCheckOfAnExternalIdentifierIsSg517() {
         assertSg517(Compilation.compileTyped(sources(HEADER.with(FacadeTexts.PEEK_GATE),
                 TypedFixtures.REVIEW_OPERATIONS.with("    @DocsGraph.Check(id = RETIRE)\n    " + FacadeTexts.ELIGIBILITY
-                        + " canRetire(Doc doc);\n"))), "RETIRE");
+                        + " canRetire(Doc doc);\n"))), RETIRE);
     }
 
     @Test
     void aGateAmongTheCandidatesOfARunningChoiceIsSg517() {
         assertSg517(Compilation.compileTyped(sources(HEADER.with(FacadeTexts.PEEK_GATE),
                 TypedFixtures.REVIEW_OPERATIONS.with(PEEK_OR_PUBLISH
-                        + "    " + FacadeTexts.OUTCOME + " move(Doc doc);\n"))), "PEEK");
+                        + "    " + FacadeTexts.OUTCOME + " move(Doc doc);\n"))), TypedFixtures.PEEK);
     }
 
     @Test
     void anExternalIdentifierAmongTheCandidatesOfAChoiceCheckIsSg517() {
         assertSg517(Compilation.compileTyped(sources(HEADER.with(FacadeTexts.PEEK_GATE),
                 TypedFixtures.REVIEW_OPERATIONS.with("    @DocsGraph.Choice({RETIRE, PUBLISH})\n" + CAN_MOVE))),
-                "RETIRE");
+                RETIRE);
     }
 
     @Test

@@ -560,7 +560,7 @@ class GenerationOutputTest {
      */
     @ParameterizedTest
     @ValueSource(strings = {"fx", "io"})
-    void refusesToWriteASourceThroughASymbolicLinkThatLeadsOutOfTheOutput(String linked) throws IOException {
+    void refusesToWriteASourceThroughASymbolicLinkThatLeadsOutOfTheOutput(Path linked) throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
         Path outside = Files.createDirectories(Folder.OUTSIDE.in(directory));
         SymbolicLinks.create(Files.createDirectories(output()).resolve(linked), outside);
@@ -677,15 +677,15 @@ class GenerationOutputTest {
      * volume answers, so that source is refused whatever it declares: that type, or another one.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"Docsgraph", "Unrelated"})
-    void refusesAnOriginalSourceNamedLikeAGeneratedSourceInAnotherCaseOnACaseInsensitiveVolume(String declared)
+    @ValueSource(strings = {"fx.Docsgraph", "fx.Unrelated"})
+    void refusesAnOriginalSourceNamedLikeAGeneratedSourceInAnotherCaseOnACaseInsensitiveVolume(TypeName declared)
             throws IOException {
         assumeTrue(caseInsensitive(directory), FINDS_ANOTHER_CASE);
         SourceFiles.write(sources(), ORIGINALS);
         Path original = SourceFiles.write(sources(), Map.of(UnitFiles.DOCS_GRAPH_IN_ANOTHER_CASE, """
             package fx;
             final class %s {}
-            """.formatted(declared))).get(0);
+            """.formatted(declared.simpleName()))).get(0);
 
         CodegenException failure = assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
