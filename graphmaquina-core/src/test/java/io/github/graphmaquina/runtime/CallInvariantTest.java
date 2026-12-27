@@ -235,69 +235,24 @@ class CallInvariantTest {
 
     @Test
     void everyExceptionACallThrowsIsAFailureOfThatCall() {
-        assertEquals(List.of(
-                aborted("identity throws", RESOLVE),
-                aborted("getter returns null", RESOLVE),
-                aborted("condition throws", RESOLVE),
-                aborted("guard throws a library exception", GUARD),
-                aborted("action starts a call", ACTION),
-                aborted("cascade to an unknown machine", ACTION),
-                new End("pre-check getter throws", CommitFailedException.class, COMMIT, NONE),
-                new End("setter throws", CommitFailedException.class, COMMIT, PARTIAL),
-                new End("hook throws", AfterCommitException.class, HOOK, ALL),
-                aborted("reevaluate getter throws", RESOLVE),
-                aborted("reevaluate peersOf throws", RESOLVE),
-                aborted("sync guard throws", GUARD),
-                aborted("async guard throws", GUARD),
-                aborted("guard returns null", GUARD),
-                aborted("guard times out", GUARD),
-                aborted("action throws", ACTION),
-                aborted("action returns null", ACTION),
-                aborted("action times out", ACTION),
-                new End("action fails with no route", UnhandledFailureException.class, ACTION, NONE),
-                aborted("cascaded peer's guard throws", ACTION),
-                aborted("cascaded peer's action throws", ACTION),
-                new End("cascade cycle", CascadeCycleException.class, ACTION, NONE),
-                new End("cascade depth exceeded", CascadeDepthExceededException.class, ACTION, NONE),
-                new End("COLLECT aggregate", CascadeException.class, ACTION, NONE),
-                new End("setter throws on the second entity", CommitFailedException.class, COMMIT, PARTIAL),
-                new End("hook throws in a multi-hop cascade", AfterCommitException.class, HOOK, ALL),
-                aborted("another call's failure through an action's stage", ACTION),
-                aborted("PoisonedUnitOfWorkException the action lets through", ACTION),
-                aborted("unknown facade", ACTION),
-                aborted("ambiguous identity", ACTION),
-                aborted("null peer state", ACTION),
-                aborted("root identity returns null", RESOLVE),
-                aborted("root state getter throws", RESOLVE),
-                new End("pre-check finds another state", CommitFailedException.class, COMMIT, NONE),
-                aborted("action joins an aborted call", ACTION),
-                aborted("guard joins an aborted call", GUARD),
-                aborted("action joins a call whose commit failed", ACTION),
-                aborted("action joins a call whose hook failed", ACTION),
-                aborted("action catches the abort that poisoned the call", ACTION),
-                aborted("guard starts a call", GUARD),
-                aborted("watch condition starts a call", RESOLVE)),
-                assertEachScenarioFailsItsCallAndListTheEnds());
+        Map<End, Scenario> scenarios = scenarios();
+        List<End> ends = new ArrayList<>();
+        scenarios.forEach((End expected, Scenario scenario) ->
+                ends.add(assertTheScenarioFailsItsCallAndDescribeIt(expected.scenarioLabel(), scenario)));
+        assertEquals(List.copyOf(scenarios.keySet()), ends);
     }
 
-    /**
-     * Runs every scenario, asserts that its call failed as the contract says and that its observer was told the same,
-     * and lists how each call ended, in the order the scenarios are declared.
-     */
-    private static List<End> assertEachScenarioFailsItsCallAndListTheEnds() {
+    /** Every scenario, in the order they are declared, under the end that its call must have. */
+    private static Map<End, Scenario> scenarios() {
         IllegalStateException boom = new IllegalStateException(BOOM);
-        Map<String, Scenario> scenarios = new LinkedHashMap<>();
+        Map<End, Scenario> scenarios = new LinkedHashMap<>();
         addRootCallbackFailures(scenarios, boom);
         addCommitHookAndReevaluationFailures(scenarios, boom);
         addGuardAndActionFailures(scenarios, boom);
         addCascadeAndStageFailures(scenarios, boom);
         addWiringAndRootStateFailures(scenarios, boom);
         addJoinCatchAndReentrancyFailures(scenarios, boom);
-        List<End> ends = new ArrayList<>();
-        for (Map.Entry<String, Scenario> scenario : scenarios.entrySet()) {
-            ends.add(assertTheScenarioFailsItsCallAndDescribeIt(scenario.getKey(), scenario.getValue()));
-        }
-        return ends;
+        return scenarios;
     }
 
     /**
@@ -323,21 +278,23 @@ class CallInvariantTest {
      * Failures of the root call's identity, state getter, watch condition and guard, of an action that starts a call,
      * and of a cascade to an unknown machine.
      */
-    private static void addRootCallbackFailures(Map<String, Scenario> scenarios, RuntimeException boom) {
-        scenarios.put("identity throws", (Recorder recorder) -> execute(recorder, plain(), Doc::status, Doc::setStatus,
+    private static void addRootCallbackFailures(Map<End, Scenario> scenarios, RuntimeException boom) {
+        scenarios.put(aborted("identity throws", RESOLVE),
+                (Recorder recorder) -> execute(recorder, plain(), Doc::status, Doc::setStatus,
                 (Doc doc) -> {
                     throw boom;
                 }));
-        scenarios.put("getter returns null", (Recorder recorder) -> execute(recorder, plain(), (Doc doc) -> null,
+        scenarios.put(aborted("getter returns null", RESOLVE),
+                (Recorder recorder) -> execute(recorder, plain(), (Doc doc) -> null,
                 Doc::setStatus, Doc::id));
-        scenarios.put("condition throws", (Recorder recorder) -> conditionThrows(recorder, boom));
-        scenarios.put("guard throws a library exception", (Recorder recorder) -> execute(recorder, docs(
+        scenarios.put(aborted("condition throws", RESOLVE), (Recorder recorder) -> conditionThrows(recorder, boom));
+        scenarios.put(aborted("guard throws a library exception", GUARD), (Recorder recorder) -> execute(recorder, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new StateMachineException("not mine");
                         })), Doc::status, Doc::setStatus, Doc::id));
-        scenarios.put("action starts a call", (Recorder recorder) -> actionStartsACall(recorder));
-        scenarios.put("cascade to an unknown machine", (Recorder recorder) -> execute(recorder, docs(
+        scenarios.put(aborted("action starts a call", ACTION), (Recorder recorder) -> actionStartsACall(recorder));
+        scenarios.put(aborted("cascade to an unknown machine", ACTION), (Recorder recorder) -> execute(recorder, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(ITEMS, new Item(1, ItemStatus.PACKING, Optional.empty()),
@@ -347,62 +304,68 @@ class CallInvariantTest {
     }
 
     /** Failures of the commit's check and setter, of a hook, and of the getter and peersOf of a reevaluation. */
-    private static void addCommitHookAndReevaluationFailures(Map<String, Scenario> scenarios,
+    private static void addCommitHookAndReevaluationFailures(Map<End, Scenario> scenarios,
             RuntimeException boom) {
-        scenarios.put("pre-check getter throws", (Recorder recorder) -> preCheckGetterThrows(recorder, boom));
-        scenarios.put("setter throws", (Recorder recorder) -> execute(recorder, plain(), Doc::status,
+        scenarios.put(new End("pre-check getter throws", CommitFailedException.class, COMMIT, NONE),
+                (Recorder recorder) -> preCheckGetterThrows(recorder, boom));
+        scenarios.put(new End("setter throws", CommitFailedException.class, COMMIT, PARTIAL),
+                (Recorder recorder) -> execute(recorder, plain(), Doc::status,
                 (Doc doc, DocStatus status) -> {
                     throw boom;
                 }, Doc::id));
-        scenarios.put("hook throws", (Recorder recorder) -> execute(recorder, docs(
+        scenarios.put(new End("hook throws", AfterCommitException.class, HOOK, ALL),
+                (Recorder recorder) -> execute(recorder, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommit(NOTIFY_HOOK,
                         (Doc doc) -> {
                             throw boom;
                         })), Doc::status, Doc::setStatus, Doc::id));
-        scenarios.put("reevaluate getter throws", (Recorder recorder) -> reevaluateGetterThrows(recorder, boom));
-        scenarios.put("reevaluate peersOf throws", (Recorder recorder) -> reevaluatePeersOfThrows(recorder, boom));
+        scenarios.put(aborted("reevaluate getter throws", RESOLVE),
+                (Recorder recorder) -> reevaluateGetterThrows(recorder, boom));
+        scenarios.put(aborted("reevaluate peersOf throws", RESOLVE),
+                (Recorder recorder) -> reevaluatePeersOfThrows(recorder, boom));
     }
 
     /** Failures of guards and actions of the root call and of the peers it cascades to. */
-    private static void addGuardAndActionFailures(Map<String, Scenario> scenarios, RuntimeException boom) {
-        scenarios.put("sync guard throws", (Recorder recorder) -> run(recorder, docs(
+    private static void addGuardAndActionFailures(Map<End, Scenario> scenarios, RuntimeException boom) {
+        scenarios.put(aborted("sync guard throws", GUARD), (Recorder recorder) -> run(recorder, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw boom;
                         }))));
-        scenarios.put("async guard throws", (Recorder recorder) -> run(recorder, docs(
+        scenarios.put(aborted("async guard throws", GUARD), (Recorder recorder) -> run(recorder, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.<GuardResult>failedFuture(boom)))));
-        scenarios.put("guard returns null", (Recorder recorder) -> run(recorder, docs(
+        scenarios.put(aborted("guard returns null", GUARD), (Recorder recorder) -> run(recorder, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> null))));
-        scenarios.put("guard times out", (Recorder recorder) -> run(recorder, docs(
+        scenarios.put(aborted("guard times out", GUARD), (Recorder recorder) -> run(recorder, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> new CompletableFuture<GuardResult>()))));
-        scenarios.put("action throws", (Recorder recorder) -> run(recorder, docs(
+        scenarios.put(aborted("action throws", ACTION), (Recorder recorder) -> run(recorder, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw boom;
                         }))));
-        scenarios.put("action returns null", (Recorder recorder) -> run(recorder, docs(
+        scenarios.put(aborted("action returns null", ACTION), (Recorder recorder) -> run(recorder, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> null))));
-        scenarios.put("action times out", (Recorder recorder) -> run(recorder, docs(
+        scenarios.put(aborted("action times out", ACTION), (Recorder recorder) -> run(recorder, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 new CompletableFuture<ActionOutcome>()).timeout(Duration.ofMillis(100)))));
-        scenarios.put("action fails with no route", (Recorder recorder) -> run(recorder, docs(
+        scenarios.put(new End("action fails with no route", UnhandledFailureException.class, ACTION, NONE),
+                (Recorder recorder) -> run(recorder, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.failed("no")))));
-        scenarios.put("cascaded peer's guard throws", (Recorder recorder) -> run(recorder,
+        scenarios.put(aborted("cascaded peer's guard throws", ACTION), (Recorder recorder) -> run(recorder,
                 cascading(cascadeTo(PEER.doc(REVIEW)),
                         (TransitionBuilder<Doc, DocStatus, DocTransition> publish) ->
                                 publish.guard(new GuardName("CanPublish"),
                                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                                     throw boom;
                                 }))));
-        scenarios.put("cascaded peer's action throws", (Recorder recorder) -> run(recorder,
+        scenarios.put(aborted("cascaded peer's action throws", ACTION), (Recorder recorder) -> run(recorder,
                 cascading(cascadeTo(PEER.doc(REVIEW)),
                         (TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.action(
                                 PUBLISH_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -414,21 +377,25 @@ class CallInvariantTest {
      * A cascade that cycles, runs too deep or aggregates under COLLECT, a setter and a hook that fail along a cascade,
      * and the failure of another call that crosses an action's stage.
      */
-    private static void addCascadeAndStageFailures(Map<String, Scenario> scenarios, RuntimeException boom) {
+    private static void addCascadeAndStageFailures(Map<End, Scenario> scenarios, RuntimeException boom) {
         Doc peer = PEER.doc(REVIEW);
-        scenarios.put("cascade cycle", (Recorder recorder) -> run(recorder, cascading(
+        scenarios.put(new End("cascade cycle", CascadeCycleException.class, ACTION, NONE),
+                (Recorder recorder) -> run(recorder, cascading(
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     ctx.cascade(DOCS, ctx.entity(), PUBLISH);
                     return ActionOutcome.ok();
                 }, UnaryOperator.<TransitionBuilder<Doc, DocStatus, DocTransition>>identity())));
-        scenarios.put("cascade depth exceeded", (Recorder recorder) -> cascadeDepthExceeded(recorder));
-        scenarios.put("COLLECT aggregate", (Recorder recorder) -> run(recorder, cascading(
+        scenarios.put(new End("cascade depth exceeded", CascadeDepthExceededException.class, ACTION, NONE),
+                (Recorder recorder) -> cascadeDepthExceeded(recorder));
+        scenarios.put(new End("COLLECT aggregate", CascadeException.class, ACTION, NONE),
+                (Recorder recorder) -> run(recorder, cascading(
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     ctx.cascadeAll(DOCS, List.of(new Doc("ready", REVIEW), new Doc("not ready", DRAFT)), PUBLISH,
                             CascadePolicy.COLLECT);
                     return ActionOutcome.ok();
                 }, UnaryOperator.<TransitionBuilder<Doc, DocStatus, DocTransition>>identity())));
-        scenarios.put("setter throws on the second entity", (Recorder recorder) -> execute(recorder,
+        scenarios.put(new End("setter throws on the second entity", CommitFailedException.class, COMMIT, PARTIAL),
+                (Recorder recorder) -> execute(recorder,
                 cascading(cascadeTo(peer),
                         UnaryOperator.<TransitionBuilder<Doc, DocStatus, DocTransition>>identity()),
                 Doc::status, (Doc doc, DocStatus status) -> {
@@ -437,13 +404,14 @@ class CallInvariantTest {
                     }
                     doc.setStatus(status);
                 }, Doc::id));
-        scenarios.put("hook throws in a multi-hop cascade", (Recorder recorder) -> run(recorder,
+        scenarios.put(new End("hook throws in a multi-hop cascade", AfterCommitException.class, HOOK, ALL),
+                (Recorder recorder) -> run(recorder,
                 cascading(cascadeTo(PEER.doc(REVIEW)),
                         (TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.afterCommit(
                                 new HookName("Published"), (Doc doc) -> {
                                     throw boom;
                                 }))));
-        scenarios.put("another call's failure through an action's stage",
+        scenarios.put(aborted("another call's failure through an action's stage", ACTION),
                 checking((String name, CallFailedException failure) -> {
                     assertInstanceOf(TransitionAbortedException.class, failure.getCause(), name);
                     assertSame(boom, failure.getCause().getCause());
@@ -454,8 +422,9 @@ class CallInvariantTest {
      * Wiring errors a cascade meets (a poisoned call, an unknown facade, an ambiguous identity, a null peer state), and
      * the root's null identity, throwing state getter and state changed under the call.
      */
-    private static void addWiringAndRootStateFailures(Map<String, Scenario> scenarios, RuntimeException boom) {
-        scenarios.put("PoisonedUnitOfWorkException the action lets through", (Recorder recorder) -> run(recorder,
+    private static void addWiringAndRootStateFailures(Map<End, Scenario> scenarios, RuntimeException boom) {
+        scenarios.put(aborted("PoisonedUnitOfWorkException the action lets through", ACTION),
+                (Recorder recorder) -> run(recorder,
                 docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             try {
@@ -465,27 +434,28 @@ class CallInvariantTest {
                             }
                             return ActionOutcome.ok();
                         }))));
-        scenarios.put("unknown facade", (Recorder recorder) -> run(recorder, cascading(
+        scenarios.put(aborted("unknown facade", ACTION), (Recorder recorder) -> run(recorder, cascading(
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     ctx.cascade(Facades.Docs.class, PEER.doc(REVIEW), PUBLISH);
                     return ActionOutcome.ok();
                 }, UnaryOperator.<TransitionBuilder<Doc, DocStatus, DocTransition>>identity())));
-        scenarios.put("ambiguous identity", (Recorder recorder) -> run(recorder, cascading(
+        scenarios.put(aborted("ambiguous identity", ACTION), (Recorder recorder) -> run(recorder, cascading(
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     ctx.cascadeAll(DOCS, List.of(new Doc(2, REVIEW), new Doc(2, REVIEW)), PUBLISH,
                             CascadePolicy.FAIL_FAST);
                     return ActionOutcome.ok();
                 }, UnaryOperator.<TransitionBuilder<Doc, DocStatus, DocTransition>>identity())));
-        scenarios.put("null peer state", (Recorder recorder) -> run(recorder,
+        scenarios.put(aborted("null peer state", ACTION), (Recorder recorder) -> run(recorder,
                 cascading(cascadeTo(UNSET.doc(null)),
                         UnaryOperator.<TransitionBuilder<Doc, DocStatus, DocTransition>>identity())));
-        scenarios.put("root identity returns null", (Recorder recorder) -> execute(recorder, plain(), Doc::status,
+        scenarios.put(aborted("root identity returns null", RESOLVE),
+                (Recorder recorder) -> execute(recorder, plain(), Doc::status,
                 Doc::setStatus, (Doc doc) -> null));
-        scenarios.put("root state getter throws", (Recorder recorder) -> execute(recorder, plain(),
+        scenarios.put(aborted("root state getter throws", RESOLVE), (Recorder recorder) -> execute(recorder, plain(),
                 (Doc doc) -> {
                     throw boom;
                 }, Doc::setStatus, Doc::id));
-        scenarios.put("pre-check finds another state", checking(
+        scenarios.put(new End("pre-check finds another state", CommitFailedException.class, COMMIT, NONE), checking(
                 (String name, CallFailedException failure) -> assertNull(failure.getCause()),
                 (Recorder recorder) -> run(recorder, docs(
                         (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(
@@ -499,17 +469,17 @@ class CallInvariantTest {
      * Calls that join the failed call of another machine, an action that catches the abort that poisoned its call, and
      * a guard and a watch condition that start a call.
      */
-    private static void addJoinCatchAndReentrancyFailures(Map<String, Scenario> scenarios, RuntimeException boom) {
-        scenarios.put("action joins an aborted call", causedBy(TransitionAbortedException.class,
+    private static void addJoinCatchAndReentrancyFailures(Map<End, Scenario> scenarios, RuntimeException boom) {
+        scenarios.put(aborted("action joins an aborted call", ACTION), causedBy(TransitionAbortedException.class,
                 (Recorder recorder) -> run(recorder, joiningAction(failingElsewhere(boom)))));
-        scenarios.put("guard joins an aborted call", causedBy(TransitionAbortedException.class,
+        scenarios.put(aborted("guard joins an aborted call", GUARD), causedBy(TransitionAbortedException.class,
                 (Recorder recorder) -> guardJoinsAnAbortedCall(recorder, boom)));
-        scenarios.put("action joins a call whose commit failed", causedBy(CommitFailedException.class,
+        scenarios.put(aborted("action joins a call whose commit failed", ACTION), causedBy(CommitFailedException.class,
                 (Recorder recorder) -> run(recorder, joiningAction(failingCommitElsewhere(boom)))));
-        scenarios.put("action joins a call whose hook failed", causedBy(AfterCommitException.class,
+        scenarios.put(aborted("action joins a call whose hook failed", ACTION), causedBy(AfterCommitException.class,
                 (Recorder recorder) -> run(recorder, joiningAction(failingHookElsewhere(boom)))));
         AtomicReference<Throwable> caught = new AtomicReference<>();
-        scenarios.put("action catches the abort that poisoned the call", checking(
+        scenarios.put(aborted("action catches the abort that poisoned the call", ACTION), checking(
                 (String name, CallFailedException failure) -> assertSame(caught.get(), failure, name),
                 (Recorder recorder) -> run(recorder, docs(
                         (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(
@@ -521,9 +491,9 @@ class CallInvariantTest {
                                     }
                                     return ActionOutcome.ok();
                                 })))));
-        scenarios.put("guard starts a call", causedBy(ReentrantTransitionException.class,
+        scenarios.put(aborted("guard starts a call", GUARD), causedBy(ReentrantTransitionException.class,
                 (Recorder recorder) -> guardStartsACall(recorder)));
-        scenarios.put("watch condition starts a call", causedBy(ReentrantTransitionException.class,
+        scenarios.put(aborted("watch condition starts a call", RESOLVE), causedBy(ReentrantTransitionException.class,
                 (Recorder recorder) -> watchConditionStartsACall(recorder)));
     }
 
