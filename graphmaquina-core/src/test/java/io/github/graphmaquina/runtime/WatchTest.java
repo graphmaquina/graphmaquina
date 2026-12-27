@@ -17,7 +17,9 @@ import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
 import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
+import static io.github.graphmaquina.runtime.Role.BYSTANDER;
 import static io.github.graphmaquina.runtime.Role.CHILD;
+import static io.github.graphmaquina.runtime.Role.MOVED;
 import static io.github.graphmaquina.runtime.Role.OBSERVER;
 import static io.github.graphmaquina.runtime.Role.OWNER;
 import static io.github.graphmaquina.runtime.Role.PEER;
@@ -79,6 +81,12 @@ import org.junit.jupiter.api.Test;
  */
 class WatchTest {
 
+    /** A hook that ran, with the doc it ran for. */
+    private record HookRun(HookName hook, Doc doc) { }
+
+    /** A state that the setter wrote on a doc. */
+    private record Write(Doc doc, DocStatus status) { }
+
     private static final HookName ON_REVIEW = new HookName("onReview");
     private static final HookName ON_DRAFT = new HookName("onDraft");
     private static final HookName ON_RETOUCH = new HookName("onRetouch");
@@ -99,14 +107,14 @@ class WatchTest {
             .build();
     final StateMachine<Order, OrderStatus, OrderTransition> orders = registry.of(ORDERS);
     final StateMachine<Item, ItemStatus, ItemTransition> items = registry.of(ITEMS);
-    final List<String> hooks = new ArrayList<>();
-    final List<String> writes = new ArrayList<>();
+    final List<HookRun> hooks = new ArrayList<>();
+    final List<Write> writes = new ArrayList<>();
     /** The hook that throws, if the test named one. */
     Optional<HookName> failingHook = Optional.empty();
 
     /** Records the hook that ran and throws from the one the test named, to stop the root before its watches. */
     private void hook(HookName name, Doc doc) {
-        hooks.add(name + ":" + doc.id());
+        hooks.add(new HookRun(name, doc));
         if (failingHook.equals(Optional.of(name))) {
             throw new IllegalStateException(LEDGER_DOWN);
         }
@@ -137,7 +145,7 @@ class WatchTest {
                 .build();
         return MachineRegistry.builder()
                 .add(StateMachines.from(graph).state(Doc::status, (Doc doc, DocStatus status) -> {
-                    writes.add(doc.id() + ":" + status);
+                    writes.add(new Write(doc, status));
                     doc.setStatus(status);
                 }).identity(Doc::id))
                 .build();
@@ -182,53 +190,67 @@ class WatchTest {
         return keys;
     }
 
+    /** What a reevaluation runs of the application. */
+    private enum Step {
+        STATE, IDENTITY, PEERS_OF, FIRST_RULE, SECOND_RULE;
+
+        private Call of(Doc doc) { return new Call(this, doc); }
+    }
+
+    /** A step that ran, with the doc it ran for. */
+    private record Call(Step step, Doc doc) { }
+
     @Test
     void watchReadsCallIdentityBeforeEveryCommittedStateRead() {
-        List<String> calls = new ArrayList<>();
+        List<Call> calls = new ArrayList<>();
+        Doc owner = OWNER.doc(PUBLISHED);
         Doc peer = PEER.doc(REVIEW);
         boolean[] nullIdentity = {false};
         GraphDefinition<Doc, DocStatus, DocTransition> graph = graphWhoseWatchReadsThePeerTwice(calls, peer);
         try (MachineRegistry docs = MachineRegistry.builder().add(StateMachines.from(graph)
-                .state((Doc doc) -> { calls.add("state:" + doc.id()); return doc.status(); }, Doc::setStatus)
+                .state((Doc doc) -> { calls.add(Step.STATE.of(doc)); return doc.status(); }, Doc::setStatus)
                 .identity((Doc doc) -> {
-                    calls.add("identity:" + doc.id());
+                    calls.add(Step.IDENTITY.of(doc));
                     return nullIdentity[0] ? null : doc.id();
                 })).build()) {
             Outcome.Ignored<?, ?, ?> outcome = assertInstanceOf(Outcome.Ignored.class,
-                    docs.of(DOCS).reevaluate(OWNER.doc(PUBLISHED)));
+                    docs.of(DOCS).reevaluate(owner));
             assertEquals(IgnoreReason.NO_RULE_MATCHED, outcome.reason());
-            assertEquals(List.of("state:owner", "peers", "first", "identity:peer", "state:peer",
-                    "identity:peer", "state:peer", "second", "identity:peer", "state:peer"), calls);
+            assertEquals(List.of(Step.STATE.of(owner), Step.PEERS_OF.of(owner), Step.FIRST_RULE.of(owner),
+                    Step.IDENTITY.of(peer), Step.STATE.of(peer), Step.IDENTITY.of(peer), Step.STATE.of(peer),
+                    Step.SECOND_RULE.of(owner), Step.IDENTITY.of(peer), Step.STATE.of(peer)), calls);
             calls.clear();
             nullIdentity[0] = true;
             TransitionAbortedException identityError = assertThrows(TransitionAbortedException.class,
-                    () -> docs.of(DOCS).reevaluate(OWNER.doc(PUBLISHED)));
+                    () -> docs.of(DOCS).reevaluate(owner));
             NullPointerException nullIdentityCause =
                     assertInstanceOf(NullPointerException.class, identityError.getCause());
             assertEquals("identity of " + DOCS + " returned null", nullIdentityCause.getMessage());
-            assertEquals(List.of("state:owner", "peers", "first", "identity:peer"), calls);
+            assertEquals(List.of(Step.STATE.of(owner), Step.PEERS_OF.of(owner), Step.FIRST_RULE.of(owner),
+                    Step.IDENTITY.of(peer)), calls);
             calls.clear();
             nullIdentity[0] = false;
             peer.setStatus(null);
             TransitionAbortedException uninitialized = assertThrows(TransitionAbortedException.class,
-                    () -> docs.of(DOCS).reevaluate(OWNER.doc(PUBLISHED)));
+                    () -> docs.of(DOCS).reevaluate(owner));
             assertInstanceOf(UninitializedStateException.class, uninitialized.getCause());
-            assertEquals(List.of("state:owner", "peers", "first", "identity:peer", "state:peer"), calls);
+            assertEquals(List.of(Step.STATE.of(owner), Step.PEERS_OF.of(owner), Step.FIRST_RULE.of(owner),
+                    Step.IDENTITY.of(peer), Step.STATE.of(peer)), calls);
         }
     }
 
     /** A watch from PUBLISHED on {@code peer} alone, whose two rules note themselves in {@code calls} and say no. */
     private static GraphDefinition<Doc, DocStatus, DocTransition> graphWhoseWatchReadsThePeerTwice(
-            List<String> calls, Doc peer) {
+            List<Call> calls, Doc peer) {
         return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
-                .watch(PUBLISHED, DOCS, (Doc doc) -> { calls.add("peers"); return List.of(peer); },
+                .watch(PUBLISHED, DOCS, (Doc doc) -> { calls.add(Step.PEERS_OF.of(doc)); return List.of(peer); },
                         (Doc doc) -> Optional.<Doc>empty())
                     .when(new ConditionName("first"), (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> {
-                        calls.add("first");
+                        calls.add(Step.FIRST_RULE.of(doc));
                         assertEquals(DOCS, view.key());
                         assertEquals(REVIEW, view.stateOf(peer));
                         peer.setStatus(PUBLISHED);
@@ -237,7 +259,7 @@ class WatchTest {
                     }).execute(ARCHIVE)
                     .when(new ConditionName("second"), (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> {
-                        calls.add("second");
+                        calls.add(Step.SECOND_RULE.of(doc));
                         assertEquals(PUBLISHED, view.stateOf(peer));
                         return false;
                     }).execute(ARCHIVE)
@@ -246,7 +268,7 @@ class WatchTest {
 
     @Test
     void theCommittedViewRejectsANullPeerBeforeAnyIdentityCall() {
-        List<String> calls = new ArrayList<>();
+        List<Call> calls = new ArrayList<>();
         Doc peer = PEER.doc(REVIEW);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
@@ -263,7 +285,7 @@ class WatchTest {
                 .endWatch().build();
         try (MachineRegistry docs = MachineRegistry.builder().add(StateMachines.from(graph)
                 .state(Doc::status, Doc::setStatus)
-                .identity((Doc doc) -> { calls.add("identity:" + doc.id()); return doc.id(); })).build()) {
+                .identity((Doc doc) -> { calls.add(Step.IDENTITY.of(doc)); return doc.id(); })).build()) {
             Outcome.Ignored<?, ?, ?> outcome = assertInstanceOf(Outcome.Ignored.class,
                     docs.of(DOCS).reevaluate(OWNER.doc(PUBLISHED)));
             assertEquals(IgnoreReason.NO_RULE_MATCHED, outcome.reason());
@@ -445,7 +467,7 @@ class WatchTest {
     private static String endOfTheWatchFunctionThatMovesTheBystander(WatchFunction function, boolean direct) {
         Doc observer = OBSERVER.doc(PUBLISHED);
         Doc peer = PEER.doc(DRAFT);
-        Doc bystander = new Doc("bystander", DRAFT);
+        Doc bystander = BYSTANDER.doc(DRAFT);
         AtomicReference<MachineRegistry> registry = new AtomicReference<>();
         Runnable moveBystander = () -> registry.get().of(DOCS).execute(bystander, SUBMIT);
         try (MachineRegistry docs = docsWhoseWatchFunctionRuns(function, observer, peer, moveBystander)) {
@@ -526,13 +548,13 @@ class WatchTest {
      */
     @Test
     void aWatchLookupThatReturnsNullIsRefusedAsReturningNull() {
-        List<String> conditions = new ArrayList<>();
+        List<Doc> conditions = new ArrayList<>();
         WatchCondition<Doc, Doc, DocStatus, DocTransition> condition =
                 (Doc owner, Collection<? extends Doc> peers, PeerView<Doc, DocStatus, DocTransition> view) -> {
-                    conditions.add(owner.id());
+                    conditions.add(owner);
                     return true;
                 };
-        Doc moved = new Doc("moved", DRAFT);
+        Doc moved = MOVED.doc(DRAFT);
         try (MachineRegistry docs = docsWatchingThrough((Doc owner) -> List.of(moved), (Doc peer) -> null,
                 condition)) {
             Outcome.Applied<?, ?, ?> applied = assertInstanceOf(Outcome.Applied.class,
@@ -642,8 +664,9 @@ class WatchTest {
                     (Outcome.Applied<Doc, DocStatus, DocTransition>) outcome;
             assertEquals(List.of(), applied.reactions());
             assertEquals(3, applied.records().size());
-            assertEquals(List.of("onReview:root", "onReview:peer", "onDraft:peer"), hooks);
-            assertEquals(List.of("root:REVIEW", "peer:DRAFT"), writes);
+            assertEquals(List.of(new HookRun(ON_REVIEW, root), new HookRun(ON_REVIEW, peer),
+                    new HookRun(ON_DRAFT, peer)), hooks);
+            assertEquals(List.of(new Write(root, REVIEW), new Write(peer, DRAFT)), writes);
             assertEquals(DRAFT, peer.status());
             assertEquals(PUBLISHED, observer.status());
 
@@ -671,8 +694,8 @@ class WatchTest {
                     (Outcome.Applied<Doc, DocStatus, DocTransition>) outcome;
             assertEquals(List.of(), applied.reactions());
             assertEquals(1, applied.records().size());
-            assertEquals(List.of("onRetouch:peer"), hooks);
-            assertEquals(List.of("peer:REVIEW"), writes);
+            assertEquals(List.of(new HookRun(ON_RETOUCH, peer)), hooks);
+            assertEquals(List.of(new Write(peer, REVIEW)), writes);
             assertEquals(REVIEW, peer.status());
             assertEquals(PUBLISHED, observer.status());
 
@@ -695,8 +718,8 @@ class WatchTest {
             AfterCommitException error = assertThrows(AfterCommitException.class,
                     () -> docs.of(DOCS).execute(peer, SUBMIT));
             assertEquals(ON_REVIEW, error.hook());
-            assertEquals(List.of("onReview:peer"), hooks);
-            assertEquals(List.of("peer:REVIEW"), writes);
+            assertEquals(List.of(new HookRun(ON_REVIEW, peer)), hooks);
+            assertEquals(List.of(new Write(peer, REVIEW)), writes);
             assertEquals(REVIEW, peer.status());
             assertEquals(PUBLISHED, observer.status());
         }

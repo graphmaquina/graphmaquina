@@ -1,6 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.api.WatchCondition.allIn;
+import static io.github.graphmaquina.runtime.GivenReasons.CHILD_ONLY_GOES;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.api.GraphDefinition;
@@ -28,27 +29,40 @@ class WatchDispatchCallsCharacterizationTest {
     /** The only identifier of the owner. */
     enum Done { COMPLETE }
 
+    /** A call that the dispatch makes to the code that identifies the entities. */
+    sealed interface Call { }
+
+    /** A call of the identity function for the entity of {@code role}. */
+    record Identity(Role role) implements Call { }
+
+    /** A call of the {@code hashCode} of the key of {@code role}. */
+    record HashCode(Role role) implements Call { }
+
+    /** A call of the {@code equals} of the key of {@code role} with {@code other}. */
+    record Equals(Role role, Object other) implements Call { }
+
     /** An identity key whose {@code equals} and {@code hashCode} write each call to the shared log. */
     @RequiredArgsConstructor
     static final class Key {
-        private final String id;
-        private final StringBuilder log;
+        private final Role role;
+        private final List<Call> log;
 
         @Override
         public boolean equals(Object other) {
-            log.append("e(").append(id).append(',').append(other).append(')');
-            return other instanceof Key key && key.id.equals(id);
+            log.add(new Equals(role, other));
+            return other instanceof Key key && key.role == role;
         }
 
+        /** The hash of the role's text, which every run has alike, as that of an enum constant is not. */
         @Override
         public int hashCode() {
-            log.append("h(").append(id).append(')');
-            return id.hashCode();
+            log.add(new HashCode(role));
+            return role.id().hashCode();
         }
 
         @Override
         public String toString() {
-            return id;
+            return role.id();
         }
     }
 
@@ -58,8 +72,8 @@ class WatchDispatchCallsCharacterizationTest {
         private final Key key;
         private Optional<Owner> owner = Optional.empty();
 
-        Child(String id, StringBuilder log) {
-            this.key = new Key(id, log);
+        Child(Role role, List<Call> log) {
+            this.key = new Key(role, log);
         }
     }
 
@@ -69,8 +83,8 @@ class WatchDispatchCallsCharacterizationTest {
         private final Key key;
         private final List<Child> children = new ArrayList<>();
 
-        Owner(String id, StringBuilder log) {
-            this.key = new Key(id, log);
+        Owner(Role role, List<Call> log) {
+            this.key = new Key(role, log);
         }
     }
 
@@ -79,36 +93,41 @@ class WatchDispatchCallsCharacterizationTest {
 
     @Test
     void everyIdentityCallOfAWatchDispatchKeepsItsOrder() {
-        StringBuilder log = new StringBuilder();
-        Owner owner = new Owner(Role.OWNER.id(), log);
-        Child first = child(Role.FIRST.id(), owner, log);
-        Child second = child(Role.SECOND.id(), owner, log);
+        List<Call> log = new ArrayList<>();
+        Owner owner = new Owner(Role.OWNER, log);
+        Child first = child(Role.FIRST, owner, log);
+        Child second = child(Role.SECOND, owner, log);
         MachineRegistry registry = registry(log);
-        Child orphan = new Child("orphan", log);
-        log.setLength(0);
+        Child orphan = new Child(Role.ORPHAN, log);
+        log.clear();
         registry.of(CHILD).execute(orphan, Go.GO);
-        String ownerless = drain(log);
+        List<Call> ownerless = drain(log);
         registry.of(CHILD).execute(first, Go.GO);
-        String watched = drain(log);
+        List<Call> watched = drain(log);
         registry.of(CHILD).execute(second, Go.GO);
-        String completing = drain(log);
-        assertEquals("id(orphan)h(orphan)h(orphan)", ownerless);
-        assertEquals("id(first)h(first)h(first)id(owner)h(owner)id(first)id(second)", watched);
-        assertEquals("id(second)h(second)h(second)id(owner)h(owner)id(first)id(second)id(owner)h(owner)h(owner)",
-                completing);
+        List<Call> completing = drain(log);
+        assertEquals(List.of(new Identity(Role.ORPHAN), new HashCode(Role.ORPHAN), new HashCode(Role.ORPHAN)),
+                ownerless);
+        assertEquals(List.of(new Identity(Role.FIRST), new HashCode(Role.FIRST), new HashCode(Role.FIRST),
+                new Identity(Role.OWNER), new HashCode(Role.OWNER),
+                new Identity(Role.FIRST), new Identity(Role.SECOND)), watched);
+        assertEquals(List.of(new Identity(Role.SECOND), new HashCode(Role.SECOND), new HashCode(Role.SECOND),
+                new Identity(Role.OWNER), new HashCode(Role.OWNER),
+                new Identity(Role.FIRST), new Identity(Role.SECOND),
+                new Identity(Role.OWNER), new HashCode(Role.OWNER), new HashCode(Role.OWNER)), completing);
         assertEquals(Two.B, owner.state);
     }
 
-    private static Child child(String id, Owner owner, StringBuilder log) {
-        Child child = new Child(id, log);
+    private static Child child(Role role, Owner owner, List<Call> log) {
+        Child child = new Child(role, log);
         child.owner = Optional.of(owner);
         owner.children.add(child);
         return child;
     }
 
-    private static MachineRegistry registry(StringBuilder log) {
+    private static MachineRegistry registry(List<Call> log) {
         GraphDefinition<Child, Two, Go> children = StateGraph.define(CHILD).initial(Two.A).terminal(Two.B)
-                .statePolicy(Two.A, "a child only goes").transition(Go.GO, Two.A, Two.B).endTransition().build();
+                .statePolicy(Two.A, CHILD_ONLY_GOES).transition(Go.GO, Two.A, Two.B).endTransition().build();
         GraphDefinition<Owner, Two, Done> owners = StateGraph.define(OWNER).initial(Two.A).terminal(Two.B)
                 .statePolicy(Two.A, "an owner only completes").transition(Done.COMPLETE, Two.A, Two.B)
                 .endTransition().watch(Two.A, CHILD, (Owner node) -> node.children, (Child child) -> child.owner)
@@ -121,14 +140,15 @@ class WatchDispatchCallsCharacterizationTest {
                 .build();
     }
 
-    private static Key identity(Key key, StringBuilder log) {
-        log.append("id(").append(key).append(')');
+    private static Key identity(Key key, List<Call> log) {
+        log.add(new Identity(key.role));
         return key;
     }
 
-    private static String drain(StringBuilder log) {
-        String drained = log.toString();
-        log.setLength(0);
+    /** The calls that {@code log} holds, which leave it. */
+    private static List<Call> drain(List<Call> log) {
+        List<Call> drained = List.copyOf(log);
+        log.clear();
         return drained;
     }
 }
