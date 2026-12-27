@@ -2,6 +2,7 @@ package io.github.graphmaquina.runtime;
 
 import io.github.graphmaquina.api.Reaction;
 import io.github.graphmaquina.api.WatchSpec;
+import io.github.graphmaquina.internal.EdgeTexts;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -39,7 +40,7 @@ record Watcher<E, S extends Enum<S>, T extends Enum<T>, P, Q extends Enum<Q>, U 
             Optional<E> owner = spec.ownerOf().apply(peer);
             if (owner == null) {
                 throw new NullPointerException(
-                        "the ownerOf of " + machine.key() + "." + spec.state().name() + " returned null");
+                        "the ownerOf of " + EdgeTexts.describeState(machine.key(), spec.state()) + " returned null");
             }
             if (owner.isEmpty()) {
                 return NoOwner.INSTANCE;

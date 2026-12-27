@@ -5,6 +5,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.internal.DiagnosticMessages;
+import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.name.MachineName;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -54,7 +55,7 @@ final class CompositionCycles {
         byState.sort(Comparator.comparingInt((SubmachineDraft<E, S, T, ?, ?, ?> draft) -> draft.state().ordinal()));
         Deque<Visit> queue = new ArrayDeque<>();
         for (SubmachineDraft<E, S, T, ?, ?, ?> draft : byState) {
-            queue.add(new Visit(draft.child(), key + "." + draft.state().name(), Set.of(key)));
+            queue.add(new Visit(draft.child(), EdgeTexts.describeState(key, draft.state()), Set.of(key)));
         }
         Map<GraphDefinition<?, ?, ?>, Set<Set<MachineKey<?, ?, ?>>>> expanded = new IdentityHashMap<>();
         while (!queue.isEmpty()) {
@@ -80,8 +81,8 @@ final class CompositionCycles {
         for (Q state : definition.key().states().getEnumConstants()) {
             Optional<SubmachineSpec<P, Q, U, ?, ?, ?>> bound = definition.submachine(state);
             if (bound.isPresent()) {
-                queue.add(new Visit(bound.get().child(), pathText + " -> " + definition.key() + "." + state.name(),
-                        ancestors));
+                queue.add(new Visit(bound.get().child(), pathText + " -> "
+                        + EdgeTexts.describeState(definition.key(), state), ancestors));
             }
         }
     }

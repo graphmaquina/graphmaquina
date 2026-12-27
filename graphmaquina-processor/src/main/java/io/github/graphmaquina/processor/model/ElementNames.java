@@ -6,6 +6,7 @@ import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.name.VariableName;
+import io.github.graphmaquina.name.MachineName;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.PackageElement;
@@ -26,6 +27,11 @@ public final class ElementNames {
     /** The name of {@code type} alone. */
     public static SimpleName simple(TypeElement type) {
         return new SimpleName(type.getSimpleName().toString());
+    }
+
+    /** The name a message shows the machine of {@code facade} by. */
+    public static MachineName machine(TypeElement facade) {
+        return new MachineName(facade.getSimpleName().toString());
     }
 
     /** The name of {@code method}. */

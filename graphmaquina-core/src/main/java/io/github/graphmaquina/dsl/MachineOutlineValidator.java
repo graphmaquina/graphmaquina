@@ -6,6 +6,7 @@ import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.graph.Graph;
 import io.github.graphmaquina.graph.StrongComponents;
 import io.github.graphmaquina.internal.DiagnosticMessages;
+import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
@@ -395,7 +396,7 @@ public final class MachineOutlineValidator {
             bindings.merge(submachine.state(), 1, Integer::sum);
         }
         for (Map.Entry<StateName, Integer> bound : bindings.entrySet()) {
-            String where = outline.name() + "." + bound.getKey();
+            String where = EdgeTexts.describeState(outline.name(), bound.getKey());
             if (outline.terminals().contains(bound.getKey())) {
                 problems.add(DiagnosticCode.SG803, index.stateIndex(bound.getKey()), -1,
                         where + " is terminal and cannot hold a sub-machine");
@@ -418,7 +419,7 @@ public final class MachineOutlineValidator {
      */
     private static void exits(MachineOutline outline, SubmachineOutline submachine, OutlineIndex index,
             Map<EdgeKey, TransitionOutline> byKey, Problems problems) {
-        String where = outline.name() + "." + submachine.state() + ": ";
+        String where = EdgeTexts.describeState(outline.name(), submachine.state()) + ": ";
         int node = index.stateIndex(submachine.state());
         Map<StateName, Integer> declared = new HashMap<>();
         for (ExitOutline exit : submachine.exits()) {
@@ -461,7 +462,7 @@ public final class MachineOutlineValidator {
     private static void claims(MachineOutline outline, SubmachineOutline submachine, OutlineIndex index,
             Problems problems) {
         StateName state = submachine.state();
-        String where = outline.name() + "." + state + ": ";
+        String where = EdgeTexts.describeState(outline.name(), state) + ": ";
         int node = index.stateIndex(state);
         Set<TransitionName> reserved = new HashSet<>();
         for (ExitOutline exit : submachine.exits()) {

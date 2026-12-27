@@ -7,12 +7,11 @@ import io.github.graphmaquina.dsl.PolicyOutline;
 import io.github.graphmaquina.dsl.SubmachineOutline;
 import io.github.graphmaquina.dsl.TransitionOutline;
 import io.github.graphmaquina.dsl.WatchOutline;
-import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.AutomaticOrderModel;
+import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.MachineModel;
-import io.github.graphmaquina.processor.model.MachineTypes;
 import io.github.graphmaquina.processor.model.RecoveryModel;
 import io.github.graphmaquina.processor.model.RejectionModel;
 import io.github.graphmaquina.processor.model.RuleModel;
@@ -74,17 +73,12 @@ final class Outlines {
                 exits.add(new ExitOutline(exit.on(), exit.transition()));
             }
             submachines.add(new SubmachineOutline(submachine.state(),
-                    machine(submachine.child()), submachine.childTerminals(), exits));
+                    ElementNames.machine(submachine.child().facade()), submachine.childTerminals(), exits));
         }
-        return new MachineOutline(machine(model.types()), model.types().stateNames(),
+        return new MachineOutline(ElementNames.machine(model.types().facade()), model.types().stateNames(),
                 model.types().transitionNames(), model.initial(), Set.copyOf(model.terminals()),
                 Set.copyOf(model.cycleAllowed()), edges, policies(model), watches, submachines, orders(model),
                 model.automaticChain());
-    }
-
-    /** The name a diagnostic gives the machine {@code types}: its facade's. */
-    private static MachineName machine(MachineTypes types) {
-        return new MachineName(types.facade().getSimpleName().toString());
     }
 
     /** The orders as declared, in declaration order and repeats included, for the validator to judge. */

@@ -6,6 +6,7 @@ import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.WatchSpec;
+import io.github.graphmaquina.internal.EdgeTexts;
 import java.time.Duration;
 import java.time.InstantSource;
 import java.util.ArrayList;
@@ -249,7 +250,8 @@ public final class StateMachines {
         void checkWatchPeers(Set<MachineKey<?, ?, ?>> keys) {
             for (WatchSpec<E, S, T, ?, ?, ?> watch : read.orElseThrow().watches()) {
                 if (!keys.contains(watch.peer())) {
-                    throw new IllegalStateException("the watch of " + validatedKey() + "." + watch.state().name()
+                    throw new IllegalStateException("the watch of "
+                            + EdgeTexts.describeState(validatedKey(), watch.state())
                             + " points to " + watch.peer() + ", which is not in the registry");
                 }
             }

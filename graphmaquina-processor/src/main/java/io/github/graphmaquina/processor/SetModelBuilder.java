@@ -6,6 +6,7 @@ import io.github.graphmaquina.api.Machines;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.processor.gen.BoundInvocation;
 import io.github.graphmaquina.processor.gen.SetGenerator;
 import io.github.graphmaquina.processor.model.ElementNames;
@@ -232,7 +233,9 @@ final class SetModelBuilder {
             for (WatchModel watch : accessor.machine().watches()) {
                 if (!seen.contains(ElementNames.type(watch.peer().facade()))) {
                     diagnostics.error(DiagnosticCode.SG510,
-                            "the watch of " + accessor.machine().facadeName() + "." + watch.state()
+                            "the watch of "
+                            + EdgeTexts.describeState(ElementNames.machine(accessor.machine().types().facade()),
+                                    watch.state())
                             + " points to " + watch.peer().facade().getSimpleName() + ", which is not in "
                             + type.getSimpleName(), type, set);
                 }
@@ -240,8 +243,9 @@ final class SetModelBuilder {
             for (SubmachineModel submachine : accessor.machine().submachines()) {
                 if (!seen.contains(ElementNames.type(submachine.child().facade()))) {
                     diagnostics.error(DiagnosticCode.SG806,
-                            "the sub-machine of " + accessor.machine().facadeName() + "."
-                            + submachine.state() + " is " + submachine.child().facade().getSimpleName()
+                            "the sub-machine of "
+                            + EdgeTexts.describeState(ElementNames.machine(accessor.machine().types().facade()),
+                                    submachine.state()) + " is " + submachine.child().facade().getSimpleName()
                             + ", which is not in " + type.getSimpleName(), type, set);
                 }
             }

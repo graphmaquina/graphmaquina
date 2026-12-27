@@ -7,6 +7,7 @@ import io.github.graphmaquina.error.AmbiguousParentException;
 import io.github.graphmaquina.error.CascadeDepthExceededException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.internal.DiagnosticMessages;
+import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.Interrupts;
 import io.github.graphmaquina.internal.Texts;
 import java.util.ArrayList;
@@ -436,7 +437,7 @@ final class Submachines {
      * builds it, so a check that passes concatenates nothing.
      */
     private static String bindingName(SubmachineBinding<?, ?, ?, ?, ?, ?> binding) {
-        return binding.parentKey() + "." + binding.spec().state().name();
+        return EdgeTexts.describeState(binding.parentKey(), binding.spec().state());
     }
 
     /**
@@ -462,8 +463,8 @@ final class Submachines {
             throw fatal;
         } catch (Throwable e) {
             Interrupts.keep(e);
-            throw entryAbort(tx, machine, ref, edge, depth, "reading the sub-machine of " + parentMachine.key() + "."
-                    + spec.state().name() + " threw " + Texts.show(e), Optional.of(e));
+            throw entryAbort(tx, machine, ref, edge, depth, "reading the sub-machine of "
+                    + bindingName(parentMachine, spec) + " threw " + Texts.show(e), Optional.of(e));
         }
         Q initial = childMachine.definition().initial();
         tx.uow().appendStart(new LogEntry.Start(childRef, previous, initial, parentRef, spec.state(), depth));
@@ -514,7 +515,7 @@ final class Submachines {
     /** How an abort names the binding of {@code spec}: the parent's key, a dot and the bound state; only to throw. */
     private static String bindingName(DefaultStateMachine<?, ?, ?> parentMachine,
                                       SubmachineSpec<?, ?, ?, ?, ?, ?> spec) {
-        return parentMachine.key() + "." + spec.state().name();
+        return EdgeTexts.describeState(parentMachine.key(), spec.state());
     }
 
     /** An abort of the step that entered a bound node along {@code edge}, before its action ran. */

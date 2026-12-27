@@ -7,6 +7,8 @@ import io.github.graphmaquina.codegen.SharedTypeNames;
 import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.name.VariableName;
+import io.github.graphmaquina.internal.EdgeTexts;
+import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.AutomaticOrderModel;
@@ -455,8 +457,9 @@ final class GraphStatements {
                                       VariableName peer, MachineVariables variables, Names names,
                                       BoundInvocation invocations) {
         String call = peer + "." + read.property().method() + "()";
-        String refusal = "the ownerOf of " + model.types().entityName() + "/" + model.types().statesName() + "."
-                + state + " returned null";
+        String refusal = "the ownerOf of " + EdgeTexts.describeState(
+                new MachineName(model.types().entityName() + "/" + model.types().statesName()), state)
+                + " returned null";
         String owner = read.optional()
                 ? call
                 : names.qualifier(CompanionTypes.OPTIONAL) + ".of(" + names.qualifier(CompanionTypes.OBJECTS)

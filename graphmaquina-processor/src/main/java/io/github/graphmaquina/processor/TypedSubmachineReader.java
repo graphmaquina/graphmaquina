@@ -9,6 +9,7 @@ import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Submachine;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.dsl.MachineOutlineValidator;
 import io.github.graphmaquina.internal.DiagnosticMessages;
+import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
@@ -202,7 +203,8 @@ final class TypedSubmachineReader {
     private boolean hasWays(TypeElement facade, AnnotationMirror submachine, MachineTypes machine, MachineTypes child,
             StateName state, Optional<AnnotationValue> childValue, Optional<AnnotationValue> parentValue,
             Optional<AnnotationValue> lookupValue) {
-        String governs = facade.getSimpleName() + "." + state + ": " + child.facade().getSimpleName() + " governs ";
+        String governs = EdgeTexts.describeState(ElementNames.machine(facade), state) + ": "
+                + child.facade().getSimpleName() + " governs ";
         if (signatures.same(machine.entity(), child.entity())) {
             if (childValue.isEmpty() && parentValue.isEmpty() && lookupValue.isEmpty()) {
                 return true;
@@ -243,7 +245,7 @@ final class TypedSubmachineReader {
             for (OperationModel operation : operations) {
                 if (operation.transitionId().equals(transition.get())) {
                     DiagnosticAnchor.of(facade, exit, declaredTransition.get()).report(diagnostics,
-                            DiagnosticCode.SG804, facade.getSimpleName() + "." + state + ": "
+                            DiagnosticCode.SG804, EdgeTexts.describeState(ElementNames.machine(facade), state) + ": "
                                     + DiagnosticMessages.describeClaimedExit(transition.get(),
                                             "the operation " + operation.name()));
                 }
@@ -286,10 +288,10 @@ final class TypedSubmachineReader {
      * the order of its own states. It visits each machine once, so it ends on any cycle.
      */
     private void checkCycle(TypeElement facade) {
-        MachineName name = new MachineName(facade.getSimpleName().toString());
+        MachineName name = ElementNames.machine(facade);
         Deque<Visit> queue = new ArrayDeque<>();
         for (Hop hop : hops(facade)) {
-            queue.add(new Visit(hop.child(), name + "." + hop.state(), hop.submachine()));
+            queue.add(new Visit(hop.child(), EdgeTexts.describeState(name, hop.state()), hop.submachine()));
         }
         Set<TypeElement> seen = new HashSet<>();
         while (!queue.isEmpty()) {
@@ -301,8 +303,9 @@ final class TypedSubmachineReader {
             }
             if (seen.add(visit.machine())) {
                 for (Hop hop : hops(visit.machine())) {
-                    queue.add(new Visit(hop.child(), visit.pathText() + " -> " + visit.machine().getSimpleName() + "."
-                            + hop.state(), visit.first()));
+                    queue.add(new Visit(hop.child(), visit.pathText() + " -> "
+                            + EdgeTexts.describeState(ElementNames.machine(visit.machine()), hop.state()),
+                            visit.first()));
                 }
             }
         }

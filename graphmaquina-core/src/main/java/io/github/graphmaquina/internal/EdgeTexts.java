@@ -1,12 +1,15 @@
 package io.github.graphmaquina.internal;
 
+import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import lombok.NonNull;
 
 /**
- * How the library prints an edge in a message or a log line, {@code FROM -ID-> TO}, each constant of the application by
- * its {@code name()}, never through a {@code toString()} that may be overridden. Not part of the API.
+ * How the library prints an edge in a message or a log line, {@code FROM -ID-> TO}, and a state of a machine,
+ * {@code <machine>.<STATE>}, each constant of the application by its {@code name()}, never through a
+ * {@code toString()} that may be overridden. Not part of the API.
  */
 public final class EdgeTexts {
 
@@ -35,5 +38,15 @@ public final class EdgeTexts {
     /** {@code FROM -ID->}, which names an edge by its key, without its destination. */
     public static String describeKey(@NonNull StateName from, @NonNull TransitionName transition) {
         return from + " -" + transition + "->";
+    }
+
+    /** {@code <machine>.<STATE>}, which names a state in its machine. */
+    public static String describeState(@NonNull MachineKey<?, ?, ?> machine, @NonNull Enum<?> state) {
+        return describeState(new MachineName(machine.toString()), StateName.of(state));
+    }
+
+    /** {@code <machine>.<STATE>}, which names a state in its machine. */
+    public static String describeState(@NonNull MachineName machine, @NonNull StateName state) {
+        return machine + "." + state;
     }
 }

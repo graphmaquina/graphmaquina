@@ -8,6 +8,7 @@ import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Choice;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Transition;
 import io.github.graphmaquina.codegen.vocabulary.VocabularyAnnotation;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.ChoiceModel;
 import io.github.graphmaquina.processor.model.ElementNames;
@@ -254,8 +255,9 @@ final class TypedChoices {
         for (SubmachineModel submachine : graph.submachines()) {
             for (SubmachineModel.Exit exit : submachine.exits()) {
                 if (exit.transition().equals(candidate)) {
-                    return Optional.of(", an exit of the sub-machine of " + graph.facade().getSimpleName() + "."
-                            + submachine.state() + ", which only the sub-machine runs: a Choice cannot name an exit");
+                    return Optional.of(", an exit of the sub-machine of "
+                            + EdgeTexts.describeState(ElementNames.machine(graph.facade()), submachine.state())
+                            + ", which only the sub-machine runs: a Choice cannot name an exit");
                 }
             }
         }
