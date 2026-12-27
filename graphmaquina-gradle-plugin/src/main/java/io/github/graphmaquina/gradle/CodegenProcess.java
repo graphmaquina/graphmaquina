@@ -1,6 +1,7 @@
 package io.github.graphmaquina.gradle;
 
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.gradle.api.GradleException;
 import org.gradle.api.logging.Logger;
 import org.gradle.api.logging.Logging;
@@ -139,12 +140,7 @@ final class CodegenProcess {
      * @throws UncheckedIOException if the file cannot be written
      */
     public static void write(@NonNull Path file, Request request) {
-        try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, render(request), StandardCharsets.UTF_8);
-        } catch (IOException failure) {
-            throw new UncheckedIOException("cannot write the StateGraph request " + file, failure);
-        }
+        write(file, RequestKind.GENERATION, render(request));
     }
 
     /**
@@ -183,12 +179,7 @@ final class CodegenProcess {
      * @throws UncheckedIOException if the file cannot be written
      */
     public static void writeExport(@NonNull Path file, ExportRequest request) {
-        try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, renderExport(request), StandardCharsets.UTF_8);
-        } catch (IOException failure) {
-            throw new UncheckedIOException("cannot write the StateGraph export request " + file, failure);
-        }
+        write(file, RequestKind.EXPORT, renderExport(request));
     }
 
     /**
@@ -222,11 +213,16 @@ final class CodegenProcess {
         json.append("{\n");
         paths(json, RequestMember.CLASSPATH, List.copyOf(RequestMember.CLASSPATH.require(classpath)));
         json.append("\n}\n");
+        write(file, RequestKind.LIST_EXPORTS, json.toString());
+    }
+
+    /** Writes {@code document}, a request of {@code kind}, to {@code file}, creating the directory it belongs to. */
+    private static void write(Path file, RequestKind kind, String document) {
         try {
             Files.createDirectories(file.getParent());
-            Files.writeString(file, json.toString(), StandardCharsets.UTF_8);
+            Files.writeString(file, document, StandardCharsets.UTF_8);
         } catch (IOException failure) {
-            throw new UncheckedIOException("cannot write the StateGraph list-exports request " + file, failure);
+            throw new UncheckedIOException("cannot write the StateGraph " + kind.label + " " + file, failure);
         }
     }
 
@@ -289,6 +285,17 @@ final class CodegenProcess {
             entries.add(file);
         }
         return entries;
+    }
+
+    /** The requests this class writes, as a failure to write one names them. */
+    @RequiredArgsConstructor
+    private enum RequestKind {
+
+        GENERATION("request"),
+        EXPORT("export request"),
+        LIST_EXPORTS("list-exports request");
+
+        private final String label;
     }
 
     /**
