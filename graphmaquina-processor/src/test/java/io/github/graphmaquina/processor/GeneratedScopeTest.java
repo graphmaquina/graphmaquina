@@ -681,13 +681,8 @@ class GeneratedScopeTest {
 
     /** The file name of the source the first error carrying {@code code} is reported in. */
     private static String source(Compilation.Result result, DiagnosticCode code) {
-        for (Diagnostic<? extends JavaFileObject> diagnostic : result.diagnostics()) {
-            if (diagnostic.getKind() == Diagnostic.Kind.ERROR
-                    && diagnostic.getMessage(null).contains("[" + code + "]")) {
-                return Path.of(diagnostic.getSource().getName()).getFileName().toString();
-            }
-        }
-        return "";
+        List<Diagnostic<? extends JavaFileObject>> errors = result.diagnostics(code);
+        return errors.isEmpty() ? "" : Path.of(errors.get(0).getSource().getName()).getFileName().toString();
     }
 
     /**

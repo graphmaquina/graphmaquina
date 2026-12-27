@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** What one transition of a machine must hold: its signature, its elements and the key it claims. */
@@ -124,7 +125,7 @@ class MachineTransitionErrorsTest {
     void aSymbolUsedAsARoleItDoesNotExportIsAJavacTypeError() {
         Compilation.Result guard = body(SUBMIT + publish(", guards = DocActionsRefs.Publish.class") + ARCHIVE);
         assertFalse(guard.success(), guard.describe());
-        assertFalse(guard.errors().stream().anyMatch(error -> error.contains("[SG")), guard.describe());
+        assertEquals(List.of(), guard.codedErrors(), guard.describe());
         assertTrue(guard.errors().stream().anyMatch(error ->
                 error.contains("io.github.graphmaquina.symbol.GuardSymbol")), guard::describe);
 

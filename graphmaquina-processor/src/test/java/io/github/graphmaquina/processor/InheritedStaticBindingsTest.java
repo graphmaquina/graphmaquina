@@ -111,7 +111,7 @@ class InheritedStaticBindingsTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertFalse(result.success(), result.describe());
-        assertEquals(List.of(), sgErrors(result), result.describe());
+        assertEquals(List.of(), result.codedErrors(), result.describe());
         assertTrue(result.errors().stream().anyMatch((String error) -> error.contains(Compilation.CANNOT_FIND_SYMBOL)
                 && error.contains("class Archive")), result.describe());
     }
@@ -146,7 +146,7 @@ class InheritedStaticBindingsTest {
         Compilation.Result accepted = Compilation.compileTyped(throughInterface);
 
         assertFalse(refused.success(), refused.describe());
-        assertEquals(List.of(), sgErrors(refused), refused.describe());
+        assertEquals(List.of(), refused.codedErrors(), refused.describe());
         assertTrue(refused.errors().stream().anyMatch((String error) -> error.contains(Compilation.CANNOT_FIND_SYMBOL)
                 && error.contains("class Announced")), refused.describe());
         assertTrue(accepted.success(), accepted.describe());
@@ -192,7 +192,7 @@ class InheritedStaticBindingsTest {
         assertFalse(result.success(), result.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG604
                 + "] fx.HostRefs.Archive exports fx.BaseActions.archive through fx.Host, which"
-                + " does not inherit it: fx.Host.archive hides it"), sgErrors(result), result.describe());
+                + " does not inherit it: fx.Host.archive hides it"), result.codedErrors(), result.describe());
     }
 
     /** The smallest machine, whose one edge binds what {@code edge} does. */
@@ -206,10 +206,5 @@ class InheritedStaticBindingsTest {
     /** The host whose own {@code archive} is a marked action if {@code marked}, and else a plain method. */
     private static String host(boolean marked) {
         return HOST.formatted(marked ? "@GraphAction" : "");
-    }
-
-    /** The errors of {@code result} that carry an SG code. */
-    private static List<String> sgErrors(Compilation.Result result) {
-        return result.errors().stream().filter((String error) -> error.startsWith("[SG")).toList();
     }
 }

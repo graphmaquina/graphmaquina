@@ -9,7 +9,6 @@ import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -37,9 +36,7 @@ class DeletedSourceTest {
 
         Compilation.Result result = assertDoesNotThrow(() -> Compilation.compilePrepared(prepared));
 
-        List<String> stale = result.errors().stream()
-                .filter((String error) -> error.startsWith("[" + DiagnosticCode.SG602 + "]")).toList();
-        assertEquals(1, stale.size(), result.describe());
-        assertTrue(stale.get(0).contains(claim), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG602), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG602, claim), result.describe());
     }
 }

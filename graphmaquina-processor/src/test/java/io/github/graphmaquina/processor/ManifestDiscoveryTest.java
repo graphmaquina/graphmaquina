@@ -184,8 +184,8 @@ class ManifestDiscoveryTest {
 
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG602), result.describe());
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG602 + "]")
-                && error.contains(ProcessorOption.ANNOTATION_MANIFEST.toString())), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG602, ProcessorOption.ANNOTATION_MANIFEST.toString()),
+                result::describe);
         assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
 
         ManifestProcessors.Recording.reset();
@@ -202,9 +202,7 @@ class ManifestDiscoveryTest {
 
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG602), result.describe());
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG602 + "]")
-                && error.contains(MANIFEST_FILE) && error.contains("does not exist")),
-                result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG602, MANIFEST_FILE, "does not exist"), result::describe);
     }
 
     /** A path may hold anything but the character that ends a name for the operating system. */
@@ -383,8 +381,7 @@ class ManifestDiscoveryTest {
     private static void assertSingleManifestError(Compilation.Result result, String cause) {
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG602), result.describe());
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG602 + "]")
-                && error.contains(MANIFEST_FILE) && error.contains(cause)), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG602, MANIFEST_FILE, cause), result::describe);
     }
 
     /** Prepares {@code sources} and compiles them with the given test processors instead of the real one. */

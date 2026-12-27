@@ -84,29 +84,36 @@ final class Compilation {
             return errors;
         }
 
-        boolean hasError(DiagnosticCode code) {
-            return countError(code) > 0;
+        /** The messages of the errors that carry a code of this tool, whichever it is: javac's own carry none. */
+        List<String> codedErrors() {
+            return errors().stream().filter((String error) -> error.contains("[SG")).toList();
+        }
+
+        /** The errors that carry {@code code}, in the order javac reported them. */
+        List<Diagnostic<? extends JavaFileObject>> diagnostics(DiagnosticCode code) {
+            List<Diagnostic<? extends JavaFileObject>> errors = new ArrayList<>();
+            for (Diagnostic<? extends JavaFileObject> diagnostic : diagnostics) {
+                if (isError(diagnostic, code)) {
+                    errors.add(diagnostic);
+                }
+            }
+            return errors;
+        }
+
+        /** Whether one error carries {@code code} and has every one of {@code messageTexts} in its message. */
+        boolean hasError(DiagnosticCode code, String... messageTexts) {
+            return diagnostics(code).stream().anyMatch((Diagnostic<? extends JavaFileObject> error) ->
+                    Stream.of(messageTexts).allMatch(error.getMessage(null)::contains));
         }
 
         long countError(DiagnosticCode code) {
-            long count = 0;
-            for (String error : errors()) {
-                if (error.contains("[" + code + "]")) {
-                    count++;
-                }
-            }
-            return count;
+            return diagnostics(code).size();
         }
 
         /** Line of the first error carrying the code, or -1. */
         long lineOf(DiagnosticCode code) {
-            for (Diagnostic<? extends JavaFileObject> diagnostic : diagnostics) {
-                if (diagnostic.getKind() == Diagnostic.Kind.ERROR
-                        && diagnostic.getMessage(null).contains("[" + code + "]")) {
-                    return diagnostic.getLineNumber();
-                }
-            }
-            return -1;
+            List<Diagnostic<? extends JavaFileObject>> errors = diagnostics(code);
+            return errors.isEmpty() ? -1 : errors.get(0).getLineNumber();
         }
 
         /**
@@ -180,6 +187,11 @@ final class Compilation {
     }
 
     private Compilation() { }
+
+    /** Whether {@code diagnostic} is an error that carries {@code code}. */
+    static boolean isError(Diagnostic<? extends JavaFileObject> diagnostic, DiagnosticCode code) {
+        return diagnostic.getKind() == Diagnostic.Kind.ERROR && diagnostic.getMessage(null).contains("[" + code + "]");
+    }
 
     /** What the static {@code run()} of {@code type} returns, for a class of a loader of the test's own. */
     static Object run(Class<?> type) throws ReflectiveOperationException {

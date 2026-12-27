@@ -508,7 +508,7 @@ class TypedRecoveryDiagnosticsTest {
                 diagnostic.getKind() == Diagnostic.Kind.ERROR
                         && "compiler.err.not.def.public.cant.access".equals(diagnostic.getCode())), result.describe());
         assertEquals(0, result.countError(DiagnosticCode.SG303), result.describe());
-        assertFalse(result.errors().stream().anyMatch((String error) -> error.startsWith("[SG")), result.describe());
+        assertEquals(List.of(), result.codedErrors(), result.describe());
     }
 
     /** Every supported declaration/container form points at each exact offending nested literal. */
@@ -615,8 +615,7 @@ class TypedRecoveryDiagnosticsTest {
             assertEquals(1, unresolved(result, "class Missing"), result.describe());
             assertEquals(List.of("[" + DiagnosticCode.SG302 + "] failsOn does not allow java.lang.RuntimeException"
                     + FORBIDDEN),
-                    result.errors().stream().filter((String message) -> message.startsWith("[SG")).toList(),
-                    result.describe());
+                    result.codedErrors(), result.describe());
             assertLocation(result, DiagnosticCode.SG302, 0, sources.get(FxTypes.TICKETS),
                     ClassLiteral.RUNTIME_EXCEPTION, 0);
         }
@@ -645,7 +644,7 @@ class TypedRecoveryDiagnosticsTest {
                         diagnostic.getKind() == Diagnostic.Kind.ERROR)
                 .findFirst().orElseThrow();
         long start = sources.get(FxTypes.TICKETS).indexOf("transition = UNKNOWN") + "transition = ".length();
-        assertFalse(error.getMessage(null).startsWith("[SG"), result.describe());
+        assertEquals(List.of(), result.codedErrors(), result.describe());
         assertEquals(start, error.getStartPosition(), result.describe());
         assertEquals(start + "UNKNOWN".length(), error.getEndPosition(), result.describe());
         assertFalse(result.hasGenerated(FxTypes.TICKETS_RUNTIME), result.describe());
@@ -670,8 +669,7 @@ class TypedRecoveryDiagnosticsTest {
         assertEquals(List.of("[" + DiagnosticCode.SG302
                 + "] recover(fx.PublicationFailures$Rejected, RECORD_REJECTION) does not allow"
                 + " java.lang.RuntimeException" + FORBIDDEN),
-                result.errors().stream().filter((String message) -> message.startsWith("[SG")).toList(),
-                result.describe());
+                result.codedErrors(), result.describe());
         assertLocation(result, DiagnosticCode.SG302, 0, sources.get(FxTypes.TICKETS),
                 ClassLiteral.RUNTIME_EXCEPTION, 0);
     }
@@ -695,8 +693,7 @@ class TypedRecoveryDiagnosticsTest {
             assertEquals(List.of("[" + DiagnosticCode.SG302
                     + "] recover(fx.PublicationFailures$Unavailable, SCHEDULE_RETRY) does not allow"
                     + " java.lang.RuntimeException" + FORBIDDEN),
-                    result.errors().stream().filter((String message) -> message.startsWith("[SG")).toList(),
-                    result.describe());
+                    result.codedErrors(), result.describe());
             assertLocation(result, DiagnosticCode.SG302, 0, sources.get(FxTypes.TICKETS),
                     ClassLiteral.RUNTIME_EXCEPTION, 0);
         }
@@ -716,10 +713,7 @@ class TypedRecoveryDiagnosticsTest {
     private static void assertLocation(Compilation.Result result, DiagnosticCode code, int diagnosticIndex,
             String source, ClassLiteral anchor, int occurrence) {
         String literal = anchor.text;
-        List<Diagnostic<? extends JavaFileObject>> matching = result.diagnostics().stream()
-                .filter((Diagnostic<? extends JavaFileObject> diagnostic) ->
-                        diagnostic.getKind() == Diagnostic.Kind.ERROR
-                        && diagnostic.getMessage(null).startsWith("[" + code + "]"))
+        List<Diagnostic<? extends JavaFileObject>> matching = result.diagnostics(code).stream()
                 .sorted(java.util.Comparator.comparing(
                         (Diagnostic<? extends JavaFileObject> diagnostic) -> diagnostic.getMessage(null)))
                 .toList();

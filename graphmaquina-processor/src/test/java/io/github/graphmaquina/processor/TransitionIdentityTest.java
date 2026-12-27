@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -52,7 +53,7 @@ class TransitionIdentityTest {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withPages(Fixtures.DOCS_HEADER,
                 BODY.replace("id = SUBMIT, from = DRAFT", "id = PageTransition.FINISH, from = DRAFT")));
         assertFalse(result.success(), result.describe());
-        assertFalse(result.errors().stream().anyMatch(error -> error.contains("[SG")), result.describe());
+        assertEquals(List.of(), result.codedErrors(), result.describe());
     }
 
     @Test
@@ -93,8 +94,7 @@ class TransitionIdentityTest {
                         FacadeTexts.SUBMIT_EDGE + "\n    " + FacadeTexts.RETURN_EDGE));
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG703), result.describe());
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG703 + "]")
-                && error.contains("submit")), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG703, "submit"), result::describe);
     }
 
     @Test
@@ -104,8 +104,7 @@ class TransitionIdentityTest {
                 + "    Outcome<Doc, DocStatus, DocTransition> rush(Doc doc);\n");
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG703), result.describe());
-        assertTrue(result.errors().stream().anyMatch(error ->
-                error.contains("[" + DiagnosticCode.SG703 + "]") && error.contains("publish")), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG703, "publish"), result::describe);
     }
 
     @Test

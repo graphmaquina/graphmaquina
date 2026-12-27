@@ -115,8 +115,7 @@ class TypedBindingsTest {
 
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG605), result::describe);
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG605 + "]")
-                && error.contains("fx.Fake")), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG605, "fx.Fake"), result::describe);
     }
 
     /**
@@ -144,8 +143,8 @@ class TypedBindingsTest {
 
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG505), result::describe);
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG505 + "]")
-                && error.contains("TransitionContext<Note, NoteStatus, NoteTransition>")), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG505, "TransitionContext<Note, NoteStatus, NoteTransition>"),
+                result::describe);
     }
 
     /**

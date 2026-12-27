@@ -92,8 +92,7 @@ class NoJdkCompilerFallbackTest {
             long start = forbidden.get(FxTypes.TICKETS).indexOf(literal);
             List<Diagnostic<? extends JavaFileObject>> sg302 = diagnostics.getDiagnostics().stream()
                     .filter((Diagnostic<? extends JavaFileObject> candidate) ->
-                            candidate.getKind() == Diagnostic.Kind.ERROR
-                                    && candidate.getMessage(null).startsWith("[" + DiagnosticCode.SG302 + "]"))
+                            Compilation.isError(candidate, DiagnosticCode.SG302))
                     .toList();
             assertEquals(1, sg302.size(), diagnostics.getDiagnostics().toString());
             assertEquals(start, sg302.get(0).getStartPosition());

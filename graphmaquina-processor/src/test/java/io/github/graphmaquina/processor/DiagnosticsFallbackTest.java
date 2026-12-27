@@ -40,11 +40,7 @@ class DiagnosticsFallbackTest {
         String literal = RecoveryFixtures.FORBIDDEN_TYPE;
         long start = source.indexOf(literal);
         for (Compilation.Result result : List.of(wrapped, plain)) {
-            Diagnostic<? extends JavaFileObject> diagnostic = result.diagnostics().stream()
-                    .filter((Diagnostic<? extends JavaFileObject> candidate) ->
-                            candidate.getKind() == Diagnostic.Kind.ERROR
-                            && candidate.getMessage(null).startsWith("[" + DiagnosticCode.SG302 + "]"))
-                    .findFirst().orElseThrow();
+            Diagnostic<? extends JavaFileObject> diagnostic = result.diagnostics(DiagnosticCode.SG302).get(0);
             assertEquals(start, diagnostic.getStartPosition(), result.describe());
             assertEquals(start + literal.length(), diagnostic.getEndPosition(), result.describe());
         }

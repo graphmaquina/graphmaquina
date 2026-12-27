@@ -58,14 +58,13 @@ class StaticFactoryClashTest {
 
     /** {@code file:line} of the first error of {@code code}, the simple name of its source file. */
     private static String at(Compilation.Result result, DiagnosticCode code) {
-        for (Diagnostic<? extends JavaFileObject> diagnostic : result.diagnostics()) {
-            if (diagnostic.getKind() == Diagnostic.Kind.ERROR
-                    && diagnostic.getMessage(null).contains("[" + code + "]")) {
-                String name = diagnostic.getSource() == null ? "-" : diagnostic.getSource().getName();
-                return name.substring(name.lastIndexOf('/') + 1) + ":" + diagnostic.getLineNumber();
-            }
+        List<Diagnostic<? extends JavaFileObject>> errors = result.diagnostics(code);
+        if (errors.isEmpty()) {
+            return "none";
         }
-        return "none";
+        JavaFileObject source = errors.get(0).getSource();
+        String name = source == null ? "-" : source.getName();
+        return name.substring(name.lastIndexOf('/') + 1) + ":" + errors.get(0).getLineNumber();
     }
 
     /** {@code file:line} of the first line that contains {@code text} in the source of {@code type}. */

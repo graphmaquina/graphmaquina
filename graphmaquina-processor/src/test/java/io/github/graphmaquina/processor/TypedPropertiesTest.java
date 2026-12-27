@@ -240,8 +240,7 @@ class TypedPropertiesTest {
 
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG503), result::describe);
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG503 + "]")
-                && error.contains("status")), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG503, "status"), result::describe);
     }
 
     @Test
@@ -263,8 +262,7 @@ class TypedPropertiesTest {
 
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG503), result::describe);
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG503 + "]")
-                && error.contains("setStatus")), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG503, "setStatus"), result::describe);
     }
 
     @Test

@@ -136,8 +136,8 @@ class GenericTypesTest {
 
         assertEquals(1, result.countError(DiagnosticCode.SG601), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG509), result.describe());
-        assertTrue(result.errors().stream().anyMatch((String error) -> error.contains("[" + DiagnosticCode.SG509 + "]")
-                && error.contains("fx.Page<java.lang.String>") && error.contains("parameterized")), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG509, "fx.Page<java.lang.String>", "parameterized"),
+                result.describe());
         assertEquals(0, result.countError(DiagnosticCode.SG605), result.describe());
     }
 

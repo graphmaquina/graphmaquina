@@ -1,10 +1,12 @@
 package io.github.graphmaquina.processor;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -68,7 +70,7 @@ class TypedMachineProcessorTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertFalse(result.success(), result.describe());
-        assertFalse(result.errors().stream().anyMatch(error -> error.contains("[SG")), result.describe());
+        assertEquals(List.of(), result.codedErrors(), result.describe());
         assertTrue(result.errors().stream().anyMatch(error ->
                 error.contains("incompatible types: fx.PageStatus cannot be converted to fx.DocStatus")),
                 result.describe());
@@ -120,7 +122,7 @@ class TypedMachineProcessorTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertFalse(result.errors().stream().anyMatch(error -> error.contains("[SG")), result.describe());
+        assertEquals(List.of(), result.codedErrors(), result.describe());
         assertTrue(result.errors().stream().anyMatch(error ->
                 error.contains("is missing a default value for the element 'id'")), result.describe());
     }

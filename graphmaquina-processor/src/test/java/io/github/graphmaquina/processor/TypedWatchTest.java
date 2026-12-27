@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
@@ -107,7 +108,7 @@ class TypedWatchTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertFalse(result.errors().stream().anyMatch(error -> error.contains("[SG")), result.describe());
+        assertEquals(List.of(), result.codedErrors(), result.describe());
         assertTrue(result.errors().stream().anyMatch(error ->
                 error.contains("fx.PageStatus cannot be converted to fx.DocStatus")), result.describe());
     }
@@ -121,8 +122,7 @@ class TypedWatchTest {
 
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG605), result::describe);
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG605 + "]")
-                && error.contains("is a property of fx.Page, not of Doc")), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG605, "is a property of fx.Page, not of Doc"), result::describe);
     }
 
     @Test
@@ -149,10 +149,8 @@ class TypedWatchTest {
 
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG505), result::describe);
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG505 + "]")
-                && error.contains("boolean stale(Doc, Collection<? extends Page>, "
-                        + "PeerView<Page, PageStatus, PageTransition>)")),
-                result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG505, "boolean stale(Doc, Collection<? extends Page>, "
+                + "PeerView<Page, PageStatus, PageTransition>)"), result::describe);
     }
 
     @Test
@@ -214,8 +212,7 @@ class TypedWatchTest {
 
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG608), result::describe);
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG608 + "]")
-                && error.contains("fx.Pages is declared as a peer of Docs")), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG608, "fx.Pages is declared as a peer of Docs"), result::describe);
     }
 
     /**
@@ -249,8 +246,8 @@ class TypedWatchTest {
 
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG608), result::describe);
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG608 + "]")
-                && error.contains("fx.Pages is declared twice as a peer of Docs")), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG608, "fx.Pages is declared twice as a peer of Docs"),
+                result::describe);
     }
 
     /**

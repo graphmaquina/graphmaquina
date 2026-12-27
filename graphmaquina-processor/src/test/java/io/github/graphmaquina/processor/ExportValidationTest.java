@@ -36,8 +36,7 @@ class ExportValidationTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG604 + "]")
-                && error.contains("publish") && error.contains("public")), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG604, "publish", "public"), result::describe);
     }
 
     @Test
@@ -54,8 +53,7 @@ class ExportValidationTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG604 + "]")
-                && error.contains("publish") && error.contains("ActionOutcome")), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG604, "publish", "ActionOutcome"), result::describe);
     }
 
     @Test
@@ -70,8 +68,7 @@ class ExportValidationTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG604 + "]")
-                && error.contains("approved") && error.contains("GuardResult")), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG604, "approved", "GuardResult"), result::describe);
     }
 
     /**
@@ -120,8 +117,7 @@ class ExportValidationTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG604 + "]")
-                && error.contains("notified")), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG604, "notified"), result::describe);
     }
 
     @Test
@@ -141,8 +137,7 @@ class ExportValidationTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG604 + "]")
-                && error.contains("notified") && error.contains("overrides")), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG604, "notified", "overrides"), result::describe);
     }
 
     /**
@@ -213,8 +208,7 @@ class ExportValidationTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG604 + "]")
-                && error.contains("status") && error.contains("public instance method")), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG604, "status", "public instance method"), result::describe);
     }
 
     @Test
@@ -228,8 +222,7 @@ class ExportValidationTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG604 + "]")
-                && error.contains("id") && error.contains("public instance method")), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG604, "id", "public instance method"), result::describe);
     }
 
     @Test
@@ -241,8 +234,7 @@ class ExportValidationTest {
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG604 + "]")
-                && error.contains("no longer declares as a graph member")), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG604, "no longer declares as a graph member"), result::describe);
     }
 
     @Test
@@ -255,8 +247,8 @@ class ExportValidationTest {
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG604 + "]")
-                && error.contains("as an action, which it no longer declares")), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG604, "as an action, which it no longer declares"),
+                result::describe);
     }
 
     /**

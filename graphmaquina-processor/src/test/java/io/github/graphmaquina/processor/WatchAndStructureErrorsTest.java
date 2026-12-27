@@ -58,7 +58,7 @@ class WatchAndStructureErrorsTest {
                 "@SuppressWarnings(\"rawtypes\") public List getPages()"));
         Compilation.Result peers = Compilation.compileTyped(rawPeers);
         assertEquals(List.of("[" + DiagnosticCode.SG503 + "] Doc has no public reader for property 'pages' returning"
-                + " Collection<? extends Page>"), sgErrors(peers), peers.describe());
+                + " Collection<? extends Page>"), peers.codedErrors(), peers.describe());
 
         Map<TypeName, String> rawOwner = Fixtures.withPages(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
                 Fixtures.DOCS_BODY);
@@ -67,12 +67,7 @@ class WatchAndStructureErrorsTest {
         Compilation.Result owner = Compilation.compileTyped(rawOwner);
         assertEquals(List.of("[" + DiagnosticCode.SG503
                 + "] Page has no public reader for property 'doc' returning Optional<Doc> or Doc:"
-                + " the marker names fx.Page.doc()"), sgErrors(owner), owner.describe());
-    }
-
-    /** The errors of {@code result} that carry an SG code. */
-    private static List<String> sgErrors(Compilation.Result result) {
-        return result.errors().stream().filter((String error) -> error.startsWith("[SG")).toList();
+                + " the marker names fx.Page.doc()"), owner.codedErrors(), owner.describe());
     }
 
     @Test

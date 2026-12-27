@@ -10,7 +10,6 @@ import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -280,9 +279,7 @@ class StaleClaimsTest {
     private static void assertRefused(Compilation.Prepared prepared, String why) {
         Compilation.Result result = Compilation.compileWithoutLifecycle(prepared, List.of());
 
-        List<String> reported = new ArrayList<>(result.errors());
-        reported.removeIf((String error) -> !error.startsWith("[SG"));
         assertEquals(List.of("[" + DiagnosticCode.SG602 + "] the annotation manifest "
-                + prepared.generation().annotationManifest() + " " + why), reported, result.describe());
+                + prepared.generation().annotationManifest() + " " + why), result.codedErrors(), result.describe());
     }
 }

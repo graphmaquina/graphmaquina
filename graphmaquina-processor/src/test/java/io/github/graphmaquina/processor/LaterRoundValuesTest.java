@@ -143,8 +143,8 @@ class LaterRoundValuesTest {
 
         assertFalse(result.success(), result.describe());
         assertFalse(result.errors().isEmpty(), result.describe());
-        assertTrue(result.errors().stream().allMatch((String error) -> error.contains(Compilation.CANNOT_FIND_SYMBOL)
-                && !error.contains("[SG")), result.describe());
+        assertTrue(result.codedErrors().isEmpty() && result.errors().stream().allMatch(
+                (String error) -> error.contains(Compilation.CANNOT_FIND_SYMBOL)), result.describe());
         assertTrue(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
     }
 
@@ -192,8 +192,7 @@ class LaterRoundValuesTest {
 
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG102), result.describe());
-        assertEquals(1, result.errors().stream().filter((String error) -> error.contains("[SG")).count(),
-                result.describe());
+        assertEquals(1, result.codedErrors().size(), result.describe());
         assertTrue(result.errors().stream().anyMatch((String error) -> error.contains(Compilation.CANNOT_FIND_SYMBOL)),
                 result.describe());
         assertTrue(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
@@ -243,7 +242,7 @@ class LaterRoundValuesTest {
         assertFalse(result.success(), result.describe());
         assertTrue(result.errors().stream().anyMatch((String error) -> error.contains("expression not allowed")),
                 result.describe());
-        assertTrue(result.errors().stream().noneMatch((String error) -> error.contains("[SG")), result.describe());
+        assertEquals(List.of(), result.codedErrors(), result.describe());
         assertFalse(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
         assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
     }
@@ -270,7 +269,7 @@ class LaterRoundValuesTest {
         assertFalse(result.success(), result.describe());
         assertTrue(result.errors().stream().anyMatch((String error) -> error.contains("must be an enum constant")),
                 result.describe());
-        assertTrue(result.errors().stream().noneMatch((String error) -> error.contains("[SG")), result.describe());
+        assertEquals(List.of(), result.codedErrors(), result.describe());
         assertFalse(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
         assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
     }
@@ -338,8 +337,8 @@ class LaterRoundValuesTest {
 
         assertFalse(result.success(), result.describe());
         assertFalse(result.errors().isEmpty(), result.describe());
-        assertTrue(result.errors().stream().allMatch((String error) -> error.contains(Compilation.CANNOT_FIND_SYMBOL)
-                && !error.contains("[SG")), result.describe());
+        assertTrue(result.codedErrors().isEmpty() && result.errors().stream().allMatch(
+                (String error) -> error.contains(Compilation.CANNOT_FIND_SYMBOL)), result.describe());
         assertTrue(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
         assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
         assertFalse(result.hasGenerated(FxTypes.LIBRARY_RUNTIME), result.describe());

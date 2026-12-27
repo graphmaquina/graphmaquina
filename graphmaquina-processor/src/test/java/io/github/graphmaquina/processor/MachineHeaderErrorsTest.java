@@ -83,7 +83,7 @@ class MachineHeaderErrorsTest {
             Compilation.Result result = Compilation.compileTyped(sources);
 
             assertFalse(result.success(), result.describe());
-            assertFalse(result.errors().stream().anyMatch(error -> error.contains("[SG")), result.describe());
+            assertEquals(List.of(), result.codedErrors(), result.describe());
             assertEquals(1, result.diagnostics().stream().filter((Diagnostic<? extends JavaFileObject> diagnostic) ->
                     diagnostic.getKind() == Diagnostic.Kind.ERROR && diagnostic.getStartPosition() == start
                             && diagnostic.getEndPosition() == start + constant.name().length()).count(),
@@ -130,7 +130,7 @@ class MachineHeaderErrorsTest {
 
             Compilation.Result result = Compilation.compileTyped(sources);
 
-            if (result.success() || result.errors().stream().anyMatch(error -> error.contains("[SG"))
+            if (result.success() || !result.codedErrors().isEmpty()
                     || result.errors().stream().noneMatch(error -> error.contains(Compilation.CANNOT_FIND_SYMBOL))) {
                 offenders.add(typo.mistyped() + "\n" + result.describe());
             }
@@ -245,8 +245,7 @@ class MachineHeaderErrorsTest {
                 Fixtures.DOCS_HEADER.replace("state = DocRefs.Status.class", "state = DocRefs.Pages.class"),
                 Fixtures.DOCS_BODY));
         assertTrue(state.hasError(DiagnosticCode.SG503), state.describe());
-        assertTrue(state.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG503 + "]")
-                && error.contains("'pages'")), state::describe);
+        assertTrue(state.hasError(DiagnosticCode.SG503, "'pages'"), state::describe);
     }
 
     @Test
