@@ -87,7 +87,8 @@ for `id` and refuses any other identifier with `IllegalArgumentException`. A met
 The shop's
 [EligibilityTest](../graphmaquina-example/src/test/java/io/github/graphmaquina/example/EligibilityTest.java)
 asks these checks. `RETRY` leaves `PAYMENT_DECLINED` under the guard `retryBudgetLeft`, which passes while the order
-has made fewer than three charge attempts. After one declined charge, the order may retry:
+has made fewer than three charge attempts. The test's `gateway` declines a charge with the `DeclineCode` it is given.
+After one declined charge, the order may retry:
 
 ```java
 Order order = new Order(new OrderId("o1"));
