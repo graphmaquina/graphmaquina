@@ -385,7 +385,7 @@ class AsyncAssertionsTest {
     private static <T> CompletionStage<T> isolated(CompletableFuture<T> inside) {
         return (CompletionStage<T>) Proxy.newProxyInstance(AsyncAssertionsTest.class.getClassLoader(),
                 new Class<?>[] {CompletionStage.class}, (Object proxy, Method method, Object[] arguments) -> {
-                    if (method.getName().equals("toCompletableFuture")) {
+                    if (method.getReturnType() == CompletableFuture.class) {
                         throw new UnsupportedOperationException("this stage does not interoperate");
                     }
                     try {
