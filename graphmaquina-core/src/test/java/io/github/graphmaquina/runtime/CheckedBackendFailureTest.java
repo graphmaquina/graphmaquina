@@ -12,7 +12,6 @@ import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNREACHED;
 import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
 import static io.github.graphmaquina.runtime.AskedCall.SUBMIT_OF_A_DOC;
-import static io.github.graphmaquina.runtime.FlowKeys.HIDDEN_NOTE;
 import static io.github.graphmaquina.runtime.GivenReasons.DISK_FULL;
 import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
 import static org.junit.jupiter.api.Assertions.assertEquals;

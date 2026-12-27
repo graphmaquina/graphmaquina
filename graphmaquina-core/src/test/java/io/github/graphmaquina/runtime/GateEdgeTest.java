@@ -47,23 +47,22 @@ import org.junit.jupiter.api.Test;
 class GateEdgeTest {
 
     /** The doc that the guard of the gate rejects. */
-    private static final String LOCKED_ID = "locked";
+    private final Doc locked = new Doc("locked", REVIEW);
 
-    private static GraphDefinition<Doc, DocStatus, DocTransition> graph() {
+    private GraphDefinition<Doc, DocStatus, DocTransition> graph() {
         return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(RETOUCH, REVIEW, REVIEW).gate()
                 .guard(new GuardName("unlocked"), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
-                        LOCKED_ID.equals(ctx.entity().id())
-                                ? GuardResult.reject("the doc is locked") : GuardResult.pass())
+                        ctx.entity() == locked ? GuardResult.reject("the doc is locked") : GuardResult.pass())
                 .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
     }
 
-    private static StateMachine<Doc, DocStatus, DocTransition> machine() {
+    private StateMachine<Doc, DocStatus, DocTransition> machine() {
         return DocMachines.registry(graph()).of(DOCS);
     }
 
@@ -79,10 +78,10 @@ class GateEdgeTest {
         StateMachine<Doc, DocStatus, DocTransition> machine = machine();
 
         assertTrue(machine.eligibility(new Doc("1", REVIEW), RETOUCH).isEligible());
-        Eligibility.Ineligible<Doc, DocStatus, DocTransition> locked =
-                machine.eligibility(new Doc(LOCKED_ID, REVIEW), RETOUCH).asIneligible().orElseThrow();
-        assertEquals(RejectionKind.GUARD, locked.kind());
-        assertEquals("the doc is locked", locked.reason());
+        Eligibility.Ineligible<Doc, DocStatus, DocTransition> refused =
+                machine.eligibility(locked, RETOUCH).asIneligible().orElseThrow();
+        assertEquals(RejectionKind.GUARD, refused.kind());
+        assertEquals("the doc is locked", refused.reason());
         Eligibility.Ineligible<Doc, DocStatus, DocTransition> draft =
                 machine.eligibility(new Doc("1", DRAFT), RETOUCH).asIneligible().orElseThrow();
         assertEquals(RejectionKind.NO_TRANSITION, draft.kind());
