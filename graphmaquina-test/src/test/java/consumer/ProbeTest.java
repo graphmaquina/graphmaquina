@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.GraphDefinition;
-import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionAction;
@@ -51,13 +50,9 @@ import io.github.graphmaquina.test.probe.GuardProbe;
 import io.github.graphmaquina.test.probe.HookProbe;
 import io.github.graphmaquina.test.probe.ProbeCalls;
 import io.github.graphmaquina.test.probe.TraceEvent;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -566,7 +561,7 @@ class ProbeTest {
             guard.thenReturn(GuardResult.reject(RESPONSE + ordinal));
         }
         Map<Entity, Integer> served = serveConcurrently((Entity entity) -> {
-            GuardResult.Reject verdict = (GuardResult.Reject) guard.test(guardContext(entity));
+            GuardResult.Reject verdict = (GuardResult.Reject) guard.test(new EntryContext(entity));
             return ordinalOf(verdict.reason());
         });
         assertEveryCallWasServedItsOwnPosition(guard.calls(), trace, GuardCall::entity, served);
@@ -580,7 +575,7 @@ class ProbeTest {
             action.thenReturn(ActionOutcome.failed(RESPONSE + ordinal));
         }
         Map<Entity, Integer> served = serveConcurrently((Entity entity) -> {
-            ActionOutcome.Failed outcome = (ActionOutcome.Failed) action.process(actionContext(entity));
+            ActionOutcome.Failed outcome = (ActionOutcome.Failed) action.process(new EntryContext(entity));
             return ordinalOf(outcome.reason());
         });
         assertEveryCallWasServedItsOwnPosition(action.calls(), trace, ActionCall::entity, served);
@@ -692,30 +687,6 @@ class ProbeTest {
                         "positions that were served the response of another call; the first: " + first),
                 () -> assertEquals(0, outOfOrderEvents,
                         "trace entries of this probe that are not at the position of their call"));
-    }
-
-    /** A context that answers what a probe reads on entry and refuses everything else. */
-    private static InvocationHandler contextOf(Entity entity) {
-        Map<String, Object> answers = Map.of("entity", entity, "from", State.NEW, "transition", Id.PREPARE,
-                "to", State.READY, "depth", 0, "input", Optional.empty());
-        return (Object proxy, Method method, Object[] arguments) -> {
-            if (!answers.containsKey(method.getName())) {
-                throw new UnsupportedOperationException(method.getName());
-            }
-            return answers.get(method.getName());
-        };
-    }
-
-    @SuppressWarnings("unchecked")
-    private static GuardContext<Entity, State, Id> guardContext(Entity entity) {
-        return (GuardContext<Entity, State, Id>) Proxy.newProxyInstance(ProbeTest.class.getClassLoader(),
-                new Class<?>[] {GuardContext.class}, contextOf(entity));
-    }
-
-    @SuppressWarnings("unchecked")
-    private static TransitionContext<Entity, State, Id> actionContext(Entity entity) {
-        return (TransitionContext<Entity, State, Id>) Proxy.newProxyInstance(ProbeTest.class.getClassLoader(),
-                new Class<?>[] {TransitionContext.class}, contextOf(entity));
     }
 
     /**
