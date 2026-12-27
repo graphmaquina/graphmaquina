@@ -131,7 +131,7 @@ final class SymbolResolver {
         }
         if (fitting.size() != 1) {
             anchor.report(diagnostics, DiagnosticCode.SG505, describe(descriptor, role, fitting.size())
-                    + "; expected " + Bindings.expected(descriptor.member(), role, machine, peer));
+                    + "; expected " + Bindings.describeExpected(descriptor.member(), role, machine, peer));
             return Optional.empty();
         }
         Binding chosen = fitting.get(0);
@@ -149,7 +149,7 @@ final class SymbolResolver {
     private boolean reachable(Binding binding, SymbolDescriptor descriptor, MachineTypes machine,
             DiagnosticAnchor anchor) {
         PackageName packageName = ElementNames.packageOf(machine.facade());
-        Set<String> inaccessible = new LinkedHashSet<>(Accessibility.inaccessible(binding.owner(), packageName));
+        Set<TypeName> inaccessible = new LinkedHashSet<>(Accessibility.inaccessible(binding.owner(), packageName));
         for (TypeMirror cast : invocations.casts(binding)) {
             inaccessible.addAll(Accessibility.inaccessible(cast, packageName));
         }
@@ -157,7 +157,7 @@ final class SymbolResolver {
             return true;
         }
         anchor.report(diagnostics, DiagnosticCode.SG505, descriptor.qualifiedName() + " makes the companion of "
-                + machine.facade().getSimpleName() + " name " + String.join(" and ", inaccessible) + ", which "
+                + machine.facade().getSimpleName() + " name " + Accessibility.joinNames(inaccessible) + ", which "
                 + packageName.describe() + ", where that companion is generated, cannot access: make "
                 + (inaccessible.size() == 1 ? "it" : "them") + " public");
         return false;

@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,10 +29,6 @@ import lombok.Getter;
 @Getter(AccessLevel.PACKAGE)
 final class Signatures {
 
-    static final String COLLECTION = "java.util.Collection";
-    static final String COMPLETION_STAGE = "java.util.concurrent.CompletionStage";
-    static final String OPTIONAL = "java.util.Optional";
-
     private final Elements elements;
     private final Types types;
 
@@ -45,13 +42,14 @@ final class Signatures {
     }
 
     /**
-     * The type {@code qualifiedName} names, with {@code args} as its type arguments. The type is looked up by its
-     * canonical name as {@link CanonicalNames} looks one up for code of a named package.
+     * The type {@code type} is in the compilation, with {@code args} as its type arguments. The type is looked up by
+     * its canonical name as {@link CanonicalNames} looks one up for code of a named package.
      */
-    DeclaredType declared(String qualifiedName, TypeMirror... args) {
-        TypeElement element = CanonicalNames.type(members, new TypeName(qualifiedName));
+    DeclaredType declared(Class<?> type, TypeMirror... args) {
+        TypeName name = TypeName.of(type);
+        TypeElement element = CanonicalNames.type(members, name);
         if (element == null) {
-            throw new IllegalStateException(qualifiedName + " is not on the classpath");
+            throw new IllegalStateException(name + " is not on the classpath");
         }
         return types.getDeclaredType(element, args);
     }
@@ -72,8 +70,8 @@ final class Signatures {
         return types.isSubtype(type, supertype);
     }
 
-    boolean subtype(TypeMirror type, String qualifiedName) {
-        return types.isSubtype(types.erasure(type), types.erasure(declared(qualifiedName)));
+    boolean subtype(TypeMirror type, Class<?> supertype) {
+        return types.isSubtype(types.erasure(type), types.erasure(declared(supertype)));
     }
 
     WildcardType extendsWildcard(TypeMirror bound) {
@@ -84,8 +82,8 @@ final class Signatures {
         return type.getKind() == TypeKind.DECLARED && ((DeclaredType) type).asElement().getKind() == ElementKind.ENUM;
     }
 
-    boolean erasureIs(TypeMirror type, String qualifiedName) {
-        return types.isSameType(types.erasure(type), types.erasure(declared(qualifiedName)));
+    boolean erasureIs(TypeMirror type, Class<?> raw) {
+        return types.isSameType(types.erasure(type), types.erasure(declared(raw)));
     }
 
     /** Whether {@code from} could be passed where {@code to} is expected once both lose their arguments. */
@@ -99,12 +97,12 @@ final class Signatures {
     }
 
     /**
-     * The public method of one of {@code owners}, given by qualified name, that {@code method} overrides as a member
-     * of {@code type}, if there is one. It answers for a method {@code type} declares itself, which overrides
+     * The public method of one of {@code owners} that {@code method} overrides as a member of {@code type}, if there
+     * is one. It answers for a method {@code type} declares itself, which overrides
      * through {@code type}'s own supertypes; {@link javax.lang.model.util.Elements#overrides} answers false for an
      * abstract method of an interface that does not extend the owner, which is what {@link #implemented} is for.
      */
-    Optional<ExecutableElement> overridden(ExecutableElement method, TypeElement type, List<String> owners) {
+    Optional<ExecutableElement> overridden(ExecutableElement method, TypeElement type, List<Class<?>> owners) {
         for (ExecutableElement candidate : publicMethods(owners)) {
             if (candidate.getSimpleName().contentEquals(method.getSimpleName())
                     && elements.overrides(method, candidate, type)) {
@@ -115,16 +113,16 @@ final class Signatures {
     }
 
     /**
-     * Whether one of the public methods of {@code owners}, given by qualified name, implements {@code method} in a
-     * class that implements {@code type} and has that public method as written in {@code owners}, as a generated
-     * companion writes the methods of {@code Machine} or {@code Machines} and inherits those of {@code Object}. One
-     * does when, as members of {@code type}, it has the name of {@code method}, a signature that is a subsignature of
-     * {@code method}'s, and a result that can stand for {@code method}'s: {@code void} for {@code void}, the same
-     * primitive type, or a subtype once its own type variables are replaced by those of {@code method}. Those are
-     * the cases of return-type-substitutability (JLS 8.4.5) whose override draws no unchecked warning (JLS
-     * 8.4.8.3). Throws clauses are not compared: a class may declare fewer exceptions than the method it implements.
+     * Whether one of the public methods of {@code owners} implements {@code method} in a class that implements
+     * {@code type} and has that public method as written in {@code owners}, as a generated companion writes the methods
+     * of {@code Machine} or {@code Machines} and inherits those of {@code Object}. One does when, as members of
+     * {@code type}, it has the name of {@code method}, a signature that is a subsignature of {@code method}'s, and a
+     * result that can stand for {@code method}'s: {@code void} for {@code void}, the same primitive type, or a subtype
+     * once its own type variables are replaced by those of {@code method}. Those are the cases of
+     * return-type-substitutability (JLS 8.4.5) whose override draws no unchecked warning (JLS 8.4.8.3). Throws clauses
+     * are not compared: a class may declare fewer exceptions than the method it implements.
      */
-    boolean implemented(ExecutableElement method, TypeElement type, List<String> owners) {
+    boolean implemented(ExecutableElement method, TypeElement type, List<Class<?>> owners) {
         for (ExecutableElement candidate : publicMethods(owners)) {
             if (implementedBy(method, candidate, type)) {
                 return true;
@@ -134,12 +132,11 @@ final class Signatures {
     }
 
     /**
-     * The public method of one of {@code owners}, given by qualified name, that {@code method} redeclares as a member
-     * of {@code type}, whatever their results: one with its name whose signature is a subsignature of
-     * {@code method}'s. Where {@link #implemented} answers false, such a method's result cannot stand for
-     * {@code method}'s.
+     * The public method of one of {@code owners} that {@code method} redeclares as a member of {@code type}, whatever
+     * their results: one with its name whose signature is a subsignature of {@code method}'s. Where
+     * {@link #implemented} answers false, such a method's result cannot stand for {@code method}'s.
      */
-    Optional<ExecutableElement> redeclared(ExecutableElement method, TypeElement type, List<String> owners) {
+    Optional<ExecutableElement> redeclared(ExecutableElement method, TypeElement type, List<Class<?>> owners) {
         DeclaredType site = (DeclaredType) type.asType();
         for (ExecutableElement candidate : publicMethods(owners)) {
             if (candidate.getSimpleName().contentEquals(method.getSimpleName())
@@ -165,17 +162,18 @@ final class Signatures {
     }
 
     /**
-     * Every abstract method {@code type} inherits without declaring it, other than the methods of {@code owners},
-     * given by qualified name, and the ones a public method of {@code owners} already implements as a member of
+     * Every abstract method {@code type} inherits without declaring it, other than the methods of {@code owners}
+     * and the ones a public method of {@code owners} already implements as a member of
      * {@code type}, redeclarations in an unrelated interface included: the methods a class implementing
      * {@code type} with the methods of {@code owners} would still have to implement.
      */
-    List<ExecutableElement> inheritedAbstract(TypeElement type, List<String> owners) {
+    List<ExecutableElement> inheritedAbstract(TypeElement type, List<Class<?>> owners) {
         List<ExecutableElement> inherited = new ArrayList<>();
         for (ExecutableElement method : ElementFilter.methodsIn(elements.getAllMembers(type))) {
             TypeElement declaring = (TypeElement) method.getEnclosingElement();
             if (declaring.equals(type) || !method.getModifiers().contains(Modifier.ABSTRACT)
-                    || owners.contains(declaring.getQualifiedName().toString())
+                    || owners.stream().anyMatch((Class<?> owner) ->
+                            declaring.getQualifiedName().contentEquals(owner.getCanonicalName()))
                     || implemented(method, type, owners)) {
                 continue;
             }
@@ -192,11 +190,11 @@ final class Signatures {
      * the class inherits, or have the signature of one it declares (JLS 8.4.8.2, 8.4.2). A static or private method
      * of an interface is no member a class inherits, and a method whose parameter types differ is an overload.
      */
-    List<ExecutableElement> clashing(TypeElement type, String name, List<TypeMirror> parameters) {
+    List<ExecutableElement> clashing(TypeElement type, MemberName name, List<TypeMirror> parameters) {
         DeclaredType site = (DeclaredType) type.asType();
         List<ExecutableElement> clashing = new ArrayList<>();
         for (ExecutableElement method : ElementFilter.methodsIn(elements.getAllMembers(type))) {
-            if (!method.getSimpleName().contentEquals(name) || method.getModifiers().contains(Modifier.STATIC)
+            if (!method.getSimpleName().contentEquals(name.value()) || method.getModifiers().contains(Modifier.STATIC)
                     || method.getModifiers().contains(Modifier.PRIVATE)
                     || method.getParameters().size() != parameters.size()) {
                 continue;
@@ -213,12 +211,12 @@ final class Signatures {
         return clashing;
     }
 
-    /** The public methods {@code owners}, given by qualified name, declare themselves, in that order. */
-    private List<ExecutableElement> publicMethods(List<String> owners) {
+    /** The public methods {@code owners} declare themselves, in that order. */
+    private List<ExecutableElement> publicMethods(List<Class<?>> owners) {
         List<ExecutableElement> methods = new ArrayList<>();
-        for (String owner : owners) {
-            for (ExecutableElement candidate
-                    : ElementFilter.methodsIn(elements.getTypeElement(owner).getEnclosedElements())) {
+        for (Class<?> owner : owners) {
+            TypeElement declaration = elements.getTypeElement(owner.getCanonicalName());
+            for (ExecutableElement candidate : ElementFilter.methodsIn(declaration.getEnclosedElements())) {
                 if (candidate.getModifiers().contains(Modifier.PUBLIC)) {
                     methods.add(candidate);
                 }

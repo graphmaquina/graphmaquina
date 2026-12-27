@@ -3,6 +3,9 @@ package io.github.graphmaquina.processor;
 import io.github.graphmaquina.annotation.internal.SymbolKind;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.name.VariableName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.gen.BoundInvocation;
 import io.github.graphmaquina.processor.model.Binding;
 import io.github.graphmaquina.processor.model.MachineTypes;
@@ -15,7 +18,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.annotation.processing.AbstractProcessor;
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.annotation.processing.RoundEnvironment;
@@ -159,7 +164,7 @@ public final class TypedProcessors {
                 methods.resolve(symbol, ask.role().get(), machine, peer, anchor).ifPresent((Binding binding) -> {
                     record(ask, describe(binding));
                     RESOLVED.put(ask.symbol() + ' ' + ask.use() + " call",
-                            invocations.emit(binding, "host", lambdaParameters(binding)));
+                            invocations.callExpression(binding, "host", lambdaParameters(binding)));
                 });
                 return;
             }
@@ -191,28 +196,29 @@ public final class TypedProcessors {
             TypeElement states = elements.getTypeElement(parts[1]);
             TypeElement transitions = elements.getTypeElement(parts[2]);
             return new MachineTypes(entity, (DeclaredType) entity.asType(), entity,
-                    (DeclaredType) states.asType(), states, constants(states),
-                    (DeclaredType) transitions.asType(), transitions, constants(transitions));
+                    (DeclaredType) states.asType(), states, constants(states, StateName::new),
+                    (DeclaredType) transitions.asType(), transitions, constants(transitions, TransitionName::new));
         }
 
-        /** The constants of an enum, in the order it declares them. */
-        private static List<String> constants(TypeElement type) {
-            List<String> constants = new ArrayList<>();
+        /** The constants of an enum, each named by {@code name}, in the order it declares them. */
+        private static <N> List<N> constants(TypeElement type, Function<String, N> name) {
+            List<N> constants = new ArrayList<>();
             for (Element member : type.getEnclosedElements()) {
                 if (member.getKind() == ElementKind.ENUM_CONSTANT) {
-                    constants.add(member.getSimpleName().toString());
+                    constants.add(name.apply(member.getSimpleName().toString()));
                 }
             }
             return constants;
         }
 
         /** The names the generated lambda gives its parameters, one per argument the call passes. */
-        private static List<String> lambdaParameters(Binding binding) {
-            return switch (binding.arguments().size()) {
-                case 3 -> List.of("entity", "peers", "view");
-                case 2 -> List.of("entity", "commit");
-                default -> List.of(binding.role() == SymbolKind.HOOK ? "entity" : "context");
+        private static List<VariableName> lambdaParameters(Binding binding) {
+            Stream<String> names = switch (binding.arguments().size()) {
+                case 3 -> Stream.of("entity", "peers", "view");
+                case 2 -> Stream.of("entity", "commit");
+                default -> Stream.of(binding.role() == SymbolKind.HOOK ? "entity" : "context");
             };
+            return names.map(VariableName::new).toList();
         }
 
         /**
@@ -236,7 +242,7 @@ public final class TypedProcessors {
             for (TypeMirror parameter : property.accessor().effectiveType().getParameterTypes()) {
                 parameters.add(parameter.toString());
             }
-            return property.method() + parameters + ": " + property.accessor().effectiveType().getReturnType();
+            return property.method().value() + parameters + ": " + property.accessor().effectiveType().getReturnType();
         }
 
         private static String describe(StateAccess access) {

@@ -11,6 +11,7 @@ import io.github.graphmaquina.processor.model.MachineTypes;
 import io.github.graphmaquina.processor.model.Property;
 import io.github.graphmaquina.processor.model.StateAccess;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -66,7 +67,8 @@ final class PropertyResolver {
             return Optional.empty();
         }
         Optional<Property> reader = read(declaration.get(), machine,
-                (TypeMirror returned) -> signatures.same(returned, machine.states()), machine.statesName(), anchor);
+                (TypeMirror returned) -> signatures.same(returned, machine.states()), machine.statesName().value(),
+                anchor);
         Optional<Property> writer = write(declaration.get(), machine, machine.states(), anchor);
         return reader.isEmpty() || writer.isEmpty()
                 ? Optional.empty()
@@ -79,7 +81,7 @@ final class PropertyResolver {
      * would turn into one.
      */
     Optional<Property> peers(TypeMirror symbol, MachineTypes machine, MachineTypes peer, DiagnosticAnchor anchor) {
-        TypeMirror collection = signatures.declared(Signatures.COLLECTION, signatures.extendsWildcard(peer.entity()));
+        TypeMirror collection = signatures.declared(Collection.class, signatures.extendsWildcard(peer.entity()));
         return declaration(symbol, machine, anchor).flatMap((PropertyDescriptor property) -> read(property, machine,
                 (TypeMirror returned) -> signatures.subtypeOf(returned, collection),
                 "Collection<? extends " + peer.entityName() + ">", anchor));
@@ -89,14 +91,14 @@ final class PropertyResolver {
     Optional<Property> owner(TypeMirror symbol, MachineTypes machine, MachineTypes peer, DiagnosticAnchor anchor) {
         return declaration(symbol, peer, anchor).flatMap((PropertyDescriptor property) -> read(property, peer,
                 (TypeMirror returned) -> signatures.same(returned,
-                        signatures.declared(Signatures.OPTIONAL, machine.entity()))
+                        signatures.declared(Optional.class, machine.entity()))
                         || signatures.assignable(returned, machine.entity()),
                 "Optional<" + machine.entityName() + "> or " + machine.entityName(), anchor));
     }
 
     /** The reader of {@code parent} that returns the entity of its sub-machine {@code child} as an Optional. */
     Optional<Property> child(TypeMirror symbol, MachineTypes parent, MachineTypes child, DiagnosticAnchor anchor) {
-        TypeMirror expected = signatures.declared(Signatures.OPTIONAL, child.entity());
+        TypeMirror expected = signatures.declared(Optional.class, child.entity());
         return declaration(symbol, parent, anchor).flatMap((PropertyDescriptor property) -> read(property, parent,
                 (TypeMirror returned) -> signatures.same(returned, expected), "Optional<" + child.entityName() + ">",
                 anchor));
@@ -104,7 +106,7 @@ final class PropertyResolver {
 
     /** The reader of the sub-machine {@code child} that returns the entity of its {@code parent} as an Optional. */
     Optional<Property> parent(TypeMirror symbol, MachineTypes parent, MachineTypes child, DiagnosticAnchor anchor) {
-        TypeMirror expected = signatures.declared(Signatures.OPTIONAL, parent.entity());
+        TypeMirror expected = signatures.declared(Optional.class, parent.entity());
         return declaration(symbol, child, anchor).flatMap((PropertyDescriptor property) -> read(property, child,
                 (TypeMirror returned) -> signatures.same(returned, expected), "Optional<" + parent.entityName() + ">",
                 anchor));
@@ -139,7 +141,7 @@ final class PropertyResolver {
      * {@code SG503}. A marked getter is the only reader tried; a marked field is read by the conventions.
      */
     private Optional<Property> read(PropertyDescriptor property, MachineTypes host, Predicate<TypeMirror> accepts,
-            String expectation, DiagnosticAnchor anchor) {
+            String expectedDescription, DiagnosticAnchor anchor) {
         for (Property candidate : readers(property, host.entity())) {
             TypeMirror returned = candidate.accessor().effectiveType().getReturnType();
             if (returned.getKind() != TypeKind.VOID && accepts.test(returned)) {
@@ -147,7 +149,7 @@ final class PropertyResolver {
             }
         }
         anchor.report(diagnostics, DiagnosticCode.SG503, host.entityName() + " has no public reader for property '"
-                + property.logicalName() + "' returning " + expectation + describe(property));
+                + property.logicalName() + "' returning " + expectedDescription + describe(property));
         return Optional.empty();
     }
 
@@ -188,7 +190,7 @@ final class PropertyResolver {
             Optional<Property> selected = mostSpecific(fitting);
             if (selected.isEmpty()) {
                 anchor.report(diagnostics, DiagnosticCode.SG503,
-                        host.entityName() + '.' + name + " is ambiguous for property '"
+                        host.entityName() + "." + name + " is ambiguous for property '"
                         + property.logicalName() + "': " + parameters(fitting) + " all accept " + value
                         + " and none is more specific than the others");
             }

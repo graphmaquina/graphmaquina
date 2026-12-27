@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor.model;
 
+import io.github.graphmaquina.name.TransitionName;
 import java.util.List;
 import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.AnnotationValue;
@@ -15,8 +16,8 @@ import javax.lang.model.type.TypeMirror;
  * {@code failsOnValues} holds, at each position, the value that names the type {@code failsOn} holds there.
  * {@code continueChain} says whether the rule continues the chain of automatic attempts.</p>
  */
-public record RecoveryModel(TypeMirror kind, String transition, List<TypeMirror> failsOn, AnnotationMirror annotation,
-                            AnnotationValue kindValue, List<AnnotationValue> failsOnValues,
+public record RecoveryModel(TypeMirror kind, TransitionName transition, List<TypeMirror> failsOn,
+                            AnnotationMirror annotation, AnnotationValue kindValue, List<AnnotationValue> failsOnValues,
                             boolean continueChain) {
 
     public RecoveryModel {

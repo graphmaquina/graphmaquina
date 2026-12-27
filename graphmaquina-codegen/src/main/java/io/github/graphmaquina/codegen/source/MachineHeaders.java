@@ -39,6 +39,10 @@ import lombok.NonNull;
  */
 public final class MachineHeaders {
 
+    /** What a refusal says, after its subject, of a facade or a set that is nested or local. */
+    public static final String NESTED_FACADE_STATEMENT =
+            " must be a top-level interface: the generated companion lives next to it in the package";
+
     /** What a refusal says, between the two names, of a peer that its owner declares twice. */
     public static final String REPEATED_PEER_STATEMENT = " is declared twice as a peer of ";
 

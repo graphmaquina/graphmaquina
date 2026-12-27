@@ -1,5 +1,7 @@
 package io.github.graphmaquina.processor.gen;
 
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -26,8 +28,8 @@ import java.util.Set;
  * that no spelling of a name gets past: a type takes an identifier wherever it heads a name, a field only where
  * an expression reads that name.</p>
  */
-public record Written(Map<String, String> roots, Map<String, String> typeRoots, Map<String, String> simpleNames,
-                      Map<String, String> expressions) {
+public record Written(Map<SimpleName, TypeName> roots, Map<SimpleName, TypeName> typeRoots,
+                      Map<SimpleName, TypeName> simpleNames, Map<SimpleName, TypeName> expressions) {
 
     public Written {
         roots = Collections.unmodifiableMap(new LinkedHashMap<>(roots));
@@ -43,15 +45,16 @@ public record Written(Map<String, String> roots, Map<String, String> typeRoots, 
     }
 
     /** Every identifier this holds: the first segments of both kinds of qualified names, and the simple names. */
-    Set<String> identifiers() {
-        Set<String> identifiers = new LinkedHashSet<>(roots.keySet());
+    Set<SimpleName> identifiers() {
+        Set<SimpleName> identifiers = new LinkedHashSet<>(roots.keySet());
         identifiers.addAll(typeRoots.keySet());
         identifiers.addAll(simpleNames.keySet());
         return identifiers;
     }
 
-    private static Map<String, String> merged(Map<String, String> first, Map<String, String> second) {
-        Map<String, String> merged = new LinkedHashMap<>(first);
+    private static Map<SimpleName, TypeName> merged(Map<SimpleName, TypeName> first,
+                                                    Map<SimpleName, TypeName> second) {
+        Map<SimpleName, TypeName> merged = new LinkedHashMap<>(first);
         second.forEach(merged::putIfAbsent);
         return merged;
     }

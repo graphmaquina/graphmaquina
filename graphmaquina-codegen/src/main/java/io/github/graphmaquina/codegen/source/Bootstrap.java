@@ -176,7 +176,7 @@ public final class Bootstrap {
                     throw new CodegenException(DiagnosticCode.SG502,
                             "the marker @" + local.marker().name() + " is written on a"
                             + " local or anonymous class of " + declaration.canonicalName() + ", but a machine or a set"
-                            + " must be a top-level interface: the generated companion lives next to it in the package",
+                            + MachineHeaders.NESTED_FACADE_STATEMENT,
                             local.marker().origin().orElseThrow());
                 }
             }

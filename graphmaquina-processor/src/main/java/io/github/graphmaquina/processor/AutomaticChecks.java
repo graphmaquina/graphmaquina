@@ -1,10 +1,12 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
+import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.OperationModel;
 import io.github.graphmaquina.processor.model.TransitionModel;
 import java.util.List;
@@ -29,14 +31,14 @@ final class AutomaticChecks {
     private final Diagnostics diagnostics;
 
     /** SG305 for every origin of an edge that asks its {@code onFailure} to continue the chain and declares none. */
-    void checkContinuationHasRoute(boolean continues, Optional<String> onFailure, String id, List<String> from,
-            String to, DiagnosticAnchor anchor) {
+    void checkContinuationHasRoute(boolean continues, Optional<TransitionName> onFailure, TransitionName id,
+            List<StateName> from, StateName to, DiagnosticAnchor anchor) {
         if (!continues || onFailure.isPresent()) {
             return;
         }
-        for (String origin : from) {
+        for (StateName origin : from) {
             anchor.report(diagnostics, DiagnosticCode.SG305,
-                    Messages.CONTINUATION_RULE + " on " + describe(origin, id, to));
+                    Messages.CONTINUATION_RULE + " on " + EdgeTexts.describe(origin, id, to));
         }
     }
 
@@ -50,7 +52,7 @@ final class AutomaticChecks {
             return;
         }
         for (int at = 0; at < edges.size(); at++) {
-            reportInput(DiagnosticAnchor.of(method, mirrors.get(at)), edges.get(at), method.getSimpleName().toString());
+            reportInput(DiagnosticAnchor.of(method, mirrors.get(at)), edges.get(at), ElementNames.member(method));
         }
     }
 
@@ -68,18 +70,14 @@ final class AutomaticChecks {
         }
     }
 
-    private void reportInput(DiagnosticAnchor anchor, TransitionModel edge, String operation) {
+    private void reportInput(DiagnosticAnchor anchor, TransitionModel edge, MemberName operation) {
         if (!edge.automatic()) {
             return;
         }
-        for (String origin : edge.from()) {
+        for (StateName origin : edge.from()) {
             anchor.report(diagnostics, DiagnosticCode.SG515, "the automatic transition "
-                    + describe(origin, edge.transitionId(), edge.to()) + " runs the operation " + operation
+                    + EdgeTexts.describe(origin, edge.transitionId(), edge.to()) + " runs the operation " + operation
                     + ", which takes an input, and an automatic attempt has none");
         }
-    }
-
-    private static String describe(String from, String id, String to) {
-        return EdgeTexts.describe(new StateName(from), new TransitionName(id), new StateName(to));
     }
 }

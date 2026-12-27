@@ -1,6 +1,9 @@
 package io.github.graphmaquina.processor.model;
 
-import io.github.graphmaquina.internal.EdgeTexts;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.dsl.EdgeKey;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayDeque;
@@ -27,14 +30,14 @@ import javax.lang.model.element.TypeElement;
  * action requests is explicit and counts for nothing. These are the machines {@code MachineRegistry} refuses to
  * assemble without an asyncTimeout, so the set gives the shared timeout to exactly those.</p>
  */
-public record SetModel(TypeElement type, String packageName, List<MachineAccessor> machines) {
+public record SetModel(TypeElement type, PackageName packageName, List<MachineAccessor> machines) {
 
     public SetModel {
         machines = List.copyOf(machines);
     }
 
-    public String setName() {
-        return type.getSimpleName().toString();
+    public SimpleName setName() {
+        return ElementNames.simple(type);
     }
 
     public boolean hasAsync() {
@@ -81,14 +84,16 @@ public record SetModel(TypeElement type, String packageName, List<MachineAccesso
     }
 
     /** One edge of a machine of the set: {@code transition} from its origin {@code from}. */
-    private record Edge(MachineModel machine, String from, TransitionModel transition) {
+    private record Edge(MachineModel machine, StateName from, TransitionModel transition) {
 
-        /** {@code <Facade>.<FROM> -<ID>->}, which names the edge in the set. */
-        String describe() {
-            return machine.types().facade().getQualifiedName() + "."
-                    + EdgeTexts.describeKey(new StateName(from), new TransitionName(transition.transitionId()));
+        Reached reached() {
+            return new Reached(ElementNames.type(machine.types().facade()),
+                    new EdgeKey(from, transition.transitionId()));
         }
     }
+
+    /** What tells an edge of the set from every other one: the facade of its machine, and its key in that machine. */
+    private record Reached(TypeName facade, EdgeKey edge) { }
 
     /**
      * Whether a call of {@code machine} can run an asynchronous edge implicitly. The walk visits each edge once, so
@@ -96,8 +101,8 @@ public record SetModel(TypeElement type, String packageName, List<MachineAccesso
      */
     private boolean runsAsynchronousEdgeImplicitly(MachineModel machine) {
         Deque<Edge> queue = new ArrayDeque<>();
-        Set<String> visited = new HashSet<>();
-        Set<String> initialized = new HashSet<>();
+        Set<Reached> visited = new HashSet<>();
+        Set<TypeName> initialized = new HashSet<>();
         for (MachineAccessor accessor : machines) {
             for (SubmachineModel submachine : accessor.machine().submachines()) {
                 if (isMachine(submachine.child(), machine)) {
@@ -113,12 +118,12 @@ public record SetModel(TypeElement type, String packageName, List<MachineAccesso
             if (edge.transition().async()) {
                 return true;
             }
-            edge.transition().onFailure().ifPresent((String route) -> enqueue(edge.machine(), edge.from(), route,
-                    queue, visited));
+            edge.transition().onFailure().ifPresent((TransitionName route) ->
+                    enqueue(edge.machine(), edge.from(), route, queue, visited));
             for (RecoveryModel recovery : edge.transition().recoveries()) {
                 enqueue(edge.machine(), edge.from(), recovery.transition(), queue, visited);
             }
-            String reached = edge.transition().to();
+            StateName reached = edge.transition().to();
             if (edge.machine().terminals().contains(reached)) {
                 enqueueExitsOn(edge.machine(), reached, queue, visited);
             }
@@ -136,7 +141,7 @@ public record SetModel(TypeElement type, String packageName, List<MachineAccesso
      * The exit edges on {@code terminal} of every sub-machine of the set whose child is {@code child}, which its
      * parent takes once the child reaches that terminal state.
      */
-    private void enqueueExitsOn(MachineModel child, String terminal, Deque<Edge> queue, Set<String> visited) {
+    private void enqueueExitsOn(MachineModel child, StateName terminal, Deque<Edge> queue, Set<Reached> visited) {
         for (MachineAccessor accessor : machines) {
             for (SubmachineModel submachine : accessor.machine().submachines()) {
                 if (isMachine(submachine.child(), child)) {
@@ -151,8 +156,8 @@ public record SetModel(TypeElement type, String packageName, List<MachineAccesso
     }
 
     /** The selected exits of terminal initial descendants when an edge enters {@code state}, without a cascade. */
-    private void enqueueInitialExits(MachineModel parent, String state, Deque<Edge> queue, Set<String> visited,
-                                     Set<String> initialized) {
+    private void enqueueInitialExits(MachineModel parent, StateName state, Deque<Edge> queue, Set<Reached> visited,
+                                     Set<TypeName> initialized) {
         for (SubmachineModel held : parent.submachines()) {
             if (!held.state().equals(state)) {
                 continue;
@@ -170,7 +175,7 @@ public record SetModel(TypeElement type, String packageName, List<MachineAccesso
                 }
             }
             // Distinct bindings can map the same terminal initial to different exits, so map before pruning.
-            if (initialized.add(child.types().facade().getQualifiedName().toString())) {
+            if (initialized.add(ElementNames.type(child.types().facade()))) {
                 enqueueInitialExits(child, child.initial(), queue, visited, initialized);
             }
         }
@@ -178,18 +183,19 @@ public record SetModel(TypeElement type, String packageName, List<MachineAccesso
 
     /** Every exit edge of {@code submachine}, which {@code parent} declares. */
     private static void enqueueExits(MachineModel parent, SubmachineModel submachine, Deque<Edge> queue,
-            Set<String> visited) {
+            Set<Reached> visited) {
         for (SubmachineModel.Exit exit : submachine.exits()) {
             enqueue(parent, submachine.state(), exit.transition(), queue, visited);
         }
     }
 
     /** The edge {@code id} from {@code from} of {@code machine}, unless it has none or the walk already reached it. */
-    private static void enqueue(MachineModel machine, String from, String id, Deque<Edge> queue, Set<String> visited) {
+    private static void enqueue(MachineModel machine, StateName from, TransitionName id, Deque<Edge> queue,
+            Set<Reached> visited) {
         for (TransitionModel transition : machine.allTransitions()) {
             if (transition.transitionId().equals(id) && transition.from().contains(from)) {
                 Edge edge = new Edge(machine, from, transition);
-                if (visited.add(edge.describe())) {
+                if (visited.add(edge.reached())) {
                     queue.addLast(edge);
                 }
             }

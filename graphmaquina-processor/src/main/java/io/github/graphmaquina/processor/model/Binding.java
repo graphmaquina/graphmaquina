@@ -1,6 +1,7 @@
 package io.github.graphmaquina.processor.model;
 
 import io.github.graphmaquina.annotation.internal.SymbolKind;
+import io.github.graphmaquina.codegen.name.MemberName;
 import java.util.List;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
@@ -38,7 +39,8 @@ public record Binding(TypeElement owner, ExecutableElement method, ExecutableTyp
         return new Binding(owner, method, effectiveType, role, arguments, isStatic, async, types);
     }
 
-    public String methodName() {
-        return method.getSimpleName().toString();
+    /** The name of the method, which the generated call calls and names the role it plays by. */
+    public MemberName methodName() {
+        return ElementNames.member(method);
     }
 }

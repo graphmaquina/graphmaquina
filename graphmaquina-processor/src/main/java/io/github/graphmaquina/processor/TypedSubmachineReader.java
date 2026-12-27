@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
 import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Definition;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Exit;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Submachine;
@@ -9,6 +10,7 @@ import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.dsl.MachineOutlineValidator;
 import io.github.graphmaquina.internal.DiagnosticMessages;
 import io.github.graphmaquina.name.MachineName;
+import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.Binding;
 import io.github.graphmaquina.processor.model.ElementNames;
@@ -84,11 +86,11 @@ final class TypedSubmachineReader {
      * every binding whose identity holds is added to {@code used}. {@code operations} are the operations of the
      * facade, none of which may execute an exit.
      */
-    List<SubmachineModel> read(TypeElement facade, MachineTypes machine, TypedPairs.Peers peers, Set<String> used,
+    List<SubmachineModel> read(TypeElement facade, MachineTypes machine, TypedPairs.Peers peers, Set<TypeName> used,
             List<OperationModel> operations) {
         List<SubmachineModel> submachines = new ArrayList<>();
         for (AnnotationMirror submachine : vocabulary.findAll(facade, VocabularyKind.SUBMACHINE)) {
-            Optional<String> peer = pairs.peer(facade, submachine, peers, "declares a sub-machine of");
+            Optional<TypeName> peer = pairs.peer(facade, submachine, peers, TypedPairs.PeerUse.SUBMACHINE);
             if (peer.isEmpty()) {
                 continue;
             }
@@ -112,8 +114,8 @@ final class TypedSubmachineReader {
             return Optional.empty();
         }
         Optional<MachineTypes> resolved = pairs.peerTypes(facade, submachine, childElement,
-                "a parent cannot bind as its sub-machine");
-        Optional<String> state = TypedValues.constantName(declaredState.get(), machine.statesElement());
+                TypedPairs.PeerUse.SUBMACHINE);
+        Optional<StateName> state = TypedValues.state(declaredState.get(), machine);
         if (resolved.isEmpty() || state.isEmpty()) {
             return Optional.empty();
         }
@@ -142,7 +144,7 @@ final class TypedSubmachineReader {
                                 value))));
         List<AnnotationMirror> declaredExits = annotations.annotations(submachine, Submachine.EXITS);
         List<SubmachineModel.Exit> exits = exits(facade, declaredExits, machine, child, state.get(), operations);
-        Optional<List<String>> terminals = terminals(child);
+        Optional<List<StateName>> terminals = terminals(child);
         if (childOf.isPresent() != childValue.isPresent() || parentOf.isPresent() != parentValue.isPresent()
                 || parentLookup.isPresent() != lookupValue.isPresent() || exits.size() != declaredExits.size()
                 || terminals.isEmpty() || diagnostics.errors() > before) {
@@ -162,7 +164,7 @@ final class TypedSubmachineReader {
      */
     private boolean reachable(TypeElement facade, AnnotationMirror submachine, MachineTypes child) {
         PackageName packageName = ElementNames.packageOf(facade);
-        Set<String> inaccessible = new LinkedHashSet<>();
+        Set<TypeName> inaccessible = new LinkedHashSet<>();
         for (TypeMirror type : List.of(child.entity(), child.states(), child.transitions())) {
             inaccessible.addAll(Accessibility.inaccessible(type, packageName));
         }
@@ -171,7 +173,7 @@ final class TypedSubmachineReader {
         }
         DiagnosticAnchor.of(facade, submachine).report(diagnostics, DiagnosticCode.SG509,
                 child.facade().getQualifiedName()
-                + " is bound as a sub-machine with " + String.join(" and ", inaccessible) + ", which "
+                + " is bound as a sub-machine with " + Accessibility.joinNames(inaccessible) + ", which "
                 + packageName.describe() + ", where the companion of " + facade.getSimpleName()
                 + " is generated, cannot access: make " + (inaccessible.size() == 1 ? "it" : "them") + " public");
         return false;
@@ -196,7 +198,7 @@ final class TypedSubmachineReader {
      * {@code parentLookup}; a child over the parent's own entity is the entity itself, both ways.
      */
     private boolean hasWays(TypeElement facade, AnnotationMirror submachine, MachineTypes machine, MachineTypes child,
-            String state, Optional<AnnotationValue> childValue, Optional<AnnotationValue> parentValue,
+            StateName state, Optional<AnnotationValue> childValue, Optional<AnnotationValue> parentValue,
             Optional<AnnotationValue> lookupValue) {
         String governs = facade.getSimpleName() + "." + state + ": " + child.facade().getSimpleName() + " governs ";
         if (signatures.same(machine.entity(), child.entity())) {
@@ -221,7 +223,7 @@ final class TypedSubmachineReader {
      * javac could not read is left out. {@code SG804} at the identifier of an exit that an operation executes.
      */
     private List<SubmachineModel.Exit> exits(TypeElement facade, List<AnnotationMirror> declared, MachineTypes machine,
-            MachineTypes child, String state, List<OperationModel> operations) {
+            MachineTypes child, StateName state, List<OperationModel> operations) {
         List<SubmachineModel.Exit> exits = new ArrayList<>();
         for (AnnotationMirror exit : declared) {
             Optional<AnnotationValue> declaredOn = annotations.find(exit, Exit.ON);
@@ -230,9 +232,8 @@ final class TypedSubmachineReader {
                 // javac refuses an Exit that omits an element it requires, and leaves that element out.
                 continue;
             }
-            Optional<String> on = TypedValues.constantName(declaredOn.get(), child.statesElement());
-            Optional<String> transition = TypedValues.constantName(declaredTransition.get(),
-                    machine.transitionsElement());
+            Optional<StateName> on = TypedValues.state(declaredOn.get(), child);
+            Optional<TransitionName> transition = TypedValues.transition(declaredTransition.get(), machine);
             if (on.isEmpty() || transition.isEmpty()) {
                 continue;
             }
@@ -240,7 +241,7 @@ final class TypedSubmachineReader {
                 if (operation.transitionId().equals(transition.get())) {
                     DiagnosticAnchor.of(facade, exit, declaredTransition.get()).report(diagnostics,
                             DiagnosticCode.SG804, facade.getSimpleName() + "." + state + ": "
-                                    + DiagnosticMessages.describeClaimedExit(new TransitionName(transition.get()),
+                                    + DiagnosticMessages.describeClaimedExit(transition.get(),
                                             "the operation " + operation.name()));
                 }
             }
@@ -253,23 +254,27 @@ final class TypedSubmachineReader {
      * The terminal states {@code child}'s own {@code Definition} declares, in the order of its state enum, or empty
      * when it declares no {@code Definition} of its own or one whose terminal states javac could not read.
      */
-    private Optional<List<String>> terminals(MachineTypes child) {
+    private Optional<List<StateName>> terminals(MachineTypes child) {
         for (AnnotationMirror definition : vocabulary.findAll(child.facade(), VocabularyKind.DEFINITION)) {
             if (!pairs.generatedFor(definition, child.facade())) {
                 continue;
             }
-            Optional<List<String>> declared = TypedValues.constantNames(
-                    annotations.array(definition, Definition.TERMINALS), child.statesElement());
-            return declared.map((List<String> names) -> child.stateNames().stream().filter(names::contains).toList());
+            Optional<List<StateName>> declared = TypedValues.states(
+                    annotations.array(definition, Definition.TERMINALS), child);
+            return declared.map((List<StateName> names) ->
+                    child.stateNames().stream().filter(names::contains).toList());
         }
         return Optional.empty();
     }
 
     /** One binding a machine declares on itself, as {@link #checkCycle} follows it. */
-    private record Hop(String state, int ordinal, TypeElement child, AnnotationMirror submachine) { }
+    private record Hop(StateName state, int ordinal, TypeElement child, AnnotationMirror submachine) { }
 
-    /** A machine {@link #checkCycle} reached, the path that reached it and the binding that path starts with. */
-    private record Visit(TypeElement machine, String path, AnnotationMirror first) { }
+    /**
+     * A machine {@link #checkCycle} reached, the text of the path that reached it and the binding that path starts
+     * with.
+     */
+    private record Visit(TypeElement machine, String pathText, AnnotationMirror first) { }
 
     /**
      * {@code SG805} when the sub-machines of {@code facade}, followed through the sub-machines each child declares in
@@ -278,7 +283,7 @@ final class TypedSubmachineReader {
      * the order of its own states. It visits each machine once, so it ends on any cycle.
      */
     private void checkCycle(TypeElement facade) {
-        String name = facade.getSimpleName().toString();
+        MachineName name = new MachineName(facade.getSimpleName().toString());
         Deque<Visit> queue = new ArrayDeque<>();
         for (Hop hop : hops(facade)) {
             queue.add(new Visit(hop.child(), name + "." + hop.state(), hop.submachine()));
@@ -288,12 +293,12 @@ final class TypedSubmachineReader {
             Visit visit = queue.removeFirst();
             if (visit.machine().equals(facade)) {
                 DiagnosticAnchor.of(facade, visit.first()).report(diagnostics, DiagnosticCode.SG805,
-                        DiagnosticMessages.describeComposition(new MachineName(name), visit.path()));
+                        DiagnosticMessages.describeComposition(name, visit.pathText()));
                 return;
             }
             if (seen.add(visit.machine())) {
                 for (Hop hop : hops(visit.machine())) {
-                    queue.add(new Visit(hop.child(), visit.path() + " -> " + visit.machine().getSimpleName() + "."
+                    queue.add(new Visit(hop.child(), visit.pathText() + " -> " + visit.machine().getSimpleName() + "."
                             + hop.state(), visit.first()));
                 }
             }
@@ -313,7 +318,8 @@ final class TypedSubmachineReader {
                     || !(state.get().getValue() instanceof VariableElement constant)) {
                 continue;
             }
-            hops.add(new Hop(constant.getSimpleName().toString(), ordinal(constant), child.get(), submachine));
+            hops.add(new Hop(new StateName(constant.getSimpleName().toString()), ordinal(constant), child.get(),
+                    submachine));
         }
         hops.sort(Comparator.comparingInt((Hop hop) -> hop.ordinal()));
         return hops;

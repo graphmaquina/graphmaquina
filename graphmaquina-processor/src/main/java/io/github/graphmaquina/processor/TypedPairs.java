@@ -3,9 +3,11 @@ package io.github.graphmaquina.processor;
 import io.github.graphmaquina.annotation.GenerateGraphApi;
 import io.github.graphmaquina.annotation.GraphPeers;
 import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.MachineHeaders;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -19,6 +21,8 @@ import javax.lang.model.element.AnnotationValue;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeMirror;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 
 /**
  * The pairs a machine declares with {@code @GraphPeers}, and the identity of the vocabulary generated for each of
@@ -46,11 +50,21 @@ final class TypedPairs {
         this.annotations = new Annotations(signatures.elements());
     }
 
+    /** What a facade declares over a peer: how a message says that it does, and what it cannot do with the peer. */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+    enum PeerUse {
+        WATCH("watches", "a watch cannot follow"),
+        SUBMACHINE("declares a sub-machine of", "a parent cannot bind as its sub-machine");
+
+        private final String statement;
+        private final String refusal;
+    }
+
     /** The peers {@code @GraphPeers} declares: where it was written, the ones it names and the usable ones. */
-    record Peers(Optional<AnnotationMirror> mirror, Map<String, TypeElement> declared, Set<String> usable) {
+    record Peers(Optional<AnnotationMirror> mirror, Map<TypeName, TypeElement> declared, Set<TypeName> usable) {
 
         /** The machine of the declared peer {@code name}, when that peer is usable. */
-        Optional<TypeElement> usablePeer(String name) {
+        Optional<TypeElement> usablePeer(TypeName name) {
             return usable.contains(name) ? Optional.ofNullable(declared.get(name)) : Optional.empty();
         }
     }
@@ -62,8 +76,8 @@ final class TypedPairs {
      */
     Peers peers(TypeElement facade) {
         Optional<AnnotationMirror> mirror = annotations.find(facade, GraphPeers.class);
-        Map<String, TypeElement> declared = new LinkedHashMap<>();
-        Set<String> usable = new LinkedHashSet<>();
+        Map<TypeName, TypeElement> declared = new LinkedHashMap<>();
+        Set<TypeName> usable = new LinkedHashSet<>();
         if (mirror.isEmpty()) {
             return new Peers(mirror, Map.of(), Set.of());
         }
@@ -73,7 +87,7 @@ final class TypedPairs {
                 // javac has already refused a value it could not read as the machine the element declares.
                 continue;
             }
-            String name = peer.get().getQualifiedName().toString();
+            TypeName name = ElementNames.type(peer.get());
             DiagnosticAnchor anchor = DiagnosticAnchor.of(facade, mirror.get(), value);
             if (declared.containsKey(name)) {
                 anchor.report(diagnostics, DiagnosticCode.SG608,
@@ -95,9 +109,9 @@ final class TypedPairs {
     /**
      * The peer the pair of {@code declared} names, or empty after reporting {@code SG606} when the vocabulary was
      * generated for another machine, and {@code SG608} when the facade declares no such peer, saying that the
-     * facade {@code uses} it, as in {@code watches}.
+     * facade makes {@code use} of it.
      */
-    Optional<String> peer(TypeElement facade, AnnotationMirror declared, Peers peers, String uses) {
+    Optional<TypeName> peer(TypeElement facade, AnnotationMirror declared, Peers peers, PeerUse use) {
         TypeElement declaration = (TypeElement) declared.getAnnotationType().asElement();
         if (!generatedFor(declared, facade)) {
             DiagnosticAnchor.of(facade, declared).report(diagnostics, DiagnosticCode.SG606,
@@ -112,10 +126,10 @@ final class TypedPairs {
                     + " names no single peer machine, so it is not the vocabulary of a pair");
             return Optional.empty();
         }
-        String name = peer.get().getQualifiedName().toString();
+        TypeName name = ElementNames.type(peer.get());
         if (!peers.declared().containsKey(name)) {
             DiagnosticAnchor.of(facade, declared).report(diagnostics, DiagnosticCode.SG608,
-                    facade.getSimpleName() + " " + uses + " "
+                    facade.getSimpleName() + " " + use.statement + " "
                     + name + ", which it does not declare with @GraphPeers");
             return Optional.empty();
         }
@@ -123,8 +137,8 @@ final class TypedPairs {
     }
 
     /** {@code SG608} at {@code @GraphPeers} for every peer {@code facade} declares that is not one of {@code used}. */
-    void checkUsed(TypeElement facade, Peers peers, Set<String> used) {
-        for (String declared : peers.declared().keySet()) {
+    void checkUsed(TypeElement facade, Peers peers, Set<TypeName> used) {
+        for (TypeName declared : peers.declared().keySet()) {
             if (!used.contains(declared)) {
                 DiagnosticAnchor.of(facade, peers.mirror().orElseThrow()).report(diagnostics, DiagnosticCode.SG608,
                         declared
@@ -136,10 +150,11 @@ final class TypedPairs {
 
     /**
      * The types of {@code peer}, which {@code declared} on {@code facade} uses, or empty after {@code SG509} when
-     * {@code peer} does not resolve them or declares a parameterized entity, which {@code what} names the use that
-     * cannot take, as in {@code a watch cannot follow}.
+     * {@code peer} does not resolve them or declares a parameterized entity, which {@code use} cannot
+     * take.
      */
-    Optional<MachineTypes> peerTypes(TypeElement facade, AnnotationMirror declared, TypeElement peer, String what) {
+    Optional<MachineTypes> peerTypes(TypeElement facade, AnnotationMirror declared, TypeElement peer,
+            PeerUse use) {
         Optional<MachineTypes> resolved = structure.machineTypes(peer);
         if (resolved.isEmpty()) {
             DiagnosticAnchor.of(facade, declared).report(diagnostics, DiagnosticCode.SG509, peer.getQualifiedName()
@@ -149,7 +164,8 @@ final class TypedPairs {
         }
         if (StructuralChecks.hasParameterizedEntity(resolved.get())) {
             DiagnosticAnchor.of(facade, declared).report(diagnostics, DiagnosticCode.SG509, peer.getQualifiedName()
-                    + " declares its entity as " + resolved.get().entity() + ", a parameterized type, which " + what);
+                    + " declares its entity as " + resolved.get().entity() + ", a parameterized type, which "
+                    + use.refusal);
             return Optional.empty();
         }
         return resolved;

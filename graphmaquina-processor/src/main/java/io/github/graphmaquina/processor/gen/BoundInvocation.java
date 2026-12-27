@@ -1,6 +1,8 @@
 package io.github.graphmaquina.processor.gen;
 
 import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.name.VariableName;
 import io.github.graphmaquina.processor.model.Binding;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -9,6 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
+import javax.lang.model.element.Name;
 import javax.lang.model.element.PackageElement;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.DeclaredType;
@@ -44,26 +47,23 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public final class BoundInvocation {
 
-    /** What a lambda catches around a call that throws checked exceptions, all of them exceptions. */
-    static final String EXCEPTION = "java.lang.Exception";
-
-    /** What a lambda catches around a call that throws a checked throwable that is no exception. */
-    static final String THROWABLE = Throwable.class.getCanonicalName();
-
     /** The element utilities of the compilation, with which a generator also looks up a type by its qualified name. */
     @Getter(AccessLevel.PACKAGE)
     private final Elements elements;
     private final Types types;
-    private final Map<TypeElement, Map<String, List<ExecutableElement>>> methods = new HashMap<>();
+    private final Map<TypeElement, Map<Name, List<ExecutableElement>>> methods = new HashMap<>();
 
-    /** {@code receiver.method(arguments)}, with the parameter types that keep this exact overload selected. */
-    public String emit(Binding binding, String receiver, List<String> arguments) {
-        List<String> written = competes(binding) ? pinned(binding, arguments) : arguments;
-        return receiver + '.' + binding.methodName() + '(' + String.join(", ", written) + ')';
+    /**
+     * The call of the method of {@code binding} on {@code receiverExpression} with the variables {@code arguments},
+     * with the parameter types that keep this exact overload selected.
+     */
+    public String callExpression(Binding binding, String receiverExpression, List<VariableName> arguments) {
+        return receiverExpression + '.' + binding.methodName() + '('
+                + (competes(binding) ? pinnedArguments(binding, arguments) : VariableNames.joinNames(arguments)) + ')';
     }
 
     /**
-     * The parameter types {@link #emit} writes for {@code binding} to keep it selected, one per argument it
+     * The parameter types {@link #callExpression} writes for {@code binding} to keep it selected, one per argument it
      * pins: none unless another overload competes, and none for an argument that already has its type.
      */
     public List<TypeMirror> casts(Binding binding) {
@@ -88,7 +88,8 @@ public final class BoundInvocation {
         if (binding.arguments().isEmpty()) {
             return false;
         }
-        for (ExecutableElement other : methods(binding.owner()).getOrDefault(binding.methodName(), List.of())) {
+        for (ExecutableElement other : methods(binding.owner())
+                .getOrDefault(binding.method().getSimpleName(), List.of())) {
             // Package and protected overloads can also be visible from the generated facade. Considering
             // every non-private candidate is conservative when the facade lives in another package: it may
             // add a cast, but must never let javac select a different accessible overload.
@@ -127,12 +128,11 @@ public final class BoundInvocation {
     }
 
     /** The methods {@code owner} declares or inherits, by name, listed once in this round. */
-    private Map<String, List<ExecutableElement>> methods(TypeElement owner) {
+    private Map<Name, List<ExecutableElement>> methods(TypeElement owner) {
         return methods.computeIfAbsent(owner, (TypeElement key) -> {
-            Map<String, List<ExecutableElement>> byName = new HashMap<>();
+            Map<Name, List<ExecutableElement>> byName = new HashMap<>();
             for (ExecutableElement method : ElementFilter.methodsIn(elements.getAllMembers(key))) {
-                byName.computeIfAbsent(method.getSimpleName().toString(), (String name) -> new ArrayList<>())
-                        .add(method);
+                byName.computeIfAbsent(method.getSimpleName(), (Name name) -> new ArrayList<>()).add(method);
             }
             return byName;
         });
@@ -152,35 +152,35 @@ public final class BoundInvocation {
      * it, unless the bound is a supertype of {@code RuntimeException}, as {@code Exception} and {@code Throwable} are:
      * javac then infers {@code RuntimeException}, and the call is caught although it need not be.
      */
-    Optional<String> caught(Binding binding) {
+    Optional<TypeName> caught(Binding binding) {
         boolean checked = false;
         boolean exceptions = true;
         for (TypeMirror thrown : binding.effectiveType().getThrownTypes()) {
-            if (extendsJavaLang(thrown, "RuntimeException") || extendsJavaLang(thrown, "Error")) {
+            if (extendsJavaLang(thrown, RuntimeException.class) || extendsJavaLang(thrown, Error.class)) {
                 continue;
             }
             checked = true;
-            exceptions &= extendsJavaLang(thrown, "Exception");
+            exceptions &= extendsJavaLang(thrown, Exception.class);
         }
         if (!checked) {
             return Optional.empty();
         }
-        return Optional.of(exceptions ? EXCEPTION : THROWABLE);
+        return Optional.of(exceptions ? CompanionTypes.EXCEPTION : CompanionTypes.THROWABLE);
     }
 
     /**
-     * Whether {@code type} is the class {@code java.lang.<simple>} or a subclass of it; a type variable is when its
-     * bound is, and an intersection when one of its bounds is, which only the class among them can be. Each class is
-     * recognized by its package and simple name along the superclasses of {@code type}, so no lookup by name is made,
-     * which a class of the unnamed package named {@code java} could obscure.
+     * Whether {@code type} is {@code ancestor}, a class of {@code java.lang}, or a subclass of it; a type variable is
+     * when its bound is, and an intersection when one of its bounds is, which only the class among them can be. Each
+     * class is recognized by its package and simple name along the superclasses of {@code type}, so no lookup by name
+     * is made, which a class of the unnamed package named {@code java} could obscure.
      */
-    private static boolean extendsJavaLang(TypeMirror type, String simple) {
+    private static boolean extendsJavaLang(TypeMirror type, Class<? extends Throwable> ancestor) {
         if (type instanceof TypeVariable variable) {
-            return extendsJavaLang(variable.getUpperBound(), simple);
+            return extendsJavaLang(variable.getUpperBound(), ancestor);
         }
         if (type instanceof IntersectionType intersection) {
             for (TypeMirror bound : intersection.getBounds()) {
-                if (extendsJavaLang(bound, simple)) {
+                if (extendsJavaLang(bound, ancestor)) {
                     return true;
                 }
             }
@@ -188,7 +188,7 @@ public final class BoundInvocation {
         }
         TypeMirror current = type;
         while (current instanceof DeclaredType declared && declared.asElement() instanceof TypeElement element) {
-            if (element.getSimpleName().contentEquals(simple)
+            if (element.getSimpleName().contentEquals(ancestor.getSimpleName())
                     && element.getEnclosingElement() instanceof PackageElement owner
                     && owner.getQualifiedName().contentEquals(PackageName.JAVA_LANG.value())) {
                 return true;
@@ -214,15 +214,15 @@ public final class BoundInvocation {
      * overload wins. The type is rendered by {@link TypeSource} as Java source, so its type annotations name their
      * enum constants and their types fully qualified, and never as javac prints a type.
      */
-    private List<String> pinned(Binding binding, List<String> arguments) {
+    private String pinnedArguments(Binding binding, List<VariableName> arguments) {
         List<? extends TypeMirror> parameters = binding.effectiveType().getParameterTypes();
         List<String> written = new ArrayList<>();
         for (int at = 0; at < arguments.size(); at++) {
             TypeMirror parameter = parameters.get(at);
             written.add(types.isSameType(binding.arguments().get(at), parameter)
-                    ? arguments.get(at)
+                    ? arguments.get(at).value()
                     : "(" + TypeSource.render(parameter) + ") " + arguments.get(at));
         }
-        return written;
+        return String.join(", ", written);
     }
 }

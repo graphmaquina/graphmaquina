@@ -1,5 +1,9 @@
 package io.github.graphmaquina.processor.model;
 
+import io.github.graphmaquina.api.AutomaticChain;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.name.StateName;
 import java.util.ArrayList;
 import java.util.List;
 import javax.lang.model.element.TypeElement;
@@ -9,16 +13,17 @@ import javax.lang.model.element.TypeElement;
  * not among the operations: a check executes nothing, so it adds no edge and owns no identifier. Neither are the
  * choices: a choice runs, or checks, one of its candidates, which stay the edges their own declarations open, so it
  * adds no edge and owns no identifier either. The automatic orders are the {@code AutomaticOrder} declarations of the
- * interface, in declaration order, repeats included. The automatic chain is the name of the {@code AutomaticChain}
- * constant the {@code Definition} declares.
+ * interface, in declaration order, repeats included. The automatic chain is the one the {@code Definition}
+ * declares.
  */
-public record MachineModel(MachineTypes types, String packageName, String initial, List<String> terminals,
-                           List<String> cycleAllowed, Property stateGetter, Property stateSetter, Property idGetter,
+public record MachineModel(MachineTypes types, PackageName packageName, StateName initial,
+                           List<StateName> terminals, List<StateName> cycleAllowed,
+                           Property stateGetter, Property stateSetter, Property idGetter,
                            List<StatePolicyModel> policies, List<RejectionModel> rejections,
                            List<TransitionModel> transitions, List<OperationModel> operations,
                            List<WatchModel> watches, List<SubmachineModel> submachines, List<CheckModel> checks,
                            List<ChoiceModel> choices, List<AutomaticOrderModel> automaticOrders,
-                           String automaticChain) {
+                           AutomaticChain automaticChain) {
 
     public MachineModel {
         terminals = List.copyOf(terminals);
@@ -34,8 +39,8 @@ public record MachineModel(MachineTypes types, String packageName, String initia
         automaticOrders = List.copyOf(automaticOrders);
     }
 
-    public String facadeName() {
-        return types.facade().getSimpleName().toString();
+    public SimpleName facadeName() {
+        return ElementNames.simple(types.facade());
     }
 
     /**

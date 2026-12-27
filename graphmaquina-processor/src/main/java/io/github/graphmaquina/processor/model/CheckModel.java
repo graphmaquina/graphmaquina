@@ -1,5 +1,8 @@
 package io.github.graphmaquina.processor.model;
 
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.VariableName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.Optional;
 import javax.lang.model.type.TypeMirror;
 
@@ -14,6 +17,6 @@ import javax.lang.model.type.TypeMirror;
  * which {@code gate} marks, has no operation to repeat: its payload, when it takes one, is of the type it declares,
  * for the gate's guards to read.</p>
  */
-public record CheckModel(String name, String transitionId, String entityParameter, Optional<String> inputParameter,
-                         Optional<TypeMirror> inputType, boolean gate) {
+public record CheckModel(MemberName name, TransitionName transitionId, VariableName entityParameter,
+                         Optional<VariableName> inputParameter, Optional<TypeMirror> inputType, boolean gate) {
 }

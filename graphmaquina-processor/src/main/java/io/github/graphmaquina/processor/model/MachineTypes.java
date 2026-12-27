@@ -1,5 +1,8 @@
 package io.github.graphmaquina.processor.model;
 
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.List;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.DeclaredType;
@@ -9,27 +12,23 @@ import javax.lang.model.type.DeclaredType;
  * constants of both enums in declaration order.
  */
 public record MachineTypes(TypeElement facade, DeclaredType entity, TypeElement entityElement, DeclaredType states,
-                           TypeElement statesElement, List<String> stateNames, DeclaredType transitions,
-                           TypeElement transitionsElement, List<String> transitionNames) {
+                           TypeElement statesElement, List<StateName> stateNames, DeclaredType transitions,
+                           TypeElement transitionsElement, List<TransitionName> transitionNames) {
 
     public MachineTypes {
         stateNames = List.copyOf(stateNames);
         transitionNames = List.copyOf(transitionNames);
     }
 
-    public String entityName() {
-        return entityElement.getSimpleName().toString();
+    public SimpleName entityName() {
+        return ElementNames.simple(entityElement);
     }
 
-    public String statesName() {
-        return statesElement.getSimpleName().toString();
+    public SimpleName statesName() {
+        return ElementNames.simple(statesElement);
     }
 
-    public String transitionsName() {
-        return transitionsElement.getSimpleName().toString();
-    }
-
-    public boolean hasState(String name) {
-        return stateNames.contains(name);
+    public SimpleName transitionsName() {
+        return ElementNames.simple(transitionsElement);
     }
 }

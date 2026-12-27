@@ -2,11 +2,13 @@ package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
 import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Watch;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.When;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.internal.DiagnosticMessages;
 import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.Binding;
 import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.MachineTypes;
@@ -71,11 +73,11 @@ final class TypedWatchReader {
      * whose problem this processor reports makes the machine's own builder refuse the machine as a whole. The peer of
      * every watch whose identity holds is added to {@code used}.
      */
-    List<WatchModel> read(TypeElement facade, MachineTypes machine, TypedPairs.Peers peers, Set<String> used) {
-        Set<String> states = new LinkedHashSet<>();
+    List<WatchModel> read(TypeElement facade, MachineTypes machine, TypedPairs.Peers peers, Set<TypeName> used) {
+        Set<StateName> states = new LinkedHashSet<>();
         List<WatchModel> watches = new ArrayList<>();
         for (AnnotationMirror watch : vocabulary.findAll(facade, VocabularyKind.WATCH)) {
-            Optional<String> peer = pairs.peer(facade, watch, peers, "watches");
+            Optional<TypeName> peer = pairs.peer(facade, watch, peers, TypedPairs.PeerUse.WATCH);
             if (peer.isEmpty()) {
                 continue;
             }
@@ -88,7 +90,7 @@ final class TypedWatchReader {
 
     /** One watch of {@code facade} over {@code peerElement}, or empty when it has a problem, which was reported. */
     private Optional<WatchModel> read(TypeElement facade, AnnotationMirror watch, MachineTypes machine,
-            TypeElement peerElement, Set<String> states) {
+            TypeElement peerElement, Set<StateName> states) {
         int before = diagnostics.errors();
         Optional<AnnotationValue> declaredState = annotations.find(watch, Watch.STATE);
         Optional<AnnotationValue> declaredPeers = annotations.find(watch, Watch.PEERS);
@@ -97,7 +99,7 @@ final class TypedWatchReader {
             // javac refuses a Watch that omits an element it requires, and leaves that element out.
             return Optional.empty();
         }
-        Optional<MachineTypes> resolved = pairs.peerTypes(facade, watch, peerElement, "a watch cannot follow");
+        Optional<MachineTypes> resolved = pairs.peerTypes(facade, watch, peerElement, TypedPairs.PeerUse.WATCH);
         if (resolved.isEmpty()) {
             return Optional.empty();
         }
@@ -105,13 +107,13 @@ final class TypedWatchReader {
         if (!reachable(facade, watch, peer)) {
             return Optional.empty();
         }
-        Optional<String> state = TypedValues.constantName(declaredState.get(), machine.statesElement());
+        Optional<StateName> state = TypedValues.state(declaredState.get(), machine);
         if (state.isEmpty()) {
             return Optional.empty();
         }
         if (!states.add(state.get())) {
             DiagnosticAnchor.of(facade, watch, declaredState.get()).report(diagnostics, DiagnosticCode.SG403,
-                    DiagnosticMessages.describeSecondWatch(new StateName(state.get())));
+                    DiagnosticMessages.describeSecondWatch(state.get()));
         }
         Optional<Property> peersOf = TypedValues.symbol(declaredPeers.get()).flatMap((TypeMirror property) ->
                 properties.peers(property, machine, peer, DiagnosticAnchor.of(facade, watch, declaredPeers.get())));
@@ -139,7 +141,7 @@ final class TypedWatchReader {
      */
     private boolean reachable(TypeElement facade, AnnotationMirror watch, MachineTypes peer) {
         PackageName packageName = ElementNames.packageOf(facade);
-        Set<String> inaccessible = new LinkedHashSet<>();
+        Set<TypeName> inaccessible = new LinkedHashSet<>();
         for (TypeMirror type : List.of(peer.entity(), peer.states(), peer.transitions())) {
             inaccessible.addAll(Accessibility.inaccessible(type, packageName));
         }
@@ -147,7 +149,7 @@ final class TypedWatchReader {
             return true;
         }
         DiagnosticAnchor.of(facade, watch).report(diagnostics, DiagnosticCode.SG509, peer.facade().getQualifiedName()
-                + " is watched with " + String.join(" and ", inaccessible) + ", which "
+                + " is watched with " + Accessibility.joinNames(inaccessible) + ", which "
                 + packageName.describe() + ", where the companion of " + facade.getSimpleName()
                 + " is generated, cannot access: make " + (inaccessible.size() == 1 ? "it" : "them") + " public");
         return false;
@@ -178,7 +180,7 @@ final class TypedWatchReader {
                     + (given.isEmpty() ? "none" : given.stream().map(When::memberName).toList()));
             return Optional.empty();
         }
-        Optional<String> executed = TypedValues.constantName(declaredTransition.get(), machine.transitionsElement());
+        Optional<TransitionName> executed = TypedValues.transition(declaredTransition.get(), machine);
         When alternative = given.get(0);
         Optional<AnnotationValue> value = TypedValues.optional(annotations.values(rule), alternative,
                 DiagnosticAnchor.of(facade, rule), diagnostics);
@@ -193,17 +195,19 @@ final class TypedWatchReader {
     }
 
     /** A rule that asks a condition, resolved against the machine and the peer the pair names. */
-    private Optional<RuleModel> condition(AnnotationValue value, String executed, MachineTypes machine,
+    private Optional<RuleModel> condition(AnnotationValue value, TransitionName executed, MachineTypes machine,
             MachineTypes peer, DiagnosticAnchor anchor) {
         return TypedValues.symbol(value).flatMap((TypeMirror symbol) ->
                         symbols.resolve(symbol, Bindings.Role.CONDITION, machine, Optional.of(peer), anchor))
-                .map((Binding condition) -> new RuleModel(RuleKind.CONDITION, "", Optional.of(condition), executed));
+                .map((Binding condition) -> new RuleModel(RuleKind.CONDITION, Optional.empty(), Optional.of(condition),
+                        executed));
     }
 
     /** A rule that filters the peers' states; the constant is read against the peer's own enum. */
-    private Optional<RuleModel> filter(AnnotationValue value, String executed, When alternative, MachineTypes peer) {
-        return TypedValues.constantName(value, peer.statesElement())
-                .map((String argument) -> new RuleModel(kind(alternative), argument, Optional.empty(), executed));
+    private Optional<RuleModel> filter(AnnotationValue value, TransitionName executed, When alternative,
+            MachineTypes peer) {
+        return TypedValues.state(value, peer).map((StateName state) ->
+                new RuleModel(kind(alternative), Optional.of(state), Optional.empty(), executed));
     }
 
     /** The values of an array element of {@code rule}, and none when it does not declare that element at all. */

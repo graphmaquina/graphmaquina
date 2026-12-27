@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletionStage;
 import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
@@ -149,8 +150,8 @@ final class EffectiveMethods {
         if (role != SymbolKind.ACTION && role != SymbolKind.GUARD) {
             return false;
         }
-        return signatures.erasureIs(returned, Signatures.COMPLETION_STAGE)
-                || signatures.subtype(returned, Signatures.COMPLETION_STAGE);
+        return signatures.erasureIs(returned, CompletionStage.class)
+                || signatures.subtype(returned, CompletionStage.class);
     }
 
     /** Every supertype of {@code host}, transitively, each one once, walked once per round. */

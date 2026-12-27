@@ -1,14 +1,11 @@
 package io.github.graphmaquina.processor;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.sun.source.util.Trees;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Container;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Recovery;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Transition;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.RecoveryModel;
 import java.io.File;
 import java.io.IOException;
@@ -41,6 +38,9 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Exercises source-binding boundaries that recovery integration cannot expose: defaults, malformed and classfile
@@ -209,7 +209,7 @@ class AnnotationSourcesTest {
             AnnotationMirror rule = annotations.annotations(edge, Transition.RECOVERIES).getFirst();
             List<AnnotationValue> ruleValues = annotations.array(rule, Recovery.FAILS_ON);
             AnnotationValue kind = annotations.value(rule, Recovery.KIND);
-            RecoveryModel recovery = new RecoveryModel((TypeMirror) kind.getValue(), "RETRY",
+            RecoveryModel recovery = new RecoveryModel((TypeMirror) kind.getValue(), new TransitionName("RETRY"),
                     annotations.types(rule, Recovery.FAILS_ON), rule, kind, ruleValues, false);
             for (AnnotationValue value : ruleValues) {
                 assertTrue(diagnostics.sourceStart(DiagnosticAnchor.of(carrier, rule, value)).isEmpty());
@@ -262,7 +262,7 @@ class AnnotationSourcesTest {
             List<RecoveryModel> recoveries = new ArrayList<>();
             for (AnnotationMirror rule : annotations.annotations(edge, Transition.RECOVERIES)) {
                 AnnotationValue kind = annotations.value(rule, Recovery.KIND);
-                recoveries.add(new RecoveryModel((TypeMirror) kind.getValue(), "RETRY",
+                recoveries.add(new RecoveryModel((TypeMirror) kind.getValue(), new TransitionName("RETRY"),
                         annotations.types(rule, Recovery.FAILS_ON), rule, kind,
                         annotations.array(rule, Recovery.FAILS_ON), false));
             }
