@@ -14,9 +14,6 @@ import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.SourceFiles.JavacOption;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.nio.file.FileStore;
 import java.nio.file.FileSystem;
 import java.nio.file.Path;
@@ -188,7 +185,7 @@ class SourceDeclarationsTest {
      */
     @Test
     void spellsOriginPathsWithForwardSlashesWhateverTheSeparatorOfTheFileSystem() {
-        assertEquals(NESTED_PATH, SourcePath.of(backslashPath("fx\\deep\\Nested.java")));
+        assertEquals(NESTED_PATH, SourcePath.of(new BackslashPath("fx\\deep\\Nested.java", new BackslashFileSystem())));
         assertEquals(NESTED_PATH, SourcePath.of(Path.of("fx", "deep", "Nested.java")));
     }
 
@@ -201,35 +198,7 @@ class SourceDeclarationsTest {
     @Test
     void writesTheAbsolutePathOfASourceOnAnotherDriveWithForwardSlashes() {
         assertEquals(new SourcePath("D:/sources/fx/Doc.java"),
-                SourceDeclarations.relative(directory, backslashPath("D:\\sources\\fx\\Doc.java")));
-    }
-
-    /**
-     * A path that renders as {@code text}, is already absolute and normal, and belongs to a file system that
-     * separates names with a backslash. No other question is ever asked of it.
-     */
-    private static Path backslashPath(String text) {
-        FileSystem backslash = new BackslashFileSystem();
-        InvocationHandler behaviour = (Object proxy, Method method, Object[] arguments) -> switch (method.getName()) {
-            case "toAbsolutePath", "normalize" -> proxy;
-            case "getFileSystem" -> backslash;
-            default -> answerObjectMethod(text, proxy, method, arguments);
-        };
-        return (Path) Proxy.newProxyInstance(Path.class.getClassLoader(), new Class<?>[] {Path.class}, behaviour);
-    }
-
-    /**
-     * The answer of the path {@code proxy}, which renders as {@code text}, to a question of {@code Object}: its
-     * {@code toString}, {@code hashCode} and {@code equals}. Any other method throws
-     * {@code UnsupportedOperationException}, since no other question is ever asked of it.
-     */
-    private static Object answerObjectMethod(String text, Object proxy, Method method, Object[] arguments) {
-        return switch (method.getName()) {
-            case "toString" -> text;
-            case "hashCode" -> text.hashCode();
-            case "equals" -> proxy == arguments[0];
-            default -> throw new UnsupportedOperationException(method.getName());
-        };
+                SourceDeclarations.relative(directory, new BackslashPath("D:\\sources\\fx\\Doc.java", new BackslashFileSystem())));
     }
 
     /** A file system that only answers its separator, a backslash as on Windows. */

@@ -6,7 +6,6 @@ import com.google.gson.JsonParser;
 
 import org.gradle.api.GradleException;
 import org.gradle.api.file.Directory;
-import org.gradle.jvm.toolchain.JavaInstallationMetadata;
 import org.gradle.jvm.toolchain.JavaLanguageVersion;
 import org.gradle.jvm.toolchain.JavaLauncher;
 import org.gradle.testfixtures.ProjectBuilder;
@@ -16,8 +15,6 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.lang.reflect.RecordComponent;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -191,15 +188,7 @@ class CodegenProcessTest {
     private JavaLauncher launcher(int release) {
         Directory home = ProjectBuilder.builder().withProjectDir(tempDirectory.toFile()).build().getLayout()
                 .getProjectDirectory();
-        JavaInstallationMetadata metadata = answering(JavaInstallationMetadata.class, Map.of(
-                "getLanguageVersion", JavaLanguageVersion.of(release), "getInstallationPath", home));
-        return answering(JavaLauncher.class, Map.of("getMetadata", metadata));
-    }
-
-    /** An instance of {@code type} whose methods give the answers {@code answers} holds under their names. */
-    private static <T> T answering(Class<T> type, Map<String, Object> answers) {
-        return type.cast(Proxy.newProxyInstance(CodegenProcessTest.class.getClassLoader(), new Class<?>[] {type},
-                (Object proxy, Method method, Object[] arguments) -> answers.get(method.getName())));
+        return new EmptyInstallation(JavaLanguageVersion.of(release), home);
     }
 
     /**
