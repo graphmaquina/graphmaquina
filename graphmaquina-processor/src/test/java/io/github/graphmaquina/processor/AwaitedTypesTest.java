@@ -293,7 +293,7 @@ class AwaitedTypesTest {
     /** A file stands where the folder of the one that asks for a round goes: the last round writes the companions. */
     @Test
     void aRoundThatCannotBeAskedForLeavesTheCompanionsToTheLastOne() throws IOException {
-        Map<TypeName, String> sources = host(hostDeclaredWith("extends Notice"));
+        Map<TypeName, String> sources = waitingForANotice();
         sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         Compilation.Prepared prepared = Compilation.prepare(sources);
         Path folder = prepared.request().processorSourcesOutput()
@@ -312,7 +312,7 @@ class AwaitedTypesTest {
     /** Nothing is left of what makes javac start another round, neither the file nor its folders. */
     @Test
     void waitingLeavesNothingBehind() throws IOException {
-        Map<TypeName, String> sources = host(hostDeclaredWith("extends Notice"));
+        Map<TypeName, String> sources = waitingForANotice();
 
         Compilation.Result result = compile(sources, Map.of(FxTypes.NOTICE, NOTICE_CLASS));
 
@@ -367,6 +367,11 @@ class AwaitedTypesTest {
         Map<TypeName, String> sources = TypedFixtures.minimal();
         sources.put(FxTypes.DOC_ACTIONS, source);
         return sources;
+    }
+
+    /** The minimal machine, whose host extends the type {@code Notice} that no source declares. */
+    private static Map<TypeName, String> waitingForANotice() {
+        return host(hostDeclaredWith("extends Notice"));
     }
 
     /** The source of the host of the minimal machine, whose class is declared with {@code clause}. */

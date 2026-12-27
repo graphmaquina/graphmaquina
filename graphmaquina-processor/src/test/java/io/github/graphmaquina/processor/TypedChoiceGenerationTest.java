@@ -203,7 +203,7 @@ class TypedChoiceGenerationTest {
     /** A route target can still be requested, so a choice may name an identifier that failure routes use. */
     @Test
     void aCandidateThatFailureRoutesUseMayBeChosen() {
-        Map<TypeName, String> sources = choosing(review(REJECT, new TransitionName("FAIL")));
+        Map<TypeName, String> sources = choosing(review(REJECT, TypedFixtures.FAIL));
         sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED, REJECTED, FAILED }\n");
         sources.put(FxTypes.DOC_TRANSITION,
                 "package fx;\npublic enum DocTransition { PUBLISH, REJECT, APPROVE, FAIL }\n");

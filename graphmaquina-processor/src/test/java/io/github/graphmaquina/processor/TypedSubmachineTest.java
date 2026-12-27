@@ -27,6 +27,9 @@ class TypedSubmachineTest {
 
     private static final TypeName DOC_LOOKUPS = new TypeName("fx.DocLookups");
 
+    /** The import of a facade that binds a sub-machine. */
+    private static final String PEERS_IMPORT = "import io.github.graphmaquina.annotation.GraphPeers;\n";
+
     /** {@code REVIEW} of {@code Docs} bound to {@code Pages}, through a property of each entity. */
     static final String BOUND = """
             @DocsPages.Submachine(state = REVIEW, child = DocRefs.Current.class, parent = PageRefs.Doc.class,
@@ -237,8 +240,7 @@ class TypedSubmachineTest {
                 }
                 """);
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
-                .replace("import io.github.graphmaquina.annotation.GraphPeers;\n",
-                "import io.github.graphmaquina.annotation.GraphPeers;\nimport fx.pages.Pages;\n"));
+                .replace(PEERS_IMPORT, PEERS_IMPORT + "import fx.pages.Pages;\n"));
         sources.put(FxTypes.DOC_ACTIONS, TypedFixtures.PUBLISHING_HOST);
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -376,7 +378,7 @@ class TypedSubmachineTest {
         sources.put(FxTypes.PAGE_TRANSITION, "package fx;\npublic enum PageTransition { FINISH, CLOSE }\n");
         String imported = "import io.github.graphmaquina.annotation.GenerateGraphApi;\n";
         sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES)
-                .replace(imported, imported + "import io.github.graphmaquina.annotation.GraphPeers;\n")
+                .replace(imported, imported + PEERS_IMPORT)
                 .replace(FacadeTexts.GENERATED_MACHINE, """
                         @GenerateGraphApi
                         @GraphPeers(Docs.class)

@@ -347,7 +347,7 @@ class TypedCheckGenerationTest {
 
     /** The fixture of {@link #primitiveInputIsPassedBoxedWithoutNullCheck}: an operation and a check over an int. */
     private static Map<TypeName, String> primitive() {
-        Map<TypeName, String> sources = withCheck(new RenderedType("int"));
+        Map<TypeName, String> sources = withCheck(RenderedType.of(int.class));
         sources.put(FxTypes.DOCS, Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
                 EdgeElements.GUARD_OBSERVE));
         sources.put(FxTypes.DOC_ACTIONS, INPUT_HOST);

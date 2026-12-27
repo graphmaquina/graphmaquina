@@ -19,6 +19,10 @@ final class TypedFixtures {
     static final TransitionName ARCHIVE = new TransitionName("ARCHIVE");
     static final TransitionName SUBMIT = new TransitionName("SUBMIT");
     static final TransitionName PEEK = new TransitionName("PEEK");
+    static final TransitionName FAIL = new TransitionName("FAIL");
+
+    /** The exit of the sub-machine a document is bound to. */
+    static final TransitionName COMPLETE = new TransitionName("COMPLETE");
 
     /** The header of a machine that takes a draft to review and publishes it: three states, one of them terminal. */
     static final FacadeHeader REVIEW_HEADER = new FacadeHeader("""

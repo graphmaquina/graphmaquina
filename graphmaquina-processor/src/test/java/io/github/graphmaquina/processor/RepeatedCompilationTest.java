@@ -28,7 +28,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
-import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -147,21 +146,19 @@ class RepeatedCompilationTest {
                 "package fx; public final class Library_ { public static final class Builder {} }");
         Path manual = Files.writeString(output.resolve("Docs_Helper.java"),
                 "package fx; public final class Docs_Helper {}");
-        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
-                Compilation.NO_PROCESSING, "--release", "21", "-d", request.classesOutput().toString(),
-                oldMachine.toString(), oldSet.toString(), manual.toString()));
+        assertEquals(0, Compilation.compileUnprocessed(List.of(oldMachine, oldSet, manual), request.classesOutput(),
+                Compilation.releaseOption(21)));
         Path manualBinary = request.classesOutput().resolve("fx/Docs_Helper.class");
+        List<RelativePath> binaries = List.of(new RelativePath("fx/Docs_.class"), new RelativePath("fx/Library_.class"),
+                new RelativePath("fx/Library_$Builder.class"));
         ManifestCodec.writeOwned(inventory(request),
                 new OwnedOutputs(99, List.of(new RelativePath("fx/Docs_.java"), new RelativePath("fx/Library_.java")),
-                List.of(new RelativePath("fx/Docs_.class"), new RelativePath("fx/Library_.class"),
-                new RelativePath("fx/Library_$Builder.class")), List.of(), List.of()));
+                binaries, List.of(), List.of()));
 
+        List<Path> files = new ArrayList<>(List.of(oldMachine, oldSet, manual, manualBinary, inventory(request)));
+        binaries.forEach((RelativePath binary) -> files.add(binary.under(request.classesOutput())));
         Map<Path, byte[]> before = new LinkedHashMap<>();
-        for (Path file : List.of(oldMachine, oldSet, manual, manualBinary,
-                request.classesOutput().resolve("fx/Docs_.class"),
-                request.classesOutput().resolve("fx/Library_.class"),
-                request.classesOutput().resolve("fx/Library_$Builder.class"),
-                inventory(request))) {
+        for (Path file : files) {
             before.put(file, Files.readAllBytes(file));
         }
 

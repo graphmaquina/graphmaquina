@@ -594,12 +594,12 @@ class TypedRecoveryRuntimeTest {
                 ServiceUnavailableException unavailable = new ServiceUnavailableException("provider unavailable");
                 List<String> ends = new ArrayList<>();
                 """;
-        Compilation.Result synchronous = compile(RecoveryFixtures.example(), opening
-                + "try (Desk desk = DeskRuntime.builder(actions).build()) {\n" + calls + "}\nreturn ends;\n");
+        String scenario = "%stry (Desk desk = DeskRuntime.builder(%s).build()) {\n%s}\nreturn ends;\n";
+        Compilation.Result synchronous = compile(RecoveryFixtures.example(),
+                scenario.formatted(opening, "actions", calls));
         Compilation.Result asynchronous = compile(RecoveryFixtures.sources(RecoveryFixtures.EXAMPLE_PUBLISH.replace(
-                "TicketActionsRefs.Publish.class", "TicketActionsRefs.PublishAsync.class")), opening
-                + "try (Desk desk = DeskRuntime.builder(Duration.ofSeconds(5), actions).build()) {\n" + calls
-                + "}\nreturn ends;\n");
+                "TicketActionsRefs.Publish.class", "TicketActionsRefs.PublishAsync.class")),
+                scenario.formatted(opening, "Duration.ofSeconds(5), actions", calls));
 
         List<String> routed = List.of(
                 "RECORD_REJECTION to REJECTED_BY_PROVIDER, Rejected, no cause, REJECTED_BY_PROVIDER",

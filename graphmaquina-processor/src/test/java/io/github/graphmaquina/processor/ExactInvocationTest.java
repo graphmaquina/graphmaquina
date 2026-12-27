@@ -32,6 +32,7 @@ class ExactInvocationTest {
 
     /** How the host declares the overload it does not mark, after the modifier of its access. */
     private static final String UNMARKED_OVERLOAD = "boolean ready(Doc doc, Collection";
+    private static final String PUBLIC_OVERLOAD = "public " + UNMARKED_OVERLOAD;
 
     @Test
     void runsTheMarkedOverloadOfAWatchCondition() throws Exception {
@@ -42,7 +43,7 @@ class ExactInvocationTest {
     void runsTheMarkedOverloadInsteadOfAPackagePrivateOverload() throws Exception {
         Map<TypeName, String> sources = TypedFixtures.watching();
         sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS).replace(
-                "public " + UNMARKED_OVERLOAD, UNMARKED_OVERLOAD));
+                PUBLIC_OVERLOAD, UNMARKED_OVERLOAD));
         assertEquals(MARKED, publishThroughTheWatch(sources));
     }
 
@@ -50,7 +51,7 @@ class ExactInvocationTest {
     void runsTheMarkedOverloadInsteadOfAProtectedOverload() throws Exception {
         Map<TypeName, String> sources = TypedFixtures.watching();
         sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS).replace(
-                "public " + UNMARKED_OVERLOAD, "protected " + UNMARKED_OVERLOAD));
+                PUBLIC_OVERLOAD, "protected " + UNMARKED_OVERLOAD));
         assertEquals(MARKED, publishThroughTheWatch(sources));
     }
 
@@ -91,7 +92,7 @@ class ExactInvocationTest {
     void runsTheMarkedOverloadInsteadOfAnInheritedOne() throws Exception {
         Map<TypeName, String> sources = TypedFixtures.watching();
         String host = sources.get(FxTypes.DOC_ACTIONS);
-        String unmarked = host.substring(host.indexOf("    public " + UNMARKED_OVERLOAD),
+        String unmarked = host.substring(host.indexOf("    " + PUBLIC_OVERLOAD),
                 host.lastIndexOf('}'));
         String selected = "    public String selected = \"none\";\n";
         sources.put(DOC_WATCHES, """

@@ -522,7 +522,7 @@ class GeneratedScopeTest {
     /** The shop domain whose operation {@code pay} takes a {@code <root>.Payment}, which the companion writes. */
     private static Map<TypeName, String> paidWith(PackageName root) {
         Map<TypeName, String> sources = Fixtures.shop();
-        TypeName payment = root.type(new SimpleName("Payment"));
+        TypeName payment = root.type(PAYMENT.simpleName());
         sources.put(payment, "package %s;\npublic record Payment(long cents) { }\n".formatted(root));
         sources.put(ShopTypes.ORDERS, importing(sources.get(ShopTypes.ORDERS), payment)
                 .replace(PAY_OPERATION, "pay(Order order, Payment payment);"));

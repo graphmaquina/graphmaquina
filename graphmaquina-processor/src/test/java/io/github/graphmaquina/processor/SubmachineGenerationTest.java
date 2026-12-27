@@ -41,6 +41,10 @@ class SubmachineGenerationTest {
     private static final TypeName BILLING_NAME = new TypeName("fx.Billing");
     private static final TypeName LEAF_FACADE = new TypeName("fx.Leaf");
 
+    /** The names of the two enums of a machine, alone in its package or after the name of its facade. */
+    private static final SimpleName STATE_ENUM = new SimpleName("State");
+    private static final SimpleName ID_ENUM = new SimpleName("Id");
+
     /** The line of the deposit lookup that finds the booking of a payment. */
     private static final String DEPOSIT_FOUND = "        return Optional.ofNullable(DEPOSITS.get(payment.id()));";
 
@@ -769,9 +773,9 @@ class SubmachineGenerationTest {
     /** The states and the identifiers of the four machines of {@link #initialDescendants}. */
     private static void putDescendantEnums(Map<TypeName, String> sources) {
         for (Descendant machine : Descendant.values()) {
-            TypeName states = Fixtures.FX.type(new SimpleName(machine.facade + "State"));
+            TypeName states = Fixtures.FX.type(new SimpleName(machine.facade.value() + STATE_ENUM));
             sources.put(states, EnumSources.states(states, machine.states));
-            TypeName ids = Fixtures.FX.type(new SimpleName(machine.facade + "Id"));
+            TypeName ids = Fixtures.FX.type(new SimpleName(machine.facade.value() + ID_ENUM));
             sources.put(ids, EnumSources.transitions(ids, machine.ids));
         }
     }
@@ -973,9 +977,9 @@ class SubmachineGenerationTest {
 
     /** The states, the identifiers, the entity and the lookup of {@code parent}, in its package. */
     private static void putParentDomain(Map<TypeName, String> sources, QualifiedParent parent) {
-        sources.put(parent.home.type(new SimpleName("State")), Fixtures.declaring(parent.home)
+        sources.put(parent.home.type(STATE_ENUM), Fixtures.declaring(parent.home)
                 + "/** Parent states with equal simple names. */\npublic enum State { BOUND, DONE }\n");
-        sources.put(parent.home.type(new SimpleName("Id")), Fixtures.declaring(parent.home)
+        sources.put(parent.home.type(ID_ENUM), Fixtures.declaring(parent.home)
                 + "/** Parent identifiers with equal simple names. */\npublic enum Id { FINISH }\n");
         sources.put(parent.home.type(new SimpleName("Entity")), """
                 package %s;

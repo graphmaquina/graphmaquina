@@ -69,7 +69,7 @@ final class Fixtures {
     static final String WATCHED_PAGES = "Iterable<? extends Page> pages";
 
     /** The package of the documents. */
-    static final PackageName FX = new PackageName("fx");
+    static final PackageName FX = FxTypes.DOC.topLevelPackage();
 
     /** The first line of a source of the package {@code name}. */
     static String declaring(PackageName name) {
@@ -458,7 +458,7 @@ final class Fixtures {
 
     /** {@code docsSource}, a source of the facade {@code Docs}, whose interface is named {@code name}. */
     static String docsNamed(SimpleName name, String docsSource) {
-        return docsSource.replace("interface Docs ", "interface " + name + " ");
+        return renamed(FxTypes.DOCS, name, docsSource);
     }
 
     /** {@code docsSource}, a source of a facade, with {@code importsText} above its first static import. */
@@ -486,7 +486,13 @@ final class Fixtures {
 
     /** {@code librarySource}, a source of the set {@code Library}, whose interface is named {@code name}. */
     static String libraryNamed(SimpleName name, String librarySource) {
-        return librarySource.replace("interface Library ", "interface " + name + " ");
+        return renamed(FxTypes.LIBRARY, name, librarySource);
+    }
+
+    /** {@code source}, which declares the interface {@code type}, with that interface named {@code name}. */
+    private static String renamed(TypeName type, SimpleName name, String source) {
+        String keyword = "interface ";
+        return source.replace(keyword + type.simpleName() + " ", keyword + name + " ");
     }
 
     /** The fx domain: entities, enums and DocActions. */

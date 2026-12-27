@@ -142,7 +142,7 @@ class TypedChoiceDiagnosticsTest {
     void aChoiceOfAnExitIsRefused() {
         Map<TypeName, String> sources = TypedSubmachineTest.bound(TypedSubmachineTest.BOUND);
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.PUBLISH_LINE, FacadeTexts.PUBLISH_LINE
-                + choice(PICK, Parameters.ENTITY, TypedFixtures.PUBLISH, new TransitionName("COMPLETE"))));
+                + choice(PICK, Parameters.ENTITY, TypedFixtures.PUBLISH, TypedFixtures.COMPLETE)));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 

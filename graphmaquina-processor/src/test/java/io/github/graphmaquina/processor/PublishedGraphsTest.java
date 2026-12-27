@@ -351,9 +351,14 @@ class PublishedGraphsTest {
 
     /** What a diagnostic says after naming a type that {@code entry}, which lost its export index, carries. */
     private static String unlisted(Path entry) {
-        return " comes from " + entry + ", which carries no export index " + PUBLISHED + ", so no index this"
-                + " compilation reads lists it: package the index the producer's StateGraph build publishes with its"
-                + " classes, or rebuild the producer through the complete lifecycle";
+        return comesFrom(entry, "which carries no export index " + PUBLISHED + ", so no index this compilation reads"
+                + " lists it");
+    }
+
+    /** What a diagnostic says after naming a type that {@code entry} carries, with {@code why} it is refused. */
+    private static String comesFrom(Path entry, String why) {
+        return " comes from " + entry + ", " + why + ": package the index the producer's StateGraph build publishes"
+                + " with its classes, or rebuild the producer through the complete lifecycle";
     }
 
     /**
@@ -399,9 +404,8 @@ class PublishedGraphsTest {
 
     /** What a diagnostic says after naming a type that {@code entry} carries but its export index does not list. */
     private static String stale(Path entry) {
-        return " comes from " + entry + ", whose export index " + PUBLISHED + " does not list it, so that index is"
-                + " stale or another build's: package the index the producer's StateGraph build publishes with its"
-                + " classes, or rebuild the producer through the complete lifecycle";
+        return comesFrom(entry, "whose export index " + PUBLISHED + " does not list it, so that index is stale or"
+                + " another build's");
     }
 
     @Test

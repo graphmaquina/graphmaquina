@@ -28,6 +28,10 @@ class TypedAutomaticTest {
             + " DocStatus.REVIEW).automatic().endTransition()";
 
     /** The operation that publishes a review and runs nothing, alone. */
+    /** The automatic edge by which {@code SUBMIT} publishes a review. */
+    private static final String AUTOMATIC_FROM_REVIEW =
+            "@DocsGraph.Transition(id = SUBMIT, from = REVIEW, to = PUBLISHED, automatic = true)\n";
+
     private static final FacadeMembers PUBLISH_OPERATION = new FacadeMembers("""
             @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED)
             Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
@@ -223,9 +227,8 @@ class TypedAutomaticTest {
 
     @Test
     void sg515TypeLevelBranchOfAnInputOperation() {
-        Compilation.Result result = compile(TypedFixtures.STRAIGHT_HEADER.with("""
-                @DocsGraph.Transition(id = SUBMIT, from = REVIEW, to = PUBLISHED, automatic = true)
-                """), new FacadeMembers("""
+        Compilation.Result result = compile(TypedFixtures.STRAIGHT_HEADER.with(AUTOMATIC_FROM_REVIEW),
+                new FacadeMembers("""
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                 Outcome<Doc, DocStatus, DocTransition> submit(Doc doc, String reason);
                 """));
@@ -292,7 +295,7 @@ class TypedAutomaticTest {
     @Test
     void sg807AnAutomaticEdgeOfABoundStateReachesTheProcessor() {
         Compilation.Result result = Compilation.compileTyped(TypedSubmachineTest.bound(TypedSubmachineTest.BOUND
-                + "@DocsGraph.Transition(id = SUBMIT, from = REVIEW, to = PUBLISHED, automatic = true)\n"));
+                + AUTOMATIC_FROM_REVIEW));
 
         assertEquals(List.of("[" + DiagnosticCode.SG807
                 + "] the automatic transition SUBMIT leaves REVIEW, which holds a sub-machine"), result.errors(),

@@ -171,14 +171,18 @@ class CommitHookTest {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         fixture(HookParameters.CONTEXT, RECORDS_THE_DESTINATION)
                 .forEach((TypeName name, String source) ->
-                        sources.put(new TypeName(name.value().replace("Doc", "Commit")),
-                                source.replace("Doc", "Commit")));
+                        sources.put(new TypeName(aboutCommits(name.value())), aboutCommits(source)));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
         String runtime = result.generated(new TypeName("fx.CommitsRuntime"));
         assertTrue(runtime.contains(".afterCommitWith(new HookName(\"notified\"), (commit, commit2) ->"
                 + " commitActions.notified(commit, commit2))"), runtime);
         assertEquals(BOTH_DESTINATIONS, result.run(PROBE_NAME));
+    }
+
+    /** {@code text} with each document named a commit. */
+    private static String aboutCommits(String text) {
+        return text.replace("Doc", "Commit");
     }
 
     @Test

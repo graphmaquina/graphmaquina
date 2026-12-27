@@ -84,6 +84,7 @@ class SetGenerationTest {
             + " that records its trail reads its trail on this clock too. A test can pass a clock it controls, such as"
             + " a java.time.Clock.";
 
+    private static final String DOC_ID = "d1";
     private static final String PAGE_ID = "p1";
 
     /** Which of the two observers that record told an event. */
@@ -193,7 +194,7 @@ class SetGenerationTest {
         assertInstanceOf(Machine.class, docs);
         Class<?> docClass = result.load(FxTypes.DOC);
         Class<?> pageClass = result.load(FxTypes.PAGE);
-        Object doc = docClass.getConstructor(String.class).newInstance("d1");
+        Object doc = docClass.getConstructor(String.class).newInstance(DOC_ID);
         Object page = pageClass.getConstructor(String.class, docClass).newInstance(PAGE_ID, doc);
         assertInstanceOf(Outcome.Applied.class,
                 docs.getClass().getMethod(CompanionMembers.SUBMIT.value(), docClass).invoke(docs, doc));
@@ -430,7 +431,7 @@ class SetGenerationTest {
     private static Outcome<?, ?, ?> submit(Compilation.Result result, Machines library) throws Exception {
         Object docs = held(library, DOCS);
         Class<?> docClass = result.load(FxTypes.DOC);
-        Object doc = docClass.getConstructor(String.class).newInstance("d1");
+        Object doc = docClass.getConstructor(String.class).newInstance(DOC_ID);
         return (Outcome<?, ?, ?>) docs.getClass().getMethod(CompanionMembers.SUBMIT.value(), docClass)
                 .invoke(docs, doc);
     }

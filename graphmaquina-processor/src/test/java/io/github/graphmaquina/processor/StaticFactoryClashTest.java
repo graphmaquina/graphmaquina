@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.nio.file.Path;
@@ -44,6 +45,16 @@ class StaticFactoryClashTest {
         Map<TypeName, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
         sources.put(FxTypes.PAGES, Fixtures.PAGES.replace(
                 FINISH_LINE, FINISH_LINE + members));
+        return sources;
+    }
+
+    /** {@code Pages}, which extends an interface {@code Named} that has {@code method} as a default one. */
+    private static Map<TypeName, String> pagesInheriting(MemberName method) {
+        Map<TypeName, String> sources = pages("");
+        sources.put(FxTypes.NAMED, "package fx;\npublic interface Named {\n    default String " + method
+                + "() { return \"named\"; }\n}\n");
+        sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES).replace(FacadeTexts.PAGES_MACHINE.value(),
+                FacadeTexts.PAGES_MACHINE + ", Named"));
         return sources;
     }
 
@@ -121,11 +132,7 @@ class StaticFactoryClashTest {
     /** A {@code structure()} Pages inherits is reported at Pages, naming the interface that declares it. */
     @Test
     void sg504AStructureMethodTheFacadeInherits() {
-        Map<TypeName, String> named = pages("");
-        named.put(FxTypes.NAMED,
-                "package fx;\npublic interface Named {\n    default String structure() { return \"named\"; }\n}\n");
-        named.put(FxTypes.PAGES, named.get(FxTypes.PAGES).replace(FacadeTexts.PAGES_MACHINE.value(),
-                FacadeTexts.PAGES_MACHINE + ", Named"));
+        Map<TypeName, String> named = pagesInheriting(CompanionMembers.STRUCTURE);
 
         Compilation.Result inherited = Compilation.compileTyped(named);
 
@@ -180,11 +187,7 @@ class StaticFactoryClashTest {
      */
     @Test
     void sg504AGraphMethodTheFacadeInherits() {
-        Map<TypeName, String> named = pages("");
-        named.put(FxTypes.NAMED,
-                "package fx;\npublic interface Named {\n    default String graph() { return \"named\"; }\n}\n");
-        named.put(FxTypes.PAGES, named.get(FxTypes.PAGES).replace(FacadeTexts.PAGES_MACHINE.value(),
-                FacadeTexts.PAGES_MACHINE + ", Named"));
+        Map<TypeName, String> named = pagesInheriting(CompanionMembers.GRAPH);
         Compilation.Result inherited = Compilation.compileTyped(named);
         assertEquals(List.of("[" + DiagnosticCode.SG504
                 + "] Pages inherits graph() from fx.Named, but the generated PagesRuntime declares a"

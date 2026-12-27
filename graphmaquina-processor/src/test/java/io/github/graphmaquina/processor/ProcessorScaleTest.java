@@ -213,9 +213,8 @@ class ProcessorScaleTest {
                 public final class H%1$d {
                 """.formatted(i));
         for (int a = 0; a < transitions; a++) {
-            host.append("    @GraphAction public ActionOutcome a").append(a).append("(TransitionContext<E").append(i)
-                    .append(", M").append(i).append("Status, M").append(i)
-                    .append("Transition> context) { return ActionOutcome.ok(); }\n");
+            host.append(("    @GraphAction public ActionOutcome a%2$d(TransitionContext<E%1$d, M%1$dStatus,"
+                    + " M%1$dTransition> context) { return ActionOutcome.ok(); }\n").formatted(i, a));
         }
         return host.append("}\n").toString();
     }
@@ -232,17 +231,14 @@ class ProcessorScaleTest {
                     id = E%1$dRefs.Id.class)
                 """.formatted(i, STATES - 1));
         for (int s = 0; s < STATES - 1; s++) {
-            facade.append("@M").append(i).append("Graph.StatePolicy(state = S").append(s)
-                    .append(", otherwise = \"no\")\n");
+            facade.append("@M%1$dGraph.StatePolicy(state = S%2$d, otherwise = \"no\")\n".formatted(i, s));
         }
         for (int t = 0; t < transitions; t++) {
             int from = t % (STATES - 1);
-            facade.append("@M").append(i).append("Graph.Transition(id = T").append(t).append(", from = S")
-                    .append(from).append(", to = S").append(from + 1).append(", action = H").append(i)
-                    .append("Refs.A").append(t).append(".class)\n");
+            facade.append(("@M%1$dGraph.Transition(id = T%2$d, from = S%3$d, to = S%4$d,"
+                    + " action = H%1$dRefs.A%2$d.class)\n").formatted(i, t, from, from + 1));
         }
-        facade.append("public interface M").append(i).append(" extends Machine<E").append(i).append(", M")
-                .append(i).append("Status, M").append(i).append("Transition> {\n}\n");
-        return facade.toString();
+        return facade.append("public interface M%1$d extends Machine<E%1$d, M%1$dStatus, M%1$dTransition> {\n}\n"
+                .formatted(i)).toString();
     }
 }

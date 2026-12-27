@@ -120,8 +120,9 @@ class CompanionNamesTest {
         sources.put(FxTypes.STAGES,
                 "package fx;\npublic interface Stages { enum DocStatus { DRAFT, PUBLISHED } }\n");
         sources.put(new TypeName("fx.Legacy"), "package fx;\npublic interface Legacy { enum DocStatus { OLD } }\n");
-        sources.put(FxTypes.DOC, sources.get(FxTypes.DOC).replace("DocStatus", "Stages.DocStatus"));
-        sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS).replace("DocStatus", "Stages.DocStatus"));
+        for (TypeName user : List.of(FxTypes.DOC, FxTypes.DOC_ACTIONS)) {
+            sources.put(user, sources.get(user).replace("DocStatus", "Stages.DocStatus"));
+        }
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
                 .replace("import static fx.DocStatus.*;", "import static fx.Stages.DocStatus.*;")
                 .replace("Doc, DocStatus, DocTransition>", "Doc, Stages.DocStatus, DocTransition>")

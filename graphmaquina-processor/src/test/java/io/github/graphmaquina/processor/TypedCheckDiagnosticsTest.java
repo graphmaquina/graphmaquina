@@ -38,7 +38,7 @@ class TypedCheckDiagnosticsTest {
     @Test
     void checkOfARecoveryRouteIsNotExecutedByAnyOperation() {
         Map<TypeName, String> sources = TypedFixtures.minimal(Parameters.ENTITY,
-                check(new TransitionName("FAIL"), new MemberName("canFail"), Parameters.ENTITY));
+                check(TypedFixtures.FAIL, new MemberName("canFail"), Parameters.ENTITY));
         sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED, FAILED }\n");
         Fixtures.recoverByFailing(sources);
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
@@ -56,7 +56,7 @@ class TypedCheckDiagnosticsTest {
         Map<TypeName, String> sources = TypedSubmachineTest.bound(TypedSubmachineTest.BOUND);
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
                 .replace(FacadeTexts.PUBLISH_LINE, FacadeTexts.PUBLISH_LINE
-                        + check(new TransitionName("COMPLETE"), new MemberName("canComplete"), Parameters.ENTITY)));
+                        + check(TypedFixtures.COMPLETE, new MemberName("canComplete"), Parameters.ENTITY)));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
