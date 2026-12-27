@@ -10,6 +10,8 @@ import lombok.NonNull;
  */
 public record PublishedIndex(@NonNull Path entry, @NonNull ExportIndex index) {
 
-    /** What a refusal says of a machine that a second index describes, before the entry of the first. */
-    public static final String ALSO_DESCRIBED_TEXT = " also described by the export index of ";
+    /** What a refusal says of a machine that has another origin too, the index {@code entry} publishes. */
+    public static String describeSecondOrigin(@NonNull Path entry) {
+        return "also described by the export index of " + entry;
+    }
 }

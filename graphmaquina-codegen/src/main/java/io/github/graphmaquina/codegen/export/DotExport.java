@@ -7,6 +7,7 @@ import io.github.graphmaquina.codegen.ExportRequest;
 import io.github.graphmaquina.codegen.GenerationFiles;
 import io.github.graphmaquina.codegen.ToolVersion;
 import io.github.graphmaquina.codegen.emit.SymbolNames;
+import io.github.graphmaquina.codegen.internal.Subject;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
@@ -194,7 +195,7 @@ public final class DotExport {
         }
 
         private static String cannotDraw(TypeName facade, BinaryName companion) {
-            return "cannot draw the machine " + facade + " through " + companion + "."
+            return "cannot draw " + Subject.Type.MACHINE.describe(facade) + " through " + companion + "."
                 + CompanionMethod.STRUCTURE + "()";
         }
     }
