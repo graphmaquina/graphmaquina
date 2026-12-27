@@ -35,8 +35,7 @@ public record ToolVersion(@NonNull String value) {
         Properties properties = new Properties();
         try (InputStream resource = ToolVersion.class.getResourceAsStream(RESOURCE.fileName().value())) {
             if (resource == null) {
-                throw new IllegalStateException("the StateGraph generator resource " + RESOURCE
-                    + " is missing; this tool jar is incomplete");
+                throw incomplete("is missing");
             }
             properties.load(resource);
         } catch (IOException failure) {
@@ -44,15 +43,23 @@ public record ToolVersion(@NonNull String value) {
         }
         String version = properties.getProperty("version");
         if (version == null || version.isBlank()) {
-            throw new IllegalStateException("the StateGraph generator resource " + RESOURCE
-                + " declares no version; this tool jar is incomplete");
+            throw incomplete("declares no version");
         }
         if (version.contains("${")) {
-            throw new IllegalStateException("the StateGraph generator resource " + RESOURCE
+            throw new IllegalStateException(describeResource()
                 + " declares " + version + ", a placeholder its build never replaced, instead of a"
                 + " version; this tool runs from resources that carry no build stamp");
         }
         return new ToolVersion(version);
+    }
+
+    /** The refusal of a tool jar whose build stamp is not whole, as {@code problem} says. */
+    private static IllegalStateException incomplete(String problem) {
+        return new IllegalStateException(describeResource() + " " + problem + "; this tool jar is incomplete");
+    }
+
+    private static String describeResource() {
+        return "the StateGraph generator resource " + RESOURCE;
     }
 
     /** What a refusal says of a document that this version wrote and {@code reader}, another version, reads. */
