@@ -15,6 +15,10 @@ import org.junit.jupiter.api.Test;
  */
 class PeerViewDefaultsTest {
 
+    /** A peer in MONDAY and a peer in FRIDAY. */
+    private static final String ON_MONDAY = "a";
+    private static final String ON_FRIDAY = "c";
+
     private static PeerView<String, DayOfWeek, Month> view(Map<String, DayOfWeek> states) {
         return new PeerView<>() {
             @Override public MachineKey<String, DayOfWeek, Month> key() {
@@ -28,39 +32,41 @@ class PeerViewDefaultsTest {
     @Test
     void allInIsFalseOnEmptyAndTrueOnlyWhenAllMatch() {
         PeerView<String, DayOfWeek, Month> view =
-                view(Map.of("a", DayOfWeek.MONDAY, "b", DayOfWeek.MONDAY, "c", DayOfWeek.FRIDAY));
+                view(Map.of(ON_MONDAY, DayOfWeek.MONDAY, "b", DayOfWeek.MONDAY, ON_FRIDAY, DayOfWeek.FRIDAY));
         assertFalse(view.allIn(List.of(), DayOfWeek.MONDAY));
-        assertTrue(view.allIn(List.of("a", "b"), DayOfWeek.MONDAY));
-        assertFalse(view.allIn(List.of("a", "c"), DayOfWeek.MONDAY));
+        assertTrue(view.allIn(List.of(ON_MONDAY, "b"), DayOfWeek.MONDAY));
+        assertFalse(view.allIn(List.of(ON_MONDAY, ON_FRIDAY), DayOfWeek.MONDAY));
     }
 
     @Test
     void anyInAndNoneIn() {
-        PeerView<String, DayOfWeek, Month> view = view(Map.of("a", DayOfWeek.MONDAY, "c", DayOfWeek.FRIDAY));
-        assertTrue(view.anyIn(List.of("a", "c"), DayOfWeek.FRIDAY));
-        assertFalse(view.anyIn(List.of("a"), DayOfWeek.FRIDAY));
+        PeerView<String, DayOfWeek, Month> view =
+                view(Map.of(ON_MONDAY, DayOfWeek.MONDAY, ON_FRIDAY, DayOfWeek.FRIDAY));
+        assertTrue(view.anyIn(List.of(ON_MONDAY, ON_FRIDAY), DayOfWeek.FRIDAY));
+        assertFalse(view.anyIn(List.of(ON_MONDAY), DayOfWeek.FRIDAY));
         assertTrue(view.noneIn(List.of(), DayOfWeek.FRIDAY));
-        assertTrue(view.noneIn(List.of("a"), DayOfWeek.FRIDAY));
-        assertFalse(view.noneIn(List.of("a", "c"), DayOfWeek.FRIDAY));
+        assertTrue(view.noneIn(List.of(ON_MONDAY), DayOfWeek.FRIDAY));
+        assertFalse(view.noneIn(List.of(ON_MONDAY, ON_FRIDAY), DayOfWeek.FRIDAY));
     }
 
     @Test
     void conditionsDelegateToTheView() {
-        PeerView<String, DayOfWeek, Month> view = view(Map.of("a", DayOfWeek.MONDAY));
+        PeerView<String, DayOfWeek, Month> view = view(Map.of(ON_MONDAY, DayOfWeek.MONDAY));
         NamedCondition<Object, String, DayOfWeek, Month> all = WatchCondition.allIn(DayOfWeek.MONDAY);
-        assertTrue(all.condition().test(new Object(), List.of("a"), view));
+        assertTrue(all.condition().test(new Object(), List.of(ON_MONDAY), view));
         NamedCondition<Object, String, DayOfWeek, Month> none = WatchCondition.noneIn(DayOfWeek.MONDAY);
-        assertFalse(none.condition().test(new Object(), List.of("a"), view));
+        assertFalse(none.condition().test(new Object(), List.of(ON_MONDAY), view));
     }
 
     @Test
     void theAnyInAndNoneInConditionsAnswerBothWays() {
-        PeerView<String, DayOfWeek, Month> view = view(Map.of("a", DayOfWeek.MONDAY, "c", DayOfWeek.FRIDAY));
+        PeerView<String, DayOfWeek, Month> view =
+                view(Map.of(ON_MONDAY, DayOfWeek.MONDAY, ON_FRIDAY, DayOfWeek.FRIDAY));
         NamedCondition<Object, String, DayOfWeek, Month> any = WatchCondition.anyIn(DayOfWeek.FRIDAY);
-        assertTrue(any.condition().test(new Object(), List.of("a", "c"), view));
-        assertFalse(any.condition().test(new Object(), List.of("a"), view));
+        assertTrue(any.condition().test(new Object(), List.of(ON_MONDAY, ON_FRIDAY), view));
+        assertFalse(any.condition().test(new Object(), List.of(ON_MONDAY), view));
         NamedCondition<Object, String, DayOfWeek, Month> none = WatchCondition.noneIn(DayOfWeek.FRIDAY);
-        assertTrue(none.condition().test(new Object(), List.of("a"), view));
-        assertFalse(none.condition().test(new Object(), List.of("a", "c"), view));
+        assertTrue(none.condition().test(new Object(), List.of(ON_MONDAY), view));
+        assertFalse(none.condition().test(new Object(), List.of(ON_MONDAY, ON_FRIDAY), view));
     }
 }
