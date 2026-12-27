@@ -9,6 +9,7 @@ import com.sun.source.tree.ExpressionTree;
 import com.sun.source.tree.LambdaExpressionTree;
 import com.sun.source.tree.LiteralTree;
 import com.sun.source.tree.MethodInvocationTree;
+import com.sun.source.tree.VariableTree;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.TreeScanner;
 import java.io.IOException;
@@ -21,10 +22,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import javax.lang.model.element.Modifier;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.SimpleJavaFileObject;
@@ -36,9 +39,10 @@ import org.junit.jupiter.api.Test;
  * Keeps every text of the production code in one file of its module. A text that two files need is the constant of an
  * enum, or what a method of the type it is about answers, so that no two copies can part. The rule RepeatedString of
  * {@code config/checkstyle/main.xml} refuses the copies inside one file; this test, those between files. In the test
- * code it refuses the third copy of a text in one file, but for the texts of an assertion, which say what is expected
- * and stay written out. Reads the repository that the build names in {@code graphmaquina.repository}, and pins in its
- * own tests what it finds.
+ * code it refuses a constant that two files of a module declare alike, a text of two words or more in a third file, and
+ * the third copy of any text in one file, but for the texts of an assertion, which say what is expected and stay
+ * written out. Reads the repository that the build names in {@code graphmaquina.repository}, and pins in its own tests
+ * what it finds.
  */
 class RepeatedTextTest {
 
@@ -62,26 +66,60 @@ class RepeatedTextTest {
             "null", "an identity that prints as null, and a state that is not set",
             "watch", "a node of a DOT diagram, and a word of the log"));
 
+    /** The constants that test files of one module declare alike by chance, each with what it means in them. */
+    private static final Map<String, String> ADMITTED_CONSTANTS = new TreeMap<>(Map.of(
+            "String \"a\"", "a note of an exception, and what a peer view answers on a Monday",
+            "String \"c\"", "a note of an exception, and what a peer view answers on a Friday"));
+
+    /** The texts of two words or more that three test files of one module write by chance, as in {@link #ADMITTED}. */
+    private static final Map<String, String> ADMITTED_PHRASES = new TreeMap<>(Map.of(
+            "not ready", "the reason of a guard, and the identity of a doc"));
+
+    /** Two words with anything between them: what three test files seldom write by chance, as they do {@code first}. */
+    private static final Pattern PHRASE = Pattern.compile("[A-Za-z]{2,}[^A-Za-z]+[A-Za-z]{2,}");
+
+    private static final Path PRODUCTION = Path.of("src", "main", "java");
+    private static final Path TESTS = Path.of("src", "test", "java");
+
+    /** How many test files of a module may write one phrase outside their assertions. */
+    private static final int FILES_OF_A_PHRASE = 2;
+
     /** How often a test file may write one text outside its assertions. */
     private static final int COPIES_IN_A_TEST = 2;
 
     @Test
     void noTextIsInTwoFilesOfAModule() throws IOException {
+        assertOnlyAdmitted(ADMITTED, PRODUCTION, 1, (TextReader texts) -> texts.written);
+    }
+
+    @Test
+    void noConstantIsInTwoTestFilesOfAModule() throws IOException {
+        assertOnlyAdmitted(ADMITTED_CONSTANTS, TESTS, 1, (TextReader texts) -> texts.constants);
+    }
+
+    @Test
+    void noPhraseIsInThreeTestFilesOfAModule() throws IOException {
+        assertOnlyAdmitted(ADMITTED_PHRASES, TESTS, FILES_OF_A_PHRASE, TextReader::phrases);
+    }
+
+    /** Asserts that {@code admitted} is all that more than {@code most} files of a module have in {@code texts}. */
+    private static void assertOnlyAdmitted(Map<String, String> admitted, Path folder, int most,
+            Function<TextReader, Set<String>> texts) throws IOException {
         Set<String> found = new TreeSet<>();
-        for (Path sources : modules(Path.of("src", "main", "java"))) {
-            Map<String, Set<String>> written = new TreeMap<>();
-            parse(sources).forEach((String file, TextReader texts) -> written.put(file, texts.written));
-            repeated(written).forEach((String text, Set<String> files) ->
-                    found.add(ADMITTED.containsKey(text) ? text : "'" + text + "' is in " + files));
+        for (Path sources : modules(folder)) {
+            Map<String, Set<String>> read = new TreeMap<>();
+            parse(sources).forEach((String file, TextReader reader) -> read.put(file, texts.apply(reader)));
+            repeated(read, most).forEach((String text, Set<String> files) ->
+                    found.add(admitted.containsKey(text) ? text : "'" + text + "' is in " + files));
         }
-        assertEquals(ADMITTED.keySet(), found, "write the text once, or, if the files mean different things by it, say"
-                + " so in ADMITTED; a text there that is no longer in two files has to go");
+        assertEquals(admitted.keySet(), found, "write it once, or, if the files mean different things by it, admit it"
+                + " here with what it means in them; what is admitted and no longer repeated has to go");
     }
 
     @Test
     void noTestFileWritesATextThreeTimesOutsideItsAssertions() throws IOException {
         List<String> found = new ArrayList<>();
-        for (Path sources : modules(Path.of("src", "test", "java"))) {
+        for (Path sources : modules(TESTS)) {
             parse(sources).forEach((String file, TextReader texts) ->
                     texts.copied().forEach((String text) -> found.add("'" + text + "' in " + file)));
         }
@@ -104,16 +142,40 @@ class RepeatedTextTest {
     @Test
     void aTextInTwoFilesIsFoundAndOneInASingleFileIsNot() {
         assertEquals(Map.of("the machine ", Set.of("A.java", "B.java")), repeated(Map.of(
-                "A.java", Set.of("the machine ", "the guard "), "B.java", Set.of("the machine ", "the action "))));
+                "A.java", Set.of("the machine ", "the guard "), "B.java", Set.of("the machine ", "the action ")), 1));
     }
 
     @Test
     void whatOnlyJoinsTwoValuesIsNoText() {
         Set<String> glue = Set.of("", ": ", "\n", "->", " in ", " twice", ", and ", "the ",
                 "' is '", "a");
-        assertEquals(Map.of(), repeated(Map.of("A.java", glue, "B.java", glue)));
+        assertEquals(Map.of(), repeated(Map.of("A.java", glue, "B.java", glue), 1));
         Set<String> texts = Set.of("the machine ", "New", " is not ", "key");
-        assertEquals(texts, repeated(Map.of("A.java", texts, "B.java", texts)).keySet());
+        assertEquals(texts, repeated(Map.of("A.java", texts, "B.java", texts), 1).keySet());
+    }
+
+    @Test
+    void aConstantIsReadWithItsTypeAndAFieldOfAnObjectIsNot() throws IOException {
+        assertEquals(Set.of("StateName new StateName(\"A\")", "String \"why\""), read("""
+                class A {
+                    static final StateName FIRST = new StateName("A");
+                    private static final String REASON = "why";
+                    static final int COUNT = 3;
+                    private final String name = "field";
+                }
+                """).constants);
+    }
+
+    @Test
+    void aPhraseHasTwoWordsAndIsGivenOutsideAnAssertion() throws IOException {
+        assertEquals(Set.of("not yet", "fx.Docs"), read("""
+                class A {
+                    void run() {
+                        run("not yet"); run("first"); run("fx.Docs"); run("b-1");
+                        assertEquals("the whole line", run());
+                    }
+                }
+                """).phrases());
     }
 
     @Test
@@ -137,14 +199,14 @@ class RepeatedTextTest {
         }
     }
 
-    /** The texts that more than one file of {@code textsByFile} holds, each with those files. */
-    private static Map<String, Set<String>> repeated(Map<String, Set<String>> textsByFile) {
+    /** The texts that more than {@code most} files of {@code textsByFile} hold, each with those files. */
+    private static Map<String, Set<String>> repeated(Map<String, Set<String>> textsByFile, int most) {
         Map<String, Set<String>> filesByText = new TreeMap<>();
         textsByFile.forEach((String file, Set<String> texts) -> texts.stream()
                 .filter((String text) -> !GLUE.matcher(text).matches())
                 .forEach((String text) -> filesByText.computeIfAbsent(text, (String key) -> new TreeSet<>())
                         .add(file)));
-        filesByText.values().removeIf((Set<String> files) -> files.size() < 2);
+        filesByText.values().removeIf((Set<String> files) -> files.size() <= most);
         return filesByText;
     }
 
@@ -183,10 +245,14 @@ class RepeatedTextTest {
         return textsByFile;
     }
 
-    /** Collects the String literals of a source, but for those of an annotation and the name a null check repeats. */
+    /**
+     * Collects the String literals of a source, but for those of an annotation and the name a null check repeats, and
+     * its constants made of a text, each as its type and its value.
+     */
     private static final class TextReader extends TreeScanner<Void, Void> {
 
         private final Set<String> written = new TreeSet<>();
+        private final Set<String> constants = new TreeSet<>();
         private final Map<String, Integer> countsOutsideAssertions = new TreeMap<>();
         private boolean asserting;
 
@@ -196,6 +262,21 @@ class RepeatedTextTest {
                     .filter((Map.Entry<String, Integer> text) -> text.getValue() > COPIES_IN_A_TEST)
                     .map(Map.Entry::getKey).filter((String text) -> !GLUE.matcher(text).matches())
                     .collect(Collectors.toCollection(TreeSet::new));
+        }
+
+        /** The texts of two words or more that the source writes outside its assertions. */
+        private Set<String> phrases() {
+            return countsOutsideAssertions.keySet().stream().filter(PHRASE.asPredicate())
+                    .collect(Collectors.toCollection(TreeSet::new));
+        }
+
+        @Override
+        public Void visitVariable(VariableTree variable, Void unused) {
+            String value = String.valueOf(variable.getInitializer());
+            if (variable.getModifiers().getFlags().contains(Modifier.STATIC) && value.contains("\"")) {
+                constants.add(variable.getType() + " " + value);
+            }
+            return super.visitVariable(variable, unused);
         }
 
         @Override
