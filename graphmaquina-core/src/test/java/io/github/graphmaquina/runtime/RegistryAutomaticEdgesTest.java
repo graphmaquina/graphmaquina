@@ -10,12 +10,11 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.StateMachine;
+import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
+import io.github.graphmaquina.fixtures.HandWrittenGraph;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -30,17 +29,15 @@ class RegistryAutomaticEdgesTest {
      * {@code graph} as a definition written by hand, which adds to {@code reads} each state whose automatic edges it
      * is asked for.
      */
-    @SuppressWarnings("unchecked")
     private static GraphDefinition<Doc, DocStatus, DocTransition> counting(
             GraphDefinition<Doc, DocStatus, DocTransition> graph, List<DocStatus> reads) {
-        InvocationHandler handler = (Object proxy, Method method, Object[] args) -> {
-            if (method.getName().equals("automaticFrom")) {
-                reads.add((DocStatus) args[0]);
+        return new HandWrittenGraph<>(graph) {
+            @Override
+            public List<TransitionSpec<Doc, DocStatus, DocTransition>> automaticFrom(DocStatus state) {
+                reads.add(state);
+                return super.automaticFrom(state);
             }
-            return method.invoke(graph, args);
         };
-        return (GraphDefinition<Doc, DocStatus, DocTransition>) Proxy.newProxyInstance(
-                GraphDefinition.class.getClassLoader(), new Class<?>[] {GraphDefinition.class}, handler);
     }
 
     @Test

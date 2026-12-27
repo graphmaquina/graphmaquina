@@ -33,9 +33,6 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -105,31 +102,6 @@ class AwaitRetentionTest {
         @Override
         public CompletableFuture<T> toCompletableFuture() {
             throw new AssertionError("a subclass must not be converted");
-        }
-    }
-
-    /**
-     * A stage that exposes handle alone: every other method, hashCode, equals and toString included, which a Proxy
-     * routes to its handler too, fails the test. A table that keyed it by anything but identity would call one.
-     */
-    private static final class OpaqueStage<T> implements InvocationHandler {
-        private final CompletableFuture<T> delegate = new CompletableFuture<>();
-        private int registrations;
-
-        @SuppressWarnings("unchecked")
-        private CompletionStage<T> stage() {
-            return (CompletionStage<T>) Proxy.newProxyInstance(CompletionStage.class.getClassLoader(),
-                    new Class<?>[] {CompletionStage.class}, this);
-        }
-
-        @Override
-        @SuppressWarnings("unchecked")
-        public Object invoke(Object proxy, Method method, Object[] arguments) {
-            if (method.getName().equals("handle")) {
-                registrations++;
-                return delegate.handle((BiFunction<? super T, Throwable, ?>) arguments[0]);
-            }
-            throw new AssertionError("unexpected stage method " + method.getName());
         }
     }
 
@@ -378,16 +350,17 @@ class AwaitRetentionTest {
 
     @Test
     void anOpaqueStageIsRememberedWithoutAnyMethodOfItsOwnBeingCalled() {
-        OpaqueStage<ActionOutcome> opaque = new OpaqueStage<>();
-        StateMachine<Doc, DocStatus, DocTransition> machine = acting(opaque.stage());
+        CompletableFuture<ActionOutcome> delegate = new CompletableFuture<>();
+        OpaqueStage<ActionOutcome> opaque = new OpaqueStage<>(delegate);
+        StateMachine<Doc, DocStatus, DocTransition> machine = acting(opaque);
         for (int call = 0; call < CALLS; call++) {
             timesOut(machine);
         }
-        assertEquals(1, opaque.registrations);
-        assertEquals(1, opaque.delegate.getNumberOfDependents());
-        opaque.delegate.complete(ActionOutcome.ok());
+        assertEquals(1, opaque.registrations());
+        assertEquals(1, delegate.getNumberOfDependents());
+        delegate.complete(ActionOutcome.ok());
         applies(machine);
-        assertEquals(2, opaque.registrations);
+        assertEquals(2, opaque.registrations());
     }
 
     @Test

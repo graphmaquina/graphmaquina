@@ -14,10 +14,9 @@ import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocNames;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.fixtures.HandWrittenGraph;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.TransitionName;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -45,18 +44,15 @@ class GraphViewAutomaticTest {
     }
 
     /** The definition with the automatic edges of DRAFT answered by {@code listed}, whatever the graph declares. */
-    @SuppressWarnings("unchecked")
     private static GraphDefinition<Doc, DocStatus, DocTransition> listing(
             GraphDefinition<Doc, DocStatus, DocTransition> real,
             List<TransitionSpec<Doc, DocStatus, DocTransition>> listed) {
-        return (GraphDefinition<Doc, DocStatus, DocTransition>) Proxy.newProxyInstance(
-                GraphViewAutomaticTest.class.getClassLoader(), new Class<?>[] {GraphDefinition.class},
-                (Object proxy, Method method, Object[] args) -> {
-                    if (method.getName().equals("automaticFrom") && args[0] == DocStatus.DRAFT) {
-                        return listed;
-                    }
-                    return method.invoke(real, args);
-                });
+        return new HandWrittenGraph<>(real) {
+            @Override
+            public List<TransitionSpec<Doc, DocStatus, DocTransition>> automaticFrom(DocStatus state) {
+                return state == DocStatus.DRAFT ? listed : super.automaticFrom(state);
+            }
+        };
     }
 
     /** An edge equal to {@code spec} in everything but its destination, so it is another instance, not equal to it. */

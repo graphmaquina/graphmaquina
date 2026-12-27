@@ -53,9 +53,6 @@ import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import java.io.IOException;
 import java.time.Duration;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -584,33 +581,6 @@ class AsyncTest {
         }
     }
 
-    /** An arbitrary stage exposing handle while refusing conversion; only its own stage API is intercepted. */
-    private static final class OpaqueStage<T> implements InvocationHandler {
-        private final CompletableFuture<T> delegate;
-        private int registrations;
-
-        private OpaqueStage(T value) { delegate = CompletableFuture.completedFuture(value); }
-
-        @SuppressWarnings("unchecked")
-        private CompletionStage<T> stage() {
-            return (CompletionStage<T>) Proxy.newProxyInstance(CompletionStage.class.getClassLoader(),
-                    new Class<?>[] {CompletionStage.class}, this);
-        }
-
-        @Override
-        @SuppressWarnings("unchecked")
-        public Object invoke(Object proxy, Method method, Object[] arguments) {
-            if (method.getName().equals("toCompletableFuture")) {
-                throw new UnsupportedOperationException("conversion is unsupported");
-            }
-            if (method.getName().equals("handle")) {
-                registrations++;
-                return delegate.handle((BiFunction<? super T, Throwable, ?>) arguments[0]);
-            }
-            throw new AssertionError("unexpected stage method " + method.getName());
-        }
-    }
-
     /** A doc machine with an async guard and action, so both callback boundaries are exercised end to end. */
     private static StateMachine<Doc, DocStatus, DocTransition> completedMachine(
             Function<GuardContext<Doc, DocStatus, DocTransition>, CompletionStage<GuardResult>> guard,
@@ -674,14 +644,16 @@ class AsyncTest {
 
     @Test
     void minimalAndOpaqueStagesPreserveHandleWithoutConversion() {
-        OpaqueStage<GuardResult> opaqueGuard = new OpaqueStage<>(GuardResult.pass());
-        OpaqueStage<ActionOutcome> opaqueAction = new OpaqueStage<>(ActionOutcome.ok());
+        OpaqueStage<GuardResult> opaqueGuard = new OpaqueStage<>(
+                CompletableFuture.completedFuture(GuardResult.pass()));
+        OpaqueStage<ActionOutcome> opaqueAction = new OpaqueStage<>(
+                CompletableFuture.completedFuture(ActionOutcome.ok()));
         for (boolean opaque : List.of(false, true)) {
             CompletionStage<GuardResult> guard = opaque
-                    ? opaqueGuard.stage()
+                    ? opaqueGuard
                     : CompletableFuture.completedFuture(GuardResult.pass()).minimalCompletionStage();
             CompletionStage<ActionOutcome> action = opaque
-                    ? opaqueAction.stage()
+                    ? opaqueAction
                     : CompletableFuture.completedFuture(ActionOutcome.ok()).minimalCompletionStage();
             StateMachine<Doc, DocStatus, DocTransition> docs = completedMachine(
                     (GuardContext<Doc, DocStatus, DocTransition> ctx) -> guard, action, Duration.ofSeconds(5));
@@ -689,8 +661,8 @@ class AsyncTest {
             assertInstanceOf(Outcome.Applied.class, docs.execute(doc, SUBMIT));
             assertEquals(REVIEW, doc.status());
         }
-        assertEquals(1, opaqueGuard.registrations);
-        assertEquals(1, opaqueAction.registrations);
+        assertEquals(1, opaqueGuard.registrations());
+        assertEquals(1, opaqueAction.registrations());
     }
 
     @Test

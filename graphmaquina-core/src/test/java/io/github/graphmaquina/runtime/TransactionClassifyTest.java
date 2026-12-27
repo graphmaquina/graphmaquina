@@ -22,15 +22,15 @@ import io.github.graphmaquina.api.CallRequest;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.api.TransitionContext;
+import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.error.AbortDetails;
 import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.fixtures.HandWrittenGraph;
 import io.github.graphmaquina.name.ActionName;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.time.DayOfWeek;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -80,14 +80,16 @@ class TransactionClassifyTest {
     }
 
     /** {@code graph}, except that it finds no edge for ARCHIVE from DRAFT, which breaks its own failure route. */
-    @SuppressWarnings("unchecked")
     private static GraphDefinition<Doc, DocStatus, DocTransition> withoutTheRoute(
             GraphDefinition<Doc, DocStatus, DocTransition> graph) {
-        return (GraphDefinition<Doc, DocStatus, DocTransition>) Proxy.newProxyInstance(
-                GraphDefinition.class.getClassLoader(), new Class<?>[] {GraphDefinition.class},
-                (Object proxy, Method method, Object[] arguments) -> method.getName().equals("findTransition")
-                        && arguments[0] == DRAFT && arguments[1] == ARCHIVE
-                        ? Optional.empty() : method.invoke(graph, arguments));
+        return new HandWrittenGraph<>(graph) {
+            @Override
+            public Optional<TransitionSpec<Doc, DocStatus, DocTransition>> findTransition(DocStatus from,
+                                                                                          DocTransition transition) {
+                return from == DRAFT && transition == ARCHIVE
+                        ? Optional.empty() : super.findTransition(from, transition);
+            }
+        };
     }
 
     private static DefaultStateMachine<Doc, DocStatus, DocTransition> machine(
