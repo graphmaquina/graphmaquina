@@ -85,8 +85,9 @@ class UnnamedPackageClassTest {
             new CompilationId("io.github.graphmaquina:homonyms:main");
 
     private static final String ORDER_SOURCE = "public final class Order { }\n";
+    private static final String FX_ORDER_SOURCE = "package fx;\npublic final class Order { }\n";
     private static final TypeName OTHER_DETAIL = new TypeName("other.Detail");
-    private static final RenderedType RENDERED_DETAIL = new RenderedType("other.Detail");
+    private static final RenderedType RENDERED_DETAIL = new RenderedType(OTHER_DETAIL.value());
     private static final String OTHER_DETAIL_SOURCE = "package other;\npublic final class Detail { }\n";
     private static final String SHOP_ORDER_SOURCE = "package shop;\npublic final class Order { }\n";
     /** The generic {@link Shop#OUTER}, with an inner class. */
@@ -165,7 +166,7 @@ class UnnamedPackageClassTest {
      */
     @Test
     void theNestedDeclarationsOfAMachineOfTheUnnamedPackageAreMemberTypesOfTheClass() throws IOException {
-        Generation pack = generate("package", namedHomonyms(), List.of());
+        Generation pack = generate(ALONE, namedHomonyms(), List.of());
         List<Executable> checks = new ArrayList<>();
         for (Layout layout : Layout.values()) {
             checks.add(() -> {
@@ -226,7 +227,8 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aTypeOfAPackageOfTheClassPathIsNoMemberTypeOfTheClassNamedLikeThePackage() throws IOException {
-        Path classpath = jar("member", Map.of(Shop.X, "package shop;\npublic final class X { }\n"));
+        String label = "member";
+        Path classpath = jar(label, Map.of(Shop.X, "package shop;\npublic final class X { }\n"));
         Map<TypeName, String> sources = new LinkedHashMap<>();
         sources.put(Unnamed.X, "public final class X { }\n");
         sources.put(Unnamed.SHOP, """
@@ -243,7 +245,7 @@ class UnnamedPackageClassTest {
                 }
                 """);
 
-        Generation generation = generate("member", sources, List.of(classpath));
+        Generation generation = generate(label, sources, List.of(classpath));
 
         assertEquals(List.of(RenderedType.of(Unnamed.X)), generation.model().symbols().get(0).candidates().get(0)
                 .parameterTypes());
@@ -290,7 +292,7 @@ class UnnamedPackageClassTest {
                 public interface Base<E>
                         extends Machine<E, shop.Statuses.OrderStatus, shop.Statuses.OrderTransition> { }
                 """));
-        Map<TypeName, String> sources = Map.of(Fx.ORDER, "package fx;\npublic final class Order { }\n", Fx.ORDERS, """
+        Map<TypeName, String> sources = Map.of(Fx.ORDER, FX_ORDER_SOURCE, Fx.ORDERS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import lib.Base;
@@ -767,7 +769,7 @@ class UnnamedPackageClassTest {
         Map<TypeName, String> state = new LinkedHashMap<>(entity);
         state.remove(Unnamed.ORDER);
         state.remove(Fx.STATUS);
-        state.put(Fx.ORDER, "package fx;\npublic final class Order { }\n");
+        state.put(Fx.ORDER, FX_ORDER_SOURCE);
         state.put(new TypeName("Status"), "public enum Status { NEW }\n");
 
         assertAll(() -> {
@@ -1054,10 +1056,11 @@ class UnnamedPackageClassTest {
                 + "        public interface Marker { }\n    }\n}\n");
         library.put(new TypeName("Pair"), "import shop.Statuses;\n"
                 + "public interface Pair extends Statuses.Marker, shop.Statuses.Marker { }\n");
-        Path classpath = jar("pair", library);
+        String label = "pair";
+        Path classpath = jar(label, library);
 
         CodegenException refused = assertThrows(CodegenException.class,
-                () -> generate("pair", Map.of(Unnamed.PAYMENTS, """
+                () -> generate(label, Map.of(Unnamed.PAYMENTS, """
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.annotation.GraphBindings;
                 @GraphBindings
@@ -1168,7 +1171,7 @@ class UnnamedPackageClassTest {
      * by a machine of the package {@code shop}, as {@code Statuses.OrderStatus} and {@code Statuses.OrderTransition}.
      */
     private static Map<TypeName, String> machine(PackageName packageName) {
-        String header = packageName.isUnnamed() ? "" : "package " + packageName + ";\n";
+        String header = packageStatement(packageName);
         String statuses = packageName.equals(Shop.PACKAGE) ? "Statuses" : Shop.STATUSES.value();
         Map<TypeName, String> sources = new LinkedHashMap<>();
         sources.put(packageName.type(Unnamed.ORDER.simpleName()), header + ORDER_SOURCE);
@@ -1179,6 +1182,11 @@ class UnnamedPackageClassTest {
                 public interface Orders extends Machine<Order, %1$s.OrderStatus, %1$s.OrderTransition> { }
                 """.formatted(statuses));
         return sources;
+    }
+
+    /** The line that opens a source of the package {@code packageName}, or nothing for the unnamed package. */
+    private static String packageStatement(PackageName packageName) {
+        return packageName.isUnnamed() ? "" : "package " + packageName + ";\n";
     }
 
     /** A machine of the package {@code shop} over an entity and two enums of that package. */
@@ -1469,7 +1477,7 @@ class UnnamedPackageClassTest {
      * {@code charge} takes a {@code parameter}.
      */
     private static String hosts(PackageName packageName, String imports, SimpleName parameter) {
-        return "package " + packageName + ";\nimport io.github.graphmaquina.annotation.GraphAction;\n" + imports + """
+        return packageStatement(packageName) + "import io.github.graphmaquina.annotation.GraphAction;\n" + imports + """
                 public final class Hosts {
                     private Hosts() { }
                     public static final class Payments {
@@ -1533,8 +1541,8 @@ class UnnamedPackageClassTest {
 
     /** The jar {@code name}.jar of {@code sources}, compiled by plain javac. */
     private Path jar(String name, Map<TypeName, String> sources) {
-        return SourceFiles.compileToJar(directory.resolve("jars").resolve(name), sources,
-                directory.resolve("jars").resolve(name + ".jar"));
+        return SourceFiles.compileToJar(Folder.BUILD.in(directory).resolve(name), sources,
+                Folder.BUILD.in(directory).resolve(name + ".jar"));
     }
 
     /**

@@ -24,13 +24,16 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class ToolVersionTest {
 
+    /** The resource the build stamps, beside the class that reads it. */
+    private static final Path STAMP = Path.of("version.properties");
+
     @TempDir
     Path resources;
 
     @Test
     void theVersionIsTheOneTheBuildStamped() throws IOException {
         Properties stamp = new Properties();
-        try (InputStream resource = ToolVersion.class.getResourceAsStream("version.properties")) {
+        try (InputStream resource = ToolVersion.class.getResourceAsStream(STAMP.toString())) {
             stamp.load(resource);
         }
 
@@ -44,7 +47,7 @@ class ToolVersionTest {
     @Test
     void refusesAVersionTheBuildNeverExpanded() throws Exception {
         Path stamp = Files.createDirectories(resources.resolve("io/github/graphmaquina/codegen"))
-                .resolve("version.properties");
+                .resolve(STAMP);
         Files.writeString(stamp, "version=${version}\n", StandardCharsets.ISO_8859_1);
         URL classes = ToolVersion.class.getProtectionDomain().getCodeSource().getLocation();
         try (URLClassLoader isolated = new URLClassLoader(new URL[] {resources.toUri().toURL(), classes},

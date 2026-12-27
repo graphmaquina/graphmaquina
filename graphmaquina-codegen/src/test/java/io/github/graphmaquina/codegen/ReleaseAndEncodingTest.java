@@ -13,6 +13,7 @@ import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
@@ -44,6 +45,9 @@ class ReleaseAndEncodingTest {
 
     @TempDir
     Path directory;
+
+    /** The action of {@link #accented}, spelled in the encodings that have its letters. */
+    private static final MemberName APPROVE_RESUME = new MemberName("approveRésumé");
 
     /** A machine, its entity and its two enums; a test that needs a host of marked members adds one. */
     private static final Map<TypeName, String> ORIGINALS = originals();
@@ -167,7 +171,7 @@ class ReleaseAndEncodingTest {
     @Test
     void readsAndWritesSourcesInTheEncodingTheRequestNames() throws IOException {
         Charset latin = StandardCharsets.ISO_8859_1;
-        List<Path> originals = write(accented("approveRésumé", "The actions that approve a résumé."), latin);
+        List<Path> originals = write(accented(APPROVE_RESUME.value(), "The actions that approve a résumé."), latin);
 
         GenerationResult result = StateGraphCodegen.generate(request().encoding(StandardCharsets.ISO_8859_1).read());
 
@@ -185,7 +189,8 @@ class ReleaseAndEncodingTest {
      */
     @Test
     void refusesAGeneratedTypeDeclaredByASourceReadInTheEncodingOfTheRequest() throws IOException {
-        Map<TypeName, String> sources = new LinkedHashMap<>(accented("approveRésumé", "The actions of a résumé."));
+        Map<TypeName, String> sources = new LinkedHashMap<>(
+                accented(APPROVE_RESUME.value(), "The actions of a résumé."));
         sources.put(Fx.HELPERS, """
             package fx;
             /** Helpers for a résumé. */
