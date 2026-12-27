@@ -97,13 +97,13 @@ final class CompiledSources {
             throws MojoExecutionException {
         Path generated = request.sourcesOutput().toAbsolutePath().normalize();
         if (!compilesDirectory(configuration, generated)) {
-            throw new MojoExecutionException("the <compileSourceRoots> of the " + configuration.id() + " execution of"
-                + " maven-compiler-plugin replace the source roots of the project and leave out " + generated
+            throw new MojoExecutionException(CompilerExecutionOrder.describeLoss("the "
+                + CompilerParameter.COMPILE_SOURCE_ROOTS.describeTag() + " of " + configuration.describeExecution()
+                + " replace the source roots of the project and leave out " + generated
                 + ", where the StateGraph generator writes the vocabulary of this compilation, so javac would compile"
                 + " the sources of this compilation without it, and the completion would find nothing of this"
-                + " compilation to publish," + CompilerExecutionOrder.RETIRED_OUTPUTS_CONSEQUENCE
-                + " Add <compileSourceRoot>" + generated + "</compileSourceRoot> to them, or leave compileSourceRoots"
-                + " unset.");
+                + " compilation to publish") + " Add <compileSourceRoot>" + generated + "</compileSourceRoot> to them,"
+                + " or leave " + CompilerParameter.COMPILE_SOURCE_ROOTS + " unset.");
         }
     }
 
@@ -147,16 +147,16 @@ final class CompiledSources {
     static void requireCarrierSelected(CompilerConfiguration configuration, StateGraphMojo.Request request)
             throws MojoExecutionException {
         SourcePath carrier = GeneratorContract.carrier(request.compilationId());
-        String compiler = " of the " + configuration.id() + " execution of maven-compiler-plugin";
-        String consequence = ", the carrier the StateGraph generator emits for this compilation under "
-            + request.sourcesOutput() + ": the compiler applies its patterns to that directory too, so javac would"
+        String role = ", the carrier the StateGraph generator emits for this compilation under "
+            + request.sourcesOutput();
+        String consequence = role + ": the compiler applies its patterns to that directory too, so javac would"
             + " compile the generated vocabulary without its carrier and the completion would find nothing to"
             + " publish.";
         String remedy = " Change that pattern so it matches nothing under " + GeneratorContract.GENERATED_PACKAGE + ".";
         for (CompilerParameter parameter : excludesParameters(configuration)) {
             for (SourcePattern exclude : patterns(configuration, parameter)) {
                 if (SourcePatterns.matches(exclude, carrier, File.separatorChar)) {
-                    throw new MojoExecutionException("the <" + parameter + "> pattern " + exclude + compiler
+                    throw new MojoExecutionException(describePattern(configuration, parameter, exclude)
                         + " leaves out " + carrier + consequence + remedy);
                 }
             }
@@ -164,9 +164,9 @@ final class CompiledSources {
         if (configuration.execution() == CompilerExecution.MAIN) {
             for (SourcePattern exclude : patterns(configuration, CompilerParameter.INCREMENTAL_EXCLUDES)) {
                 if (SourcePatterns.matches(exclude, carrier, File.separatorChar)) {
-                    throw new MojoExecutionException("the <incrementalExcludes> pattern " + exclude + compiler
-                        + " leaves " + carrier + ", the carrier the StateGraph generator emits for this compilation"
-                        + " under " + request.sourcesOutput() + ", out of the check the compiler makes for stale"
+                    throw new MojoExecutionException(
+                        describePattern(configuration, CompilerParameter.INCREMENTAL_EXCLUDES, exclude)
+                        + " leaves " + carrier + role + ", out of the check the compiler makes for stale"
                         + " sources before it runs javac. The carrier has no class file once a compilation completes,"
                         + " and that is what makes the compiler compile the module again after the preparation:"
                         + " without it, a build in which nothing else changed would not run javac, and the completion"
@@ -174,7 +174,13 @@ final class CompiledSources {
                 }
             }
         }
-        requireCarrierIncluded(configuration, carrier, compiler, consequence);
+        requireCarrierIncluded(configuration, carrier, consequence);
+    }
+
+    /** Names, in a refusal, {@code pattern} of the list {@code parameter} of the execution of the compiler. */
+    private static String describePattern(CompilerConfiguration configuration, CompilerParameter parameter,
+            SourcePattern pattern) {
+        return "the " + parameter.describeTag() + " pattern " + pattern + " of " + configuration.describeExecution();
     }
 
     /**
@@ -183,19 +189,19 @@ final class CompiledSources {
      *
      * @param configuration the configuration of the execution of the compiler that runs this compilation
      * @param carrier the path of the carrier below its source root
-     * @param compilerText how a refusal names the execution of the compiler, after the parameter it quotes
      * @param consequence what a refusal says becomes of the carrier and of the completion
      */
     private static void requireCarrierIncluded(CompilerConfiguration configuration, SourcePath carrier,
-            String compilerText, String consequence) throws MojoExecutionException {
-        CompilerExecution execution = configuration.execution();
+            String consequence) throws MojoExecutionException {
+        CompilerParameter parameter = configuration.execution().includesParameter();
         // maven-compiler-plugin includes every source when the includes are empty.
-        if (configuration.settings().values(execution.includesParameter()).orElse(List.of()).isEmpty()) {
+        if (configuration.settings().values(parameter).orElse(List.of()).isEmpty()) {
             return;
         }
-        List<SourcePattern> includes = patterns(configuration, execution.includesParameter());
+        List<SourcePattern> includes = patterns(configuration, parameter);
+        String declared = "the " + parameter.describeTag() + " of " + configuration.describeExecution();
         if (includes.isEmpty()) {
-            throw new MojoExecutionException("the <" + execution.includesParameter() + ">" + compilerText + " hold only"
+            throw new MojoExecutionException(declared + " hold only"
                 + " empty values, which Maven turns into null: maven-compiler-plugin then adds no default include,"
                 + " and the scanner of plexus-utils leaves the null out, so the compiler would select no source, "
                 + carrier + " included, javac would not run and the completion would find nothing of this compilation"
@@ -219,9 +225,9 @@ final class CompiledSources {
                 + " no exclude does, or when an include that does not start with a separator could match a path below"
                 + " it.";
         }
-        throw new MojoExecutionException("the <" + execution.includesParameter() + ">" + compilerText + ", " + includes
+        throw new MojoExecutionException(declared + ", " + includes
             + ", select no " + carrier + consequence + unreached + " Add <include>" + GENERATED_INCLUDE
-            + "</include> to the <" + execution.includesParameter() + "> of that execution.");
+            + "</include> to the " + parameter.describeTag() + " of that execution.");
     }
 
     /** The patterns one list parameter of this execution declares, as Maven converts it, empty ones left out. */

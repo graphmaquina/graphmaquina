@@ -105,8 +105,7 @@ final class CompilerSettings {
      */
     private Optional<Setting> configured(CompilerParameter parameter, Class<?> type) {
         return written(parameter).flatMap((SettingValue written) -> evaluated(written.value(), type)
-            .map((SettingValue configured) -> new Setting("<" + parameter + '>' + written + "</" + parameter + '>',
-                configured)));
+            .map((SettingValue configured) -> new Setting(parameter.describeElement(written), configured)));
     }
 
     /**

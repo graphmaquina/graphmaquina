@@ -21,10 +21,6 @@ import java.util.Optional;
  */
 final class CompilerExecutionOrder {
 
-    /** What a compilation that fails, or that publishes nothing, has lost by then: it ends the refusal of one. */
-    static final String RETIRED_OUTPUTS_CONSEQUENCE = " after the preparation retired the outputs of the previous"
-        + " compilation.";
-
     /** The lifecycle that holds the phases of the StateGraph goals and of the compilations they surround. */
     private static final LifecycleId DEFAULT_LIFECYCLE = new LifecycleId("default");
 
@@ -60,6 +56,14 @@ final class CompilerExecutionOrder {
         }
         return Optional.of(describeMissing(execution)
             + (bindings.isEmpty() ? "" : ", as " + String.join(", and ", bindings)));
+    }
+
+    /**
+     * Says that {@code consequence}, what becomes of a compilation that fails or publishes nothing, comes once the
+     * outputs of the previous one are lost.
+     */
+    static String describeLoss(String consequence) {
+        return consequence + ", after the preparation retired the outputs of the previous compilation.";
     }
 
     /** Says that the default lifecycle runs no execution of the compiler goal of {@code execution}. */
@@ -120,11 +124,12 @@ final class CompilerExecutionOrder {
             if (!javac.id().equals(id)) {
                 continue;
             }
+            String order = " " + Coordinates.COMPILER_PLUGIN.artifact() + " before "
+                + Coordinates.STATEGRAPH_PLUGIN.artifact() + " in the <plugins> of the build.";
             String remedy = completions.isEmpty() || javac.phase().equals(completions.get(0).phase())
-                ? "Declare maven-compiler-plugin before graphmaquina-maven-plugin in the <plugins> of the build."
+                ? "Declare" + order
                 : "Bind " + id + " to the phase " + completions.get(0).phase() + ", which "
-                    + completions.get(0).id() + " runs in, and declare maven-compiler-plugin before"
-                    + " graphmaquina-maven-plugin in the <plugins> of the build.";
+                    + completions.get(0).id() + " runs in, and declare" + order;
             for (Step preparation : preparations) {
                 if (javac.comparable(preparation) && javac.runsBefore(preparation)) {
                     throw outOfOrder(javac, preparation, ", so the preparation would retire what javac"
@@ -133,8 +138,8 @@ final class CompilerExecutionOrder {
             }
             for (Step completion : completions) {
                 if (javac.comparable(completion) && completion.runsBefore(javac)) {
-                    throw outOfOrder(javac, completion, ", so the completion would find nothing javac"
-                        + " compiled," + RETIRED_OUTPUTS_CONSEQUENCE + " " + remedy);
+                    throw outOfOrder(javac, completion,
+                        describeLoss(", so the completion would find nothing javac compiled") + " " + remedy);
                 }
             }
         }
@@ -151,9 +156,9 @@ final class CompilerExecutionOrder {
                 + " those the lifecycle of the packaging binds"
             : ": Maven runs the phase " + (early ? javac.phase() + " before " + step.phase()
                 : step.phase() + " before " + javac.phase());
-        return new MojoExecutionException("the " + javac.id() + " execution of maven-compiler-plugin, bound to "
-            + javac.phase() + ", runs " + (early ? "before" : "after") + " the " + step.id()
-            + " execution of graphmaquina-maven-plugin, bound to " + step.phase() + ", which "
+        return new MojoExecutionException(javac.id().describeIn(Coordinates.COMPILER_PLUGIN) + ", bound to "
+            + javac.phase() + ", runs " + (early ? "before " : "after ")
+            + step.id().describeIn(Coordinates.STATEGRAPH_PLUGIN) + ", bound to " + step.phase() + ", which "
             + (early ? "prepares" : "completes") + " this compilation" + reason + consequence);
     }
 
