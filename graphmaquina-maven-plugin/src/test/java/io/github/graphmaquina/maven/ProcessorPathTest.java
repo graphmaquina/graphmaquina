@@ -27,22 +27,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ProcessorPathTest {
 
     /** The class file every path here looks for. */
-    private static final String FILE = "p/Probe.class";
+    private static final ResourceName FILE = new ResourceName("p/Probe.class");
+
+    /** The class file of a jar that does not hold {@link #FILE}. */
+    private static final ResourceName OTHER = new ResourceName("q/Other.class");
 
     @Test
     void aDirectoryOrAJarThatHoldsTheFileReachesIt(@TempDir Path directory) throws IOException {
         Path classes = directory.resolve("classes");
-        Files.createDirectories(classes.resolve(FILE).getParent());
-        Files.writeString(classes.resolve(FILE), "class", StandardCharsets.UTF_8);
+        classFile(classes, FILE);
         Path holding = jar(directory.resolve("holding.jar"), new Manifest(), FILE);
-        Path other = jar(directory.resolve("other.jar"), new Manifest(), "q/Other.class");
+        Path other = otherJar(directory);
         Path text = directory.resolve("notes.txt");
         Files.writeString(text, "no archive", StandardCharsets.UTF_8);
 
-        assertTrue(ProcessorPath.reaches(List.of(classes), new ResourceName(FILE), 21));
-        assertTrue(ProcessorPath.reaches(List.of(other, holding), new ResourceName(FILE), 21));
-        assertFalse(ProcessorPath.reaches(List.of(other, text, directory.resolve("absent.jar")),
-                new ResourceName(FILE), 21));
+        assertTrue(ProcessorPath.reaches(List.of(classes), FILE, 21));
+        assertTrue(ProcessorPath.reaches(List.of(other, holding), FILE, 21));
+        assertFalse(ProcessorPath.reaches(List.of(other, text, directory.resolve("absent.jar")), FILE, 21));
     }
 
     /**
@@ -58,9 +59,9 @@ class ProcessorPathTest {
         Path one = jar(directory.resolve("one.jar"), classPath("two.jar"));
         jar(directory.resolve("two.jar"), classPath("one.jar"));
 
-        assertTrue(ProcessorPath.reaches(List.of(relative), new ResourceName(FILE), 21));
-        assertTrue(ProcessorPath.reaches(List.of(absolute), new ResourceName(FILE), 21));
-        assertFalse(ProcessorPath.reaches(List.of(one), new ResourceName(FILE), 21));
+        assertTrue(ProcessorPath.reaches(List.of(relative), FILE, 21));
+        assertTrue(ProcessorPath.reaches(List.of(absolute), FILE, 21));
+        assertFalse(ProcessorPath.reaches(List.of(one), FILE, 21));
     }
 
     /**
@@ -70,17 +71,14 @@ class ProcessorPathTest {
      */
     @Test
     void aMultiReleaseJarReachesItsVersionedEntriesForTheReleaseOfJavac(@TempDir Path directory) throws IOException {
-        Manifest manifest = new Manifest();
-        manifest.getMainAttributes().put(Attributes.Name.MULTI_RELEASE, "true");
-        Path versioned = jar(directory.resolve("versioned.jar"), manifest, "META-INF/versions/22/" + FILE);
+        Path versioned = versionedJar(directory, 22);
         Path exploded = directory.resolve("exploded");
-        Files.createDirectories(exploded.resolve("META-INF/versions/22/" + FILE).getParent());
-        Files.writeString(exploded.resolve("META-INF/versions/22/" + FILE), "class", StandardCharsets.UTF_8);
+        classFile(exploded, versioned(22, FILE));
 
-        assertFalse(ProcessorPath.reaches(List.of(versioned), new ResourceName(FILE), 21));
-        assertTrue(ProcessorPath.reaches(List.of(versioned), new ResourceName(FILE), 22));
-        assertTrue(ProcessorPath.reaches(List.of(versioned), new ResourceName(FILE), 25));
-        assertFalse(ProcessorPath.reaches(List.of(exploded), new ResourceName(FILE), 25));
+        assertFalse(ProcessorPath.reaches(List.of(versioned), FILE, 21));
+        assertTrue(ProcessorPath.reaches(List.of(versioned), FILE, 22));
+        assertTrue(ProcessorPath.reaches(List.of(versioned), FILE, 25));
+        assertFalse(ProcessorPath.reaches(List.of(exploded), FILE, 25));
     }
 
     /**
@@ -95,7 +93,7 @@ class ProcessorPathTest {
             jar(lib.resolve(name), new Manifest(), FILE);
             Path pathing = jar(directory.resolve("pathing to " + name.charAt(4) + ".jar"), classPath("lib/" + name));
 
-            assertTrue(ProcessorPath.reaches(List.of(pathing), new ResourceName(FILE), 21), name);
+            assertTrue(ProcessorPath.reaches(List.of(pathing), FILE, 21), name);
         }
     }
 
@@ -105,13 +103,11 @@ class ProcessorPathTest {
      */
     @Test
     void anUnknownReleaseReadsEveryVersionedEntry(@TempDir Path directory) throws IOException {
-        Manifest manifest = new Manifest();
-        manifest.getMainAttributes().put(Attributes.Name.MULTI_RELEASE, "true");
-        Path versioned = jar(directory.resolve("versioned.jar"), manifest, "META-INF/versions/99/" + FILE);
-        Path other = jar(directory.resolve("other.jar"), manifest, "META-INF/versions/99/q/Other.class");
+        Path versioned = versionedJar(directory, 99);
+        Path other = jar(directory.resolve("other.jar"), multiRelease(), versioned(99, OTHER));
 
-        assertTrue(ProcessorPath.reaches(List.of(versioned), new ResourceName(FILE), 0));
-        assertFalse(ProcessorPath.reaches(List.of(other), new ResourceName(FILE), 0));
+        assertTrue(ProcessorPath.reaches(List.of(versioned), FILE, 0));
+        assertFalse(ProcessorPath.reaches(List.of(other), FILE, 0));
     }
 
     /**
@@ -120,12 +116,10 @@ class ProcessorPathTest {
      */
     @Test
     void anAbsurdReleaseIsReadWithoutALookupForEachReleaseBelowIt(@TempDir Path directory) throws IOException {
-        Manifest manifest = new Manifest();
-        manifest.getMainAttributes().put(Attributes.Name.MULTI_RELEASE, "true");
-        Path versioned = jar(directory.resolve("versioned.jar"), manifest, "META-INF/versions/22/" + FILE);
+        Path versioned = versionedJar(directory, 22);
 
         assertTrue(assertTimeoutPreemptively(Duration.ofSeconds(30),
-                () -> ProcessorPath.reaches(List.of(versioned), new ResourceName(FILE), 20_260_101)));
+                () -> ProcessorPath.reaches(List.of(versioned), FILE, 20_260_101)));
     }
 
     /** The URL of an entry of such a jar holds {@code !/} twice, once in the path of the jar. */
@@ -133,9 +127,9 @@ class ProcessorPathTest {
     void aJarWithoutTheFileBelowADirectoryNamedWithAnExclamationMarkDoesNotReachIt(@TempDir Path directory)
             throws IOException {
         Path below = Files.createDirectories(directory.resolve("wow!"));
-        Path other = jar(below.resolve("other.jar"), new Manifest(), "q/Other.class");
+        Path other = otherJar(below);
 
-        assertFalse(ProcessorPath.reaches(List.of(other), new ResourceName(FILE), 21));
+        assertFalse(ProcessorPath.reaches(List.of(other), FILE, 21));
     }
 
     /**
@@ -145,13 +139,13 @@ class ProcessorPathTest {
     @Test
     void aJarWrittenAgainAfterASearchIsReadAgain(@TempDir Path directory) throws IOException {
         FileTime written = FileTime.fromMillis(1_700_000_000_000L);
-        Path jar = jar(directory.resolve("processor.jar"), new Manifest(), "q/Other.class");
+        Path jar = jar(directory.resolve("processor.jar"), new Manifest(), OTHER);
         Files.setLastModifiedTime(jar, written);
-        assertFalse(ProcessorPath.reaches(List.of(jar), new ResourceName(FILE), 21));
+        assertFalse(ProcessorPath.reaches(List.of(jar), FILE, 21));
 
         jar(jar, new Manifest(), FILE);
         Files.setLastModifiedTime(jar, written);
-        assertTrue(ProcessorPath.reaches(List.of(jar), new ResourceName(FILE), 21));
+        assertTrue(ProcessorPath.reaches(List.of(jar), FILE, 21));
     }
 
     /**
@@ -161,9 +155,9 @@ class ProcessorPathTest {
     @Test
     void aClassPathNameWithAMalformedEscapeRefusesNothing(@TempDir Path directory) throws IOException {
         jar(directory.resolve("processor.jar"), new Manifest(), FILE);
-        Path pathing = jar(directory.resolve("pathing.jar"), classPath("%zz.jar processor.jar"), "q/Other.class");
+        Path pathing = jar(directory.resolve("pathing.jar"), classPath("%zz.jar processor.jar"), OTHER);
 
-        assertTrue(ProcessorPath.reaches(List.of(pathing), new ResourceName(FILE), 21));
+        assertTrue(ProcessorPath.reaches(List.of(pathing), FILE, 21));
     }
 
     /** A manifest whose {@code Class-Path} is {@code value}. */
@@ -173,12 +167,41 @@ class ProcessorPathTest {
         return manifest;
     }
 
+    /** The manifest of a multi-release jar. */
+    private static Manifest multiRelease() {
+        Manifest manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MULTI_RELEASE, "true");
+        return manifest;
+    }
+
+    /** The entry a multi-release jar holds {@code file} under for {@code release} and later. */
+    private static ResourceName versioned(int release, ResourceName file) {
+        return new ResourceName("META-INF/versions/" + release + '/' + file);
+    }
+
+    /** Writes, in {@code directory}, a multi-release jar that holds {@link #FILE} only from {@code release} on. */
+    private static Path versionedJar(Path directory, int release) throws IOException {
+        return jar(directory.resolve("versioned.jar"), multiRelease(), versioned(release, FILE));
+    }
+
+    /** Writes, in {@code directory}, a jar that holds nothing but {@link #OTHER}. */
+    private static Path otherJar(Path directory) throws IOException {
+        return jar(directory.resolve("other.jar"), new Manifest(), OTHER);
+    }
+
+    /** Writes {@code file} below the directory {@code root}. */
+    private static void classFile(Path root, ResourceName file) throws IOException {
+        Path written = root.resolve(file.value());
+        Files.createDirectories(written.getParent());
+        Files.writeString(written, "class", StandardCharsets.UTF_8);
+    }
+
     /** Writes a jar at {@code jar} with {@code manifest} and an entry for each of {@code entries}. */
-    private static Path jar(Path jar, Manifest manifest, String... entries) throws IOException {
+    private static Path jar(Path jar, Manifest manifest, ResourceName... entries) throws IOException {
         manifest.getMainAttributes().putIfAbsent(Attributes.Name.MANIFEST_VERSION, "1.0");
         try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar), manifest)) {
-            for (String entry : entries) {
-                out.putNextEntry(new JarEntry(entry));
+            for (ResourceName entry : entries) {
+                out.putNextEntry(new JarEntry(entry.value()));
                 out.write("class".getBytes(StandardCharsets.UTF_8));
                 out.closeEntry();
             }
