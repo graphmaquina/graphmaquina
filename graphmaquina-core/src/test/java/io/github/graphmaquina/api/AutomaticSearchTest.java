@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import io.github.graphmaquina.fixtures.CallbackNames;
+import io.github.graphmaquina.internal.EngineReason;
 import java.time.DayOfWeek;
 import java.time.Month;
 import java.util.List;
@@ -50,8 +51,9 @@ class AutomaticSearchTest {
     private static Outcome.Ignored<String, DayOfWeek, Month> ignored(String entity, IgnoreReason reason) {
         List<Eligibility.Ineligible<String, DayOfWeek, Month>> rejections =
                 reason == IgnoreReason.NO_CANDIDATE_ADMITTED
-                        ? List.of(new Eligibility.Ineligible<>(entity, DayOfWeek.MONDAY, Month.MARCH, GATE_CLOSED,
-                                RejectionKind.GUARD, Optional.of(CallbackNames.GATE)))
+                        ? List.of(new Eligibility.Ineligible<>(entity, DayOfWeek.MONDAY, Month.MARCH,
+                                EngineReason.of(GATE_CLOSED), Optional.empty(), RejectionKind.GUARD,
+                                Optional.of(CallbackNames.GATE)))
                         : List.of();
         return new Outcome.Ignored<>(entity, DayOfWeek.MONDAY, reason, rejections);
     }
@@ -153,8 +155,8 @@ class AutomaticSearchTest {
     @Test
     void rejectedAndIgnoredHaveNothing() {
         List<Outcome<String, DayOfWeek, Month>> outcomes = List.of(
-                new Outcome.Rejected<>("r", DayOfWeek.MONDAY, Month.MARCH, GATE_CLOSED, RejectionKind.GUARD,
-                        Optional.of(CallbackNames.GATE)),
+                new Outcome.Rejected<>("r", DayOfWeek.MONDAY, Month.MARCH, EngineReason.of(GATE_CLOSED),
+                        RejectionKind.GUARD, Optional.of(CallbackNames.GATE)),
                 ignored("i", IgnoreReason.NO_CANDIDATE_ADMITTED), failed("f", List.of()));
         for (Outcome<String, DayOfWeek, Month> outcome : outcomes) {
             assertEquals(List.of(Optional.empty(), Optional.empty(), Optional.empty()),

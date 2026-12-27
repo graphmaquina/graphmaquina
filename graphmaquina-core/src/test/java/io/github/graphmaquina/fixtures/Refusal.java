@@ -28,12 +28,12 @@ public record Refusal(Enum<?> from, Enum<?> transition, RejectionKind kind, Stri
     /** The refusal {@code answer} reports, empty for an eligible answer. */
     public static <E, S extends Enum<S>, T extends Enum<T>> Optional<Refusal> ofCheck(Eligibility<E, S, T> answer) {
         return answer.asIneligible().map((Eligibility.Ineligible<E, S, T> refused) -> new Refusal(refused.from(),
-                refused.transition(), refused.kind(), refused.reason(), refused.guard()));
+                refused.transition(), refused.kind(), refused.reason().text(), refused.guard()));
     }
 
     /** The refusal {@code outcome} reports, empty for an outcome that is no {@code Rejected}. */
     public static <E, S extends Enum<S>, T extends Enum<T>> Optional<Refusal> ofExecute(Outcome<E, S, T> outcome) {
         return outcome.asRejected().map((Outcome.Rejected<E, S, T> refused) -> new Refusal(refused.from(),
-                refused.transition(), refused.kind(), refused.reason(), refused.guard()));
+                refused.transition(), refused.kind(), refused.reason().text(), refused.guard()));
     }
 }

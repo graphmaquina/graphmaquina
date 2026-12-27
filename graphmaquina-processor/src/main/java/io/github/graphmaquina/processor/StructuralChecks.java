@@ -57,8 +57,8 @@ import lombok.RequiredArgsConstructor;
  * the exits of sub-machines — is asked of {@link MachineOutlineValidator}, the very validator the DSL runs, so a
  * machine declared in either language is refused for the same reason under the same code. A key two edges claim,
  * a state given two policies, a rejection declared twice and a blank reason never reach it:
- * {@link TypedMachineModelBuilder} and {@link TypedPolicies} report them first, as that validator's {@code SG102}
- * and {@code SG103}, and no model is built.</p>
+ * {@link TypedMachineModelBuilder} and {@link TypedPolicies} report them first, as {@code SG102} and {@code SG103},
+ * the codes the DSL gives them, and no model is built.</p>
  */
 @RequiredArgsConstructor
 final class StructuralChecks {

@@ -484,7 +484,7 @@ class SubmachineGenerationTest {
                         Outcome<Payment, PaymentStatus, PaymentTransition> captured =
                                 billing.payments().capture(deposit);
                         Outcome.Rejected<?, ?, ?> rejected = (Outcome.Rejected<?, ?, ?>) captured;
-                        return rejected.status() + " " + rejected.kind() + " " + rejected.reason() + " | "
+                        return rejected.status() + " " + rejected.kind() + " " + rejected.reason().text() + " | "
                                 + booking.status() + " " + deposit.status();
                         """));
     }

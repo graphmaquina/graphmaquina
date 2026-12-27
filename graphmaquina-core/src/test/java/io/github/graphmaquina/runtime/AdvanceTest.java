@@ -52,6 +52,7 @@ import io.github.graphmaquina.fixtures.AccountTransition;
 import io.github.graphmaquina.fixtures.GuardProbe;
 import io.github.graphmaquina.fixtures.StepTexts;
 import io.github.graphmaquina.fixtures.Thrown;
+import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -309,8 +310,9 @@ class AdvanceTest {
                 accounts.advance(account).asIgnored().orElseThrow();
         assertEquals(IgnoreReason.NO_CANDIDATE_ADMITTED, single.reason());
         assertEquals(OutcomeCode.NO_CANDIDATE_ADMITTED, single.code());
-        assertEquals(List.of(new Eligibility.Ineligible<>(account, INFO_SET, COMPLETE_ADDRESS, ADDRESS_INCOMPLETE,
-                RejectionKind.GUARD, Optional.of(new GuardName("addressComplete")))), single.rejections());
+        assertEquals(List.of(new Eligibility.Ineligible<>(account, INFO_SET, COMPLETE_ADDRESS,
+                EngineReason.of(ADDRESS_INCOMPLETE), Optional.empty(), RejectionKind.GUARD,
+                Optional.of(new GuardName("addressComplete")))), single.rejections());
         assertEquals(Optional.of("no candidate was admitted: COMPLETE_ADDRESS (GUARD addressComplete):"
                 + " address is incomplete"), single.explanation());
         assertEquals(List.of(), single.records());
@@ -321,10 +323,12 @@ class AdvanceTest {
         Outcome.Ignored<Lane, LaneStatus, LaneTransition> both = lanes(rejecting(FAST_LANE_CLOSED),
                 rejecting(SLOW_LANE_CLOSED)).advance(lane).asIgnored().orElseThrow();
         assertEquals(List.of(
-                new Eligibility.Ineligible<>(lane, LaneStatus.READY, LaneTransition.GO_FAST, FAST_LANE_CLOSED,
-                        RejectionKind.GUARD, Optional.of(new GuardName("fast"))),
-                new Eligibility.Ineligible<>(lane, LaneStatus.READY, LaneTransition.GO_SLOW, SLOW_LANE_CLOSED,
-                        RejectionKind.GUARD, Optional.of(new GuardName("slow")))), both.rejections());
+                new Eligibility.Ineligible<>(lane, LaneStatus.READY, LaneTransition.GO_FAST,
+                        EngineReason.of(FAST_LANE_CLOSED), Optional.empty(), RejectionKind.GUARD,
+                        Optional.of(new GuardName("fast"))),
+                new Eligibility.Ineligible<>(lane, LaneStatus.READY, LaneTransition.GO_SLOW,
+                        EngineReason.of(SLOW_LANE_CLOSED), Optional.empty(), RejectionKind.GUARD,
+                        Optional.of(new GuardName("slow")))), both.rejections());
         assertEquals(Optional.of("no candidate was admitted: GO_FAST (GUARD fast): the fast lane is closed;"
                 + " GO_SLOW (GUARD slow): the slow lane is closed"), both.explanation());
         assertEquals(LaneStatus.READY, lane.status());
@@ -343,10 +347,12 @@ class AdvanceTest {
             Outcome.Ignored<Lane, LaneStatus, LaneTransition> ignored =
                     registry.of(LANES).advance(lane).asIgnored().orElseThrow();
             assertEquals(List.of(
-                    new Eligibility.Ineligible<>(lane, LaneStatus.READY, LaneTransition.GO_FAST, NOT_HELD_IN_HOLDING,
-                            RejectionKind.DETACHED, Optional.empty()),
-                    new Eligibility.Ineligible<>(lane, LaneStatus.READY, LaneTransition.GO_SLOW, NOT_HELD_IN_HOLDING,
-                            RejectionKind.DETACHED, Optional.empty())), ignored.rejections());
+                    new Eligibility.Ineligible<>(lane, LaneStatus.READY, LaneTransition.GO_FAST,
+                            EngineReason.of(NOT_HELD_IN_HOLDING), Optional.empty(), RejectionKind.DETACHED,
+                            Optional.empty()),
+                    new Eligibility.Ineligible<>(lane, LaneStatus.READY, LaneTransition.GO_SLOW,
+                            EngineReason.of(NOT_HELD_IN_HOLDING), Optional.empty(), RejectionKind.DETACHED,
+                            Optional.empty())), ignored.rejections());
             assertEquals(Optional.of("no candidate was admitted: GO_FAST (DETACHED): " + NOT_HELD_IN_HOLDING
                     + "; GO_SLOW (DETACHED): " + NOT_HELD_IN_HOLDING), ignored.explanation());
         }

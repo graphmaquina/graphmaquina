@@ -45,7 +45,8 @@ classDiagram
     }
     class Rejected {
         +transition() T
-        +reason() String
+        +reason() RejectionReason
+        +detail() Optional~RejectionDetail~
         +kind() RejectionKind
         +guard() Optional~GuardName~
     }

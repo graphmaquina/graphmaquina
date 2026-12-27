@@ -345,7 +345,7 @@ class UnprintableConstantTest {
             Outcome<Paper, Stage, Move> outcome = registry.of(PAPERS).execute(paper, Move.PUBLISH);
             assertEquals(OutcomeCode.RESERVED_EXIT, outcome.code());
             assertEquals("PUBLISH leaves REVIEW only when its sub-machine ends",
-                    ((Outcome.Rejected<Paper, Stage, Move>) outcome).reason());
+                    ((Outcome.Rejected<Paper, Stage, Move>) outcome).reason().text());
         }
         assertEquals(Stage.REVIEW, paper.stage());
     }

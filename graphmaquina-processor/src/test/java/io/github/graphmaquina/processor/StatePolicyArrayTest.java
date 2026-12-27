@@ -39,9 +39,10 @@ class StatePolicyArrayTest {
                     private Consumer() { }
                     public static List<String> run() {
                         return List.of(
-                                DocsRuntime.structure().policy(DocStatus.DRAFT).reasonFor(DocTransition.RETIRE),
-                                DocsRuntime.structure().policy(DocStatus.REVIEW).reasonFor(DocTransition.RETIRE),
-                                DocsRuntime.structure().policy(DocStatus.PUBLISHED).reasonFor(DocTransition.SUBMIT));
+                                DocsRuntime.structure().policy(DocStatus.DRAFT).reasonFor(DocTransition.RETIRE).text(),
+                                DocsRuntime.structure().policy(DocStatus.REVIEW).reasonFor(DocTransition.RETIRE).text(),
+                                DocsRuntime.structure().policy(DocStatus.PUBLISHED)
+                                        .reasonFor(DocTransition.SUBMIT).text());
                     }
                 }
                 """);

@@ -23,7 +23,7 @@ System.out.println(graph);
 System.out.println(tickets.transitionsFrom(TicketState.REVIEW));
 System.out.println(graph.outgoingFrom(TicketState.REVIEW));
 System.out.println(graph.findTransition(TicketState.REVIEW, TicketTransition.APPROVE));
-System.out.println(graph.policy(TicketState.OPEN).reasonFor(TicketTransition.APPROVE));
+System.out.println(graph.policy(TicketState.OPEN).reasonFor(TicketTransition.APPROVE).text());
 ```
 
 `toString()` prints the machine's key and its counts, such as `Ticket/TicketState[4 states, 6 transitions]`.
@@ -78,9 +78,9 @@ classDiagram
     }
     class StatePolicy {
         +state() S
-        +otherwise() String
+        +otherwise() RejectionReason
         +rejectionReasons() Map
-        +reasonFor(id) String
+        +reasonFor(id) RejectionReason
     }
     class WatchSpec {
         +state() S

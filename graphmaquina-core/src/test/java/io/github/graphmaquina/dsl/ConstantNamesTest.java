@@ -22,6 +22,7 @@ import io.github.graphmaquina.api.WatchSpec;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.DisplayTexts;
+import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.ConditionName;
 import java.time.Duration;
@@ -151,8 +152,8 @@ class ConstantNamesTest {
         RecoveryRule<OpaqueMove> rule = new RecoveryRule<>(Jammed.class, OpaqueMove.BACK, List.of(), false);
         TransitionSpec<Box, Opaque, OpaqueMove> spec = new TransitionSpec<>(Opaque.START, OpaqueMove.GO, Opaque.END,
                 Optional.empty(), List.of(), Optional.empty(), List.of(), Optional.empty(), Optional.empty());
-        StatePolicy<Opaque, OpaqueMove> policy = new StatePolicy<>(Opaque.START, START_REASON,
-                Map.of(OpaqueMove.FINISH, NOTHING_TO_FINISH));
+        StatePolicy<Opaque, OpaqueMove> policy = new StatePolicy<>(Opaque.START, EngineReason.of(START_REASON),
+                Map.of(OpaqueMove.FINISH, EngineReason.of(NOTHING_TO_FINISH)));
         WatchSpec<Box, Opaque, OpaqueMove, Box, Opaque, OpaqueMove> watch = new WatchSpec<>(Opaque.START,
                 MachineKey.of(Box.class, Opaque.class, OpaqueMove.class), (Box box) -> List.of(),
                 (Box peer) -> Optional.<Box>empty(),
@@ -161,7 +162,7 @@ class ConstantNamesTest {
                                 PeerView<Box, Opaque, OpaqueMove> view) -> false), OpaqueMove.GO)));
         assertEquals(OpaqueMove.BACK, rule.transition());
         assertEquals(OpaqueMove.GO, spec.transition());
-        assertEquals(START_REASON, policy.reasonFor(OpaqueMove.GO));
+        assertEquals(START_REASON, policy.reasonFor(OpaqueMove.GO).text());
         assertEquals(Opaque.START, watch.state());
     }
 
@@ -220,7 +221,7 @@ class ConstantNamesTest {
                         List.of(IllegalStateException.class, IllegalStateException.class), false)).getMessage());
         assertEquals("the policy of START has a blank reason",
                 assertThrows(IllegalArgumentException.class, () -> new StatePolicy<Shown, ShownMove>(Shown.START,
-                        " ", Map.of())).getMessage());
+                        EngineReason.of(" "), Map.of())).getMessage());
         assertEquals("the watch of START has no rules",
                 assertThrows(IllegalArgumentException.class, () -> new WatchSpec<Box, Shown, ShownMove, Box, Shown,
                         ShownMove>(Shown.START, SHOWN, (Box box) -> List.of(), (Box peer) -> Optional.<Box>empty(),

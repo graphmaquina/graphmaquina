@@ -56,7 +56,7 @@ class ExternalEdgeTest {
                 machine.execute(doc, ARCHIVE).asRejected().orElseThrow();
 
         assertEquals(RejectionKind.NO_TRANSITION, rejected.kind());
-        assertEquals(PUBLICATION_ARCHIVED, rejected.reason());
+        assertEquals(PUBLICATION_ARCHIVED, rejected.reason().text());
         assertEquals(PUBLISHED, doc.status());
     }
 
@@ -68,7 +68,7 @@ class ExternalEdgeTest {
                 machine.eligibility(new Doc(1, PUBLISHED), ARCHIVE).asIneligible().orElseThrow();
 
         assertEquals(RejectionKind.NO_TRANSITION, refused.kind());
-        assertEquals(PUBLICATION_ARCHIVED, refused.reason());
+        assertEquals(PUBLICATION_ARCHIVED, refused.reason().text());
     }
 
     @Test
@@ -78,6 +78,6 @@ class ExternalEdgeTest {
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
                 machine.execute(new Doc(1, ARCHIVED), SUBMIT).asRejected().orElseThrow();
 
-        assertEquals(ARCHIVED_IS_TERMINAL, rejected.reason());
+        assertEquals(ARCHIVED_IS_TERMINAL, rejected.reason().text());
     }
 }

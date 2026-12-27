@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.fixtures.CallbackNames;
+import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.ConditionName;
 import java.time.DayOfWeek;
@@ -66,7 +67,7 @@ class ValuesTest {
     @Test
     void guardResultRejectRequiresReason() {
         assertEquals(new GuardResult.Pass(), GuardResult.pass());
-        assertEquals(new GuardResult.Reject("x"), GuardResult.reject("x"));
+        assertEquals(new GuardResult.Reject(EngineReason.of("x"), Optional.empty()), GuardResult.reject("x"));
         assertThrows(IllegalArgumentException.class, () -> GuardResult.reject(""));
     }
 
@@ -89,8 +90,8 @@ class ValuesTest {
                 DayOfWeek.TUESDAY, List.of(), List.of());
         Outcome<String, DayOfWeek, Month> ignored =
                 new Outcome.Ignored<>(ENTITY, DayOfWeek.MONDAY, IgnoreReason.NO_RULE_MATCHED);
-        Outcome<String, DayOfWeek, Month> rejected = new Outcome.Rejected<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, NO,
-                RejectionKind.NO_TRANSITION, Optional.empty());
+        Outcome<String, DayOfWeek, Month> rejected = new Outcome.Rejected<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY,
+                EngineReason.of(NO), RejectionKind.NO_TRANSITION, Optional.empty());
         Outcome<String, DayOfWeek, Month> failed = new Outcome.Failed<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY,
                 DayOfWeek.TUESDAY, Month.MARCH, DayOfWeek.SUNDAY, DECLINED, Optional.empty(), List.of(), List.of());
         assertEquals(DayOfWeek.TUESDAY, applied.recordedState());
@@ -107,37 +108,29 @@ class ValuesTest {
     @Test
     void rejectionKindAndGuardAreConsistent() {
         assertThrows(IllegalArgumentException.class, () -> new Outcome.Rejected<String, DayOfWeek, Month>(ENTITY,
-                DayOfWeek.MONDAY, Month.JANUARY, NO, RejectionKind.NO_TRANSITION, Optional.of(CallbackNames.GUARD)));
+                DayOfWeek.MONDAY, Month.JANUARY, EngineReason.of(NO), RejectionKind.NO_TRANSITION,
+                Optional.of(CallbackNames.GUARD)));
         assertThrows(IllegalArgumentException.class, () -> new Outcome.Rejected<String, DayOfWeek, Month>(ENTITY,
-                DayOfWeek.MONDAY, Month.JANUARY, NO, RejectionKind.GUARD, Optional.empty()));
+                DayOfWeek.MONDAY, Month.JANUARY, EngineReason.of(NO), RejectionKind.GUARD, Optional.empty()));
     }
 
     @Test
     void statePolicyFallsBackToItsDefaultReason() {
-        StatePolicy<DayOfWeek, Month> policy = new StatePolicy<>(DayOfWeek.MONDAY, NOT_FROM_HERE,
-                Map.of(Month.JANUARY, "January is closed"));
-        assertEquals("January is closed", policy.reasonFor(Month.JANUARY));
-        assertEquals(NOT_FROM_HERE, policy.reasonFor(Month.MARCH));
+        StatePolicy<DayOfWeek, Month> policy = new StatePolicy<>(DayOfWeek.MONDAY, EngineReason.of(NOT_FROM_HERE),
+                Map.of(Month.JANUARY, EngineReason.of("January is closed")));
+        assertEquals("January is closed", policy.reasonFor(Month.JANUARY).text());
+        assertEquals(NOT_FROM_HERE, policy.reasonFor(Month.MARCH).text());
         assertThrows(IllegalArgumentException.class,
-                () -> new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, " ", Map.of()));
+                () -> new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, EngineReason.of(" "), Map.of()));
     }
 
     /** A reason declared for one identifier is read like the default one, so it is refused blank the same way. */
     @Test
     void statePolicyRefusesABlankReasonForAnIdentifier() {
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                () -> new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, NOT_FROM_HERE,
-                        Map.of(Month.JANUARY, "  ")));
+                () -> new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, EngineReason.of(NOT_FROM_HERE),
+                        Map.of(Month.JANUARY, EngineReason.of("  "))));
         assertEquals("the policy of MONDAY has a blank reason", error.getMessage());
-    }
-
-    /** The reason is what the caller reads about a refusal: a blank one says nothing. */
-    @Test
-    void rejectedRefusesABlankReason() {
-        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                () -> new Outcome.Rejected<String, DayOfWeek, Month>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, " ",
-                        RejectionKind.NO_TRANSITION, Optional.empty()));
-        assertEquals(BLANK_REASON, error.getMessage());
     }
 
     /** The reason is what the caller reads about a routed failure: a blank one says nothing. */

@@ -115,7 +115,7 @@ class GraphRuntimeTest {
             assertInstanceOf(Outcome.Rejected.class, result);
             Outcome.Rejected<Ticket,State,Id> rejected = (Outcome.Rejected<Ticket,State,Id>) result;
             assertEquals(RejectionKind.NO_TRANSITION, rejected.kind());
-            assertEquals(TicketMachineFixture.SUBMIT_FIRST, rejected.reason());
+            assertEquals(TicketMachineFixture.SUBMIT_FIRST, rejected.reason().text());
             assertEquals(Optional.empty(), rejected.guard());
             assertEquals(Optional.of(APPROVE), rejected.requestedTransition());
         }
@@ -127,9 +127,9 @@ class GraphRuntimeTest {
             .reject(OPEN, APPROVE, TicketMachineFixture.APPROVAL_REQUIRES_REVIEW).build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Outcome<Ticket,State,Id> approve = registry.of(KEY).execute(new Ticket(1, OPEN), APPROVE);
-            assertEquals("approval requires review", ((Outcome.Rejected<Ticket,State,Id>) approve).reason());
+            assertEquals("approval requires review", ((Outcome.Rejected<Ticket,State,Id>) approve).reason().text());
             Outcome<Ticket,State,Id> auto = registry.of(KEY).execute(new Ticket(2, OPEN), AUTO_APPROVE);
-            assertEquals(TicketMachineFixture.SUBMIT_FIRST, ((Outcome.Rejected<Ticket,State,Id>) auto).reason());
+            assertEquals(TicketMachineFixture.SUBMIT_FIRST, ((Outcome.Rejected<Ticket,State,Id>) auto).reason().text());
         }
     }
 
@@ -164,7 +164,7 @@ class GraphRuntimeTest {
             Outcome.Rejected<Ticket,State,Id> rejected = (Outcome.Rejected<Ticket,State,Id>) result;
             assertEquals(RejectionKind.GUARD, rejected.kind());
             assertEquals(Optional.of(Names.NEVER_ADMITS), rejected.guard());
-            assertEquals(NOT_AUTOMATIC, rejected.reason());
+            assertEquals(NOT_AUTOMATIC, rejected.reason().text());
             assertTrue(ticket.calls.isEmpty());
             assertEquals(REVIEW, ticket.state);
         }

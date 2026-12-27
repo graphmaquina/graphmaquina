@@ -191,7 +191,7 @@ record ButtonState(boolean enabled, String hint) {
 
     static String hintFor(Eligibility.Ineligible<Order, OrderStatus, OrderTransition> refused) {
         return switch (refused.kind()) {
-            case NO_TRANSITION, GUARD -> refused.reason();
+            case NO_TRANSITION, GUARD -> refused.explanation().orElseThrow();
             case DETACHED, RESERVED_EXIT -> "not available for this order now";
         };
     }

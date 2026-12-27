@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.internal.FailureTypes;
 import java.io.IOException;
 import java.time.DayOfWeek;
@@ -299,8 +300,9 @@ class OutcomeAccessorsTest {
     /** A guard rejection names its guard and an absent edge does not, as the record requires. */
     private static Outcome<String, DayOfWeek, Month> rejected(RejectionKind kind) {
         boolean guard = kind == RejectionKind.GUARD;
-        return new Outcome.Rejected<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, guard ? GATE_CLOSED : NOT_FROM_HERE,
-                kind, guard ? Optional.of(GATE) : Optional.empty());
+        return new Outcome.Rejected<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY,
+                EngineReason.of(guard ? GATE_CLOSED : NOT_FROM_HERE), kind,
+                guard ? Optional.of(GATE) : Optional.empty());
     }
 
     private static Outcome<String, DayOfWeek, Month> failed(Optional<Throwable> cause) {
@@ -323,9 +325,9 @@ class OutcomeAccessorsTest {
     /** Two candidates of an advance, refused by a guard and as detached, in that order. */
     private static List<Eligibility.Ineligible<String, DayOfWeek, Month>> candidates() {
         return List.of(
-                new Eligibility.Ineligible<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, GATE_CLOSED,
-                        RejectionKind.GUARD, Optional.of(GATE)),
-                new Eligibility.Ineligible<>(ENTITY, DayOfWeek.MONDAY, Month.MARCH, NOT_HELD_IN_MONDAY,
-                        RejectionKind.DETACHED, Optional.empty()));
+                new Eligibility.Ineligible<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, EngineReason.of(GATE_CLOSED),
+                        Optional.empty(), RejectionKind.GUARD, Optional.of(GATE)),
+                new Eligibility.Ineligible<>(ENTITY, DayOfWeek.MONDAY, Month.MARCH, EngineReason.of(NOT_HELD_IN_MONDAY),
+                        Optional.empty(), RejectionKind.DETACHED, Optional.empty()));
     }
 }

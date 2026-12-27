@@ -20,7 +20,6 @@ import static io.github.graphmaquina.fixtures.DocNames.SUBMIT;
 import static io.github.graphmaquina.fixtures.LetterEdges.GO;
 import static io.github.graphmaquina.fixtures.LetterEdges.Y;
 import static io.github.graphmaquina.fixtures.Letters.A;
-import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -34,7 +33,6 @@ import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -93,10 +91,10 @@ class MachineOutlineValidatorTest {
     }
 
     @Test
-    void duplicateKeysAndBlankReasonsAreReportedOnTheOutlineToo() {
-        MachineOutline outline = DocOutlines.withDuplicatesAndABlankReason();
-        assertEquals(List.of(DiagnosticCode.SG102, DiagnosticCode.SG102, DiagnosticCode.SG103,
-                DiagnosticCode.SG702), codes(MachineOutlineValidator.validate(outline)));
+    void duplicateKeysAreReportedOnTheOutlineToo() {
+        MachineOutline outline = DocOutlines.withDuplicates();
+        assertEquals(List.of(DiagnosticCode.SG102, DiagnosticCode.SG102, DiagnosticCode.SG702),
+                codes(MachineOutlineValidator.validate(outline)));
     }
 
     /**
@@ -130,7 +128,7 @@ class MachineOutlineValidatorTest {
         assertEquals(List.of(DiagnosticCode.SG401), codes(MachineOutlineValidator.validate(watched)));
 
         MachineOutline rejecting = slashed(
-                List.of(new PolicyOutline(A, WHY, Map.of(X_SLASH_Y, "not from A")), policies.get(1), policies.get(2)),
+                List.of(new PolicyOutline(A, Set.of(X_SLASH_Y)), policies.get(1), policies.get(2)),
                 List.of(), move(A, GO, A_SLASH_X), move(A_SLASH_X, Y, END));
         assertEquals(List.of(), MachineOutlineValidator.validate(rejecting));
 

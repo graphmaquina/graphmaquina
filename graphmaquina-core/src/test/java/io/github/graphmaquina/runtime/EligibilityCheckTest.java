@@ -52,6 +52,7 @@ import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GuardProbe;
+import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
@@ -104,8 +105,8 @@ class EligibilityCheckTest {
 
     /** The answer a GUARD refusal of SUBMIT from DRAFT gives for {@code doc}. */
     private static Eligibility<Doc, DocStatus, DocTransition> refusedBy(Doc doc, GuardName guard, String reason) {
-        return new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, reason, RejectionKind.GUARD,
-                Optional.of(guard));
+        return new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, EngineReason.of(reason), Optional.empty(),
+                RejectionKind.GUARD, Optional.of(guard));
     }
 
     /** A state, an identifier that has no edge from it, and the reason of the state's policy. */
@@ -118,8 +119,8 @@ class EligibilityCheckTest {
     @MethodSource("missingEdges")
     void noEdgeAnswersThePolicyReason(DocStatus state, DocTransition id, String reason) {
         Doc doc = new Doc(1, state);
-        assertEquals(new Eligibility.Ineligible<>(doc, state, id, reason, RejectionKind.NO_TRANSITION,
-                Optional.empty()), plain().eligibility(doc, id));
+        assertEquals(new Eligibility.Ineligible<>(doc, state, id, EngineReason.of(reason), Optional.empty(),
+                RejectionKind.NO_TRANSITION, Optional.empty()), plain().eligibility(doc, id));
     }
 
     @Test
@@ -131,8 +132,8 @@ class EligibilityCheckTest {
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
         Doc doc = new Doc(1, REVIEW);
-        assertEquals(new Eligibility.Ineligible<>(doc, REVIEW, SUBMIT, ALREADY_IN_REVIEW,
-                RejectionKind.NO_TRANSITION, Optional.empty()),
+        assertEquals(new Eligibility.Ineligible<>(doc, REVIEW, SUBMIT, EngineReason.of(ALREADY_IN_REVIEW),
+                Optional.empty(), RejectionKind.NO_TRANSITION, Optional.empty()),
                 DocMachines.registry(graph).of(DOCS).eligibility(doc, SUBMIT));
     }
 

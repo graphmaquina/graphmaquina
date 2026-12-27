@@ -135,7 +135,7 @@ class GraphBuilderTest {
         assertEquals(PUBLISH_ACTION,
                 graph.findTransition(REVIEW, PUBLISH).orElseThrow().action().orElseThrow().name());
         assertTrue(graph.findTransition(DRAFT, PUBLISH).isEmpty());
-        assertEquals("a draft only goes to review", graph.policy(DRAFT).reasonFor(PUBLISH));
+        assertEquals("a draft only goes to review", graph.policy(DRAFT).reasonFor(PUBLISH).text());
         assertEquals(List.of(PUBLISH, SEND_BACK),
                 graph.outgoingFrom(REVIEW).stream()
                         .map((TransitionSpec<Doc, DocStatus, DocTransition> spec) -> spec.transition()).toList());
@@ -320,7 +320,7 @@ class GraphBuilderTest {
         assertTrue(error.getMessage().startsWith("key"), error.getMessage());
         assertTrue(assertThrows(NullPointerException.class, () -> base().transition(SUBMIT, DRAFT, null))
                 .getMessage().startsWith("to"));
-        assertTrue(assertThrows(NullPointerException.class, () -> base().statePolicy(DRAFT, null))
+        assertTrue(assertThrows(NullPointerException.class, () -> base().statePolicy(DRAFT, (String) null))
                 .getMessage().startsWith("otherwise"));
         assertTrue(assertThrows(NullPointerException.class, () -> base().reject(DRAFT, null, WHY))
                 .getMessage().startsWith("transition"));

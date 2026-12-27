@@ -86,6 +86,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Fatal;
+import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.internal.FrozenFlow;
 import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
@@ -219,8 +220,8 @@ class FlowDeliveryTest {
             assertSame(FlowView.empty(), first.flow());
             assertEquals(first, second);
             assertEquals(first.hashCode(), second.hashCode());
-            assertEquals(new Outcome.Rejected<>(doc, DRAFT, SUBMIT, "nothing to review", RejectionKind.GUARD,
-                    Optional.of(READY_GUARD)), first);
+            assertEquals(new Outcome.Rejected<>(doc, DRAFT, SUBMIT, EngineReason.of("nothing to review"),
+                    RejectionKind.GUARD, Optional.of(READY_GUARD)), first);
             Outcome<Doc, DocStatus, DocTransition> unread = machine.execute(doc, DISCARD);
             assertEquals(RejectionKind.GUARD, unread.asRejected().orElseThrow().kind());
             assertSame(FlowView.empty(), unread.flow());

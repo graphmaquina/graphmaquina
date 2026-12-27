@@ -17,6 +17,7 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.EligibilityAssert;
@@ -349,12 +350,12 @@ class EligibilityAssertionsTest {
     }
 
     private static Eligibility<Entity, State, Id> guardRejected(GuardName guard) {
-        return new Eligibility.Ineligible<>(entity(State.NEW), State.NEW, Id.PREPARE, Reason.NOT_READY.text(),
-                RejectionKind.GUARD, Optional.of(guard));
+        return new Eligibility.Ineligible<>(entity(State.NEW), State.NEW, Id.PREPARE,
+                EngineReason.of(Reason.NOT_READY.text()), Optional.empty(), RejectionKind.GUARD, Optional.of(guard));
     }
 
     private static Eligibility<Entity, State, Id> ineligible(Reason reason, RejectionKind kind) {
-        return new Eligibility.Ineligible<>(entity(State.NEW), State.NEW, Id.PREPARE, reason.text(), kind,
-                Optional.empty());
+        return new Eligibility.Ineligible<>(entity(State.NEW), State.NEW, Id.PREPARE, EngineReason.of(reason.text()),
+                Optional.empty(), kind, Optional.empty());
     }
 }

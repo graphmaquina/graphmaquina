@@ -63,7 +63,7 @@ public final class RejectedOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>
     }
 
     public RejectedOutcomeAssert<E, S, T> hasReason(@NonNull String expectedReason) {
-        Checks.equal(context, FixedProperty.REASON, expectedReason, rejected.reason());
+        Checks.equal(context, FixedProperty.REASON, expectedReason, rejected.reason().text());
         return this;
     }
 }

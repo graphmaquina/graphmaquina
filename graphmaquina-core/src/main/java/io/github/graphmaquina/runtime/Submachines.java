@@ -8,6 +8,7 @@ import io.github.graphmaquina.error.CascadeDepthExceededException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.internal.DiagnosticMessages;
 import io.github.graphmaquina.internal.EdgeTexts;
+import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.internal.Interrupts;
 import io.github.graphmaquina.internal.StateMember;
 import io.github.graphmaquina.internal.Subject;
@@ -16,7 +17,6 @@ import io.github.graphmaquina.name.StateName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.StringJoiner;
 
 /**
  * Sub-machine composition inside a call: the binding check of a child's step, the start of the child that a hop into
@@ -30,7 +30,7 @@ final class Submachines {
      * What the binding check found for a child's step: the binding that holds the child, or, when some binding found
      * a parent and none holds the child, the reason of the DETACHED rejection. Both are empty for a free child.
      */
-    record BindingCheck(Optional<Holder> holder, Optional<String> detachedReason) { }
+    record BindingCheck(Optional<Holder> holder, Optional<EngineReason> detachedReason) { }
 
     /**
      * The binding that holds a child for one step, the parent it found, registered in the unit of work, and the size
@@ -263,11 +263,7 @@ final class Submachines {
         if (active.isPresent() || found.isEmpty()) {
             return new BindingCheck(active, Optional.empty());
         }
-        StringJoiner reason = new StringJoiner(" or ", "no parent holds it in ", "");
-        for (Enum<?> node : found) {
-            reason.add(node.name());
-        }
-        return new BindingCheck(Optional.empty(), Optional.of(reason.toString()));
+        return new BindingCheck(Optional.empty(), Optional.of(EngineReason.detached(found)));
     }
 
     /**

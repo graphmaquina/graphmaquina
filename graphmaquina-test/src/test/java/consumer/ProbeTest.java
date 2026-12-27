@@ -560,7 +560,7 @@ class ProbeTest {
         }
         Map<Entity, Integer> served = serveConcurrently((Entity entity) -> {
             GuardResult.Reject verdict = (GuardResult.Reject) guard.test(new EntryContext(entity));
-            return ordinalOf(verdict.reason());
+            return ordinalOf(verdict.reason().text());
         });
         assertEveryCallWasServedItsOwnPosition(guard.calls(), trace, GuardCall::entity, served);
     }

@@ -24,7 +24,7 @@ class ChecksTest {
         GuardResult result = GuardResult.reject(Reason.NOT_READY.text());
         GuardResult.Reject reject = Checks.narrow(CONTEXT, FixedProperty.KIND, GuardResult.Reject.class, result);
         assertSame(result, reject);
-        assertEquals(Reason.NOT_READY.text(), reject.reason());
+        assertEquals(Reason.NOT_READY.text(), reject.reason().text());
     }
 
     @Test

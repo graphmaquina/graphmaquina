@@ -14,8 +14,8 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
- * How the library prints a value whose {@code toString()} the application wrote, a failure or a flow value, and an
- * identity after its machine key: printing never fails for it.
+ * How the library prints a value whose {@code toString()} the application wrote, a failure or a flow value, an identity
+ * after its machine key, and the text of a refusal: printing fails only for an Error that one of them throws.
  */
 class TextsTest {
 
@@ -66,6 +66,24 @@ class TextsTest {
         assertSame(fatal, assertThrows(AssertionError.class, () -> Texts.show(new Printed(() -> {
             throw fatal;
         }))));
+    }
+
+    @Test
+    void theTextOfARefusalPrintsAsItIsOrAsAMarker() {
+        assertEquals(VALUE, Texts.showText(() -> VALUE));
+        assertEquals(" ", Texts.showText(() -> " "));
+        assertEquals("<text returned null>", Texts.showText(() -> null));
+        assertEquals("<text threw java.lang.IllegalStateException>", Texts.showText(() -> {
+            throw new IllegalStateException(UNPRINTABLE);
+        }));
+    }
+
+    @Test
+    void anErrorFromTheTextOfARefusalPropagates() {
+        AssertionError fatal = new AssertionError(BROKEN_TO_STRING);
+        assertSame(fatal, assertThrows(AssertionError.class, () -> Texts.showText(() -> {
+            throw fatal;
+        })));
     }
 
     @Test

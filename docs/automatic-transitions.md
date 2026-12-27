@@ -384,7 +384,7 @@ Outcome<Account, AccountStatus, AccountTransition> outcome = accounts.setPasswor
 
 assertEquals(INFO_SET, account.status());
 Outcome.Ignored<?, ?, ?> block = outcome.automaticBlock().orElseThrow();
-assertEquals("address is incomplete", block.rejections().getFirst().reason());
+assertEquals("address is incomplete", block.rejections().getFirst().reason().text());
 assertThat(outcome).isApplied().automaticBlock().hasReason(IgnoreReason.NO_CANDIDATE_ADMITTED)
         .rejections().single().transition(COMPLETE_ADDRESS)
                 .isRejectedByGuardNamed(AccountActionsRefs.AddressComplete.NAME);
@@ -401,13 +401,13 @@ a guard. Otherwise it answers with the state the account reached. `theController
 public AccountStatus setPassword(Account account) {
     Outcome<Account, AccountStatus, AccountTransition> outcome = accounts.setPassword(account);
     if (outcome instanceof Outcome.Rejected<Account, AccountStatus, AccountTransition> rejected) {
-        throw new BadRequestException(rejected.reason());
+        throw new BadRequestException(rejected.reason().text());
     }
     outcome.automaticFailure().ifPresent((Outcome.Failed<?, ?, ?> failure) -> {
         throw new BadRequestException(failure.reason());
     });
     outcome.automaticBlock().ifPresent((Outcome.Ignored<?, ?, ?> block) -> {
-        throw new BadRequestException(block.rejections().getFirst().reason());
+        throw new BadRequestException(block.rejections().getFirst().reason().text());
     });
     return account.status();
 }

@@ -5,7 +5,6 @@ import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.stream.IntStream;
 
@@ -33,7 +32,7 @@ final class CirculantOutlines {
             for (int offset = 1; offset <= degree; offset++) {
                 transitions.add(OutlineParts.move(state(from), step(offset), state((from + offset) % vertices)));
             }
-            policies.add(new PolicyOutline(state(from), "no edge with that identifier leaves s" + from, Map.of()));
+            policies.add(new PolicyOutline(state(from), Set.of()));
         }
         Set<StateName> cycleAllowed = allowed ? Set.copyOf(states) : Set.of();
         return new MachineOutline(new MachineName("circulant"), states, catalog, state(0), Set.of(), cycleAllowed,

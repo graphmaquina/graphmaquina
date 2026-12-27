@@ -4,12 +4,14 @@ import io.github.graphmaquina.api.ActionRef;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardRef;
 import io.github.graphmaquina.api.RecoveryRule;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StatePolicy;
 import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.api.WatchRule;
 import io.github.graphmaquina.api.WatchSpec;
 import io.github.graphmaquina.internal.EdgeTexts;
+import io.github.graphmaquina.internal.Reasons;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
@@ -131,9 +133,10 @@ public record GraphView(@NonNull MachineName name, @NonNull StateName initial, @
         for (S state : definition.graph().nodes()) {
             StatePolicy<S, T> policy = definition.policy(state);
             Map<TransitionName, String> rejectionReasons = new LinkedHashMap<>();
-            policy.rejectionReasons().forEach((T transition, String reason) ->
-                    rejectionReasons.put(TransitionName.of(transition), reason));
-            policies.add(new PolicyView(StateName.of(state), policy.otherwise(), rejectionReasons));
+            policy.rejectionReasons().forEach((T transition, RejectionReason reason) ->
+                    rejectionReasons.put(TransitionName.of(transition), Reasons.text(reason, Optional.empty())));
+            policies.add(new PolicyView(StateName.of(state), Reasons.text(policy.otherwise(), Optional.empty()),
+                    rejectionReasons));
         }
         return policies;
     }

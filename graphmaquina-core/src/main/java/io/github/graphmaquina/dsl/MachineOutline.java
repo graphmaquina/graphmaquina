@@ -129,7 +129,7 @@ public record MachineOutline(@NonNull MachineName name, @NonNull List<StateName>
             List<TransitionName> catalog, Set<TransitionName> transitionNames, List<PolicyOutline> policies) {
         for (PolicyOutline policy : policies) {
             requireDeclared(name, states, stateNames, policy.state(), Role.POLICY_STATE);
-            for (TransitionName rejected : policy.rejectionReasons().keySet()) {
+            for (TransitionName rejected : policy.rejected()) {
                 requireDeclared(name, catalog, transitionNames, rejected, Role.POLICY_REJECTION);
             }
         }

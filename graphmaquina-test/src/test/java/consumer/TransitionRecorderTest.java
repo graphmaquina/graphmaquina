@@ -26,6 +26,7 @@ import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.TransitionContext;
+import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.GraphAssertionError;
@@ -349,7 +350,7 @@ class TransitionRecorderTest {
         complete(recorder, TestDomain.KEY, new Outcome.Failed<>(entity, State.NEW, Id.PREPARE, State.READY,
                 Id.RECOVER, State.FAILED, Reason.BOOM.text(), Optional.empty(), List.of(), List.of()));
         complete(recorder, TestDomain.KEY,
-                new Outcome.Rejected<>(entity, State.NEW, Id.PREPARE, Reason.NOT_READY.text(),
+                new Outcome.Rejected<>(entity, State.NEW, Id.PREPARE, EngineReason.of(Reason.NOT_READY.text()),
                 RejectionKind.GUARD, Optional.of(FIRST_GUARD)));
         complete(recorder, TestDomain.KEY, ignored(entity));
         OutcomeSequenceAssert<Entity, State, Id> view =

@@ -81,7 +81,7 @@ class GateEdgeTest {
         Eligibility.Ineligible<Doc, DocStatus, DocTransition> refused =
                 machine.eligibility(locked, RETOUCH).asIneligible().orElseThrow();
         assertEquals(RejectionKind.GUARD, refused.kind());
-        assertEquals("the doc is locked", refused.reason());
+        assertEquals("the doc is locked", refused.reason().text());
         Eligibility.Ineligible<Doc, DocStatus, DocTransition> draft =
                 machine.eligibility(new Doc(1, DRAFT), RETOUCH).asIneligible().orElseThrow();
         assertEquals(RejectionKind.NO_TRANSITION, draft.kind());
@@ -95,7 +95,7 @@ class GateEdgeTest {
                 machine().execute(doc, RETOUCH).asRejected().orElseThrow();
 
         assertEquals(RejectionKind.NO_TRANSITION, rejected.kind());
-        assertEquals(REVIEW_PUBLISHED, rejected.reason());
+        assertEquals(REVIEW_PUBLISHED, rejected.reason().text());
         assertEquals(REVIEW, doc.status());
     }
 

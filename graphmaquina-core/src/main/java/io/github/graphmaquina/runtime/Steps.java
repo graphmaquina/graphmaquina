@@ -4,16 +4,16 @@ import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.FlowEntry;
 import io.github.graphmaquina.api.GuardRef;
 import io.github.graphmaquina.api.GuardResult;
-import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.error.StateMachineException;
 import io.github.graphmaquina.internal.EdgeTexts;
+import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.internal.Interrupts;
+import io.github.graphmaquina.internal.Reasons;
 import io.github.graphmaquina.internal.Subject;
 import io.github.graphmaquina.internal.Texts;
-import io.github.graphmaquina.name.GuardName;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 import lombok.RequiredArgsConstructor;
@@ -146,8 +146,8 @@ final class Steps {
                 Submachines.BindingCheck check = Submachines.checkBindings(tx, machine, ref, entity, from, id, depth);
                 traceCheck(tx, ref, depth, check);
                 if (check.detachedReason().isPresent()) {
-                    return rejected(tx, machine, ref, from, id, Optional.empty(), depth, check.detachedReason().get(),
-                            RejectionKind.DETACHED, Optional.empty(), exitOf);
+                    return rejected(tx, machine, ref, from, id, Optional.empty(), depth,
+                            Refusal.detached(check.detachedReason().get()), exitOf);
                 }
                 holder = check.holder();
             }
@@ -161,8 +161,7 @@ final class Steps {
             }
             if (exitOf.isEmpty() && isReservedExit(machine, from, id)) {
                 return rejected(tx, machine, ref, from, id, Optional.of(transition.to()), depth,
-                        id.name() + " leaves " + from.name() + " only when its sub-machine ends",
-                        RejectionKind.RESERVED_EXIT, Optional.empty(), exitOf);
+                        Refusal.reservedExit(EngineReason.reservedExit(id, from)), exitOf);
             }
             StepResult<S, T> result =
                     runEdge(tx, machine, ref, entity, from, transition, depth, input, exitOf, admitOnly);
@@ -254,7 +253,7 @@ final class Steps {
         if (check.detachedReason().isPresent()) {
             if (tx.log().trace()) {
                 tx.log().trace(depth, "detached " + CallLog.show(ref)
-                        + LogField.showReason(check.detachedReason().get()));
+                        + LogField.showReason(check.detachedReason().get().text()));
             }
         } else if (check.holder().isPresent() && tx.log().trace()) {
             tx.log().trace(depth, "binding " + CallLog.show(ref)
@@ -275,7 +274,7 @@ final class Steps {
             tx.log().trace(depth, noEdge(ref, from, id));
         }
         return rejected(tx, machine, ref, from, id, Optional.empty(), depth,
-                machine.definition().policy(from).reasonFor(id), RejectionKind.NO_TRANSITION, Optional.empty(), exitOf);
+                Refusal.noTransition(machine.definition().policy(from).reasonFor(id)), exitOf);
     }
 
     /** The text of the TRACE line of a step that found no edge: {@code no-edge <ref> <from> <T>}. */
@@ -322,7 +321,7 @@ final class Steps {
                 GuardResult verdict = evaluateGuard(tx, machine, ref, transition, depth, guard, guardContext);
                 if (verdict instanceof GuardResult.Reject reject) {
                     return rejected(tx, machine, ref, from, transition.transition(), Optional.of(transition.to()),
-                            depth, reject.reason(), RejectionKind.GUARD, Optional.of(guard.name()), exitOf);
+                            depth, Refusal.byGuard(guard.name(), reject), exitOf);
                 }
             }
             // An admit-only step stops once its guards passed: no ACTION, no hop, no action. Sharing the last return
@@ -410,7 +409,7 @@ final class Steps {
         }
         if (tx.log().trace()) {
             String said = verdict instanceof GuardResult.Reject reject
-                    ? " REJECT" + LogField.showReason(reject.reason()) : " PASS";
+                    ? " REJECT" + LogField.showReason(Reasons.text(reject.reason(), reject.detail())) : " PASS";
             tx.log().trace(depth, CallLog.showGuard(guard.name()) + said + LogField.showElapsed(started));
         }
         return verdict;
@@ -518,24 +517,14 @@ final class Steps {
      */
     private static <E, S extends Enum<S>, T extends Enum<T>> StepResult<S, T> rejected(
             Transaction tx, DefaultStateMachine<E, S, T> machine, EntityRef ref, S from, T id, Optional<S> to,
-            int depth, String reason, RejectionKind kind, Optional<GuardName> guard, Optional<ExitOf> exitOf) {
+            int depth, Refusal refusal, Optional<ExitOf> exitOf) {
         if (depth == 0) {
-            return new StepResult.Rejected<>(from, id, reason, kind, guard);
-        }
-        // Not a switch, as in Transaction.statesWritten.
-        String who;
-        if (kind == RejectionKind.NO_TRANSITION) {
-            who = "no such transition";
-        } else if (kind == RejectionKind.GUARD) {
-            who = CallLog.showGuard(guard.orElseThrow());
-        } else if (kind == RejectionKind.DETACHED) {
-            who = "detached sub-machine";
-        } else {
-            who = "reserved exit";
+            return new StepResult.Rejected<>(from, id, refusal);
         }
         String inside = exitOf.isPresent() ? "the exit of " + exitOf.get().node().name() : "a cascade";
         throw tx.abort(machine, ref, from, Optional.of(id), to.map((S state) -> (Enum<?>) state), Optional.empty(),
-                depth, "rejected inside " + inside + " by " + who + ": " + reason, Optional.empty());
+                depth, "rejected inside " + inside + " by " + refusal.describeSource() + ": " + refusal.text(),
+                Optional.empty());
     }
 
     /** The state of {@code entity}: its pending one in the unit of work, else what its machine's getter reads. */

@@ -33,6 +33,7 @@ import io.github.graphmaquina.fixtures.Fatal;
 import io.github.graphmaquina.fixtures.LibraryLog;
 import io.github.graphmaquina.fixtures.LogMark;
 import io.github.graphmaquina.fixtures.Sneaky;
+import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.runtime.EligibilityLogTest.TitledDoc;
 import java.io.IOException;
 import java.time.Duration;
@@ -135,8 +136,8 @@ class EligibilityLogBackendTest {
     @Test
     void aBackendThatThrowsARuntimeExceptionNeverChangesARejection() {
         run(diskFull(), TitledDoc.D2, (Scene scene) ->
-                assertEquals(new Eligibility.Ineligible<>(scene.doc(), DRAFT, SUBMIT, NEEDS_TITLE,
-                        RejectionKind.GUARD, Optional.of(HAS_TITLE)), scene.check()));
+                assertEquals(new Eligibility.Ineligible<>(scene.doc(), DRAFT, SUBMIT, EngineReason.of(NEEDS_TITLE),
+                        Optional.empty(), RejectionKind.GUARD, Optional.of(HAS_TITLE)), scene.check()));
     }
 
     @Test

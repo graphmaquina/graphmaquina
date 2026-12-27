@@ -16,6 +16,7 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.ChoiceEligibilityAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
@@ -229,8 +230,8 @@ class ChoiceEligibilityAssertionsTest {
     private static ChoiceEligibility<Entity, State, Id> chosen() {
         Entity entity = entity(State.READY);
         return new ChoiceEligibility.Chosen<>(entity, State.READY, Id.FINISH, List.of(
-                new Eligibility.Ineligible<>(entity, State.READY, Id.PREPARE, FINISH_ONLY.text(),
-                        RejectionKind.NO_TRANSITION, Optional.empty())));
+                new Eligibility.Ineligible<>(entity, State.READY, Id.PREPARE, EngineReason.of(FINISH_ONLY.text()),
+                        Optional.empty(), RejectionKind.NO_TRANSITION, Optional.empty())));
     }
 
     /** {@code PREPARE} chosen from {@code NEW}, as the first candidate. */
@@ -242,10 +243,10 @@ class ChoiceEligibilityAssertionsTest {
     private static ChoiceEligibility<Entity, State, Id> noneAdmitted() {
         Entity entity = entity(State.READY);
         return new ChoiceEligibility.NoneAdmitted<>(entity, State.READY, List.of(
-                new Eligibility.Ineligible<>(entity, State.READY, Id.FINISH, Reason.NOT_PAID.text(),
-                        RejectionKind.GUARD,
+                new Eligibility.Ineligible<>(entity, State.READY, Id.FINISH, EngineReason.of(Reason.NOT_PAID.text()),
+                        Optional.empty(), RejectionKind.GUARD,
                         Optional.of(PAID_GUARD)),
-                new Eligibility.Ineligible<>(entity, State.READY, Id.RECOVER, FINISH_ONLY.text(),
-                        RejectionKind.NO_TRANSITION, Optional.empty())));
+                new Eligibility.Ineligible<>(entity, State.READY, Id.RECOVER, EngineReason.of(FINISH_ONLY.text()),
+                        Optional.empty(), RejectionKind.NO_TRANSITION, Optional.empty())));
     }
 }

@@ -75,7 +75,7 @@ class OnboardingFlowTest {
 
         assertEquals(INFO_SET, account.status());
         Outcome.Ignored<?, ?, ?> block = outcome.automaticBlock().orElseThrow();
-        assertEquals("address is incomplete", block.rejections().getFirst().reason());
+        assertEquals("address is incomplete", block.rejections().getFirst().reason().text());
         assertThat(outcome).isApplied().automaticBlock().hasReason(IgnoreReason.NO_CANDIDATE_ADMITTED)
                 .rejections().single().transition(COMPLETE_ADDRESS)
                         .isRejectedByGuardNamed(AccountActionsRefs.AddressComplete.NAME);

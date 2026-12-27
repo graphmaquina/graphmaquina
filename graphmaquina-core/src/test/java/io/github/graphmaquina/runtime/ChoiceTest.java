@@ -47,6 +47,7 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.ItemTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -137,10 +138,10 @@ class ChoiceTest {
         assertEquals(List.of(IgnoreReason.NO_CANDIDATE_ADMITTED, OutcomeCode.NO_CANDIDATE_ADMITTED, DRAFT),
                 List.of(ignored.reason(), ignored.code(), ignored.from()));
         assertEquals(List.of(
-                new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, DRAFT_NOT_READY, RejectionKind.GUARD,
-                        Optional.of(READY_GUARD)),
-                new Eligibility.Ineligible<>(doc, DRAFT, DISCARD, "the draft is kept", RejectionKind.GUARD,
-                        Optional.of(KEPT))), ignored.rejections());
+                new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, EngineReason.of(DRAFT_NOT_READY), Optional.empty(),
+                        RejectionKind.GUARD, Optional.of(READY_GUARD)),
+                new Eligibility.Ineligible<>(doc, DRAFT, DISCARD, EngineReason.of("the draft is kept"),
+                        Optional.empty(), RejectionKind.GUARD, Optional.of(KEPT))), ignored.rejections());
         assertEquals(Optional.of("no candidate was admitted: SUBMIT (GUARD Ready): the draft is not ready;"
                 + " DISCARD (GUARD kept): the draft is kept"), ignored.explanation());
         assertEquals(List.of(Optional.empty(), List.of(), FlowView.empty()),
@@ -159,10 +160,10 @@ class ChoiceTest {
         Outcome.Ignored<Doc, DocStatus, DocTransition> ignored =
                 machine.choose(review, List.of(SUBMIT, DISCARD)).asIgnored().orElseThrow();
         assertEquals(List.of(
-                new Eligibility.Ineligible<>(review, REVIEW, SUBMIT, REVIEW_PUBLISHED,
-                        RejectionKind.NO_TRANSITION, Optional.empty()),
-                new Eligibility.Ineligible<>(review, REVIEW, DISCARD, REVIEW_PUBLISHED,
-                        RejectionKind.NO_TRANSITION, Optional.empty())), ignored.rejections());
+                new Eligibility.Ineligible<>(review, REVIEW, SUBMIT, EngineReason.of(REVIEW_PUBLISHED),
+                        Optional.empty(), RejectionKind.NO_TRANSITION, Optional.empty()),
+                new Eligibility.Ineligible<>(review, REVIEW, DISCARD, EngineReason.of(REVIEW_PUBLISHED),
+                        Optional.empty(), RejectionKind.NO_TRANSITION, Optional.empty())), ignored.rejections());
         Doc draft = new Doc(2, DRAFT);
         assertEquals(Optional.of(SUBMIT), machine.choose(draft, List.of(PUBLISH, SUBMIT)).requestedTransition());
         assertEquals(List.of(REVIEW, REVIEW), List.of(review.status(), draft.status()));

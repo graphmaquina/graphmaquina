@@ -31,7 +31,7 @@ public final class GuardResultAssert {
 
     public GuardResultAssert hasReason(@NonNull String reason) {
         GuardResult.Reject reject = narrow(GuardResult.Reject.class);
-        Checks.equal(CONTEXT, FixedProperty.REASON, reason, reject.reason());
+        Checks.equal(CONTEXT, FixedProperty.REASON, reason, reject.reason().text());
         return this;
     }
 

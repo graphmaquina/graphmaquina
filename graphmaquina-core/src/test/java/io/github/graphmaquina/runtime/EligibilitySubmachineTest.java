@@ -50,6 +50,7 @@ import io.github.graphmaquina.fixtures.LibraryLog;
 import io.github.graphmaquina.fixtures.LogLines;
 import io.github.graphmaquina.fixtures.LogMark;
 import io.github.graphmaquina.fixtures.Refusal;
+import io.github.graphmaquina.internal.EngineReason;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -314,8 +315,8 @@ class EligibilitySubmachineTest {
         try (Scene scene = detached(AUTHORIZING)) {
             Eligibility<Payment, PaymentStatus, PaymentTransition> answer =
                     scene.payments().eligibility(scene.payment(), CAPTURE);
-            assertEquals(new Eligibility.Ineligible<>(scene.payment(), AUTHORIZING, CAPTURE, NOT_HELD_BY_A_BOOKING,
-                    DETACHED, Optional.empty()), answer);
+            assertEquals(new Eligibility.Ineligible<>(scene.payment(), AUTHORIZING, CAPTURE,
+                    EngineReason.of(NOT_HELD_BY_A_BOOKING), Optional.empty(), DETACHED, Optional.empty()), answer);
             assertEquals(AUTHORIZING, scene.payment().status());
             assertEquals(List.of(), scene.billing().paymentActions.calls);
         }
@@ -326,8 +327,8 @@ class EligibilitySubmachineTest {
         try (Scene scene = held()) {
             Eligibility<Booking, BookingStatus, BookingTransition> answer =
                     scene.bookings().eligibility(scene.booking(), DEPOSIT_PAID);
-            assertEquals(new Eligibility.Ineligible<>(scene.booking(), DEPOSIT, DEPOSIT_PAID, DEPOSIT_PAID_RESERVED,
-                    RESERVED_EXIT, Optional.empty()), answer);
+            assertEquals(new Eligibility.Ineligible<>(scene.booking(), DEPOSIT, DEPOSIT_PAID,
+                    EngineReason.of(DEPOSIT_PAID_RESERVED), Optional.empty(), RESERVED_EXIT, Optional.empty()), answer);
             assertNothingRan(scene);
         }
     }
@@ -359,8 +360,8 @@ class EligibilitySubmachineTest {
         try (Scene scene = scene(new Billing(), DEPOSIT, CAPTURED)) {
             Eligibility<Payment, PaymentStatus, PaymentTransition> answer =
                     scene.payments().eligibility(scene.payment(), CAPTURE);
-            assertEquals(new Eligibility.Ineligible<>(scene.payment(), CAPTURED, CAPTURE, ENDED_REASON,
-                    NO_TRANSITION, Optional.empty()), answer);
+            assertEquals(new Eligibility.Ineligible<>(scene.payment(), CAPTURED, CAPTURE, EngineReason.of(ENDED_REASON),
+                    Optional.empty(), NO_TRANSITION, Optional.empty()), answer);
             assertEquals(DEPOSIT, scene.booking().status());
             assertEquals(List.of(), scene.billing().hooks);
             assertEquals(0, scene.billing().settled.calls);

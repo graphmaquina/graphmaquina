@@ -210,7 +210,7 @@ class SingleMachineTest {
         assertInstanceOf(Outcome.Rejected.class, outcome);
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
                 (Outcome.Rejected<Doc, DocStatus, DocTransition>) outcome;
-        assertEquals("in review it can only be published or sent back", rejected.reason());
+        assertEquals("in review it can only be published or sent back", rejected.reason().text());
         assertEquals(Optional.empty(), rejected.guard());
         assertEquals(REVIEW, doc.status());
     }
@@ -225,7 +225,7 @@ class SingleMachineTest {
                 (Outcome.Rejected<Doc, DocStatus, DocTransition>) outcome;
         assertEquals(RejectionKind.GUARD, rejected.kind());
         assertEquals(Optional.of(G1), rejected.guard());
-        assertEquals("no title", rejected.reason());
+        assertEquals("no title", rejected.reason().text());
         assertEquals(1, g1.calls);
         assertEquals(0, g2.calls);
         assertEquals(List.of(), submit.calls);

@@ -251,7 +251,8 @@ final class CallLog {
             case Eligibility.Ineligible<?, ?, ?> ineligible -> debug("end verdict=INELIGIBLE transition="
                     + ineligible.transition().name() + LogField.showKind(ineligible.kind())
                     + LogField.showGuard(ineligible.guard()) + LogField.showState(ineligible.from()) + entityField()
-                    + LogField.showReason(ineligible.reason()) + LogField.showElapsed(startNanos));
+                    + LogField.showReason(ineligible.explanation().orElseThrow())
+                    + LogField.showElapsed(startNanos));
         }
     }
 

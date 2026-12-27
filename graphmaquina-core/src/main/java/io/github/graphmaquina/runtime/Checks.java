@@ -139,8 +139,8 @@ final class Checks {
     private static <E, S extends Enum<S>, T extends Enum<T>> Eligibility<E, S, T> verdict(
             E entity, T transition, StepResult<S, T> step) {
         if (step instanceof StepResult.Rejected<S, T> rejected) {
-            return new Eligibility.Ineligible<>(entity, rejected.from(), transition, rejected.reason(),
-                    rejected.kind(), rejected.guard());
+            return new Eligibility.Ineligible<>(entity, rejected.from(), transition, rejected.refusal().reason(),
+                    rejected.refusal().detail(), rejected.refusal().kind(), rejected.refusal().guard());
         }
         return new Eligibility.Eligible<>(entity, step.from(), transition);
     }

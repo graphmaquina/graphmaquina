@@ -282,7 +282,7 @@ static List<String> timeline(FlowView flow) {
             case FlowEntry.Start start -> start.start().child() + " started in "
                     + start.start().initial();
             case FlowEntry.Rejected rejected -> "rejected " + rejected.transition() + ": "
-                    + rejected.reason();
+                    + rejected.text();
             case FlowEntry.Failed failed -> "failed in " + failed.failure().phase() + ": "
                     + failed.failure().error().getMessage();
         };

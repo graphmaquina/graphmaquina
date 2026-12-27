@@ -20,6 +20,7 @@ import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.StateMachines;
@@ -73,7 +74,7 @@ class OutcomeAssertionsTest {
     void aGuardRejectionIsNotTheAbsenceOfAnEdge() {
         Entity entity = entity(State.NEW);
         Outcome<Entity, State, Id> rejected = new Outcome.Rejected<>(entity, State.NEW, Id.PREPARE,
-                Reason.NOT_READY.text(), RejectionKind.GUARD, Optional.of(FIRST_GUARD));
+                EngineReason.of(Reason.NOT_READY.text()), RejectionKind.GUARD, Optional.of(FIRST_GUARD));
         OutcomeAssert.assertThat(rejected).isRejected().isRejectedByGuardNamed(FIRST_GUARD);
         assertThrows(GraphAssertionError.class,
                 () -> OutcomeAssert.assertThat(rejected).isRejected().hasNoTransition());
@@ -528,7 +529,8 @@ class OutcomeAssertionsTest {
     void rejectedReasonIsComparedByValue() {
         Entity entity = entity(State.NEW);
         Outcome<Entity, State, Id> outcome = new Outcome.Rejected<>(entity, State.NEW, Id.PREPARE,
-                new StringBuilder(Reason.NOT_READY.text()).toString(), RejectionKind.NO_TRANSITION, Optional.empty());
+                EngineReason.of(new StringBuilder(Reason.NOT_READY.text()).toString()), RejectionKind.NO_TRANSITION,
+                Optional.empty());
         OutcomeAssert.assertThat(outcome).isRejected().hasReason(Reason.NOT_READY.text());
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> OutcomeAssert.assertThat(outcome).isRejected().hasReason(Reason.READY.text())),
@@ -773,7 +775,7 @@ class OutcomeAssertionsTest {
 
     /** An empty guard is the absence of an edge; a named one is a guard that rejected the edge it guards. */
     private static Outcome.Rejected<Entity, State, Id> rejected(Entity entity, Optional<GuardName> guard) {
-        return new Outcome.Rejected<>(entity, State.NEW, Id.PREPARE, Reason.NOT_READY.text(),
+        return new Outcome.Rejected<>(entity, State.NEW, Id.PREPARE, EngineReason.of(Reason.NOT_READY.text()),
                 guard.isPresent() ? RejectionKind.GUARD : RejectionKind.NO_TRANSITION, guard);
     }
 

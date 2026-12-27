@@ -1,7 +1,6 @@
 package io.github.graphmaquina.api;
 
 import static io.github.graphmaquina.fixtures.CallbackNames.REVIEWED;
-import static io.github.graphmaquina.fixtures.SharedTexts.BLANK_REASON;
 import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_ENTITY;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_KIND;
@@ -12,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.internal.EngineReason;
 import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
@@ -36,18 +36,10 @@ class EligibilityTest {
     private static final String NEEDS_REVIEW = "needs review";
 
     @Test
-    void ineligibleRefusesABlankReason() {
-        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                () -> new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, " ", RejectionKind.NO_TRANSITION,
-                        Optional.empty()));
-        assertEquals(BLANK_REASON, refused.getMessage());
-    }
-
-    @Test
     void aGuardRejectionNamesItsGuard() {
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                () -> new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, NEEDS_REVIEW, RejectionKind.GUARD,
-                        Optional.empty()));
+                () -> new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, EngineReason.of(NEEDS_REVIEW),
+                        Optional.empty(), RejectionKind.GUARD, Optional.empty()));
         assertEquals("a GUARD rejection names the guard that rejected", refused.getMessage());
     }
 
@@ -60,16 +52,16 @@ class EligibilityTest {
     @MethodSource("kindsWithoutAGuard")
     void onlyAGuardRejectionCarriesAGuard(RejectionKind kind) {
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                () -> new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, NEEDS_REVIEW, kind,
-                        Optional.of(REVIEWED)));
+                () -> new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, EngineReason.of(NEEDS_REVIEW),
+                        Optional.empty(), kind, Optional.of(REVIEWED)));
         assertEquals("a " + kind + " rejection carries no guard", refused.getMessage());
     }
 
     @Test
     void aGuardRejectionKeepsTheGuardThatRejected() {
         Eligibility.Ineligible<String, S, T> ineligible =
-                new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, NEEDS_REVIEW, RejectionKind.GUARD,
-                        Optional.of(REVIEWED));
+                new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, EngineReason.of(NEEDS_REVIEW), Optional.empty(),
+                        RejectionKind.GUARD, Optional.of(REVIEWED));
         assertEquals(RejectionKind.GUARD, ineligible.kind());
         assertEquals(Optional.of(REVIEWED), ineligible.guard());
     }
@@ -78,7 +70,8 @@ class EligibilityTest {
     @MethodSource("kindsWithoutAGuard")
     void everyOtherKindIsIneligibleWithoutAGuard(RejectionKind kind) {
         Eligibility.Ineligible<String, S, T> ineligible =
-                new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, NEEDS_REVIEW, kind, Optional.empty());
+                new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, EngineReason.of(NEEDS_REVIEW), Optional.empty(),
+                        kind, Optional.empty());
         assertEquals(kind, ineligible.kind());
         assertEquals(Optional.empty(), ineligible.guard());
     }
@@ -131,27 +124,30 @@ class EligibilityTest {
     @Test
     void ineligibleRefusesNullComponents() {
         assertEquals(NULL_ENTITY, assertThrows(NullPointerException.class,
-                () -> new Eligibility.Ineligible<String, S, T>(null, S.OPEN, T.GO, NEEDS_REVIEW,
-                        RejectionKind.NO_TRANSITION, Optional.empty())).getMessage());
+                () -> new Eligibility.Ineligible<String, S, T>(null, S.OPEN, T.GO, EngineReason.of(NEEDS_REVIEW),
+                        Optional.empty(), RejectionKind.NO_TRANSITION, Optional.empty())).getMessage());
         assertEquals("from is marked non-null but is null", assertThrows(NullPointerException.class,
-                () -> new Eligibility.Ineligible<String, S, T>(ENTITY, null, T.GO, NEEDS_REVIEW,
-                        RejectionKind.NO_TRANSITION, Optional.empty())).getMessage());
+                () -> new Eligibility.Ineligible<String, S, T>(ENTITY, null, T.GO, EngineReason.of(NEEDS_REVIEW),
+                        Optional.empty(), RejectionKind.NO_TRANSITION, Optional.empty())).getMessage());
         assertEquals(NULL_TRANSITION, assertThrows(NullPointerException.class,
-                () -> new Eligibility.Ineligible<String, S, T>(ENTITY, S.OPEN, null, NEEDS_REVIEW,
-                        RejectionKind.NO_TRANSITION, Optional.empty())).getMessage());
+                () -> new Eligibility.Ineligible<String, S, T>(ENTITY, S.OPEN, null, EngineReason.of(NEEDS_REVIEW),
+                        Optional.empty(), RejectionKind.NO_TRANSITION, Optional.empty())).getMessage());
         assertEquals("reason is marked non-null but is null", assertThrows(NullPointerException.class,
-                () -> new Eligibility.Ineligible<String, S, T>(ENTITY, S.OPEN, T.GO, null,
+                () -> new Eligibility.Ineligible<String, S, T>(ENTITY, S.OPEN, T.GO, null, Optional.empty(),
                         RejectionKind.NO_TRANSITION, Optional.empty())).getMessage());
+        assertEquals("detail is marked non-null but is null", assertThrows(NullPointerException.class,
+                () -> new Eligibility.Ineligible<String, S, T>(ENTITY, S.OPEN, T.GO, EngineReason.of(NEEDS_REVIEW),
+                        null, RejectionKind.NO_TRANSITION, Optional.empty())).getMessage());
         assertEquals(NULL_KIND, assertThrows(NullPointerException.class,
-                () -> new Eligibility.Ineligible<String, S, T>(ENTITY, S.OPEN, T.GO, NEEDS_REVIEW, null,
-                        Optional.empty())).getMessage());
+                () -> new Eligibility.Ineligible<String, S, T>(ENTITY, S.OPEN, T.GO, EngineReason.of(NEEDS_REVIEW),
+                        Optional.empty(), null, Optional.empty())).getMessage());
         assertEquals("guard is marked non-null but is null", assertThrows(NullPointerException.class,
-                () -> new Eligibility.Ineligible<String, S, T>(ENTITY, S.OPEN, T.GO, NEEDS_REVIEW,
-                        RejectionKind.NO_TRANSITION, null)).getMessage());
+                () -> new Eligibility.Ineligible<String, S, T>(ENTITY, S.OPEN, T.GO, EngineReason.of(NEEDS_REVIEW),
+                        Optional.empty(), RejectionKind.NO_TRANSITION, null)).getMessage());
     }
 
     private static Eligibility.Ineligible<String, S, T> ineligible() {
-        return new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, NEEDS_REVIEW, RejectionKind.NO_TRANSITION,
-                Optional.empty());
+        return new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, EngineReason.of(NEEDS_REVIEW), Optional.empty(),
+                RejectionKind.NO_TRANSITION, Optional.empty());
     }
 }

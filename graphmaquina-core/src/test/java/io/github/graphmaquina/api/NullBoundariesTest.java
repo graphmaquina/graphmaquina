@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.fixtures.CallbackNames;
+import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.name.ConditionName;
 import java.time.DayOfWeek;
 import java.time.Month;
@@ -30,6 +31,9 @@ class NullBoundariesTest {
     private static final String STATE = "state";
     private static final String TRANSITION = "transition";
 
+    /** A reason, where any one does. */
+    private static final RejectionReason REASON = EngineReason.of(WHY);
+
     static Stream<Arguments> entries() {
         return Stream.of(
                 Arguments.of(FROM, (Executable) () ->
@@ -48,10 +52,10 @@ class NullBoundariesTest {
                         Month.JANUARY, DayOfWeek.TUESDAY, Optional.empty(), List.of(), Optional.empty(), List.of(),
                         Optional.empty(), null)),
                 Arguments.of(FROM, (Executable) () -> new TransitionKey<DayOfWeek, Month>(null, Month.JANUARY)),
-                Arguments.of(STATE, (Executable) () -> new StatePolicy<DayOfWeek, Month>(null, WHY, Map.of())),
+                Arguments.of(STATE, (Executable) () -> new StatePolicy<DayOfWeek, Month>(null, REASON, Map.of())),
                 Arguments.of("otherwise", (Executable) () ->
                         new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, null, Map.of())),
-                Arguments.of(TRANSITION, (Executable) () -> new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, WHY,
+                Arguments.of(TRANSITION, (Executable) () -> new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, REASON,
                         Map.of()).reasonFor(null)),
                 Arguments.of("condition", (Executable) () ->
                         new WatchRule<String, DayOfWeek, Month, String, DayOfWeek, Month>(null, Month.JANUARY)),

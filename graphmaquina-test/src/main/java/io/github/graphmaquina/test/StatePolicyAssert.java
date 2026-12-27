@@ -32,7 +32,7 @@ public final class StatePolicyAssert<S extends Enum<S>, T extends Enum<T>> {
     /** The reason given for every identifier the policy does not name on its own. */
     public StatePolicyAssert<S, T> hasDefaultReason(@NonNull String expectedReason) {
         StatePolicy<S, T> policy = Checks.subject(context, FixedProperty.DEFAULT_REASON, expectedReason, actual);
-        Checks.equal(context, FixedProperty.DEFAULT_REASON, expectedReason, policy.otherwise());
+        Checks.equal(context, FixedProperty.DEFAULT_REASON, expectedReason, policy.otherwise().text());
         return this;
     }
 
@@ -51,7 +51,7 @@ public final class StatePolicyAssert<S extends Enum<S>, T extends Enum<T>> {
         ViewContext where = context.about(transition);
         StatePolicy<S, T> policy = Checks.subject(where, FixedProperty.REASON, expectedReason, actual);
         Checks.equal(where, FixedProperty.TRANSITION, Optional.empty(), transitionTarget.apply(transition));
-        Checks.equal(where, FixedProperty.REASON, expectedReason, policy.reasonFor(transition));
+        Checks.equal(where, FixedProperty.REASON, expectedReason, policy.reasonFor(transition).text());
         return this;
     }
 }

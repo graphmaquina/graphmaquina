@@ -63,7 +63,7 @@ class LoanFlowTest {
         Eligibility.Ineligible<Loan, LoanStatus, LoanTransition> refused =
                 machines.loans().canRequestExtension(new Loan(new LoanId("l2"), DUE)).asIneligible().orElseThrow();
 
-        assertEquals("the book is held for a course", refused.reason());
+        assertEquals("the book is held for a course", refused.reason().text());
         assertEquals(1, reservations.calls());
     }
 
@@ -104,8 +104,8 @@ class LoanFlowTest {
                 machines.loans().returnBook(lost).asRejected().orElseThrow();
 
         assertEquals(RejectionKind.NO_TRANSITION, reported.kind());
-        assertEquals(Loans.BORROWED_REASON, reported.reason());
-        assertEquals(Loans.CLOSED_REASON, closed.reason());
+        assertEquals(Loans.BORROWED_REASON, reported.reason().text());
+        assertEquals(Loans.CLOSED_REASON, closed.reason().text());
     }
 
     @Test

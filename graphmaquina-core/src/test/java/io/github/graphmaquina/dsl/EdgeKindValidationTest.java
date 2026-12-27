@@ -33,7 +33,6 @@ import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.UnaryOperator;
@@ -189,9 +188,9 @@ class EdgeKindValidationTest {
                 DocNames.DRAFT, Set.of(DONE), Set.of(),
                 List.of(OutlineParts.move(DocNames.DRAFT, DocNames.SUBMIT, DocNames.REVIEW), gate,
                         OutlineParts.move(DocNames.REVIEW, FINISH, DONE)),
-                List.of(new PolicyOutline(DocNames.DRAFT, DocReasons.DRAFT_SUBMITTED, Map.of()),
-                        new PolicyOutline(DocNames.REVIEW, "a review finishes", Map.of()),
-                        new PolicyOutline(DONE, "a finished doc stays", Map.of())),
+                List.of(new PolicyOutline(DocNames.DRAFT, Set.of()),
+                        new PolicyOutline(DocNames.REVIEW, Set.of()),
+                        new PolicyOutline(DONE, Set.of())),
                 watches, submachines, List.of(), AutomaticChain.AFTER_COMMIT);
         return MachineOutlineValidator.validate(outline).stream().map(InvalidGraphException.Problem::code).toList();
     }

@@ -29,6 +29,7 @@ import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.internal.EngineReason;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -47,8 +48,8 @@ class ChoiceEligibilityTest {
     private static Eligibility.Ineligible<Doc, DocStatus, DocTransition> noEdge(Doc doc, DocStatus from,
                                                                                DocTransition transition,
                                                                                String reason) {
-        return new Eligibility.Ineligible<>(doc, from, transition, reason, RejectionKind.NO_TRANSITION,
-                Optional.empty());
+        return new Eligibility.Ineligible<>(doc, from, transition, EngineReason.of(reason), Optional.empty(),
+                RejectionKind.NO_TRANSITION, Optional.empty());
     }
 
     @Test
@@ -60,8 +61,8 @@ class ChoiceEligibilityTest {
                 .of(DOCS).chooseEligibility(doc, List.of(PUBLISH, SUBMIT, DISCARD));
         assertEquals(new ChoiceEligibility.Chosen<>(doc, DRAFT, DISCARD, List.of(
                 noEdge(doc, DRAFT, PUBLISH, DRAFT_SUBMITTED_OR_DISCARDED),
-                new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, GivenReasons.NOT_READY, RejectionKind.GUARD,
-                        Optional.of(READY_GUARD)))), answer);
+                new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, EngineReason.of(GivenReasons.NOT_READY),
+                        Optional.empty(), RejectionKind.GUARD, Optional.of(READY_GUARD)))), answer);
         assertEquals(List.of(doc, DRAFT, Optional.of(DISCARD)), List.of(answer.entity(), answer.from(),
                 answer.chosen()));
         assertEquals(List.of(Optional.of(answer), Optional.empty()),

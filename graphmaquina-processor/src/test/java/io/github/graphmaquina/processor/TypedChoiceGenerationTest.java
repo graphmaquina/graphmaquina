@@ -112,7 +112,7 @@ class TypedChoiceGenerationTest {
                     Eligibility.Ineligible<Doc, DocStatus, DocTransition> refusal =
                             answer.asChosen().orElseThrow().rejected().get(0);
                     String checked = "chosen " + answer.chosen().orElseThrow() + " after " + refusal.transition()
-                            + " [" + refusal.reason() + "] " + doc.status();
+                            + " [" + refusal.reason().text() + "] " + doc.status();
                     Outcome<Doc, DocStatus, DocTransition> outcome = docs.review(doc);
                     String ran = outcome.getClass().getSimpleName() + " " + outcome.requestedTransition().orElseThrow()
                             + " " + doc.status();

@@ -130,7 +130,7 @@ public final class MavenFixture {
                     StringBuilder line = new StringBuilder("BILLING ").append(call).append(' ')
                             .append(outcome.status());
                     if (outcome instanceof Outcome.Rejected<?, ?, ?> rejected) {
-                        line.append(' ').append(rejected.kind()).append(' ').append(rejected.reason());
+                        line.append(' ').append(rejected.kind()).append(' ').append(rejected.reason().text());
                     }
                     for (TransitionRecord<?, ?, ?> hop : outcome.records()) {
                         line.append(' ').append(hop.from()).append('-').append(hop.transition())

@@ -84,11 +84,11 @@ class TestDomainTest {
     @Test
     void everyStateCarriesTheRejectionPolicyItDeclaredOrTheGeneratedTerminalOne() {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(TIMEOUT);
-        assertEquals(Policy.PREPARE_FIRST.text(), graph.policy(State.NEW).otherwise());
-        assertEquals(Policy.FINISH_ONLY.text(), graph.policy(State.READY).otherwise());
-        assertEquals(Policy.DONE_IS_TERMINAL.text(), graph.policy(State.DONE).otherwise());
-        assertEquals(Policy.FAILED_IS_TERMINAL.text(), graph.policy(State.FAILED).otherwise());
-        assertEquals(Policy.PREPARE_FIRST.text(), graph.policy(State.NEW).reasonFor(Id.ABANDON));
+        assertEquals(Policy.PREPARE_FIRST.text(), graph.policy(State.NEW).otherwise().text());
+        assertEquals(Policy.FINISH_ONLY.text(), graph.policy(State.READY).otherwise().text());
+        assertEquals(Policy.DONE_IS_TERMINAL.text(), graph.policy(State.DONE).otherwise().text());
+        assertEquals(Policy.FAILED_IS_TERMINAL.text(), graph.policy(State.FAILED).otherwise().text());
+        assertEquals(Policy.PREPARE_FIRST.text(), graph.policy(State.NEW).reasonFor(Id.ABANDON).text());
     }
 
     @Test
