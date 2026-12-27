@@ -11,7 +11,8 @@ import java.nio.file.Path;
  */
 record TypeName(@NonNull String value) {
 
-    private static final String SOURCE_EXTENSION = ".java";
+    /** What the name of a Java source ends with. */
+    static final String SOURCE_EXTENSION = ".java";
 
     /** The name of the type that {@code source} declares, a path relative to its source root. */
     static TypeName ofSource(Path source) {

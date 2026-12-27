@@ -735,8 +735,8 @@ class StateGraphPluginFunctionalTest {
         assertTrue(sources.contains("fx/OrdersGraph.java"), sources::toString);
         assertTrue(documentation.contains("fx/OrdersGraph.html"), documentation::toString);
         for (String carrier : fixture.carrierNames()) {
-            assertFalse(sources.stream().anyMatch((String entry) -> entry.endsWith("/" + carrier + ".java")),
-                    sources::toString);
+            assertFalse(sources.stream().anyMatch((String entry) ->
+                    entry.endsWith("/" + carrier + TypeName.SOURCE_EXTENSION)), sources::toString);
             assertFalse(documentation.stream().anyMatch((String entry) -> entry.endsWith("/" + carrier + ".html")),
                     documentation::toString);
         }
