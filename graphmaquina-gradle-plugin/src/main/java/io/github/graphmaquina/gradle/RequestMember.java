@@ -1,51 +1,58 @@
 package io.github.graphmaquina.gradle;
 
-import lombok.RequiredArgsConstructor;
+import java.util.Objects;
 
 /**
  * The members of the JSON requests the generator reads. {@link #toString()} answers the name a member has in the
- * document. The names are copies: {@code ManifestCodec}, in {@code graphmaquina-codegen}, owns them.
+ * document, the constant's in camel case. The names are copies: {@code ManifestCodec}, in
+ * {@code graphmaquina-codegen}, owns them.
  */
-@RequiredArgsConstructor
 enum RequestMember {
 
     /** The directory the compilation belongs to. */
-    PROJECT_DIRECTORY("projectDirectory"),
+    PROJECT_DIRECTORY,
 
     /** The original sources: source roots or files. */
-    SOURCES("sources"),
+    SOURCES,
 
     /** The classpath the operation reads. */
-    CLASSPATH("classpath"),
+    CLASSPATH,
 
     /** Where the generated vocabulary is written. */
-    SOURCES_OUTPUT("sourcesOutput"),
+    SOURCES_OUTPUT,
 
     /** Where the annotation processor writes its own sources. */
-    PROCESSOR_SOURCES_OUTPUT("processorSourcesOutput"),
+    PROCESSOR_SOURCES_OUTPUT,
 
     /** Where javac writes the classes. */
-    CLASSES_OUTPUT("classesOutput"),
+    CLASSES_OUTPUT,
 
     /** Where the manifests and the inventories of the compilation live. */
-    WORK_DIRECTORY("workDirectory"),
+    WORK_DIRECTORY,
 
     /** The identity of the compilation. */
-    COMPILATION_ID("compilationId"),
+    COMPILATION_ID,
 
     /** The Java release of the sources, a number, when it is known. */
-    RELEASE("release"),
+    RELEASE,
 
     /** The charset of the sources, when the compilation names one. */
-    ENCODING("encoding"),
+    ENCODING,
 
     /** Where the diagrams are written. */
-    OUTPUT_DIRECTORY("outputDirectory");
+    OUTPUT_DIRECTORY;
 
-    private final String spelling;
+    /**
+     * {@code value}, which a request must have for this member.
+     *
+     * @throws NullPointerException naming this member, if there is none
+     */
+    <T> T require(T value) {
+        return Objects.requireNonNull(value, toString());
+    }
 
     @Override
     public String toString() {
-        return spelling;
+        return Spelling.camelCase(this).toString();
     }
 }

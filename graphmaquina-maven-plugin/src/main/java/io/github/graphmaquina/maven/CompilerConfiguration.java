@@ -60,6 +60,10 @@ import java.util.stream.Collectors;
  */
 final class CompilerConfiguration {
 
+    /** What to do about a compiler argument that a refusal names, which nothing has to take the place of. */
+    private static final String ARGUMENT_REMOVAL_ADVICE =
+        "Remove that argument from the configuration of that execution.";
+
     /** The compilation this configuration is read for, which names the goal and the parameters it reads. */
     @Getter(AccessLevel.PACKAGE)
     private final CompilerExecution execution;
@@ -174,10 +178,16 @@ final class CompilerConfiguration {
             + compiling.stream().map(ExecutionId::toString).collect(Collectors.joining(" and ")) + " of its "
             + execution.goal() + " goal for this project, and each of them compiles " + request.sourcesOutput()
             + ", the vocabulary the StateGraph generator writes for this"
-            + " compilation, which StateGraph supports for one javac only: the later one would fail on the classes the"
-            + " earlier one wrote," + CompilerExecutionOrder.RETIRED_OUTPUTS_CONSEQUENCE + " Keep one of"
+            + " compilation, which StateGraph supports for one javac only: "
+            + CompilerExecutionOrder.describeLoss("the later one would fail on the classes the earlier one wrote")
+            + " Keep one of"
             + " them, bind the others to the phase none, or give them <compileSourceRoots> of their own that leave out"
             + " that directory.");
+    }
+
+    /** Names, in a message, the execution of the compiler this configuration is read from. */
+    String describeExecution() {
+        return id.describeIn(Coordinates.COMPILER_PLUGIN);
     }
 
     /** The configuration of a plugin or of one of its executions, which the model carries as an XML tree. */
@@ -200,8 +210,8 @@ final class CompilerConfiguration {
         requireSupportedRelease();
         Javac javac = javac(toolchains, session);
         if (!Jdk.same(javac.home(), Jdk.home(generatorJava, basedir))) {
-            throw new MojoExecutionException("the " + id + " execution of maven-compiler-plugin "
-                + javac.description() + ", while the StateGraph generator runs under " + generatorJava + ". The two"
+            throw new MojoExecutionException(describeExecution() + " " + javac.description() + ", while the StateGraph"
+                + " generator runs under " + generatorJava + ". The two"
                 + " must be the same JDK, or the vocabulary the generator emits is not the vocabulary javac compiles."
                 + " Configure <javaExecutable> of this plugin to the java of the JDK javac compiles with, or have"
                 + " javac compile with the JDK of the generator.");
@@ -250,12 +260,11 @@ final class CompilerConfiguration {
             .or(() -> settings.setting(CompilerParameter.SOURCE));
         Optional<Setting> target = settings.testSetting(CompilerParameter.TEST_TARGET)
             .or(() -> settings.setting(CompilerParameter.TARGET));
+        String below = " of that plugin, which is below Java " + Jdk.MINIMUM_RELEASE;
         if (source.isEmpty() && target.isEmpty()) {
-            throw new MojoExecutionException("the " + id + " execution of maven-compiler-plugin"
-                + " configures no release, so it compiles at the default source and target of that plugin,"
-                + " which is below Java " + Jdk.MINIMUM_RELEASE + "; the vocabulary the StateGraph generator emits"
-                + " needs Java " + Jdk.MINIMUM_RELEASE + " or later. Configure <release>" + Jdk.MINIMUM_RELEASE
-                + "</release> for that execution.");
+            throw new MojoExecutionException(describeExecution()
+                + " configures no release, so it compiles at the default source and target" + below + "; "
+                + needed(configure(CompilerParameter.RELEASE)));
         }
         if (source.isPresent()) {
             requireSupported(source.get(), configure(CompilerParameter.RELEASE));
@@ -264,11 +273,10 @@ final class CompilerConfiguration {
             requireSupported(target.get(), configure(CompilerParameter.RELEASE));
         }
         if (source.isEmpty() || target.isEmpty()) {
-            throw new MojoExecutionException("the " + id + " execution of maven-compiler-plugin"
-                + " configures " + (source.isEmpty() ? target.get() : source.get()) + " and leaves the other"
-                + " of source and target at the default of that plugin, which is below Java "
-                + Jdk.MINIMUM_RELEASE + ". Configure <release>" + Jdk.MINIMUM_RELEASE + "</release> for that"
-                + " execution instead.");
+            throw new MojoExecutionException(describeExecution() + " configures "
+                + (source.isEmpty() ? target.get() : source.get())
+                + " and leaves the other of source and target at the default" + below + ". "
+                + CompilerParameter.RELEASE.describeAdvice(Jdk.MINIMUM_RELEASE) + " instead.");
         }
     }
 
@@ -281,15 +289,20 @@ final class CompilerConfiguration {
     private void requireSupported(Setting setting, String remedy) throws MojoExecutionException {
         int feature = featureVersion(setting.value());
         if (feature > 0 && feature < Jdk.MINIMUM_RELEASE) {
-            throw new MojoExecutionException("the " + id + " execution of maven-compiler-plugin"
-                + " compiles with " + setting + ", but the vocabulary the StateGraph generator emits needs"
-                + " Java " + Jdk.MINIMUM_RELEASE + " or later. " + remedy);
+            throw new MojoExecutionException(describeExecution() + " compiles with " + setting + ", but "
+                + needed(remedy));
         }
+    }
+
+    /** Says what release the generated vocabulary needs, and then {@code remedy}. */
+    private static String needed(String remedy) {
+        return "the vocabulary the StateGraph generator emits needs Java " + Jdk.MINIMUM_RELEASE + " or later. "
+            + remedy;
     }
 
     /** The advice to configure {@code parameter} at Java 21 for this execution. */
     private static String configure(CompilerParameter parameter) {
-        return "Configure <" + parameter + '>' + Jdk.MINIMUM_RELEASE + "</" + parameter + "> for that execution.";
+        return parameter.describeAdvice(Jdk.MINIMUM_RELEASE) + ".";
     }
 
     /**
@@ -379,15 +392,14 @@ final class CompilerConfiguration {
         if (reads.isEmpty() || writes.isEmpty() || reads.equals(writes)) {
             return;
         }
-        throw new MojoExecutionException(configured.get() + " and " + argument.get() + " of the " + id
-            + " execution of maven-compiler-plugin name two charsets for a javac that compiles inside Maven through the"
+        throw new MojoExecutionException(configured.get() + " and " + argument.get() + " of " + describeExecution()
+            + " name two charsets for a javac that compiles inside Maven through the"
             + " javax.tools API: it reads every source in the configured encoding, those annotation processors generate"
             + " included, while it writes the sources an annotation processor generates in the last -encoding it is"
             + " given, so it would read them back in another charset than they were written in, which garbles the"
             + " characters the two charsets encode differently or fails the compilation after the preparation retired"
             + " the outputs of the previous one. Remove that -encoding from the compiler arguments of that execution,"
-            + " or configure <encoding>"
-            + argument.get().value() + "</encoding> for it.");
+            + " or configure " + CompilerParameter.ENCODING.describeElement(argument.get().value()) + " for it.");
     }
 
     /**
@@ -464,7 +476,7 @@ final class CompilerConfiguration {
             if (selected.isEmpty()) {
                 selected = Optional.ofNullable(
                     toolchains.getToolchainFromBuildContext(ToolchainType.JDK.value(), session));
-                selection = ToolchainType.SELECTED_JDK_TEXT + ", ";
+                selection = ToolchainType.JDK.describeSelected() + ", ";
             }
         }
         Optional<Executable> javac = selected.flatMap(JdkTool.JAVAC::in);
@@ -499,16 +511,14 @@ final class CompilerConfiguration {
         Optional<Setting> proc = settings.processing();
         if (proc.isPresent() && ProcessingMode.of(proc.get().value()).equals(Optional.of(ProcessingMode.ONLY))) {
             throw compilesNothing(proc.get(), proc.equals(configured)
-                ? "Leave proc unset, or set it to full."
-                : "Remove that argument from the configuration of that execution.");
+                ? "Leave " + CompilerParameter.PROC + " unset, or set it to " + ProcessingMode.FULL + "."
+                : ARGUMENT_REMOVAL_ADVICE);
         }
         Optional<Setting> failOnError = settings.setting(CompilerParameter.FAIL_ON_ERROR);
         if (failOnError.isPresent() && !failOnError.get().value().isTrue()) {
-            throw new MojoExecutionException(failOnError.get() + " lets the build continue past a compilation the "
-                + id + " execution of maven-compiler-plugin rejects, which StateGraph does not"
-                + " support: the preparation would retire the outputs of the previous compilation, and the"
-                + " completion would find no classes to publish in their place. Leave failOnError at its default,"
-                + " true.");
+            throw new MojoExecutionException(failOnError.get() + " lets the build continue past a compilation "
+                + describeExecution() + " rejects" + unsupported("the completion would find no classes to publish")
+                + leaveOn(CompilerParameter.FAIL_ON_ERROR));
         }
     }
 
@@ -526,12 +536,13 @@ final class CompilerConfiguration {
     void requireWholeModuleCompilation() throws MojoExecutionException {
         Optional<Setting> incremental = settings.setting(CompilerParameter.USE_INCREMENTAL_COMPILATION);
         if (incremental.isPresent() && !incremental.get().value().isTrue()) {
-            throw new MojoExecutionException(incremental.get() + " makes the " + id + " execution of"
-                + " maven-compiler-plugin compile only the sources whose class file is missing or older than the"
+            throw new MojoExecutionException(incremental.get() + " makes " + describeExecution()
+                + " compile only the sources whose class file is missing or older than the"
                 + " source, which StateGraph does not support: the preparation retires only the outputs the previous"
                 + " cycle owned, so over a previous build javac would compile the generated vocabulary without the"
                 + " unchanged hand-written sources, whose class files survive, and the annotation processor would"
-                + " miss declarations the index publishes. Leave useIncrementalCompilation at its default, true.");
+                + " miss declarations the index publishes. "
+                + leaveOn(CompilerParameter.USE_INCREMENTAL_COMPILATION));
         }
     }
 
@@ -556,7 +567,7 @@ final class CompilerConfiguration {
         boolean debug = settings.setting(CompilerParameter.DEBUG)
             .map((Setting on) -> on.value().isTrue()).orElse(true);
         if (debug) {
-            settings.setting(CompilerParameter.DEBUG_LEVEL).ifPresent(options::add);
+            settings.setting(CompilerParameter.DEBUGLEVEL).ifPresent(options::add);
         }
         options.addAll(settings.arguments().all(JoinedJavacOption.DEBUG));
         if (options.isEmpty()) {
@@ -569,15 +580,16 @@ final class CompilerConfiguration {
             }
         }
         boolean one = options.size() == 1;
-        throw new MojoExecutionException(options.stream().map(Setting::toString).collect(Collectors.joining(" and "))
-            + (one ? " makes" : " make")
-            + " javac write the class files of the " + id + " execution of maven-compiler-plugin without"
+        String makes = options.stream().map(Setting::toString).collect(Collectors.joining(" and "))
+            + (one ? " makes" : " make");
+        throw new MojoExecutionException(CompilerExecutionOrder.describeLoss(makes
+            + " javac write the class files of " + describeExecution() + " without"
             + " the SourceFile attribute, which javac writes only when it is given no -g: option or one that lists"
             + " source. StateGraph does not support that: the completion attributes each class file to the source it"
-            + " was compiled from through that attribute, so it would find no class of this compilation to publish,"
-            + CompilerExecutionOrder.RETIRED_OUTPUTS_CONSEQUENCE + " Remove "
+            + " was compiled from through that attribute, so it would find no class of this compilation to publish")
+            + " Remove "
             + (one ? "that setting" : "those settings") + ", or have one -g: option list source, as"
-            + " <debuglevel>lines,vars,source</debuglevel> does.");
+            + " " + CompilerParameter.DEBUGLEVEL.describeElement(DebugItem.describeEvery()) + " does.");
     }
 
     /**
@@ -603,13 +615,14 @@ final class CompilerConfiguration {
         Path expected = request.classesOutput().toAbsolutePath().normalize();
         boolean main = execution == CompilerExecution.MAIN;
         Optional<Setting> directory = settings.setting(execution.outputParameter(), File.class);
-        String writes = " execution of maven-compiler-plugin write its classes ";
-        String consequence = ", while StateGraph completes this compilation in " + expected + ", the class output of"
-            + " the project: the completion would find no class of this compilation to publish there,"
-            + CompilerExecutionOrder.RETIRED_OUTPUTS_CONSEQUENCE;
+        String writes = " makes " + describeExecution() + " write its classes ";
+        String consequence = CompilerExecutionOrder.describeLoss(", while StateGraph completes this compilation in "
+            + expected + ", the class output of the project: the completion would find no class of this compilation to"
+            + " publish there");
         if (directory.isPresent() && !canonical(absolute(directory.get().value())).equals(canonical(expected))) {
-            throw new MojoExecutionException(directory.get() + " makes the " + id + writes + "to "
-                + absolute(directory.get().value()) + consequence + " Leave outputDirectory unset for that execution,"
+            throw new MojoExecutionException(directory.get() + writes + "to "
+                + absolute(directory.get().value()) + consequence + " Leave " + CompilerParameter.OUTPUT_DIRECTORY
+                + " unset for that execution,"
                 + " or move the class output of the project itself with <" + (main ? "outputDirectory"
                 : "testOutputDirectory") + "> in the <build> of the POM.");
         }
@@ -619,26 +632,35 @@ final class CompilerConfiguration {
         if (versioned.isPresent() && versioned.get().value().isTrue()) {
             Path versions = expected.resolve("META-INF").resolve("versions");
             Optional<Setting> release = settings.setting(CompilerParameter.RELEASE);
-            throw new MojoExecutionException(versioned.get() + " makes the " + id + writes
+            throw new MojoExecutionException(versioned.get() + writes
                 + (release.isPresent() ? "to " + versions.resolve(release.get().value().path()) : "below " + versions)
-                + consequence + " Remove multiReleaseOutput from that execution.");
+                + consequence + " Remove " + CompilerParameter.MULTI_RELEASE_OUTPUT + " from that execution.");
         }
         Optional<Setting> destination = settings.arguments().last(JavacOption.CLASSES_DIRECTORY);
         if (destination.isPresent()) {
             Path written = whereJavacRuns(destination.get().value().path(), javac);
             if (!canonical(written).equals(canonical(expected))) {
-                throw new MojoExecutionException(destination.get() + " of the " + id + " execution of"
-                    + " maven-compiler-plugin makes javac write its classes to " + written + consequence
-                    + " Remove that argument from the configuration of that execution.");
+                throw new MojoExecutionException(destination.get() + " of " + describeExecution()
+                    + " makes javac write its classes to " + written + consequence + " " + ARGUMENT_REMOVAL_ADVICE);
             }
         }
     }
 
     private MojoExecutionException compilesNothing(Setting setting, String remedy) {
-        return new MojoExecutionException(setting + " makes the " + id + " execution of"
-            + " maven-compiler-plugin run the annotation processors and compile nothing, which StateGraph does"
-            + " not support: the preparation would retire the outputs of the previous compilation, and javac"
-            + " would write no classes in their place. " + remedy);
+        return new MojoExecutionException(setting + " makes " + describeExecution()
+            + " run the annotation processors and compile nothing" + unsupported("javac would write no classes")
+            + remedy);
+    }
+
+    /** Refuses what a message names before it, since {@code consequence} once the previous outputs are retired. */
+    private static String unsupported(String consequence) {
+        return ", which StateGraph does not support: the preparation would retire the outputs of the previous"
+            + " compilation, and " + consequence + " in their place. ";
+    }
+
+    /** The advice to leave {@code parameter}, which is on by default, as it is. */
+    private static String leaveOn(CompilerParameter parameter) {
+        return "Leave " + parameter + " at its default, true.";
     }
 
     /**
@@ -664,7 +686,7 @@ final class CompilerConfiguration {
             declared.add(argument.value());
         }
         if (declared.isEmpty()) {
-            throw new MojoExecutionException("the " + id + " execution of maven-compiler-plugin"
+            throw new MojoExecutionException(describeExecution()
                 + " declares no annotation manifest, so javac would compile without the vocabulary the"
                 + " StateGraph generator wrote. Add this compiler argument to that execution: " + option);
         }
@@ -675,8 +697,8 @@ final class CompilerConfiguration {
                     ? ", which javac, forked in the project directory, resolves to " + read
                     : ", which javac, compiling inside the JVM running Maven, resolves against the directory Maven"
                         + " was started in, to " + read;
-                throw new MojoExecutionException("the " + id + " execution of"
-                    + " maven-compiler-plugin reads the annotation manifest " + value + resolved
+                throw new MojoExecutionException(describeExecution()
+                    + " reads the annotation manifest " + value + resolved
                     + ", while the StateGraph generator writes " + expected
                     + ". Declare exactly this compiler argument for that execution: " + option);
             }
@@ -699,20 +721,19 @@ final class CompilerConfiguration {
         CompilerParameter parameter = execution.generatedSourcesParameter();
         Optional<SettingValue> configured = settings.written(parameter);
         Path expected = request.processorSourcesOutput().toAbsolutePath().normalize();
+        String owned = ", while StateGraph owns and retires " + expected + ". ";
         if (configured.isPresent() && !canonical(absolute(configured.get())).equals(canonical(expected))) {
-            throw new MojoExecutionException("the " + id + " execution of maven-compiler-plugin"
-                + " writes the sources of the annotation processor to " + configured.get()
-                + ", while StateGraph owns and retires " + expected + ". Configure <" + parameter + '>'
-                + expected + "</" + parameter + "> for that execution, or leave it unset.");
+            throw new MojoExecutionException(describeExecution()
+                + " writes the sources of the annotation processor to " + configured.get() + owned
+                + parameter.describeAdvice(expected) + ", or leave it unset.");
         }
         Optional<Setting> sources = settings.arguments().last(JavacOption.SOURCES_DIRECTORY);
         if (sources.isPresent()) {
             Path written = whereJavacRuns(sources.get().value().path(), javac);
             if (!canonical(written).equals(canonical(expected))) {
-                throw new MojoExecutionException(sources.get() + " of the " + id + " execution of"
-                    + " maven-compiler-plugin makes the annotation processor write its sources to " + written
-                    + ", while StateGraph owns and retires " + expected + ". Remove that argument from the"
-                    + " configuration of that execution.");
+                throw new MojoExecutionException(sources.get() + " of " + describeExecution()
+                    + " makes the annotation processor write its sources to " + written + owned
+                    + ARGUMENT_REMOVAL_ADVICE);
             }
         }
     }

@@ -1,26 +1,22 @@
 package io.github.graphmaquina.maven;
 
-import lombok.RequiredArgsConstructor;
-
 import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** The debugging information a {@code -g:} option of javac lists. */
-@RequiredArgsConstructor
 enum DebugItem {
 
-    LINES("lines"),
-    VARS("vars"),
+    LINES,
+    VARS,
 
     /** The {@code SourceFile} attribute, which names the source a class file was compiled from. */
-    SOURCE("source");
+    SOURCE;
 
     /** The value that asks for no debugging information, which javac reads as a list of no item. */
     private static final SettingValue NO_ITEM = new SettingValue("none");
-
-    private final String spelling;
 
     /**
      * The items one {@code -g:} option lists, as javac reads it: none for {@code -g:none}, else the names between its
@@ -36,12 +32,23 @@ enum DebugItem {
         }
         for (String name : list.value().split(",+")) {
             Optional<DebugItem> item = Stream.of(values())
-                .filter((DebugItem candidate) -> candidate.spelling.equals(name)).findFirst();
+                .filter((DebugItem candidate) -> candidate.toString().equals(name)).findFirst();
             if (item.isEmpty()) {
                 return Optional.empty();
             }
             items.add(item.get());
         }
         return Optional.of(items);
+    }
+
+    /** The list that asks for every item, as a {@code -g:} option takes it. */
+    static String describeEvery() {
+        return Stream.of(values()).map(DebugItem::toString).collect(Collectors.joining(","));
+    }
+
+    /** The item as javac spells it. */
+    @Override
+    public String toString() {
+        return Spelling.kebabCase(this).toString();
     }
 }

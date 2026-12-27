@@ -1,5 +1,7 @@
 package io.github.graphmaquina.maven;
 
+import lombok.RequiredArgsConstructor;
+
 import java.io.File;
 import java.io.IOException;
 import java.net.MalformedURLException;
@@ -29,15 +31,6 @@ final class ProcessorPath {
      */
     private static final Runtime.Version ABOVE_EVERY_RELEASE =
         Runtime.Version.parse(Integer.toString(Integer.MAX_VALUE));
-
-    /** What the URL of an entry of a jar starts with. */
-    private static final String JAR_PREFIX = "jar:";
-
-    /** What the URL of a file starts with. */
-    private static final String FILE_PREFIX = "file:";
-
-    /** What follows the scheme in the URL of a file that names this machine. */
-    private static final String LOCAL_HOST_PREFIX = "//localhost";
 
     private ProcessorPath() {
     }
@@ -127,13 +120,39 @@ final class ProcessorPath {
     private static Optional<File> jarOf(URL resource) {
         String entry = resource.getFile();
         int end = entry.lastIndexOf("!/");
-        if (!resource.toExternalForm().startsWith(JAR_PREFIX) || end < 0 || !entry.startsWith(FILE_PREFIX)) {
+        if (!UrlPrefix.JAR.opens(resource.toExternalForm()) || end < 0 || !UrlPrefix.FILE.opens(entry)) {
             return Optional.empty();
         }
-        String path = entry.substring(FILE_PREFIX.length(), end);
-        if (path.regionMatches(true, 0, LOCAL_HOST_PREFIX, 0, LOCAL_HOST_PREFIX.length())) {
-            path = path.substring(LOCAL_HOST_PREFIX.length());
+        String path = UrlPrefix.FILE.remainingText(entry.substring(0, end));
+        if (UrlPrefix.LOCAL_HOST.opens(path)) {
+            path = UrlPrefix.LOCAL_HOST.remainingText(path);
         }
         return Optional.of(new File(URLDecoder.decode(path.replace("+", "%2B"), StandardCharsets.UTF_8)));
+    }
+
+    /** What the URL of an entry of a jar, or a part of it, starts with. */
+    @RequiredArgsConstructor
+    private enum UrlPrefix {
+
+        /** The scheme of the URL of an entry of a jar. */
+        JAR("jar:", false),
+
+        /** The scheme of the URL of a file. */
+        FILE("file:", false),
+
+        /** What follows the scheme in the URL of a file that names this machine, in capitals or not. */
+        LOCAL_HOST("//localhost", true);
+
+        private final String prefix;
+        private final boolean inAnyCase;
+
+        boolean opens(String urlText) {
+            return urlText.regionMatches(inAnyCase, 0, prefix, 0, prefix.length());
+        }
+
+        /** {@code urlText}, which this prefix opens, without it. */
+        String remainingText(String urlText) {
+            return urlText.substring(prefix.length());
+        }
     }
 }

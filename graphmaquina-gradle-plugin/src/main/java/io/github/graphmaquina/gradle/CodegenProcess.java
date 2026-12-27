@@ -1,6 +1,7 @@
 package io.github.graphmaquina.gradle;
 
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.gradle.api.GradleException;
 import org.gradle.api.logging.Logger;
 import org.gradle.api.logging.Logging;
@@ -80,20 +81,21 @@ final class CodegenProcess {
             ExecOperations execOperations) {
         JavaInstallationMetadata metadata = launcher.getMetadata();
         int languageVersion = metadata.getLanguageVersion().asInt();
+        String minimum = MINIMUM_LANGUAGE_VERSION + " or later.";
         if (languageVersion < MINIMUM_LANGUAGE_VERSION) {
             throw new GradleException("the StateGraph generator needs a Java " + MINIMUM_LANGUAGE_VERSION
                 + " toolchain or later, but the one it runs under, the JDK javac compiles with unless the"
                 + " generation task's javaLauncher names another, is Java " + languageVersion
                 + " at " + metadata.getInstallationPath().getAsFile() + ". Raise java.toolchain.languageVersion,"
                 + " the toolchain of the compile task or that javaLauncher, whichever selects it, to "
-                + MINIMUM_LANGUAGE_VERSION + " or later.");
+                + minimum);
         }
         if (!compilerOf(metadata).isFile()) {
             throw new GradleException("the StateGraph generator needs the jdk.compiler module, but the"
                 + " installation it runs under, at " + metadata.getInstallationPath().getAsFile()
                 + ", carries no " + compilerOf(metadata).getName() + ", so it is a runtime, not a JDK."
                 + " Point the generation task's javaLauncher, or whatever selects that installation, at a full JDK "
-                + MINIMUM_LANGUAGE_VERSION + " or later.");
+                + minimum);
         }
         return new CodegenProcess(launcher.getExecutablePath().getAsFile(), generatorClasspath, execOperations);
     }
@@ -112,8 +114,7 @@ final class CodegenProcess {
             spec.setExecutable(executable);
             spec.getMainClass().set(MAIN_CLASS.toString());
             spec.classpath(generatorClasspath);
-            // The name of the option is a copy: CodegenMain, in graphmaquina-codegen, owns it.
-            spec.args(operation.toString(), "--request", requestFile.toString());
+            spec.args(operation.renderArguments(requestFile));
             spec.setErrorOutput(diagnostics);
             spec.setIgnoreExitValue(true);
         });
@@ -139,12 +140,7 @@ final class CodegenProcess {
      * @throws UncheckedIOException if the file cannot be written
      */
     public static void write(@NonNull Path file, Request request) {
-        try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, render(request), StandardCharsets.UTF_8);
-        } catch (IOException failure) {
-            throw new UncheckedIOException("cannot write the StateGraph request " + file, failure);
-        }
+        write(file, RequestKind.GENERATION, render(request));
     }
 
     /**
@@ -183,12 +179,7 @@ final class CodegenProcess {
      * @throws UncheckedIOException if the file cannot be written
      */
     public static void writeExport(@NonNull Path file, ExportRequest request) {
-        try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, renderExport(request), StandardCharsets.UTF_8);
-        } catch (IOException failure) {
-            throw new UncheckedIOException("cannot write the StateGraph export request " + file, failure);
-        }
+        write(file, RequestKind.EXPORT, renderExport(request));
     }
 
     /**
@@ -220,13 +211,18 @@ final class CodegenProcess {
     public static void writeListExports(@NonNull Path file, List<File> classpath) {
         StringBuilder json = new StringBuilder(256);
         json.append("{\n");
-        paths(json, RequestMember.CLASSPATH, List.copyOf(Objects.requireNonNull(classpath, "classpath")));
+        paths(json, RequestMember.CLASSPATH, List.copyOf(RequestMember.CLASSPATH.require(classpath)));
         json.append("\n}\n");
+        write(file, RequestKind.LIST_EXPORTS, json.toString());
+    }
+
+    /** Writes {@code document}, a request of {@code kind}, to {@code file}, creating the directory it belongs to. */
+    private static void write(Path file, RequestKind kind, String document) {
         try {
             Files.createDirectories(file.getParent());
-            Files.writeString(file, json.toString(), StandardCharsets.UTF_8);
+            Files.writeString(file, document, StandardCharsets.UTF_8);
         } catch (IOException failure) {
-            throw new UncheckedIOException("cannot write the StateGraph list-exports request " + file, failure);
+            throw new UncheckedIOException("cannot write the StateGraph " + kind.label + " " + file, failure);
         }
     }
 
@@ -291,6 +287,17 @@ final class CodegenProcess {
         return entries;
     }
 
+    /** The requests this class writes, as a failure to write one names them. */
+    @RequiredArgsConstructor
+    private enum RequestKind {
+
+        GENERATION("request"),
+        EXPORT("export request"),
+        LIST_EXPORTS("list-exports request");
+
+        private final String label;
+    }
+
     /**
      * The values of one export request, as the generator's flat JSON object carries them. Every file is an absolute
      * execution path, written exactly as the build resolved it: a {@link File} keeps that text, which a {@link Path}
@@ -304,7 +311,7 @@ final class CodegenProcess {
 
         /** Copies the classpath, so a request never reflects a later change of the collection it was built from. */
         public ExportRequest {
-            classpath = List.copyOf(Objects.requireNonNull(classpath, "classpath"));
+            classpath = List.copyOf(RequestMember.CLASSPATH.require(classpath));
         }
     }
 
@@ -334,13 +341,13 @@ final class CodegenProcess {
 
         /** Copies the two lists, so a request never reflects a later change of the collection it was built from. */
         public Request {
-            sources = List.copyOf(Objects.requireNonNull(sources, "sources"));
-            classpath = List.copyOf(Objects.requireNonNull(classpath, "classpath"));
-            Objects.requireNonNull(sourcesOutput, "sourcesOutput");
-            Objects.requireNonNull(processorSourcesOutput, "processorSourcesOutput");
-            Objects.requireNonNull(classesOutput, "classesOutput");
-            Objects.requireNonNull(workDirectory, "workDirectory");
-            Objects.requireNonNull(compilationId, "compilationId");
+            sources = List.copyOf(RequestMember.SOURCES.require(sources));
+            classpath = List.copyOf(RequestMember.CLASSPATH.require(classpath));
+            RequestMember.SOURCES_OUTPUT.require(sourcesOutput);
+            RequestMember.PROCESSOR_SOURCES_OUTPUT.require(processorSourcesOutput);
+            RequestMember.CLASSES_OUTPUT.require(classesOutput);
+            RequestMember.WORK_DIRECTORY.require(workDirectory);
+            RequestMember.COMPILATION_ID.require(compilationId);
         }
 
         /**

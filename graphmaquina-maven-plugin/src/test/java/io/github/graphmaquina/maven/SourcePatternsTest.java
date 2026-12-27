@@ -356,6 +356,12 @@ class SourcePatternsTest {
         assertEquals(List.of(named), patterns(List.of("/*/Y.java"), List.of(), '/').select(root));
     }
 
+    @Test
+    void theDefaultExcludesAreThoseOfPlexusUtilsInItsOrder() {
+        assertEquals(PlexusScanner.DEFAULTEXCLUDES,
+                DefaultExclude.scannerPatterns().stream().map(SourcePattern::toString).toList());
+    }
+
     /**
      * The scanner of the compiler adds the default excludes of plexus-utils on top of the excludes of an execution,
      * so the files these patterns select leave out, as javac leaves them out, an AppleDouble companion, an editor's

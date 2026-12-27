@@ -20,8 +20,11 @@ enum JoinedJavacOption {
      */
     DEBUG("-g:"),
 
-    /** The manifest that describes this compilation to the annotation processor. */
-    MANIFEST(GeneratorContract.MANIFEST_ARGUMENT_PREFIX);
+    /**
+     * The manifest that describes this compilation to the annotation processor. The name between the {@code -A} and the
+     * {@code =} of javac is a copy. Owner: {@code ProcessorOption} of the annotation processor.
+     */
+    MANIFEST("-Agraphmaquina.annotationManifest=");
 
     private final String prefix;
 

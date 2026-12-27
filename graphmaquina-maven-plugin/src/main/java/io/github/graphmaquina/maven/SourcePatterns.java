@@ -1,5 +1,7 @@
 package io.github.graphmaquina.maven;
 
+import lombok.RequiredArgsConstructor;
+
 import java.io.IOException;
 import java.nio.file.FileVisitOption;
 import java.nio.file.FileVisitResult;
@@ -80,20 +82,8 @@ import java.util.stream.Stream;
  */
 final class SourcePatterns {
 
-    private static final String REGEX_PREFIX = "%regex[";
-    private static final String ANT_PREFIX = "%ant[";
-
-    /**
-     * The default excludes of plexus-utils 4.0.2, in its order: the companions editors and copies from macOS leave
-     * beside a source, the files of version control systems, and their directories with everything inside them.
-     */
-    private static final List<SourcePattern> DEFAULT_EXCLUDES = Stream.of("**/*~", "**/#*#", "**/.#*", "**/%*%",
-            "**/._*", "**/CVS", "**/CVS/**", "**/.cvsignore", "**/RCS", "**/RCS/**", "**/SCCS", "**/SCCS/**",
-            "**/vssver.scc", "**/project.pj", "**/.svn", "**/.svn/**", "**/.arch-ids", "**/.arch-ids/**", "**/.bzr",
-            "**/.bzr/**", "**/.MySCMServerInfo", "**/.DS_Store", "**/.metadata", "**/.metadata/**", "**/.hg",
-            "**/.hg/**", "**/.git", "**/.git/**", "**/.gitignore", "**/BitKeeper", "**/BitKeeper/**", "**/ChangeSet",
-            "**/ChangeSet/**", "**/_darcs", "**/_darcs/**", "**/.darcsrepo", "**/.darcsrepo/**", "**/-darcs-backup*",
-            "**/.darcs-temp-mail").map(SourcePattern::new).toList();
+    /** The default excludes of the scanner of the compiler. */
+    private static final List<SourcePattern> DEFAULT_EXCLUDES = DefaultExclude.scannerPatterns();
 
     private final List<ScannerPattern> includes;
     private final List<ScannerPattern> excludes;
@@ -117,14 +107,6 @@ final class SourcePatterns {
         this.excludes = read(List.copyOf(excludes), separator);
         this.defaultExcludes = read(DEFAULT_EXCLUDES, separator);
         this.separator = separator;
-    }
-
-    /**
-     * Whether a default exclude that ends in {@code /**} names {@code directory}, so that the scanner of the compiler
-     * reads nothing inside it, rather than leaving out only the files of that name.
-     */
-    static boolean leavesOutEverythingIn(PathName directory) {
-        return DEFAULT_EXCLUDES.contains(new SourcePattern("**/" + directory + "/**"));
     }
 
     /**
@@ -172,7 +154,7 @@ final class SourcePatterns {
 
                     @Override
                     public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
-                        if (attributes.isRegularFile() && file.getFileName().toString().endsWith(SourcePath.JAVA_SUFFIX)
+                        if (attributes.isRegularFile() && FileKind.JAVA.names(file)
                                 && matched(scannerPath(root, file))) {
                             selected.add(file);
                         }
@@ -306,26 +288,11 @@ final class SourcePatterns {
      */
     private static String normalized(SourcePattern pattern, char separator) {
         String normalized = pattern.value().trim();
-        if (normalized.startsWith(REGEX_PREFIX)) {
+        if (Wrapper.REGEX.opens(normalized)) {
             return separator == '\\' ? normalized.replace("/", "\\\\") : normalized.replace("\\\\", "/");
         }
         normalized = normalized.replace(separator == '/' ? '\\' : '/', separator);
         return normalized.endsWith(String.valueOf(separator)) ? normalized + "**" : normalized;
-    }
-
-    /** The Ant pattern a normalized pattern that is no regular expression stands for, unwrapped from {@code %ant[]}. */
-    private static String ant(String spelling) {
-        return spelled(spelling, ANT_PREFIX)
-            ? spelling.substring(ANT_PREFIX.length(), spelling.length() - 1)
-            : spelling;
-    }
-
-    /**
-     * Whether plexus-utils reads the pattern {@code spelling} as spelled with {@code prefix}: it starts with that
-     * prefix, ends with {@code ]} and holds at least two characters between them.
-     */
-    private static boolean spelled(String spelling, String prefix) {
-        return spelling.length() > prefix.length() + 2 && spelling.startsWith(prefix) && spelling.endsWith("]");
     }
 
     /** The parts of {@code spelling}, a path or a pattern, that {@code separator} separates, empty ones left out. */
@@ -369,6 +336,34 @@ final class SourcePatterns {
                 && matches(pattern, next + 1, path, at + 1);
     }
 
+    /** What plexus-utils unwraps a pattern from, told by what such a pattern starts with; it ends with {@code ]}. */
+    @RequiredArgsConstructor
+    private enum Wrapper {
+
+        /** A regular expression over the whole relative path. */
+        REGEX("%regex["),
+
+        /** An Ant pattern, like one that is not wrapped. */
+        ANT("%ant[");
+
+        private final String prefix;
+
+        /** Whether {@code patternText} starts as a pattern in this wrapper does. */
+        boolean opens(String patternText) {
+            return patternText.startsWith(prefix);
+        }
+
+        /** Whether plexus-utils unwraps {@code patternText}: it needs at least two characters between the brackets. */
+        boolean wraps(String patternText) {
+            return patternText.length() > prefix.length() + 2 && opens(patternText) && patternText.endsWith("]");
+        }
+
+        /** What {@code wrappedText}, a pattern in this wrapper, holds between the brackets. */
+        String heldText(String wrappedText) {
+            return wrappedText.substring(prefix.length(), wrappedText.length() - 1);
+        }
+    }
+
     /**
      * The path of a file or a directory relative to its source root, as the scanner of the compiler spells it: its
      * names separated by the file separator of the platform the build runs on, where a {@link SourcePath} always uses
@@ -403,7 +398,7 @@ final class SourcePatterns {
      *
      * @param value the name, in which {@code *} and {@code ?} stand for other characters
      */
-    private record NamePattern(String value) {
+    record NamePattern(String value) {
 
         /** The name that stands for any number of names, none included, rather than for one. */
         static final NamePattern ANY_NAMES = new NamePattern("**");
@@ -463,11 +458,11 @@ final class SourcePatterns {
         /** {@code pattern} as the scanner reads it for the file separator {@code separator}. */
         static ScannerPattern of(SourcePattern pattern, char separator) {
             String normalized = normalized(pattern, separator);
-            if (spelled(normalized, REGEX_PREFIX)) {
-                String expression = normalized.substring(REGEX_PREFIX.length(), normalized.length() - 1);
+            if (Wrapper.REGEX.wraps(normalized)) {
+                String expression = Wrapper.REGEX.heldText(normalized);
                 return new ScannerPattern(Optional.of(expression), compiled(expression), "", List.of());
             }
-            String ant = ant(normalized);
+            String ant = Wrapper.ANT.wraps(normalized) ? Wrapper.ANT.heldText(normalized) : normalized;
             return new ScannerPattern(Optional.empty(), Optional.empty(), ant,
                 split(ant, separator).map(NamePattern::new).toList());
         }

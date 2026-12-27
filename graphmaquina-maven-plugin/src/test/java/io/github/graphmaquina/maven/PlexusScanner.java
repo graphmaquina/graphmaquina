@@ -40,7 +40,7 @@ final class PlexusScanner {
     private static final String PATTERN_HANDLER_SUFFIX = "]";
 
     /** {@code AbstractScanner.DEFAULTEXCLUDES}, in its order. */
-    private static final List<String> DEFAULTEXCLUDES = List.of("**/*~", "**/#*#", "**/.#*", "**/%*%", "**/._*",
+    static final List<String> DEFAULTEXCLUDES = List.of("**/*~", "**/#*#", "**/.#*", "**/%*%", "**/._*",
             "**/CVS", "**/CVS/**", "**/.cvsignore", "**/RCS", "**/RCS/**", "**/SCCS", "**/SCCS/**", "**/vssver.scc",
             "**/project.pj", "**/.svn", "**/.svn/**", "**/.arch-ids", "**/.arch-ids/**", "**/.bzr", "**/.bzr/**",
             "**/.MySCMServerInfo", "**/.DS_Store", "**/.metadata", "**/.metadata/**", "**/.hg", "**/.hg/**",
