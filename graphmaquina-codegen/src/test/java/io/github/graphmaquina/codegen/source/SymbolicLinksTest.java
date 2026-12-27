@@ -24,7 +24,7 @@ class SymbolicLinksTest {
 
     /** A directory to link to. */
     private Path target() throws IOException {
-        return Files.createDirectories(directory.resolve("target"));
+        return Files.createDirectories(directory.resolve(SymbolicLinks.TARGET));
     }
 
     /** Where nothing stands yet. */

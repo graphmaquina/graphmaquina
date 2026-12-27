@@ -80,13 +80,18 @@ public final class ProducerJars {
         return jar;
     }
 
+    /** Creates an archive without entries at {@code file} and opens it as a file system. */
+    public static FileSystem created(Path file) throws IOException {
+        return FileSystems.newFileSystem(file, Map.of("create", "true"));
+    }
+
     /**
      * Moves the class file of {@code type}, a top-level type, out of the jar {@code jar} into a new jar at
      * {@code into}, as a build that keeps that type in a module of its own packs it, and returns {@code into}.
      */
     public static Path moved(Path jar, TypeName type, Path into) throws IOException {
         try (FileSystem source = FileSystems.newFileSystem(jar);
-                FileSystem target = FileSystems.newFileSystem(into, Map.of("create", "true"))) {
+                FileSystem target = created(into)) {
             Path packed = SourceFiles.classFile(source.getPath(""), type);
             Path moved = SourceFiles.classFile(target.getPath(""), type);
             Files.createDirectories(moved.getParent());

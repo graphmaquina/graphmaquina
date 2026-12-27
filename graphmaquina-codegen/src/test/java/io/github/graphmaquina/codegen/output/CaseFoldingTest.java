@@ -2,12 +2,11 @@ package io.github.graphmaquina.codegen.output;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import io.github.graphmaquina.codegen.source.ProducerJars;
 import java.io.IOException;
 import java.nio.file.FileSystem;
-import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,7 +25,7 @@ class CaseFoldingTest {
 
     @BeforeEach
     void createVolume() throws IOException {
-        caseSensitive = FileSystems.newFileSystem(directory.resolve("volume.zip"), Map.of("create", "true"));
+        caseSensitive = ProducerJars.created(directory.resolve("volume.zip"));
     }
 
     @AfterEach
