@@ -1,7 +1,7 @@
 package io.github.graphmaquina.runtime;
 
-import static io.github.graphmaquina.runtime.FlowKeys.BATCH;
-import static io.github.graphmaquina.runtime.FlowKeys.COUNT;
+import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
+import static io.github.graphmaquina.fixtures.FlowSamples.COUNT;
 import static io.github.graphmaquina.runtime.FlowKeys.NOTE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

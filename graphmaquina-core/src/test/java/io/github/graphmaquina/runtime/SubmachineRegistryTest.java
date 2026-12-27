@@ -23,6 +23,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Order;
+import io.github.graphmaquina.fixtures.OrderReasons;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import java.util.List;
@@ -43,9 +44,9 @@ class SubmachineRegistryTest {
         return StateGraph.define(ORDERS)
                 .initial(OrderStatus.NEW).terminal(OrderStatus.SHIPPED).terminal(OrderStatus.CANCELLED)
                 .allowsCycle(OrderStatus.PAYMENT_DECLINED)
-                .statePolicy(OrderStatus.NEW, "an order is charged, declined or cancelled")
-                .statePolicy(OrderStatus.PAID, "a paid order ships")
-                .statePolicy(OrderStatus.PAYMENT_DECLINED, "a declined order is retried or cancelled")
+                .statePolicy(OrderStatus.NEW, OrderReasons.NEW_CHARGED)
+                .statePolicy(OrderStatus.PAID, OrderReasons.PAID_SHIPS)
+                .statePolicy(OrderStatus.PAYMENT_DECLINED, OrderReasons.DECLINED_RETRIED)
                 .transition(OrderTransition.CHARGE, OrderStatus.NEW, OrderStatus.PAID).endTransition()
                 .transition(OrderTransition.DECLINE, OrderStatus.NEW, OrderStatus.PAYMENT_DECLINED).endTransition()
                 .transition(OrderTransition.CANCEL, OrderStatus.NEW, OrderStatus.CANCELLED).endTransition()

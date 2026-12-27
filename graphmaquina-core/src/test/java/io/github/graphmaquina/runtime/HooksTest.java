@@ -1,6 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocParts.PUBLISH_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -13,7 +14,6 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
-import static io.github.graphmaquina.runtime.DocParts.PUBLISH_ACTION;
 import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
 import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
@@ -43,6 +43,7 @@ import io.github.graphmaquina.fixtures.Item;
 import io.github.graphmaquina.fixtures.ItemStatus;
 import io.github.graphmaquina.fixtures.ItemTransition;
 import io.github.graphmaquina.fixtures.Order;
+import io.github.graphmaquina.fixtures.OrderReasons;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import io.github.graphmaquina.name.HookName;
@@ -146,7 +147,7 @@ class HooksTest {
         GraphDefinition<Item, ItemStatus, ItemTransition> items = StateGraph.define(ITEMS)
                 .initial(ItemStatus.PENDING).terminal(ItemStatus.PACKED).terminal(ItemStatus.CANCELLED)
                 .statePolicy(ItemStatus.PENDING, "an item starts packing first")
-                .statePolicy(ItemStatus.PACKING, "cannot go back to pending")
+                .statePolicy(ItemStatus.PACKING, OrderReasons.NOT_BACK_TO_PENDING)
                 .transition(ItemTransition.START_PACKING, ItemStatus.PENDING, ItemStatus.PACKING).endTransition()
                 .transition(ItemTransition.CANCEL, ItemStatus.PENDING, ItemStatus.CANCELLED)
                     .afterCommit("itemCancelled", (Item item) -> log.add("item:" + item.id())).endTransition()

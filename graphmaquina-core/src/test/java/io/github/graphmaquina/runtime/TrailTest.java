@@ -5,6 +5,12 @@ import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
 import static io.github.graphmaquina.fixtures.Billing.RISKS;
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
+import static io.github.graphmaquina.fixtures.DocParts.ALWAYS;
+import static io.github.graphmaquina.fixtures.DocParts.ARCHIVE_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.COLLECT_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.PERSIST_HOOK;
+import static io.github.graphmaquina.fixtures.DocParts.READY_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.REVIEW_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -14,20 +20,14 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
+import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
+import static io.github.graphmaquina.fixtures.SharedTexts.REVIEWER_UNAVAILABLE;
 import static io.github.graphmaquina.fixtures.TrailFixtures.hopOf;
 import static io.github.graphmaquina.fixtures.TrailFixtures.recording;
-import static io.github.graphmaquina.runtime.DocParts.ALWAYS;
-import static io.github.graphmaquina.runtime.DocParts.ARCHIVE_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.COLLECT_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.PERSIST_HOOK;
-import static io.github.graphmaquina.runtime.DocParts.READY_GUARD;
-import static io.github.graphmaquina.runtime.DocParts.REVIEW_ACTION;
-import static io.github.graphmaquina.runtime.FlowKeys.BATCH;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
-import static io.github.graphmaquina.runtime.GivenReasons.REVIEWER_UNAVAILABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -253,7 +253,7 @@ class TrailTest {
             routed = registry.of(DOCS).execute(thrown, SUBMIT);
         }
         Outcome.Failed<Doc, DocStatus, DocTransition> first = declined.asFailed().orElseThrow();
-        FlowEntry.Recovery kinded = new FlowEntry.Recovery(SUBMIT, "no reviewer", Optional.empty(),
+        FlowEntry.Recovery kinded = new FlowEntry.Recovery(SUBMIT, GivenReasons.NO_REVIEWER, Optional.empty(),
                 Optional.of(Declined.class));
         assertEquals(List.of(new FlowEntry.Hop(declined.records().get(0), Optional.of(kinded), TickingClock.at(2))),
                 declined.flow().trail());

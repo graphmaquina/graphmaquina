@@ -6,6 +6,7 @@ import static io.github.graphmaquina.fixtures.RecoveryFixtures.unavailable;
 import static io.github.graphmaquina.runtime.Publications.PROVIDER_BUSY;
 import static io.github.graphmaquina.runtime.Publications.PROVIDER_DOWN;
 import static io.github.graphmaquina.runtime.Publications.RETRY_ACTION;
+import static io.github.graphmaquina.runtime.Publications.afterWrites;
 import static io.github.graphmaquina.runtime.Publications.kindOf;
 import static io.github.graphmaquina.runtime.Publications.logged;
 import static io.github.graphmaquina.runtime.Publications.writtenTicket;
@@ -13,6 +14,7 @@ import static io.github.graphmaquina.runtime.Role.FIRST;
 import static io.github.graphmaquina.runtime.Role.PEER;
 import static io.github.graphmaquina.runtime.Role.REFUSED;
 import static io.github.graphmaquina.runtime.Role.ROOT;
+import static io.github.graphmaquina.runtime.ThrownNames.causedBy;
 import static io.github.graphmaquina.runtime.ThrownNames.withCause;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -190,7 +192,7 @@ class CascadeRecoveryTest {
 
     /** The listing's id, state and how many times the engine wrote it. */
     private static String written(Listing listing) {
-        return listing.id + " " + listing.state + " after " + listing.stateWrites + " write(s)";
+        return listing.id + " " + listing.state + afterWrites(listing.stateWrites);
     }
 
     /**
@@ -377,7 +379,7 @@ class CascadeRecoveryTest {
                 TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                         () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH));
                 ends.add(then.getKey() + ": " + (error == caught.get() ? "the abort PUBLISH caught" : error)
-                        + " caused by " + error.getCause().getClass().getSimpleName() + ", calls " + ticket.calls
+                        + causedBy(error.getCause()) + ", calls " + ticket.calls
                         + "; " + writtenTicket(ticket) + "; " + written(listing));
                 expected.add(then.getKey() + ": the abort PUBLISH caught caused by IllegalStateException, calls"
                         + " [publish]; ticket READY after 0 write(s); l1 DRAFT after 0 write(s)");
@@ -745,7 +747,7 @@ class CascadeRecoveryTest {
                 TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                         () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH));
                 ends.add(recovery.getKey() + ": " + (error == received.get() ? "the cascade's abort" : error)
-                        + " caused by " + error.getCause().getClass().getSimpleName() + ", calls " + ticket.calls
+                        + causedBy(error.getCause()) + ", calls " + ticket.calls
                         + "; " + writtenTicket(ticket) + "; " + written(listing));
                 expected.add(recovery.getKey() + ": the cascade's abort caused by IllegalStateException, calls"
                         + " [publish, schedule retry]; ticket READY after 0 write(s); l1 DRAFT after 0 write(s)");

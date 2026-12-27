@@ -1,6 +1,7 @@
 package io.github.graphmaquina.api;
 
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_TRANSITION;
+import static io.github.graphmaquina.fixtures.SharedTexts.VALUE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -22,8 +23,6 @@ import org.junit.jupiter.api.Test;
  * instead of reading it as absent.
  */
 class OperationInputDefaultsTest {
-    /** An input. */
-    private static final String VALUE = "value";
     /** The message of a null input. */
     private static final String NULL_INPUT = "input is marked non-null but is null";
 

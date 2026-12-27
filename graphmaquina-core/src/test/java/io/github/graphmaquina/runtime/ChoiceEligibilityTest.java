@@ -3,6 +3,8 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocGraphs.plain;
 import static io.github.graphmaquina.fixtures.DocMachines.registry;
+import static io.github.graphmaquina.fixtures.DocParts.READY_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocReasons.DRAFT_SUBMITTED_OR_DISCARDED;
 import static io.github.graphmaquina.fixtures.DocReasons.REVIEW_PUBLISHED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
@@ -11,8 +13,6 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
-import static io.github.graphmaquina.runtime.DocParts.READY_GUARD;
-import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -60,7 +60,7 @@ class ChoiceEligibilityTest {
                 .of(DOCS).chooseEligibility(doc, List.of(PUBLISH, SUBMIT, DISCARD));
         assertEquals(new ChoiceEligibility.Chosen<>(doc, DRAFT, DISCARD, List.of(
                 noEdge(doc, DRAFT, PUBLISH, DRAFT_SUBMITTED_OR_DISCARDED),
-                new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, "not ready", RejectionKind.GUARD,
+                new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, GivenReasons.NOT_READY, RejectionKind.GUARD,
                         Optional.of(READY_GUARD)))), answer);
         assertEquals(List.of(doc, DRAFT, Optional.of(DISCARD)), List.of(answer.entity(), answer.from(),
                 answer.chosen()));

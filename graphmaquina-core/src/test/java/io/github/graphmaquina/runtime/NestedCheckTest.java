@@ -1,17 +1,17 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
+import static io.github.graphmaquina.fixtures.DocParts.ASKS_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.ASKS_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.CASCADES_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.KEEPS_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.REMOTE_GUARD;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
-import static io.github.graphmaquina.runtime.DocParts.ASKS_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.ASKS_GUARD;
-import static io.github.graphmaquina.runtime.DocParts.CASCADES_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.KEEPS_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.REMOTE_GUARD;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;

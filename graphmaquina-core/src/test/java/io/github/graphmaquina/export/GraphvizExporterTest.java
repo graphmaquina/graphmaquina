@@ -1,22 +1,22 @@
 package io.github.graphmaquina.export;
 
-import static io.github.graphmaquina.export.NamedViews.A;
 import static io.github.graphmaquina.export.NamedViews.ACT;
-import static io.github.graphmaquina.export.NamedViews.B;
-import static io.github.graphmaquina.export.NamedViews.C;
 import static io.github.graphmaquina.export.NamedViews.CHILD;
-import static io.github.graphmaquina.export.NamedViews.D;
 import static io.github.graphmaquina.export.NamedViews.DONE;
 import static io.github.graphmaquina.export.NamedViews.END;
 import static io.github.graphmaquina.export.NamedViews.F;
-import static io.github.graphmaquina.export.NamedViews.GO;
 import static io.github.graphmaquina.export.NamedViews.GRAPH;
 import static io.github.graphmaquina.export.NamedViews.N0;
 import static io.github.graphmaquina.export.NamedViews.NEXT;
 import static io.github.graphmaquina.export.NamedViews.R1;
 import static io.github.graphmaquina.export.NamedViews.R2;
-import static io.github.graphmaquina.export.NamedViews.Z;
 import static io.github.graphmaquina.export.NamedViews.move;
+import static io.github.graphmaquina.fixtures.LetterEdges.GO;
+import static io.github.graphmaquina.fixtures.Letters.A;
+import static io.github.graphmaquina.fixtures.Letters.B;
+import static io.github.graphmaquina.fixtures.Letters.C;
+import static io.github.graphmaquina.fixtures.Letters.D;
+import static io.github.graphmaquina.fixtures.Letters.Z;
 import static io.github.graphmaquina.fixtures.OrderNames.CANCELLED;
 import static io.github.graphmaquina.fixtures.OrderNames.CHARGE;
 import static io.github.graphmaquina.fixtures.OrderNames.DECLINE;
@@ -50,8 +50,10 @@ import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocNames;
+import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Item;
@@ -705,14 +707,11 @@ class GraphvizExporterTest {
     /** DRAFT is initial and ARCHIVED terminal; the other states reject by policy. */
     private static GraphBuilder<Doc, DocStatus, DocTransition> docs() {
         return StateGraph.define(Keys.DOCS).initial(DocStatus.DRAFT).terminal(DocStatus.ARCHIVED)
-                .statePolicy(DocStatus.DRAFT, "a draft is submitted or discarded")
-                .statePolicy(DocStatus.REVIEW, "a review is published or sent back")
-                .statePolicy(DocStatus.PUBLISHED, "a publication is archived");
+                .statePolicy(DocStatus.DRAFT, DocReasons.DRAFT_SUBMITTED_OR_DISCARDED)
+                .statePolicy(DocStatus.REVIEW, DocReasons.REVIEW_PUBLISHED_OR_SENT_BACK)
+                .statePolicy(DocStatus.PUBLISHED, DocReasons.PUBLICATION_ARCHIVED);
     }
 
-    /** The names of the actions of SUBMIT and of PUBLISH. */
-    private static final ActionName SUBMITTING = new ActionName("submit");
-    private static final ActionName PUBLISHING = new ActionName("publish");
 
     /**
      * The only automatic edge of its state is marked {@code [auto]} on the line right after its identifier, with no
@@ -722,9 +721,9 @@ class GraphvizExporterTest {
     void anAutomaticEdgeIsMarkedAuto() {
         GraphView view = GraphView.of(docs()
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).automatic()
-                    .action(SUBMITTING.value(), SUCCEEDS).endTransition()
+                    .action(CallbackNames.SUBMIT.value(), SUCCEEDS).endTransition()
                 .transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)
-                    .action(PUBLISHING.value(), SUCCEEDS).endTransition()
+                    .action(CallbackNames.PUBLISH.value(), SUCCEEDS).endTransition()
                 .transition(DocTransition.ARCHIVE, DocStatus.PUBLISHED, DocStatus.ARCHIVED).automatic()
                     .endTransition()
                 .build());
@@ -733,8 +732,9 @@ class GraphvizExporterTest {
         assertEquals(Optional.empty(), submit.automaticPosition());
         assertFalse(edge(view, DocNames.REVIEW, DocNames.PUBLISH).automatic());
         String rendered = GraphvizExporter.render(view);
-        assertTrue(rendered.contains(automaticEdge(DocTransition.SUBMIT, AUTO, SUBMITTING.value())), rendered);
-        assertTrue(rendered.contains(manualEdge(DocTransition.PUBLISH, PUBLISHING.value())), rendered);
+        assertTrue(rendered.contains(automaticEdge(DocTransition.SUBMIT, AUTO, CallbackNames.SUBMIT.value())),
+                rendered);
+        assertTrue(rendered.contains(manualEdge(DocTransition.PUBLISH, CallbackNames.PUBLISH.value())), rendered);
         assertTrue(rendered.contains(automaticEdge(DocTransition.ARCHIVE, AUTO)), rendered);
         assertFalse(rendered.contains("[auto "), rendered);
     }
@@ -771,11 +771,13 @@ class GraphvizExporterTest {
     void aContinuingRouteOfAGraphReachesTheLabel() {
         GraphView view = GraphView.of(docs()
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).automatic()
-                    .action(SUBMITTING.value(), SUCCEEDS).recoverAndContinue(Declined.class, DocTransition.RETOUCH)
+                    .action(CallbackNames.SUBMIT.value(), SUCCEEDS)
+                    .recoverAndContinue(Declined.class, DocTransition.RETOUCH)
                     .endTransition()
                 .transition(DocTransition.RETOUCH, DocStatus.DRAFT, DocStatus.PUBLISHED).endTransition()
                 .transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)
-                    .action(PUBLISHING.value(), SUCCEEDS).onFailureAndContinue(DocTransition.SEND_BACK).endTransition()
+                    .action(CallbackNames.PUBLISH.value(), SUCCEEDS)
+                    .onFailureAndContinue(DocTransition.SEND_BACK).endTransition()
                 .transition(DocTransition.SEND_BACK, DocStatus.REVIEW, DocStatus.PUBLISHED).endTransition()
                 .transition(DocTransition.ARCHIVE, DocStatus.PUBLISHED, DocStatus.ARCHIVED).automatic()
                     .endTransition()
@@ -784,9 +786,9 @@ class GraphvizExporterTest {
         assertFalse(edge(view, DocNames.DRAFT, DocNames.SUBMIT).failureContinues());
         assertTrue(edge(view, DocNames.REVIEW, DocNames.PUBLISH).failureContinues());
         String rendered = GraphvizExporter.render(view);
-        assertTrue(rendered.contains(automaticEdge(DocTransition.SUBMIT, AUTO, SUBMITTING.value(),
+        assertTrue(rendered.contains(automaticEdge(DocTransition.SUBMIT, AUTO, CallbackNames.SUBMIT.value(),
                 "[recover GraphvizExporterTest$Declined -&gt; RETOUCH continues]")), rendered);
-        assertTrue(rendered.contains(manualEdge(DocTransition.PUBLISH, PUBLISHING.value(),
+        assertTrue(rendered.contains(manualEdge(DocTransition.PUBLISH, CallbackNames.PUBLISH.value(),
                 "[onFailure SEND_BACK continues]")), rendered);
     }
 

@@ -1,5 +1,6 @@
 package io.github.graphmaquina.semantics;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.NO;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -47,8 +48,6 @@ class EnumBoundariesTest {
     /** The entity: a single mutable state, OPEN at the start. */
     static final class Entity { State state = State.OPEN; }
     private static final MachineKey<Entity, State, Id> KEY = MachineKey.of(Entity.class, State.class, Id.class);
-    /** The reason of every policy. */
-    private static final String NO = "no";
     /** The action of GO. */
     private static final ActionName GOES = new ActionName("go");
 

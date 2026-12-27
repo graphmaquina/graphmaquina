@@ -1,16 +1,16 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
-import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
 import static io.github.graphmaquina.runtime.FlowKeys.HIDDEN_NOTE;
 import static io.github.graphmaquina.runtime.GivenReasons.DISK_FULL;
 import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
-import static io.github.graphmaquina.runtime.GivenReasons.UNPRINTABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -31,6 +31,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.fixtures.LogLines;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
@@ -188,7 +189,7 @@ class CheckedBackendFailureTest {
     @Test
     void aWriteThatThrowsACheckedExceptionLosesItsLine() {
         CallLog log = CallLog.open(new FailingLogger(false), Optional.empty());
-        log.debug("start Doc/DocStatus SUBMIT");
+        log.debug(LogLines.START);
         log.trace(0, "resolved Doc/DocStatus#1 DRAFT -SUBMIT-> REVIEW kind=MOVE");
         assertEquals(true, log.debug());
     }
@@ -216,7 +217,7 @@ class CheckedBackendFailureTest {
             }
         };
         FailingHandler handler = new FailingHandler("threw in");
-        Logger logger = Logger.getLogger("io.github.graphmaquina");
+        Logger logger = LibraryLog.logger();
         try (LibraryLog log = LibraryLog.capture()) {
             logger.addHandler(handler);
             try (MachineRegistry registry = MachineRegistry.builder().observer(failing).observer(recording(events))

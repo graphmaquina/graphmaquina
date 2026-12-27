@@ -1,6 +1,8 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocParts.ARCHIVE_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.PUBLISH_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -12,8 +14,6 @@ import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
-import static io.github.graphmaquina.runtime.DocParts.ARCHIVE_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.PUBLISH_ACTION;
 import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
 import static io.github.graphmaquina.runtime.GivenReasons.PERSISTENCE_UNAVAILABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,6 +36,7 @@ import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Item;
 import io.github.graphmaquina.fixtures.ItemStatus;
 import io.github.graphmaquina.fixtures.ItemTransition;
+import io.github.graphmaquina.fixtures.OrderReasons;
 import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -223,7 +224,7 @@ class CommitContextHooksTest {
         return StateGraph.define(ITEMS)
                 .initial(ItemStatus.PENDING).terminal(ItemStatus.PACKED).terminal(ItemStatus.CANCELLED)
                 .statePolicy(ItemStatus.PENDING, "an item starts packing first")
-                .statePolicy(ItemStatus.PACKING, "cannot go back to pending")
+                .statePolicy(ItemStatus.PACKING, OrderReasons.NOT_BACK_TO_PENDING)
                 .transition(ItemTransition.START_PACKING, ItemStatus.PENDING, ItemStatus.PACKING)
                     .afterCommitWith("packing", hook).endTransition()
                 .transition(ItemTransition.CANCEL, ItemStatus.PENDING, ItemStatus.CANCELLED).endTransition()

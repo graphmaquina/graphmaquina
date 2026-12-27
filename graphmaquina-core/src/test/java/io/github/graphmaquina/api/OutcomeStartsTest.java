@@ -1,6 +1,7 @@
 package io.github.graphmaquina.api;
 
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
+import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -18,8 +19,6 @@ import org.junit.jupiter.api.Test;
  */
 class OutcomeStartsTest {
 
-    /** The entity of every outcome. */
-    private static final String ENTITY = "e";
 
     /** The entity of the sub-machine that starts. */
     private static final String CHILD_ENTITY = "child";

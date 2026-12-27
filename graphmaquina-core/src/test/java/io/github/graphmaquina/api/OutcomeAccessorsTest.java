@@ -2,6 +2,7 @@ package io.github.graphmaquina.api;
 
 import static io.github.graphmaquina.fixtures.SharedTexts.BLANK_REASON;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
+import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -30,7 +31,6 @@ import org.junit.jupiter.api.Test;
  */
 class OutcomeAccessorsTest {
 
-    private static final String ENTITY = "e";
 
     /** The guard of a guard rejection, and its reason. */
     private static final GuardName GATE = new GuardName("gate");

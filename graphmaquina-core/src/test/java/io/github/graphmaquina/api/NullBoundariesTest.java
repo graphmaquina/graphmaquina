@@ -1,5 +1,6 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -24,7 +25,6 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class NullBoundariesTest {
 
-    private static final String ENTITY = "e";
     /** The name of a parameter that several of these types have. */
     private static final String TRANSITION = "transition";
 

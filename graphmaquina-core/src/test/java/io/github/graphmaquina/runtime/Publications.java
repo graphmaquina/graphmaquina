@@ -51,7 +51,12 @@ final class Publications {
 
     /** The state of {@code ticket} and how many times the engine wrote it. */
     static String writtenTicket(Ticket ticket) {
-        return "ticket " + ticket.state + " after " + ticket.stateWrites + " write(s)";
+        return "ticket " + ticket.state + afterWrites(ticket.stateWrites);
+    }
+
+    /** {@code after <writes> write(s)}, with a space before it. */
+    static String afterWrites(int writes) {
+        return " after " + writes + " write(s)";
     }
 
     /**

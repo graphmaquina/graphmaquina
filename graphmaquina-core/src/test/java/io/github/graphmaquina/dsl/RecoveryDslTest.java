@@ -1,5 +1,6 @@
 package io.github.graphmaquina.dsl;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.NOT_A_FAILURE_KIND;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -16,6 +17,7 @@ import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.error.StateMachineException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.RecoveryFixtures;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.InvalidResponseException;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.ProviderRejectedException;
@@ -47,9 +49,6 @@ class RecoveryDslTest {
     private static final String WHERE = "READY -PUBLISH-> PUBLISHED";
     private static final String UNAVAILABLE =
             "io.github.graphmaquina.fixtures.RecoveryFixtures$PublicationFailures$Unavailable";
-    private static final String NOT_A_KIND = " is not a failure kind; a failure kind is a named final class or record"
-            + " that implements FailureKind and is not an interface, an enum, a local or anonymous class, or a"
-            + " Throwable";
     private static final String RULE = "only throwable types foreign to the library, and never Throwable, Exception,"
             + " RuntimeException, an Error or a CancellationException, which are never domain failures, nor"
             + " CompletionException or ExecutionException, which are unwrapped before matching: declare the type of"
@@ -335,7 +334,7 @@ class RecoveryDslTest {
                     withAction(publish).recover(kind, TicketChange.SCHEDULE_RETRY));
             assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG303,
                     WHERE + ": " + kind.getName()
-                    + NOT_A_KIND)), error.problems(), kind.getName());
+                    + NOT_A_FAILURE_KIND)), error.problems(), kind.getName());
         }
     }
 
@@ -429,7 +428,7 @@ class RecoveryDslTest {
                         .action(CallbackNames.PUBLISH.value(), SUCCEEDS)
                         .recover(Open.class, TicketChange.SCHEDULE_RETRY).endTransition();
         InvalidGraphException error = assertThrows(InvalidGraphException.class, builder::build);
-        String open = Open.class.getName() + NOT_A_KIND;
+        String open = Open.class.getName() + NOT_A_FAILURE_KIND;
         assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG303, WHERE + ": " + open),
                         new InvalidGraphException.Problem(DiagnosticCode.SG303,
                                 "RETRY_PENDING -PUBLISH-> PUBLISHED: " + open)),

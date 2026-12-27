@@ -17,6 +17,9 @@ import static io.github.graphmaquina.fixtures.DocNames.RETOUCH;
 import static io.github.graphmaquina.fixtures.DocNames.REVIEW;
 import static io.github.graphmaquina.fixtures.DocNames.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocNames.SUBMIT;
+import static io.github.graphmaquina.fixtures.LetterEdges.GO;
+import static io.github.graphmaquina.fixtures.LetterEdges.Y;
+import static io.github.graphmaquina.fixtures.Letters.A;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -39,12 +42,9 @@ import org.junit.jupiter.api.Test;
 /** The outline is the shared model: the DSL and the processor both normalise to it before validating. */
 class MachineOutlineValidatorTest {
 
-    private static final StateName A = new StateName("A");
     private static final StateName A_SLASH_X = new StateName("A/X");
     private static final StateName END = new StateName("END");
     private static final TransitionName X_SLASH_Y = new TransitionName("X/Y");
-    private static final TransitionName Y = new TransitionName("Y");
-    private static final TransitionName GO = new TransitionName("GO");
     private static final InvalidGraphException.Problem NO_RECOVERY_ARCHIVE = new InvalidGraphException.Problem(
             DiagnosticCode.SG301,
             "REVIEW -PUBLISH-> PUBLISHED declares recovery ARCHIVE, but no transition ARCHIVE leaves REVIEW");
@@ -159,7 +159,7 @@ class MachineOutlineValidatorTest {
     /** The machine whose names hold a slash, from A to END through A/X. */
     private static MachineOutline slashed(List<PolicyOutline> policies, List<WatchOutline> watches,
             TransitionOutline... edges) {
-        return new MachineOutline(new MachineName("M"), List.of(A, A_SLASH_X, END), List.of(X_SLASH_Y, Y, GO), A,
+        return new MachineOutline(OutlineParts.MACHINE, List.of(A, A_SLASH_X, END), List.of(X_SLASH_Y, Y, GO), A,
                 Set.of(END), Set.of(), List.of(edges), policies, watches);
     }
 

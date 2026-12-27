@@ -1,6 +1,6 @@
 package io.github.graphmaquina.runtime;
 
-import static io.github.graphmaquina.runtime.FlowKeys.BATCH;
+import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
 
 import io.github.graphmaquina.api.FlowContext;
 import io.github.graphmaquina.api.FlowView;

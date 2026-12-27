@@ -3,6 +3,7 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.RecoveryFixtures.PUBLISH_ACTION;
 import static io.github.graphmaquina.runtime.Publications.CONTENT_REFUSED;
 import static io.github.graphmaquina.runtime.Publications.PROVIDER_BUSY;
+import static io.github.graphmaquina.runtime.ThrownNames.causedBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -353,7 +354,7 @@ class ReturnedFailureRoutingTest {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                     () -> machine.execute(ticket, TicketChange.PUBLISH));
             ends.add(route.getKey() + ": " + error.getClass().getSimpleName() + " in " + error.phase()
-                    + " caused by " + error.getCause().getClass().getSimpleName() + ", journal "
+                    + causedBy(error.getCause()) + ", journal "
                     + error.journal().stream().map((ActionRecord record) -> record.action() + " " + record.status())
                             .toList()
                     + ", " + ticket.state + ", " + ticket.stateWrites + " writes");

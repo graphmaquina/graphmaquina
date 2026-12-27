@@ -1,6 +1,6 @@
 package io.github.graphmaquina.runtime;
 
-import static io.github.graphmaquina.runtime.DocParts.CASCADES_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.CASCADES_ACTION;
 import static io.github.graphmaquina.runtime.Role.PARENT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 

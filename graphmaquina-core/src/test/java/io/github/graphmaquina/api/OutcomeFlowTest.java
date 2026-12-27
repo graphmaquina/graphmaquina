@@ -5,6 +5,8 @@ import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
+import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
+import static io.github.graphmaquina.fixtures.FlowSamples.BATCH_ID;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -29,8 +31,6 @@ import org.junit.jupiter.api.Test;
  */
 class OutcomeFlowTest {
 
-    private static final FlowKey<String> BATCH = FlowKey.of("batch", String.class);
-    private static final String FIRST_BATCH = "b-1";
     private static final String SECOND_BATCH = "b-2";
     private static final Doc DOC = new Doc("1", DRAFT);
 
@@ -82,7 +82,7 @@ class OutcomeFlowTest {
 
     @Test
     void theCanonicalConstructorsKeepTheFlowTheyAreGiven() {
-        FlowView flow = frozen(FIRST_BATCH);
+        FlowView flow = frozen(BATCH_ID);
         assertSame(flow, applied(flow).flow());
         assertSame(flow, failed(flow).flow());
         assertSame(flow, rejected(flow).flow());
@@ -104,14 +104,14 @@ class OutcomeFlowTest {
      */
     @Test
     void twoOutcomesAreEqualOnlyWhenTheirFlowsAre() {
-        assertEquals(applied(frozen(FIRST_BATCH)), applied(frozen(FIRST_BATCH)));
-        assertEquals(applied(frozen(FIRST_BATCH)).hashCode(), applied(frozen(FIRST_BATCH)).hashCode());
-        assertEquals(failed(frozen(FIRST_BATCH)), failed(frozen(FIRST_BATCH)));
-        assertEquals(rejected(frozen(FIRST_BATCH)), rejected(frozen(FIRST_BATCH)));
-        assertNotEquals(applied(frozen(FIRST_BATCH)), applied(frozen(SECOND_BATCH)));
-        assertNotEquals(failed(frozen(FIRST_BATCH)), failed(frozen(SECOND_BATCH)));
-        assertNotEquals(rejected(frozen(FIRST_BATCH)), rejected(frozen(SECOND_BATCH)));
-        assertNotEquals(applied(frozen(FIRST_BATCH)), applied(FlowView.empty()));
+        assertEquals(applied(frozen(BATCH_ID)), applied(frozen(BATCH_ID)));
+        assertEquals(applied(frozen(BATCH_ID)).hashCode(), applied(frozen(BATCH_ID)).hashCode());
+        assertEquals(failed(frozen(BATCH_ID)), failed(frozen(BATCH_ID)));
+        assertEquals(rejected(frozen(BATCH_ID)), rejected(frozen(BATCH_ID)));
+        assertNotEquals(applied(frozen(BATCH_ID)), applied(frozen(SECOND_BATCH)));
+        assertNotEquals(failed(frozen(BATCH_ID)), failed(frozen(SECOND_BATCH)));
+        assertNotEquals(rejected(frozen(BATCH_ID)), rejected(frozen(SECOND_BATCH)));
+        assertNotEquals(applied(frozen(BATCH_ID)), applied(FlowView.empty()));
         assertNotEquals(applied(new FrozenFlow(Optional.of(DOC), Map.of())), applied(FlowView.empty()));
         assertEquals(applied(FlowView.empty()), new Outcome.Applied<>(DOC, DRAFT, SUBMIT, REVIEW, List.of(),
                 List.of()));

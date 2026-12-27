@@ -49,7 +49,7 @@ class TrailMarksTest {
     }
 
     private static FlowEntry.Recovery recovery() {
-        return new FlowEntry.Recovery(T.GO, "no reviewer", Optional.empty(), Optional.empty());
+        return new FlowEntry.Recovery(T.GO, GivenReasons.NO_REVIEWER, Optional.empty(), Optional.empty());
     }
 
     /** A unit of work recording its trail on a new {@link TickingClock}, with a root entity of its own. */

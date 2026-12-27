@@ -1,9 +1,9 @@
 package io.github.graphmaquina.internal;
 
-import static io.github.graphmaquina.internal.FlowSamples.BATCH;
-import static io.github.graphmaquina.internal.FlowSamples.BATCH_ID;
-import static io.github.graphmaquina.internal.FlowSamples.COUNT;
-import static io.github.graphmaquina.internal.FlowSamples.NULL_KEY;
+import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
+import static io.github.graphmaquina.fixtures.FlowSamples.BATCH_ID;
+import static io.github.graphmaquina.fixtures.FlowSamples.COUNT;
+import static io.github.graphmaquina.fixtures.FlowSamples.NULL_KEY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;

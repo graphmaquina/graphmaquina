@@ -1,6 +1,7 @@
 package io.github.graphmaquina.dsl;
 
 import static io.github.graphmaquina.dsl.DocSamples.doc;
+import static io.github.graphmaquina.fixtures.DocParts.PUBLISH_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -34,6 +35,7 @@ import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.api.WatchCondition;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
@@ -61,8 +63,6 @@ import org.junit.jupiter.api.function.Executable;
  */
 class GraphBuilderTest {
 
-    /** The name of {@link Publish}, given or derived from its class. */
-    private static final ActionName PUBLISH_ACTION = new ActionName("Publish");
     private static final GuardName PASSES = new GuardName("pass");
     /** The reason of a policy that no test reads. */
     private static final String ANY_REASON = "x";

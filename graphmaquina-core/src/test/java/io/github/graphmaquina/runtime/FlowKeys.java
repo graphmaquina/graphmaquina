@@ -7,8 +7,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 /** The keys under which the tests of this package put values in the flow of a call, and the values they watch there. */
 final class FlowKeys {
 
-    static final FlowKey<String> BATCH = FlowKey.of("batch", String.class);
-    static final FlowKey<Integer> COUNT = FlowKey.of("count", Integer.class);
     /** A key whose values the log and the trail show. */
     static final FlowKey<String> NOTE = FlowKey.visible("note", String.class);
     /** The key equal to {@link #NOTE} whose values stay hidden. */

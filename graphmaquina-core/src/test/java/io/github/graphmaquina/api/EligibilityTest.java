@@ -1,6 +1,7 @@
 package io.github.graphmaquina.api;
 
 import static io.github.graphmaquina.fixtures.SharedTexts.BLANK_REASON;
+import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_TRANSITION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -26,7 +27,6 @@ class EligibilityTest {
     /** The transition identifiers of the fixture machine. */
     enum T { GO }
 
-    private static final String ENTITY = "e";
 
     /** The guard of a guard rejection, and the reason of every rejection. */
     private static final GuardName REVIEWED = new GuardName("reviewed");

@@ -1,7 +1,7 @@
 package io.github.graphmaquina.runtime;
 
-import static io.github.graphmaquina.runtime.DocParts.ALWAYS;
-import static io.github.graphmaquina.runtime.GivenReasons.DECLINED;
+import static io.github.graphmaquina.fixtures.DocParts.ALWAYS;
+import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;

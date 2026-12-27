@@ -81,7 +81,7 @@ public final class RecoveryFixtures {
             MachineKey.of(Ticket.class, TicketState.class, TicketChange.class);
 
     /** The name of the action of PUBLISH. */
-    public static final ActionName PUBLISH_ACTION = new ActionName("publish");
+    public static final ActionName PUBLISH_ACTION = CallbackNames.PUBLISH;
 
     /** The states of the publication graph, each with its policy, and no edge yet. */
     public static GraphBuilder<Ticket, TicketState, TicketChange> states() {

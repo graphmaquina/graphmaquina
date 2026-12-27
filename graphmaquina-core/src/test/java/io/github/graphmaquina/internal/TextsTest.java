@@ -1,5 +1,7 @@
 package io.github.graphmaquina.internal;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.BROKEN_TO_STRING;
+import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -14,7 +16,6 @@ import org.junit.jupiter.api.Test;
  */
 class TextsTest {
 
-    private static final String UNPRINTABLE = "unprintable";
 
     /** A value that prints whatever its supplier answers or throws. */
     private record Printed(Supplier<String> text) {
@@ -58,7 +59,7 @@ class TextsTest {
 
     @Test
     void anErrorFromToStringPropagates() {
-        AssertionError fatal = new AssertionError("broken toString");
+        AssertionError fatal = new AssertionError(BROKEN_TO_STRING);
         assertSame(fatal, assertThrows(AssertionError.class, () -> Texts.show(new Printed(() -> {
             throw fatal;
         }))));
@@ -93,7 +94,7 @@ class TextsTest {
 
     @Test
     void anErrorFromAnIdentitysToStringPropagates() {
-        AssertionError fatal = new AssertionError("broken toString");
+        AssertionError fatal = new AssertionError(BROKEN_TO_STRING);
         assertSame(fatal, assertThrows(AssertionError.class, () -> Texts.showIdentity(new Printed(() -> {
             throw fatal;
         }))));

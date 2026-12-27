@@ -13,6 +13,8 @@ import static io.github.graphmaquina.runtime.Role.FIRST;
 import static io.github.graphmaquina.runtime.Role.PEER;
 import static io.github.graphmaquina.runtime.Role.ROOT;
 import static io.github.graphmaquina.runtime.Role.SECOND;
+import static io.github.graphmaquina.runtime.ThrownNames.ABORTED_BY;
+import static io.github.graphmaquina.runtime.ThrownNames.CAUSED_BY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -140,7 +142,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
             how = "returned " + call.publish(ticket, new Request(ticket.id)).code();
         } catch (Exception e) {
             Throwable failure = e instanceof ExecutionException && e.getCause() != null ? e.getCause() : e;
-            how = failure.getClass().getSimpleName() + " caused by "
+            how = failure.getClass().getSimpleName() + CAUSED_BY
                     + (failure.getCause() == cause ? "the expected cause" : String.valueOf(failure.getCause()));
         }
         return how + "; " + writtenTicket(ticket);
@@ -811,7 +813,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
                         () -> assertThrows(TransitionAbortedException.class,
                                 () -> machine.execute(ticket, TicketChange.PUBLISH)));
                 Throwable cause = error.getCause();
-                ends.add(delivery.label + ": aborted by "
+                ends.add(delivery.label + ": " + ABORTED_BY
                         + (cause == loop || cause == loop.getCause() ? "a wrapper of the loop" : String.valueOf(cause))
                         + "; " + writtenTicket(ticket));
             }

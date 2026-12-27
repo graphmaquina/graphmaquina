@@ -36,6 +36,7 @@ import io.github.graphmaquina.fixtures.Item;
 import io.github.graphmaquina.fixtures.ItemStatus;
 import io.github.graphmaquina.fixtures.ItemTransition;
 import io.github.graphmaquina.fixtures.Order;
+import io.github.graphmaquina.fixtures.OrderReasons;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import io.github.graphmaquina.graph.DirectedGraph;
@@ -118,9 +119,9 @@ class SubmachineDslTest {
     static GraphBuilder<Order, OrderStatus, OrderTransition> orders() {
         return StateGraph.define(ORDERS)
                 .initial(NEW).terminal(SHIPPED).terminal(CANCELLED).allowsCycle(PAYMENT_DECLINED)
-                .statePolicy(NEW, "an order is charged, declined or cancelled")
-                .statePolicy(PAID, "a paid order ships")
-                .statePolicy(PAYMENT_DECLINED, "a declined order is retried or cancelled")
+                .statePolicy(NEW, OrderReasons.NEW_CHARGED)
+                .statePolicy(PAID, OrderReasons.PAID_SHIPS)
+                .statePolicy(PAYMENT_DECLINED, OrderReasons.DECLINED_RETRIED)
                 .transition(CHARGE, NEW, PAID).endTransition()
                 .transition(DECLINE, NEW, PAYMENT_DECLINED).endTransition()
                 .transition(CANCEL, NEW, CANCELLED).endTransition()
@@ -369,9 +370,9 @@ class SubmachineDslTest {
     void sg804AnExitClaimedFromItsNodeByAnOnFailureARecoveryOrAWatchRule() {
         GraphBuilder<Order, OrderStatus, OrderTransition> builder = StateGraph.define(ORDERS)
                 .initial(NEW).terminal(SHIPPED).terminal(CANCELLED).allowsCycle(PAYMENT_DECLINED)
-                .statePolicy(NEW, "an order is charged, declined or cancelled")
-                .statePolicy(PAID, "a paid order ships")
-                .statePolicy(PAYMENT_DECLINED, "a declined order is retried or cancelled")
+                .statePolicy(NEW, OrderReasons.NEW_CHARGED)
+                .statePolicy(PAID, OrderReasons.PAID_SHIPS)
+                .statePolicy(PAYMENT_DECLINED, OrderReasons.DECLINED_RETRIED)
                 .transition(CHARGE, NEW, PAID)
                     .action("charge", (TransitionContext<Order, OrderStatus, OrderTransition> ctx) ->
                             ActionOutcome.ok())

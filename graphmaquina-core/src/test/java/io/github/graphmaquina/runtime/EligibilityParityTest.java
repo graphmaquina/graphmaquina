@@ -4,6 +4,11 @@ import static io.github.graphmaquina.api.RejectionKind.NO_TRANSITION;
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocGraphs.plain;
+import static io.github.graphmaquina.fixtures.DocParts.A_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.B_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.C_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.D_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.REMOTE_GUARD;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -13,11 +18,6 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
-import static io.github.graphmaquina.runtime.DocParts.A_GUARD;
-import static io.github.graphmaquina.runtime.DocParts.B_GUARD;
-import static io.github.graphmaquina.runtime.DocParts.C_GUARD;
-import static io.github.graphmaquina.runtime.DocParts.D_GUARD;
-import static io.github.graphmaquina.runtime.DocParts.REMOTE_GUARD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.api.Eligibility;
@@ -30,6 +30,7 @@ import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocMachines;
+import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GuardProbe;
@@ -158,11 +159,11 @@ class EligibilityParityTest {
         StateMachine<Doc, DocStatus, DocTransition> bare = registered(plain());
         return Stream.of(
                 question("no edge", bare, DRAFT, PUBLISH,
-                        Refusal.of(DRAFT, PUBLISH, NO_TRANSITION, "a draft is submitted or discarded")),
+                        Refusal.of(DRAFT, PUBLISH, NO_TRANSITION, DocReasons.DRAFT_SUBMITTED_OR_DISCARDED)),
                 question("reason of the identifier", reasoned, REVIEW, SUBMIT,
                         Refusal.of(REVIEW, SUBMIT, NO_TRANSITION, "it is in review already")),
                 question("otherwise", reasoned, REVIEW, DISCARD,
-                        Refusal.of(REVIEW, DISCARD, NO_TRANSITION, "a review is published")),
+                        Refusal.of(REVIEW, DISCARD, NO_TRANSITION, DocReasons.REVIEW_PUBLISHED)),
                 question("terminal state with no policy", bare, ARCHIVED, SUBMIT,
                         Refusal.of(ARCHIVED, SUBMIT, NO_TRANSITION, "terminal state ARCHIVED accepts no transitions")),
                 question("edge of a registry machine", bare, DRAFT, SUBMIT, Optional.empty()));

@@ -12,6 +12,7 @@ import static io.github.graphmaquina.runtime.Publications.PROVIDER_DOWN;
 import static io.github.graphmaquina.runtime.Publications.READ_TIMED_OUT;
 import static io.github.graphmaquina.runtime.Publications.kindOf;
 import static io.github.graphmaquina.runtime.Publications.overIllegalState;
+import static io.github.graphmaquina.runtime.ThrownNames.ABORTED_BY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -121,7 +122,7 @@ class ThrownFailureRoutingTest {
                     + kindOf(failed) + ", cause "
                     + (failed.cause().orElseThrow() == failure ? "the exception" : failed.cause());
         } catch (TransitionAbortedException aborted) {
-            end = "aborted by " + (aborted.getCause() == failure ? "the exception" : aborted.getCause());
+            end = ABORTED_BY + (aborted.getCause() == failure ? "the exception" : aborted.getCause());
         }
         return end + ", " + ticket.state;
     }

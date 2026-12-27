@@ -1,6 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocParts.REVIEW_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -11,8 +12,8 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
-import static io.github.graphmaquina.runtime.DocParts.REVIEW_ACTION;
 import static io.github.graphmaquina.runtime.GivenReasons.DOWN;
+import static io.github.graphmaquina.runtime.ThrownNames.ABORTED_BY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -36,6 +37,7 @@ import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.StaleContextException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.Doc;
+import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GuardProbe;
@@ -433,7 +435,7 @@ class AsyncTest {
 
     /** The abort's cause, with its message only when it is not the interrupt of the wait for {@code action}. */
     private static String describeAbort(TransitionAbortedException aborted, ActionName action) {
-        return "aborted by " + aborted.getCause().getClass().getSimpleName()
+        return ABORTED_BY + aborted.getCause().getClass().getSimpleName()
                 + (aborted.getMessage().contains("interrupted while waiting for the action " + action)
                         ? "" : ": " + aborted.getMessage());
     }
@@ -443,7 +445,7 @@ class AsyncTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
                     .asyncGuard(SLOW_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
-                            CompletableFuture.supplyAsync(() -> GuardResult.reject("not yet"), virtual))
+                            CompletableFuture.supplyAsync(() -> GuardResult.reject(DocReasons.NOT_YET), virtual))
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()

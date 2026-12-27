@@ -18,6 +18,7 @@ import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.api.WatchRule;
 import io.github.graphmaquina.api.WatchSpec;
 import io.github.graphmaquina.error.InvalidGraphException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.name.ConditionName;
 import java.time.Duration;
 import java.util.List;

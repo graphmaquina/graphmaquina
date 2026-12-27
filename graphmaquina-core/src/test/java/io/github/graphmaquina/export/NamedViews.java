@@ -1,6 +1,7 @@
 package io.github.graphmaquina.export;
 
 import io.github.graphmaquina.api.TransitionKind;
+import io.github.graphmaquina.fixtures.Letters;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
@@ -10,7 +11,8 @@ import java.util.Optional;
 
 /**
  * The names of the views that the export tests build by hand, for which there is no enum, each with its type: a state
- * given for a transition, or a misspelt name, does not compile. {@link #move} is the edge those views have most.
+ * given for a transition, or a misspelt name, does not compile. Their states are {@link Letters}, and {@link #move} is
+ * the edge those views have most.
  */
 final class NamedViews {
 
@@ -20,16 +22,10 @@ final class NamedViews {
     /** The machine of a sub-machine. */
     static final MachineName CHILD = new MachineName("Child/ChildStatus");
 
-    static final StateName A = new StateName("A");
-    static final StateName B = new StateName("B");
-    static final StateName C = new StateName("C");
-    static final StateName D = new StateName("D");
-    static final StateName Z = new StateName("Z");
 
     /** A state named as the first node of a drawing is. */
     static final StateName N0 = new StateName("n0");
 
-    static final TransitionName GO = new TransitionName("GO");
     static final TransitionName NEXT = new TransitionName("NEXT");
     static final TransitionName DONE = new TransitionName("DONE");
     static final TransitionName END = new TransitionName("END");

@@ -82,7 +82,7 @@ public final class OrderGraphs {
                 .terminal(ItemStatus.PACKED)
                 .terminal(ItemStatus.CANCELLED)
                 .statePolicy(ItemStatus.PENDING, "an item is packed by going through PACKING")
-                .statePolicy(ItemStatus.PACKING, "cannot go back to pending")
+                .statePolicy(ItemStatus.PACKING, OrderReasons.NOT_BACK_TO_PENDING)
                 .transition(ItemTransition.START_PACKING, ItemStatus.PENDING, ItemStatus.PACKING).endTransition()
                 .transition(ItemTransition.CANCEL, ItemStatus.PENDING, ItemStatus.CANCELLED).endTransition()
                 .transition(ItemTransition.PACK, ItemStatus.PACKING, ItemStatus.PACKED)

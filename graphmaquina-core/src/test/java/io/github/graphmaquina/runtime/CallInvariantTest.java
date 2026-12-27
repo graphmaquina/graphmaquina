@@ -3,6 +3,11 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocGraphs.plain;
+import static io.github.graphmaquina.fixtures.DocParts.CAN_SUBMIT_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.NOTIFY_HOOK;
+import static io.github.graphmaquina.fixtures.DocParts.PUBLISH_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.RULE;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -13,11 +18,6 @@ import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
-import static io.github.graphmaquina.runtime.DocParts.CAN_SUBMIT_GUARD;
-import static io.github.graphmaquina.runtime.DocParts.NOTIFY_HOOK;
-import static io.github.graphmaquina.runtime.DocParts.PUBLISH_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.RULE;
-import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.runtime.GivenReasons.BOOM;
 import static io.github.graphmaquina.runtime.Role.OTHER;
 import static io.github.graphmaquina.runtime.Role.PEER;
@@ -725,7 +725,7 @@ class CallInvariantTest {
             CallFailedException failure = assertThrows(CallFailedException.class,
                     () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
             ends.add(accessor.label + ": " + failure.getClass().getSimpleName() + " " + failure.phase() + " "
-                    + failure.statesWritten() + " caused by " + failure.getCause().getClass().getSimpleName());
+                    + failure.statesWritten() + ThrownNames.causedBy(failure.getCause()));
         }
         assertEquals(List.of(
                 "identity: TransitionAbortedException RESOLVE NONE caused by ReentrantTransitionException",

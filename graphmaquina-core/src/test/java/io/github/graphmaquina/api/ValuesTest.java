@@ -2,6 +2,8 @@ package io.github.graphmaquina.api;
 
 import static io.github.graphmaquina.fixtures.SharedTexts.BLANK_REASON;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
+import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
+import static io.github.graphmaquina.fixtures.SharedTexts.NO;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -24,10 +26,7 @@ import org.junit.jupiter.api.Test;
  */
 class ValuesTest {
 
-    private static final String ENTITY = "e";
 
-    /** The reason of a rejection. */
-    private static final String NO = "no";
 
     /** The reason of a state policy. */
     private static final String NOT_FROM_HERE = "not from here";

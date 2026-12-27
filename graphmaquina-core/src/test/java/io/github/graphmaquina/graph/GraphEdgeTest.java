@@ -1,7 +1,7 @@
 package io.github.graphmaquina.graph;
 
-import static io.github.graphmaquina.graph.Letters.A;
-import static io.github.graphmaquina.graph.Letters.B;
+import static io.github.graphmaquina.fixtures.Letters.A;
+import static io.github.graphmaquina.fixtures.Letters.B;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;

@@ -2,6 +2,7 @@ package io.github.graphmaquina.api;
 
 import static io.github.graphmaquina.fixtures.SharedTexts.BLANK_REASON;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
+import static io.github.graphmaquina.fixtures.SharedTexts.NOT_A_FAILURE_KIND;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -17,9 +18,6 @@ import org.junit.jupiter.api.Test;
  */
 class ActionOutcomeTest {
 
-    private static final String INVALID = " is not a failure kind; a failure kind is a named final class or record"
-            + " that implements FailureKind and is not an interface, an enum, a local or anonymous class, or a"
-            + " Throwable";
 
     private static final String CARD_DECLINED = "card declined";
 
@@ -51,10 +49,10 @@ class ActionOutcomeTest {
     void theFactoryAndTheCanonicalConstructorRefuseAnInvalidKind() {
         IllegalArgumentException byFactory = assertThrows(IllegalArgumentException.class,
                 () -> ActionOutcome.failed(OpenKind.class, DECLINED));
-        assertEquals(OpenKind.class.getName() + INVALID, byFactory.getMessage());
+        assertEquals(OpenKind.class.getName() + NOT_A_FAILURE_KIND, byFactory.getMessage());
         IllegalArgumentException byConstructor = assertThrows(IllegalArgumentException.class,
                 () -> new ActionOutcome.Failed(DECLINED, Optional.of(OpenKind.class)));
-        assertEquals(OpenKind.class.getName() + INVALID, byConstructor.getMessage());
+        assertEquals(OpenKind.class.getName() + NOT_A_FAILURE_KIND, byConstructor.getMessage());
     }
 
     /** Only raw types get a class that does not implement FailureKind this far: it is refused all the same. */

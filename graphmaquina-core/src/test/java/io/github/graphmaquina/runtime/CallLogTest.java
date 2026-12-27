@@ -10,6 +10,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.BROKEN_TO_STRING;
 import static io.github.graphmaquina.runtime.GivenReasons.DISK_FULL;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -34,6 +35,7 @@ import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.fixtures.LogLines;
 import java.lang.System.Logger.Level;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -53,7 +55,6 @@ import org.junit.jupiter.api.Test;
 class CallLogTest {
 
     /** Lines given to a log; the lines expected from it are written out, whole. */
-    private static final String START_LINE = "start Doc/DocStatus SUBMIT";
     private static final String HOOK_LINE = "hook Notify";
 
     /** A System.Logger with the levels a test enables, which records each line and can be made to throw. */
@@ -139,7 +140,7 @@ class CallLogTest {
         assertFalse(log.trace());
         assertEquals(0, log.id());
         assertEquals(0, log.startNanos());
-        log.debug(START_LINE);
+        log.debug(LogLines.START);
         log.trace(0, "guard Ready PASS elapsed=1us");
         log.trace(HOOK_LINE);
         assertEquals(List.of(), off.lines);
@@ -153,7 +154,7 @@ class CallLogTest {
         assertTrue(log.debug());
         assertTrue(log.trace());
         assertTrue(log.id() > 0);
-        log.debug(START_LINE);
+        log.debug(LogLines.START);
         log.trace(2, "guard Ready PASS elapsed=1us");
         log.trace(HOOK_LINE);
         assertEquals(List.of(
@@ -173,7 +174,7 @@ class CallLogTest {
         CallLog trace = CallLog.open(traceOnly, Optional.empty());
         assertNotSame(CallLog.OFF, trace);
         assertFalse(trace.debug());
-        trace.debug(START_LINE);
+        trace.debug(LogLines.START);
         trace.trace(1, "action Send OK elapsed=1us");
         assertEquals(List.of("TRACE call=" + trace.id() + " depth=1 action Send OK elapsed=1us"), traceOnly.lines);
     }
@@ -214,7 +215,7 @@ class CallLogTest {
         Object fatal = new Object() {
             @Override
             public String toString() {
-                throw new AssertionError("broken toString");
+                throw new AssertionError(BROKEN_TO_STRING);
             }
         };
         assertThrows(AssertionError.class, () -> CallLog.show(fatal));
@@ -245,7 +246,7 @@ class CallLogTest {
         Backend backend = new Backend(Level.DEBUG, Level.TRACE);
         CallLog log = CallLog.open(backend, Optional.empty());
         backend.failsOnLog = Optional.of(new IllegalStateException(DISK_FULL));
-        assertDoesNotThrow(() -> log.debug(START_LINE));
+        assertDoesNotThrow(() -> log.debug(LogLines.START));
         assertDoesNotThrow(() -> log.trace(0, "no-edge"));
         assertDoesNotThrow(() -> log.trace(HOOK_LINE));
         backend.failsOnCheck = Optional.of(new IllegalStateException("no configuration"));
@@ -272,7 +273,7 @@ class CallLogTest {
         CallLog log = CallLog.open(backend, Optional.empty());
         AssertionError broken = new AssertionError("backend invariant");
         backend.failsOnLog = Optional.of(broken);
-        assertSame(broken, assertThrows(AssertionError.class, () -> log.debug(START_LINE)));
+        assertSame(broken, assertThrows(AssertionError.class, () -> log.debug(LogLines.START)));
         assertSame(broken, assertThrows(AssertionError.class, () -> log.trace(0, "no-edge")));
         assertSame(broken, assertThrows(AssertionError.class, () -> log.trace(HOOK_LINE)));
         backend.failsOnCheck = Optional.of(broken);

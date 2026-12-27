@@ -9,6 +9,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.SUBMIT_EDGE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -25,6 +26,7 @@ import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
@@ -39,7 +41,6 @@ import org.junit.jupiter.api.Test;
  */
 class AutomaticDslTest {
 
-    private static final String WHERE = "DRAFT -SUBMIT-> REVIEW";
 
     private static final TransitionAction<Doc, DocStatus, DocTransition> SUCCEEDS =
             (TransitionContext<Doc, DocStatus, DocTransition> context) -> ActionOutcome.ok();
@@ -125,7 +126,7 @@ class AutomaticDslTest {
         InvalidGraphException error = refused(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.automatic().automatic());
         assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG507,
-                WHERE + " declares 2 automatic marks, but an edge has at most one")), error.problems());
+                SUBMIT_EDGE + " declares 2 automatic marks, but an edge has at most one")), error.problems());
     }
 
     @Test
@@ -145,7 +146,7 @@ class AutomaticDslTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> edge) -> withAction(edge)
                         .onFailure(DISCARD).onFailureAndContinue(DISCARD));
         assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG507,
-                WHERE + " declares 2 onFailure routes, but an edge has at most one")), error.problems());
+                SUBMIT_EDGE + " declares 2 onFailure routes, but an edge has at most one")), error.problems());
     }
 
     @Test

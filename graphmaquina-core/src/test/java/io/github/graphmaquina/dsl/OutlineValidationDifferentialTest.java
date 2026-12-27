@@ -13,6 +13,9 @@ import static io.github.graphmaquina.fixtures.DocNames.RETOUCH;
 import static io.github.graphmaquina.fixtures.DocNames.REVIEW;
 import static io.github.graphmaquina.fixtures.DocNames.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocNames.SUBMIT;
+import static io.github.graphmaquina.fixtures.Letters.A;
+import static io.github.graphmaquina.fixtures.Letters.B;
+import static io.github.graphmaquina.fixtures.Letters.C;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.api.TransitionKind;
@@ -61,9 +64,6 @@ class OutlineValidationDifferentialTest {
             DiagnosticCode.SG702);
 
     private static final String REASON = "reject";
-    private static final StateName A = new StateName("A");
-    private static final StateName B = new StateName("B");
-    private static final StateName C = new StateName("C");
     private static final List<StateName> STATES = List.of(A, B, C);
     private static final List<TransitionName> CATALOG =
             IntStream.range(0, 9).mapToObj(OutlineValidationDifferentialTest::id).toList();

@@ -1,6 +1,6 @@
 package io.github.graphmaquina.runtime;
 
-import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.runtime.GivenReasons.REFUSAL;
 import static io.github.graphmaquina.runtime.Role.ROOT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,6 +27,7 @@ import io.github.graphmaquina.error.CascadeCycleException;
 import io.github.graphmaquina.error.CascadeException;
 import io.github.graphmaquina.error.CommitFailedException;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.Sneaky;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -122,8 +123,9 @@ class UnprintableConstantTest {
     /** The states of a paper, each with its policy, and no edge yet. */
     private static GraphBuilder<Paper, Stage, Move> paperStates() {
         return StateGraph.define(PAPERS).initial(Stage.DRAFT).terminal(Stage.ARCHIVED)
-                .statePolicy(Stage.DRAFT, "a draft is submitted").statePolicy(Stage.REVIEW, "a review is published")
-                .statePolicy(Stage.PUBLISHED, "a publication is archived");
+                .statePolicy(Stage.DRAFT, DocReasons.DRAFT_SUBMITTED)
+                .statePolicy(Stage.REVIEW, DocReasons.REVIEW_PUBLISHED)
+                .statePolicy(Stage.PUBLISHED, DocReasons.PUBLICATION_ARCHIVED);
     }
 
     /** Papers: SUBMIT runs {@code submit}, and PUBLISH is refused for {@code refused}. */

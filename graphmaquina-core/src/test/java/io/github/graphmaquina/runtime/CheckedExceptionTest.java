@@ -2,6 +2,12 @@ package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
+import static io.github.graphmaquina.fixtures.DocParts.ARCHIVE_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.CAN_SUBMIT_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.DISCARD_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.NOTIFY_HOOK;
+import static io.github.graphmaquina.fixtures.DocParts.RULE;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -11,13 +17,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
-import static io.github.graphmaquina.runtime.DocParts.ARCHIVE_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.CAN_SUBMIT_GUARD;
-import static io.github.graphmaquina.runtime.DocParts.DISCARD_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.NOTIFY_HOOK;
-import static io.github.graphmaquina.runtime.DocParts.RULE;
-import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
-import static io.github.graphmaquina.runtime.GivenReasons.DECLINED;
+import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.runtime.GivenReasons.INVARIANT_BROKEN;
 import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
 import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
@@ -25,6 +25,7 @@ import static io.github.graphmaquina.runtime.GivenReasons.UPLOAD_FAILED;
 import static io.github.graphmaquina.runtime.Role.OBSERVER;
 import static io.github.graphmaquina.runtime.Role.OTHER;
 import static io.github.graphmaquina.runtime.Role.WATCHED;
+import static io.github.graphmaquina.runtime.ThrownNames.CAUSED_BY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -574,7 +575,7 @@ class CheckedExceptionTest {
                 end = standalone(path.getValue()).execute(doc, SUBMIT).status().name();
             } catch (StateMachineException thrown) {
                 end = thrown == engine ? "the engine exception itself" : thrown.getClass().getSimpleName()
-                        + " caused by " + (thrown.getCause() == engine ? "the engine exception" : thrown.getCause());
+                        + CAUSED_BY + (thrown.getCause() == engine ? "the engine exception" : thrown.getCause());
             }
             ends.add(path.getKey() + ": " + end + ", " + doc.status());
             expected.add(path.getKey() + ": TransitionAbortedException caused by the engine exception, DRAFT");

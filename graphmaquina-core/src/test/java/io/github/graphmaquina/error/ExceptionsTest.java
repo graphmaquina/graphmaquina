@@ -1,5 +1,8 @@
 package io.github.graphmaquina.error;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
+import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
+import static io.github.graphmaquina.fixtures.SharedTexts.NO;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -34,12 +37,10 @@ class ExceptionsTest {
 
     private static final MachineKey<String, DayOfWeek, Month> KEY =
             MachineKey.of(String.class, DayOfWeek.class, Month.class);
-    private static final String ENTITY = "e";
     private static final String FIRST = "a";
     private static final String SECOND = "b";
     private static final String THIRD = "c";
     private static final String MESSAGE = "m";
-    private static final String REASON = "no";
     private static final ActionName ACTION = new ActionName("A");
     private static final MachineCall CALL = new MachineCall(KEY, ENTITY,
             CallRequest.EXECUTE, Optional.of(Month.JANUARY), CallOrigin.APPLICATION);
@@ -96,12 +97,12 @@ class ExceptionsTest {
     void anAbortHappensBeforeTheCommit() {
         for (CallPhase phase : List.of(CallPhase.COMMIT, CallPhase.HOOK, CallPhase.REACTIONS)) {
             IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                    () -> new TransitionAbortedException(CALL, phase, details(), REASON));
+                    () -> new TransitionAbortedException(CALL, phase, details(), NO));
             assertEquals("an abort happens before the commit, not in " + phase, refused.getMessage());
         }
         assertThrows(NullPointerException.class,
-                () -> new TransitionAbortedException(null, CallPhase.ACTION, details(), REASON));
-        assertThrows(NullPointerException.class, () -> new TransitionAbortedException(CALL, null, details(), REASON));
+                () -> new TransitionAbortedException(null, CallPhase.ACTION, details(), NO));
+        assertThrows(NullPointerException.class, () -> new TransitionAbortedException(CALL, null, details(), NO));
     }
 
     /** Before an edge is resolved there is no destination to report, and none is invented. */
@@ -133,7 +134,7 @@ class ExceptionsTest {
 
     @Test
     void subtypesKeepPayloadAndTheirPhase() {
-        UnhandledFailureException unhandled = new UnhandledFailureException(CALL, details(), "declined");
+        UnhandledFailureException unhandled = new UnhandledFailureException(CALL, details(), DECLINED);
         assertEquals("declined", unhandled.reason());
         assertEquals(CallPhase.ACTION, unhandled.phase());
         CascadeCycleException cycle = new CascadeCycleException(CALL, details(),

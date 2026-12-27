@@ -1,5 +1,6 @@
 package io.github.graphmaquina.export;
 
+import static io.github.graphmaquina.fixtures.Digests.sha256;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.api.FailureKind;
@@ -12,7 +13,6 @@ import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -88,13 +88,5 @@ class DotLabelCharacterizationTest {
             text.append(PIECES.get(random.nextInt(PIECES.size())));
         }
         return text.toString();
-    }
-
-    private static MessageDigest sha256() {
-        try {
-            return MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException absent) {
-            throw new IllegalStateException(absent);
-        }
     }
 }

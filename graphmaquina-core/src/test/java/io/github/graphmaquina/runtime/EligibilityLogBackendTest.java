@@ -2,10 +2,10 @@ package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocMachines.registry;
+import static io.github.graphmaquina.fixtures.DocParts.WAITS_GUARD;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
-import static io.github.graphmaquina.runtime.DocParts.WAITS_GUARD;
 import static io.github.graphmaquina.runtime.EligibilityLogTest.HAS_TITLE;
 import static io.github.graphmaquina.runtime.EligibilityLogTest.NEEDS_TITLE;
 import static io.github.graphmaquina.runtime.EligibilityLogTest.NO_TITLE_LIST;

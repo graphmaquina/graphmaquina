@@ -1,6 +1,7 @@
 package io.github.graphmaquina.error;
 
 import static io.github.graphmaquina.dsl.DocSamples.doc;
+import static io.github.graphmaquina.fixtures.CallbackNames.KYC_READY;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
@@ -30,7 +31,6 @@ import io.github.graphmaquina.fixtures.DocMachines;
 import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
-import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -45,7 +45,6 @@ import org.junit.jupiter.api.Test;
  */
 class GuardFailureAccessorTest {
 
-    private static final GuardName KYC_READY = new GuardName("kycReady");
     private static final RuntimeException KYC_DOWN = new IllegalStateException("kyc unavailable");
 
     private static StateMachine<Doc, DocStatus, DocTransition> machine(

@@ -1,6 +1,9 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocParts.DISCARD_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.PUBLISH_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -12,9 +15,6 @@ import static io.github.graphmaquina.fixtures.DocTransition.RETOUCH;
 import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
-import static io.github.graphmaquina.runtime.DocParts.DISCARD_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.PUBLISH_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.runtime.GivenReasons.BOOM;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_CONTENT;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
@@ -52,6 +52,7 @@ import io.github.graphmaquina.error.UnhandledFailureException;
 import io.github.graphmaquina.error.UninitializedStateException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocGraphs;
+import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GatewayException;
@@ -336,7 +337,7 @@ class SingleMachineTest {
 
     @Test
     void directCallToTheFailureEdgeEvaluatesItsGuards() {
-        archiveGuard.verdict = () -> GuardResult.reject("not yet");
+        archiveGuard.verdict = () -> GuardResult.reject(DocReasons.NOT_YET);
         Doc doc = new Doc("1", DRAFT);
         Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(doc, DISCARD);
         assertInstanceOf(Outcome.Rejected.class, outcome);

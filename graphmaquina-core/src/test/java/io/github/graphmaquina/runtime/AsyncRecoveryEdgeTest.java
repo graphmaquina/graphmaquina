@@ -7,6 +7,7 @@ import static io.github.graphmaquina.runtime.Publications.CONTENT_REFUSED;
 import static io.github.graphmaquina.runtime.Publications.PROVIDER_DOWN;
 import static io.github.graphmaquina.runtime.Publications.REJECTION_ACTION;
 import static io.github.graphmaquina.runtime.Publications.RETRY_ACTION;
+import static io.github.graphmaquina.runtime.Publications.afterWrites;
 import static io.github.graphmaquina.runtime.Publications.logged;
 import static io.github.graphmaquina.runtime.Publications.writtenTicket;
 import static io.github.graphmaquina.runtime.Role.PEER;
@@ -397,7 +398,7 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
                             .afterCommitWith("retry scheduled",
                                     (Ticket ticket, CommitContext<TicketState, TicketChange> commit) ->
                                             ticket.calls.add("hook of " + commit.transition() + " sees " + ticket.state
-                                                    + " after " + ticket.stateWrites + " write(s)"))));
+                                                    + afterWrites(ticket.stateWrites)))));
             Ticket ticket = new Ticket("t1");
             CompletableFuture<Outcome<Ticket, TicketState, TicketChange>> call =
                     start(machine, ticket);

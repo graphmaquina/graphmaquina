@@ -4,11 +4,12 @@ import static io.github.graphmaquina.dsl.DocSamples.doc;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
+import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
+import static io.github.graphmaquina.fixtures.FlowSamples.BATCH_ID;
+import static io.github.graphmaquina.fixtures.FlowSamples.COUNT;
+import static io.github.graphmaquina.fixtures.FlowSamples.NULL_KEY;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
-import static io.github.graphmaquina.internal.FlowSamples.BATCH;
-import static io.github.graphmaquina.internal.FlowSamples.BATCH_ID;
-import static io.github.graphmaquina.internal.FlowSamples.COUNT;
-import static io.github.graphmaquina.internal.FlowSamples.NULL_KEY;
+import static io.github.graphmaquina.fixtures.SharedTexts.REVIEWER_UNAVAILABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -53,7 +54,7 @@ class FrozenFlowTest {
         }
     }
 
-    private static final IllegalStateException FAILURE = new IllegalStateException("reviewer unavailable");
+    private static final IllegalStateException FAILURE = new IllegalStateException(REVIEWER_UNAVAILABLE);
 
     /** A trail of one hop of {@code doc} at {@code second} seconds after the epoch, then a failure at the next. */
     private static List<FlowEntry> trail(Doc doc, int second) {

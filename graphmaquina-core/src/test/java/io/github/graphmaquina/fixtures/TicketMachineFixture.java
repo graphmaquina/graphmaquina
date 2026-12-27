@@ -36,7 +36,7 @@ public final class TicketMachineFixture {
 
         public static final ActionName MANUAL = new ActionName("manual");
         public static final ActionName AUTO = new ActionName("auto");
-        public static final ActionName SUBMIT = new ActionName("submit");
+        public static final ActionName SUBMIT = CallbackNames.SUBMIT;
         public static final ActionName APPROVE = new ActionName("approve");
         public static final ActionName TOUCH = new ActionName("touch");
         public static final ActionName RECOVER = new ActionName("recover");

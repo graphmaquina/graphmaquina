@@ -9,6 +9,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.SUBMIT_EDGE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -16,6 +17,7 @@ import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.FailureKind;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
@@ -32,7 +34,6 @@ import org.junit.jupiter.api.function.Executable;
  */
 class AutomaticDslRefusalTest {
 
-    private static final String WHERE = "DRAFT -SUBMIT-> REVIEW";
     private static final String FOREIGN_IDENTIFIER =
             RefusalTexts.FOREIGN_TRANSITION + DocTransition.class.getName() + ": ELSEWHERE";
 
@@ -142,7 +143,7 @@ class AutomaticDslRefusalTest {
                 () -> closed.recoverAndContinue(Declined.class, DISCARD, IllegalStateException.class),
                 () -> closed.recoverAndContinue(Declined.class, DISCARD, List.of(IllegalStateException.class)));
         for (Executable call : late) {
-            assertEquals("endTransition() was already called on " + WHERE + " in the graph Doc/DocStatus",
+            assertEquals("endTransition() was already called on " + SUBMIT_EDGE + " in the graph Doc/DocStatus",
                     assertThrows(IllegalStateException.class, call).getMessage());
         }
     }

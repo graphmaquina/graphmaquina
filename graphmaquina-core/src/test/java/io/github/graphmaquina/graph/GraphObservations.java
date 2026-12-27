@@ -1,8 +1,9 @@
 package io.github.graphmaquina.graph;
 
+import static io.github.graphmaquina.fixtures.Digests.sha256;
+
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HexFormat;
@@ -130,13 +131,5 @@ final class GraphObservations {
             }
         }
         return kept;
-    }
-
-    private static MessageDigest sha256() {
-        try {
-            return MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException absent) {
-            throw new IllegalStateException(absent);
-        }
     }
 }

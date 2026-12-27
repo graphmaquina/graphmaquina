@@ -2,6 +2,12 @@ package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
+import static io.github.graphmaquina.fixtures.DocParts.ARCHIVE_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.CAN_SUBMIT_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.DISCARD_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.NOTIFY_HOOK;
+import static io.github.graphmaquina.fixtures.DocParts.PUBLISH_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -12,16 +18,11 @@ import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
-import static io.github.graphmaquina.runtime.DocParts.ARCHIVE_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.CAN_SUBMIT_GUARD;
-import static io.github.graphmaquina.runtime.DocParts.DISCARD_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.NOTIFY_HOOK;
-import static io.github.graphmaquina.runtime.DocParts.PUBLISH_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
-import static io.github.graphmaquina.runtime.GivenReasons.DECLINED;
+import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.runtime.GivenReasons.OTHER_CALL_FAILED;
 import static io.github.graphmaquina.runtime.Role.OTHER;
 import static io.github.graphmaquina.runtime.Role.PEER;
+import static io.github.graphmaquina.runtime.ThrownNames.causedBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -153,8 +154,8 @@ class PropagationTest {
                 CallFailedException cause = assertInstanceOf(CallFailedException.class, error.getCause());
                 assertSame(doc, error.call().entity());
                 assertNotSame(error.call(), cause.call());
-                ends.add(other.getKey() + ", " + join.getKey() + ": " + error.phase() + " caused by "
-                        + cause.getClass().getSimpleName() + ", " + doc.status());
+                ends.add(other.getKey() + ", " + join.getKey() + ": " + error.phase() + causedBy(cause) + ", "
+                        + doc.status());
             }
         }
         assertEquals(List.of(

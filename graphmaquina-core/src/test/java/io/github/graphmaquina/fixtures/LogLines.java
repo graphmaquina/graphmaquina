@@ -21,6 +21,9 @@ public final class LogLines {
     private static final Pattern ELAPSED = Pattern.compile(" elapsed=\\d+us$");
     private static final Pattern BUDGET = Pattern.compile(" budget=(\\d+)us$");
 
+    /** What the first line of a call that submits a doc says, after its level and the id of the call. */
+    public static final String START = "start Doc/DocStatus SUBMIT";
+
     private LogLines() { }
 
     /**

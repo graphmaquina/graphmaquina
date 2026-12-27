@@ -4,6 +4,7 @@ import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.REVIEWER_UNAVAILABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -94,7 +95,7 @@ class FlowEntryTest {
 
     @Test
     void aFailedEntryPrintsItsExceptionAsTheExceptionDoes() {
-        IllegalStateException error = new IllegalStateException("reviewer unavailable");
+        IllegalStateException error = new IllegalStateException(REVIEWER_UNAVAILABLE);
         FlowEntry.Failed failed = new FlowEntry.Failed(
                 new CallFailure(CallPhase.ACTION, StatesWritten.NONE, error), AT);
         assertEquals("Failed[failure=CallFailure[phase=ACTION, statesWritten=NONE, error=" + error + "], at=" + AT

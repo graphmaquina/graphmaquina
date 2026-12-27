@@ -2,6 +2,12 @@ package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
+import static io.github.graphmaquina.fixtures.DocParts.ALWAYS;
+import static io.github.graphmaquina.fixtures.DocParts.A_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.B_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.C_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.REMOTE_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -11,12 +17,6 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
-import static io.github.graphmaquina.runtime.DocParts.ALWAYS;
-import static io.github.graphmaquina.runtime.DocParts.A_GUARD;
-import static io.github.graphmaquina.runtime.DocParts.B_GUARD;
-import static io.github.graphmaquina.runtime.DocParts.C_GUARD;
-import static io.github.graphmaquina.runtime.DocParts.REMOTE_GUARD;
-import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.runtime.GivenReasons.BOOM;
 import static io.github.graphmaquina.runtime.GivenReasons.REFUSAL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -44,6 +44,7 @@ import io.github.graphmaquina.error.EligibilityCheckException;
 import io.github.graphmaquina.error.StaleContextException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocMachines;
+import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GuardProbe;
@@ -220,7 +221,8 @@ class EligibilityCheckTest {
     }
 
     static Stream<Arguments> verdicts() {
-        return Stream.of(Arguments.of(GuardResult.pass(), true), Arguments.of(GuardResult.reject("not yet"), false));
+        return Stream.of(Arguments.of(GuardResult.pass(), true),
+                Arguments.of(GuardResult.reject(DocReasons.NOT_YET), false));
     }
 
     @ParameterizedTest
