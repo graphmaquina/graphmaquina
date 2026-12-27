@@ -3,7 +3,6 @@ package consumer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.Outcome;
@@ -17,18 +16,13 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
 import java.net.URISyntaxException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 import javax.tools.Diagnostic;
-import javax.tools.DiagnosticCollector;
-import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
-import javax.tools.StandardJavaFileManager;
-import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -138,8 +132,8 @@ class PublicApiCompilationTest {
 
     @Test
     void theConsumerSourceCompilesCleanly(@TempDir Path workDir) throws IOException {
-        Compilation compilation = compile(workDir, SOURCE);
-        assertEquals(List.of(), render(compilation.diagnostics()));
+        Javac.Compilation compilation = compile(workDir, SOURCE);
+        assertEquals(List.of(), compilation.report());
         assertTrue(compilation.succeeded(), "the consumer source must compile");
     }
 
@@ -260,32 +254,18 @@ class PublicApiCompilationTest {
     private static void assertRejected(Path workDir, String original, String replacement) throws IOException {
         String mutated = SOURCE.replace(original, replacement);
         assertNotEquals(SOURCE, mutated, "the mutation must apply, otherwise the case proves nothing");
-        Compilation compilation = compile(workDir, mutated);
+        Javac.Compilation compilation = compile(workDir, mutated);
         assertFalse(compilation.succeeded(), "the mutated source must not compile");
         long line = lineOf(mutated, replacement);
         assertTrue(compilation.diagnostics().stream().anyMatch(
                         diagnostic -> diagnostic.getKind() == Diagnostic.Kind.ERROR
                                 && diagnostic.getLineNumber() == line),
-                "expected an error on line " + line + " but got " + render(compilation.diagnostics()));
+                "expected an error on line " + line + " but got " + compilation.report());
     }
 
-    /** What javac answered: whether it produced classes, and every diagnostic it emitted on the way. */
-    private record Compilation(boolean succeeded, List<Diagnostic<? extends JavaFileObject>> diagnostics) { }
-
-    private static Compilation compile(Path workDir, String source) throws IOException {
-        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-        assertNotNull(compiler, "this contract check needs a JDK compiler, not a JRE");
-        Path file = Files.writeString(workDir.resolve("Use.java"), source);
-        Path classes = Files.createDirectories(workDir.resolve("classes"));
-        DiagnosticCollector<JavaFileObject> collector = new DiagnosticCollector<>();
-        try (StandardJavaFileManager manager =
-                     compiler.getStandardFileManager(collector, null, StandardCharsets.UTF_8)) {
-            Iterable<? extends JavaFileObject> units = manager.getJavaFileObjectsFromPaths(List.of(file));
-            List<String> options = List.of("--release", "21", "-proc:none", "-Xlint:all,-serial", "-Werror",
-                    "-classpath", classpath(), "-d", classes.toString());
-            boolean succeeded = compiler.getTask(null, manager, collector, options, null, units).call();
-            return new Compilation(succeeded, collector.getDiagnostics());
-        }
+    private static Javac.Compilation compile(Path workDir, String source) throws IOException {
+        Path file = Files.writeString(workDir.resolve("Use" + JavaFileObject.Kind.SOURCE.extension), source);
+        return Javac.compile(file, publishedClasses());
     }
 
     private static long lineOf(String source, String text) {
@@ -298,34 +278,27 @@ class PublicApiCompilationTest {
         throw new IllegalStateException("no line contains " + text);
     }
 
-    private static List<String> render(List<Diagnostic<? extends JavaFileObject>> diagnostics) {
-        return diagnostics.stream()
-                .map(diagnostic -> diagnostic.getKind() + " at line " + diagnostic.getLineNumber())
-                .toList();
-    }
-
     /** The published classes plus the runtime they are compiled against; nothing else is on the path. */
-    private static String classpath() {
-        return Stream.of(GraphAssertions.class, Outcome.class)
+    private static ClassPath publishedClasses() {
+        return new ClassPath(Stream.of(GraphAssertions.class, Outcome.class)
                 .map(PublicApiCompilationTest::locationOf)
                 .distinct()
-                .reduce((left, right) -> left + File.pathSeparator + right)
-                .orElseThrow();
+                .toList());
     }
 
-    private static String locationOf(Class<?> type) {
+    private static Path locationOf(Class<?> type) {
         try {
-            return Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
+            return Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());
         } catch (URISyntaxException malformed) {
             throw new IllegalStateException("cannot locate " + type.getName(), malformed);
         }
     }
 
     private static List<Class<?>> publicTypes() throws IOException {
-        Path root = Path.of(locationOf(GraphAssertions.class));
+        Path root = locationOf(GraphAssertions.class);
         assertTrue(Files.isDirectory(root), "this contract check reads the compiled classes from " + root);
         try (Stream<Path> files = Files.walk(root)) {
-            return files.filter(path -> path.toString().endsWith(".class"))
+            return files.filter(path -> path.toString().endsWith(JavaFileObject.Kind.CLASS.extension))
                     .map(path -> className(root, path))
                     .filter(name -> !name.startsWith(INTERNAL_PACKAGE) && !name.endsWith("-info"))
                     .map(PublicApiCompilationTest::load)
@@ -336,7 +309,7 @@ class PublicApiCompilationTest {
 
     private static String className(Path root, Path file) {
         String relative = root.relativize(file).toString();
-        return relative.substring(0, relative.length() - ".class".length())
+        return relative.substring(0, relative.length() - JavaFileObject.Kind.CLASS.extension.length())
                 .replace(File.separatorChar, '.');
     }
 

@@ -20,7 +20,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import javax.xml.parsers.DocumentBuilderFactory;
+import javax.tools.JavaFileObject;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -47,6 +48,8 @@ class MigrationGuideFragmentsTest {
 
     private static final String CONCEPTS = "migrate-from-another-library.md";
     private static final String PATTERNS = "migration-patterns.md";
+    /** The patterns page, as the failures of this test call it. */
+    private static final String PATTERNS_PAGE = "the patterns page";
     /** The Java blocks of both migration pages, all on the patterns page; each one is built below. */
     private static final int MIGRATION_BLOCKS = 12;
 
@@ -891,6 +894,22 @@ class MigrationGuideFragmentsTest {
             }
             """;
 
+    /** The patterns, each with its package, what this test declares around the blocks, and the JUnit test it adds. */
+    @RequiredArgsConstructor
+    private enum Example {
+
+        LIFECYCLE("lifecycle", LIFECYCLE_FIXTURES, LIFECYCLE_TEST),
+        WIZARD("wizard", WIZARD_FIXTURES, WIZARD_TEST),
+        RESTORE("restore", RESTORE_FIXTURES, RESTORE_TEST),
+        REGIONS("regions", REGION_FIXTURES, REGION_TEST),
+        TIMERS("timers", TIMER_FIXTURES, TIMER_TEST),
+        DEFERRED("deferred", DEFERRED_FIXTURES, DEFERRED_TEST);
+
+        private final String packageName;
+        private final String fixtures;
+        private final String test;
+    }
+
     @TempDir
     static Path project;
 
@@ -908,21 +927,19 @@ class MigrationGuideFragmentsTest {
             assertBlockCount(patterns, section.heading(), section.blocks());
         }
         writeBuildScripts(page("installation.md"), page("quickstart.md"));
-        write("lifecycle", LIFECYCLE_FIXTURES, blockAfter(patterns, ENTRY_EXIT, 1), LIFECYCLE_TEST);
-        write("wizard", WIZARD_FIXTURES, blockAfter(patterns, RESUME, 1) + blockAfter(patterns, RESUME, 2),
-                WIZARD_TEST);
-        write("restore", RESTORE_FIXTURES, blockAfter(patterns, RESTORE, 1), RESTORE_TEST);
-        write("regions", REGION_FIXTURES, blockAfter(patterns, REGIONS, 1) + blockAfter(patterns, REGIONS, 2),
-                REGION_TEST);
-        write("timers", TIMER_FIXTURES, timerBlocks(patterns), TIMER_TEST);
-        write("deferred", DEFERRED_FIXTURES, deferredBlocks(patterns), DEFERRED_TEST);
+        write(Example.LIFECYCLE, blockAfter(patterns, ENTRY_EXIT, 1));
+        write(Example.WIZARD, blockAfter(patterns, RESUME, 1) + blockAfter(patterns, RESUME, 2));
+        write(Example.RESTORE, blockAfter(patterns, RESTORE, 1));
+        write(Example.REGIONS, blockAfter(patterns, REGIONS, 1) + blockAfter(patterns, REGIONS, 2));
+        write(Example.TIMERS, timerBlocks(patterns));
+        write(Example.DEFERRED, deferredBlocks(patterns));
         runGradle();
     }
 
     @Test
     void everyJavaBlockIsCompiled() throws IOException {
-        int onThePages = MarkdownPage.allBlocks(page(CONCEPTS), "java").size()
-                + MarkdownPage.allBlocks(page(PATTERNS), "java").size();
+        int onThePages = MarkdownPage.allBlocks(page(CONCEPTS), Language.JAVA).size()
+                + MarkdownPage.allBlocks(page(PATTERNS), Language.JAVA).size();
         int built = SECTIONS.stream().mapToInt(Section::blocks).sum();
         assertEquals(MIGRATION_BLOCKS, onThePages, "the migration pages hold " + onThePages
                 + " java blocks; this test builds exactly " + MIGRATION_BLOCKS + ": update it to match the pages");
@@ -965,19 +982,21 @@ class MigrationGuideFragmentsTest {
     }
 
     /**
-     * Writes the package {@code name}: each top-level type of the fixtures and the blocks to a main source file, and
+     * Writes the package of {@code example}: each top-level type of the fixtures and the blocks to a main source file, and
      * each one of the test to a test source file. Records the types the blocks declare and the test's methods.
      */
-    private static void write(String name, String fixtures, String blocks, String test) throws IOException {
-        Map<String, String> main = topLevelTypes(fixtures + blocks);
+    private static void write(Example example, String blocks) throws IOException {
+        String name = example.packageName;
+        Map<String, String> main = topLevelTypes(example.fixtures + blocks);
         List<String> enums = main.entrySet().stream()
                 .filter((Map.Entry<String, String> type) -> type.getValue().contains("public enum "))
                 .map(Map.Entry::getKey)
                 .toList();
         writeFiles(project.resolve("src/main/java/" + BASE + name), name, enums, IMPORTS, main);
-        Map<String, String> tests = topLevelTypes(test);
+        Map<String, String> tests = topLevelTypes(example.test);
         writeFiles(project.resolve("src/test/java/" + BASE + name), name, enums, TEST_IMPORTS + IMPORTS, tests);
-        topLevelTypes(blocks).keySet().forEach((String type) -> BLOCK_CLASSES.add(BASE + name + "/" + type + ".class"));
+        topLevelTypes(blocks).keySet().forEach((String type) ->
+                BLOCK_CLASSES.add(BASE + name + "/" + type + JavaFileObject.Kind.CLASS.extension));
         tests.forEach((String type, String source) -> {
             List<String> methods = TEST_METHOD.matcher(source).results()
                     .map((MatchResult method) -> method.group(1))
@@ -1001,7 +1020,7 @@ class MigrationGuideFragmentsTest {
                 }
             }
             source.append('\n').append(imports).append('\n').append(type.getValue());
-            Files.writeString(directory.resolve(type.getKey() + ".java"), source, UTF_8);
+            Files.writeString(directory.resolve(type.getKey() + JavaFileObject.Kind.SOURCE.extension), source, UTF_8);
         }
     }
 
@@ -1029,10 +1048,11 @@ class MigrationGuideFragmentsTest {
     /** Runs the project's {@code test} task and keeps its exit value; the transcript is kept in the project. */
     private static void runGradle() throws IOException, InterruptedException {
         transcript = project.resolve("gradle-output.txt");
-        ProcessBuilder builder = new ProcessBuilder(property("gradleExecutable"), "--no-daemon", "--offline",
+        ProcessBuilder builder = new ProcessBuilder(
+                PublishedProperty.GRADLE_EXECUTABLE.value(), "--no-daemon", "--offline",
                 "--console=plain", "--max-workers=2", "test")
                 .directory(project.toFile()).redirectErrorStream(true).redirectOutput(transcript.toFile());
-        builder.environment().put("JAVA_HOME", System.getProperty("java.home"));
+        ChildProcesses.useTheJdkOfTheTests(builder);
         Process process = builder.start();
         Optional<Throwable> originalFailure = Optional.empty();
         try {
@@ -1056,11 +1076,7 @@ class MigrationGuideFragmentsTest {
     private static void assertSuitePassed(String suite, List<String> methods) throws Exception {
         Path report = project.resolve("build/test-results/test/TEST-" + suite + ".xml");
         assertTrue(Files.isRegularFile(report), "no JUnit report for " + suite + ": " + report);
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        factory.setXIncludeAware(false);
-        factory.setExpandEntityReferences(false);
-        Element root = factory.newDocumentBuilder().parse(report.toFile()).getDocumentElement();
+        Element root = XmlFile.root(report);
         assertEquals(String.valueOf(methods.size()), root.getAttribute("tests"), "tests run in " + report);
         String failures = failureMessages(root);
         for (String attribute : List.of("failures", "errors", "skipped")) {
@@ -1093,19 +1109,19 @@ class MigrationGuideFragmentsTest {
      * dependencies, and {@code gradle.properties} with the staged version, the way {@link ReadmeQuickstartTest} does.
      */
     private static void writeBuildScripts(List<String> installation, List<String> quickstart) throws IOException {
-        String repository = Path.of(property("artifactRepository")).toUri().toASCIIString();
-        String settings = fenceAfter(installation, "### settings.gradle.kts", "kotlin")
+        String repository = Path.of(PublishedProperty.ARTIFACT_REPOSITORY.value()).toUri().toASCIIString();
+        String settings = fenceAfter(installation, "### settings.gradle.kts", Language.KOTLIN)
                 .replace("mavenCentral()", "maven { url = uri(\"" + repository + "\") }\n        mavenCentral()");
         Files.writeString(project.resolve("settings.gradle.kts"), settings, UTF_8);
         Files.writeString(project.resolve("gradle.properties"),
-                "graphmaquinaVersion=" + property("artifactVersion") + "\n", UTF_8);
-        String build = fenceAfter(installation, "### build.gradle.kts", "kotlin");
-        String testDependencies = fenceAfter(quickstart, "## Test your machines", "kotlin");
+                "graphmaquinaVersion=" + PublishedProperty.ARTIFACT_VERSION.value() + "\n", UTF_8);
+        String build = fenceAfter(installation, "### build.gradle.kts", Language.KOTLIN);
+        String testDependencies = fenceAfter(quickstart, "## Test your machines", Language.KOTLIN);
         Files.writeString(project.resolve("build.gradle.kts"), build + "\n" + testDependencies, UTF_8);
     }
 
     /** Returns the first {@code language} fence of the section that the line {@code context} opens. */
-    private static String fenceAfter(List<String> lines, String context, String language) {
+    private static String fenceAfter(List<String> lines, String context, Language language) {
         int section = MarkdownPage.lineAfter(lines, context);
         assertTrue(section >= 0, "build script context missing: " + context);
         MarkdownPage.Block block = MarkdownPage.blocksFrom(lines, section, (String line) -> line.startsWith("#"),
@@ -1117,9 +1133,7 @@ class MigrationGuideFragmentsTest {
 
     /** Fails unless the section under {@code heading} holds exactly {@code expected} java blocks. */
     private static void assertBlockCount(List<String> page, String heading, int expected) {
-        int actual = MarkdownPage.sectionBlocks(page, heading, "java").size();
-        assertEquals(expected, actual, "the patterns page's section '" + heading + "' has " + actual
-                + " java blocks; this test builds exactly " + expected + ": update the test to match the section");
+        MarkdownPage.assertJavaBlocks(page, heading, expected, PATTERNS_PAGE);
     }
 
     /**
@@ -1127,21 +1141,11 @@ class MigrationGuideFragmentsTest {
      * Headings are matched outside code fences only. Fails when the block is missing or blank.
      */
     private static String blockAfter(List<String> page, String heading, int n) {
-        List<MarkdownPage.Block> blocks = MarkdownPage.sectionBlocks(page, heading, "java");
-        String block = n <= blocks.size() ? blocks.get(n - 1).content() : "";
-        assertFalse(block.isBlank(), "no non-blank java block number " + n + " after the heading '"
-                + heading + "' of the patterns page");
-        return block;
+        return MarkdownPage.javaBlock(page, heading, n, PATTERNS_PAGE);
     }
 
     /** Reads the guide's page {@code name} from the directory the {@code docsPath} property names. */
     private static List<String> page(String name) throws IOException {
-        return MarkdownPage.read(Path.of(property("docsPath")), name);
-    }
-
-    private static String property(String name) {
-        String value = System.getProperty(name);
-        assertNotNull(value, "run this test through :graphmaquina-test:publishedArtifactTest; missing " + name);
-        return value;
+        return MarkdownPage.read(Path.of(PublishedProperty.DOCS_PATH.value()), name);
     }
 }
