@@ -69,7 +69,8 @@ final class ReferenceSourcePatterns {
 
                     @Override
                     public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
-                        if (attributes.isRegularFile() && file.getFileName().toString().endsWith(".java")
+                        if (attributes.isRegularFile()
+                                && file.getFileName().toString().endsWith(MavenFixture.SOURCE_SUFFIX)
                                 && matched(relativePath(root, file))) {
                             selected.add(file);
                         }

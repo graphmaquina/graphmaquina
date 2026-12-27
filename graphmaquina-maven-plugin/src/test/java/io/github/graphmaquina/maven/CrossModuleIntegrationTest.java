@@ -168,7 +168,7 @@ class CrossModuleIntegrationTest {
      */
     private static List<Path> producerSourcesIn(Path project) throws IOException {
         try (Stream<Path> walk = Files.walk(project)) {
-            return walk.filter((Path file) -> file.toString().endsWith(".java"))
+            return walk.filter((Path file) -> file.toString().endsWith(MavenFixture.SOURCE_SUFFIX))
                     .filter((Path file) -> PRODUCER_PACKAGES.contains(file.getParent().getFileName().toString()))
                     .toList();
         }

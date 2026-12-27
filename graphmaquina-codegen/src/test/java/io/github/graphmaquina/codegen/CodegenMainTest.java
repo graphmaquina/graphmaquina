@@ -431,7 +431,7 @@ class CodegenMainTest {
     private static List<Path> javaFiles(Path root) {
         try (Stream<Path> walk = Files.walk(root)) {
             return walk.filter(Files::isRegularFile)
-                    .filter(file -> file.getFileName().toString().endsWith(".java"))
+                    .filter(file -> file.getFileName().toString().endsWith(SourceFiles.SUFFIX))
                     .sorted().toList();
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);

@@ -31,6 +31,9 @@ import javax.tools.ToolProvider;
  */
 public final class SourceFiles {
 
+    /** What the name of a source file ends with. */
+    public static final String SUFFIX = ".java";
+
     private SourceFiles() {
     }
 
@@ -57,7 +60,7 @@ public final class SourceFiles {
 
     /** The file below {@code root} that a source named after {@code type}, a top-level type, stands in. */
     public static Path source(Path root, TypeName type) {
-        return root.resolve(type.value().replace('.', '/') + ".java");
+        return root.resolve(type.value().replace('.', '/') + SUFFIX);
     }
 
     /** The file below {@code root} that javac writes {@code type}, a top-level type, to. */

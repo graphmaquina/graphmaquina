@@ -1170,8 +1170,8 @@ class UnnamedPackageClassTest {
         String header = packageName.isUnnamed() ? "" : "package " + packageName + ";\n";
         String statuses = packageName.equals(Shop.PACKAGE) ? "Statuses" : "shop.Statuses";
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        sources.put(packageName.type(new SimpleName("Order")), header + ORDER_SOURCE);
-        sources.put(packageName.type(new SimpleName("Orders")), header + """
+        sources.put(packageName.type(Unnamed.ORDER.simpleName()), header + ORDER_SOURCE);
+        sources.put(packageName.type(Unnamed.ORDERS.simpleName()), header + """
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 @GenerateGraphApi

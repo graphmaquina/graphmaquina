@@ -75,7 +75,7 @@ class OutputRootsTest {
     void refusesASourceThatASymbolicLinkTakesOutOfTheProcessorOutput() throws IOException {
         Path outside = Files.createDirectory(Folder.OUTSIDE.in(directory));
         Path application = Files.writeString(DOCS_COMPANION_SOURCE.under(outside), "// the application's\n");
-        SymbolicLinks.create(request.processorSourcesOutput().resolve("link"), outside);
+        SymbolicLinks.create(request.processorSourcesOutput().resolve(SymbolicLinks.LINK), outside);
         sealSources(new RelativePath("link/Docs_.java"));
         Path kept = Files.write(DOCS_CLASS.under(request.classesOutput()), new byte[] {1});
         ManifestCodec.writeOwned(OutputFile.PENDING_OWNED_OUTPUTS.in(request.workDirectory()),

@@ -529,7 +529,7 @@ class GenerationOutputTest {
                 owned));
         Path outside = Files.createDirectories(directory.resolve("outside/deep/er"));
         Path victim = Files.writeString(outside.resolve("x.java"), UnitFiles.NOT_GENERATED, StandardCharsets.UTF_8);
-        SymbolicLinks.create(output().resolve("link"), outside);
+        SymbolicLinks.create(output().resolve(SymbolicLinks.LINK), outside);
 
         StateGraphCodegen.generate(request());
 

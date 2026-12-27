@@ -948,7 +948,7 @@ class MavenPluginIntegrationTest {
     @RequiredArgsConstructor
     private enum Published {
 
-        JAR(".jar"),
+        JAR(MavenFixture.JAR_SUFFIX),
         POM(".pom");
 
         private final String suffix;

@@ -29,7 +29,7 @@ class SymbolicLinksTest {
 
     /** Where nothing stands yet. */
     private Path link() {
-        return directory.resolve("link");
+        return directory.resolve(SymbolicLinks.LINK);
     }
 
     @Test

@@ -277,7 +277,7 @@ class DotExportTest {
             return new GraphDescriptor(facade, packageName, new RenderedType(packageName + ".Thing"),
                     new TypeName(packageName + ".Status"), List.of(Fx.NEW, Fx.DONE),
                     new TypeName(packageName + ".Change"), List.of(new TransitionName("FINISH")), List.of(),
-                    new SourceLocation(new SourcePath("src/" + facade + ".java"), 1, 1));
+                    new SourceLocation(new SourcePath("src/" + facade + SourceFiles.SUFFIX), 1, 1));
         }
     }
 

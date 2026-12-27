@@ -594,7 +594,7 @@ class MavenSourceSelectionTest {
                 fixture.addToPom(PomPlace.RELEASE, "\n          " + excludes);
             }
             fixture.writeFile(Path.of("src/main/java/fx/._Orders.java"), appleDouble);
-            for (String directory : List.of("CVS", "SCCS", ".svn", ".git", ".hg", ".bzr")) {
+            for (String directory : PlexusScanner.VERSION_CONTROL) {
                 fixture.writeFile(Path.of("src/main/java/fx", directory, "Junk.java"), appleDouble);
             }
 

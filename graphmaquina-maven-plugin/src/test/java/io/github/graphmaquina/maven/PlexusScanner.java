@@ -30,6 +30,9 @@ import java.util.TreeSet;
  */
 final class PlexusScanner {
 
+    /** Directories of version control that {@link #DEFAULTEXCLUDES} leaves out, which the tests put in a tree. */
+    static final List<String> VERSION_CONTROL = List.of("CVS", "SCCS", ".svn", ".git", ".hg", ".bzr");
+
     /** {@code SelectorUtils.REGEX_HANDLER_PREFIX}. */
     static final String REGEX_HANDLER_PREFIX = "%regex[";
 

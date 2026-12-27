@@ -1314,7 +1314,7 @@ class ExportDeclarationsTest {
         }
         for (Map.Entry<String, SimpleName> walked : Map.of("#", new SimpleName("PaymentActions"),
                 "%", new SimpleName("RefundActions")).entrySet()) {
-            Path file = sources.resolve("fx").resolve(walked.getKey()).resolve(walked.getValue() + ".java");
+            Path file = sources.resolve("fx").resolve(walked.getKey()).resolve(walked.getValue() + SourceFiles.SUFFIX);
             Files.createDirectories(file.getParent());
             Files.writeString(file, """
                     package fx;

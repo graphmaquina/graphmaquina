@@ -91,7 +91,8 @@ class ProcessorPathTest {
         Path lib = Files.createDirectories(directory.resolve("lib"));
         for (String name : List.of("proc[1].jar", "proc{x}.jar", "proc^x.jar")) {
             jar(lib.resolve(name), new Manifest(), FILE);
-            Path pathing = jar(directory.resolve("pathing to " + name.charAt(4) + ".jar"), classPath("lib/" + name));
+            Path pathing = jar(directory.resolve("pathing to " + name.charAt(4) + MavenFixture.JAR_SUFFIX),
+                    classPath("lib/" + name));
 
             assertTrue(ProcessorPath.reaches(List.of(pathing), FILE, 21), name);
         }

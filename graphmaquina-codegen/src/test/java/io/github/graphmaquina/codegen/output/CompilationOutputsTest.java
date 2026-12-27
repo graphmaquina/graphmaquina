@@ -361,7 +361,7 @@ class CompilationOutputsTest {
         Path outside = Files.createDirectories(project.resolve("outside/deep/er"));
         Path throughLink = write(outside.resolve("x.class"), new byte[] {1});
         Path upFromLink = write(outside.getParent().resolve("x.class"), new byte[] {2});
-        SymbolicLinks.create(classesOutput.resolve("link"), outside);
+        SymbolicLinks.create(classesOutput.resolve(SymbolicLinks.LINK), outside);
         ManifestCodec.writeOwned(OutputFile.OWNED_OUTPUTS.in(workDirectory),
                 new OwnedOutputs(2, List.of(), List.of(new RelativePath(entry)), List.of(), List.of()));
         Path kept = write(OutputFile.PUBLISHED_INDEX.in(classesOutput), new byte[] {1});

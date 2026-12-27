@@ -73,7 +73,9 @@ public final class MavenFixture {
     static final GroupId GRAPHMAQUINA = new GroupId("io.github.graphmaquina");
 
     /** What the name of a Java source ends with. */
-    private static final String SOURCE_SUFFIX = ".java";
+    static final String SOURCE_SUFFIX = ".java";
+    /** What the name of a jar ends with. */
+    static final String JAR_SUFFIX = ".jar";
 
     /**
      * The program {@code fxs.Bookkeeping}: it books a stay, captures its deposit and its balance, captures the
@@ -1310,7 +1312,7 @@ public final class MavenFixture {
     static Path installedJar(Coordinates artifact, String version) {
         String name = artifact.artifact().value();
         Path jar = Path.of(BuildProperty.LOCAL_REPOSITORY.value(), artifact.group().value().split("\\."))
-                .resolve(name).resolve(version).resolve(name + '-' + version + ".jar");
+                .resolve(name).resolve(version).resolve(name + '-' + version + JAR_SUFFIX);
         if (!Files.isRegularFile(jar)) {
             throw new IllegalStateException("no fixture build installed or resolved " + jar
                     + "; run a build that installs it or compiles against it first");

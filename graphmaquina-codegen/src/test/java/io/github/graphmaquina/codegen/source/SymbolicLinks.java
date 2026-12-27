@@ -13,6 +13,9 @@ import org.junit.jupiter.api.Assumptions;
  */
 public final class SymbolicLinks {
 
+    /** The name of a link, in the directory that holds it. */
+    public static final Path LINK = Path.of("link");
+
     /** Why no symbolic link can be created here, empty when one can; {@code null} until {@link #refusal()} probes. */
     private static Optional<String> refusal;
 
@@ -50,7 +53,7 @@ public final class SymbolicLinks {
     private static synchronized Optional<String> refusal() throws IOException {
         if (refusal == null) {
             Path probe = Files.createTempDirectory("symbolic-links");
-            Path link = probe.resolve("link");
+            Path link = probe.resolve(LINK);
             try {
                 Files.createSymbolicLink(link, probe.resolve("target"));
                 refusal = Optional.empty();
