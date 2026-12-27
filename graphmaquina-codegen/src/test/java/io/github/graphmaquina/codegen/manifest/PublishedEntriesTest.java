@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.annotation.internal.SymbolKind;
 import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.OtherPackages;
 import io.github.graphmaquina.codegen.fixture.OutputFile;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.SourceLocation;
@@ -44,7 +45,7 @@ import org.junit.jupiter.api.io.TempDir;
 class PublishedEntriesTest {
 
     /** The one class both entries carry. */
-    private static final BinaryName PAYMENTS = new BinaryName("pay.Payments");
+    private static final BinaryName PAYMENTS = OtherPackages.PAYMENTS.topLevelBinaryName();
     private static final TypeName PAYMENT_ACTIONS_REFS = new TypeName("pay.PaymentActionsRefs");
     private static final SimpleName REFUND = new SimpleName("Refund");
 

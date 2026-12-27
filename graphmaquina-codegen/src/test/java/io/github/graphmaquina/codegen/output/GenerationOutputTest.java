@@ -17,6 +17,7 @@ import io.github.graphmaquina.codegen.emit.ApiEmitter;
 import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.FxSources;
+import io.github.graphmaquina.codegen.fixture.OtherPackages;
 import io.github.graphmaquina.codegen.fixture.OutputFile;
 import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
@@ -26,7 +27,6 @@ import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.manifest.OwnedOutputs;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
-import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.RelativePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
@@ -79,14 +79,7 @@ class GenerationOutputTest {
             }
             """,
             Fx.DOCS, FxSources.DOCS,
-            Fx.DOC_ACTIONS, """
-            package fx;
-            import io.github.graphmaquina.annotation.GraphAction;
-            public class DocActions {
-                @GraphAction
-                public Doc publish(Doc doc) { return doc; }
-            }
-            """);
+            Fx.DOC_ACTIONS, FxSources.DOC_ACTIONS);
 
     /**
      * Two hosts whose references containers, {@code OuterInnerRefs} and {@code OuterinnerRefs}, differ only in case.
@@ -461,7 +454,7 @@ class GenerationOutputTest {
         SourceFiles.write(sources(), ORIGINALS);
         GenerationResult first = StateGraphCodegen.generate(request());
         byte[] previous = Files.readAllBytes(first.annotationManifest());
-        Path snapshot = Files.createLink(directory.resolve("snapshot.json"), first.annotationManifest());
+        Path snapshot = Files.createLink(directory.resolve(UnitFiles.SNAPSHOT), first.annotationManifest());
         Files.delete(original(Fx.DOC_ACTIONS));
 
         GenerationResult second = StateGraphCodegen.generate(request());
@@ -527,7 +520,7 @@ class GenerationOutputTest {
         ManifestCodec.writeCompile(first.annotationManifest(), new CompileManifest(manifest.schemaVersion(),
                 manifest.toolVersion(), manifest.local(), manifest.dependencies(), manifest.processorInventory(),
                 owned));
-        Path outside = Files.createDirectories(directory.resolve("outside/deep/er"));
+        Path outside = Files.createDirectories(Folder.DEEP_OUTSIDE.in(directory));
         Path victim = Files.writeString(outside.resolve("x.java"), UnitFiles.NOT_GENERATED, StandardCharsets.UTF_8);
         SymbolicLinks.create(output().resolve(SymbolicLinks.LINK), outside);
 
@@ -669,10 +662,8 @@ class GenerationOutputTest {
     @ValueSource(booleans = {true, false})
     void acceptsASourceThatSharesTheFileNameOfAGeneratedSourceInAnotherPackage(boolean listed) throws IOException {
         List<Path> files = new ArrayList<>(SourceFiles.write(sources(), ORIGINALS));
-        files.addAll(SourceFiles.write(sources(), Map.of(new TypeName("legacy.fx.DocsGraph"), """
-            package legacy.fx;
-            public final class DocsGraph {}
-            """)));
+        files.addAll(SourceFiles.write(sources(),
+                Map.of(OtherPackages.LEGACY_DOCS_GRAPH, FxSources.LEGACY_DOCS_GRAPH)));
 
         StateGraphCodegen.generate(listed ? withSources(files) : request());
 
@@ -886,7 +877,7 @@ class GenerationOutputTest {
         GenerationRequest request = request();
         GenerationModel model = Bootstrap.inspect(request);
         List<GeneratedSource> emitted = ApiEmitter.emit(model, request.compilationId());
-        ExportIndex dependency = new ExportIndex(2, ToolVersion.current(), new CompilationId("other:lib:main"),
+        ExportIndex dependency = new ExportIndex(2, ToolVersion.current(), OtherPackages.LIBRARY,
                 new GenerationModel(List.of(), List.of()), List.of(new TypeName("lib.Orders\ud800.Transition")));
         CompileManifest manifest = ManifestAssembler.assemble(request, model, List.of(), emitted, List.of(dependency));
 

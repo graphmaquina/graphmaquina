@@ -5,12 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.FxSources;
+import io.github.graphmaquina.codegen.fixture.OtherPackages;
 import io.github.graphmaquina.codegen.fixture.OutputFile;
 import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.model.GenerationModel;
-import io.github.graphmaquina.codegen.name.CompilationId;
-import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.ProducerJars;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -40,16 +40,10 @@ class StateGraphCodegenTest {
     @Test
     void aDependencyIndexErrorComesBeforeAnEmissionError() throws IOException {
         Path root = Folder.SOURCES.in(project);
-        SourceFiles.write(root, Map.of(new TypeName("fx._1machine"), """
-            package fx;
-            import io.github.graphmaquina.annotation.GenerateGraphApi;
-            import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
-            public interface _1machine extends Machine<String, Thread.State, java.time.DayOfWeek> {}
-            """));
+        SourceFiles.write(root, Map.of(Fx.UNNAMEABLE, FxSources.UNNAMEABLE));
         Path jar = ProducerJars.archived(project.resolve("libs/other.jar"), OutputFile.PUBLISHED_INDEX,
                 new ExportIndex(GenerationFiles.SCHEMA_VERSION, new ToolVersion("0.0.0-other"),
-                new CompilationId("other:lib:main"), new GenerationModel(List.of(), List.of()), List.of()));
+                OtherPackages.LIBRARY, new GenerationModel(List.of(), List.of()), List.of()));
         CodegenException control = assertThrows(CodegenException.class,
                 () -> StateGraphCodegen.generate(request(root, List.of())));
         assertEquals(DiagnosticCode.SG603, control.code());

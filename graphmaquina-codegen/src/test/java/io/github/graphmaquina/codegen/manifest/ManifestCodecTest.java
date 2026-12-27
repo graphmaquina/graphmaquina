@@ -68,6 +68,7 @@ class ManifestCodecTest {
     private static final TransitionName SHIP = new TransitionName("SHIP");
     /** Where a manifest says the processor leaves its inventory, in the tests that do not read it there. */
     private static final Path INVENTORY = OutputFile.PROCESSOR_INVENTORY.in(Path.of(""));
+    private static final Path EXPORTS = Path.of("written-exports.json");
     private static final RelativePath VALID_SOURCE = new RelativePath("fx/Valid.java");
     /** What the parameters of a test write for the NUL character, which a report of the tests cannot hold. */
     private static final String NUL = "a NUL character";
@@ -99,16 +100,16 @@ class ManifestCodecTest {
     void everyWriterBreaksLinesWithLfAndOnlyTheProcessorInventoryEndsWithOne() throws IOException {
         Path request = requestFile();
         writeDemoRequest(request);
-        Path exports = directory.resolve("exports.json");
+        Path exports = directory.resolve(EXPORTS);
         ManifestCodec.writeExports(exports, index(DEMO));
         Path compile = compileFile();
         ManifestCodec.writeCompile(compile, new CompileManifest(2, TOOL, index(DEMO),
             List.of(index(PEER)), INVENTORY,
             List.of(Fx.DOCS_GRAPH_SOURCE)));
         Path owned = OutputFile.OWNED_OUTPUTS.in(directory);
-        ManifestCodec.writeOwned(owned, new OwnedOutputs(2, List.of(new RelativePath("fx/Docs_.java")),
-            List.of(new RelativePath("fx/Docs_.class")),
-            List.of(new RelativePath("META-INF/graphmaquina/exports.json")), List.of()));
+        ManifestCodec.writeOwned(owned, new OwnedOutputs(2, List.of(Fx.DOCS_COMPANION.sourceFile()),
+            List.of(Fx.DOCS_COMPANION.topLevelBinaryName().classFile()),
+            List.of(OutputFile.PUBLISHED_INDEX.path()), List.of()));
         Path processor = OutputFile.PROCESSOR_INVENTORY.in(directory);
         ManifestCodec.writeProcessorInventory(processor, List.of(Fx.DOCS_COMPANION));
 
@@ -317,7 +318,7 @@ class ManifestCodecTest {
 
     @Test
     void anExportListRequestRoundTripsKeepingTheOrderOfItsClasspath() throws IOException {
-        Path file = directory.resolve("list-exports-request.json");
+        Path file = RequestFile.LIST_EXPORTS.in(directory);
         ExportListRequest request = new ExportListRequest(List.of(Path.of("/z/core.jar"), Path.of("/a/lib.jar")));
 
         ManifestCodec.writeExportListRequest(file, request);
@@ -460,11 +461,11 @@ class ManifestCodecTest {
             new MemberName("alpha"), Set.of(SymbolKind.ACTION), List.of(narrow), Optional.empty(), origin());
         GraphDescriptor orders = orders(List.of(Fx.SUBMIT, SHIP), List.of(Fx.PAGES, BILLING));
         GraphDescriptor billing = billing();
-        Path file = directory.resolve("exports.json");
+        Path file = directory.resolve(EXPORTS);
 
         ManifestCodec.writeExports(file, new ExportIndex(2, TOOL, DEMO,
             new GenerationModel(List.of(orders, billing), List.of(zeta, alpha)),
-            List.of(new TypeName("fx.OrdersGraph.Transition"), new TypeName("fx.BillingGraph.Definition"))));
+            List.of(Fx.ORDERS_TRANSITION, new TypeName("fx.BillingGraph.Definition"))));
 
         JsonObject index = parse(file);
         JsonArray graphs = index.getAsJsonObject("model").getAsJsonArray("graphs");
@@ -534,7 +535,7 @@ class ManifestCodecTest {
         ExportIndex dependency = new ExportIndex(2, TOOL, PEER,
             new GenerationModel(List.of(), List.of()), List.of());
         CompileManifest manifest = new CompileManifest(2, TOOL, local, List.of(dependency),
-            Path.of("META-INF/graphmaquina/pending-exports.json"), List.of(new RelativePath("fx/Authorize.java")));
+            OutputFile.PENDING_INDEX.in(Path.of("")), List.of(new RelativePath("fx/Authorize.java")));
 
         Path file = compileFile();
         ManifestCodec.writeCompile(file, manifest);
@@ -562,7 +563,7 @@ class ManifestCodecTest {
     void rejectsOwnedSourcePathEscapingRootOnWrite() {
         ExportIndex local = new ExportIndex(2, TOOL, DEMO, new GenerationModel(List.of(), List.of()), List.of());
         CompileManifest manifest = new CompileManifest(2, TOOL, local, List.of(),
-            Path.of("META-INF/graphmaquina/pending-exports.json"), List.of(new RelativePath("../Escaped.java")));
+            OutputFile.PENDING_INDEX.in(Path.of("")), List.of(new RelativePath("../Escaped.java")));
         Path file = directory.resolve("escaping.json");
         assertThrows(CodegenException.class, () -> ManifestCodec.writeCompile(file, manifest));
     }

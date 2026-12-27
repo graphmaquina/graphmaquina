@@ -94,8 +94,8 @@ class ClasspathDeclarationsTest {
         classpath.add(jar);
         try (DeclarationIndex index = DeclarationIndex.open(List.of(), classpath)) {
             TypeHeader inner = index.find(BOX_INNER).orElseThrow();
-            TypeUse outer = member(inner, new MemberName("outer")).type();
-            TypeUse own = member(inner, new MemberName("inner")).type();
+            TypeUse outer = HeaderMembers.named(inner, new MemberName("outer")).type();
+            TypeUse own = HeaderMembers.named(inner, new MemberName("inner")).type();
             assertEquals(new TypeUse.Variable(new TypeParameterName("T"), key(BOX, 0)), outer);
             assertEquals(new TypeUse.Variable(new TypeParameterName("U"), key(BOX_INNER, 0)), own);
 
@@ -159,7 +159,7 @@ class ClasspathDeclarationsTest {
         TypeName order = new TypeName("shop.Model.Order");
         Path jar = SourceFiles.compileToJar(directory, Map.of(
                 Unnamed.SHOP, "public class shop { public static class Model {} }",
-                new TypeName("shop.Model"), "package shop; public class Model { public static class Order {} }"),
+                Shop.MODEL, "package shop; public class Model { public static class Order {} }"),
                 directory.resolve("shop.jar"));
         try (ClasspathDeclarations declarations =
                 ClasspathDeclarations.open(List.of(jar), 8, StandardCharsets.UTF_8)) {
@@ -209,7 +209,7 @@ class ClasspathDeclarationsTest {
                 assertEquals(List.of(new SpelledName("java.lang.String"), new SpelledName("int[]"),
                         new SpelledName("java.util.List")),
                         model.markers().get(0).classLiterals());
-                TypeHeader.Member first = member(model, firstMethod);
+                TypeHeader.Member first = HeaderMembers.named(model, firstMethod);
                 assertEquals(List.of(SpelledName.of(MODEL)), first.markers().get(0).classLiterals());
                 assertEquals(new TypeUse.Variable(new TypeParameterName("V"),
                         new TypeParameterKey(new TypeParameterKey.OfMethod(MODEL,
@@ -217,7 +217,7 @@ class ClasspathDeclarationsTest {
                 assertEquals(List.of(new TypeUse.Variable(new TypeParameterName("K"),
                         new TypeParameterKey(new TypeParameterKey.OfMethod(MODEL,
                                 secondMethod, List.of(new RenderedType("K"))), 0))),
-                        member(model, secondMethod).parameterTypes());
+                        HeaderMembers.named(model, secondMethod).parameterTypes());
             }
         }
     }
@@ -255,13 +255,6 @@ class ClasspathDeclarationsTest {
     private Path library() {
         return SourceFiles.compileToJar(directory.resolve("library"),
                 Map.of(LIB, LIB_SOURCE), directory.resolve("library.jar"));
-    }
-
-    private static TypeHeader.Member member(TypeHeader header, MemberName name) {
-        return header.members().stream()
-                .filter(candidate -> candidate.name().equals(name))
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("no member " + name));
     }
 
     @Test

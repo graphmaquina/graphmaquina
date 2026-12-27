@@ -61,6 +61,12 @@ public final class Fx {
     public static final TypeName DOC_ACTIONS = new TypeName("fx.DocActions");
     /** A second machine over the types of {@link #DOCS}. */
     public static final TypeName PAGES = new TypeName("fx.Pages");
+    /** The entity of the machine {@link #PAGES}, where it has types of its own. */
+    public static final TypeName PAGE = new TypeName("fx.Page");
+    public static final TypeName PAGE_STATUS = new TypeName("fx.PageStatus");
+    public static final TypeName PAGE_TRANSITION = new TypeName("fx.PageTransition");
+    /** A machine whose name normalizes to no name of a type. */
+    public static final TypeName UNNAMEABLE = new TypeName("fx._1machine");
 
     /** The vocabulary generated for {@link #DOCS}, and the annotations it declares. */
     public static final TypeName DOCS_GRAPH = new TypeName("fx.DocsGraph");
@@ -85,19 +91,34 @@ public final class Fx {
     /** The references containers generated for {@link #DOC} and {@link #DOC_ACTIONS}. */
     public static final TypeName DOC_REFS = new TypeName("fx.DocRefs");
     public static final TypeName DOC_ACTIONS_REFS = new TypeName("fx.DocActionsRefs");
+    /** One of the annotations generated for {@link #ORDERS}. */
+    public static final TypeName ORDERS_TRANSITION = new TypeName("fx.OrdersGraph.Transition");
 
     public static final TypeName BASE = new TypeName("fx.Base");
     public static final TypeName BASE_ACTIONS = new TypeName("fx.BaseActions");
+    public static final TypeName BOX = new TypeName("fx.Box");
     public static final TypeName HANDLERS = new TypeName("fx.Handlers");
     public static final TypeName HELPERS = new TypeName("fx.Helpers");
     public static final TypeName HOLDER = new TypeName("fx.Holder");
     public static final TypeName HOLDER_STATUS = new TypeName("fx.Holder.Status");
     public static final TypeName HOST = new TypeName("fx.Host");
+    public static final TypeName LIB = new TypeName("fx.Lib");
+    public static final TypeName ORDER_LOOKUPS = new TypeName("fx.OrderLookups");
     public static final TypeName OUTER = new TypeName("fx.Outer");
     public static final TypeName PAYMENT_ACTIONS = new TypeName("fx.PaymentActions");
+    public static final TypeName PAYMENT = new TypeName("fx.Payment");
+    public static final TypeName RULES = new TypeName("fx.Rules");
+    /** The symbol generated for the guard {@code usable} of {@link #RULES}. */
+    public static final TypeName USABLE = new TypeName("fx.RulesRefs.Usable");
     public static final TypeName SHOP = new TypeName("fx.Shop");
     /** The source that uses what was generated for the others. */
     public static final TypeName USAGE = new TypeName("fx.Usage");
+
+    /** Types named like the first segment of a package, which each obscures in the sources of {@code fx}. */
+    public static final TypeName NAMED_IO = new TypeName("fx.io");
+    public static final TypeName NAMED_JAVA = new TypeName("fx.java");
+    public static final TypeName NAMED_FX = new TypeName("fx.fx");
+    public static final TypeName NAMED_SHOP = new TypeName("fx.shop");
 
     public static final StateName NEW = new StateName("NEW");
     public static final StateName DONE = new StateName("DONE");

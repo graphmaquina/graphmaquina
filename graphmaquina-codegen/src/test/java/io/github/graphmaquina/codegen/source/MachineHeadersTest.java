@@ -11,6 +11,7 @@ import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.FxSources;
 import io.github.graphmaquina.codegen.fixture.Jdk;
+import io.github.graphmaquina.codegen.fixture.OtherPackages;
 import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.fixture.Shop;
 import io.github.graphmaquina.codegen.fixture.Unnamed;
@@ -68,7 +69,6 @@ class MachineHeadersTest {
     private static final TypeName HOLDER_ID = new TypeName("fx.Holder.Id");
     private static final TypeName HOLDER_ORDER = new TypeName("fx.Holder.Order");
     /** A type of the package {@code fx} named like the package of {@link Shop#ORDERS}. */
-    private static final TypeName FX_SHOP = new TypeName("fx.shop");
 
     /** A state enum that {@code fx} reaches by an on-demand import. */
     private static final TypeName B_STATUS = new TypeName("b.Status");
@@ -312,7 +312,7 @@ class MachineHeadersTest {
     void resolvesThePackageOfAFacadeWhoseSegmentsAreNotAllLowerCase() {
         TypeName orders = new TypeName("com.Acme.docs.Orders");
         TypeName status = new TypeName("com.Acme.docs.Status");
-        TypeName transition = new TypeName("com.Acme.docs.DocTransition");
+        TypeName transition = OtherPackages.ACME_TRANSITION;
         Map<TypeName, String> sources = Map.of(
                 status, "package com.Acme.docs; public enum Status { NEW, DONE }",
                 transition, "package com.Acme.docs; public enum DocTransition { SUBMIT, PUBLISH, ARCHIVE }",
@@ -518,8 +518,8 @@ class MachineHeadersTest {
             TypeHeader base = index.find(Fx.BASE).orElseThrow();
             MemberName mapMethod = new MemberName("map");
             TypeParameterName t = new TypeParameterName("T");
-            TypeHeader.Member map = member(base, mapMethod);
-            TypeHeader.Member get = member(base, new MemberName("get"));
+            TypeHeader.Member map = HeaderMembers.named(base, mapMethod);
+            TypeHeader.Member get = HeaderMembers.named(base, new MemberName("get"));
             assertEquals(new TypeUse.Variable(t,
                     new TypeParameterKey(new TypeParameterKey.OfMethod(Fx.BASE, mapMethod,
                             List.of(new RenderedType("T"))), 0)), map.type());
@@ -771,14 +771,15 @@ class MachineHeadersTest {
     void refusesAMachineWhosePackageObscuresAPackageItsVocabularyNames() {
         SpelledName nested = new SpelledName("Doc.Status");
         List<Obscurer> cases = List.of(
-                new Obscurer(new TypeName("fx.io"), new SpelledName("io.github.graphmaquina"), "", nested),
-                new Obscurer(new TypeName("fx.java"), new SpelledName("java.lang"), "", nested),
-                new Obscurer(FX_SHOP, SpelledName.of(Shop.STATUS), "import shop.Status;\n", new SpelledName("Status")),
-                new Obscurer(new TypeName("fx.fx"), SpelledName.of(Fx.DOCS), "", nested));
+                new Obscurer(Fx.NAMED_IO, OtherPackages.GRAPHMAQUINA, "", nested),
+                new Obscurer(Fx.NAMED_JAVA, new SpelledName("java.lang"), "", nested),
+                new Obscurer(Fx.NAMED_SHOP, SpelledName.of(Shop.STATUS), "import shop.Status;\n",
+                        new SpelledName("Status")),
+                new Obscurer(Fx.NAMED_FX, SpelledName.of(Fx.DOCS), "", nested));
         for (Obscurer obscured : cases) {
             Path project = directory.resolve(obscured.type().value());
             List<Path> files = SourceFiles.write(project, Map.of(
-                    obscured.type(), "package fx; public class " + obscured.type().simpleName() + " {}",
+                    obscured.type(), FxSources.emptyClass(obscured.type()),
                     Shop.STATUS, "package shop; public enum Status { DRAFT, LIVE }",
                     Fx.DOC, FxSources.DOC_WITH_ENUMS,
                     Fx.DOCS, "package fx;\n" + obscured.imports() + """
@@ -846,7 +847,7 @@ class MachineHeadersTest {
                     @GenerateGraphApi
                     public interface Orders extends Machine<Order, Order.Status, Order.Step> {}
                     """,
-                FX_SHOP, "package fx; public class shop {}",
+                Fx.NAMED_SHOP, FxSources.emptyClass(Fx.NAMED_SHOP),
                 Fx.DOC, FxSources.DOC_WITH_ENUMS,
                 Fx.DOCS, """
                     package fx;
@@ -974,13 +975,6 @@ class MachineHeadersTest {
             assertEquals(List.of(Fx.PAGES),
                     MachineHeaders.resolve(index, Fx.DOCS).peers());
         }
-    }
-
-    private static TypeHeader.Member member(TypeHeader header, MemberName name) {
-        return header.members().stream()
-                .filter(candidate -> candidate.name().equals(name))
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("no member " + name + " on " + header.canonicalName()));
     }
 
     /** The arguments {@code graph} says its facade passes to {@code Machine}. */

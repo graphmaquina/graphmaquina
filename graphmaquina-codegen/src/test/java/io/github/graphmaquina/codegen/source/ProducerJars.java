@@ -1,8 +1,19 @@
 package io.github.graphmaquina.codegen.source;
 
+import io.github.graphmaquina.codegen.ToolVersion;
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.OtherPackages;
 import io.github.graphmaquina.codegen.fixture.OutputFile;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
+import io.github.graphmaquina.codegen.model.GenerationModel;
+import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.codegen.model.SourceLocation;
+import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -10,6 +21,7 @@ import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
@@ -23,6 +35,31 @@ import lombok.RequiredArgsConstructor;
  */
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ProducerJars {
+
+    /** The jar of a producer, and the jars of two producers that are named alike. */
+    public static final Path DOCS_JAR = Path.of("docs.jar");
+    public static final Path FIRST_DOCS_JAR = Path.of("a").resolve(DOCS_JAR);
+    public static final Path SECOND_DOCS_JAR = Path.of("b").resolve(DOCS_JAR);
+
+    /** An index of this tool that stops after its first two members. */
+    public static final String TRUNCATED_INDEX =
+            "{\"schemaVersion\": 2, \"toolVersion\": \"" + ToolVersion.current();
+
+    /** A whole index, in ASCII, whose one annotation type escapes a surrogate without its pair. */
+    public static final String UNPAIRED_SURROGATE_INDEX = TRUNCATED_INDEX + "\", \"compilationId\": \""
+            + OtherPackages.LIBRARY + "\", \"model\": {\"graphs\": [], \"symbols\": []},"
+            + " \"annotationTypes\": [\"lib.Orders\\ud800.Transition\"]}";
+
+    /** An index of {@code compilation} that describes the machine {@code facade}, without edges, and {@code symbols}. */
+    public static ExportIndex describing(ToolVersion toolVersion, CompilationId compilation, TypeName facade,
+            List<SymbolDescriptor> symbols) {
+        GraphDescriptor graph = new GraphDescriptor(facade, Fx.PACKAGE,
+                new RenderedType("fx.Document"), new TypeName(facade + "Status"), List.of(Fx.DRAFT),
+                new TypeName(facade + "Event"), List.of(Fx.PUBLISH), List.of(),
+                new SourceLocation(SourcePath.of(SourceFiles.source(Folder.SRC.in(Path.of("")), facade)), 1, 1));
+        return new ExportIndex(2, toolVersion, compilation, new GenerationModel(List.of(graph), symbols),
+                List.of(new TypeName(facade + "Graph.Transition")));
+    }
 
     /** Writes {@code index} under {@code root} as {@code file}, a published index or a pending one. */
     public static Path published(Path root, OutputFile file, ExportIndex index) throws IOException {

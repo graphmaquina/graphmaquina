@@ -8,11 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.FxSources;
 import io.github.graphmaquina.codegen.fixture.Requests;
-import io.github.graphmaquina.codegen.fixture.Unnamed;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
@@ -57,17 +58,8 @@ class CheckVocabularyTest {
             /** Transition enum used by the generated vocabulary fixture. */
             public enum DocTransition { SUBMIT, PUBLISH }
             """);
-        sources.put(Fx.DOC, """
-            package fx;
-            /** Entity type used by the generated vocabulary fixture. */ public class Doc { }
-            """);
-        sources.put(Fx.DOCS, """
-            package fx;
-            import io.github.graphmaquina.annotation.GenerateGraphApi;
-            import io.github.graphmaquina.api.Machine;
-            /** The Docs machine, whose vocabulary the tests generate. */ @GenerateGraphApi
-            public interface Docs extends Machine<Doc, DocStatus, DocTransition> {}
-            """);
+        sources.put(Fx.DOC, FxSources.DOCUMENTED_DOC);
+        sources.put(Fx.DOCS, FxSources.DOCUMENTED_DOCS);
         return Map.copyOf(sources);
     }
 
@@ -104,8 +96,9 @@ class CheckVocabularyTest {
                 "public @interface Check {",
                 "/** {@return the identifier of the operation the method checks} */",
                 "fx.DocTransition id();",
-                "}"), declaration(vocabulary, Fx.CHECK));
-        assertFalse(String.join("\n", declaration(vocabulary, Fx.CHECK)).contains("@java.lang.annotation.Repeatable("),
+                "}"), AnnotationHeader.declaration(vocabulary, Fx.CHECK));
+        assertFalse(String.join("\n", AnnotationHeader.declaration(vocabulary, Fx.CHECK))
+                        .contains("@java.lang.annotation.Repeatable("),
                 "Check is not repeatable");
         assertEquals("Declares a method of {@link fx.Docs} that checks, without running it, whether the operation"
                 + " that owns {@code id} may pass its admission conditions now.", documentation(vocabulary, Fx.CHECK));
@@ -123,7 +116,7 @@ class CheckVocabularyTest {
                 "public @interface Choice {",
                 "/** {@return the candidate identifiers, in the order a call tries them} */",
                 "fx.DocTransition[] value();",
-                "}"), declaration(vocabulary, Fx.CHOICE));
+                "}"), AnnotationHeader.declaration(vocabulary, Fx.CHOICE));
         assertEquals("Declares a method of {@link fx.Docs} that runs, or checks without running it, the first of"
                 + " its candidate identifiers that is admitted for the entity in the state it is in now.",
                 documentation(vocabulary, Fx.CHOICE));
@@ -156,7 +149,7 @@ class CheckVocabularyTest {
     @Test
     void checkTakesTheMachinesOwnIdentifier() {
         SourceFiles.Compilation compilation = compile(emitted(), Map.of(
-                new TypeName("use.WrongCheck"), CHECK_USAGE.formatted("fx.DocStatus.DRAFT")));
+                new TypeName("use.WrongCheck"), CHECK_USAGE.formatted(Fx.DOC_STATUS + "." + Fx.DRAFT)));
 
         assertFalse(compilation.success(), () -> String.valueOf(compilation.messages()));
         assertEquals(List.of(JavacCode.INCOMPATIBLE_TYPES), compilation.codes(),
@@ -189,19 +182,7 @@ class CheckVocabularyTest {
     @Test
     void aNameCheckWouldTakeOverIsAGeneratedNameCollision() {
         CompilationId compilation = new CompilationId("unnamed");
-        GenerationModel unnamed = inspect(compilation, Map.of(
-                Unnamed.DOC, "/** Entity fixture for the unnamed-package collision case. */ public class Doc {}",
-                new TypeName("Phase"),
-                "/** State enum used by the unnamed-package collision fixture. */ public enum Phase { OPEN, CLOSED }",
-                new TypeName("Check"),
-                "/** Transition enum deliberately named Check for the " + DiagnosticCode.SG603 + " fixture. */ "
-                        + "public enum Check { CLOSE }",
-                Unnamed.TICKETS, """
-                    import io.github.graphmaquina.annotation.GenerateGraphApi;
-                    import io.github.graphmaquina.api.Machine;
-                    /** Machine fixture using a deliberately conflicting Check transition enum. */ @GenerateGraphApi
-                    public interface Tickets extends Machine<Doc, Phase, Check> {}
-                    """));
+        GenerationModel unnamed = inspect(compilation, NameCollision.ofTickets(new SimpleName("Check")));
 
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> ApiEmitter.emit(unnamed, compilation));
@@ -254,19 +235,6 @@ class CheckVocabularyTest {
 
     private static String content(List<GeneratedSource> emitted, TypeName type) {
         return unit(emitted, type).content();
-    }
-
-    /**
-     * The stripped lines of the nested annotation {@code name} in {@code source}, from the first line after its
-     * documentation comment, which carries its metadata, to its closing brace.
-     */
-    private static List<String> declaration(String source, TypeName name) {
-        List<String> lines = source.lines().map(String::strip).toList();
-        int header = lines.indexOf(new AnnotationHeader(name.simpleName()).toString());
-        assertTrue(header > 0, () -> name + " is not declared in:\n" + source);
-        int start = lines.subList(0, header).lastIndexOf("*/") + 1;
-        int end = header + lines.subList(header, lines.size()).indexOf("}");
-        return lines.subList(start, end + 1);
     }
 
     /** The text of the documentation comment of the nested annotation {@code name} in {@code source}, on one line. */

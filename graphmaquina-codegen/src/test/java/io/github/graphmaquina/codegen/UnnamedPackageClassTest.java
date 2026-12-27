@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.Jdk;
+import io.github.graphmaquina.codegen.fixture.OtherPackages;
 import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.fixture.Shop;
 import io.github.graphmaquina.codegen.fixture.Unnamed;
@@ -283,7 +284,7 @@ class UnnamedPackageClassTest {
     @Test
     void aBinaryOfANamedPackageMeansTheTypesOfThePackage() throws IOException {
         Path classpath = jar("base", Map.of(Unnamed.SHOP, HOMONYM_CLASS, Shop.STATUSES, STATUSES,
-                new TypeName("lib.Base"), """
+                OtherPackages.LIB_BASE, """
                 package lib;
                 import io.github.graphmaquina.api.Machine;
                 public interface Base<E>
@@ -1168,7 +1169,7 @@ class UnnamedPackageClassTest {
      */
     private static Map<TypeName, String> machine(PackageName packageName) {
         String header = packageName.isUnnamed() ? "" : "package " + packageName + ";\n";
-        String statuses = packageName.equals(Shop.PACKAGE) ? "Statuses" : "shop.Statuses";
+        String statuses = packageName.equals(Shop.PACKAGE) ? "Statuses" : Shop.STATUSES.value();
         Map<TypeName, String> sources = new LinkedHashMap<>();
         sources.put(packageName.type(Unnamed.ORDER.simpleName()), header + ORDER_SOURCE);
         sources.put(packageName.type(Unnamed.ORDERS.simpleName()), header + """

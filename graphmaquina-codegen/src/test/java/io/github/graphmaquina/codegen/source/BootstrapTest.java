@@ -11,6 +11,7 @@ import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.FxSources;
+import io.github.graphmaquina.codegen.fixture.OtherPackages;
 import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.name.RelativePath;
@@ -110,9 +111,8 @@ class BootstrapTest {
      */
     @Test
     void placesAListedSourceWhereItsPackageDeclarationPutsIt() throws IOException {
-        TypeName legacyType = new TypeName("legacy.fx.DocsGraph");
-        Path legacy = SourceFiles.write(Folder.SRC.in(project), Map.of(legacyType,
-                "package legacy.fx;\npublic final class DocsGraph {}\n")).get(0);
+        Path legacy = SourceFiles.write(Folder.SRC.in(project), Map.of(
+                OtherPackages.LEGACY_DOCS_GRAPH, FxSources.LEGACY_DOCS_GRAPH)).get(0);
         Path misplaced = SourceFiles.write(Folder.SRC.in(project), Map.of(new TypeName("weird.Odd"),
                 "package fx;\nfinal class Odd {}\n")).get(0);
         Path loose = Files.writeString(Files.createDirectories(project.resolve("loose")).resolve("Loose.java"),
@@ -122,7 +122,7 @@ class BootstrapTest {
 
         assertEquals(List.of(new RelativePath("legacy/fx/DocsGraph.java"), new RelativePath("fx/Odd.java"),
                 new RelativePath("Loose.java")), sources.stream().map(Bootstrap.OriginalSource::path).toList());
-        assertEquals(List.of(List.of(legacyType), List.of(new TypeName("fx.Odd")),
+        assertEquals(List.of(List.of(OtherPackages.LEGACY_DOCS_GRAPH), List.of(new TypeName("fx.Odd")),
                 List.of(new TypeName("Loose"))), sources.stream().map(Bootstrap.OriginalSource::types).toList());
     }
 
@@ -200,7 +200,7 @@ class BootstrapTest {
             String marker = declaration.getKey().getSimpleName();
             Path root = project.resolve(marker);
             List<Path> files = SourceFiles.write(root, Map.of(
-                    new TypeName("fx.Lib"), """
+                    Fx.LIB, """
                     package fx;
                     public class Lib {
                         public @interface GenerateGraphApi {}

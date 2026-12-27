@@ -18,6 +18,7 @@ import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.source.ProducerJars;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
@@ -204,9 +205,7 @@ class CodegenMainTest {
         Path dependency = directory.resolve("dependency-classes");
         Path published = OutputFile.PUBLISHED_INDEX.in(dependency);
         Files.createDirectories(published.getParent());
-        Files.writeString(published, "{\"schemaVersion\": 2, \"toolVersion\": \""
-                + ToolVersion.current() + "\", \"compilationId\": \"other:lib:main\", \"model\": {\"graphs\": [],"
-                + " \"symbols\": []}, \"annotationTypes\": [\"lib.Orders\\ud800.Transition\"]}",
+        Files.writeString(published, ProducerJars.UNPAIRED_SURROGATE_INDEX,
                 StandardCharsets.US_ASCII);
         List<Path> classpath = new ArrayList<>(SourceFiles.classpath());
         classpath.add(dependency);
@@ -459,14 +458,7 @@ class CodegenMainTest {
                 }
                 """);
         sources.put(Fx.DOCS, FxSources.DOCS);
-        sources.put(Fx.DOC_ACTIONS, """
-                package fx;
-                import io.github.graphmaquina.annotation.GraphAction;
-                public class DocActions {
-                    @GraphAction
-                    public Doc publish(Doc doc) { return doc; }
-                }
-                """);
+        sources.put(Fx.DOC_ACTIONS, FxSources.DOC_ACTIONS);
         return Map.copyOf(sources);
     }
 }

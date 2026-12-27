@@ -11,14 +11,8 @@ import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.OutputFile;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
-import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.name.CompilationId;
-import io.github.graphmaquina.codegen.name.RenderedType;
-import io.github.graphmaquina.codegen.name.SimpleName;
-import io.github.graphmaquina.codegen.name.SourcePath;
-import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.ProducerJars;
-import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.charset.Charset;
@@ -45,7 +39,6 @@ class DependencyExportsTest {
     private static final CompilationId A = new CompilationId("io.github.graphmaquina:a:main");
     private static final CompilationId B = new CompilationId("io.github.graphmaquina:b:main");
     /** The one annotation type that an index of {@link #ALPHA} or of {@link #BETA} lists. */
-    private static final TypeName ORDERS_TRANSITION = new TypeName("fx.OrdersGraph.Transition");
     private static final GenerationModel EMPTY = new GenerationModel(List.of(), List.of());
 
     @Test
@@ -60,7 +53,7 @@ class DependencyExportsTest {
 
         assertEquals(List.of(ALPHA, BETA),
                 indexes.stream().map((PublishedIndex published) -> published.index().compilationId()).toList());
-        assertEquals(List.of(ORDERS_TRANSITION), indexes.get(0).index().annotationTypes());
+        assertEquals(List.of(Fx.ORDERS_TRANSITION), indexes.get(0).index().annotationTypes());
     }
 
     /** The entry is the one the classpath named, made absolute and normalized: it is what a message can point at. */
@@ -80,10 +73,10 @@ class DependencyExportsTest {
 
     @Test
     void refusesAMachineTwoEntriesDescribe() throws IOException {
-        Path first = ProducerJars.archived(directory.resolve("a/docs.jar"), OutputFile.PUBLISHED_INDEX,
-                describing(A, Fx.DOCS));
-        Path second = ProducerJars.archived(directory.resolve("b/docs.jar"), OutputFile.PUBLISHED_INDEX,
-                describing(B, Fx.DOCS));
+        Path first = ProducerJars.archived(directory.resolve(ProducerJars.FIRST_DOCS_JAR), OutputFile.PUBLISHED_INDEX,
+                ProducerJars.describing(ToolVersion.current(), A, Fx.DOCS, List.of()));
+        Path second = ProducerJars.archived(directory.resolve(ProducerJars.SECOND_DOCS_JAR), OutputFile.PUBLISHED_INDEX,
+                ProducerJars.describing(ToolVersion.current(), B, Fx.DOCS, List.of()));
 
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> DependencyExports.read(List.of(first, second)));
@@ -99,10 +92,10 @@ class DependencyExportsTest {
 
     @Test
     void acceptsTwoEntriesThatDescribeDifferentMachines() throws IOException {
-        Path docs = ProducerJars.archived(directory.resolve("a/docs.jar"), OutputFile.PUBLISHED_INDEX,
-                describing(A, Fx.DOCS));
+        Path docs = ProducerJars.archived(directory.resolve(ProducerJars.FIRST_DOCS_JAR), OutputFile.PUBLISHED_INDEX,
+                ProducerJars.describing(ToolVersion.current(), A, Fx.DOCS, List.of()));
         Path orders = ProducerJars.archived(directory.resolve("b/orders.jar"), OutputFile.PUBLISHED_INDEX,
-                describing(B, Fx.ORDERS));
+                ProducerJars.describing(ToolVersion.current(), B, Fx.ORDERS, List.of()));
 
         assertEquals(List.of(docs, orders),
                 DependencyExports.read(List.of(orders, docs)).stream().map(PublishedIndex::entry).toList());
@@ -111,13 +104,13 @@ class DependencyExportsTest {
     /** Two entries disagreeing is the fault, not one index that lists a machine twice: that is no copy of anything. */
     @Test
     void doesNotBlameTwoEntriesForAMachineOneIndexListsTwice() throws IOException {
-        ExportIndex once = describing(A, Fx.DOCS);
+        ExportIndex once = ProducerJars.describing(ToolVersion.current(), A, Fx.DOCS, List.of());
         GraphDescriptor graph = once.model().graphs().get(0);
         ExportIndex twice = new ExportIndex(2, ToolVersion.current(),
                 A,
                 new GenerationModel(List.of(graph, graph), List.of()), once.annotationTypes());
         Path archive =
-                ProducerJars.archived(directory.resolve("docs.jar"), OutputFile.PUBLISHED_INDEX, twice);
+                ProducerJars.archived(directory.resolve(ProducerJars.DOCS_JAR), OutputFile.PUBLISHED_INDEX, twice);
 
         assertEquals(List.of(archive),
                 DependencyExports.read(List.of(archive)).stream().map(PublishedIndex::entry).toList());
@@ -126,8 +119,8 @@ class DependencyExportsTest {
     /** An entry that a classpath lists twice, spelled in two ways, is one dependency and not two copies of it. */
     @Test
     void readsAnEntryListedTwiceOnce() throws IOException {
-        Path archive = ProducerJars.archived(directory.resolve("docs.jar"), OutputFile.PUBLISHED_INDEX,
-                describing(A, Fx.DOCS));
+        Path archive = ProducerJars.archived(directory.resolve(ProducerJars.DOCS_JAR), OutputFile.PUBLISHED_INDEX,
+                ProducerJars.describing(ToolVersion.current(), A, Fx.DOCS, List.of()));
 
         List<PublishedIndex> indexes =
                 DependencyExports.read(List.of(archive, archive, directory.resolve("other/../docs.jar")));
@@ -173,7 +166,7 @@ class DependencyExportsTest {
     /** A truncated index is reported against the classpath entry that carries it, which is what a user can fix. */
     @Test
     void namesTheEntryWhoseIndexIsNotWellFormedJson() throws IOException {
-        writeIndex("{\"schemaVersion\": 2, \"toolVersion\": \"" + ToolVersion.current(), StandardCharsets.UTF_8);
+        writeIndex(ProducerJars.TRUNCATED_INDEX, StandardCharsets.UTF_8);
 
         CodegenException failure = assertThrows(CodegenException.class,
                 () -> DependencyExports.read(List.of(Folder.CLASSES.in(directory))));
@@ -189,9 +182,7 @@ class DependencyExportsTest {
      */
     @Test
     void namesTheEntryWhoseIndexHoldsAnUnpairedSurrogate() throws IOException {
-        writeIndex("{\"schemaVersion\": 2, \"toolVersion\": \""
-                + ToolVersion.current() + "\", \"compilationId\": \"other:lib:main\", \"model\": {\"graphs\": [],"
-                + " \"symbols\": []}, \"annotationTypes\": [\"lib.Orders\\ud800.Transition\"]}",
+        writeIndex(ProducerJars.UNPAIRED_SURROGATE_INDEX,
                 StandardCharsets.US_ASCII);
 
         CodegenException failure = assertThrows(CodegenException.class,
@@ -224,19 +215,8 @@ class DependencyExportsTest {
         Files.writeString(index(), text, encoding);
     }
 
-    /** An index of {@code compilation} that describes the machine {@code facade}, of package {@code fx}. */
-    private static ExportIndex describing(CompilationId compilation, TypeName facade) {
-        SimpleName name = facade.simpleName();
-        GraphDescriptor graph = new GraphDescriptor(facade, Fx.PACKAGE,
-                new RenderedType("fx.Document"), new TypeName("fx." + name + "Status"), List.of(Fx.DRAFT),
-                new TypeName("fx." + name + "Event"), List.of(Fx.PUBLISH), List.of(),
-                new SourceLocation(SourcePath.of(SourceFiles.source(Folder.SRC.in(Path.of("")), facade)), 1, 1));
-        return new ExportIndex(2, ToolVersion.current(), compilation,
-                new GenerationModel(List.of(graph), List.of()), List.of(new TypeName(facade + "Graph.Transition")));
-    }
-
     private static ExportIndex index(ToolVersion toolVersion, CompilationId compilation) {
         return new ExportIndex(2, toolVersion, compilation, EMPTY,
-                List.of(ORDERS_TRANSITION));
+                List.of(Fx.ORDERS_TRANSITION));
     }
 }

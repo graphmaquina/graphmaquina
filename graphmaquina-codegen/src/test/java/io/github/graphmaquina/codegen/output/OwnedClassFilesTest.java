@@ -154,11 +154,12 @@ class OwnedClassFilesTest {
         List<Path> owned = OwnedClassFiles.enumerate(classes, Set.of(Fx.DOCS, alike));
 
         List<Path> expected = new ArrayList<>();
-        for (String packageName : List.of("ax", "fx")) {
+        for (TypeName unitType : List.of(alike, Fx.DOCS)) {
+            Path unitFile = SourceFiles.classFile(classes, unitType);
             for (SimpleName name : nested) {
-                expected.add(classes.resolve(packageName).resolve("Docs$" + name + ".class"));
+                expected.add(unitFile.resolveSibling("Docs$" + name + ".class"));
             }
-            expected.add(classes.resolve(packageName).resolve("Docs.class"));
+            expected.add(unitFile);
         }
         assertEquals(expected, owned);
     }
@@ -248,7 +249,7 @@ class OwnedClassFilesTest {
         byte[] noSourceFile = classFile(UNIT, Map.of(), Optional.empty());
         int strings = constants(noSourceFile);
         putShort(noSourceFile, noSourceFile.length - 2, strings);
-        byte[] noEnclosing = classFile(UNIT, Map.of(), Optional.of(new BinaryName("fx.Outer")));
+        byte[] noEnclosing = classFile(UNIT, Map.of(), Optional.of(Fx.OUTER.topLevelBinaryName()));
         int classes = constants(noEnclosing);
         putShort(noEnclosing, noEnclosing.length - 4, classes);
 

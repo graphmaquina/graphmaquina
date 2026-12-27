@@ -28,8 +28,6 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class MovedSourcesOutputTest {
 
-    private static final String BY_HAND = "// written by hand\n";
-
     /** The host of an action, and the same class once it exports nothing. */
     private static final String EXPORTING = """
             package fx;
@@ -60,7 +58,7 @@ class MovedSourcesOutputTest {
         assertEquals(DiagnosticCode.SG603, refused.code());
         assertEquals("the generated type fx.DocActionsRefs would overwrite the unowned file " + manual,
                 refused.getMessage());
-        assertEquals(BY_HAND, Files.readString(manual));
+        assertEquals(UnitFiles.BY_HAND, Files.readString(manual));
     }
 
     @Test
@@ -70,7 +68,7 @@ class MovedSourcesOutputTest {
 
         StateGraphCodegen.generate(request(moved()));
 
-        assertEquals(BY_HAND, Files.readString(manual));
+        assertEquals(UnitFiles.BY_HAND, Files.readString(manual));
     }
 
     /** The sources left in the previous output are still the generator's own when the build goes back to it. */
@@ -141,7 +139,7 @@ class MovedSourcesOutputTest {
     private Path byHand() throws IOException {
         Path file = references(moved());
         Files.createDirectories(file.getParent());
-        return Files.writeString(file, BY_HAND);
+        return Files.writeString(file, UnitFiles.BY_HAND);
     }
 
     /** The same compilation and work directory, with the generated sources under {@code output}. */

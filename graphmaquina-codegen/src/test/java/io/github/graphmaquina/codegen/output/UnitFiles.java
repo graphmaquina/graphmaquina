@@ -3,6 +3,7 @@ package io.github.graphmaquina.codegen.output;
 import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.name.RelativePath;
 import io.github.graphmaquina.codegen.name.TypeName;
+import java.nio.file.Path;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
@@ -58,6 +59,10 @@ final class UnitFiles {
     /** A type written by hand whose name starts like {@link #PRIOR_REFS}. */
     static final TypeName PRIOR_MANUAL = new TypeName("fx.Outer_InnerRefsManual");
 
-    /** The text of a file that the generator did not write. */
+    /** The texts of files that the generator did not write. */
     static final String NOT_GENERATED = "// not generated\n";
+    static final String BY_HAND = "// written by hand\n";
+
+    /** A second link to a file that the test reads after the generator replaced the file. */
+    static final Path SNAPSHOT = Path.of("snapshot.json");
 }

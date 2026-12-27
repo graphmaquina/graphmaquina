@@ -196,7 +196,7 @@ class CompilationOutputsTest {
         ManifestCodec.writeOwned(pending, new OwnedOutputs(2, List.of(UnitFiles.CARRIER_SOURCE), List.of(),
                 List.of(), List.of()));
         byte[] interrupted = Files.readAllBytes(pending);
-        Path snapshot = Files.createLink(workDirectory.resolve("snapshot.json"), pending);
+        Path snapshot = Files.createLink(workDirectory.resolve(UnitFiles.SNAPSHOT), pending);
 
         CompilationOutputs.prepare(request());
 
@@ -358,7 +358,7 @@ class CompilationOutputsTest {
     @ValueSource(strings = {"link/x.class", "link/../x.class"})
     void refusesAnInventoryPathThatASymbolicLinkTakesOutOfItsRoot(String entry) throws IOException {
         writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
-        Path outside = Files.createDirectories(project.resolve("outside/deep/er"));
+        Path outside = Files.createDirectories(Folder.DEEP_OUTSIDE.in(project));
         Path throughLink = write(outside.resolve("x.class"), new byte[] {1});
         Path upFromLink = write(outside.getParent().resolve("x.class"), new byte[] {2});
         SymbolicLinks.create(classesOutput.resolve(SymbolicLinks.LINK), outside);
@@ -388,7 +388,7 @@ class CompilationOutputsTest {
         Path source = write(linkedSources.resolve("Old_.java"), new byte[] {1});
         SymbolicLinks.create(processorSourcesOutput.resolve("fx"), linkedSources);
         Path linkedMeta = Files.createDirectories(project.resolve("outside/meta/graphmaquina"));
-        Path index = write(linkedMeta.resolve("exports.json"), new byte[] {2});
+        Path index = write(linkedMeta.resolve(OutputFile.PUBLISHED_INDEX.in(linkedMeta).getFileName()), new byte[] {2});
         SymbolicLinks.create(Folder.METADATA.in(classesOutput).getParent(), linkedMeta.getParent());
         ManifestCodec.writeProcessorInventory(OutputFile.PROCESSOR_INVENTORY.in(workDirectory),
                 List.of(UnitFiles.OLD));

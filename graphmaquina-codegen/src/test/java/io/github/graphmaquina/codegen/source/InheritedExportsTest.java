@@ -210,7 +210,7 @@ class InheritedExportsTest {
     private static List<SymbolDescriptor> collectOverBinary(Path root, String member) {
         List<Path> classpath = new ArrayList<>(SourceFiles.classpath());
         classpath.add(SourceFiles.compileToJar(Folder.BUILD.in(root),
-                Map.of(Fx.BASE, "package fx;\npublic class Base {\n" + member + "}\n"), root.resolve("base.jar")));
+                Map.of(Fx.BASE, "package fx;\npublic class Base {\n" + member + "}\n")));
         return collect(root, SourceFiles.write(root, Map.of(Fx.HOST, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphBindings;

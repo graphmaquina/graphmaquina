@@ -1,5 +1,6 @@
 package io.github.graphmaquina.codegen.fixture;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
@@ -71,4 +72,81 @@ public final class FxSources {
         public class Helpers {}
         final class DocRefs {}
         """;
+
+    /** {@link Fx#DOC}, for the tests that compile with every warning of the documentation. */
+    public static final String DOCUMENTED_DOC = """
+        package fx;
+        /** Entity type used by the generated vocabulary fixture. */ public class Doc { }
+        """;
+
+    /** {@link #DOCS}, for the same tests. */
+    public static final String DOCUMENTED_DOCS = """
+        package fx;
+        import io.github.graphmaquina.annotation.GenerateGraphApi;
+        import io.github.graphmaquina.api.Machine;
+        /** The Docs machine, whose vocabulary the tests generate. */ @GenerateGraphApi
+        public interface Docs extends Machine<Doc, DocStatus, DocTransition> {}
+        """;
+
+    /** {@link #DOCS} with {@link Fx#PAGES} as its peer. */
+    public static final String DOCS_WITH_A_PEER = """
+        package fx;
+        import io.github.graphmaquina.annotation.GenerateGraphApi;
+        import io.github.graphmaquina.annotation.GraphPeers;
+        import io.github.graphmaquina.api.Machine;
+        @GenerateGraphApi
+        @GraphPeers(Pages.class)
+        public interface Docs extends Machine<Doc, DocStatus, DocTransition> {}
+        """;
+
+    /** {@link Fx#DOC_STATUS} with a review between its two states. */
+    public static final String DOC_STATUS_WITH_A_REVIEW = """
+        package fx;
+        public enum DocStatus { DRAFT, REVIEW, PUBLISHED }
+        """;
+
+    /** {@link Fx#DOC_ACTIONS}, with the action of {@link Fx#PUBLISH}. */
+    public static final String DOC_ACTIONS = """
+        package fx;
+        import io.github.graphmaquina.annotation.GraphAction;
+        public class DocActions {
+            @GraphAction
+            public Doc publish(Doc doc) { return doc; }
+        }
+        """;
+
+    /** {@link Fx#PAGES}, a machine over {@link Fx#PAGE}, {@link Fx#PAGE_STATUS} and {@link Fx#PAGE_TRANSITION}. */
+    public static final String PAGES = """
+        package fx;
+        import io.github.graphmaquina.annotation.GenerateGraphApi;
+        import io.github.graphmaquina.api.Machine;
+        @GenerateGraphApi
+        public interface Pages extends Machine<Page, PageStatus, PageTransition> {}
+        """;
+
+    /** {@link Fx#PAGE_STATUS}. */
+    public static final String PAGE_STATUS = """
+        package fx;
+        public enum PageStatus { OPEN, CLOSED }
+        """;
+
+    /** {@link Fx#UNNAMEABLE}, a machine over types of the JDK. */
+    public static final String UNNAMEABLE = """
+        package fx;
+        import io.github.graphmaquina.annotation.GenerateGraphApi;
+        import io.github.graphmaquina.api.Machine;
+        @GenerateGraphApi
+        public interface _1machine extends Machine<String, Thread.State, java.time.DayOfWeek> {}
+        """;
+
+    /** {@link OtherPackages#LEGACY_DOCS_GRAPH}. */
+    public static final String LEGACY_DOCS_GRAPH = """
+        package legacy.fx;
+        public final class DocsGraph {}
+        """;
+
+    /** The public class {@code type}, of the package {@code fx}, without members. */
+    public static String emptyClass(TypeName type) {
+        return "package fx; public class " + type.simpleName() + " {}";
+    }
 }

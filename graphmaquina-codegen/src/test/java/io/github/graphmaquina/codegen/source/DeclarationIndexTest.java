@@ -10,6 +10,7 @@ import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.FxSources;
 import io.github.graphmaquina.codegen.fixture.Jdk;
+import io.github.graphmaquina.codegen.fixture.OtherPackages;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
@@ -44,7 +45,6 @@ import org.junit.jupiter.api.io.TempDir;
 class DeclarationIndexTest {
 
     /** A class of another package than the sources, which a jar declares. */
-    private static final TypeName LIB_BASE = new TypeName("lib.Base");
     /** {@link Fx#BASE}, a generic class with an inner one. */
     private static final String GENERIC_BASE = "package fx; public class Base<T> { public class Inner {} }";
 
@@ -163,7 +163,7 @@ class DeclarationIndexTest {
     /** A classpath without graphmaquina-core is reported even for a marker of a class file, which has no position. */
     @Test
     void reportsAMarkerOfAClassFileWhoseAnnotationTypeIsMissing() {
-        Path jar = SourceFiles.compileToJar(directory, Map.of(LIB_BASE, """
+        Path jar = SourceFiles.compileToJar(directory, Map.of(OtherPackages.LIB_BASE, """
                 package lib;
                 public class Base {
                     @io.github.graphmaquina.annotation.GraphAction
@@ -171,7 +171,7 @@ class DeclarationIndexTest {
                 }
                 """));
         try (DeclarationIndex index = DeclarationIndex.open(List.of(), List.of(jar))) {
-            TypeHeader base = index.find(LIB_BASE).orElseThrow();
+            TypeHeader base = index.find(OtherPackages.LIB_BASE).orElseThrow();
             TypeHeader.Marker marker = base.members().get(0).markers().get(0);
 
             CodegenException failure = assertThrows(CodegenException.class,
@@ -191,19 +191,18 @@ class DeclarationIndexTest {
      */
     @Test
     void enclosesNoTypeOfAPackageInAClassNamedLikeThePackage() {
-        TypeName shopClass = new TypeName("fx.shop");
         TypeName statusType = new TypeName("fx.shop.Status");
         List<Path> jars = List.of(
                 SourceFiles.compileToJar(directory.resolve("class"),
-                        Map.of(shopClass, "package fx; class shop {}"), directory.resolve("class.jar")),
+                        Map.of(Fx.NAMED_SHOP, "package fx; class shop {}"), directory.resolve("class.jar")),
                 SourceFiles.compileToJar(directory.resolve("package"), Map.of(
                         statusType, "package fx.shop; public enum Status { OPEN }",
-                        LIB_BASE, "package lib; public class Base { public fx.shop.Status status; }"),
+                        OtherPackages.LIB_BASE, "package lib; public class Base { public fx.shop.Status status; }"),
                         directory.resolve("package.jar")));
         try (DeclarationIndex index = DeclarationIndex.open(List.of(), jars)) {
-            TypeHeader base = index.find(LIB_BASE).orElseThrow();
+            TypeHeader base = index.find(OtherPackages.LIB_BASE).orElseThrow();
             TypeHeader status = index.resolve(base, SpelledName.of(statusType)).orElseThrow();
-            TypeHeader shop = index.find(shopClass).orElseThrow();
+            TypeHeader shop = index.find(Fx.NAMED_SHOP).orElseThrow();
 
             assertEquals(Optional.of("fx.shop is not public and belongs to package fx"),
                     index.inaccessibilityReason(shop, new PackageName("app")));
@@ -215,7 +214,7 @@ class DeclarationIndexTest {
     @Test
     void closesTheJarsOfItsClasspath() {
         Path jar = SourceFiles.compileToJar(directory,
-                Map.of(LIB_BASE, "package lib; public class Base {}"));
+                Map.of(OtherPackages.LIB_BASE, "package lib; public class Base {}"));
         WatchedFileSystem files = new WatchedFileSystem(Optional.empty());
         DeclarationIndex index = DeclarationIndex.open(List.of(), List.of(files.watch(jar)));
         assertTrue(files.opened() > files.closed(), "no jar is open");

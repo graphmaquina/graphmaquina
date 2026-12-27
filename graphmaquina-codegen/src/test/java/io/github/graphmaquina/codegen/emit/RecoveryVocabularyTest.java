@@ -8,11 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.FxSources;
 import io.github.graphmaquina.codegen.fixture.Requests;
-import io.github.graphmaquina.codegen.fixture.Unnamed;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
@@ -58,17 +59,8 @@ class RecoveryVocabularyTest {
             /** Transition enum used by the generated vocabulary fixture. */ \
             public enum DocTransition { SUBMIT, PUBLISH, RETRY_LATER, REJECT, ARCHIVE }
             """);
-        sources.put(Fx.DOC, """
-            package fx;
-            /** Entity type used by the generated vocabulary fixture. */ public class Doc { }
-            """);
-        sources.put(Fx.DOCS, """
-            package fx;
-            import io.github.graphmaquina.annotation.GenerateGraphApi;
-            import io.github.graphmaquina.api.Machine;
-            /** The Docs machine, whose vocabulary the tests generate. */ @GenerateGraphApi
-            public interface Docs extends Machine<Doc, DocStatus, DocTransition> {}
-            """);
+        sources.put(Fx.DOC, FxSources.DOCUMENTED_DOC);
+        sources.put(Fx.DOCS, FxSources.DOCUMENTED_DOCS);
         sources.put(Fx.DOC_ACTIONS, """
             package fx;
             import io.github.graphmaquina.annotation.GraphAction;
@@ -166,8 +158,8 @@ class RecoveryVocabularyTest {
                 "/** {@return whether the rule continues the chain of automatic attempts after it takes its"
                         + " transition; false by default} */",
                 "boolean continueChain() default false;",
-                "}"), declaration(vocabulary, Fx.RECOVERY));
-        List<String> transition = declaration(vocabulary, Fx.TRANSITION);
+                "}"), AnnotationHeader.declaration(vocabulary, Fx.RECOVERY));
+        List<String> transition = AnnotationHeader.declaration(vocabulary, Fx.TRANSITION);
         assertTrue(transition.contains("DocsGraph.Recovery[] recoveries() default {};"), transition::toString);
     }
 
@@ -195,7 +187,7 @@ class RecoveryVocabularyTest {
     /** The {@code Definition} declares when the machine takes its automatic edges, after a commit unless it says. */
     @Test
     void definitionDeclaresAutomaticChain() {
-        List<String> definition = declaration(content(emitted(), Fx.DOCS_GRAPH), Fx.DEFINITION);
+        List<String> definition = AnnotationHeader.declaration(content(emitted(), Fx.DOCS_GRAPH), Fx.DEFINITION);
 
         assertTrue(definition.contains("io.github.graphmaquina.api.AutomaticChain automaticChain() default "
                 + "io.github.graphmaquina.api.AutomaticChain.AFTER_COMMIT;"), definition::toString);
@@ -212,7 +204,7 @@ class RecoveryVocabularyTest {
     void emitsTheAutomaticElementsAndTheRepeatableAutomaticOrder() {
         String vocabulary = content(emitted(), Fx.DOCS_GRAPH);
 
-        List<String> transition = declaration(vocabulary, Fx.TRANSITION);
+        List<String> transition = AnnotationHeader.declaration(vocabulary, Fx.TRANSITION);
         assertTrue(transition.contains("boolean automatic() default false;"), transition::toString);
         assertTrue(transition.contains("boolean onFailureContinues() default false;"), transition::toString);
         assertEquals(List.of(
@@ -226,8 +218,9 @@ class RecoveryVocabularyTest {
                 "fx.DocStatus from();",
                 "/** {@return the identifiers of those edges, in the order the chain tries them} */",
                 "fx.DocTransition[] transitions();",
-                "}"), declaration(vocabulary, Fx.AUTOMATIC_ORDER));
-        assertTrue(declaration(vocabulary, Fx.AUTOMATIC_ORDERS).contains("DocsGraph.AutomaticOrder[] value();"));
+                "}"), AnnotationHeader.declaration(vocabulary, Fx.AUTOMATIC_ORDER));
+        assertTrue(AnnotationHeader.declaration(vocabulary, Fx.AUTOMATIC_ORDERS)
+                .contains("DocsGraph.AutomaticOrder[] value();"));
     }
 
     /** Automatic edges, a continuing route of each kind and two orders compile, the orders through the container. */
@@ -297,19 +290,7 @@ class RecoveryVocabularyTest {
     @Test
     void refusesANameWhoseFirstSegmentTheNestedRecoveryTakesOver() {
         CompilationId inUnnamed = new CompilationId("unnamed");
-        GenerationModel unnamed = inspect(inUnnamed, Map.of(
-                Unnamed.DOC, "/** Entity fixture for the unnamed-package collision case. */ public class Doc {}",
-                new TypeName("Phase"),
-                "/** State enum used by the unnamed-package collision fixture. */ public enum Phase { OPEN, CLOSED }",
-                new TypeName("Recovery"),
-                "/** Transition enum deliberately named Recovery for the " + DiagnosticCode.SG603 + " fixture. */ "
-                        + "public enum Recovery { CLOSE }",
-                Unnamed.TICKETS, """
-                    import io.github.graphmaquina.annotation.GenerateGraphApi;
-                    import io.github.graphmaquina.api.Machine;
-                    /** Machine fixture using a deliberately conflicting Recovery transition enum. */ @GenerateGraphApi
-                    public interface Tickets extends Machine<Doc, Phase, Recovery> {}
-                    """));
+        GenerationModel unnamed = inspect(inUnnamed, NameCollision.ofTickets(new SimpleName("Recovery")));
         CodegenException transition = assertThrows(CodegenException.class,
                 () -> ApiEmitter.emit(unnamed, inUnnamed));
         assertEquals(DiagnosticCode.SG603, transition.code());
@@ -385,18 +366,5 @@ class RecoveryVocabularyTest {
 
     private static String content(List<GeneratedSource> emitted, TypeName type) {
         return unit(emitted, type).content();
-    }
-
-    /**
-     * The stripped lines of the nested annotation {@code name} in {@code source}, from the first line after its
-     * documentation comment, which carries its metadata, to its closing brace.
-     */
-    private static List<String> declaration(String source, TypeName name) {
-        List<String> lines = source.lines().map(String::strip).toList();
-        int header = lines.indexOf(new AnnotationHeader(name.simpleName()).toString());
-        assertTrue(header > 0, () -> name + " is not declared in:\n" + source);
-        int start = lines.subList(0, header).lastIndexOf("*/") + 1;
-        int end = header + lines.subList(header, lines.size()).indexOf("}");
-        return lines.subList(start, end + 1);
     }
 }

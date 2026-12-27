@@ -10,6 +10,7 @@ import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.ToolVersion;
 import io.github.graphmaquina.codegen.emit.ApiEmitter;
 import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.OtherPackages;
 import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.manifest.DependencyExports;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
@@ -58,16 +59,15 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class DependencyPeersTest {
 
-    /** The machine of the producer, its package, its entity and its enums. */
-    private static final TypeName PAYMENTS = new TypeName("pay.Payments");
-    private static final PackageName PAY = PAYMENTS.topLevelPackage();
+    /** The package of the producer, its entity and its enums. */
+    private static final PackageName PAY = OtherPackages.PAYMENTS.topLevelPackage();
     private static final TypeName PAYMENT = new TypeName("pay.Payment");
     private static final TypeName PAYMENT_STATUS = new TypeName("pay.PaymentStatus");
     private static final TypeName PAYMENT_TRANSITION = new TypeName("pay.PaymentTransition");
     /** The enums of a producer whose entity nests them. */
     private static final TypeName NESTED_STATUS = new TypeName("pay.Payment.Status");
     private static final TypeName NESTED_STEP = new TypeName("pay.Payment.Step");
-    /** The supertype through which {@link #PAYMENTS} reaches {@code Machine} in some producers. */
+    /** The supertype through which {@link OtherPackages#PAYMENTS} reaches {@code Machine} in some producers. */
     private static final TypeName PAYMENT_BASE = new TypeName("pay.Base");
     /** The machines of the compilation under test, which declare a peer. */
     private static final TypeName BOOKINGS = new TypeName("book.Bookings");
@@ -81,7 +81,7 @@ class DependencyPeersTest {
     private static final SourcePath BOOKINGS_PATH = new SourcePath("src/book/Bookings.java");
     private static final SourcePath PAYMENTS_PATH = new SourcePath("src/pay/Payments.java");
 
-    private static final GraphDescriptor DESCRIPTOR = new GraphDescriptor(PAYMENTS, PAY,
+    private static final GraphDescriptor DESCRIPTOR = new GraphDescriptor(OtherPackages.PAYMENTS, PAY,
             new RenderedType("pay.Payment"),
             PAYMENT_STATUS, List.of(PENDING, CAPTURED, new StateName("DECLINED")), PAYMENT_TRANSITION,
             List.of(CAPTURE, new TransitionName("DECLINE")), List.of(),
@@ -174,7 +174,7 @@ class DependencyPeersTest {
     @Test
     void refusesALocalMachineADependencyAlsoDescribes() {
         Map<TypeName, String> sources = new LinkedHashMap<>(producer());
-        sources.put(BOOKINGS, owner(BOOKINGS, PAYMENTS));
+        sources.put(BOOKINGS, owner(BOOKINGS, OtherPackages.PAYMENTS));
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(sources));
 
@@ -200,7 +200,7 @@ class DependencyPeersTest {
     void refusesALocalMachineADependencyAlsoDescribesBeforeAnInaccessiblePeer() {
         Map<TypeName, String> sources = new LinkedHashMap<>(producer());
         sources.put(PAYMENT_STATUS, "package pay;\nenum PaymentStatus { PENDING, CAPTURED, DECLINED }\n");
-        sources.put(BOOKINGS, owner(BOOKINGS, PAYMENTS));
+        sources.put(BOOKINGS, owner(BOOKINGS, OtherPackages.PAYMENTS));
         GenerationRequest request = request(sources);
         CodegenException control = assertThrows(CodegenException.class, () -> Bootstrap.read(request));
         assertEquals(DiagnosticCode.SG608, control.code());
@@ -234,8 +234,8 @@ class DependencyPeersTest {
     @Test
     void refusesASourceTypeThatIsNoMachineThoughAnIndexDescribesItsName() {
         CodegenException failure = assertThrows(CodegenException.class, () -> read(Map.of(
-                BOOKINGS, owner(BOOKINGS, PAYMENTS),
-                PAYMENTS, """
+                BOOKINGS, owner(BOOKINGS, OtherPackages.PAYMENTS),
+                OtherPackages.PAYMENTS, """
                     package pay;
                     import io.github.graphmaquina.api.Machine;
                     public interface Payments extends Machine<Payment, PaymentStatus, PaymentTransition> {}
@@ -327,8 +327,8 @@ class DependencyPeersTest {
     /** Each owner has the pair vocabulary over the peer, while the peer itself is resolved once. */
     @Test
     void twoOwnersShareOnePeerFromAJar() throws IOException {
-        Bootstrap.Inspection inspection = read(Map.of(BOOKINGS, owner(BOOKINGS, PAYMENTS),
-                SUBSCRIPTIONS, owner(SUBSCRIPTIONS, PAYMENTS)));
+        Bootstrap.Inspection inspection = read(Map.of(BOOKINGS, owner(BOOKINGS, OtherPackages.PAYMENTS),
+                SUBSCRIPTIONS, owner(SUBSCRIPTIONS, OtherPackages.PAYMENTS)));
 
         assertEquals(List.of(DESCRIPTOR), inspection.dependencyPeers());
         List<TypeName> annotations = ApiEmitter.annotationTypes(inspection.model(), inspection.dependencyPeers());
@@ -422,7 +422,7 @@ class DependencyPeersTest {
     @Test
     void refusesAPeerWhoseFacadeNoLongerExtendsMachine() throws IOException {
         Map<TypeName, String> sources = new LinkedHashMap<>(producer());
-        sources.put(PAYMENTS, """
+        sources.put(OtherPackages.PAYMENTS, """
             package pay;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             @GenerateGraphApi
@@ -439,7 +439,7 @@ class DependencyPeersTest {
     @Test
     void refusesAPeerWhoseFacadePassesATypeVariableAsItsStateType() throws IOException {
         Map<TypeName, String> sources = new LinkedHashMap<>(producer());
-        sources.put(PAYMENTS, """
+        sources.put(OtherPackages.PAYMENTS, """
             package pay;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             import io.github.graphmaquina.api.Machine;
@@ -457,7 +457,7 @@ class DependencyPeersTest {
     @Test
     void refusesAPeerWhoseFacadeExtendsARawMachine() throws IOException {
         Map<TypeName, String> sources = new LinkedHashMap<>(producer());
-        sources.put(PAYMENTS, """
+        sources.put(OtherPackages.PAYMENTS, """
             package pay;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             import io.github.graphmaquina.api.Machine;
@@ -555,7 +555,7 @@ class DependencyPeersTest {
         sources.put(PAYMENT_BASE, "package pay;\nimport io.github.graphmaquina.api.Machine;\n"
                 + "public interface Base extends Machine<Payment, PaymentStatus, PaymentTransition> {}\n");
         sources.put(new TypeName("pay.Middle"), "package pay;\npublic interface Middle extends Base {}\n");
-        sources.put(PAYMENTS, "package pay;\nimport io.github.graphmaquina.annotation.GenerateGraphApi;\n"
+        sources.put(OtherPackages.PAYMENTS, "package pay;\nimport io.github.graphmaquina.annotation.GenerateGraphApi;\n"
                 + "@GenerateGraphApi\npublic interface Payments extends Middle {}\n");
         Path lacking = published("middled", sources, DESCRIPTOR);
         try (FileSystem archive = FileSystems.newFileSystem(lacking)) {
@@ -656,7 +656,7 @@ class DependencyPeersTest {
     @Test
     void refusesAPeerOnlyTheSecondOwnersPackageCannotName() {
         CodegenException failure = assertThrows(CodegenException.class, () -> read(Map.of(
-                BOOKINGS, owner(BOOKINGS, PAYMENTS),
+                BOOKINGS, owner(BOOKINGS, OtherPackages.PAYMENTS),
                 new TypeName("sub.pay"), "package sub; public class pay {}",
                 SUBSCRIPTIONS, importingOwner(SUBSCRIPTIONS))));
 
@@ -785,7 +785,7 @@ class DependencyPeersTest {
      */
     private static GraphDescriptor payments(TypeName stateType, List<StateName> states, TypeName transitionType,
             List<TransitionName> transitions) {
-        return new GraphDescriptor(PAYMENTS, PAY,
+        return new GraphDescriptor(OtherPackages.PAYMENTS, PAY,
                 DESCRIPTOR.entityType(), stateType, states, transitionType,
                 transitions, List.of(), DESCRIPTOR.origin());
     }
@@ -800,7 +800,7 @@ class DependencyPeersTest {
 
     /** The machine {@code book.Bookings}, which declares {@code pay.Payments} its peer. */
     private static Map<TypeName, String> bookings() {
-        return Map.of(BOOKINGS, owner(BOOKINGS, PAYMENTS));
+        return Map.of(BOOKINGS, owner(BOOKINGS, OtherPackages.PAYMENTS));
     }
 
     /**
@@ -844,7 +844,7 @@ class DependencyPeersTest {
     private static Map<TypeName, String> nestedProducer(String payment) {
         return Map.of(
                 PAYMENT, "package pay;\n" + payment,
-                PAYMENTS, """
+                OtherPackages.PAYMENTS, """
                     package pay;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
@@ -864,7 +864,7 @@ class DependencyPeersTest {
             import io.github.graphmaquina.api.Machine;
             public interface Base<E, S extends Enum<S>, T extends Enum<T>> extends Machine<E, S, T> {}
             """);
-        sources.put(PAYMENTS, """
+        sources.put(OtherPackages.PAYMENTS, """
             package pay;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             @GenerateGraphApi
@@ -880,7 +880,7 @@ class DependencyPeersTest {
                 PAYMENT, "package pay;\npublic final class Payment {}\n",
                 PAYMENT_STATUS, "package pay;\npublic enum PaymentStatus { PENDING, CAPTURED, DECLINED }\n",
                 PAYMENT_TRANSITION, "package pay;\npublic enum PaymentTransition { CAPTURE, DECLINE }\n",
-                PAYMENTS, """
+                OtherPackages.PAYMENTS, """
                     package pay;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;

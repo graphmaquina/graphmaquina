@@ -12,6 +12,7 @@ import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.FxSources;
+import io.github.graphmaquina.codegen.fixture.OtherPackages;
 import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.fixture.Unnamed;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
@@ -65,10 +66,7 @@ class GeneratedApiCompilationTest {
 
     private static Map<TypeName, String> originals() {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        sources.put(Fx.DOC_STATUS, """
-            package fx;
-            public enum DocStatus { DRAFT, REVIEW, PUBLISHED }
-            """);
+        sources.put(Fx.DOC_STATUS, FxSources.DOC_STATUS_WITH_A_REVIEW);
         sources.put(Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION);
         sources.put(Fx.DOC, """
             package fx;
@@ -107,34 +105,17 @@ class GeneratedApiCompilationTest {
      */
     private static Map<TypeName, String> withPeer() {
         Map<TypeName, String> sources = new LinkedHashMap<>(ORIGINALS);
-        sources.put(Fx.DOCS, """
-            package fx;
-            import io.github.graphmaquina.annotation.GenerateGraphApi;
-            import io.github.graphmaquina.annotation.GraphPeers;
-            import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
-            @GraphPeers(Pages.class)
-            public interface Docs extends Machine<Doc, DocStatus, DocTransition> {}
-            """);
-        sources.put(new TypeName("fx.PageStatus"), """
-            package fx;
-            public enum PageStatus { OPEN, CLOSED }
-            """);
-        sources.put(new TypeName("fx.PageTransition"), """
+        sources.put(Fx.DOCS, FxSources.DOCS_WITH_A_PEER);
+        sources.put(Fx.PAGE_STATUS, FxSources.PAGE_STATUS);
+        sources.put(Fx.PAGE_TRANSITION, """
             package fx;
             public enum PageTransition { CLOSE_PAGE }
             """);
-        sources.put(new TypeName("fx.Page"), """
+        sources.put(Fx.PAGE, """
             package fx;
             public class Page { }
             """);
-        sources.put(Fx.PAGES, """
-            package fx;
-            import io.github.graphmaquina.annotation.GenerateGraphApi;
-            import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
-            public interface Pages extends Machine<Page, PageStatus, PageTransition> {}
-            """);
+        sources.put(Fx.PAGES, FxSources.PAGES);
         return sources;
     }
 
@@ -264,7 +245,7 @@ class GeneratedApiCompilationTest {
             package com.Acme.docs;
             public enum DocStatus { DRAFT, PUBLISHED }
             """,
-        new TypeName("com.Acme.docs.DocTransition"), """
+        OtherPackages.ACME_TRANSITION, """
             package com.Acme.docs;
             public enum DocTransition { SUBMIT, PUBLISH, ARCHIVE }
             """,
@@ -774,13 +755,7 @@ class GeneratedApiCompilationTest {
     @Test
     void rejectsInvalidNormalizedMachineNamesWithTheirSourceLocation() {
         Path root = Folder.SOURCES.in(directory);
-        SourceFiles.write(root, Map.of(new TypeName("fx._1machine"), """
-            package fx;
-            import io.github.graphmaquina.annotation.GenerateGraphApi;
-            import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
-            public interface _1machine extends Machine<String, Thread.State, java.time.DayOfWeek> {}
-            """));
+        SourceFiles.write(root, Map.of(Fx.UNNAMEABLE, FxSources.UNNAMEABLE));
         CompilationId fixture = new CompilationId("invalid");
         GenerationModel model = Bootstrap.inspect(Requests.of(directory, root, fixture));
         CodegenException failure = assertThrows(CodegenException.class,
@@ -874,38 +849,36 @@ class GeneratedApiCompilationTest {
     void refusesAStateConstantAsATransitionIdentifierAndAForeignConstantInFrom() {
         List<GeneratedSource> emitted = ApiEmitter.emit(model(), Requests.COMPILATION);
         SourceFiles.Compilation correct =
-                compile(emitted, Map.of(TYPED_USAGE, typedUsage(Constant.IDENTIFIER, Constant.STATE)));
+                compile(emitted, Map.of(OtherPackages.TYPED_USAGE, typedUsage(Constant.IDENTIFIER, Constant.STATE)));
         assertTrue(correct.success(), () -> String.valueOf(correct.messages()));
 
         SourceFiles.Compilation stateAsIdentifier =
-                compile(emitted, Map.of(TYPED_USAGE, typedUsage(Constant.STATE, Constant.STATE)));
+                compile(emitted, Map.of(OtherPackages.TYPED_USAGE, typedUsage(Constant.STATE, Constant.STATE)));
         assertFalse(stateAsIdentifier.success());
         assertTrue(stateAsIdentifier.codes().stream().allMatch(JavacCode::isError),
             () -> String.valueOf(stateAsIdentifier.codes()));
 
         SourceFiles.Compilation foreignFrom = compile(emitted, Map.of(
             new TypeName("bad.OtherStatus"), "package bad; public enum OtherStatus { NEW }",
-            TYPED_USAGE, typedUsage(Constant.IDENTIFIER, Constant.FOREIGN_STATE)));
+            OtherPackages.TYPED_USAGE, typedUsage(Constant.IDENTIFIER, Constant.FOREIGN_STATE)));
         assertFalse(foreignFrom.success());
         assertTrue(foreignFrom.codes().stream().allMatch(JavacCode::isError),
             () -> String.valueOf(foreignFrom.codes()));
     }
-
-    private static final TypeName TYPED_USAGE = new TypeName("use.TypedUsage");
 
     /** The constants an edge is tried with, each as a source names it. */
     @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
     private enum Constant {
 
         IDENTIFIER("fx.DocTransition.SUBMIT"),
-        STATE("fx.DocStatus.DRAFT"),
+        STATE(Fx.DOC_STATUS + "." + Fx.DRAFT),
         /** A state of another machine. */
         FOREIGN_STATE("bad.OtherStatus.NEW");
 
         private final String text;
     }
 
-    /** The source of {@link #TYPED_USAGE}, whose one edge has the identifier {@code id} and leaves {@code from}. */
+    /** The source of {@link #OtherPackages.TYPED_USAGE}, whose one edge has the identifier {@code id} and leaves {@code from}. */
     private static String typedUsage(Constant id, Constant from) {
         return """
             package use;

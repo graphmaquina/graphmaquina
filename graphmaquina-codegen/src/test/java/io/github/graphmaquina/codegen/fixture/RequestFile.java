@@ -9,7 +9,8 @@ import lombok.RequiredArgsConstructor;
 public enum RequestFile {
 
     GENERATION("request.json"),
-    EXPORT("export-request.json");
+    EXPORT("export-request.json"),
+    LIST_EXPORTS("list-exports-request.json");
 
     private final String text;
 

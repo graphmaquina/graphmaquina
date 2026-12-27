@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.OtherPackages;
 import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
@@ -86,7 +87,7 @@ class SubmachineVocabularyTest {
                 public Optional<Payment> payment() { return payment; }
             }
             """);
-        sources.put(new TypeName("fx.Payment"), """
+        sources.put(Fx.PAYMENT, """
             package fx;
             import io.github.graphmaquina.annotation.GraphProperty;
             import java.util.Optional;
@@ -100,7 +101,7 @@ class SubmachineVocabularyTest {
     }
 
     private static void putLookupsAndMachines(Map<TypeName, String> sources) {
-        sources.put(new TypeName("fx.OrderLookups"), """
+        sources.put(Fx.ORDER_LOOKUPS, """
             package fx;
             import io.github.graphmaquina.annotation.GraphLookup;
             import java.util.Optional;
@@ -264,7 +265,7 @@ class SubmachineVocabularyTest {
 
     /** A sub-machine of {@code state} whose one exit takes {@code transition} when the child is {@code on}. */
     private static Map<TypeName, String> usage(Constant state, Constant on, Constant transition) {
-        return Map.of(new TypeName("use.TypedUsage"), """
+        return Map.of(OtherPackages.TYPED_USAGE, """
             package use;
             /** Fixture type for the sub-machine vocabulary compilation. */
             @fx.OrdersPayments.Submachine(state = %s,

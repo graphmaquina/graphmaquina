@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.RequestDocument;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
@@ -133,7 +134,7 @@ class ModuleImportsTest {
             throws IOException {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         sources.put(new TypeName("fx.Duration"), "package fx;\npublic final class Duration {}\n");
-        sources.put(new TypeName("fx.Rules"), """
+        sources.put(Fx.RULES, """
             package fx;
             %s
             import io.github.graphmaquina.annotation.GraphGuard;
@@ -147,7 +148,7 @@ class ModuleImportsTest {
                         new RequestDocument(directory, new CompilationId("fx:rules:main")).release(25).read())
                 .symbols().stream()
                 .filter((SymbolDescriptor described) -> described.qualifiedName()
-                .equals(new TypeName("fx.RulesRefs.Usable"))).findFirst().orElseThrow();
+                .equals(Fx.USABLE)).findFirst().orElseThrow();
         assertEquals(1, symbol.candidates().size(), symbol::toString);
         return symbol.candidates().get(0);
     }

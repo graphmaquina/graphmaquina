@@ -139,7 +139,7 @@ class ReleaseAndEncodingTest {
         int release = Runtime.version().feature();
         assumeTrue(release >= 24, "java.util.stream.Gatherer is Java 24 API; this test runs on Java " + release);
         Map<TypeName, String> sources = new LinkedHashMap<>(ORIGINALS);
-        sources.put(new TypeName("fx.Rules"), """
+        sources.put(Fx.RULES, """
             package fx;
             import io.github.graphmaquina.annotation.GraphGuard;
             import java.util.stream.Gatherer;
@@ -153,7 +153,7 @@ class ReleaseAndEncodingTest {
         GenerationModel model = Bootstrap.inspect(request().release(release).read());
 
         SymbolDescriptor usable = model.symbols().stream().filter((SymbolDescriptor symbol) ->
-                symbol.qualifiedName().equals(new TypeName("fx.RulesRefs.Usable"))).findFirst().orElseThrow();
+                symbol.qualifiedName().equals(Fx.USABLE)).findFirst().orElseThrow();
         assertEquals(
                 List.of(List.of(new RenderedType("java.util.stream.Gatherer<java.lang.String, ?, java.lang.String>"))),
                 usable.candidates().stream().map(MemberDescriptor::parameterTypes).toList());

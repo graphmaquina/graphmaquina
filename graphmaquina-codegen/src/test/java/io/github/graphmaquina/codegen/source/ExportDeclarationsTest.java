@@ -14,7 +14,9 @@ import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.FxSources;
 import io.github.graphmaquina.codegen.fixture.Jdk;
+import io.github.graphmaquina.codegen.fixture.OtherPackages;
 import io.github.graphmaquina.codegen.fixture.Requests;
+import io.github.graphmaquina.codegen.fixture.Shop;
 import io.github.graphmaquina.codegen.fixture.Unnamed;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
@@ -56,14 +58,12 @@ class ExportDeclarationsTest {
     private static final TypeName PAYMENT_AUTHORIZE = new TypeName("fx.PaymentActionsRefs.Authorize");
     private static final TypeName HANDLERS_ARCHIVE = new TypeName("fx.HandlersRefs.Archive");
     private static final TypeName SHOP_ARCHIVE = new TypeName("fx.ShopRefs.Archive");
-    private static final TypeName ORDER_LOOKUPS = new TypeName("fx.OrderLookups");
     private static final TypeName ORDER_PAYING = new TypeName("fx.OrderLookupsRefs.OrderPaying");
     private static final TypeName ORDER_REFUNDING = new TypeName("fx.OrderLookupsRefs.OrderRefunding");
     private static final TypeName OUTER_INNER = new TypeName("fx.OuterInner");
     private static final TypeName DESK = new TypeName("fx.Desk");
     private static final TypeName DESK_ESCALATE = new TypeName("fx.DeskUrgentTicketRefs.Escalate");
     /** A class whose member types are named like markers. */
-    private static final TypeName LIB = new TypeName("fx.Lib");
 
     private static final MemberName GET_STATUS = new MemberName("getStatus");
 
@@ -305,8 +305,8 @@ class ExportDeclarationsTest {
     void exportsStaticAndInstanceLookupsWithTheLookupRole() {
         List<SymbolDescriptor> symbols = collect(Map.of(
                 Fx.ORDER, FxSources.ORDER,
-                new TypeName("fx.Payment"), "package fx; public class Payment {}",
-                ORDER_LOOKUPS, """
+                Fx.PAYMENT, FxSources.emptyClass(Fx.PAYMENT),
+                Fx.ORDER_LOOKUPS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphLookup;
                     import java.util.Optional;
@@ -325,7 +325,7 @@ class ExportDeclarationsTest {
         assertEquals(Set.of(SymbolKind.LOOKUP), paying.kinds());
         assertEquals(Optional.empty(), paying.property());
         MemberDescriptor candidate = paying.candidates().get(0);
-        assertEquals(List.of(new RenderedType("fx.Payment")), candidate.parameterTypes());
+        assertEquals(List.of(RenderedType.of(Fx.PAYMENT)), candidate.parameterTypes());
         assertEquals(new RenderedType("java.util.Optional<fx.Order>"), candidate.returnType());
         assertEquals(SymbolKind.LOOKUP, candidate.role());
         assertTrue(candidate.staticMember());
@@ -338,7 +338,7 @@ class ExportDeclarationsTest {
     void reportsALookupThatDeclaresASecondRole() {
         CodegenException failure = assertThrows(CodegenException.class, () -> collect(Map.of(
                 Fx.ORDER, FxSources.ORDER,
-                ORDER_LOOKUPS, """
+                Fx.ORDER_LOOKUPS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphCondition;
                     import io.github.graphmaquina.annotation.GraphLookup;
@@ -798,7 +798,7 @@ class ExportDeclarationsTest {
     void rendersAnInheritedInnerTypeThroughASupertypeThatAMemberTypeShadowsInTheBody() {
         TypeName shelf = new TypeName("fx.Shelf");
         Map<TypeName, String> sources = Map.of(
-                new TypeName("fx.Box"), """
+                Fx.BOX, """
                     package fx;
                     public class Box<T> {
                         public class Item {}
@@ -966,7 +966,7 @@ class ExportDeclarationsTest {
         for (Map.Entry<String, String> body : bodies.entrySet()) {
             Path root = directory.resolve(body.getKey().replace(' ', '-'));
             List<Path> files = SourceFiles.write(root, Map.of(
-                    new TypeName("fx.Box"), "package fx; public class Box<T> { public static class Nested {} }",
+                    Fx.BOX, "package fx; public class Box<T> { public static class Nested {} }",
                     new TypeName("fx.Closed"),
                     "package fx; public class Closed { private @interface GraphProperty {} }",
                     new TypeName("lib.Closed"),
@@ -1103,13 +1103,13 @@ class ExportDeclarationsTest {
     @Test
     void refusesAHostWhosePackageObscuresAPackageItsReferencesContainerNames() {
         Map<TypeName, SpelledName> obscurers = Map.of(
-                new TypeName("fx.io"), new SpelledName("io.github.graphmaquina"),
-                new TypeName("fx.java"), new SpelledName("java.lang.SuppressWarnings"),
-                new TypeName("fx.fx"), SpelledName.of(Fx.SHOP));
+                Fx.NAMED_IO, OtherPackages.GRAPHMAQUINA,
+                Fx.NAMED_JAVA, new SpelledName("java.lang.SuppressWarnings"),
+                Fx.NAMED_FX, SpelledName.of(Fx.SHOP));
         for (Map.Entry<TypeName, SpelledName> obscurer : obscurers.entrySet()) {
             Path project = directory.resolve(obscurer.getKey().value());
             List<Path> files = SourceFiles.write(project, Map.of(
-                    obscurer.getKey(), "package fx; public class " + obscurer.getKey().simpleName() + " {}",
+                    obscurer.getKey(), FxSources.emptyClass(obscurer.getKey()),
                     Fx.ORDER, FxSources.ORDER,
                     Fx.SHOP, """
                         package fx;
@@ -1521,7 +1521,7 @@ class ExportDeclarationsTest {
             Map<String, String> bodies) {
         int compiled = 0;
         for (Map.Entry<String, String> body : bodies.entrySet()) {
-            List<Path> files = SourceFiles.write(directory, Map.of(Fx.ORDER, FxSources.ORDER, LIB, libSource,
+            List<Path> files = SourceFiles.write(directory, Map.of(Fx.ORDER, FxSources.ORDER, Fx.LIB, libSource,
                     Fx.BASE, "package fx; public class Base extends Lib {}",
                     Fx.HOLDER, "package fx; public class Holder {}",
                     new TypeName("fx.Part"), "package fx; public class Part {}",
@@ -1552,7 +1552,7 @@ class ExportDeclarationsTest {
                 """)));
         for (MarkedShop marked : refused) {
             CodegenException failure = assertThrows(CodegenException.class, () -> collect(Map.of(
-                    Fx.ORDER, FxSources.ORDER, LIB, libSource, Fx.SHOP, marked.source())), marked.marker()::value);
+                    Fx.ORDER, FxSources.ORDER, Fx.LIB, libSource, Fx.SHOP, marked.source())), marked.marker()::value);
 
             assertEquals(DiagnosticCode.SG604, failure.code());
             assertEquals(marked.refusal(), failure.getMessage());

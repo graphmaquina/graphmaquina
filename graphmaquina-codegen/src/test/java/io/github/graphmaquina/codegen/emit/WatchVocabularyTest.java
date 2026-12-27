@@ -68,16 +68,10 @@ class WatchVocabularyTest {
     }
 
     private static void putDocAndPageEnums(Map<TypeName, String> sources) {
-        sources.put(Fx.DOC_STATUS, """
-            package fx;
-            public enum DocStatus { DRAFT, REVIEW, PUBLISHED }
-            """);
-        sources.put(new TypeName("fx.PageStatus"), """
-            package fx;
-            public enum PageStatus { OPEN, CLOSED }
-            """);
+        sources.put(Fx.DOC_STATUS, FxSources.DOC_STATUS_WITH_A_REVIEW);
+        sources.put(Fx.PAGE_STATUS, FxSources.PAGE_STATUS);
         sources.put(Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION);
-        sources.put(new TypeName("fx.PageTransition"), """
+        sources.put(Fx.PAGE_TRANSITION, """
             package fx;
             public enum PageTransition { OPEN_PAGE, CLOSE_PAGE }
             """);
@@ -97,7 +91,7 @@ class WatchVocabularyTest {
                 public List<Page> pages() { return pages; }
             }
             """);
-        sources.put(new TypeName("fx.Page"), """
+        sources.put(Fx.PAGE, """
             package fx;
             import io.github.graphmaquina.annotation.GraphProperty;
             public class Page {
@@ -112,22 +106,8 @@ class WatchVocabularyTest {
     }
 
     private static void putMachinesAndConditions(Map<TypeName, String> sources) {
-        sources.put(Fx.DOCS, """
-            package fx;
-            import io.github.graphmaquina.annotation.GenerateGraphApi;
-            import io.github.graphmaquina.annotation.GraphPeers;
-            import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
-            @GraphPeers(Pages.class)
-            public interface Docs extends Machine<Doc, DocStatus, DocTransition> {}
-            """);
-        sources.put(Fx.PAGES, """
-            package fx;
-            import io.github.graphmaquina.annotation.GenerateGraphApi;
-            import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
-            public interface Pages extends Machine<Page, PageStatus, PageTransition> {}
-            """);
+        sources.put(Fx.DOCS, FxSources.DOCS_WITH_A_PEER);
+        sources.put(Fx.PAGES, FxSources.PAGES);
         sources.put(new TypeName("fx.DocConditions"), """
             package fx;
             import io.github.graphmaquina.annotation.GraphCondition;

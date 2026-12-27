@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.fixture.Fx;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
@@ -163,7 +164,7 @@ class NamesTest {
     /** The published lists hold a type and its nested ones, whose files sort the other way round than their names. */
     @Test
     void relativePathsFollowTheOrderOfTheirTexts() {
-        RelativePath type = new BinaryName("fx.Docs").classFile();
+        RelativePath type = Fx.DOCS.topLevelBinaryName().classFile();
         RelativePath nested = new BinaryName("fx.Docs$Definition").classFile();
 
         assertEquals(List.of(nested, type), List.of(type, nested).stream().sorted().toList());

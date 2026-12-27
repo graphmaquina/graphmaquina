@@ -30,6 +30,8 @@ public enum Folder {
     BUILD("build"),
     /** A directory out of every root of the request. */
     OUTSIDE("outside"),
+    /** A directory out of every root whose parents are out too. */
+    DEEP_OUTSIDE("outside/deep/er"),
     /** The directory of the class output, or of a jar, that holds the published index. */
     METADATA("META-INF/graphmaquina");
 

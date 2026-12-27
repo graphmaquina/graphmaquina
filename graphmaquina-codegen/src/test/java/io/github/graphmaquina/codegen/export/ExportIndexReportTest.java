@@ -9,16 +9,13 @@ import io.github.graphmaquina.codegen.ToolVersion;
 import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.OutputFile;
+import io.github.graphmaquina.codegen.fixture.RequestFile;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
-import io.github.graphmaquina.codegen.model.GenerationModel;
-import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.MemberName;
-import io.github.graphmaquina.codegen.name.RenderedType;
-import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.ProducerJars;
@@ -49,20 +46,14 @@ class ExportIndexReportTest {
 
     /** The index of the machine {@code facade}, of package {@code fx}, and of the guards {@code symbols}. */
     private static ExportIndex index(ToolVersion toolVersion, TypeName facade, List<TypeName> symbols) {
-        SimpleName name = facade.simpleName();
         TypeName guards = new TypeName(facade + "Guards");
-        GraphDescriptor graph = new GraphDescriptor(facade, Fx.PACKAGE,
-                new RenderedType("fx.Document"), new TypeName(facade + "Status"), List.of(Fx.DRAFT),
-                new TypeName(facade + "Event"), List.of(Fx.PUBLISH), List.of(),
-                new SourceLocation(SourcePath.of(SourceFiles.source(Folder.SRC.in(Path.of("")), facade)), 1, 1));
         List<SymbolDescriptor> described = symbols.stream().map((TypeName symbol) ->
                 new SymbolDescriptor(symbol, guards,
                 new MemberName("ready"), Set.of(SymbolKind.GUARD), List.of(), Optional.empty(),
                 new SourceLocation(SourcePath.of(SourceFiles.source(Folder.SRC.in(Path.of("")), guards)), 1, 1)))
                 .toList();
-        return new ExportIndex(2, toolVersion, new CompilationId("io.github.graphmaquina:"
-                + name.value().toLowerCase() + ":main"), new GenerationModel(List.of(graph), described),
-                List.of(new TypeName(facade + "Graph.Transition")));
+        return ProducerJars.describing(toolVersion, new CompilationId("io.github.graphmaquina:"
+                + facade.simpleName().value().toLowerCase() + ":main"), facade, described);
     }
 
     /** The line that opens the report of the index {@code entry} publishes. */
@@ -77,7 +68,7 @@ class ExportIndexReportTest {
 
     @Test
     void reportsEachIndexWithItsToolVersionMachinesAndSymbols() throws IOException {
-        Path docs = ProducerJars.archived(directory.resolve("docs.jar"), OutputFile.PUBLISHED_INDEX,
+        Path docs = ProducerJars.archived(directory.resolve(ProducerJars.DOCS_JAR), OutputFile.PUBLISHED_INDEX,
                 index(ToolVersion.current(), Fx.DOCS, List.of(new TypeName("fx.DocsGuardsRefs.Ready"))));
         Path orders = ProducerJars.published(directory.resolve("orders"), OutputFile.PUBLISHED_INDEX,
                 index(ToolVersion.current(), Fx.ORDERS, List.of()));
@@ -99,7 +90,7 @@ class ExportIndexReportTest {
     void theCommandPrintsTheReportOfTheClasspathItsRequestNames() throws IOException {
         Path orders = ProducerJars.published(directory.resolve("orders"), OutputFile.PUBLISHED_INDEX,
                 index(ToolVersion.current(), Fx.ORDERS, List.of()));
-        Path request = directory.resolve("list-exports-request.json");
+        Path request = RequestFile.LIST_EXPORTS.in(directory);
         ManifestCodec.writeExportListRequest(request, new ExportListRequest(List.of(orders)));
 
         assertEquals(new CommandLine(0, List.of(
@@ -112,7 +103,7 @@ class ExportIndexReportTest {
 
     @Test
     void marksAnIndexOfAnotherToolVersionAsRefused() throws IOException {
-        Path docs = ProducerJars.archived(directory.resolve("docs.jar"), OutputFile.PUBLISHED_INDEX,
+        Path docs = ProducerJars.archived(directory.resolve(ProducerJars.DOCS_JAR), OutputFile.PUBLISHED_INDEX,
                 index(new ToolVersion("0.0.1"), Fx.DOCS, List.of()));
 
         List<String> report = ExportIndexReport.lines(List.of(docs));
@@ -123,9 +114,9 @@ class ExportIndexReportTest {
 
     @Test
     void marksAMachineThatAnEarlierEntryDescribesAsRefused() throws IOException {
-        Path first = ProducerJars.archived(directory.resolve("a/docs.jar"), OutputFile.PUBLISHED_INDEX,
+        Path first = ProducerJars.archived(directory.resolve(ProducerJars.FIRST_DOCS_JAR), OutputFile.PUBLISHED_INDEX,
                 index(ToolVersion.current(), Fx.DOCS, List.of()));
-        Path second = ProducerJars.archived(directory.resolve("b/docs.jar"), OutputFile.PUBLISHED_INDEX,
+        Path second = ProducerJars.archived(directory.resolve(ProducerJars.SECOND_DOCS_JAR), OutputFile.PUBLISHED_INDEX,
                 index(ToolVersion.current(), Fx.DOCS, List.of()));
 
         List<String> report = ExportIndexReport.lines(List.of(first, second));

@@ -12,6 +12,7 @@ import io.github.graphmaquina.codegen.ToolVersion;
 import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.OutputFile;
+import io.github.graphmaquina.codegen.fixture.Unnamed;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
@@ -42,7 +43,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 class OutputRootsTest {
 
-    private static final RelativePath DOCS_CLASS = new RelativePath("Docs.class");
+    private static final RelativePath DOCS_CLASS = Unnamed.DOCS.topLevelBinaryName().classFile();
     private static final RelativePath DOCS_COMPANION_SOURCE = new RelativePath("Docs_.java");
     private static final TypeName DOCS_RUNTIME = new TypeName("fx.DocsRuntime");
     private static final TypeName OLD_RUNTIME = new TypeName("fx.OldRuntime");
@@ -122,7 +123,7 @@ class OutputRootsTest {
     void keepsAFileOfAMovedProcessorOutputThatIsNoCompanion(boolean interrupted) throws IOException {
         Files.createDirectory(request.processorSourcesOutput().resolve("fx"));
         Path manual = Files.writeString(SourceFiles.source(request.processorSourcesOutput(), DOCS_RUNTIME),
-                "// written by hand\n");
+                UnitFiles.BY_HAND);
         Path companion = Files.writeString(SourceFiles.source(request.processorSourcesOutput(), OLD_RUNTIME),
                 companion(OLD_RUNTIME));
         if (interrupted) {
@@ -136,7 +137,7 @@ class OutputRootsTest {
 
         CompilationOutputs.prepare(request);
 
-        assertEquals("// written by hand\n", Files.readString(manual));
+        assertEquals(UnitFiles.BY_HAND, Files.readString(manual));
         assertFalse(Files.exists(companion));
     }
 
