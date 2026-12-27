@@ -188,11 +188,12 @@ final class VocabularyPlacement {
         return annotations.find(type, GenerateGraphApi.class).isPresent();
     }
 
-    private static String kind(ExecutableElement method) {
+    /** The modifier that keeps {@code method} from being an operation, a check or a choice. */
+    private static Modifier kind(ExecutableElement method) {
         if (method.isDefault()) {
-            return "default";
+            return Modifier.DEFAULT;
         }
-        return method.getModifiers().contains(Modifier.STATIC) ? "static" : "private";
+        return method.getModifiers().contains(Modifier.STATIC) ? Modifier.STATIC : Modifier.PRIVATE;
     }
 
     private static String describe(Element element) {

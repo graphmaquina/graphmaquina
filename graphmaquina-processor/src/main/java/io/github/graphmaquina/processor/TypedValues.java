@@ -46,7 +46,7 @@ final class TypedValues {
         if (value.getValue() instanceof VariableElement constant) {
             return new MemberName(constant.getSimpleName().toString());
         }
-        throw new IllegalArgumentException("the annotation value " + value + " is not an enum constant");
+        throw new IllegalArgumentException(describe(value) + " is not an enum constant");
     }
 
     /**
@@ -58,7 +58,11 @@ final class TypedValues {
         if (value.getValue() instanceof TypeMirror type) {
             return type;
         }
-        throw new IllegalArgumentException("the annotation value " + value + " is not a class literal");
+        throw new IllegalArgumentException(describe(value) + " is not a class literal");
+    }
+
+    private static String describe(AnnotationValue value) {
+        return "the annotation value " + value;
     }
 
     /**

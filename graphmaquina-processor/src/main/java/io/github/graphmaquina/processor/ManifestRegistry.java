@@ -99,23 +99,27 @@ final class ManifestRegistry {
         try {
             file = Path.of(pathText);
         } catch (InvalidPathException invalid) {
-            return failed("the annotation manifest " + pathText + " is not a usable path: " + invalid.getMessage());
+            return failed(describeManifest(pathText) + " is not a usable path: " + invalid.getMessage());
         }
         if (!Files.isRegularFile(file)) {
-            return failed("the annotation manifest " + file + " does not exist");
+            return failed(describeManifest(file.toString()) + " does not exist");
         }
         CompileManifest read;
         try {
             read = ManifestCodec.readCompile(file);
         } catch (IOException | CodegenException failure) {
-            return failed("the annotation manifest " + file + " cannot be read: " + failure.getMessage());
+            return failed(describeManifest(file.toString()) + " cannot be read: " + failure.getMessage());
         }
         Optional<String> distrust = ManifestChecks.distrustReason(read, environment.getElementUtils(),
                 environment.getTypeUtils());
         if (distrust.isPresent()) {
-            return failed("the annotation manifest " + file + " " + distrust.get());
+            return failed(describeManifest(file.toString()) + " " + distrust.get());
         }
         return new ManifestRegistry(union(read), Optional.of(read), Optional.empty());
+    }
+
+    private static String describeManifest(String pathText) {
+        return "the annotation manifest " + pathText;
     }
 
     /** Every annotation type javac must match this processor against, fixed and generated alike. */
