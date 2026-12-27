@@ -1,5 +1,7 @@
 package io.github.graphmaquina.codegen.output;
 
+import io.github.graphmaquina.codegen.internal.Subject;
+import io.github.graphmaquina.codegen.name.FileKind;
 import io.github.graphmaquina.codegen.name.FoldedName;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -18,10 +20,10 @@ public final class CaseFolding {
     public static final String BLIND_VOLUME_TEXT = " does not tell names apart by case";
 
     /** Names the output of the generated sources, before its directory. */
-    public static final String SOURCE_OUTPUT_PREFIX = "the generated sources ";
+    public static final String SOURCE_OUTPUT_PREFIX = Subject.Place.GENERATED_SOURCES.describe() + " ";
 
     /** Names the output of the classes, before its directory. */
-    public static final String CLASS_OUTPUT_PREFIX = "the class output ";
+    public static final String CLASS_OUTPUT_PREFIX = Subject.Place.CLASS_OUTPUT.describe() + " ";
 
     private CaseFolding() {
     }
@@ -31,12 +33,35 @@ public final class CaseFolding {
      * and its directory, does not tell the files of the two apart.
      */
     public static String describeBlindVolume(@NonNull String outputText) {
-        return ", and the volume of " + outputText + " does not tell their files apart";
+        return describeVolume(outputText) + "files apart";
     }
 
     /** The same for two types whose class files javac writes into {@code classesOutput}. */
     static String describeBlindClassOutput(Path classesOutput) {
-        return ", and the volume of " + CLASS_OUTPUT_PREFIX + classesOutput + " does not tell their class files apart";
+        return describeVolume(Subject.Place.CLASS_OUTPUT.describe(classesOutput)) + FileKind.CLASS_FILE.description()
+            + "s apart";
+    }
+
+    /** Opens both, up to what the volume of {@code outputText} does not tell apart. */
+    private static String describeVolume(String outputText) {
+        return ", and the volume of " + outputText + " does not tell their ";
+    }
+
+    /**
+     * Ends the refusal of two names, already written, that differ only in case, whose files stand in {@code output},
+     * the directory {@code directory}, on a volume that does not tell them apart.
+     */
+    public static String describeFoldedNames(@NonNull Subject.Place output, @NonNull Path directory) {
+        return describeFolded(describeBlindVolume(output.describe(directory)));
+    }
+
+    /** The same for two types whose class files javac writes into {@code classesOutput}. */
+    static String describeFoldedClasses(Path classesOutput) {
+        return describeFolded(describeBlindClassOutput(classesOutput));
+    }
+
+    private static String describeFolded(String volumeDescription) {
+        return " differ only in case" + volumeDescription;
     }
 
     /**

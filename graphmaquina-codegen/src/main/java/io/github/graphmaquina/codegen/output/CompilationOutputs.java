@@ -265,13 +265,11 @@ public final class CompilationOutputs {
     private static void requirePrepared(GenerationRequest request, CompileManifest manifest, Path work,
             Path pendingInventory) throws IOException {
         if (!Files.isRegularFile(pendingInventory)) {
-            throw new CodegenException(DiagnosticCode.SG602, "cannot complete the compilation of "
-                + request.compilationId() + ": there is no " + GenerationFiles.PENDING_INVENTORY + " in " + work
+            throw refusal(Step.COMPLETE, request, "there is no " + GenerationFiles.PENDING_INVENTORY + " in " + work
                 + ", so this compilation was never prepared");
         }
         if (!ManifestCodec.readOwned(pendingInventory).sources().containsAll(manifest.ownedSources())) {
-            throw new CodegenException(DiagnosticCode.SG602, "cannot complete the compilation of "
-                + request.compilationId() + ": " + pendingInventory
+            throw refusal(Step.COMPLETE, request, pendingInventory
                 + " was written for another generation than the one " + manifestPath(request) + " describes");
         }
     }
@@ -284,8 +282,7 @@ public final class CompilationOutputs {
      */
     private static void requireProvisionalIndex(GenerationRequest request, Path pendingIndex) {
         if (!Files.isRegularFile(pendingIndex)) {
-            throw new CodegenException(DiagnosticCode.SG602, "cannot complete the compilation of "
-                + request.compilationId() + ": " + pendingIndex + " does not exist, so the annotation"
+            throw refusal(Step.COMPLETE, request, pendingIndex + " does not exist, so the annotation"
                 + " processor published nothing for javac to promote");
         }
     }
@@ -301,8 +298,7 @@ public final class CompilationOutputs {
             throws IOException {
         Path processorInventory = manifest.processorInventory();
         if (!Files.isRegularFile(processorInventory)) {
-            throw new CodegenException(DiagnosticCode.SG602, "cannot complete the compilation of "
-                + request.compilationId() + ": the annotation processor wrote no inventory at "
+            throw refusal(Step.COMPLETE, request, "the annotation processor wrote no inventory at "
                 + processorInventory);
         }
         return ManifestCodec.readProcessorInventory(processorInventory);
@@ -327,8 +323,7 @@ public final class CompilationOutputs {
         }
         List<Path> carrierBinaries = OwnedClassFiles.enumerate(classes, carrier);
         if (carrierBinaries.isEmpty()) {
-            throw new CodegenException(DiagnosticCode.SG602, "cannot complete the compilation of "
-                + request.compilationId() + ": no class file in " + classes + " belongs to the carrier "
+            throw refusal(Step.COMPLETE, request, "no class file in " + classes + " belongs to the carrier "
                 + carrier.stream().map(TypeName::value).collect(Collectors.joining(", "))
                 + ", which every compilation of this generator produces."
                 + " StateGraph links a binary to the unit that declared it through the SourceFile attribute"
@@ -358,11 +353,16 @@ public final class CompilationOutputs {
     private static CompileManifest manifest(GenerationRequest request, Step step) throws IOException {
         Path path = manifestPath(request);
         if (!Files.isRegularFile(path)) {
-            throw new CodegenException(DiagnosticCode.SG602, "cannot " + step + " the compilation of "
-                + request.compilationId() + ": there is no manifest at " + path
+            throw refusal(step, request, "there is no manifest at " + path
                 + "; run the generator before the compiler");
         }
         return ManifestCodec.readCompile(path);
+    }
+
+    /** The refusal of {@code step} over the compilation of {@code request}, for {@code reason}. */
+    private static CodegenException refusal(Step step, GenerationRequest request, String reason) {
+        return new CodegenException(DiagnosticCode.SG602, "cannot " + step + " the compilation of "
+            + request.compilationId() + ": " + reason);
     }
 
     private static Path manifestPath(GenerationRequest request) {
@@ -404,11 +404,15 @@ public final class CompilationOutputs {
     private static void requireKind(List<RelativePath> entries, FileKind kind, Path root, RelativePath inventory) {
         for (RelativePath entry : entries) {
             if (!entry.isA(kind)) {
-                throw new CodegenException(DiagnosticCode.SG603,
-                    "the inventory " + inventory + " claims '" + entry
-                    + "', which is not a " + kind.description() + " under " + root);
+                throw refusal(inventory, entry, "is not a " + kind.description() + " under " + root);
             }
         }
+    }
+
+    /** The refusal of {@code entry}, a path {@code inventory} may not claim, as {@code problem} says. */
+    private static CodegenException refusal(RelativePath inventory, RelativePath entry, String problem) {
+        return new CodegenException(DiagnosticCode.SG603,
+            "the inventory " + inventory + " claims '" + entry + "', which " + problem);
     }
 
     /**
@@ -432,9 +436,7 @@ public final class CompilationOutputs {
                 inside = false;
             }
             if (!inside) {
-                throw new CodegenException(DiagnosticCode.SG603,
-                    "the inventory " + inventory + " claims '" + entry
-                    + "', which is not a file under " + root);
+                throw refusal(inventory, entry, "is not a file under " + root);
             }
         }
     }
@@ -453,9 +455,7 @@ public final class CompilationOutputs {
         for (RelativePath entry : entries) {
             Path file = entry.under(root);
             if (Files.isDirectory(file.getParent()) && !standsUnder(file, root)) {
-                throw new CodegenException(DiagnosticCode.SG603,
-                    "the inventory " + inventory + " claims '" + entry
-                    + "', which a symbolic link takes out of " + root);
+                throw refusal(inventory, entry, "a symbolic link takes out of " + root);
             }
         }
     }
@@ -614,7 +614,7 @@ public final class CompilationOutputs {
      * an interrupted write leaves the previous inventory whole.
      */
     private static void replace(Path target, OwnedOutputs inventory) throws IOException {
-        Path staged = Files.createTempFile(target.getParent(), "owned-outputs", ".json");
+        Path staged = Files.createTempFile(target.getParent(), "owned-outputs", FileKind.JSON_DOCUMENT.toString());
         try {
             ManifestCodec.writeOwned(staged, inventory);
             try {

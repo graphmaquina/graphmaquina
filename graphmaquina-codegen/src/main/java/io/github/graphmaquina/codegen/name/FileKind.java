@@ -10,7 +10,8 @@ public enum FileKind {
 
     JAVA_SOURCE(".java", "source file"),
     CLASS_FILE(".class", "class file"),
-    DOT_DIAGRAM(".dot", "diagram");
+    DOT_DIAGRAM(".dot", "diagram"),
+    JSON_DOCUMENT(".json", "JSON document");
 
     private final String suffix;
     private final String description;
