@@ -18,8 +18,6 @@ import org.junit.jupiter.api.Test;
  */
 class ExportValidationTest {
 
-    private static final TypeName SUB_HOOKS = new TypeName("fx.SubHooks");
-
     @Test
     void refusesAMarkedMethodTheGeneratedCodeCouldNotCall() {
         Compilation.Result result = Compilation.compileTyped(exports(new TypeName("fx.Hidden"), """
@@ -128,7 +126,7 @@ class ExportValidationTest {
                 public class BaseHooks {
                     @GraphHook public void notified(Doc doc) { }
                 }
-                """, SUB_HOOKS, """
+                """, FxTypes.SUB_HOOKS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphGuard;
                 public final class SubHooks extends BaseHooks {
@@ -146,13 +144,13 @@ class ExportValidationTest {
      */
     @Test
     void reportsAContractReachedAlongSeveralPathsOnce() {
-        Map<TypeName, String> sources = exports(new TypeName("fx.Notifying"), """
+        Map<TypeName, String> sources = exports(FxTypes.NOTIFYING, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public interface Notifying {
                     @GraphHook default void notified(Doc doc) { }
                 }
-                """, SUB_HOOKS, """
+                """, FxTypes.SUB_HOOKS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphGuard;
                 public final class SubHooks extends BaseHooks implements Left, Right {
@@ -160,8 +158,8 @@ class ExportValidationTest {
                 }
                 """);
         sources.put(FxTypes.BASE_HOOKS, "package fx;\npublic class BaseHooks implements Notifying { }\n");
-        sources.put(new TypeName("fx.Left"), "package fx;\npublic interface Left extends Notifying { }\n");
-        sources.put(new TypeName("fx.Right"), "package fx;\npublic interface Right extends Notifying { }\n");
+        sources.put(FxTypes.LEFT, "package fx;\npublic interface Left extends Notifying { }\n");
+        sources.put(FxTypes.RIGHT, "package fx;\npublic interface Right extends Notifying { }\n");
 
         Compilation.Result result = Compilation.compileTyped(sources);
 

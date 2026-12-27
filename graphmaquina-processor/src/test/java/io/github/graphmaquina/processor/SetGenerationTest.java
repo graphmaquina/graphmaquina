@@ -316,7 +316,7 @@ class SetGenerationTest {
                 Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY, Fixtures.LIBRARY));
         assertTrue(result.success(), result.describe());
         String source = result.generated(FxTypes.LIBRARY_RUNTIME);
-        String body = "\n" + " ".repeat(12);
+        String body = GeneratedLayout.codeLine(12);
         assertTrue(source.contains("    public Builder recordTrail() {" + body + "checkUnused();" + body
                 + "docsBuilder.recordTrail();" + body + "pagesBuilder.recordTrail();" + body + "return this;\n"),
                 source);

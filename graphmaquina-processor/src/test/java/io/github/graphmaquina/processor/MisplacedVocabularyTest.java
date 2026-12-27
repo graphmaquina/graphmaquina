@@ -163,7 +163,7 @@ class MisplacedVocabularyTest {
                     @DocsGraph.StatePolicy(state = ARCHIVED, otherwise = "nested")
                     interface Nested { }
                 """));
-        sources.put(new TypeName("fx.DocService"), """
+        sources.put(FxTypes.DOC_SERVICE, """
                 package fx;
                 import io.github.graphmaquina.api.Outcome;
                 import static fx.DocStatus.*;

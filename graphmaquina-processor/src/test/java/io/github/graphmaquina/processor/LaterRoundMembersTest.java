@@ -207,10 +207,11 @@ class LaterRoundMembersTest {
 
     private static void putMachine(Map<TypeName, String> sources, SimpleName name, SimpleName entity,
             EdgeHook hook, String policy) {
-        sources.put(new TypeName("fx." + name + "Status"),
+        sources.put(Fixtures.FX.type(new SimpleName(name + "Status")),
                 "package fx;\npublic enum " + name + "Status { OPEN, DONE }\n");
-        sources.put(new TypeName("fx." + name + "Id"), "package fx;\npublic enum " + name + "Id { FINISH }\n");
-        sources.put(new TypeName("fx." + name + "s"), """
+        sources.put(Fixtures.FX.type(new SimpleName(name + "Id")),
+                "package fx;\npublic enum " + name + "Id { FINISH }\n");
+        sources.put(Fixtures.FX.type(new SimpleName(name + "s")), """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -229,7 +230,7 @@ class LaterRoundMembersTest {
     /** The entities {@code Doc} and {@code Page}, each with the state of its own machine. */
     private static void putEntities(Map<TypeName, String> sources) {
         for (SimpleName entity : List.of(DOC, PAGE)) {
-            sources.put(new TypeName("fx." + entity), """
+            sources.put(Fixtures.FX.type(entity), """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphProperty;
                     public final class %1$s {

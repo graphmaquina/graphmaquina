@@ -111,7 +111,7 @@ class DefaultAfterCommitTest {
 
     @Test void rejectsForgedHookSymbols() {
         Map<TypeName, String> sources = DefaultHookFixtures.sources(DefaultHook.FAKE, EdgeElements.NONE);
-        sources.put(new TypeName("fx.Fake"), """
+        sources.put(FxTypes.FAKE, """
             package fx;
             public final class Fake implements io.github.graphmaquina.symbol.HookSymbol { }
             """);

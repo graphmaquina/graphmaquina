@@ -40,6 +40,7 @@ class CrossModuleCompositionTest {
 
     private static final TypeName DESK = new TypeName("desk.Desk");
     private static final TypeName STORE = new TypeName("app.Store");
+    private static final TypeName STORE_RUNTIME = new TypeName("app.StoreRuntime");
     private static final TypeName BOOKINGS = new TypeName("book.Bookings");
 
     /**
@@ -49,9 +50,6 @@ class CrossModuleCompositionTest {
     private static final String BOTH_SCENARIOS = "CONFIRMED CAPTURED / PAID SHIPPED";
 
     private static final TypeName SCENARIO = new TypeName("app.Scenario");
-
-    /** The third module: a set of the bookings of one jar and the payments of another, and its scenario. */
-    private static final String THIRD_MODULE = "/cross-module-third";
 
     /** The exit of the booking's binding that a declined deposit takes. */
     private static final String DECLINED_EXIT =
@@ -120,13 +118,13 @@ class CrossModuleCompositionTest {
     void aThirdModuleSetHoldsAParentAndAChildFromTwoJars() throws Exception {
         List<Path> jars = bookAndPayJars();
 
-        assertEquals("CONFIRMED CAPTURED", run(compiled(FixtureSources.resource(THIRD_MODULE), jars), jars,
+        assertEquals("CONFIRMED CAPTURED", run(compiled(SourceTree.THIRD_MODULE.sources(), jars), jars,
                 new TypeName("desk.DeskScenario")));
     }
 
     @Test
     void aThirdModuleSetWithoutTheChildIsRefused() throws Exception {
-        String set = FixtureSources.resource(THIRD_MODULE).get(DESK);
+        String set = SourceTree.THIRD_MODULE.sources().get(DESK);
         Map<TypeName, String> sources = Map.of(DESK, replaced(set, "\n\n    Payments payments();\n", "\n"));
 
         Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(sources, bookAndPayJars()));
@@ -170,7 +168,8 @@ class CrossModuleCompositionTest {
                     .map((InvalidGraphException.Problem problem) -> "[" + problem.code() + "] " + problem.message())
                     .toList());
             assertTrue(Arrays.stream(refused.getStackTrace()).anyMatch((StackTraceElement frame) ->
-                    frame.getClassName().equals("app.StoreRuntime") && frame.getMethodName().equals("builder")));
+                    frame.getClassName().equals(STORE_RUNTIME.value())
+                            && frame.getMethodName().equals(CompanionMembers.BUILDER.value())));
         }
     }
 
@@ -277,8 +276,9 @@ class CrossModuleCompositionTest {
         FixtureSources.watchOwner().forEach((TypeName type, String source) ->
                 (domain.contains(type) ? producer : consumer).put(type, source));
         consumer.put(ShopTypes.ORDERS, replaced(consumer.get(ShopTypes.ORDERS),
-                FixtureSources.OWNER_LOOKUP, "owner = ItemRefs.Order.class,"));
-        consumer.put(ShopTypes.SCENARIO, replaced(consumer.get(ShopTypes.SCENARIO), "/* hosts */", ""));
+                FixtureSources.OWNER_LOOKUP, FixtureSources.OWNER));
+        consumer.put(ShopTypes.SCENARIO, replaced(consumer.get(ShopTypes.SCENARIO),
+                FixtureSources.HOSTS, ""));
         Path jar = published(producer, Path.of("shop.jar"));
 
         assertEquals("PAID SHIPPED", run(compiled(consumer, List.of(jar)), List.of(jar), ShopTypes.SCENARIO));

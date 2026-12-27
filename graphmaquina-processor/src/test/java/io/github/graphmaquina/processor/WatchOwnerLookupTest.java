@@ -33,9 +33,6 @@ class WatchOwnerLookupTest {
     private static final SimpleName CONDITIONS = new SimpleName("OrderConditions");
     private static final SimpleName LOOKUPS = new SimpleName("OrderLookups");
 
-    /** Where the fixture's scenario passes the instance hosts its builder takes, none as written. */
-    private static final String HOSTS = "/* hosts */";
-
     /** The peers reader of the watch, which the companion writes before the owner's. */
     private static final String PEERS = "(Order order) -> order.items(), ";
 
@@ -169,8 +166,8 @@ class WatchOwnerLookupTest {
      */
     private static Map<TypeName, String> sources(OwnerElements owner, SimpleName... hosts) {
         Map<TypeName, String> sources = owner.sources();
-        sources.put(ShopTypes.SCENARIO, replaced(sources.get(ShopTypes.SCENARIO), HOSTS, Stream.of(hosts)
-                .map((SimpleName host) -> "new " + host + "()").collect(Collectors.joining(", "))));
+        sources.put(ShopTypes.SCENARIO, replaced(sources.get(ShopTypes.SCENARIO), FixtureSources.HOSTS,
+                Stream.of(hosts).map((SimpleName host) -> "new " + host + "()").collect(Collectors.joining(", "))));
         return sources;
     }
 

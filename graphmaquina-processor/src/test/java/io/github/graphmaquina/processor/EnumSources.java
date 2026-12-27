@@ -1,10 +1,16 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
- * Sources of enums whose constants are a letter and a running number ({@code S0, S1, S2, ...}), for tests that
- * generate a machine of the size they choose.
+ * Sources of enums: those whose constants are a letter and a running number ({@code S0, S1, S2, ...}), for tests that
+ * generate a machine of the size they choose, and those of the states or the transitions a test names.
  */
 final class EnumSources {
 
@@ -12,12 +18,21 @@ final class EnumSources {
 
     /** The enum {@code type}, of a named package, whose {@code count} constants are {@code prefix} and an index. */
     static String numbered(TypeName type, char prefix, int count) {
-        int dot = type.value().lastIndexOf('.');
-        StringBuilder source = new StringBuilder(Fixtures.declaring(type.topLevelPackage()) + "public enum "
-                + type.value().substring(dot + 1) + " { ");
-        for (int index = 0; index < count; index++) {
-            source.append(index == 0 ? "" : ", ").append(prefix).append(index);
-        }
-        return source.append(" }\n").toString();
+        return declaring(type, IntStream.range(0, count).mapToObj((int index) -> prefix + Integer.toString(index)));
+    }
+
+    /** The enum {@code type}, of a named package, whose constants are {@code states}. */
+    static String states(TypeName type, List<StateName> states) {
+        return declaring(type, states.stream().map(StateName::value));
+    }
+
+    /** The enum {@code type}, of a named package, whose constants are {@code transitions}. */
+    static String transitions(TypeName type, List<TransitionName> transitions) {
+        return declaring(type, transitions.stream().map(TransitionName::value));
+    }
+
+    private static String declaring(TypeName type, Stream<String> constants) {
+        return Fixtures.declaring(type.topLevelPackage()) + "public enum " + type.simpleName()
+                + constants.collect(Collectors.joining(", ", " { ", " }\n"));
     }
 }

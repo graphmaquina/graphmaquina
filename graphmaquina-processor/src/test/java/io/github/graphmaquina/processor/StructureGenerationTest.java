@@ -27,14 +27,9 @@ import org.junit.jupiter.api.Test;
  */
 class StructureGenerationTest {
 
-    private static final TypeName LEDGER = new TypeName("fx.Ledger");
-    private static final TypeName PAYMENTS_RUNTIME = new TypeName("fx.PaymentsRuntime");
-    private static final TypeName BOOKING_TRANSITION = new TypeName("fx.BookingTransition");
-
     private static final StateName DEPOSIT = new StateName("DEPOSIT");
     private static final StateName BALANCE = new StateName("BALANCE");
     private static final TransitionName CANCEL = new TransitionName("CANCEL");
-
 
     @Test
     void structureDrawsTheGraphTheCollaboratorsDraw() throws Exception {
@@ -57,7 +52,7 @@ class StructureGenerationTest {
         int modifiers = result.load(FxTypes.DOCS_RUNTIME).getMethod(CompanionMembers.STRUCTURE.value()).getModifiers();
         assertTrue(Modifier.isPublic(modifiers) && Modifier.isStatic(modifiers));
         String companion = result.generated(FxTypes.DOCS_RUNTIME);
-        String comment = "\n" + " ".repeat(5) + "* ";
+        String comment = GeneratedLayout.commentLine(5);
         assertTrue(companion.contains("/**" + comment + "The definition as the annotations of {@link Docs} declare it,"
                 + " with no collaborator bound, for" + comment + "inspection, structural tests and diagrams."),
                 companion);
@@ -113,8 +108,8 @@ class StructureGenerationTest {
             ids.append(", T").append(t);
             edges.append("@BookingsGraph.Transition(id = T").append(t).append(", from = REQUESTED, to = CANCELLED)\n");
         }
-        sources.put(BOOKING_TRANSITION,
-                sources.get(BOOKING_TRANSITION).replace(CANCEL + " }", CANCEL + ids.toString() + " }"));
+        sources.put(FxTypes.BOOKING_TRANSITION, sources.get(FxTypes.BOOKING_TRANSITION)
+                .replace(CANCEL + " }", CANCEL + ids.toString() + " }"));
         sources.put(FxTypes.BOOKINGS, sources.get(FxTypes.BOOKINGS)
                 .replace("public interface Bookings", edges + "public interface Bookings")
                 .replace("book(Booking booking);\n", "book(Booking booking);\n"
@@ -142,7 +137,7 @@ class StructureGenerationTest {
 
         assertTrue(result.success(), result.describe());
         GraphDefinition definition = structure(result, FxTypes.BOOKINGS_RUNTIME);
-        Class<? extends Enum> states = (Class<? extends Enum>) result.load(new TypeName("fx.BookingStatus"));
+        Class<? extends Enum> states = (Class<? extends Enum>) result.load(FxTypes.BOOKING_STATUS);
         Object payment = result.load(FxTypes.PAYMENT).getConstructor(String.class).newInstance("payment");
         SubmachineSpec deposit =
                 (SubmachineSpec) definition.submachine(Enum.valueOf(states, DEPOSIT.value())).orElseThrow();
@@ -157,8 +152,8 @@ class StructureGenerationTest {
 
     /** The definition the companion of the bookings builds, bound to the definition of the payments and to a ledger. */
     private static GraphDefinition<?, ?, ?> boundBookings(Compilation.Result result) throws Exception {
-        Class<?> ledger = result.load(LEDGER);
-        GraphDefinition<?, ?, ?> payments = (GraphDefinition<?, ?, ?>) result.load(PAYMENTS_RUNTIME)
+        Class<?> ledger = result.load(FxTypes.LEDGER);
+        GraphDefinition<?, ?, ?> payments = (GraphDefinition<?, ?, ?>) result.load(FxTypes.PAYMENTS_RUNTIME)
                 .getMethod(CompanionMembers.GRAPH.value()).invoke(null);
         return (GraphDefinition<?, ?, ?>) result.load(FxTypes.BOOKINGS_RUNTIME)
                 .getMethod(CompanionMembers.GRAPH.value(), GraphDefinition.class, ledger)

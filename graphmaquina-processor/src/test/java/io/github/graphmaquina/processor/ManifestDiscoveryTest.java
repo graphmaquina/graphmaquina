@@ -257,7 +257,7 @@ class ManifestDiscoveryTest {
     void reportsADuplicatedAnnotationType() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
         rewrite(prepared, manifest -> annotationTypes(manifest,
-                added(manifest, new TypeName("fx.DocsGraph.Transition"))));
+                added(manifest, FxTypes.DOCS_TRANSITION_ANNOTATION)));
 
         assertSingleManifestError(Compilation.compileWithoutLifecycle(prepared, List.of()),
                 "fx.DocsGraph.Transition twice");

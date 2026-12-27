@@ -36,7 +36,7 @@ class RenderedInputTypesTest {
      */
     private static Method publish(RenderedType type, Class<?> raw) throws ReflectiveOperationException {
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(new TypeName("fx.Mark"), """
+        sources.put(FxTypes.MARK, """
                 package fx;
                 import java.lang.annotation.ElementType;
                 import java.lang.annotation.Retention;

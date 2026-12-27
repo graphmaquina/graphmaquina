@@ -26,7 +26,7 @@ class MisplacedSubmachineVocabularyTest {
     @Test
     void refusesSubmachineVocabularyOnTypesThatAreNoFacade() {
         Map<TypeName, String> sources = TypedFixtures.watching();
-        sources.put(new TypeName("fx.DocService"), "package fx;\n/** A service that is not a machine facade. */\n"
+        sources.put(FxTypes.DOC_SERVICE, "package fx;\n/** A service that is not a machine facade. */\n"
                 + SUBMACHINE + "public final class DocService { }\n");
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("    @DocsGraph.Transition(id = SUBMIT",
                 "    /** A nested type that is not a machine facade. */\n"

@@ -15,7 +15,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -139,12 +138,11 @@ class ImplicitTimeoutTest {
     /** The machine {@code name} over the shared entity, with its enums, its {@code graph} and its operations. */
     private static void putMachine(Map<TypeName, String> sources, SimpleName name, List<StateName> states,
             List<TransitionName> ids, String graph, String operations) {
-        sources.put(new TypeName("fx." + name + "State"),
-                "package fx;\npublic enum " + name + "State { "
-                        + states.stream().map(StateName::value).collect(Collectors.joining(", ")) + " }\n");
-        sources.put(new TypeName("fx." + name + "Id"), "package fx;\npublic enum " + name + "Id { "
-                + ids.stream().map(TransitionName::value).collect(Collectors.joining(", ")) + " }\n");
-        sources.put(new TypeName("fx." + name), """
+        TypeName statesName = Fixtures.FX.type(new SimpleName(name + "State"));
+        sources.put(statesName, EnumSources.states(statesName, states));
+        TypeName idsName = Fixtures.FX.type(new SimpleName(name + "Id"));
+        sources.put(idsName, EnumSources.transitions(idsName, ids));
+        sources.put(Fixtures.FX.type(name), """
                 package fx;
                 import io.github.graphmaquina.annotation.*;
                 import io.github.graphmaquina.api.*;
@@ -174,7 +172,7 @@ class ImplicitTimeoutTest {
                     public void other(OtherState state) { other = state; }
                 }
                 """);
-        sources.put(new TypeName("fx.Actions"), """
+        sources.put(FxTypes.ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.*;
@@ -199,7 +197,7 @@ class ImplicitTimeoutTest {
 
     /** The set, which holds {@code Other} too if {@code otherTakesPart}, and the call that runs it. */
     private static void putScenario(Map<TypeName, String> sources, boolean otherTakesPart) {
-        sources.put(new TypeName("fx.Flows"), """
+        sources.put(FxTypes.FLOWS, """
                 package fx;
                 @io.github.graphmaquina.annotation.StateGraphs
                 public interface Flows extends io.github.graphmaquina.api.Machines {

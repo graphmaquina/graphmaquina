@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.name.StateName;
@@ -267,6 +268,20 @@ final class Fixtures {
             @StateGraphs public interface Library extends Machines { Docs docs(); }
             """;
 
+    /** A set whose one accessor returns no machine. */
+    static final String SHELF = """
+            package fx;
+            import io.github.graphmaquina.annotation.StateGraphs;
+            import io.github.graphmaquina.api.Machines;
+            @StateGraphs
+            public interface Shelf extends Machines {
+                String label();
+            }
+            """;
+
+    /** A written class that has the name of the companion of {@code fx.Pages}. */
+    static final String WRITTEN_PAGES_RUNTIME = "package fx;\npublic final class PagesRuntime { }\n";
+
     /** The entity of the shop domain. */
     static final String SHOP_ORDER = """
             package shop;
@@ -386,6 +401,11 @@ final class Fixtures {
     /** The state that {@code reader}, a method of {@code entity}, answers. */
     static StateName state(Object entity, MemberName reader) throws ReflectiveOperationException {
         return StateName.of((Enum<?>) entity.getClass().getMethod(reader.value()).invoke(entity));
+    }
+
+    /** {@code librarySource}, a source of the set {@code Library}, whose interface is named {@code name}. */
+    static String libraryNamed(SimpleName name, String librarySource) {
+        return librarySource.replace("interface Library ", "interface " + name + " ");
     }
 
     /** The fx domain: entities, enums and DocActions. */

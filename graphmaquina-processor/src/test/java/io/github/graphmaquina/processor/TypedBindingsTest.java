@@ -22,7 +22,6 @@ class TypedBindingsTest {
     private static final TypeName CONDITIONS_READY = new TypeName("fx.ConditionsRefs.Ready");
     private static final TypeName OVERLOADS_RUN = new TypeName("fx.OverloadsRefs.Run");
     private static final TypeName OVERLOADS_READY = new TypeName("fx.OverloadsRefs.Ready");
-    private static final TypeName FAKE = new TypeName("fx.Fake");
 
     @Test
     void resolvesTheEffectiveOverrideOfAnInheritedConcreteHost() {
@@ -97,7 +96,7 @@ class TypedBindingsTest {
     @Test
     void refusesASymbolThisCompilationDoesNotExport() {
         Map<TypeName, String> sources = hosts();
-        sources.put(FAKE, """
+        sources.put(FxTypes.FAKE, """
                 package fx;
                 import io.github.graphmaquina.annotation.internal.GeneratedSymbol;
                 import io.github.graphmaquina.annotation.internal.SymbolKind;
@@ -106,7 +105,7 @@ class TypedBindingsTest {
                 public final class Fake implements ActionSymbol { }
                 """);
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.method(FAKE, Bindings.Role.ACTION, TypedProcessors.DOCS);
+        TypedProcessors.Resolving.method(FxTypes.FAKE, Bindings.Role.ACTION, TypedProcessors.DOCS);
 
         Compilation.Result result = resolve(sources);
 
@@ -251,7 +250,7 @@ class TypedBindingsTest {
                     @GraphHook public void notified(Doc doc) { }
                 }
                 """);
-        sources.put(new TypeName("fx.Payments"), """
+        sources.put(FxTypes.PAYMENTS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public class Payments extends BaseHooks {

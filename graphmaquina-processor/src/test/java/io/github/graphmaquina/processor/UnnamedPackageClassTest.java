@@ -291,7 +291,7 @@ class UnnamedPackageClassTest {
     @Test
     void theHostOfAMachineOfTheUnnamedPackageIsAMemberTypeOfTheClass() {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        putOrderModel(sources);
+        UnnamedFixtures.putDomain(sources);
         sources.put(UnnamedTypes.SHOP, """
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -333,21 +333,6 @@ class UnnamedPackageClassTest {
                 """);
 
         assertCompiled(Compilation.compileTyped(sources), UnnamedTypes.ORDERS_RUNTIME);
-    }
-
-    /** The enums and the entity {@code Order} of the unnamed package, with a marked getter for its identity. */
-    private static void putOrderModel(Map<TypeName, String> sources) {
-        sources.put(UnnamedTypes.ORDER_STATUS, "public enum OrderStatus { NEW, PAID }\n");
-        sources.put(UnnamedTypes.ORDER_TRANSITION, "public enum OrderTransition { PAY }\n");
-        sources.put(UnnamedTypes.ORDER, """
-                import io.github.graphmaquina.annotation.GraphProperty;
-                public final class Order {
-                    @GraphProperty private OrderStatus status = OrderStatus.NEW;
-                    @GraphProperty public String id() { return "o1"; }
-                    public OrderStatus status() { return status; }
-                    public void status(OrderStatus value) { status = value; }
-                }
-                """);
     }
 
     /**
@@ -1258,8 +1243,8 @@ class UnnamedPackageClassTest {
      */
     private static Map<TypeName, String> inheritedGetter() {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        sources.put(UnnamedTypes.ORDER_STATUS, "public enum OrderStatus { NEW, PAID }\n");
-        sources.put(UnnamedTypes.ORDER_TRANSITION, "public enum OrderTransition { PAY }\n");
+        sources.put(UnnamedTypes.ORDER_STATUS, UnnamedFixtures.ORDER_STATUS);
+        sources.put(UnnamedTypes.ORDER_TRANSITION, UnnamedFixtures.ORDER_TRANSITION);
         sources.put(BASE_ORDER, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -1278,19 +1263,7 @@ class UnnamedPackageClassTest {
                     public void status(OrderStatus value) { status = value; }
                 }
                 """);
-        sources.put(UnnamedTypes.ORDERS, """
-                import io.github.graphmaquina.annotation.GenerateGraphApi;
-                import io.github.graphmaquina.api.Machine;
-                import io.github.graphmaquina.api.Outcome;
-                @GenerateGraphApi
-                @OrdersGraph.Definition(initial = OrderStatus.NEW, terminals = OrderStatus.PAID,
-                    state = OrderRefs.Status.class, id = OrderRefs.Id.class)
-                @OrdersGraph.StatePolicy(state = OrderStatus.NEW, otherwise = "a new order is paid")
-                public interface Orders extends Machine<Order, OrderStatus, OrderTransition> {
-                    @OrdersGraph.Transition(id = OrderTransition.PAY, from = OrderStatus.NEW, to = OrderStatus.PAID)
-                    Outcome<Order, OrderStatus, OrderTransition> pay(Order order);
-                }
-                """);
+        sources.put(UnnamedTypes.ORDERS, UnnamedFixtures.ORDERS);
         return sources;
     }
 

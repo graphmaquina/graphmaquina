@@ -61,7 +61,7 @@ class StaleClaimsTest {
     void refusesAListedTypeThatIsNoAnnotation() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
         ManifestEdits.local(prepared, (ExportIndex index) -> ManifestEdits.index(index, index.model().graphs(),
-                index.model().symbols(), List.of(new TypeName("fx.Doc"))));
+                index.model().symbols(), List.of(FxTypes.DOC)));
 
         assertRefused(prepared, "lists the annotation type fx.Doc, which this compilation does not declare as an"
                 + " annotation");
@@ -84,7 +84,7 @@ class StaleClaimsTest {
     void refusesTheVocabularyOfAMachineTheIndexLeavesOut() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
         ManifestEdits.local(prepared, (ExportIndex index) -> ManifestEdits.index(index, List.of(),
-                index.model().symbols(), List.of(new TypeName("fx.DocsGraph.Transition"))));
+                index.model().symbols(), List.of(FxTypes.DOCS_TRANSITION_ANNOTATION)));
 
         assertRefused(prepared, "lists fx.DocsGraph.Transition, whose machine fx.Docs it does not describe");
     }
@@ -236,7 +236,7 @@ class StaleClaimsTest {
     @Test
     void namesAMissingStateEnumTheFacadeStillUsesThroughItsTypeAnnotations() {
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(new TypeName("fx.Mark"), """
+        sources.put(FxTypes.MARK, """
                 package fx;
                 import java.lang.annotation.ElementType;
                 import java.lang.annotation.Target;

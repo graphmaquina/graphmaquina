@@ -18,7 +18,6 @@ import io.github.graphmaquina.name.TransitionName;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
@@ -36,10 +35,22 @@ class SubmachineGenerationTest {
     private static final TypeName BOOKING_LOOKUPS_NAME = new TypeName("fx.BookingLookups");
     private static final TypeName ORDERS_NAME = new TypeName("fx.Orders");
     private static final TypeName BILLING_NAME = new TypeName("fx.Billing");
-    private static final TypeName FLOWS = new TypeName("fx.Flows");
-    private static final TypeName ACTIONS = new TypeName("fx.Actions");
     private static final TypeName LEAF_FACADE = new TypeName("fx.Leaf");
 
+    /** The line of the deposit lookup that finds the booking of a payment. */
+    private static final String DEPOSIT_FOUND = "        return Optional.ofNullable(DEPOSITS.get(payment.id()));";
+
+    /** The calls on {@code BillingRuntime} that give a scenario its set, which may read its {@code ledger}. */
+    @RequiredArgsConstructor
+    private enum BuilderCall {
+        LEDGER_ALONE("builder(ledger)"),
+        FIXED_CLOCK_AND_TRAIL("builder(ledger).clock(java.time.InstantSource.fixed(java.time.Instant.parse(\""
+                + Fixtures.NOON + "\"))).recordTrail()"),
+        ASYNC_TIMEOUT("builder(Duration.ofSeconds(5), new BookingActions(), ledger)"
+                + ".asyncTimeout(Payments.class, Duration.ofSeconds(2))");
+
+        private final String source;
+    }
 
     /** The machines of {@link #initialDescendants}, each with its states and its identifiers. */
     @RequiredArgsConstructor
@@ -314,7 +325,7 @@ class SubmachineGenerationTest {
 
         assertTrue(result.success(), result.describe());
         String bookings = result.generated(FxTypes.BOOKINGS_RUNTIME);
-        String comment = "\n" + " ".repeat(5) + "* ";
+        String comment = GeneratedLayout.commentLine(5);
         assertTrue(bookings.contains("/**" + comment + "The definition, built from the annotations of {@link Bookings}."
                 + " One parameter per machine it binds" + comment + "as a sub-machine, which takes its definition, then"
                 + " one per class with instance members.\n" + " ".repeat(5) + "*" + comment + "@param paymentsGraph the"
@@ -339,7 +350,7 @@ class SubmachineGenerationTest {
         assertTrue(orders.contains(".submachine(OrderStatus.REVIEW, reviewsGraph)\n"), orders);
         assertTrue(orders.contains(".submachine(OrderStatus.PAYING, paymentsGraph, (Order order) -> order.payment(),"
                 + " (Payment payment) -> payment.order())"), orders);
-        assertTrue(result.generated(new TypeName("fx.PaymentsRuntime")).contains(
+        assertTrue(result.generated(FxTypes.PAYMENTS_RUNTIME).contains(
                 "public static GraphDefinition<Payment, PaymentStatus, PaymentTransition> graph()"), orders);
     }
 
@@ -351,7 +362,7 @@ class SubmachineGenerationTest {
         assertTrue(result.success(), result.describe());
         String set = result.generated(BILLING_RUNTIME);
         assertTrue(set.contains("public static Builder builder(Ledger ledger)"), set);
-        String constructor = "\n" + " ".repeat(12);
+        String constructor = GeneratedLayout.codeLine(12);
         assertTrue(set.contains(constructor + "GraphDefinition<Payment, PaymentStatus, PaymentTransition> paymentsGraph"
                 + " = PaymentsRuntime.graph();" + constructor + "GraphDefinition<Order, ReviewStatus, ReviewTransition>"
                 + " reviewsGraph = ReviewsRuntime.graph();" + constructor + "this.bookingsBuilder ="
@@ -362,7 +373,7 @@ class SubmachineGenerationTest {
         assertTrue(set.contains("this.reviewsBuilder = StateMachines.from(reviewsGraph)"), set);
         assertEquals(1, set.split("PaymentsRuntime\\.graph\\(", -1).length - 1, set);
         assertFalse(set.contains("asyncTimeout"), set);
-        String comment = "\n" + " ".repeat(9) + "* ";
+        String comment = GeneratedLayout.commentLine(9);
         assertTrue(set.contains(comment + "Bounds how deep a cascade may go, the root being at depth 0. The exit of"
                 + " a sub-machine counts at its" + comment + "own depth: one level below the step that ended the child"
                 + " or, when the child stood in a terminal" + comment + "state while its parent was still running the"
@@ -426,11 +437,9 @@ class SubmachineGenerationTest {
      */
     @Test
     void aSetThatRecordsItsTrailListsTheExitAndTheStartACaptureRuns() throws Exception {
-        String noon = "2026-10-10T12:00:00Z";
-        assertEquals("PENDING-CAPTURE->CAPTURED@" + noon + " DEPOSIT-DEPOSIT_PAID->BALANCE@" + noon
-                        + " BALANCE:PENDING@" + noon,
-                run(billing(), "builder(ledger).clock(java.time.InstantSource.fixed(java.time.Instant.parse(\""
-                        + noon + "\"))).recordTrail()", """
+        assertEquals("PENDING-CAPTURE->CAPTURED@" + Fixtures.NOON + " DEPOSIT-DEPOSIT_PAID->BALANCE@" + Fixtures.NOON
+                        + " BALANCE:PENDING@" + Fixtures.NOON,
+                run(billing(), BuilderCall.FIXED_CLOCK_AND_TRAIL, """
                         Payment deposit = new Payment("deposit");
                         Booking booking = new Booking("booking", deposit, new Payment("balance"));
                         BookingLookups.register(booking);
@@ -486,7 +495,7 @@ class SubmachineGenerationTest {
         String set = result.generated(BILLING_RUNTIME);
         assertTrue(set.contains("public static Builder builder(Duration asyncTimeout, BookingActions bookingActions,"
                 + " Ledger ledger)"), set);
-        String comment = "\n" + " ".repeat(9) + "* ";
+        String comment = GeneratedLayout.commentLine(9);
         assertTrue(set.contains(comment + "Overrides the shared timeout for one asynchronous machine: one whose own"
                 + " graph has an asynchronous" + comment + "edge, or whose calls can run one implicitly, such as the"
                 + " exit of a sub-machine.\n"), set);
@@ -498,8 +507,7 @@ class SubmachineGenerationTest {
         assertEquals("PENDING-CAPTURE->CAPTURED DEPOSIT-DEPOSIT_PAID->BALANCE | BALANCE"
                         + " | Reviews is not an asynchronous machine of Billing"
                         + " | Orders is not an asynchronous machine of Billing",
-                run(sources, "builder(Duration.ofSeconds(5), new BookingActions(), ledger)"
-                                + ".asyncTimeout(Payments.class, Duration.ofSeconds(2))", """
+                run(sources, BuilderCall.ASYNC_TIMEOUT, """
                         Payment deposit = new Payment("deposit");
                         Booking booking = new Booking("booking", deposit, new Payment("balance"));
                         BookingLookups.register(booking);
@@ -537,8 +545,7 @@ class SubmachineGenerationTest {
                         + "    @GraphProperty public Optional<Payment> payment() throws java.io.IOException {"
                         + " throw FAILURE; }"));
         sources.put(BOOKING_LOOKUPS_NAME, sources.get(BOOKING_LOOKUPS_NAME).replace(
-                "    @GraphLookup public static Optional<Booking> depositOf(Payment payment) {\n"
-                        + "        return Optional.ofNullable(DEPOSITS.get(payment.id()));",
+                "    @GraphLookup public static Optional<Booking> depositOf(Payment payment) {\n" + DEPOSIT_FOUND,
                 "    public static final java.io.IOException FAILURE ="
                         + " new java.io.IOException(\"the lookup is down\");\n"
                         + "    @GraphLookup public static Optional<Booking> depositOf(Payment payment)"
@@ -577,8 +584,7 @@ class SubmachineGenerationTest {
     void aLookupThatReturnsNullAbortsTheCallNamingTheBinding() throws Exception {
         Map<TypeName, String> sources = billing();
         sources.put(BOOKING_LOOKUPS_NAME, sources.get(BOOKING_LOOKUPS_NAME).replace(
-                "        return Optional.ofNullable(DEPOSITS.get(payment.id()));",
-                "        return null;"));
+                DEPOSIT_FOUND, "        return null;"));
 
         assertEquals("transition aborted in Payment/PaymentStatus PENDING -CAPTURE-> ?: the parentOf of"
                         + " Booking/BookingStatus.DEPOSIT returned null | PENDING",
@@ -743,7 +749,7 @@ class SubmachineGenerationTest {
         putDescendantEntityAndHost(sources);
         putDescendantParents(sources);
         putFiniteDescendants(sources, terminal);
-        sources.put(FLOWS, """
+        sources.put(FxTypes.FLOWS, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
@@ -762,14 +768,10 @@ class SubmachineGenerationTest {
     /** The states and the identifiers of the four machines of {@link #initialDescendants}. */
     private static void putDescendantEnums(Map<TypeName, String> sources) {
         for (Descendant machine : Descendant.values()) {
-            String states = machine.states.stream().map(StateName::value).collect(Collectors.joining(", "));
-            String ids = machine.ids.stream().map(TransitionName::value).collect(Collectors.joining(", "));
-            sources.put(new TypeName("fx." + machine.facade + "State"),
-                    "package fx;\n/** States of the descendant fixture. */\n"
-                    + "public enum " + machine.facade + "State { " + states + " }\n");
-            sources.put(new TypeName("fx." + machine.facade + "Id"),
-                    "package fx;\n/** Identifiers of the descendant fixture. */\n"
-                    + "public enum " + machine.facade + "Id { " + ids + " }\n");
+            TypeName states = Fixtures.FX.type(new SimpleName(machine.facade + "State"));
+            sources.put(states, EnumSources.states(states, machine.states));
+            TypeName ids = Fixtures.FX.type(new SimpleName(machine.facade + "Id"));
+            sources.put(ids, EnumSources.transitions(ids, machine.ids));
         }
     }
 
@@ -796,7 +798,7 @@ class SubmachineGenerationTest {
                     public void starter(StarterState state) { starter = state; writes++; }
                 }
                 """);
-        sources.put(ACTIONS, """
+        sources.put(FxTypes.ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.*;
@@ -863,7 +865,7 @@ class SubmachineGenerationTest {
     private static void putFiniteDescendants(Map<TypeName, String> sources, boolean terminal) {
         for (Descendant machine : List.of(Descendant.LEAF, Descendant.STARTER)) {
             StateName initial = machine == Descendant.LEAF && terminal ? DONE : OPEN;
-            sources.put(new TypeName("fx." + machine.facade), """
+            sources.put(Fixtures.FX.type(machine.facade), """
                     package fx;
                     import io.github.graphmaquina.annotation.*;
                     import io.github.graphmaquina.api.*;
@@ -899,7 +901,7 @@ class SubmachineGenerationTest {
             putParentDomain(sources, parent);
             putParentMachine(sources, parent);
         }
-        sources.put(ACTIONS, """
+        sources.put(FxTypes.ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.*;
@@ -914,7 +916,7 @@ class SubmachineGenerationTest {
                     }
                 }
                 """);
-        sources.put(FLOWS, """
+        sources.put(FxTypes.FLOWS, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
@@ -970,11 +972,11 @@ class SubmachineGenerationTest {
 
     /** The states, the identifiers, the entity and the lookup of {@code parent}, in its package. */
     private static void putParentDomain(Map<TypeName, String> sources, QualifiedParent parent) {
-        sources.put(new TypeName(parent.home + ".State"), Fixtures.declaring(parent.home)
+        sources.put(parent.home.type(new SimpleName("State")), Fixtures.declaring(parent.home)
                 + "/** Parent states with equal simple names. */\npublic enum State { BOUND, DONE }\n");
-        sources.put(new TypeName(parent.home + ".Id"), Fixtures.declaring(parent.home)
+        sources.put(parent.home.type(new SimpleName("Id")), Fixtures.declaring(parent.home)
                 + "/** Parent identifiers with equal simple names. */\npublic enum Id { FINISH }\n");
-        sources.put(new TypeName(parent.home + ".Entity"), """
+        sources.put(parent.home.type(new SimpleName("Entity")), """
                 package %s;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 import java.util.Optional;
@@ -989,7 +991,7 @@ class SubmachineGenerationTest {
                     @GraphProperty public Optional<fx.Child> child() { return Optional.of(child); }
                 }
                 """.formatted(parent.home));
-        sources.put(new TypeName(parent.home + ".Lookups"), """
+        sources.put(parent.home.type(new SimpleName("Lookups")), """
                 package %s;
                 import io.github.graphmaquina.annotation.GraphLookup;
                 import java.util.Optional;
@@ -1002,7 +1004,7 @@ class SubmachineGenerationTest {
 
     /** The machine of {@code parent}, in its package; the second parent runs an asynchronous exit. */
     private static void putParentMachine(Map<TypeName, String> sources, QualifiedParent parent) {
-        sources.put(new TypeName(parent.home + ".Parents"), """
+        sources.put(parent.home.type(new SimpleName("Parents")), """
                 package %s;
                 import fx.Children;
                 import io.github.graphmaquina.annotation.*;
@@ -1054,14 +1056,14 @@ class SubmachineGenerationTest {
 
     /** The same scenario over the set built with nothing but the ledger. */
     private static Object run(Map<TypeName, String> sources, String body) throws Exception {
-        return run(sources, "builder(ledger)", body);
+        return run(sources, BuilderCall.LEDGER_ALONE, body);
     }
 
     /**
-     * Compiles {@code sources} with a scenario whose {@code run()} builds the set with the call {@code builder} on
-     * {@code BillingRuntime}, which may read a new {@code ledger}, runs {@code body} and returns what it returns.
+     * Compiles {@code sources} with a scenario whose {@code run()} builds the set with {@code builder} over a new
+     * {@code ledger}, runs {@code body} and returns what it returns.
      */
-    private static Object run(Map<TypeName, String> sources, String builder, String body) throws Exception {
+    private static Object run(Map<TypeName, String> sources, BuilderCall builder, String body) throws Exception {
         sources.put(FxTypes.SCENARIO, """
                 package fx;
                 import io.github.graphmaquina.api.Machine;
@@ -1098,7 +1100,7 @@ class SubmachineGenerationTest {
                         return text.toString();
                     }
                 }
-                """.formatted(builder, body.indent(12).stripTrailing()));
+                """.formatted(builder.source, body.indent(12).stripTrailing()));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
         return result.run(FxTypes.SCENARIO);
@@ -1143,9 +1145,9 @@ class SubmachineGenerationTest {
         sources.put(new TypeName("fx.PaymentTransition"),
                 "package fx;\n/** PaymentTransition of the billing fixture. */\n"
                 + "public enum PaymentTransition { CAPTURE, DECLINE }\n");
-        sources.put(new TypeName("fx.BookingStatus"), "package fx;\n/** BookingStatus of the billing fixture. */\n"
+        sources.put(FxTypes.BOOKING_STATUS, "package fx;\n/** BookingStatus of the billing fixture. */\n"
                 + "public enum BookingStatus { REQUESTED, DEPOSIT, BALANCE, CONFIRMED, CANCELLED }\n");
-        sources.put(new TypeName("fx.BookingTransition"),
+        sources.put(FxTypes.BOOKING_TRANSITION,
                 "package fx;\n/** BookingTransition of the billing fixture. */\n"
                 + "public enum BookingTransition { BOOK, DEPOSIT_PAID, BALANCE_PAID, DECLINE, CANCEL }\n");
         sources.put(new TypeName("fx.OrderStatus"), "package fx;\n/** OrderStatus of the billing fixture. */\n"
@@ -1160,8 +1162,8 @@ class SubmachineGenerationTest {
         sources.put(new TypeName("fx.Booking"), BOOKING);
         sources.put(FxTypes.ORDER, ORDER);
         sources.put(BOOKING_LOOKUPS_NAME, BOOKING_LOOKUPS);
-        sources.put(new TypeName("fx.Ledger"), LEDGER);
-        sources.put(new TypeName("fx.Payments"), PAYMENTS);
+        sources.put(FxTypes.LEDGER, LEDGER);
+        sources.put(FxTypes.PAYMENTS, PAYMENTS);
         sources.put(FxTypes.BOOKINGS, BOOKINGS);
         sources.put(FxTypes.REVIEWS, REVIEWS);
         sources.put(ORDERS_NAME, ORDERS);

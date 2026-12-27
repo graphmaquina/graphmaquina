@@ -138,7 +138,7 @@ class InheritedContractsTest {
                     @GraphAction public void notified(Doc doc) { }
                 }
                 """);
-        sources.put(new TypeName("fx.Right"), """
+        sources.put(FxTypes.RIGHT, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public interface Right {
@@ -146,21 +146,21 @@ class InheritedContractsTest {
                 }
                 """);
         sources.put(FxTypes.BASE_HOOKS, "package fx;\npublic class BaseHooks extends RootHooks implements Right { }\n");
-        sources.put(new TypeName("fx.Notifying"), """
+        sources.put(FxTypes.NOTIFYING, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphCondition;
                 public interface Notifying {
                     @GraphCondition default void notified(Doc doc) { }
                 }
                 """);
-        sources.put(new TypeName("fx.Left"), """
+        sources.put(FxTypes.LEFT, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphLookup;
                 public interface Left extends Notifying {
                     @Override @GraphLookup default void notified(Doc doc) { }
                 }
                 """);
-        sources.put(new TypeName("fx.SubHooks"), """
+        sources.put(FxTypes.SUB_HOOKS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphGuard;
                 public final class SubHooks extends BaseHooks implements Left {

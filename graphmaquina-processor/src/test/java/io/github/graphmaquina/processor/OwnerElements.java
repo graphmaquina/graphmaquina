@@ -16,7 +16,7 @@ enum OwnerElements {
     NO_ORDER("ownerLookup = OrderLookupsRefs.NoOrder.class,"),
     NULL_ORDER("ownerLookup = OrderLookupsRefs.NullOrder.class,"),
     STORED_ORDER_OF("ownerLookup = OrderLookupsRefs.StoredOrderOf.class,"),
-    ORDER("owner = ItemRefs.Order.class,"),
+    ORDER(FixtureSources.OWNER),
     PLACED_IN("owner = ItemRefs.PlacedIn.class,"),
 
     NEITHER(""),
