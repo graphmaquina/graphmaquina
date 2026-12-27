@@ -46,28 +46,37 @@ class CompilerArgumentsTest {
     @Test
     void keepsTheSpellingOfTheLastProcessingArgument() {
         assertEquals(Optional.empty(), ProcessingArgument.lastOf(List.of("-parameters", "-processor", "a.B")));
-        assertEquals(Optional.of(ProcessingArgument.ONLY),
+        assertEquals(Optional.of(new ProcessingArgument("-proc:only")),
                 ProcessingArgument.lastOf(List.of("-proc:none", "-proc:only")));
-        assertEquals(Optional.of(ProcessingArgument.NONE), ProcessingArgument.lastOf(List.of("-proc:none")));
         assertEquals("-proc:NONE", ProcessingArgument.lastOf(List.of("-proc:NONE")).orElseThrow().toString());
         assertEquals("-proc:", ProcessingArgument.lastOf(List.of("-proc:")).orElseThrow().toString());
+    }
+
+    /** A mode is known by the very spelling of javac, and any other is left to it. */
+    @Test
+    void knowsAProcessingModeOnlyAsJavacSpellsIt() {
+        assertEquals(Optional.of(ProcessingMode.ONLY), new ProcessingArgument("-proc:only").mode());
+        assertEquals(Optional.of(ProcessingMode.NONE), new ProcessingArgument("-proc:none").mode());
+        for (String unknown : List.of("-proc:NONE", "-proc:full", "-proc:")) {
+            assertEquals(Optional.empty(), new ProcessingArgument(unknown).mode(), unknown);
+        }
     }
 
     /** A list names its items between runs of commas, and {@code none} alone names no item. */
     @Test
     void readsTheItemsOfADebugList() {
-        assertEquals(Optional.of(Set.of()), DebugItem.namedBy("none"));
-        assertEquals(Optional.of(Set.of(DebugItem.LINES, DebugItem.SOURCE)), DebugItem.namedBy("source,,lines,"));
-        assertEquals(Optional.of(Set.of()), DebugItem.namedBy(","));
+        assertEquals(Optional.of(Set.of()), new DebugList("none").items());
+        assertEquals(Optional.of(Set.of(DebugItem.LINES, DebugItem.SOURCE)), new DebugList("source,,lines,").items());
+        assertEquals(Optional.of(Set.of()), new DebugList(",").items());
     }
 
     /** One word javac does not know is enough for it to reject the option. */
     @Test
     void knowsNoItemOfADebugListJavacRejects() {
-        assertEquals(Optional.empty(), DebugItem.namedBy(""));
-        assertEquals(Optional.empty(), DebugItem.namedBy("SOURCE"));
-        assertEquals(Optional.empty(), DebugItem.namedBy(",lines"));
-        assertEquals(Optional.empty(), DebugItem.namedBy("lines,none"));
+        assertEquals(Optional.empty(), new DebugList("").items());
+        assertEquals(Optional.empty(), new DebugList("SOURCE").items());
+        assertEquals(Optional.empty(), new DebugList(",lines").items());
+        assertEquals(Optional.empty(), new DebugList("lines,none").items());
     }
 
     /** Aliases name one charset; a name this JVM supports no charset for is the same only as itself. */
