@@ -85,6 +85,12 @@ class RecoveryDslTest {
         return graph.findTransition(from, TicketChange.PUBLISH).orElseThrow();
     }
 
+    /** {@code publish} with its action, which succeeds. */
+    private static TransitionBuilder<Ticket, TicketState, TicketChange> withAction(
+            TransitionBuilder<Ticket, TicketState, TicketChange> publish) {
+        return publish.action(CallbackNames.PUBLISH.value(), SUCCEEDS);
+    }
+
     private static InvalidGraphException refused(
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> publish) {
         return assertThrows(InvalidGraphException.class, () -> RecoveryFixtures.graph(publish));
@@ -143,7 +149,7 @@ class RecoveryDslTest {
     @Test
     void recordsEveryRuleInDeclarationOrder() {
         GraphDefinition<Ticket, TicketState, TicketChange> graph = RecoveryFixtures.graph(
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .recover(PublicationFailures.Rejected.class, TicketChange.RECORD_REJECTION)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                 ServiceUnavailableException.class)
@@ -168,7 +174,7 @@ class RecoveryDslTest {
         List<Class<? extends Throwable>> types = new ArrayList<>(List.of(ServiceUnavailableException.class));
         GraphDefinition<Ticket, TicketState, TicketChange> graph = RecoveryFixtures.graph(
                 (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> {
-                    TransitionBuilder<Ticket, TicketState, TicketChange> declared = publish.action("publish", SUCCEEDS)
+                    TransitionBuilder<Ticket, TicketState, TicketChange> declared = withAction(publish)
                             .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY, types);
                     types.set(0, InvalidResponseException.class);
                     types.add(RuntimeException.class);
@@ -185,7 +191,7 @@ class RecoveryDslTest {
     @Test
     void failsOnMayStillRepeatATypeBesideRules() {
         TransitionSpec<Ticket, TicketState, TicketChange> spec = publishFrom(RecoveryFixtures.graph(
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .failsOn(InvalidResponseException.class).failsOn(InvalidResponseException.class)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                 ServiceUnavailableException.class)
@@ -199,16 +205,16 @@ class RecoveryDslTest {
     @Test
     void aSupertypeAndItsSubtypeMayBelongToDifferentDeclarations() {
         List<UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> edges = List.of(
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY, IOException.class)
                         .recover(Transport.class, TicketChange.SCHEDULE_RETRY, SocketTimeoutException.class),
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .recover(Transport.class, TicketChange.SCHEDULE_RETRY, SocketTimeoutException.class)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY, IOException.class),
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .failsOn(SocketTimeoutException.class).onFailure(TicketChange.MARK_INTEGRATION_FAILED)
                         .recover(Transport.class, TicketChange.SCHEDULE_RETRY, IOException.class),
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .failsOn(IOException.class).onFailure(TicketChange.MARK_INTEGRATION_FAILED)
                         .recover(Transport.class, TicketChange.SCHEDULE_RETRY, SocketTimeoutException.class));
         for (UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> edge : edges) {
@@ -220,9 +226,9 @@ class RecoveryDslTest {
     @Test
     void theSameKindMayRecoverOnTwoEdges() {
         GraphDefinition<Ticket, TicketState, TicketChange> graph = twoOrigins(
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY),
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.RETRY));
         assertEquals(List.of(new RecoveryRule<>(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                         List.of(), false)),
@@ -235,7 +241,7 @@ class RecoveryDslTest {
     @Test
     void sg301ARuleThatNamesItsOwnEdge() {
         InvalidGraphException error = refused(
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.PUBLISH));
         assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG301,
                 WHERE + " declares recovery PUBLISH, which is its own key")), error.problems());
@@ -245,7 +251,7 @@ class RecoveryDslTest {
     @Test
     void sg301WhenTheRecoveryLeavesOnlyOneOfTheOriginsOfTheIdentifier() {
         UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> rules =
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY)
                         .recover(PublicationFailures.Rejected.class, TicketChange.SCHEDULE_RETRY);
         InvalidGraphException error = assertThrows(InvalidGraphException.class, () -> twoOrigins(rules, rules));
@@ -262,7 +268,7 @@ class RecoveryDslTest {
     @Test
     void sg301WhenARuleAndTheOnFailureNameTheSameMissingIdentifier() {
         InvalidGraphException error = refused(
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.CLOSE)
                         .onFailure(TicketChange.CLOSE));
         assertEquals(List.of(
@@ -278,7 +284,7 @@ class RecoveryDslTest {
     @Test
     void sg302AForbiddenTypeInARule() {
         InvalidGraphException error = refused(
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                 RuntimeException.class));
         assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG302,
@@ -289,7 +295,7 @@ class RecoveryDslTest {
                 ExecutionException.class)) {
             assertEquals(List.of(DiagnosticCode.SG302),
                     refused((TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                    publish.action("publish", SUCCEEDS).recover(PublicationFailures.Unavailable.class,
+                    withAction(publish).recover(PublicationFailures.Unavailable.class,
                             TicketChange.SCHEDULE_RETRY, List.of(ServiceUnavailableException.class, type))).codes(),
                     type.getName());
         }
@@ -301,14 +307,14 @@ class RecoveryDslTest {
     void sg302AClassThatIsNotAThrowable() {
         List notThrowable = List.of(String.class);
         InvalidGraphException inARule = refused(
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY, notThrowable));
         assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG302,
                 WHERE + ": recover(" + UNAVAILABLE
                 + ", SCHEDULE_RETRY) does not allow java.lang.String; " + RULE)), inARule.problems());
         Class rawType = String.class;
         InvalidGraphException inFailsOn = refused(
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .failsOn(rawType).onFailure(TicketChange.MARK_INTEGRATION_FAILED));
         assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG302,
                 WHERE + ": failsOn does not allow String; " + RULE)), inFailsOn.problems());
@@ -318,7 +324,7 @@ class RecoveryDslTest {
     @SuppressWarnings({"rawtypes", "unchecked"})
     void sg303AClassThatIsNotAFailureKind() {
         InvalidGraphException open = refused(
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .recover(Open.class, TicketChange.SCHEDULE_RETRY));
         assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG303, WHERE
                 + ": io.github.graphmaquina.dsl.RecoveryDslTest$Open is not a failure kind; a failure kind is a named"
@@ -332,7 +338,7 @@ class RecoveryDslTest {
                 anonymous, raw);
         for (Class<? extends FailureKind> kind : kinds) {
             InvalidGraphException error = refused((TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                    publish.action("publish", SUCCEEDS).recover(kind, TicketChange.SCHEDULE_RETRY));
+                    withAction(publish).recover(kind, TicketChange.SCHEDULE_RETRY));
             assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG303,
                     WHERE + ": " + kind.getName()
                     + NOT_A_KIND)), error.problems(), kind.getName());
@@ -343,7 +349,7 @@ class RecoveryDslTest {
     @Test
     void sg304AKindThatSeveralRulesDeclare() {
         InvalidGraphException error = refused(
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.RECORD_REJECTION,
                                 ServiceUnavailableException.class)
@@ -358,23 +364,23 @@ class RecoveryDslTest {
         String expected = WHERE + ": io.github.graphmaquina.fixtures.RecoveryFixtures$ServiceUnavailableException is"
                 + " declared more than once across recover and failsOn; a throwable type selects a single route";
         List<UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> edges = List.of(
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                 List.of(ServiceUnavailableException.class, ServiceUnavailableException.class)),
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                 ServiceUnavailableException.class)
                         .recover(PublicationFailures.Rejected.class, TicketChange.RECORD_REJECTION,
                                 ServiceUnavailableException.class),
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                 ServiceUnavailableException.class)
                         .failsOn(ServiceUnavailableException.class).onFailure(TicketChange.MARK_INTEGRATION_FAILED),
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .failsOn(ServiceUnavailableException.class).onFailure(TicketChange.MARK_INTEGRATION_FAILED)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                 ServiceUnavailableException.class),
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.action("publish", SUCCEEDS)
+                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> withAction(publish)
                         .failsOn(ServiceUnavailableException.class).failsOn(ServiceUnavailableException.class)
                         .onFailure(TicketChange.MARK_INTEGRATION_FAILED)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
@@ -423,9 +429,11 @@ class RecoveryDslTest {
         GraphBuilder<Ticket, TicketState, TicketChange> builder = StateGraph.define(RecoveryFixtures.KEY)
                 .initial(TicketState.READY)
                 .transition(TicketChange.PUBLISH, TicketState.RETRY_PENDING, TicketState.PUBLISHED)
-                        .action("publish", SUCCEEDS).recover(Open.class, TicketChange.RETRY).endTransition()
+                        .action(CallbackNames.PUBLISH.value(), SUCCEEDS)
+                        .recover(Open.class, TicketChange.RETRY).endTransition()
                 .transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED)
-                        .action("publish", SUCCEEDS).recover(Open.class, TicketChange.SCHEDULE_RETRY).endTransition();
+                        .action(CallbackNames.PUBLISH.value(), SUCCEEDS)
+                        .recover(Open.class, TicketChange.SCHEDULE_RETRY).endTransition();
         InvalidGraphException error = assertThrows(InvalidGraphException.class, builder::build);
         String open = Open.class.getName() + NOT_A_KIND;
         assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG303, WHERE + ": " + open),
@@ -442,7 +450,7 @@ class RecoveryDslTest {
         withNull.add(null);
         GraphDefinition<Ticket, TicketState, TicketChange> graph = RecoveryFixtures.graph(
                 (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> {
-                    TransitionBuilder<Ticket, TicketState, TicketChange> stage = publish.action("publish", SUCCEEDS);
+                    TransitionBuilder<Ticket, TicketState, TicketChange> stage = withAction(publish);
                     assertTrue(assertThrows(NullPointerException.class,
                             () -> stage.recover(null, TicketChange.SCHEDULE_RETRY)).getMessage().startsWith("kind"));
                     assertTrue(assertThrows(NullPointerException.class,
@@ -472,7 +480,7 @@ class RecoveryDslTest {
                 () -> raw.recover(PublicationFailures.Unavailable.class, Foreign.SCHEDULE_RETRY, IOException.class),
                 () -> raw.recover(PublicationFailures.Unavailable.class, Foreign.SCHEDULE_RETRY, List.of()));
         for (Executable call : calls) {
-            assertEquals("transition must belong to " + TicketChange.class.getName() + ": SCHEDULE_RETRY",
+            assertEquals(RefusalTexts.FOREIGN_TRANSITION + TicketChange.class.getName() + ": SCHEDULE_RETRY",
                     assertThrows(IllegalArgumentException.class, call).getMessage());
         }
     }

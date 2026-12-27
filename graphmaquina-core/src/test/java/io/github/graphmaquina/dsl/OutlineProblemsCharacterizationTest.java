@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.MachineName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -48,27 +51,41 @@ class OutlineProblemsCharacterizationTest {
                 HexFormat.of().formatHex(digest.digest()));
     }
 
+    /** An edge before its failure route is drawn. */
+    private record Edge(StateName from, TransitionName transition, StateName to, boolean automatic) { }
+
     private static MachineOutline outline(Random random) {
         int size = 2 + random.nextInt(6);
-        List<String> states = new ArrayList<>();
+        List<StateName> states = new ArrayList<>();
         List<PolicyOutline> policies = new ArrayList<>();
-        Set<String> allowed = new LinkedHashSet<>();
+        Set<StateName> allowed = new LinkedHashSet<>();
         for (int i = 0; i < size; i++) {
-            states.add("S" + i);
-            policies.add(NamedOutlines.policy("S" + i, "no", Map.of()));
+            states.add(state(i));
+            policies.add(new PolicyOutline(state(i), "no", Map.of()));
             if (random.nextInt(4) == 0) {
-                allowed.add("S" + i);
+                allowed.add(state(i));
             }
         }
         AutomaticChain chain = random.nextBoolean() ? AutomaticChain.AFTER_COMMIT : AutomaticChain.ON_ADVANCE;
-        return NamedOutlines.machine("m", states, List.of("T0", "T1", "T2", "T3"), "S0", Set.of("S" + (size - 1)),
-                allowed, routed(random, edges(random, size)), policies, List.of(), List.of(), List.of(), chain);
+        return new MachineOutline(new MachineName("m"), states, List.of(id(0), id(1), id(2), id(3)), state(0),
+                Set.of(state(size - 1)), allowed, routed(random, edges(random, size)), policies, List.of(), List.of(),
+                List.of(), chain);
+    }
+
+    /** A new instance of the state {@code S<index>} on every call, which no other edge or state list holds. */
+    private static StateName state(int index) {
+        return new StateName("S" + index);
+    }
+
+    /** The identifier {@code T<index>}. */
+    private static TransitionName id(int index) {
+        return new TransitionName("T" + index);
     }
 
     /** A spine S0 → S1 → … → the terminal, then random edges; at most one edge per state and identifier. */
-    private static List<String[]> edges(Random random, int size) {
-        List<String[]> edges = new ArrayList<>();
-        Set<String> keys = new LinkedHashSet<>();
+    private static List<Edge> edges(Random random, int size) {
+        List<Edge> edges = new ArrayList<>();
+        Set<EdgeKey> keys = new LinkedHashSet<>();
         for (int i = 0; i < size - 1; i++) {
             add(random, edges, keys, i, i + 1);
         }
@@ -78,50 +95,50 @@ class OutlineProblemsCharacterizationTest {
         return edges;
     }
 
-    private static void add(Random random, List<String[]> edges, Set<String> keys, int from, int to) {
-        String id = "T" + random.nextInt(4);
-        if (keys.add(from + "/" + id)) {
-            edges.add(new String[] {"S" + from, id, "S" + to, random.nextInt(3) == 0 ? "auto" : "manual"});
+    private static void add(Random random, List<Edge> edges, Set<EdgeKey> keys, int from, int to) {
+        TransitionName id = id(random.nextInt(4));
+        if (keys.add(new EdgeKey(state(from), id))) {
+            edges.add(new Edge(state(from), id, state(to), random.nextInt(3) == 0));
         }
     }
 
     /** Each edge as an outline; one in three routes its failure through another edge of the same state. */
-    private static List<TransitionOutline> routed(Random random, List<String[]> edges) {
+    private static List<TransitionOutline> routed(Random random, List<Edge> edges) {
         List<TransitionOutline> outlines = new ArrayList<>();
-        for (String[] edge : edges) {
+        for (Edge edge : edges) {
             outlines.add(transition(random, edges, edge));
         }
         return outlines;
     }
 
-    private static TransitionOutline transition(Random random, List<String[]> edges, String[] edge) {
-        Optional<String> route = random.nextInt(3) == 0 ? sibling(edges, edge) : Optional.empty();
+    private static TransitionOutline transition(Random random, List<Edge> edges, Edge edge) {
+        Optional<TransitionName> route = random.nextInt(3) == 0 ? sibling(edges, edge) : Optional.empty();
         if (route.isEmpty()) {
-            return NamedOutlines.edge(new String(edge[0]), edge[1], new String(edge[2]), TransitionKind.MOVE,
-                    Optional.empty(), List.of(), false, edge[3].equals("auto"), false, List.of());
+            return new TransitionOutline(edge.from(), edge.transition(), edge.to(), TransitionKind.MOVE,
+                    Optional.empty(), List.of(), false, edge.automatic(), false, List.of());
         }
         boolean continues = random.nextBoolean();
-        String through = route.get();
+        TransitionName through = route.get();
         return random.nextBoolean() ? viaRule(edge, through, continues) : viaOnFailure(edge, through, continues);
     }
 
     /** The route as a recovery rule, which continues the chain when {@code continues}. */
-    private static TransitionOutline viaRule(String[] edge, String route, boolean continues) {
-        return NamedOutlines.edge(new String(edge[0]), edge[1], new String(edge[2]), TransitionKind.ACTION,
-                Optional.empty(), List.of(route), false, edge[3].equals("auto"), false,
+    private static TransitionOutline viaRule(Edge edge, TransitionName route, boolean continues) {
+        return new TransitionOutline(edge.from(), edge.transition(), edge.to(), TransitionKind.ACTION,
+                Optional.empty(), List.of(route), false, edge.automatic(), false,
                 continues ? List.of(route) : List.of());
     }
 
     /** The route as the edge's onFailure, which continues the chain when {@code continues}. */
-    private static TransitionOutline viaOnFailure(String[] edge, String route, boolean continues) {
-        return NamedOutlines.edge(new String(edge[0]), edge[1], new String(edge[2]), TransitionKind.ACTION,
-                Optional.of(route), List.of(), false, edge[3].equals("auto"), continues, List.of());
+    private static TransitionOutline viaOnFailure(Edge edge, TransitionName route, boolean continues) {
+        return new TransitionOutline(edge.from(), edge.transition(), edge.to(), TransitionKind.ACTION,
+                Optional.of(route), List.of(), false, edge.automatic(), continues, List.of());
     }
 
-    private static Optional<String> sibling(List<String[]> edges, String[] edge) {
-        for (String[] other : edges) {
-            if (other != edge && other[0].equals(edge[0])) {
-                return Optional.of(other[1]);
+    private static Optional<TransitionName> sibling(List<Edge> edges, Edge edge) {
+        for (Edge other : edges) {
+            if (other != edge && other.from().equals(edge.from())) {
+                return Optional.of(other.transition());
             }
         }
         return Optional.empty();

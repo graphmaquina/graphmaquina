@@ -1,14 +1,31 @@
 package io.github.graphmaquina.dsl;
 
+import static io.github.graphmaquina.dsl.OutlineParts.action;
+import static io.github.graphmaquina.dsl.OutlineParts.move;
+import static io.github.graphmaquina.dsl.OutlineParts.recovering;
+import static io.github.graphmaquina.fixtures.OrderNames.CANCEL;
+import static io.github.graphmaquina.fixtures.OrderNames.CANCELLED;
+import static io.github.graphmaquina.fixtures.OrderNames.CHARGE;
+import static io.github.graphmaquina.fixtures.OrderNames.DECLINE;
+import static io.github.graphmaquina.fixtures.OrderNames.NEW;
+import static io.github.graphmaquina.fixtures.OrderNames.PAID;
+import static io.github.graphmaquina.fixtures.OrderNames.PAYMENT_DECLINED;
+import static io.github.graphmaquina.fixtures.OrderNames.RETRY;
+import static io.github.graphmaquina.fixtures.OrderNames.SHIP;
+import static io.github.graphmaquina.fixtures.OrderNames.SHIPPED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.dsl.SubmachineDslTest.CheckStatus;
+import io.github.graphmaquina.dsl.SubmachineDslTest.PaymentStatus;
 import io.github.graphmaquina.error.InvalidGraphException.Problem;
+import io.github.graphmaquina.name.MachineName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -19,50 +36,35 @@ import org.junit.jupiter.api.Test;
  */
 class SubmachineValidationTest {
 
-    private static final String ORDERS = "Order/OrderStatus";
-    private static final String PAYMENTS = "Payment/PaymentStatus";
-    private static final List<String> STATES = List.of("NEW", "PAID", "PAYMENT_DECLINED", "SHIPPED", "CANCELLED");
-    private static final List<String> CATALOG = List.of("CHARGE", "DECLINE", "RETRY", "SHIP", "CANCEL");
-    private static final List<String> PAYMENT_TERMINALS = List.of("CAPTURED", "DECLINED", "VOIDED");
-
-    private static TransitionOutline move(String from, String transition, String to) {
-        return NamedOutlines.edge(from, transition, to, TransitionKind.MOVE, Optional.empty());
-    }
-
-    /** An action edge with an optional onFailure and any number of recovery identifiers. */
-    private static TransitionOutline action(String from, String transition, String to, Optional<String> onFailure,
-                                            String... recoveries) {
-        return NamedOutlines.edge(from, transition, to, TransitionKind.ACTION, onFailure, List.of(recoveries),
-                false, false, false, List.of());
-    }
+    private static final MachineName ORDERS = new MachineName("Order/OrderStatus");
+    private static final MachineName PAYMENTS = new MachineName("Payment/PaymentStatus");
+    private static final MachineName CHECKS = new MachineName("Order/CheckStatus");
+    private static final List<StateName> STATES = List.of(NEW, PAID, PAYMENT_DECLINED, SHIPPED, CANCELLED);
+    private static final List<TransitionName> CATALOG = List.of(CHARGE, DECLINE, RETRY, SHIP, CANCEL);
+    private static final StateName AUTHORIZING = StateName.of(PaymentStatus.AUTHORIZING);
+    private static final StateName CAPTURED = StateName.of(PaymentStatus.CAPTURED);
+    private static final StateName DECLINED = StateName.of(PaymentStatus.DECLINED);
+    private static final StateName VOIDED = StateName.of(PaymentStatus.VOIDED);
+    private static final List<StateName> PAYMENT_TERMINALS = List.of(CAPTURED, DECLINED, VOIDED);
+    private static final StateName CLEARED = StateName.of(CheckStatus.CLEARED);
+    private static final StateName FLAGGED = StateName.of(CheckStatus.FLAGGED);
 
     /** NEW leaves by CHARGE, DECLINE or CANCEL; PAYMENT_DECLINED by RETRY or CANCEL; PAID ships. */
     private static List<TransitionOutline> edges() {
-        return List.of(move("NEW", "CHARGE", "PAID"), move("NEW", "DECLINE", "PAYMENT_DECLINED"),
-                move("NEW", "CANCEL", "CANCELLED"), move("PAID", "SHIP", "SHIPPED"),
-                move("PAYMENT_DECLINED", "RETRY", "NEW"), move("PAYMENT_DECLINED", "CANCEL", "CANCELLED"));
+        return List.of(move(NEW, CHARGE, PAID), move(NEW, DECLINE, PAYMENT_DECLINED),
+                move(NEW, CANCEL, CANCELLED), move(PAID, SHIP, SHIPPED),
+                move(PAYMENT_DECLINED, RETRY, NEW), move(PAYMENT_DECLINED, CANCEL, CANCELLED));
     }
 
-    private static List<PolicyOutline> policies() {
-        List<PolicyOutline> policies = new ArrayList<>();
-        for (String state : STATES) {
-            policies.add(NamedOutlines.policy(state, state + " rejects the rest", Map.of()));
-        }
-        return policies;
-    }
-
-    private static ExitOutline exit(String terminal, String transition) {
-        return NamedOutlines.exit(terminal, transition);
-    }
-
-    private static SubmachineOutline payments(String state, ExitOutline... exits) {
-        return NamedOutlines.submachine(state, PAYMENTS, PAYMENT_TERMINALS, List.of(exits));
+    private static SubmachineOutline payments(StateName state, ExitOutline... exits) {
+        return new SubmachineOutline(state, PAYMENTS, PAYMENT_TERMINALS, List.of(exits));
     }
 
     private static MachineOutline outline(List<TransitionOutline> edges, List<WatchOutline> watches,
                                           SubmachineOutline... submachines) {
-        return NamedOutlines.machine(ORDERS, STATES, CATALOG, "NEW", Set.of("SHIPPED", "CANCELLED"),
-                Set.of("PAYMENT_DECLINED"), edges, policies(), watches, List.of(submachines), List.of());
+        return new MachineOutline(ORDERS, STATES, CATALOG, NEW, Set.of(SHIPPED, CANCELLED),
+                Set.of(PAYMENT_DECLINED), edges, OutlineParts.policies(STATES), watches, List.of(submachines),
+                List.of());
     }
 
     private static List<Problem> validate(SubmachineOutline... submachines) {
@@ -71,17 +73,18 @@ class SubmachineValidationTest {
 
     @Test
     void aBindingWhoseTerminalsEachHaveOneExitWithAnEdgeFromTheNodeIsValid() {
-        assertEquals(List.of(), validate(payments("NEW", exit("CAPTURED", "CHARGE"), exit("DECLINED", "DECLINE"),
-                exit("VOIDED", "CANCEL"))));
+        assertEquals(List.of(), validate(payments(NEW, new ExitOutline(CAPTURED, CHARGE),
+                new ExitOutline(DECLINED, DECLINE), new ExitOutline(VOIDED, CANCEL))));
     }
 
     /** Two terminals may select the same identifier, and one child may be bound in two states. */
     @Test
     void twoTerminalsMayShareAnIdentifierAndTwoStatesMayBindTheSameChild() {
         assertEquals(List.of(), validate(
-                payments("NEW", exit("CAPTURED", "CHARGE"), exit("DECLINED", "CANCEL"), exit("VOIDED", "CANCEL")),
-                payments("PAYMENT_DECLINED", exit("CAPTURED", "RETRY"), exit("DECLINED", "CANCEL"),
-                        exit("VOIDED", "CANCEL"))));
+                payments(NEW, new ExitOutline(CAPTURED, CHARGE), new ExitOutline(DECLINED, CANCEL),
+                        new ExitOutline(VOIDED, CANCEL)),
+                payments(PAYMENT_DECLINED, new ExitOutline(CAPTURED, RETRY), new ExitOutline(DECLINED, CANCEL),
+                        new ExitOutline(VOIDED, CANCEL))));
     }
 
     /**
@@ -100,8 +103,8 @@ class SubmachineValidationTest {
                         new Problem(DiagnosticCode.SG801,
                                 "Order/OrderStatus.NEW: the exit on AUTHORIZING names no terminal of"
                                 + " Payment/PaymentStatus")),
-                validate(payments("NEW", exit("CAPTURED", "CHARGE"), exit("AUTHORIZING", "DECLINE"),
-                        exit("CAPTURED", "CANCEL"), exit("DECLINED", "DECLINE"))));
+                validate(payments(NEW, new ExitOutline(CAPTURED, CHARGE), new ExitOutline(AUTHORIZING, DECLINE),
+                        new ExitOutline(CAPTURED, CANCEL), new ExitOutline(DECLINED, DECLINE))));
     }
 
     /** Each exit is checked on its own, in declaration order within one identifier. */
@@ -117,8 +120,8 @@ class SubmachineValidationTest {
                         new Problem(DiagnosticCode.SG802,
                                 "Order/OrderStatus.NEW: the exit on VOIDED names SHIP, which has no edge"
                                 + " from NEW")),
-                validate(payments("NEW", exit("DECLINED", "SHIP"), exit("CAPTURED", "RETRY"),
-                        exit("VOIDED", "SHIP"))));
+                validate(payments(NEW, new ExitOutline(DECLINED, SHIP), new ExitOutline(CAPTURED, RETRY),
+                        new ExitOutline(VOIDED, SHIP))));
     }
 
     /**
@@ -141,12 +144,12 @@ class SubmachineValidationTest {
                                 "Order/OrderStatus.NEW holds more than one sub-machine"),
                         new Problem(DiagnosticCode.SG803,
                                 "Order/OrderStatus.SHIPPED is terminal and cannot hold a sub-machine")),
-                validate(payments("SHIPPED", exit("CAPTURED", "SHIP"), exit("DECLINED", "CANCEL"),
-                                exit("VOIDED", "CANCEL")),
-                        payments("NEW", exit("CAPTURED", "CHARGE"), exit("DECLINED", "DECLINE"),
-                                exit("VOIDED", "CANCEL")),
-                        NamedOutlines.submachine("NEW", "Order/CheckStatus", List.of("CLEARED", "FLAGGED"),
-                                List.of(exit("CLEARED", "CHARGE"), exit("FLAGGED", "CANCEL")))));
+                validate(payments(SHIPPED, new ExitOutline(CAPTURED, SHIP), new ExitOutline(DECLINED, CANCEL),
+                                new ExitOutline(VOIDED, CANCEL)),
+                        payments(NEW, new ExitOutline(CAPTURED, CHARGE), new ExitOutline(DECLINED, DECLINE),
+                                new ExitOutline(VOIDED, CANCEL)),
+                        new SubmachineOutline(NEW, CHECKS, List.of(CLEARED, FLAGGED),
+                                List.of(new ExitOutline(CLEARED, CHARGE), new ExitOutline(FLAGGED, CANCEL)))));
     }
 
     /**
@@ -156,14 +159,15 @@ class SubmachineValidationTest {
     @Test
     void sg804AnExitClaimedFromItsNodeByAnOnFailureARecoveryOrAWatchRule() {
         List<TransitionOutline> edges = List.of(
-                action("NEW", "CHARGE", "PAID", Optional.of("CANCEL"), "DECLINE", "DECLINE", "CANCEL"),
-                move("NEW", "DECLINE", "PAYMENT_DECLINED"),
-                action("NEW", "CANCEL", "CANCELLED", Optional.of("DECLINE")),
-                move("PAID", "SHIP", "SHIPPED"), move("PAYMENT_DECLINED", "RETRY", "NEW"),
-                move("PAYMENT_DECLINED", "CANCEL", "CANCELLED"));
-        List<WatchOutline> watches = List.of(NamedOutlines.watch("NEW", List.of("CANCEL", "CHARGE", "CANCEL")));
+                recovering(NEW, CHARGE, PAID, TransitionKind.ACTION, Optional.of(CANCEL), DECLINE, DECLINE, CANCEL),
+                move(NEW, DECLINE, PAYMENT_DECLINED),
+                action(NEW, CANCEL, CANCELLED, Optional.of(DECLINE)),
+                move(PAID, SHIP, SHIPPED), move(PAYMENT_DECLINED, RETRY, NEW),
+                move(PAYMENT_DECLINED, CANCEL, CANCELLED));
+        List<WatchOutline> watches = List.of(new WatchOutline(NEW, List.of(CANCEL, CHARGE, CANCEL)));
         MachineOutline outline = outline(edges, watches,
-                payments("NEW", exit("CAPTURED", "CHARGE"), exit("DECLINED", "DECLINE"), exit("VOIDED", "CANCEL")));
+                payments(NEW, new ExitOutline(CAPTURED, CHARGE), new ExitOutline(DECLINED, DECLINE),
+                        new ExitOutline(VOIDED, CANCEL)));
         assertEquals(List.of(
                         new Problem(DiagnosticCode.SG804,
                                 "Order/OrderStatus.NEW: CHARGE is an exit of its sub-machine and cannot be"
@@ -189,13 +193,14 @@ class SubmachineValidationTest {
     /** The same identifiers claimed from a state that holds no binding are no exit there. */
     @Test
     void anExitIsReservedFromItsOwnNodeOnly() {
-        List<TransitionOutline> edges = List.of(move("NEW", "CHARGE", "PAID"),
-                move("NEW", "DECLINE", "PAYMENT_DECLINED"), move("NEW", "CANCEL", "CANCELLED"),
-                move("PAID", "SHIP", "SHIPPED"), action("PAYMENT_DECLINED", "RETRY", "NEW", Optional.of("CANCEL")),
-                move("PAYMENT_DECLINED", "CANCEL", "CANCELLED"));
-        List<WatchOutline> watches = List.of(NamedOutlines.watch("PAYMENT_DECLINED", List.of("CANCEL")));
+        List<TransitionOutline> edges = List.of(move(NEW, CHARGE, PAID),
+                move(NEW, DECLINE, PAYMENT_DECLINED), move(NEW, CANCEL, CANCELLED),
+                move(PAID, SHIP, SHIPPED), action(PAYMENT_DECLINED, RETRY, NEW, Optional.of(CANCEL)),
+                move(PAYMENT_DECLINED, CANCEL, CANCELLED));
+        List<WatchOutline> watches = List.of(new WatchOutline(PAYMENT_DECLINED, List.of(CANCEL)));
         assertEquals(List.of(), MachineOutlineValidator.validate(outline(edges, watches,
-                payments("NEW", exit("CAPTURED", "CHARGE"), exit("DECLINED", "DECLINE"), exit("VOIDED", "CANCEL")))));
+                payments(NEW, new ExitOutline(CAPTURED, CHARGE), new ExitOutline(DECLINED, DECLINE),
+                        new ExitOutline(VOIDED, CANCEL)))));
     }
 
     /** Problems of two bindings are sorted by the index of their node, whatever the order of the bindings. */
@@ -208,8 +213,8 @@ class SubmachineValidationTest {
                         new Problem(DiagnosticCode.SG801,
                                 "Order/OrderStatus.PAYMENT_DECLINED: the terminal DECLINED of"
                                 + " Payment/PaymentStatus has no exit")),
-                validate(payments("PAYMENT_DECLINED", exit("CAPTURED", "RETRY"), exit("VOIDED", "CANCEL")),
-                        payments("NEW", exit("CAPTURED", "CHARGE"), exit("DECLINED", "DECLINE"))));
+                validate(payments(PAYMENT_DECLINED, new ExitOutline(CAPTURED, RETRY), new ExitOutline(VOIDED, CANCEL)),
+                        payments(NEW, new ExitOutline(CAPTURED, CHARGE), new ExitOutline(DECLINED, DECLINE))));
     }
 
     /**
@@ -219,31 +224,35 @@ class SubmachineValidationTest {
     @Test
     void theOutlineRefusesAnUnknownBoundStateOrExitIdentifierButNotTheChildsStates() {
         IllegalArgumentException state = assertThrows(IllegalArgumentException.class,
-                () -> outline(edges(), List.of(), payments("PAYING", exit("CAPTURED", "CHARGE"))));
+                () -> outline(edges(), List.of(),
+                        payments(new StateName("PAYING"), new ExitOutline(CAPTURED, CHARGE))));
         assertEquals("Order/OrderStatus: submachine.state PAYING is not one of [NEW, PAID, PAYMENT_DECLINED, SHIPPED,"
                 + " CANCELLED]", state.getMessage());
         IllegalArgumentException identifier = assertThrows(IllegalArgumentException.class,
-                () -> outline(edges(), List.of(), payments("NEW", exit("CAPTURED", "REFUND"))));
+                () -> outline(edges(), List.of(),
+                        payments(NEW, new ExitOutline(CAPTURED, new TransitionName("REFUND")))));
         assertEquals("Order/OrderStatus: submachine.exit REFUND is not one of [CHARGE, DECLINE, RETRY, SHIP, CANCEL]",
                 identifier.getMessage());
-        MachineOutline foreign = outline(edges(), List.of(), NamedOutlines.submachine("NEW", PAYMENTS,
-                List.of("NEW", "SETTLED"), List.of(exit("SETTLED", "CHARGE"), exit("NEW", "CANCEL"))));
-        assertEquals(List.of(NamedOutlines.submachine("NEW", PAYMENTS, List.of("NEW", "SETTLED"),
-                List.of(exit("SETTLED", "CHARGE"), exit("NEW", "CANCEL")))), foreign.submachines());
+        StateName settled = new StateName("SETTLED");
+        MachineOutline foreign = outline(edges(), List.of(), new SubmachineOutline(NEW, PAYMENTS,
+                List.of(NEW, settled), List.of(new ExitOutline(settled, CHARGE), new ExitOutline(NEW, CANCEL))));
+        assertEquals(List.of(new SubmachineOutline(NEW, PAYMENTS, List.of(NEW, settled),
+                List.of(new ExitOutline(settled, CHARGE), new ExitOutline(NEW, CANCEL)))), foreign.submachines());
     }
 
     @Test
     void aSubmachineOutlineKeepsReadOnlyCopiesAndAnOutlineWithoutOneHoldsNone() {
-        List<String> terminals = new ArrayList<>(PAYMENT_TERMINALS);
-        List<ExitOutline> exits = new ArrayList<>(List.of(exit("CAPTURED", "CHARGE"), exit("CAPTURED", "CHARGE")));
-        SubmachineOutline binding = NamedOutlines.submachine("NEW", PAYMENTS, terminals, exits);
+        List<StateName> terminals = new ArrayList<>(PAYMENT_TERMINALS);
+        ExitOutline captured = new ExitOutline(CAPTURED, CHARGE);
+        List<ExitOutline> exits = new ArrayList<>(List.of(captured, captured));
+        SubmachineOutline binding = new SubmachineOutline(NEW, PAYMENTS, terminals, exits);
         terminals.clear();
         exits.clear();
-        assertEquals(NamedOutlines.states(PAYMENT_TERMINALS), binding.childTerminals());
-        assertEquals(List.of(exit("CAPTURED", "CHARGE"), exit("CAPTURED", "CHARGE")), binding.exits());
-        assertThrows(UnsupportedOperationException.class, () -> binding.exits().add(exit("VOIDED", "CANCEL")));
-        MachineOutline plain = NamedOutlines.machine(ORDERS, STATES, CATALOG, "NEW", Set.of("SHIPPED", "CANCELLED"),
-                Set.of("PAYMENT_DECLINED"), edges(), policies(), List.of());
+        assertEquals(PAYMENT_TERMINALS, binding.childTerminals());
+        assertEquals(List.of(captured, captured), binding.exits());
+        assertThrows(UnsupportedOperationException.class, () -> binding.exits().add(new ExitOutline(VOIDED, CANCEL)));
+        MachineOutline plain = new MachineOutline(ORDERS, STATES, CATALOG, NEW, Set.of(SHIPPED, CANCELLED),
+                Set.of(PAYMENT_DECLINED), edges(), OutlineParts.policies(STATES), List.of());
         assertEquals(List.of(), plain.submachines());
     }
 }

@@ -32,6 +32,8 @@ import org.junit.jupiter.api.function.Executable;
 class AutomaticDslRefusalTest {
 
     private static final String WHERE = "DRAFT -SUBMIT-> REVIEW";
+    private static final String FOREIGN_IDENTIFIER =
+            RefusalTexts.FOREIGN_TRANSITION + DocTransition.class.getName() + ": ELSEWHERE";
 
     private static final TransitionAction<Doc, DocStatus, DocTransition> SUCCEEDS =
             (TransitionContext<Doc, DocStatus, DocTransition> context) -> ActionOutcome.ok();
@@ -48,7 +50,7 @@ class AutomaticDslRefusalTest {
 
     /** The edge DRAFT -SUBMIT-> REVIEW with an action, still open. */
     private static TransitionBuilder<Doc, DocStatus, DocTransition> submit() {
-        return base().transition(SUBMIT, DRAFT, REVIEW).action("submit", SUCCEEDS);
+        return base().transition(SUBMIT, DRAFT, REVIEW).action(CallbackNames.SUBMIT.value(), SUCCEEDS);
     }
 
     /** The message of the NullPointerException that {@code call} throws. */
@@ -75,7 +77,7 @@ class AutomaticDslRefusalTest {
         assertEquals("state must belong to " + DocStatus.class.getName() + ": ELSEWHERE",
                 assertThrows(IllegalArgumentException.class,
                         () -> raw.automaticOrder(Foreign.ELSEWHERE, List.of(SUBMIT))).getMessage());
-        assertEquals("transition must belong to " + DocTransition.class.getName() + ": ELSEWHERE",
+        assertEquals(FOREIGN_IDENTIFIER,
                 assertThrows(IllegalArgumentException.class,
                         () -> raw.automaticOrder(DRAFT, List.of(SUBMIT, Foreign.ELSEWHERE))).getMessage());
     }
@@ -83,13 +85,13 @@ class AutomaticDslRefusalTest {
     @Test
     void automaticOrderIsRefusedOnceTheGraphIsBuilt() {
         GraphBuilder<Doc, DocStatus, DocTransition> builder = base()
-                .statePolicy(DRAFT, "a draft is submitted").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+                .statePolicy(DRAFT, DocReasons.DRAFT_SUBMITTED).statePolicy(REVIEW, DocReasons.REVIEW_PUBLISHED)
+                .statePolicy(PUBLISHED, DocReasons.PUBLICATION_ARCHIVED)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition();
         builder.build();
-        assertEquals("build() was already called on the graph Doc/DocStatus",
+        assertEquals(RefusalTexts.DOC_GRAPH_ALREADY_BUILT,
                 assertThrows(IllegalStateException.class, () -> builder.automaticOrder(DRAFT, List.of(SUBMIT)))
                         .getMessage());
     }
@@ -123,7 +125,7 @@ class AutomaticDslRefusalTest {
                 () -> raw.recoverAndContinue(Declined.class, Foreign.ELSEWHERE, IllegalStateException.class),
                 () -> raw.recoverAndContinue(Declined.class, Foreign.ELSEWHERE, List.of()));
         for (Executable call : calls) {
-            assertEquals("transition must belong to " + DocTransition.class.getName() + ": ELSEWHERE",
+            assertEquals(FOREIGN_IDENTIFIER,
                     assertThrows(IllegalArgumentException.class, call).getMessage());
         }
     }

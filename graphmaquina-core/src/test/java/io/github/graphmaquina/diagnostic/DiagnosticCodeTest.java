@@ -46,6 +46,8 @@ class DiagnosticCodeTest {
      */
     private static final Pattern COMMENT = Pattern.compile("^\\s*(//|/\\*(?!.*\\*/\\s*\\S)|(?!.*\\*/\\s*\\S)\\*)");
     private static final String TEXT_BLOCK_DELIMITER = "\"\"\"";
+    /** The source that the offending lines of these tests are said to come from. */
+    private static final Place HERE = new Place("here");
     private static final String SPELLS = " spells a code: take it from its DiagnosticCode constant";
     /** Numbers once used and then removed, from the repository's history; they have no constant to name. */
     private static final Set<Integer> RETIRED = Set.of(101, 104, 501, 506, 609);
@@ -53,9 +55,9 @@ class DiagnosticCodeTest {
     private static final String ENUM_SOURCE =
             "graphmaquina-core/src/main/java/io/github/graphmaquina/diagnostic/DiagnosticCode.java";
     private static final Set<String> REGISTERED = registered();
-    /** A registered code, assembled so that this file spells none itself. */
-    private static final String HELD = "SG" + "602";
-    /** A code the enum does not hold, assembled likewise. */
+    /** A registered code. */
+    private static final String HELD = DiagnosticCode.SG602.name();
+    /** A code the enum does not hold, assembled so that this file spells no code outside the enum. */
     private static final String UNHELD = "SG" + "999";
 
     @Test
@@ -80,7 +82,8 @@ class DiagnosticCodeTest {
     void everyJavaSourceNamesCodesOnlyThroughTheEnumAndMentionsOnlyRegisteredOnes() throws IOException {
         List<String> offences = new ArrayList<>();
         for (Path source : javaSources()) {
-            offences.addAll(offences(repository().relativize(source).toString(), Files.readAllLines(source, UTF_8)));
+            offences.addAll(offences(new Place(repository().relativize(source).toString()),
+                    Files.readAllLines(source, UTF_8)));
         }
         assertEquals(List.of(), offences);
     }
@@ -98,7 +101,7 @@ class DiagnosticCodeTest {
                 "    package fx; /** Entity of the # fixture. */",
                 "assertEquals(XDiagnosticCode.#.name(), code);",
                 "assertEquals(\"x\" + DiagnosticCode.# + \"#\", code);")) {
-            assertEquals(List.of("here" + SPELLS), offences("here", line, false), line);
+            assertEquals(List.of(HERE + SPELLS), offences(HERE, line, false), line);
         }
     }
 
@@ -114,7 +117,7 @@ class DiagnosticCodeTest {
                 "    // # is named in prose.",
                 "    /* # is named in prose. */",
                 "    /** # is named in prose. */")) {
-            assertEquals(List.of(), offences("here", line, false), line);
+            assertEquals(List.of(), offences(HERE, line, false), line);
         }
     }
 
@@ -122,33 +125,33 @@ class DiagnosticCodeTest {
     void everyLineOfATextBlockIsCodeWhateverItStartsWith() {
         List<String> source = lines("String text = \"\"\"", "    * #", "    // #", "    package fx; #", "    \"\"\";",
                 "// #");
-        assertEquals(List.of("here:2" + SPELLS, "here:3" + SPELLS, "here:4" + SPELLS), offences("here", source));
+        assertEquals(List.of("here:2" + SPELLS, "here:3" + SPELLS, "here:4" + SPELLS), offences(HERE, source));
     }
 
     @Test
     void aCommentLineNamingTheDelimiterOpensNoTextBlockAndAnUnclosedOneIsReported() {
         assertEquals(List.of("here:2" + SPELLS),
-                offences("here", lines("// a text block opens with \"\"\"", "String text = \"#\";")));
+                offences(HERE, lines("// a text block opens with \"\"\"", "String text = \"#\";")));
         assertEquals(List.of("here ends inside a text block: the guard cannot tell its lines from comments"),
-                offences("here", lines("String text = \"\"\"", "    body")));
+                offences(HERE, lines("String text = \"\"\"", "    body")));
     }
 
     @Test
     void aCodeTheEnumDoesNotHoldIsMentionedEvenInACommentLine() {
         assertEquals(List.of("here mentions " + UNHELD + ", which DiagnosticCode does not hold"),
-                offences("here", "    // " + UNHELD + " is named in prose.", false));
+                offences(HERE, "    // " + UNHELD + " is named in prose.", false));
     }
 
     /**
      * The offences of the {@code lines} of the source that {@code source} names: a line inside a text block is code,
      * and a source that ends inside one is an offence too, since its comment lines could not be told from its code.
      */
-    private static List<String> offences(String source, List<String> lines) {
+    private static List<String> offences(Place source, List<String> lines) {
         List<String> found = new ArrayList<>();
         boolean insideTextBlock = false;
         for (int index = 0; index < lines.size(); index++) {
             String line = lines.get(index);
-            found.addAll(offences(source + ":" + (index + 1), line, insideTextBlock));
+            found.addAll(offences(new Place(source + ":" + (index + 1)), line, insideTextBlock));
             insideTextBlock ^= togglesTextBlock(line, insideTextBlock);
         }
         if (insideTextBlock) {
@@ -157,7 +160,7 @@ class DiagnosticCodeTest {
         return found;
     }
 
-    private static List<String> offences(String where, String line, boolean insideTextBlock) {
+    private static List<String> offences(Place where, String line, boolean insideTextBlock) {
         List<String> found = new ArrayList<>();
         boolean comment = !insideTextBlock && COMMENT.matcher(line).find();
         if (!comment && CODE.matcher(FROM_ENUM.matcher(line).replaceAll("")).find()) {
@@ -213,5 +216,14 @@ class DiagnosticCodeTest {
 
     private static Path repository() {
         return Path.of(System.getProperty("graphmaquina.repository"));
+    }
+
+    /** Where a line is: a source, or a source and the number of one of its lines. It prints as its text alone. */
+    private record Place(String text) {
+
+        @Override
+        public String toString() {
+            return text;
+        }
     }
 }

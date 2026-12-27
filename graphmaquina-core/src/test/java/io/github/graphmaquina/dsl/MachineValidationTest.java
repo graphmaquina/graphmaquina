@@ -44,9 +44,9 @@ class MachineValidationTest {
 
     private static GraphBuilder<Doc, DocStatus, DocTransition> policies(
             GraphBuilder<Doc, DocStatus, DocTransition> builder) {
-        return builder.statePolicy(DRAFT, "a draft is submitted or discarded")
-                .statePolicy(REVIEW, "in review it is published or sent back")
-                .statePolicy(PUBLISHED, "published only archives");
+        return builder.statePolicy(DRAFT, DocReasons.DRAFT_SUBMITTED_OR_DISCARDED)
+                .statePolicy(REVIEW, DocReasons.IN_REVIEW)
+                .statePolicy(PUBLISHED, DocReasons.PUBLISHED_ONLY_ARCHIVES);
     }
 
     private static GraphBuilder<Doc, DocStatus, DocTransition> base() {
@@ -269,7 +269,7 @@ class MachineValidationTest {
     @Test
     void sg701EveryStateNeedsAPolicyAndSg702ForbidsRejectingWhatItDeclares() {
         InvalidGraphException missing = failing(StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted")
+                .statePolicy(DRAFT, DocReasons.DRAFT_SUBMITTED)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).action(new Publish()).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition());
@@ -277,7 +277,7 @@ class MachineValidationTest {
         assertTrue(missing.problems().get(0).message().contains("REVIEW declares no rejection policy"));
 
         InvalidGraphException conflict = failing(policies(StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED))
-                .reject(REVIEW, PUBLISH, "not yet")
+                .reject(REVIEW, PUBLISH, DocReasons.NOT_YET)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).action(new Publish()).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition());

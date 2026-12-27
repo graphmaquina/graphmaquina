@@ -1,5 +1,9 @@
 package io.github.graphmaquina.internal;
 
+import static io.github.graphmaquina.internal.FlowSamples.BATCH;
+import static io.github.graphmaquina.internal.FlowSamples.BATCH_ID;
+import static io.github.graphmaquina.internal.FlowSamples.COUNT;
+import static io.github.graphmaquina.internal.FlowSamples.NULL_KEY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -19,9 +23,6 @@ import org.junit.jupiter.api.Test;
  */
 class UnboundFlowTest {
 
-    private static final FlowKey<String> BATCH = FlowKey.of("batch", String.class);
-    private static final FlowKey<Integer> COUNT = FlowKey.of("count", Integer.class);
-
     @Test
     void anUnboundFlowStartsEmptyAndHasNoEntity() {
         UnboundFlow flow = new UnboundFlow();
@@ -36,7 +37,7 @@ class UnboundFlowTest {
     @Test
     void anUnboundFlowHasNoTrail() {
         UnboundFlow flow = new UnboundFlow();
-        flow.put(BATCH, "b-1");
+        flow.put(BATCH, BATCH_ID);
         assertEquals(List.of(), flow.trail());
         assertThrows(UnsupportedOperationException.class, () -> flow.trail().clear());
     }
@@ -45,9 +46,9 @@ class UnboundFlowTest {
     @Test
     void anUnboundFlowPutsReadsAndRemovesValues() {
         UnboundFlow flow = new UnboundFlow();
-        flow.put(BATCH, "b-1");
+        flow.put(BATCH, BATCH_ID);
         flow.put(COUNT, 2);
-        assertEquals(Optional.of("b-1"), flow.get(BATCH));
+        assertEquals(Optional.of(BATCH_ID), flow.get(BATCH));
         assertEquals(Optional.of(2), flow.get(COUNT));
         assertEquals(List.of(BATCH, COUNT), List.copyOf(flow.keys()));
         flow.put(BATCH, "b-2");
@@ -59,7 +60,7 @@ class UnboundFlowTest {
         assertEquals(List.of(COUNT, BATCH), List.copyOf(before));
         assertThrows(UnsupportedOperationException.class, () -> before.add(COUNT));
         assertFalse(flow.keys().iterator().next().visible());
-        flow.put(FlowKey.visible("batch", String.class), "b-3");
+        flow.put(FlowKey.visible(BATCH.name(), String.class), "b-3");
         assertTrue(flow.keys().iterator().next().visible());
         assertEquals(Optional.of("b-3"), flow.get(BATCH));
     }
@@ -69,14 +70,11 @@ class UnboundFlowTest {
         UnboundFlow flow = new UnboundFlow();
         @SuppressWarnings("unchecked")
         FlowKey<Object> loose = (FlowKey<Object>) (FlowKey<?>) BATCH;
-        assertEquals("key is marked non-null but is null",
-                assertThrows(NullPointerException.class, () -> flow.get(null)).getMessage());
-        assertEquals("key is marked non-null but is null",
-                assertThrows(NullPointerException.class, () -> flow.put(null, "b-1")).getMessage());
+        assertEquals(NULL_KEY, assertThrows(NullPointerException.class, () -> flow.get(null)).getMessage());
+        assertEquals(NULL_KEY, assertThrows(NullPointerException.class, () -> flow.put(null, BATCH_ID)).getMessage());
         assertEquals("value is marked non-null but is null",
                 assertThrows(NullPointerException.class, () -> flow.put(BATCH, null)).getMessage());
-        assertEquals("key is marked non-null but is null",
-                assertThrows(NullPointerException.class, () -> flow.remove(null)).getMessage());
+        assertEquals(NULL_KEY, assertThrows(NullPointerException.class, () -> flow.remove(null)).getMessage());
         assertEquals("Cannot cast java.lang.Integer to java.lang.String",
                 assertThrows(ClassCastException.class, () -> flow.put(loose, 5)).getMessage());
         assertEquals("type is marked non-null but is null",
@@ -90,10 +88,10 @@ class UnboundFlowTest {
     @Test
     void anyThreadCanUseAnUnboundFlow() throws InterruptedException {
         UnboundFlow flow = new UnboundFlow();
-        Thread other = new Thread(() -> flow.put(BATCH, "b-1"));
+        Thread other = new Thread(() -> flow.put(BATCH, BATCH_ID));
         other.start();
         other.join();
-        assertEquals(Optional.of("b-1"), flow.get(BATCH));
+        assertEquals(Optional.of(BATCH_ID), flow.get(BATCH));
         flow.remove(BATCH);
         assertEquals(Set.of(), flow.keys());
     }
@@ -105,10 +103,10 @@ class UnboundFlowTest {
         UnboundFlow second = new UnboundFlow();
         assertEquals(first, second);
         assertEquals(first.hashCode(), second.hashCode());
-        first.put(BATCH, "b-1");
+        first.put(BATCH, BATCH_ID);
         assertNotEquals(first, second);
         second.put(COUNT, 1);
-        second.put(BATCH, "b-1");
+        second.put(BATCH, BATCH_ID);
         first.put(COUNT, 1);
         assertEquals(first, second);
         assertEquals(first.hashCode(), second.hashCode());

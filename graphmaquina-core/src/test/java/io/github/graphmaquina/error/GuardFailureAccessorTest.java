@@ -1,5 +1,6 @@
 package io.github.graphmaquina.error;
 
+import static io.github.graphmaquina.dsl.DocSamples.doc;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
@@ -22,6 +23,7 @@ import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
+import io.github.graphmaquina.dsl.DocReasons;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.fixtures.Doc;
@@ -43,6 +45,7 @@ import org.junit.jupiter.api.Test;
  */
 class GuardFailureAccessorTest {
 
+    private static final GuardName KYC_READY = new GuardName("kycReady");
     private static final RuntimeException KYC_DOWN = new IllegalStateException("kyc unavailable");
 
     private static StateMachine<Doc, DocStatus, DocTransition> machine(
@@ -57,7 +60,7 @@ class GuardFailureAccessorTest {
 
     private static StateMachine<Doc, DocStatus, DocTransition> throwingGuard() {
         return machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard("kycReady", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(KYC_READY.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     throw KYC_DOWN;
                 }));
     }
@@ -65,11 +68,11 @@ class GuardFailureAccessorTest {
     @Test
     void aSyncGuardThatThrowsGivesItsThrowable() {
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> throwingGuard().execute(new Doc("1", DRAFT), SUBMIT));
+                () -> throwingGuard().execute(doc(DRAFT), SUBMIT));
 
         assertEquals(CallPhase.GUARD, abort.phase());
         assertSame(KYC_DOWN, abort.guardFailure().orElseThrow());
-        assertEquals(new GuardName("kycReady"), abort.guard().orElseThrow());
+        assertEquals(KYC_READY, abort.guard().orElseThrow());
     }
 
     @Test
@@ -81,7 +84,7 @@ class GuardFailureAccessorTest {
                 Duration.ofSeconds(10));
 
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> machine.execute(doc(DRAFT), SUBMIT));
 
         assertSame(KYC_DOWN, abort.guardFailure().orElseThrow());
     }
@@ -89,10 +92,10 @@ class GuardFailureAccessorTest {
     @Test
     void aCheckWhoseGuardThrowsGivesItsThrowable() {
         EligibilityCheckException failure = assertThrows(EligibilityCheckException.class,
-                () -> throwingGuard().eligibility(new Doc("1", DRAFT), SUBMIT));
+                () -> throwingGuard().eligibility(doc(DRAFT), SUBMIT));
 
         assertSame(KYC_DOWN, failure.guardFailure().orElseThrow());
-        assertEquals(new GuardName("kycReady"), failure.guard().orElseThrow());
+        assertEquals(KYC_READY, failure.guard().orElseThrow());
     }
 
     @Test
@@ -100,9 +103,9 @@ class GuardFailureAccessorTest {
         Doc peer = new Doc("2", REVIEW);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT)
                 .terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+                .statePolicy(DRAFT, DocReasons.DRAFT_SUBMITTED_OR_DISCARDED)
+                .statePolicy(REVIEW, DocReasons.REVIEW_PUBLISHED)
+                .statePolicy(PUBLISHED, DocReasons.PUBLICATION_ARCHIVED)
                 .transition(SUBMIT, DRAFT, REVIEW)
                 .action("publishPeer", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     ctx.cascade(DOCS, peer, PUBLISH);
@@ -111,7 +114,7 @@ class GuardFailureAccessorTest {
                 .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                .guard("kycReady", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(KYC_READY.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     throw KYC_DOWN;
                 })
                 .endTransition()
@@ -120,7 +123,7 @@ class GuardFailureAccessorTest {
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(graph).of(DOCS);
 
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> machine.execute(doc(DRAFT), SUBMIT));
 
         assertSame(KYC_DOWN, abort.guardFailure().orElseThrow());
     }
@@ -141,11 +144,11 @@ class GuardFailureAccessorTest {
                 Duration.ofMillis(50));
 
         assertTrue(assertThrows(TransitionAbortedException.class,
-                () -> nullVerdict.execute(new Doc("1", DRAFT), SUBMIT)).guardFailure().isEmpty());
+                () -> nullVerdict.execute(doc(DRAFT), SUBMIT)).guardFailure().isEmpty());
         assertTrue(assertThrows(TransitionAbortedException.class,
-                () -> nullStage.execute(new Doc("1", DRAFT), SUBMIT)).guardFailure().isEmpty());
+                () -> nullStage.execute(doc(DRAFT), SUBMIT)).guardFailure().isEmpty());
         assertTrue(assertThrows(TransitionAbortedException.class,
-                () -> pending.execute(new Doc("1", DRAFT), SUBMIT)).guardFailure().isEmpty());
+                () -> pending.execute(doc(DRAFT), SUBMIT)).guardFailure().isEmpty());
         StateMachine<Doc, DocStatus, DocTransition> interrupted = timed(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .asyncGuard("pending", (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
@@ -154,7 +157,7 @@ class GuardFailureAccessorTest {
         Thread.currentThread().interrupt();
         try {
             assertTrue(assertThrows(TransitionAbortedException.class,
-                    () -> interrupted.execute(new Doc("1", DRAFT), SUBMIT)).guardFailure().isEmpty());
+                    () -> interrupted.execute(doc(DRAFT), SUBMIT)).guardFailure().isEmpty());
         } finally {
             Thread.interrupted();
         }
@@ -169,7 +172,7 @@ class GuardFailureAccessorTest {
                         }));
 
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> machine.execute(doc(DRAFT), SUBMIT));
 
         assertEquals(CallPhase.ACTION, abort.phase());
         assertTrue(abort.guardFailure().isEmpty());

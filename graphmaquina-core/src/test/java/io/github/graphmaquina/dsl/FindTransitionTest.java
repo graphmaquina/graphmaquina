@@ -68,7 +68,7 @@ class FindTransitionTest {
         assertEquals("state must belong to " + DocStatus.class.getName() + ": START", state.getMessage());
         IllegalArgumentException transition = assertThrows(IllegalArgumentException.class,
                 () -> raw.findTransition(DocStatus.DRAFT, HubStep.GO1));
-        assertEquals("transition must belong to " + DocTransition.class.getName() + ": GO1",
+        assertEquals(RefusalTexts.FOREIGN_TRANSITION + DocTransition.class.getName() + ": GO1",
                 transition.getMessage());
         IllegalArgumentException stateFirst = assertThrows(IllegalArgumentException.class,
                 () -> raw.findTransition(Hub.START, HubStep.GO1));

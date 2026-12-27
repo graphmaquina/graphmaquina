@@ -1,10 +1,15 @@
 package io.github.graphmaquina.dsl;
 
+import static io.github.graphmaquina.dsl.OutlineParts.action;
+import static io.github.graphmaquina.dsl.OutlineParts.move;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.TransitionKind;
+import io.github.graphmaquina.name.MachineName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,22 +29,46 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class MachineOutlineConstructionTest {
 
-    private static final String NAME = "M";
-    private static final List<String> STATES = List.of("A", "B");
-    private static final List<String> CATALOG = List.of("Z", "X");
+    private static final MachineName NAME = new MachineName("M");
+    private static final StateName A = new StateName("A");
+    private static final StateName B = new StateName("B");
+    private static final TransitionName Z = new TransitionName("Z");
+    private static final TransitionName X = new TransitionName("X");
+    private static final List<StateName> STATES = List.of(A, B);
+    private static final List<TransitionName> CATALOG = List.of(Z, X);
+    private static final String OTHERWISE = "why";
+    private static final String REJECTED = "reason";
+    private static final String STATES_REFUSED = "M: states must be non-empty and distinct";
 
-    private static TransitionOutline edge(String from, String transition, String to) {
-        return NamedOutlines.edge(from, transition, to, TransitionKind.MOVE, Optional.empty());
+    /** States that no outline declares, here or in {@link MachineOutlineValidatorTest}. */
+    static final class NoState {
+        static final StateName NOPE = new StateName("NOPE");
+        static final StateName ALSO_NOPE = new StateName("ALSO_NOPE");
+        static final StateName NOPE1 = new StateName("NOPE1");
+        static final StateName NOPE2 = new StateName("NOPE2");
+        static final StateName NOPE_TO = new StateName("NOPE_TO");
+        static final StateName NOPE_STATE = new StateName("NOPE_STATE");
+        static final StateName NOPE_POLICY_STATE = new StateName("NOPE_POLICY_STATE");
+        static final StateName NOPE_WATCH_STATE = new StateName("NOPE_WATCH_STATE");
+
+        private NoState() { }
     }
 
-    private static TransitionOutline edgeWithFailure(String from, String transition, String to, String onFailure) {
-        return NamedOutlines.edge(from, transition, to, TransitionKind.ACTION, Optional.of(onFailure));
+    /** Transitions that no outline declares, here or in {@link MachineOutlineValidatorTest}. */
+    static final class NoTransition {
+        static final TransitionName NOPE = new TransitionName("NOPE");
+        static final TransitionName MISSING = new TransitionName("MISSING");
+        static final TransitionName NOPE_ID = new TransitionName("NOPE_ID");
+        static final TransitionName NOPE_FAIL = new TransitionName("NOPE_FAIL");
+        static final TransitionName NOPE_RECOVERY = new TransitionName("NOPE_RECOVERY");
+        static final TransitionName NOPE_REJECT = new TransitionName("NOPE_REJECT");
+        static final TransitionName NOPE_TRANSITION = new TransitionName("NOPE_TRANSITION");
+
+        private NoTransition() { }
     }
 
-    private static TransitionOutline edgeWithRecoveries(String from, String transition, String to,
-            String... recoveries) {
-        return NamedOutlines.edge(from, transition, to, TransitionKind.ACTION, Optional.empty(),
-                List.of(recoveries), false, false, false, List.of());
+    private static TransitionOutline edgeWithRecoveries(TransitionName... recoveries) {
+        return OutlineParts.recovering(A, Z, B, TransitionKind.ACTION, Optional.empty(), recoveries);
     }
 
     private static void assertRejected(String expectedMessage, Executable call) {
@@ -51,124 +80,125 @@ class MachineOutlineConstructionTest {
 
     @Test
     void emptyStatesAreRejected() {
-        assertRejected("M: states must be non-empty and distinct",
-                () -> NamedOutlines.machine(NAME, List.of(), List.of(),
-                "A", Set.of(), Set.of(), List.of(), List.of(), List.of()));
+        assertRejected(STATES_REFUSED,
+                () -> new MachineOutline(NAME, List.of(), List.of(),
+                A, Set.of(), Set.of(), List.of(), List.of(), List.of()));
     }
 
     @Test
     void duplicateStatesAreRejected() {
-        assertRejected("M: states must be non-empty and distinct", () -> NamedOutlines.machine(NAME, List.of("A", "A"),
-                List.of(), "A", Set.of(), Set.of(), List.of(), List.of(), List.of()));
+        assertRejected(STATES_REFUSED, () -> new MachineOutline(NAME, List.of(A, A),
+                List.of(), A, Set.of(), Set.of(), List.of(), List.of(), List.of()));
     }
 
     @Test
     void duplicateCatalogIsRejected() {
-        assertRejected("M: transition identifiers must be distinct", () -> NamedOutlines.machine(NAME, STATES,
-                List.of("X", "X"), "A", Set.of(), Set.of(), List.of(), List.of(), List.of()));
+        assertRejected("M: transition identifiers must be distinct", () -> new MachineOutline(NAME, STATES,
+                List.of(X, X), A, Set.of(), Set.of(), List.of(), List.of(), List.of()));
     }
 
     // --- unknown references, each isolated so no other check can pre-empt it -----------------------------------
 
     @Test
     void unknownInitialIsRejected() {
-        assertRejected("M: initial NOPE is not one of [A, B]", () -> NamedOutlines.machine(NAME, STATES, CATALOG,
-                "NOPE", Set.of(), Set.of(), List.of(), List.of(), List.of()));
+        assertRejected("M: initial NOPE is not one of [A, B]", () -> new MachineOutline(NAME, STATES, CATALOG,
+                NoState.NOPE, Set.of(), Set.of(), List.of(), List.of(), List.of()));
     }
 
     @Test
     void unknownTerminalIsRejected() {
-        assertRejected("M: terminal NOPE is not one of [A, B]", () -> NamedOutlines.machine(NAME, STATES, CATALOG, "A",
-                Set.of("NOPE"), Set.of(), List.of(), List.of(), List.of()));
+        assertRejected("M: terminal NOPE is not one of [A, B]", () -> new MachineOutline(NAME, STATES, CATALOG, A,
+                Set.of(NoState.NOPE), Set.of(), List.of(), List.of(), List.of()));
     }
 
     @Test
     void unknownCycleAllowedIsRejected() {
-        assertRejected("M: allowsCycle NOPE is not one of [A, B]", () -> NamedOutlines.machine(NAME, STATES, CATALOG,
-                "A", Set.of(), Set.of("NOPE"), List.of(), List.of(), List.of()));
+        assertRejected("M: allowsCycle NOPE is not one of [A, B]", () -> new MachineOutline(NAME, STATES, CATALOG,
+                A, Set.of(), Set.of(NoState.NOPE), List.of(), List.of(), List.of()));
     }
 
     @Test
     void unknownTransitionFromIsRejected() {
-        assertRejected("M: transition.from NOPE is not one of [A, B]", () -> NamedOutlines.machine(NAME, STATES,
-                CATALOG, "A", Set.of(), Set.of(), List.of(edge("NOPE", "Z", "A")), List.of(), List.of()));
+        assertRejected("M: transition.from NOPE is not one of [A, B]", () -> new MachineOutline(NAME, STATES,
+                CATALOG, A, Set.of(), Set.of(), List.of(move(NoState.NOPE, Z, A)), List.of(), List.of()));
     }
 
     @Test
     void unknownTransitionToIsRejected() {
-        assertRejected("M: transition.to NOPE is not one of [A, B]", () -> NamedOutlines.machine(NAME, STATES, CATALOG,
-                "A", Set.of(), Set.of(), List.of(edge("A", "Z", "NOPE")), List.of(), List.of()));
+        assertRejected("M: transition.to NOPE is not one of [A, B]", () -> new MachineOutline(NAME, STATES, CATALOG,
+                A, Set.of(), Set.of(), List.of(move(A, Z, NoState.NOPE)), List.of(), List.of()));
     }
 
     @Test
     void unknownOnFailureIsRejected() {
-        assertRejected("M: transition.onFailure NOPE is not one of [Z, X]", () -> NamedOutlines.machine(NAME, STATES,
-                CATALOG, "A", Set.of(), Set.of(), List.of(edgeWithFailure("A", "Z", "B", "NOPE")), List.of(),
+        assertRejected("M: transition.onFailure NOPE is not one of [Z, X]", () -> new MachineOutline(NAME, STATES,
+                CATALOG, A, Set.of(), Set.of(), List.of(action(A, Z, B, Optional.of(NoTransition.NOPE))), List.of(),
                 List.of()));
     }
 
     @Test
     void unknownRecoveryTransitionIsRejected() {
-        assertRejected("M: transition.recovery NOPE is not one of [Z, X]", () -> NamedOutlines.machine(NAME, STATES,
-                CATALOG, "A", Set.of(), Set.of(), List.of(edgeWithRecoveries("A", "Z", "B", "X", "NOPE")), List.of(),
+        assertRejected("M: transition.recovery NOPE is not one of [Z, X]", () -> new MachineOutline(NAME, STATES,
+                CATALOG, A, Set.of(), Set.of(), List.of(edgeWithRecoveries(X, NoTransition.NOPE)), List.of(),
                 List.of()));
     }
 
     @Test
     void unknownContinuingRecoveryIsRejected() {
-        TransitionOutline edge = NamedOutlines.edge("A", "Z", "B", TransitionKind.ACTION, Optional.empty(),
-                List.of("X"), false, false, false, List.of("NOPE"));
-        assertRejected("M: transition.continuingRecovery NOPE is not one of [Z, X]", () -> NamedOutlines.machine(NAME,
-                STATES, CATALOG, "A", Set.of(), Set.of(), List.of(edge), List.of(), List.of()));
+        TransitionOutline edge = new TransitionOutline(A, Z, B, TransitionKind.ACTION, Optional.empty(),
+                List.of(X), false, false, false, List.of(NoTransition.NOPE));
+        assertRejected("M: transition.continuingRecovery NOPE is not one of [Z, X]", () -> new MachineOutline(NAME,
+                STATES, CATALOG, A, Set.of(), Set.of(), List.of(edge), List.of(), List.of()));
     }
 
     @Test
     void unknownAutomaticOrderStateIsRejected() {
-        assertRejected("M: automaticOrder.state NOPE is not one of [A, B]", () -> NamedOutlines.machine(NAME, STATES,
-                CATALOG, "A", Set.of(), Set.of(), List.of(), List.of(), List.of(), List.of(),
-                List.of(NamedOutlines.order("NOPE", List.of("Z")))));
+        assertRejected("M: automaticOrder.state NOPE is not one of [A, B]", () -> new MachineOutline(NAME, STATES,
+                CATALOG, A, Set.of(), Set.of(), List.of(), List.of(), List.of(), List.of(),
+                List.of(new AutomaticOrderOutline(NoState.NOPE, List.of(Z)))));
     }
 
     @Test
     void unknownAutomaticOrderTransitionIsRejected() {
         assertRejected("M: automaticOrder.transition NOPE is not one of [Z, X]",
-                () -> NamedOutlines.machine(NAME, STATES,
-                CATALOG, "A", Set.of(), Set.of(), List.of(), List.of(), List.of(), List.of(),
-                List.of(NamedOutlines.order("A", List.of("Z", "NOPE")))));
+                () -> new MachineOutline(NAME, STATES,
+                CATALOG, A, Set.of(), Set.of(), List.of(), List.of(), List.of(), List.of(),
+                List.of(new AutomaticOrderOutline(A, List.of(Z, NoTransition.NOPE)))));
     }
 
     @Test
     void unknownPolicyStateIsRejected() {
-        assertRejected("M: policy.state NOPE is not one of [A, B]", () -> NamedOutlines.machine(NAME, STATES, CATALOG,
-                "A", Set.of(), Set.of(), List.of(), List.of(NamedOutlines.policy("NOPE", "why", Map.of())), List.of()));
+        assertRejected("M: policy.state NOPE is not one of [A, B]", () -> new MachineOutline(NAME, STATES, CATALOG,
+                A, Set.of(), Set.of(), List.of(), List.of(new PolicyOutline(NoState.NOPE, OTHERWISE, Map.of())),
+                List.of()));
     }
 
     @Test
     void unknownPolicyRejectionIsRejected() {
-        assertRejected("M: policy.reject NOPE is not one of [Z, X]", () -> NamedOutlines.machine(NAME, STATES, CATALOG,
-                "A", Set.of(), Set.of(), List.of(),
-                List.of(NamedOutlines.policy("A", "why", Map.of("NOPE", "reason"))), List.of()));
+        assertRejected("M: policy.reject NOPE is not one of [Z, X]", () -> new MachineOutline(NAME, STATES, CATALOG,
+                A, Set.of(), Set.of(), List.of(),
+                List.of(new PolicyOutline(A, OTHERWISE, Map.of(NoTransition.NOPE, REJECTED))), List.of()));
     }
 
     @Test
     void unknownWatchStateIsRejected() {
-        assertRejected("M: watch.state NOPE is not one of [A, B]", () -> NamedOutlines.machine(NAME, STATES, CATALOG,
-                "A", Set.of(), Set.of(), List.of(), List.of(), List.of(NamedOutlines.watch("NOPE", List.of()))));
+        assertRejected("M: watch.state NOPE is not one of [A, B]", () -> new MachineOutline(NAME, STATES, CATALOG,
+                A, Set.of(), Set.of(), List.of(), List.of(), List.of(new WatchOutline(NoState.NOPE, List.of()))));
     }
 
     @Test
     void unknownWatchTransitionIsRejected() {
-        assertRejected("M: watch.transition NOPE is not one of [Z, X]", () -> NamedOutlines.machine(NAME, STATES,
-                CATALOG, "A", Set.of(), Set.of(), List.of(), List.of(),
-                List.of(NamedOutlines.watch("A", List.of("NOPE")))));
+        assertRejected("M: watch.transition NOPE is not one of [Z, X]", () -> new MachineOutline(NAME, STATES,
+                CATALOG, A, Set.of(), Set.of(), List.of(), List.of(),
+                List.of(new WatchOutline(A, List.of(NoTransition.NOPE)))));
     }
 
     /** The message renders the original declaration-order {@code catalog} list, never the lookup set's order. */
     @Test
     void reportsOriginalCatalogOrderOnUnknownTransition() {
-        TransitionOutline edge = NamedOutlines.edge("A", "MISSING", "B", TransitionKind.MOVE, Optional.empty());
-        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> NamedOutlines.machine(
-                "M", List.of("A", "B"), List.of("Z", "X"), "A", Set.of("B"), Set.of(),
+        TransitionOutline edge = move(A, NoTransition.MISSING, B);
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> new MachineOutline(
+                NAME, List.of(A, B), List.of(Z, X), A, Set.of(B), Set.of(),
                 List.of(edge), List.of(), List.of()));
         assertEquals("M: transition.id MISSING is not one of [Z, X]", error.getMessage());
     }
@@ -180,120 +210,123 @@ class MachineOutlineConstructionTest {
 
     @Test
     void emptyStatesWinsOverDuplicateCatalog() {
-        assertRejected("M: states must be non-empty and distinct", () -> NamedOutlines.machine(NAME, List.of(),
-                List.of("X", "X"), "whatever", Set.of(), Set.of(), List.of(), List.of(), List.of()));
+        assertRejected(STATES_REFUSED, () -> new MachineOutline(NAME, List.of(),
+                List.of(X, X), new StateName("whatever"), Set.of(), Set.of(), List.of(), List.of(), List.of()));
     }
 
     @Test
     void duplicateCatalogWinsOverUnknownInitial() {
-        assertRejected("M: transition identifiers must be distinct", () -> NamedOutlines.machine(NAME, STATES,
-                List.of("X", "X"), "NOPE", Set.of(), Set.of(), List.of(), List.of(), List.of()));
+        assertRejected("M: transition identifiers must be distinct", () -> new MachineOutline(NAME, STATES,
+                List.of(X, X), NoState.NOPE, Set.of(), Set.of(), List.of(), List.of(), List.of()));
     }
 
     @Test
     void unknownInitialWinsOverUnknownTerminal() {
-        assertRejected("M: initial NOPE is not one of [A, B]", () -> NamedOutlines.machine(NAME, STATES, CATALOG,
-                "NOPE", Set.of("ALSO_NOPE"), Set.of(), List.of(), List.of(), List.of()));
+        assertRejected("M: initial NOPE is not one of [A, B]", () -> new MachineOutline(NAME, STATES, CATALOG,
+                NoState.NOPE, Set.of(NoState.ALSO_NOPE), Set.of(), List.of(), List.of(), List.of()));
     }
 
     @Test
     void unknownTerminalWinsOverUnknownCycleAllowed() {
-        assertRejected("M: terminal NOPE is not one of [A, B]", () -> NamedOutlines.machine(NAME, STATES, CATALOG, "A",
-                Set.of("NOPE"), Set.of("ALSO_NOPE"), List.of(), List.of(), List.of()));
+        assertRejected("M: terminal NOPE is not one of [A, B]", () -> new MachineOutline(NAME, STATES, CATALOG, A,
+                Set.of(NoState.NOPE), Set.of(NoState.ALSO_NOPE), List.of(), List.of(), List.of()));
     }
 
     @Test
     void unknownCycleAllowedWinsOverUnknownTransitionFrom() {
-        assertRejected("M: allowsCycle NOPE is not one of [A, B]", () -> NamedOutlines.machine(NAME, STATES, CATALOG,
-                "A", Set.of(), Set.of("NOPE"), List.of(edge("ALSO_NOPE", "Z", "A")), List.of(), List.of()));
+        assertRejected("M: allowsCycle NOPE is not one of [A, B]", () -> new MachineOutline(NAME, STATES, CATALOG,
+                A, Set.of(), Set.of(NoState.NOPE), List.of(move(NoState.ALSO_NOPE, Z, A)), List.of(), List.of()));
     }
 
     @Test
     void transitionFromWinsOverTransitionTo() {
-        assertRejected("M: transition.from NOPE1 is not one of [A, B]", () -> NamedOutlines.machine(NAME, STATES,
-                CATALOG, "A", Set.of(), Set.of(), List.of(edge("NOPE1", "Z", "NOPE2")), List.of(), List.of()));
+        assertRejected("M: transition.from NOPE1 is not one of [A, B]", () -> new MachineOutline(NAME, STATES,
+                CATALOG, A, Set.of(), Set.of(), List.of(move(NoState.NOPE1, Z, NoState.NOPE2)), List.of(), List.of()));
     }
 
     @Test
     void transitionToWinsOverTransitionId() {
-        assertRejected("M: transition.to NOPE_TO is not one of [A, B]", () -> NamedOutlines.machine(NAME, STATES,
-                CATALOG, "A", Set.of(), Set.of(), List.of(edge("A", "NOPE_ID", "NOPE_TO")), List.of(), List.of()));
+        assertRejected("M: transition.to NOPE_TO is not one of [A, B]", () -> new MachineOutline(NAME, STATES,
+                CATALOG, A, Set.of(), Set.of(), List.of(move(A, NoTransition.NOPE_ID, NoState.NOPE_TO)),
+                List.of(), List.of()));
     }
 
     @Test
     void transitionIdWinsOverOnFailure() {
-        assertRejected("M: transition.id NOPE_ID is not one of [Z, X]", () -> NamedOutlines.machine(NAME, STATES,
-                CATALOG, "A", Set.of(), Set.of(), List.of(edgeWithFailure("A", "NOPE_ID", "B", "NOPE_FAIL")),
+        assertRejected("M: transition.id NOPE_ID is not one of [Z, X]", () -> new MachineOutline(NAME, STATES,
+                CATALOG, A, Set.of(), Set.of(),
+                List.of(action(A, NoTransition.NOPE_ID, B, Optional.of(NoTransition.NOPE_FAIL))),
                 List.of(), List.of()));
     }
 
     @Test
     void onFailureWinsOverPolicyState() {
-        assertRejected("M: transition.onFailure NOPE_FAIL is not one of [Z, X]", () -> NamedOutlines.machine(NAME,
-                STATES, CATALOG, "A", Set.of(), Set.of(), List.of(edgeWithFailure("A", "Z", "B", "NOPE_FAIL")),
-                List.of(NamedOutlines.policy("NOPE_POLICY_STATE", "why", Map.of())), List.of()));
+        assertRejected("M: transition.onFailure NOPE_FAIL is not one of [Z, X]", () -> new MachineOutline(NAME,
+                STATES, CATALOG, A, Set.of(), Set.of(), List.of(action(A, Z, B, Optional.of(NoTransition.NOPE_FAIL))),
+                List.of(new PolicyOutline(NoState.NOPE_POLICY_STATE, OTHERWISE, Map.of())), List.of()));
     }
 
     @Test
     void onFailureWinsOverRecovery() {
-        assertRejected("M: transition.onFailure NOPE_FAIL is not one of [Z, X]", () -> NamedOutlines.machine(NAME,
-                STATES, CATALOG, "A", Set.of(), Set.of(),
-                List.of(NamedOutlines.edge("A", "Z", "B", TransitionKind.ACTION, Optional.of("NOPE_FAIL"),
-                        List.of("NOPE_RECOVERY"), false, false, false, List.of())),
+        assertRejected("M: transition.onFailure NOPE_FAIL is not one of [Z, X]", () -> new MachineOutline(NAME,
+                STATES, CATALOG, A, Set.of(), Set.of(),
+                List.of(new TransitionOutline(A, Z, B, TransitionKind.ACTION, Optional.of(NoTransition.NOPE_FAIL),
+                        List.of(NoTransition.NOPE_RECOVERY), false, false, false, List.of())),
                 List.of(), List.of()));
     }
 
     @Test
     void recoveryWinsOverPolicyState() {
-        assertRejected("M: transition.recovery NOPE_RECOVERY is not one of [Z, X]", () -> NamedOutlines.machine(NAME,
-                STATES, CATALOG, "A", Set.of(), Set.of(), List.of(edgeWithRecoveries("A", "Z", "B", "NOPE_RECOVERY")),
-                List.of(NamedOutlines.policy("NOPE_POLICY_STATE", "why", Map.of())), List.of()));
+        assertRejected("M: transition.recovery NOPE_RECOVERY is not one of [Z, X]", () -> new MachineOutline(NAME,
+                STATES, CATALOG, A, Set.of(), Set.of(), List.of(edgeWithRecoveries(NoTransition.NOPE_RECOVERY)),
+                List.of(new PolicyOutline(NoState.NOPE_POLICY_STATE, OTHERWISE, Map.of())), List.of()));
     }
 
     @Test
     void policyStateWinsOverPolicyRejection() {
-        assertRejected("M: policy.state NOPE_STATE is not one of [A, B]", () -> NamedOutlines.machine(NAME, STATES,
-                CATALOG, "A", Set.of(), Set.of(), List.of(),
-                List.of(NamedOutlines.policy("NOPE_STATE", "why", Map.of("NOPE_REJECT", "reason"))), List.of()));
+        assertRejected("M: policy.state NOPE_STATE is not one of [A, B]", () -> new MachineOutline(NAME, STATES,
+                CATALOG, A, Set.of(), Set.of(), List.of(),
+                List.of(new PolicyOutline(NoState.NOPE_STATE, OTHERWISE, Map.of(NoTransition.NOPE_REJECT, REJECTED))),
+                List.of()));
     }
 
     @Test
     void policyRejectionWinsOverWatchState() {
-        assertRejected("M: policy.reject NOPE_REJECT is not one of [Z, X]", () -> NamedOutlines.machine(NAME, STATES,
-                CATALOG, "A", Set.of(), Set.of(), List.of(),
-                List.of(NamedOutlines.policy("A", "why", Map.of("NOPE_REJECT", "reason"))),
-                List.of(NamedOutlines.watch("NOPE_WATCH_STATE", List.of()))));
+        assertRejected("M: policy.reject NOPE_REJECT is not one of [Z, X]", () -> new MachineOutline(NAME, STATES,
+                CATALOG, A, Set.of(), Set.of(), List.of(),
+                List.of(new PolicyOutline(A, OTHERWISE, Map.of(NoTransition.NOPE_REJECT, REJECTED))),
+                List.of(new WatchOutline(NoState.NOPE_WATCH_STATE, List.of()))));
     }
 
     @Test
     void watchStateWinsOverWatchTransition() {
-        assertRejected("M: watch.state NOPE_STATE is not one of [A, B]", () -> NamedOutlines.machine(NAME, STATES,
-                CATALOG, "A", Set.of(), Set.of(), List.of(), List.of(),
-                List.of(NamedOutlines.watch("NOPE_STATE", List.of("NOPE_TRANSITION")))));
+        assertRejected("M: watch.state NOPE_STATE is not one of [A, B]", () -> new MachineOutline(NAME, STATES,
+                CATALOG, A, Set.of(), Set.of(), List.of(), List.of(),
+                List.of(new WatchOutline(NoState.NOPE_STATE, List.of(NoTransition.NOPE_TRANSITION)))));
     }
 
     // --- nulls: every record component is @NonNull; each is checked in declaration order -----------------------
 
     static Stream<Arguments> nullComponents() {
         return Stream.of(
-                Arguments.of("name", (Executable) () -> NamedOutlines.machine(null, STATES, CATALOG, "A", Set.of("B"),
+                Arguments.of("name", (Executable) () -> new MachineOutline(null, STATES, CATALOG, A, Set.of(B),
                         Set.of(), List.of(), List.of(), List.of())),
-                Arguments.of("states", (Executable) () -> NamedOutlines.machine(NAME, null, CATALOG, "A", Set.of("B"),
+                Arguments.of("states", (Executable) () -> new MachineOutline(NAME, null, CATALOG, A, Set.of(B),
                         Set.of(), List.of(), List.of(), List.of())),
-                Arguments.of("catalog", (Executable) () -> NamedOutlines.machine(NAME, STATES, null, "A", Set.of("B"),
+                Arguments.of("catalog", (Executable) () -> new MachineOutline(NAME, STATES, null, A, Set.of(B),
                         Set.of(), List.of(), List.of(), List.of())),
-                Arguments.of("initial", (Executable) () -> NamedOutlines.machine(NAME, STATES, CATALOG, null,
-                        Set.of("B"), Set.of(), List.of(), List.of(), List.of())),
-                Arguments.of("terminals", (Executable) () -> NamedOutlines.machine(NAME, STATES, CATALOG, "A", null,
+                Arguments.of("initial", (Executable) () -> new MachineOutline(NAME, STATES, CATALOG, null,
+                        Set.of(B), Set.of(), List.of(), List.of(), List.of())),
+                Arguments.of("terminals", (Executable) () -> new MachineOutline(NAME, STATES, CATALOG, A, null,
                         Set.of(), List.of(), List.of(), List.of())),
-                Arguments.of("cycleAllowed", (Executable) () -> NamedOutlines.machine(NAME, STATES, CATALOG, "A",
-                        Set.of("B"), null, List.of(), List.of(), List.of())),
-                Arguments.of("transitions", (Executable) () -> NamedOutlines.machine(NAME, STATES, CATALOG, "A",
-                        Set.of("B"), Set.of(), null, List.of(), List.of())),
-                Arguments.of("policies", (Executable) () -> NamedOutlines.machine(NAME, STATES, CATALOG, "A",
-                        Set.of("B"), Set.of(), List.of(), null, List.of())),
-                Arguments.of("watches", (Executable) () -> NamedOutlines.machine(NAME, STATES, CATALOG, "A",
-                        Set.of("B"), Set.of(), List.of(), List.of(), null)));
+                Arguments.of("cycleAllowed", (Executable) () -> new MachineOutline(NAME, STATES, CATALOG, A,
+                        Set.of(B), null, List.of(), List.of(), List.of())),
+                Arguments.of("transitions", (Executable) () -> new MachineOutline(NAME, STATES, CATALOG, A,
+                        Set.of(B), Set.of(), null, List.of(), List.of())),
+                Arguments.of("policies", (Executable) () -> new MachineOutline(NAME, STATES, CATALOG, A,
+                        Set.of(B), Set.of(), List.of(), null, List.of())),
+                Arguments.of("watches", (Executable) () -> new MachineOutline(NAME, STATES, CATALOG, A,
+                        Set.of(B), Set.of(), List.of(), List.of(), null)));
     }
 
     @ParameterizedTest
@@ -305,8 +338,8 @@ class MachineOutlineConstructionTest {
 
     @Test
     void outgoingRefusesANullState() {
-        MachineOutline outline = NamedOutlines.machine(NAME, STATES, CATALOG, "A", Set.of("B"), Set.of(),
-                List.of(edge("A", "Z", "B")), List.of(), List.of());
+        MachineOutline outline = new MachineOutline(NAME, STATES, CATALOG, A, Set.of(B), Set.of(),
+                List.of(move(A, Z, B)), List.of(), List.of());
         NullPointerException error = assertThrows(NullPointerException.class, () -> outline.outgoing(null));
         assertTrue(error.getMessage().startsWith("state"), error.getMessage());
     }

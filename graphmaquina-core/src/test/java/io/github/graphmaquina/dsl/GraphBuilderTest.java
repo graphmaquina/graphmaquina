@@ -1,5 +1,6 @@
 package io.github.graphmaquina.dsl;
 
+import static io.github.graphmaquina.dsl.DocSamples.doc;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -59,6 +60,12 @@ import org.junit.jupiter.api.function.Executable;
  */
 class GraphBuilderTest {
 
+    /** The name of {@link Publish}, given or derived from its class. */
+    private static final ActionName PUBLISH_ACTION = new ActionName("Publish");
+    private static final GuardName PASSES = new GuardName("pass");
+    /** The reason of a policy that no test reads. */
+    private static final String ANY_REASON = "x";
+
     /** A synchronous action that always succeeds, named after its class when no name is given. */
     static final class Publish implements TransitionAction<Doc, DocStatus, DocTransition> {
         @Override
@@ -108,7 +115,7 @@ class GraphBuilderTest {
                 .allowsCycle(REVIEW)
                 .statePolicy(DRAFT, "a draft only goes to review")
                 .statePolicy(REVIEW, "in review it is only published or sent back")
-                .statePolicy(PUBLISHED, "published only archives")
+                .statePolicy(PUBLISHED, DocReasons.PUBLISHED_ONLY_ARCHIVES)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).action(new Publish()).endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT).endTransition()
@@ -123,7 +130,7 @@ class GraphBuilderTest {
         assertEquals(4, graph.transitions().size());
         assertEquals(TransitionKind.MOVE, graph.findTransition(DRAFT, SUBMIT).orElseThrow().kind());
         assertEquals(TransitionKind.ACTION, graph.findTransition(REVIEW, PUBLISH).orElseThrow().kind());
-        assertEquals(new ActionName("Publish"),
+        assertEquals(PUBLISH_ACTION,
                 graph.findTransition(REVIEW, PUBLISH).orElseThrow().action().orElseThrow().name());
         assertTrue(graph.findTransition(DRAFT, PUBLISH).isEmpty());
         assertEquals("a draft only goes to review", graph.policy(DRAFT).reasonFor(PUBLISH));
@@ -149,7 +156,7 @@ class GraphBuilderTest {
     void edgesAreOrderedByOriginIdentifierAndDestination() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS)
                 .initial(DRAFT).terminal(ARCHIVED).allowsCycle(REVIEW)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+                .statePolicy(DRAFT, ANY_REASON).statePolicy(REVIEW, ANY_REASON).statePolicy(PUBLISHED, ANY_REASON)
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT).endTransition()
                 .transition(RETOUCH, DRAFT, ARCHIVED).endTransition()
@@ -171,15 +178,16 @@ class GraphBuilderTest {
     void explicitNameWins() {
         GraphDefinition<Doc, DocStatus, DocTransition> named = StateGraph.define(DOCS)
                 .initial(DRAFT).terminal(ARCHIVED).allowsCycle(REVIEW)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+                .statePolicy(DRAFT, ANY_REASON).statePolicy(REVIEW, ANY_REASON).statePolicy(PUBLISHED, ANY_REASON)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action("Publish", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
+                    .action(PUBLISH_ACTION.value(),
+                            (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
                     .endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
-        assertEquals(new ActionName("Publish"),
+        assertEquals(PUBLISH_ACTION,
                 named.findTransition(REVIEW, PUBLISH).orElseThrow().action().orElseThrow().name());
     }
 
@@ -217,13 +225,13 @@ class GraphBuilderTest {
                 twice.getMessage());
         List<Executable> late = List.of(
                 () -> submit.action(new Publish()),
-                () -> submit.action("publish", new Publish()),
+                () -> submit.action(CallbackNames.PUBLISH.value(), new Publish()),
                 () -> submit.asyncAction(SLOW),
                 () -> submit.asyncAction("slow", SLOW),
                 () -> submit.guard(PASS),
-                () -> submit.guard("pass", PASS),
+                () -> submit.guard(PASSES.value(), PASS),
                 () -> submit.asyncGuard(ASYNC_PASS),
-                () -> submit.asyncGuard("pass", ASYNC_PASS),
+                () -> submit.asyncGuard(PASSES.value(), ASYNC_PASS),
                 () -> submit.onFailure(RETOUCH),
                 () -> submit.failsOn(IOException.class),
                 () -> submit.recover(PublicationFailures.Unavailable.class, RETOUCH),
@@ -245,8 +253,8 @@ class GraphBuilderTest {
                 StateGraph.define(DOCS).initial(DRAFT).transition(SUBMIT, DRAFT, REVIEW);
         submit.endTransition();
         List<Executable> late = List.of(
-                () -> submit.guard("pass", PASS, List.of(IOException.class)),
-                () -> submit.asyncGuard("pass", ASYNC_PASS, List.of(IOException.class)),
+                () -> submit.guard(PASSES.value(), PASS, List.of(IOException.class)),
+                () -> submit.asyncGuard(PASSES.value(), ASYNC_PASS, List.of(IOException.class)),
                 submit::gate,
                 submit::external);
         for (Executable call : late) {
@@ -270,12 +278,12 @@ class GraphBuilderTest {
                 () -> builder.terminal(PUBLISHED),
                 () -> builder.allowsCycle(DRAFT),
                 () -> builder.statePolicy(ARCHIVED, "archived"),
-                () -> builder.reject(DRAFT, PUBLISH, "not yet"),
+                () -> builder.reject(DRAFT, PUBLISH, DocReasons.NOT_YET),
                 () -> builder.transition(RETOUCH, DRAFT, ARCHIVED),
                 () -> builder.watch(DRAFT, DOCS, (Doc doc) -> List.of(), (Doc doc) -> Optional.empty()),
                 builder::build);
         for (Executable call : onTheGraph) {
-            assertEquals("build() was already called on the graph Doc/DocStatus",
+            assertEquals(RefusalTexts.DOC_GRAPH_ALREADY_BUILT,
                     assertThrows(IllegalStateException.class, call).getMessage());
         }
         List<Executable> onTheWatch = List.of(
@@ -300,7 +308,7 @@ class GraphBuilderTest {
             assertEquals("build() was already called on the graph Doc/DocStatus, so DRAFT -RETOUCH-> ARCHIVED can no"
                     + " longer change", assertThrows(IllegalStateException.class, call).getMessage());
         }
-        assertEquals("build() was already called on the graph Doc/DocStatus",
+        assertEquals(RefusalTexts.DOC_GRAPH_ALREADY_BUILT,
                 assertThrows(IllegalStateException.class, builder::build).getMessage());
     }
 
@@ -321,11 +329,12 @@ class GraphBuilderTest {
         List<String> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS)
                 .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+                .statePolicy(DRAFT, ANY_REASON).statePolicy(REVIEW, ANY_REASON).statePolicy(PUBLISHED, ANY_REASON)
                 .transition(SUBMIT, DRAFT, REVIEW)
                     .afterCommit("noteReview", (Doc doc) -> seen.add("review")).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action("publish", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
+                    .action(CallbackNames.PUBLISH.value(),
+                            (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
                     .afterCommit("notePublished", (Doc doc) -> seen.add("published")).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
@@ -335,7 +344,7 @@ class GraphBuilderTest {
                 graph.findTransition(REVIEW, PUBLISH).orElseThrow().afterCommit().orElseThrow().name());
         assertTrue(graph.findTransition(PUBLISHED, ARCHIVE).orElseThrow().afterCommit().isEmpty());
         graph.findTransition(DRAFT, SUBMIT).orElseThrow().afterCommit().orElseThrow()
-                .run(new Doc("1", DRAFT), new CommitContext<>(DRAFT, SUBMIT, REVIEW, TransitionKind.MOVE, false));
+                .run(doc(DRAFT), new CommitContext<>(DRAFT, SUBMIT, REVIEW, TransitionKind.MOVE, false));
         assertEquals(List.of("review"), seen);
     }
 

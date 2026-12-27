@@ -32,6 +32,6 @@ class EdgeTextsTest {
 
     @Test
     void aStateNameFollowsTheNameOfItsMachine() {
-        assertEquals("Tickets.OPEN", EdgeTexts.describeState(new MachineName("Tickets"), new StateName("OPEN")));
+        assertEquals("Tickets.OPEN", EdgeTexts.describeState(new MachineName("Tickets"), StateName.of(Status.OPEN)));
     }
 }

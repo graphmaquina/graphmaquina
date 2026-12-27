@@ -22,8 +22,12 @@ import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.fixtures.Doc;
+import io.github.graphmaquina.fixtures.DocNames;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.MachineName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -41,9 +45,9 @@ class EdgeKindValidationTest {
 
     private static GraphBuilder<Doc, DocStatus, DocTransition> docs() {
         return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived");
+                .statePolicy(DRAFT, DocReasons.DRAFT_SUBMITTED)
+                .statePolicy(REVIEW, DocReasons.REVIEW_PUBLISHED)
+                .statePolicy(PUBLISHED, DocReasons.PUBLICATION_ARCHIVED);
     }
 
     /** DRAFT submits, REVIEW publishes, PUBLISHED archives; {@code extra} adds the edges under test. */
@@ -113,7 +117,8 @@ class EdgeKindValidationTest {
     void sg112AnExternalEdgeWithAGuard() {
         assertEquals(EXTERNAL_FAULT, codes(with((GraphBuilder<Doc, DocStatus, DocTransition> graph) ->
                 graph.transition(SEND_BACK, PUBLISHED, DRAFT).external()
-                        .guard("open", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
+                        .guard(CallbackNames.OPEN.value(),
+                                (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
                         .endTransition()
                         .allowsCycle(DRAFT))));
     }
@@ -162,20 +167,24 @@ class EdgeKindValidationTest {
                         .allowsCycle(DRAFT))));
     }
 
+    private static final StateName DONE = new StateName("DONE");
+    private static final TransitionName FINISH = new TransitionName("FINISH");
+
     /**
      * DRAFT submits, REVIEW is gated by RETOUCH and finishes, DONE is terminal; {@code watches} and
      * {@code submachines} are the rules under test.
      */
     private static List<DiagnosticCode> outlineCodes(List<WatchOutline> watches, List<SubmachineOutline> submachines) {
-        TransitionOutline gate = NamedOutlines.edge("REVIEW", "RETOUCH", "REVIEW", TransitionKind.MOVE,
-                Optional.empty(), List.of(), false, false, false, List.of(), true, false, false);
-        MachineOutline outline = NamedOutlines.machine("docs", List.of("DRAFT", "REVIEW", "DONE"),
-                List.of("SUBMIT", "RETOUCH", "FINISH"), "DRAFT", Set.of("DONE"), Set.of(),
-                List.of(NamedOutlines.edge("DRAFT", "SUBMIT", "REVIEW", TransitionKind.MOVE, Optional.empty()), gate,
-                        NamedOutlines.edge("REVIEW", "FINISH", "DONE", TransitionKind.MOVE, Optional.empty())),
-                List.of(NamedOutlines.policy("DRAFT", "a draft is submitted", Map.of()),
-                        NamedOutlines.policy("REVIEW", "a review finishes", Map.of()),
-                        NamedOutlines.policy("DONE", "a finished doc stays", Map.of())),
+        TransitionOutline gate = new TransitionOutline(DocNames.REVIEW, DocNames.RETOUCH, DocNames.REVIEW,
+                TransitionKind.MOVE, Optional.empty(), List.of(), false, false, false, List.of(), true, false, false);
+        MachineOutline outline = new MachineOutline(new MachineName("docs"),
+                List.of(DocNames.DRAFT, DocNames.REVIEW, DONE), List.of(DocNames.SUBMIT, DocNames.RETOUCH, FINISH),
+                DocNames.DRAFT, Set.of(DONE), Set.of(),
+                List.of(OutlineParts.move(DocNames.DRAFT, DocNames.SUBMIT, DocNames.REVIEW), gate,
+                        OutlineParts.move(DocNames.REVIEW, FINISH, DONE)),
+                List.of(new PolicyOutline(DocNames.DRAFT, DocReasons.DRAFT_SUBMITTED, Map.of()),
+                        new PolicyOutline(DocNames.REVIEW, "a review finishes", Map.of()),
+                        new PolicyOutline(DONE, "a finished doc stays", Map.of())),
                 watches, submachines, List.of(), AutomaticChain.AFTER_COMMIT);
         return MachineOutlineValidator.validate(outline).stream().map(InvalidGraphException.Problem::code).toList();
     }
@@ -184,13 +193,15 @@ class EdgeKindValidationTest {
 
     @Test
     void sg114AWatchRuleThatExecutesAGate() {
-        assertEquals(UNTAKEABLE, outlineCodes(List.of(NamedOutlines.watch("REVIEW", List.of("RETOUCH"))), List.of()));
+        assertEquals(UNTAKEABLE,
+                outlineCodes(List.of(new WatchOutline(DocNames.REVIEW, List.of(DocNames.RETOUCH))), List.of()));
     }
 
     @Test
     void sg114AnExitThatNamesAGate() {
-        assertEquals(UNTAKEABLE, outlineCodes(List.of(), List.of(NamedOutlines.submachine("REVIEW", "checks",
-                List.of("PASSED"), List.of(NamedOutlines.exit("PASSED", "RETOUCH"))))));
+        StateName passed = new StateName("PASSED");
+        assertEquals(UNTAKEABLE, outlineCodes(List.of(), List.of(new SubmachineOutline(DocNames.REVIEW,
+                new MachineName("checks"), List.of(passed), List.of(new ExitOutline(passed, DocNames.RETOUCH))))));
     }
 
     @Test
@@ -199,7 +210,8 @@ class EdgeKindValidationTest {
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(RETOUCH, REVIEW, REVIEW).gate().endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                .action("publish", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
+                .action(CallbackNames.PUBLISH.value(),
+                        (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
                 .onFailure(RETOUCH)
                 .endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()));
@@ -224,7 +236,8 @@ class EdgeKindValidationTest {
         return retouch.apply(docs()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                .action("publish", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
+                .action(CallbackNames.PUBLISH.value(),
+                        (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
                 .onFailure(RETOUCH)
                 .endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition());
