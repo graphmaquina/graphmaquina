@@ -156,9 +156,8 @@ final class CompilerExecutionOrder {
                 + " those the lifecycle of the packaging binds"
             : ": Maven runs the phase " + (early ? javac.phase() + " before " + step.phase()
                 : step.phase() + " before " + javac.phase());
-        return new MojoExecutionException(javac.id().describeIn(Coordinates.COMPILER_PLUGIN) + ", bound to "
-            + javac.phase() + ", runs " + (early ? "before " : "after ")
-            + step.id().describeIn(Coordinates.STATEGRAPH_PLUGIN) + ", bound to " + step.phase() + ", which "
+        return new MojoExecutionException(javac.describeIn(Coordinates.COMPILER_PLUGIN) + ", runs "
+            + (early ? "before " : "after ") + step.describeIn(Coordinates.STATEGRAPH_PLUGIN) + ", which "
             + (early ? "prepares" : "completes") + " this compilation" + reason + consequence);
     }
 
@@ -203,6 +202,11 @@ final class CompilerExecutionOrder {
      */
     private record Step(ExecutionId id, Phase phase, LifecycleId lifecycle, int phaseIndex, int priority, int plugin,
             int execution, int goal) {
+
+        /** Names, in a message, the execution of {@code owner} this step belongs to, and its phase. */
+        String describeIn(Coordinates owner) {
+            return id.describeIn(owner) + ", bound to " + phase;
+        }
 
         /** Whether this step and {@code other} belong to one lifecycle, the only steps Maven orders. */
         boolean comparable(Step other) {
