@@ -63,6 +63,7 @@ class MavenExportDotTest {
         Path diagram = fixture.projectDirectory().resolve(ORDERS_DIAGRAM);
         assertTrue(result.output().contains(diagram.toRealPath().toString()), result.output());
         assertEquals(fixture.runMain("fx.Reference"), Files.readString(diagram, StandardCharsets.UTF_8));
+        assertTrue(fixture.exists("target/graphmaquina/main/export-request.json"), result.output());
     }
 
     @Test
@@ -129,6 +130,7 @@ class MavenExportDotTest {
         assertTrue(result.output().contains("  machines: ") && result.output().contains("pay.Payments"),
                 result.output());
         assertFalse(result.output().contains("  refused by " + DiagnosticCode.SG602.name()), result.output());
+        assertTrue(parent.exists("consumer/target/graphmaquina/main/list-exports-request.json"), result.output());
     }
 
     /**

@@ -158,6 +158,7 @@ class CrossModuleFunctionalTest {
         assertTrue(result.getOutput().contains("  machines: ") && result.getOutput().contains("pay.Payments"),
                 result::getOutput);
         assertTrue(!result.getOutput().contains("  refused by " + DiagnosticCode.SG602.name()), result::getOutput);
+        assertTrue(build.exists("consumer/build/graphmaquina/main/list-exports-request.json"), result::getOutput);
     }
 
     /**
