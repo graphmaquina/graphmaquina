@@ -1542,7 +1542,7 @@ class UnnamedPackageClassTest {
     /** The jar {@code name}.jar of {@code sources}, compiled by plain javac. */
     private Path jar(String name, Map<TypeName, String> sources) {
         return SourceFiles.compileToJar(Folder.BUILD.in(directory).resolve(name), sources,
-                Folder.BUILD.in(directory).resolve(name + ".jar"));
+                SourceFiles.jarFile(Folder.BUILD.in(directory), name));
     }
 
     /**

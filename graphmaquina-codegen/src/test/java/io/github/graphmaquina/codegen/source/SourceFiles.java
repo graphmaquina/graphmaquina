@@ -68,6 +68,11 @@ public final class SourceFiles {
         return root.resolve(type.value().replace('.', '/') + ".class");
     }
 
+    /** The jar named {@code name}, without its extension, in {@code directory}. */
+    public static Path jarFile(Path directory, String name) {
+        return directory.resolve(name + ".jar");
+    }
+
     /** The classpath of the test JVM as its own option spells it, for a JVM or a javac that takes text. */
     public static String classpathText() {
         return System.getProperty("java.class.path");

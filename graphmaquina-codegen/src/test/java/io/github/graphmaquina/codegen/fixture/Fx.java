@@ -119,7 +119,7 @@ public final class Fx {
     /** The source that uses what was generated for the others. */
     public static final TypeName USAGE = new TypeName("fx.Usage");
 
-    /** The type parameter of the generic types that declare one. */
+    /** The type parameter of the generic types that the tests declare, in this package or in another. */
     public static final TypeParameterName T = new TypeParameterName("T");
 
     /** Types named like the first segment of a package, which each obscures in the sources of {@code fx}. */

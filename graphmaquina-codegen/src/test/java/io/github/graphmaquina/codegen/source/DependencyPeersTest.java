@@ -784,7 +784,7 @@ class DependencyPeersTest {
     /** The jar {@code libs/<name>.jar} of {@code sources}, compiled by javac alone, published with {@code graph}. */
     private Path published(String name, Map<TypeName, String> sources, GraphDescriptor graph) throws IOException {
         return ProducerJars.producer(project.resolve(name), sources, index(graph),
-                project.resolve("libs/" + name + ".jar")).toAbsolutePath().normalize();
+                SourceFiles.jarFile(project.resolve("libs"), name)).toAbsolutePath().normalize();
     }
 
     /**
