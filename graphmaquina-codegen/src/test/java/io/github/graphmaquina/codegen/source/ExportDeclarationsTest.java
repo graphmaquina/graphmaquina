@@ -1513,17 +1513,18 @@ class ExportDeclarationsTest {
     }
 
     /**
-     * Asserts that each of {@code bodies}, placed in {@code shop} beside {@code lib}, compiles and still exports the
-     * one real marker of the file.
+     * Asserts that each of {@code bodies}, placed in {@code shopSource} beside {@code libSource}, compiles and still
+     * exports the one real marker of the file.
      */
-    private void assertEachBodyExportsOnlyTheMarkerOfShop(String lib, String shop, Map<String, String> bodies) {
+    private void assertEachBodyExportsOnlyTheMarkerOfShop(String libSource, String shopSource,
+            Map<String, String> bodies) {
         int compiled = 0;
         for (Map.Entry<String, String> body : bodies.entrySet()) {
-            List<Path> files = SourceFiles.write(directory, Map.of(Fx.ORDER, FxSources.ORDER, LIB, lib,
+            List<Path> files = SourceFiles.write(directory, Map.of(Fx.ORDER, FxSources.ORDER, LIB, libSource,
                     Fx.BASE, "package fx; public class Base extends Lib {}",
                     Fx.HOLDER, "package fx; public class Holder {}",
                     new TypeName("fx.Part"), "package fx; public class Part {}",
-                    Fx.SHOP, shop.formatted(body.getValue())));
+                    Fx.SHOP, shopSource.formatted(body.getValue())));
             SourceFiles.Compilation compilation =
                     SourceFiles.compileStrict(files, directory.resolve("classes-" + compiled++));
             assertTrue(compilation.success(), body.getKey() + ": " + compilation.messages());
@@ -1534,12 +1535,12 @@ class ExportDeclarationsTest {
     }
 
     /** Asserts that a marker on a local class itself and one in a constant of a local enum are still refused. */
-    private void assertEachMarkerOnALocalClassOrEnumConstantIsRefused(String lib, String shop) {
-        List<MarkedShop> refused = List.of(new MarkedShop(new SpelledName("GraphBindings"), 9L, shop.formatted("""
+    private void assertEachMarkerOnALocalClassOrEnumConstantIsRefused(String libSource, String shopSource) {
+        List<MarkedShop> refused = List.of(new MarkedShop(new SpelledName("GraphBindings"), 9L, shopSource.formatted("""
                         @GraphBindings
                         class Handlers extends Lib {}
                         return new Handlers();
-                """)), new MarkedShop(new SpelledName("GraphAction"), 11L, shop.formatted("""
+                """)), new MarkedShop(new SpelledName("GraphAction"), 11L, shopSource.formatted("""
                         enum Kind {
                             OPEN {
                                 @GraphAction
@@ -1550,7 +1551,7 @@ class ExportDeclarationsTest {
                 """)));
         for (MarkedShop marked : refused) {
             CodegenException failure = assertThrows(CodegenException.class, () -> collect(Map.of(
-                    Fx.ORDER, FxSources.ORDER, LIB, lib, Fx.SHOP, marked.source())), marked.marker()::value);
+                    Fx.ORDER, FxSources.ORDER, LIB, libSource, Fx.SHOP, marked.source())), marked.marker()::value);
 
             assertEquals(DiagnosticCode.SG604, failure.code());
             assertEquals(marked.refusal(), failure.getMessage());

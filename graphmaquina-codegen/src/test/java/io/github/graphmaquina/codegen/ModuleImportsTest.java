@@ -125,11 +125,12 @@ class ModuleImportsTest {
     }
 
     /**
-     * The one candidate of {@code fx.Rules.usable}, a guard with {@code parameters} returning {@code result}, in a
-     * source with {@code imports}, as the generator reads it at release 25. The package also declares
-     * {@code fx.Duration}.
+     * The one candidate of {@code fx.Rules.usable}, a guard with {@code parametersSource} returning
+     * {@code resultSource}, in a source with {@code importsSource}, as the generator reads it at release 25. The package
+     * also declares {@code fx.Duration}.
      */
-    private MemberDescriptor usable(String imports, String result, String parameters) throws IOException {
+    private MemberDescriptor usable(String importsSource, String resultSource, String parametersSource)
+            throws IOException {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         sources.put(new TypeName("fx.Duration"), "package fx;\npublic final class Duration {}\n");
         sources.put(new TypeName("fx.Rules"), """
@@ -140,7 +141,7 @@ class ModuleImportsTest {
                 @GraphGuard
                 public static %s usable(%s) { return null; }
             }
-            """.formatted(imports, result, parameters));
+            """.formatted(importsSource, resultSource, parametersSource));
         SourceFiles.write(Folder.ORIGINALS.in(directory), sources);
         SymbolDescriptor symbol = Bootstrap.inspect(
                         new RequestDocument(directory, new CompilationId("fx:rules:main")).release(25).read())

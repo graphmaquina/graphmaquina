@@ -225,10 +225,10 @@ class ReleaseAndEncodingTest {
     }
 
     /**
-     * The fixture with an action host whose action and comment are spelled {@code action} and {@code comment},
-     * and a source that names the symbol the generator derives from that action.
+     * The fixture with an action host whose action and comment are spelled {@code actionSource} and
+     * {@code commentSource}, and a source that names the symbol the generator derives from that action.
      */
-    private static Map<TypeName, String> accented(String action, String comment) {
+    private static Map<TypeName, String> accented(String actionSource, String commentSource) {
         Map<TypeName, String> sources = new LinkedHashMap<>(ORIGINALS);
         sources.put(Fx.DOC_ACTIONS, """
             package fx;
@@ -238,13 +238,13 @@ class ReleaseAndEncodingTest {
                 @GraphAction
                 public Doc %s(Doc doc) { return doc; }
             }
-            """.formatted(comment, action));
+            """.formatted(commentSource, actionSource));
         sources.put(new TypeName("fx.Uses"), """
             package fx;
             final class Uses {
                 static final Class<?> SYMBOL = DocActionsRefs.A%s.class;
             }
-            """.formatted(action.substring(1)));
+            """.formatted(actionSource.substring(1)));
         return sources;
     }
 

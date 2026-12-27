@@ -114,15 +114,18 @@ class TypeUsesTest {
         assertEquals(new RenderedType("p.Types.Box<java.lang.String>.Item"), expected.render());
     }
 
-    /** Reads {@code type} both ways: each gives {@code use}, which renders as {@code spelling}, as each spells it. */
-    private static void assertReads(String type, TypeUse use, String spelling) throws IOException {
-        Read read = read(type);
+    /**
+     * Reads {@code typeSource} both ways: each gives {@code use}, which renders as {@code spellingText}, as
+     * each spells it.
+     */
+    private static void assertReads(String typeSource, TypeUse use, String spellingText) throws IOException {
+        Read read = read(typeSource);
 
-        assertEquals(use, read.mirrorUse(), type);
-        assertEquals(use, read.treeUse(), type);
-        assertEquals(new RenderedType(spelling), use.render(), type);
-        assertEquals(spelling, read.mirrorSpelling(), type);
-        assertEquals(spelling, read.treeSpelling(), type);
+        assertEquals(use, read.mirrorUse(), typeSource);
+        assertEquals(use, read.treeUse(), typeSource);
+        assertEquals(new RenderedType(spellingText), use.render(), typeSource);
+        assertEquals(spellingText, read.mirrorSpelling(), typeSource);
+        assertEquals(spellingText, read.treeSpelling(), typeSource);
     }
 
     /** Compiles a class with one field of {@code type} in memory and reads that field's mirror and its tree. */

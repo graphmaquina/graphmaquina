@@ -237,10 +237,11 @@ class DeclarationIndexTest {
     }
 
     /**
-     * Asserts that the index reads the types of {@code parameters}, those of a method in a source of the package
-     * {@code fx} with {@code imports} beside {@code sources}, as {@code expected}, and that javac gives the same.
+     * Asserts that the index reads the types of {@code parametersSource}, those of a method in a source of the
+     * package {@code fx} with {@code importsSource} beside {@code sources}, as {@code expected}, and that javac gives
+     * the same.
      */
-    private void assertParameters(String parameters, String imports, Map<TypeName, String> sources,
+    private void assertParameters(String parametersSource, String importsSource, Map<TypeName, String> sources,
             List<String> expected) {
         List<Path> files = new ArrayList<>(SourceFiles.write(directory, sources));
         files.addAll(SourceFiles.write(directory, Map.of(Fx.HOST, """
@@ -249,7 +250,7 @@ class DeclarationIndexTest {
                 public class Host {
                     void run(%s) {}
                 }
-                """.formatted(imports, parameters))));
+                """.formatted(importsSource, parametersSource))));
         assertEquals(expected, parametersAccordingToJavac(files));
 
         try (DeclarationIndex index = DeclarationIndex.open(SourceDeclarations.parse(directory, files), List.of())) {

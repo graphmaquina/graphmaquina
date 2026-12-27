@@ -342,7 +342,7 @@ class CompilationSettingsFunctionalTest {
                                 %s = %s
                             }
                     sourceSets.create("extra")
-                    """.formatted(derived.property(), derived.location()));
+                    """.formatted(derived.property(), derived.locationSource()));
 
             BuildResult result = fixture.runFailing(FixtureTask.GENERATE_EXTRA);
 
@@ -396,7 +396,7 @@ class CompilationSettingsFunctionalTest {
                     tasks.named<GenerateGraphApi>("generateStateGraphApi") {
                         %s = %s
                     }
-                    """.formatted(derived.property(), derived.location()));
+                    """.formatted(derived.property(), derived.locationSource()));
 
             BuildResult result = fixture.runFailing(JAR);
 

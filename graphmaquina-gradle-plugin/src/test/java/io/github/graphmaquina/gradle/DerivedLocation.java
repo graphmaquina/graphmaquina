@@ -19,5 +19,5 @@ enum DerivedLocation {
     private final String property;
 
     /** The Kotlin DSL of the location. */
-    private final String location;
+    private final String locationSource;
 }

@@ -646,9 +646,9 @@ class MachineHeadersTest {
 
     /**
      * A machine {@code facade} of the body {@code source} of {@code fx.Shop}, whose vocabulary cannot name what
-     * {@code unnamed} says because {@code hidden} is private.
+     * {@code unnamedText} says because {@code hidden} is private.
      */
-    private record Inaccessible(TypeName facade, String unnamed, TypeName hidden, String source) {
+    private record Inaccessible(TypeName facade, String unnamedText, TypeName hidden, String source) {
     }
 
     /** A machine over a private state enum, one over a private transition enum, and one a private class nests. */
@@ -707,7 +707,7 @@ class MachineHeadersTest {
                 CodegenException failure =
                         assertThrows(CodegenException.class, () -> MachineHeaders.resolve(index, shop.facade()));
                 assertEquals(DiagnosticCode.SG601, failure.code());
-                assertEquals(shop.unnamed() + " is not accessible to the vocabulary generated in package fx: "
+                assertEquals(shop.unnamedText() + " is not accessible to the vocabulary generated in package fx: "
                         + shop.hidden() + " is private", failure.getMessage());
                 assertEquals(new SourcePath("fx/Shop.java"), failure.location().orElseThrow().path());
             }
