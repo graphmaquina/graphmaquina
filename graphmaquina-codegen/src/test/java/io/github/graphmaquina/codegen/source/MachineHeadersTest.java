@@ -67,7 +67,6 @@ class MachineHeadersTest {
     private static final String STEP_SOURCE = "package fx; public enum Step { PUBLISH }";
     private static final TypeName HOLDER_ID = new TypeName("fx.Holder.Id");
     private static final TypeName HOLDER_ORDER = new TypeName("fx.Holder.Order");
-    /** A type of the package {@code fx} named like the package of {@link Shop#ORDERS}. */
 
     /** A state enum that {@code fx} reaches by an on-demand import. */
     private static final TypeName B_STATUS = new TypeName("b.Status");

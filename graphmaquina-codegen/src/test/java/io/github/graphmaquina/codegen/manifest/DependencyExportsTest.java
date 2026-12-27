@@ -38,7 +38,6 @@ class DependencyExportsTest {
     private static final CompilationId BETA = new CompilationId("io.github.graphmaquina:beta:main");
     private static final CompilationId A = new CompilationId("io.github.graphmaquina:a:main");
     private static final CompilationId B = new CompilationId("io.github.graphmaquina:b:main");
-    /** The one annotation type that an index of {@link #ALPHA} or of {@link #BETA} lists. */
     private static final GenerationModel EMPTY = new GenerationModel(List.of(), List.of());
 
     @Test

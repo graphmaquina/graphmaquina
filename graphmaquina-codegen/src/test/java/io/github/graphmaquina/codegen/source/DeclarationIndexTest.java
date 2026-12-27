@@ -44,7 +44,6 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class DeclarationIndexTest {
 
-    /** A class of another package than the sources, which a jar declares. */
     /** {@link Fx#BASE}, a generic class with an inner one. */
     private static final String GENERIC_BASE = "package fx; public class Base<T> { public class Inner {} }";
 

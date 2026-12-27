@@ -886,7 +886,7 @@ class GeneratedApiCompilationTest {
         private final String text;
     }
 
-    /** The source of {@link #OtherPackages.TYPED_USAGE}, whose one edge has the identifier {@code id} and leaves {@code from}. */
+    /** The source of {@link OtherPackages#TYPED_USAGE}, whose one edge, identified by {@code id}, leaves {@code from}. */
     private static String typedUsage(Constant id, Constant from) {
         return """
             package use;

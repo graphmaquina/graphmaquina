@@ -63,7 +63,6 @@ class ExportDeclarationsTest {
     private static final TypeName OUTER_INNER = new TypeName("fx.OuterInner");
     private static final TypeName DESK = new TypeName("fx.Desk");
     private static final TypeName DESK_ESCALATE = new TypeName("fx.DeskUrgentTicketRefs.Escalate");
-    /** A class whose member types are named like markers. */
 
     private static final MemberName GET_STATUS = new MemberName("getStatus");
 
