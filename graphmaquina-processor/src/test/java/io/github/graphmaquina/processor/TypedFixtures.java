@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.name.TransitionName;
 import java.util.LinkedHashMap;
@@ -115,6 +116,15 @@ final class TypedFixtures {
                 }
                 """);
         return sources;
+    }
+
+    /** {@code sources} with the entity {@code Doc}, and the references generated for it, named {@code name}. */
+    static Map<TypeName, String> withDocNamed(SimpleName name, Map<TypeName, String> sources) {
+        Map<TypeName, String> renamed = new LinkedHashMap<>();
+        sources.forEach((TypeName type, String text) -> renamed.put(
+                type.equals(FxTypes.DOC) ? Fixtures.FX.type(name) : type,
+                text.replaceAll("\\bDoc\\b", name.value()).replace("DocRefs", name + "Refs")));
+        return renamed;
     }
 
     /**

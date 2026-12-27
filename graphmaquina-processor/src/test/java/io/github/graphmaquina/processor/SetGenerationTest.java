@@ -84,8 +84,6 @@ class SetGenerationTest {
             + " that records its trail reads its trail on this clock too. A test can pass a clock it controls, such as"
             + " a java.time.Clock.";
 
-    private static final String DOC_ID = "d1";
-    private static final String PAGE_ID = "p1";
 
     /** Which of the two observers that record told an event. */
     private enum Recorder { FIRST, SECOND }
@@ -193,9 +191,8 @@ class SetGenerationTest {
         Object pages = companion.getMethod(PAGES.value()).invoke(library);
         assertInstanceOf(Machine.class, docs);
         Class<?> docClass = result.load(FxTypes.DOC);
-        Class<?> pageClass = result.load(FxTypes.PAGE);
-        Object doc = docClass.getConstructor(String.class).newInstance(DOC_ID);
-        Object page = pageClass.getConstructor(String.class, docClass).newInstance(PAGE_ID, doc);
+        Object doc = Fixtures.newDoc(result);
+        Object page = Fixtures.newPage(result, doc);
         assertInstanceOf(Outcome.Applied.class,
                 docs.getClass().getMethod(CompanionMembers.SUBMIT.value(), docClass).invoke(docs, doc));
         Object finished = finish(result, pages, page);
@@ -370,8 +367,7 @@ class SetGenerationTest {
         try (Machines library = (Machines) built(builder)) {
             Outcome<?, ?, ?> submitted = submit(result, library);
             Class<?> pageClass = result.load(FxTypes.PAGE);
-            Object page = pageClass.getConstructor(String.class, result.load(FxTypes.DOC))
-                    .newInstance(PAGE_ID, submitted.entity());
+            Object page = Fixtures.newPage(result, submitted.entity());
             Object pages = held(library, PAGES);
             Outcome<?, ?, ?> finished = (Outcome<?, ?, ?>) finish(result, pages, page);
 
@@ -431,7 +427,7 @@ class SetGenerationTest {
     private static Outcome<?, ?, ?> submit(Compilation.Result result, Machines library) throws Exception {
         Object docs = held(library, DOCS);
         Class<?> docClass = result.load(FxTypes.DOC);
-        Object doc = docClass.getConstructor(String.class).newInstance(DOC_ID);
+        Object doc = Fixtures.newDoc(result);
         return (Outcome<?, ?, ?>) docs.getClass().getMethod(CompanionMembers.SUBMIT.value(), docClass)
                 .invoke(docs, doc);
     }
@@ -486,7 +482,7 @@ class SetGenerationTest {
         try (Machines library = (Machines) built(builder)) {
             Object pages = held(library, PAGES);
             Class<?> pageClass = result.load(FxTypes.PAGE);
-            Object page = pageClass.getConstructor(String.class, result.load(FxTypes.DOC)).newInstance(PAGE_ID, null);
+            Object page = Fixtures.newPage(result, null);
             assertInstanceOf(Outcome.Applied.class, finish(result, pages, page));
             assertEquals(SmallMachine.DONE, Fixtures.state(page, Fixtures.STATUS));
         }

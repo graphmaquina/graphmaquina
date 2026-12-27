@@ -5,10 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.name.VariableName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -240,10 +240,8 @@ class TypedCheckGenerationTest {
     /** The companion imports the result, so an entity of the same simple name is the one it writes qualified. */
     @Test
     void anEntityNamedLikeTheResultIsWrittenQualified() {
-        Map<TypeName, String> sources = new LinkedHashMap<>();
-        TypedFixtures.minimal().forEach((TypeName name, String text) -> sources.put(
-                name.equals(FxTypes.DOC) ? new TypeName("fx.Eligibility") : name,
-                text.replaceAll("\\bDoc\\b", "Eligibility").replace("DocRefs", "EligibilityRefs")));
+        Map<TypeName, String> sources =
+                TypedFixtures.withDocNamed(new SimpleName("Eligibility"), TypedFixtures.minimal());
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("publish(Eligibility doc);",
                 "publish(Eligibility doc);\n" + FacadeTexts.PUBLISH_CHECK
                         + "    io.github.graphmaquina.api.Eligibility<fx.Eligibility, DocStatus, DocTransition>"

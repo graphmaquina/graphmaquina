@@ -146,7 +146,7 @@ class GraphSnapshotsTest {
     void aSnapshotSavedWithAByteOrderMarkIsReadLikeAnyOther(@TempDir Path root) throws Exception {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(Duration.ofSeconds(1));
         Files.createDirectories(Folder.CONTRACTS.in(root));
-        Files.writeString(root.resolve(RESOURCE), "\uFEFF" + GraphSnapshot.capture(graph).serialize(),
+        Files.writeString(root.resolve(RESOURCE), Golden.BYTE_ORDER_MARK + GraphSnapshot.capture(graph).serialize(),
                 StandardCharsets.UTF_8);
         try (URLClassLoader loader = new URLClassLoader(new URL[] {root.toUri().toURL()}, null)) {
             GraphSnapshots.assertMatches(graph, RESOURCE, GoldenOptions.readOnly(loader));

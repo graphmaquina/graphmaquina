@@ -93,7 +93,7 @@ class GraphGoldensTest {
         String checkedIn = Files.readString(
                 Path.of(GraphGoldensTest.class.getClassLoader().getResource(RESOURCE).toURI()));
         Files.createDirectories(Folder.GOLDEN.in(root));
-        Files.writeString(root.resolve(RESOURCE), "\uFEFF" + checkedIn);
+        Files.writeString(root.resolve(RESOURCE), Golden.BYTE_ORDER_MARK + checkedIn);
         try (URLClassLoader loader = new URLClassLoader(new URL[] {root.toUri().toURL()}, null)) {
             GraphGoldens.assertMatches(TestDomain.graph(Duration.ofSeconds(1)), RESOURCE,
                     GoldenOptions.readOnly(loader));

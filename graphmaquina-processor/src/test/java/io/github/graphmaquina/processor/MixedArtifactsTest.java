@@ -216,7 +216,7 @@ class MixedArtifactsTest {
     private Compilation.Result overAJarOfSources(Map<TypeName, String> consumer) throws IOException {
         Path sources = directory.resolve("sources.jar");
         Compilation.Prepared producer = Compilation.prepare(TypedFixtures.minimal());
-        try (FileSystem archive = FileSystems.newFileSystem(sources, Map.of("create", "true"))) {
+        try (FileSystem archive = PublishedJars.created(sources)) {
             copy(producer.request().sources().get(0), archive);
             copy(producer.request().sourcesOutput(), archive);
         }

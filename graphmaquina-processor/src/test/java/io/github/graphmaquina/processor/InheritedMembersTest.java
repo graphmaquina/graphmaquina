@@ -163,8 +163,7 @@ class InheritedMembersTest {
         try (AutoCloseable library = (AutoCloseable) builder.getClass()
                 .getMethod(CompanionMembers.BUILD.value()).invoke(builder)) {
             Object docs = library.getClass().getMethod(CompanionMembers.DOCS.value()).invoke(library);
-            Class<?> docClass = result.load(FxTypes.DOC);
-            Object doc = docClass.getConstructor(String.class).newInstance("d1");
+            Object doc = Fixtures.newDoc(result);
             Object outcome = result.load(REEVALUABLE)
                     .getMethod(CompanionMembers.REEVALUATE.value(), Object.class).invoke(docs, doc);
             assertTrue(outcome instanceof io.github.graphmaquina.api.Outcome.Ignored, String.valueOf(outcome));

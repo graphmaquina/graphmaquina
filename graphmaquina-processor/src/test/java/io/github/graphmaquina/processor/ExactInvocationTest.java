@@ -163,9 +163,8 @@ class ExactInvocationTest {
         try {
             Object docs = companion.getMethod(CompanionMembers.DOCS.value()).invoke(library);
             Class<?> docClass = result.load(FxTypes.DOC);
-            Class<?> pageClass = result.load(FxTypes.PAGE);
-            Object doc = docClass.getConstructor(String.class).newInstance("d1");
-            pageClass.getConstructor(String.class, docClass).newInstance("p1", doc);
+            Object doc = Fixtures.newDoc(result);
+            Fixtures.newPage(result, doc);
             assertInstanceOf(Outcome.Applied.class,
                     docs.getClass().getMethod(CompanionMembers.SUBMIT.value(), docClass).invoke(docs, doc));
             assertEquals(DocStates.REVIEW, Fixtures.state(doc, Fixtures.STATUS));

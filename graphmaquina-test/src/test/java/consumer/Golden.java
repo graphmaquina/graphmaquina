@@ -34,6 +34,9 @@ enum Golden {
     SUBMACHINE("golden/submachine.dot"),
     SIMPLE_SNAPSHOT("contracts/simple.graph");
 
+    /** What some editors save before a text, and no part of it. */
+    static final String BYTE_ORDER_MARK = "\uFEFF";
+
     private final String path;
 
     GoldenResource resource() {

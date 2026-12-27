@@ -104,13 +104,18 @@ final class PublishedJars {
     static Path moved(Path jar, TypeName type, Path into) throws IOException {
         String entry = classFile(type);
         try (FileSystem source = FileSystems.newFileSystem(jar);
-                FileSystem target = FileSystems.newFileSystem(into, Map.of("create", "true"))) {
+                FileSystem target = created(into)) {
             Path moved = target.getPath(entry);
             Files.createDirectories(moved.getParent());
             Files.copy(source.getPath(entry), moved);
             Files.delete(source.getPath(entry));
         }
         return into;
+    }
+
+    /** The files of a new jar at {@code jar}, which is written when they are closed. */
+    static FileSystem created(Path jar) throws IOException {
+        return FileSystems.newFileSystem(jar, Map.of("create", "true"));
     }
 
     /** Where the class file of {@code type}, a top-level type, stands in a jar and in a class output. */

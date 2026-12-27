@@ -5,11 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.lang.reflect.AnnotatedArrayType;
 import java.lang.reflect.AnnotatedType;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -323,12 +323,8 @@ class OperationInputProcessorTest {
 
     @Test
     void inputNamedEntityCannotCollideWithPayloadParameter() {
-        Map<TypeName, String> original = taking(VERDICT);
-        Map<TypeName, String> renamed = new LinkedHashMap<>();
-        original.forEach((TypeName name, String text) -> renamed.put(
-                name.equals(FxTypes.DOC) ? new TypeName("fx.Input") : name,
-                text.replaceAll("\\bDoc\\b", "Input").replace("DocRefs", "InputRefs")));
-        Compilation.Result result = Compilation.compileTyped(renamed);
+        Compilation.Result result = Compilation.compileTyped(
+                TypedFixtures.withDocNamed(new SimpleName("Input"), taking(VERDICT)));
         assertTrue(result.success(), result.describe());
         assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains("publish(Input doc, external.Verdict value)"),
                 result.generated(FxTypes.DOCS_RUNTIME));

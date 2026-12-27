@@ -63,7 +63,7 @@ class MachineGenerationTest {
             Object facade = companion.getConstructor(StateMachine.class).newInstance(machine(graph,
                     entity.getMethod(Fixtures.GET_STATUS.value()),
                     entity.getMethod("setStatus", result.load(FxTypes.DOC_STATUS))));
-            return new LoadedDocs(actions, graph, facade, entity.getConstructor(String.class).newInstance("d1"));
+            return new LoadedDocs(actions, graph, facade, Fixtures.newDoc(result));
         }
 
         /** What the operation {@code operation} of the facade answers for the document. */

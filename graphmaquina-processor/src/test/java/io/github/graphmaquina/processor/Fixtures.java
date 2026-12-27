@@ -451,6 +451,16 @@ final class Fixtures {
 
     private Fixtures() { }
 
+    /** A new document of the classes {@code result} compiled, all with the same identity. */
+    static Object newDoc(Compilation.Result result) throws ReflectiveOperationException {
+        return result.load(FxTypes.DOC).getConstructor(String.class).newInstance("d1");
+    }
+
+    /** A new page of {@code doc}, or of none where it is null, all with the same identity. */
+    static Object newPage(Compilation.Result result, Object doc) throws ReflectiveOperationException {
+        return result.load(FxTypes.PAGE).getConstructor(String.class, result.load(FxTypes.DOC)).newInstance("p1", doc);
+    }
+
     /** The state that {@code reader}, a method of {@code entity}, answers. */
     static StateName state(Object entity, MemberName reader) throws ReflectiveOperationException {
         return StateName.of((Enum<?>) entity.getClass().getMethod(reader.value()).invoke(entity));
