@@ -28,8 +28,6 @@ import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,12 +48,6 @@ class SubmachineExportTest {
     private static final StateName X = new StateName("X");
     private static final StateName Y = new StateName("Y");
 
-    private static String golden(String name) throws IOException {
-        try (InputStream in = SubmachineExportTest.class.getResourceAsStream("/golden/" + name)) {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        }
-    }
-
     /**
      * The payment graph with its risk check: AUTHORIZING, its initial state, is a cluster. The initial arrow points
      * at the risk check's own initial state; the exits HOLD and DECLINE leave from CLEARED and FLAGGED; CAPTURE and
@@ -63,7 +55,7 @@ class SubmachineExportTest {
      */
     @Test
     void oneBoundNodeMatchesGolden() throws IOException {
-        assertEquals(golden("submachine-one-node.dot"),
+        assertEquals(Golden.SUBMACHINE_ONE_NODE.read(),
                 GraphvizExporter.render(GraphView.of(Billing.withRiskCheck().payments)));
     }
 
@@ -74,7 +66,7 @@ class SubmachineExportTest {
      */
     @Test
     void twoNodesBoundToTheSameChildMatchGolden() throws IOException {
-        assertEquals(golden("submachine-shared-child.dot"),
+        assertEquals(Golden.SUBMACHINE_SHARED_CHILD.read(),
                 GraphvizExporter.render(GraphView.of(new Billing().bookings)));
     }
 
@@ -85,7 +77,7 @@ class SubmachineExportTest {
      */
     @Test
     void twoLevelsOfNestingMatchGolden() throws IOException {
-        assertEquals(golden("submachine-nested.dot"),
+        assertEquals(Golden.SUBMACHINE_NESTED.read(),
                 GraphvizExporter.render(GraphView.of(Billing.withRiskCheck().bookings)));
     }
 
@@ -156,16 +148,17 @@ class SubmachineExportTest {
      */
     @Test
     void anchorsWatchesAndArrowsWithinOneClusterFollowTheirRules() {
+        MachineName parent = new MachineName("Parent/ParentStatus");
         TransitionName again = new TransitionName("AGAIN");
         GraphView child = new GraphView(CHILD, X, Set.of(Y), List.of(X, Y), List.of(move(X, GO, Y)), List.of(),
                 List.of());
-        GraphView view = new GraphView(new MachineName("Parent/ParentStatus"), A, Set.of(C), List.of(A, B, C),
+        GraphView view = new GraphView(parent, A, Set.of(C), List.of(A, B, C),
                 List.of(move(A, again, A), move(A, NEXT, B), move(B, DONE, C)),
                 List.of(new PolicyView(A, "a waits for its child", Map.of())),
                 List.of(new WatchView(A, GraphvizExporterTest.Peer.class, List.of())),
                 List.of(new SubmachineView(A, child, Map.of(Y, again)),
                         new SubmachineView(B, child, Map.of(Y, DONE))));
-        assertEquals(GraphvizExporterTest.defaults("Parent/ParentStatus")
+        assertEquals(GraphvizExporterTest.defaults(parent)
                 + "    compound=true;\n"
                 + "    " + INITIAL + "\n"
                 + "    n2 [label=\"C\"" + TERMINAL + "];\n"

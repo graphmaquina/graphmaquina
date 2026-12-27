@@ -75,8 +75,6 @@ import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -98,12 +96,6 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class GraphvizExporterTest {
 
-    private static String golden(String name) throws IOException {
-        try (InputStream in = GraphvizExporterTest.class.getResourceAsStream("/golden/" + name)) {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        }
-    }
-
     private static GraphDefinition<Order, OrderStatus, OrderTransition> orderGraph() {
         return OrderGraphs.order(
                 (TransitionContext<Order, OrderStatus, OrderTransition> ctx) ->
@@ -116,7 +108,7 @@ class GraphvizExporterTest {
 
     @Test
     void realEdgesMatchGolden() throws IOException {
-        assertEquals(golden("order.dot"), GraphvizExporter.render(GraphView.of(orderGraph())));
+        assertEquals(Golden.ORDER.read(), GraphvizExporter.render(GraphView.of(orderGraph())));
     }
 
     @Test
@@ -211,7 +203,7 @@ class GraphvizExporterTest {
     void terminalWithNoOutgoingEdgesIsDeclared() {
         GraphView view = new GraphView(GRAPH, A, Set.of(B), List.of(A, B), List.of(move(A, GO, B)),
                 List.of(), List.of());
-        assertEquals(opening("X")
+        assertEquals(opening(GRAPH)
                 + "    n0 [label=\"A\"];\n"
                 + "    n1 [label=\"B\"" + TERMINAL + "];\n"
                 + "    initial -> n0;\n"
@@ -223,7 +215,7 @@ class GraphvizExporterTest {
     void nonFirstInitialStateDoesNotReorderTheStates() {
         GraphView view = new GraphView(GRAPH, B, Set.of(B), List.of(A, B), List.of(move(A, GO, B)),
                 List.of(), List.of());
-        assertEquals(opening("X")
+        assertEquals(opening(GRAPH)
                 + "    n0 [label=\"A\"];\n"
                 + "    n1 [label=\"B\"" + TERMINAL + "];\n"
                 + "    initial -> n1;\n"
@@ -249,7 +241,7 @@ class GraphvizExporterTest {
         GraphView view = new GraphView(GRAPH, new StateName("initial"), Set.of(Z, B),
                 List.of(new StateName("island")), List.of(), List.of(),
                 List.of(new WatchView(new StateName("watch0"), Peer.class, List.of())));
-        assertEquals(opening("X")
+        assertEquals(opening(GRAPH)
                 + "    n0 [label=\"island\"];\n"
                 + "    n1 [label=\"initial\"];\n"
                 + "    n2 [label=\"B\"" + TERMINAL + "];\n"
@@ -266,7 +258,7 @@ class GraphvizExporterTest {
     void theEndsOfAnEdgeAreDrawnThoughTheStatesLeaveThemOut() {
         GraphView view = new GraphView(GRAPH, A, Set.of(), List.of(A), List.of(move(B, GO, C)),
                 List.of(), List.of());
-        assertEquals(opening("X")
+        assertEquals(opening(GRAPH)
                 + "    n0 [label=\"A\"];\n"
                 + "    n1 [label=\"B\"];\n"
                 + "    n2 [label=\"C\"];\n"
@@ -808,7 +800,7 @@ class GraphvizExporterTest {
 
     /** The whole text {@link #singleEdgeView} renders to, given its edge's label already written. */
     private static String singleEdgeDot(String label) {
-        return opening("X")
+        return opening(GRAPH)
                 + "    n0 [label=\"A\"];\n"
                 + "    n1 [label=\"B\"" + TERMINAL + "];\n"
                 + "    initial -> n0;\n"
@@ -917,16 +909,17 @@ class GraphvizExporterTest {
     static final String CLUSTER = "graph [style=\"rounded,filled\", color=\"#d4d8ea\", fillcolor=\"#f5f6fb\", "
             + "fontsize=11, penwidth=1.2];";
 
-    /** The first five lines of a drawing named {@code name} with the default theme, the initial dot last. */
-    private static String opening(String name) {
-        return defaults(name) + "    " + INITIAL + "\n";
+    /** The first five lines of the drawing of {@code machine} with the default theme, the initial dot last. */
+    private static String opening(MachineName machine) {
+        return defaults(machine) + "    " + INITIAL + "\n";
     }
 
     /**
-     * The first four lines of a drawing named {@code name} with the default theme: the digraph and the three default
+     * The first four lines of the drawing of {@code machine} with the default theme: the digraph and the three default
      * statements, which carry the title.
      */
-    static String defaults(String name) {
+    static String defaults(MachineName machine) {
+        String name = machine.value();
         return "digraph " + baseQuote(name) + " {\n"
                 + "    graph [rankdir=LR, bgcolor=\"#ffffff\", pad=\"0.3\", nodesep=\"0.45\", ranksep=\"0.7\", "
                 + "fontname=Helvetica, fontsize=12, fontcolor=\"#1b1f3a\", labelloc=t, "
@@ -1018,9 +1011,10 @@ class GraphvizExporterTest {
         String name = text.isEmpty() ? "named" : text;
         String label = html(baseHtml(text), baseHtml(name), ASYNC, baseHtml("[if " + name + "]"),
                 baseHtml("[onFailure " + text + "]"), baseHtml("[watches " + text + "]"));
+        MachineName machine = new MachineName(text);
         StateName from = new StateName(text);
         TransitionName identifier = new TransitionName(text);
-        GraphView view = new GraphView(new MachineName(text), from, Set.of(N0), List.of(from, N0),
+        GraphView view = new GraphView(machine, from, Set.of(N0), List.of(from, N0),
                 List.of(new TransitionView(from, identifier, N0, TransitionKind.ACTION,
                         Optional.of(new ActionName(name)), List.of(new GuardName(name)), true, Optional.of(identifier),
                         Optional.of(text))),
@@ -1029,7 +1023,7 @@ class GraphvizExporterTest {
 
         String rendered = GraphvizExporter.render(view);
 
-        assertEquals(opening(text)
+        assertEquals(opening(machine)
                 + "    n0 [label=" + baseQuote(text) + "];\n"
                 + "    n1 [label=\"n0\"" + TERMINAL + ", tooltip=" + baseQuote(rawTooltip) + "];\n"
                 + "    initial -> n0;\n"

@@ -27,6 +27,10 @@ import org.junit.jupiter.api.Test;
  */
 class GraphvizEdgeKindsTest {
 
+    private static final String DOTTED = "style=dotted";
+    private static final String GATE_MARK = "[gate]";
+    private static final String EXTERNAL_MARK = "[external]";
+
     private static GraphDefinition<Doc, DocStatus, DocTransition> graph() {
         return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
                 .statePolicy(DRAFT, DocReasons.DRAFT_SUBMITTED)
@@ -48,8 +52,8 @@ class GraphvizEdgeKindsTest {
     void aGateIsDottedAndMarked() {
         String gate = line(GraphvizExporter.render(GraphView.of(graph())), RETOUCH);
 
-        assertTrue(gate.contains("style=dotted"), gate);
-        assertTrue(gate.contains("[gate]"), gate);
+        assertTrue(gate.contains(DOTTED), gate);
+        assertTrue(gate.contains(GATE_MARK), gate);
     }
 
     @Test
@@ -57,14 +61,14 @@ class GraphvizEdgeKindsTest {
         String external = line(GraphvizExporter.render(GraphView.of(graph())), ARCHIVE);
 
         assertTrue(external.contains("style=dashed"), external);
-        assertTrue(external.contains("[external]"), external);
+        assertTrue(external.contains(EXTERNAL_MARK), external);
     }
 
     @Test
     void aGraphWithNeitherDrawsNoSuchStyle() {
         String dot = GraphvizExporter.render(GraphView.of(DocGraphs.plain()));
 
-        assertFalse(dot.contains("style=dotted"), dot);
-        assertFalse(dot.contains("[gate]") || dot.contains("[external]"), dot);
+        assertFalse(dot.contains(DOTTED), dot);
+        assertFalse(dot.contains(GATE_MARK) || dot.contains(EXTERNAL_MARK), dot);
     }
 }

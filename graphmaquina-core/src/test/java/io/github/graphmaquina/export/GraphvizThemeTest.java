@@ -3,13 +3,15 @@ package io.github.graphmaquina.export;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import java.util.List;
+import java.util.EnumSet;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -21,27 +23,27 @@ class GraphvizThemeTest {
 
     private static final Color CHANGED = new Color("#0a0b0c");
 
-    /** Each role: its name, its accessor and its wither. */
-    private record Role(String name, Function<GraphvizTheme, Color> get,
-                        BiFunction<GraphvizTheme, Color, GraphvizTheme> with) {
+    /** Each role: how a report shows it, its accessor and its wither. */
+    @RequiredArgsConstructor
+    private enum Role {
+        CANVAS("canvas", GraphvizTheme::canvas, GraphvizTheme::withCanvas),
+        INK("ink", GraphvizTheme::ink, GraphvizTheme::withInk),
+        MUTED("muted", GraphvizTheme::muted, GraphvizTheme::withMuted),
+        STATE_FILL("stateFill", GraphvizTheme::stateFill, GraphvizTheme::withStateFill),
+        AUTOMATIC("automatic", GraphvizTheme::automatic, GraphvizTheme::withAutomatic),
+        CLUSTER_FILL("clusterFill", GraphvizTheme::clusterFill, GraphvizTheme::withClusterFill),
+        CLUSTER_BORDER("clusterBorder", GraphvizTheme::clusterBorder, GraphvizTheme::withClusterBorder),
+        WATCH("watch", GraphvizTheme::watch, GraphvizTheme::withWatch),
+        WATCH_FILL("watchFill", GraphvizTheme::watchFill, GraphvizTheme::withWatchFill);
+
+        private final String label;
+        private final Function<GraphvizTheme, Color> get;
+        private final BiFunction<GraphvizTheme, Color, GraphvizTheme> with;
 
         @Override
         public String toString() {
-            return name;
+            return label;
         }
-    }
-
-    private static Stream<Role> roles() {
-        return Stream.of(
-                new Role("canvas", GraphvizTheme::canvas, GraphvizTheme::withCanvas),
-                new Role("ink", GraphvizTheme::ink, GraphvizTheme::withInk),
-                new Role("muted", GraphvizTheme::muted, GraphvizTheme::withMuted),
-                new Role("stateFill", GraphvizTheme::stateFill, GraphvizTheme::withStateFill),
-                new Role("automatic", GraphvizTheme::automatic, GraphvizTheme::withAutomatic),
-                new Role("clusterFill", GraphvizTheme::clusterFill, GraphvizTheme::withClusterFill),
-                new Role("clusterBorder", GraphvizTheme::clusterBorder, GraphvizTheme::withClusterBorder),
-                new Role("watch", GraphvizTheme::watch, GraphvizTheme::withWatch),
-                new Role("watchFill", GraphvizTheme::watchFill, GraphvizTheme::withWatchFill));
     }
 
     @Test
@@ -52,20 +54,20 @@ class GraphvizThemeTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("roles")
+    @EnumSource(Role.class)
     void aWitherChangesItsRoleAlone(Role role) {
         GraphvizTheme defaults = GraphvizTheme.defaults();
-        GraphvizTheme changed = role.with().apply(defaults, CHANGED);
-        assertEquals(CHANGED, role.get().apply(changed));
-        roles().filter((Role other) -> !other.name().equals(role.name()))
-                .forEach((Role other) -> assertEquals(other.get().apply(defaults), other.get().apply(changed),
-                        other.name()));
+        GraphvizTheme changed = role.with.apply(defaults, CHANGED);
+        assertEquals(CHANGED, role.get.apply(changed));
+        EnumSet.complementOf(EnumSet.of(role))
+                .forEach((Role other) -> assertEquals(other.get.apply(defaults), other.get.apply(changed),
+                        other.label));
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("roles")
+    @EnumSource(Role.class)
     void aWitherRefusesNull(Role role) {
-        assertThrows(NullPointerException.class, () -> role.with().apply(GraphvizTheme.defaults(), null));
+        assertThrows(NullPointerException.class, () -> role.with.apply(GraphvizTheme.defaults(), null));
     }
 
     @ParameterizedTest
