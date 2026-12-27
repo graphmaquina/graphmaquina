@@ -1,5 +1,6 @@
 package io.github.graphmaquina.semantics;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.AUTO_APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.FAIL;
@@ -23,12 +24,11 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.api.TransitionRecord;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Id;
+import io.github.graphmaquina.fixtures.TicketMachineFixture.Names;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.State;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Ticket;
 import io.github.graphmaquina.fixtures.TicketMachineFixture;
-import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,13 +44,13 @@ class GraphRuntimeTest {
 
     @Test void invokesTheSelectedParallelTransition() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder().transition(AUTO_APPROVE, REVIEW, DONE)
-            .action("auto", ctx -> { ctx.entity().calls.add("auto"); return ActionOutcome.ok(); })
+            .action(Names.AUTO.value(), TicketMachineFixture.logging(Names.AUTO))
             .endTransition().build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Ticket ticket = new Ticket(1, REVIEW);
             Outcome<Ticket,State,Id> result = registry.of(KEY).execute(ticket, AUTO_APPROVE);
             assertInstanceOf(Outcome.Applied.class, result);
-            assertEquals(List.of("auto"), ticket.calls);
+            assertEquals(List.of(Names.AUTO.value()), ticket.calls);
             assertEquals(Optional.of(AUTO_APPROVE), result.requestedTransition());
         }
     }
@@ -68,14 +68,14 @@ class GraphRuntimeTest {
     @Test void explicitSelfLoopRunsItsActionAndHook() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder().allowsCycle(REVIEW)
             .transition(RETOUCH, REVIEW, REVIEW)
-            .action("touch", ctx -> { ctx.entity().calls.add("touch"); return ActionOutcome.ok(); })
+            .action(Names.TOUCH.value(), TicketMachineFixture.logging(Names.TOUCH))
             .afterCommitWith("touched", (ticket, commit) -> ticket.calls.add(commit.transition().name()))
             .endTransition().build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Ticket ticket = new Ticket(1, REVIEW);
             Outcome<Ticket,State,Id> result = registry.of(KEY).execute(ticket, RETOUCH);
             assertInstanceOf(Outcome.Applied.class, result);
-            assertEquals(List.of("touch", "RETOUCH"), ticket.calls);
+            assertEquals(List.of(Names.TOUCH.value(), RETOUCH.name()), ticket.calls);
             assertEquals(REVIEW, ticket.state);
         }
     }
@@ -83,16 +83,14 @@ class GraphRuntimeTest {
     @Test void inputIsPerInvocationAndSurvivesRecovery() {
         Object payload = new Object();
         List<Optional<?>> seen = new ArrayList<>();
-        GraphDefinition<Ticket,State,Id> graph = StateGraph.define(KEY)
-            .initial(OPEN).terminal(DONE)
-            .statePolicy(OPEN, "submit first").statePolicy(REVIEW, "review required")
+        GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.states()
             .transition(SUBMIT, OPEN, REVIEW).endTransition()
             .transition(APPROVE, REVIEW, DONE)
                 .guard("inputGuard", ctx -> { seen.add(ctx.input()); return GuardResult.pass(); })
-                .action("failed", ctx -> { seen.add(ctx.input()); return ActionOutcome.failed("declined"); })
+                .action("failed", ctx -> { seen.add(ctx.input()); return ActionOutcome.failed(DECLINED); })
                 .onFailure(FAIL).endTransition()
             .transition(FAIL, REVIEW, DONE)
-                .action("recover", ctx -> { seen.add(ctx.input()); return ActionOutcome.ok(); })
+                .action(Names.RECOVER.value(), ctx -> { seen.add(ctx.input()); return ActionOutcome.ok(); })
                 .endTransition().build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Outcome<Ticket,State,Id> outcome = registry.of(KEY).execute(new Ticket(1, REVIEW), APPROVE, payload);
@@ -112,7 +110,7 @@ class GraphRuntimeTest {
             assertInstanceOf(Outcome.Rejected.class, result);
             Outcome.Rejected<Ticket,State,Id> rejected = (Outcome.Rejected<Ticket,State,Id>) result;
             assertEquals(RejectionKind.NO_TRANSITION, rejected.kind());
-            assertEquals("submit first", rejected.reason());
+            assertEquals(TicketMachineFixture.SUBMIT_FIRST, rejected.reason());
             assertEquals(Optional.empty(), rejected.guard());
             assertEquals(Optional.of(APPROVE), rejected.requestedTransition());
         }
@@ -126,7 +124,7 @@ class GraphRuntimeTest {
             Outcome<Ticket,State,Id> approve = registry.of(KEY).execute(new Ticket(1, OPEN), APPROVE);
             assertEquals("approval requires review", ((Outcome.Rejected<Ticket,State,Id>) approve).reason());
             Outcome<Ticket,State,Id> auto = registry.of(KEY).execute(new Ticket(2, OPEN), AUTO_APPROVE);
-            assertEquals("submit first", ((Outcome.Rejected<Ticket,State,Id>) auto).reason());
+            assertEquals(TicketMachineFixture.SUBMIT_FIRST, ((Outcome.Rejected<Ticket,State,Id>) auto).reason());
         }
     }
 
@@ -151,8 +149,8 @@ class GraphRuntimeTest {
     @Test void aGuardRejectionNamesTheGuardAndSkipsTheAction() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder()
             .transition(AUTO_APPROVE, REVIEW, DONE)
-                .guard("never", ctx -> GuardResult.reject("not automatic"))
-                .action("auto", ctx -> { ctx.entity().calls.add("auto"); return ActionOutcome.ok(); })
+                .guard(Names.NEVER_ADMITS.value(), ctx -> GuardResult.reject("not automatic"))
+                .action(Names.AUTO.value(), TicketMachineFixture.logging(Names.AUTO))
                 .endTransition().build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Ticket ticket = new Ticket(1, REVIEW);
@@ -160,7 +158,7 @@ class GraphRuntimeTest {
             assertInstanceOf(Outcome.Rejected.class, result);
             Outcome.Rejected<Ticket,State,Id> rejected = (Outcome.Rejected<Ticket,State,Id>) result;
             assertEquals(RejectionKind.GUARD, rejected.kind());
-            assertEquals(Optional.of(new GuardName("never")), rejected.guard());
+            assertEquals(Optional.of(Names.NEVER_ADMITS), rejected.guard());
             assertEquals("not automatic", rejected.reason());
             assertTrue(ticket.calls.isEmpty());
             assertEquals(REVIEW, ticket.state);
