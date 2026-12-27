@@ -57,6 +57,9 @@ final class SymbolEmitter {
     private static final Set<SymbolKind> CALLBACKS =
             Set.of(SymbolKind.ACTION, SymbolKind.GUARD, SymbolKind.HOOK, SymbolKind.CONDITION);
 
+    /** The constants of a symbol that hold the runtime name of its callback, each declared under its own name. */
+    private enum NameConstant { NAME, GUARD_NAME, HOOK_NAME, CONDITION_NAME }
+
     private static Map<SymbolKind, TypeName> categories() {
         Map<SymbolKind, TypeName> categories = new LinkedHashMap<>();
         categories.put(SymbolKind.ACTION, TypeName.of(ActionSymbol.class));
@@ -153,24 +156,23 @@ final class SymbolEmitter {
     private static void names(JavaSource source, SymbolDescriptor symbol) {
         boolean several = symbol.kinds().stream().filter(CALLBACKS::contains).count() > 1;
         for (SymbolKind kind : symbol.kinds()) {
-            MemberName constant = new MemberName(several ? kind.name() + "_NAME" : "NAME");
             switch (kind) {
                 case GUARD -> name(source, "guard, as outcomes, checks, logs and test assertions report it",
-                        GuardName.class, constant, symbol);
+                        GuardName.class, several ? NameConstant.GUARD_NAME : NameConstant.NAME, symbol);
                 case HOOK -> name(source, "hook, as its failures, logs and test assertions report it", HookName.class,
-                        constant, symbol);
+                        several ? NameConstant.HOOK_NAME : NameConstant.NAME, symbol);
                 case CONDITION -> name(source, "condition, as drawings and test assertions report it",
-                        ConditionName.class, constant, symbol);
+                        ConditionName.class, several ? NameConstant.CONDITION_NAME : NameConstant.NAME, symbol);
                 case ACTION, PROPERTY, LOOKUP -> { }
             }
         }
     }
 
     private static void name(JavaSource source, String description, Class<? extends CallbackName> type,
-            MemberName constant, SymbolDescriptor symbol) {
+            NameConstant constant, SymbolDescriptor symbol) {
         source.line("");
         source.javadoc("The runtime name of this " + description + ".");
-        source.constant(TypeName.of(type), constant, symbol.member().value());
+        source.constant(TypeName.of(type), new MemberName(constant.name()), symbol.member().value());
     }
 
     /** Links the original declaration: the member itself for a method, its declaring type for a property. */
