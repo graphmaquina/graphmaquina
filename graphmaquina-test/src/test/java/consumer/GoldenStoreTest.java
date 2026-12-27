@@ -725,7 +725,7 @@ class GoldenStoreTest {
             properties.root(root);
             properties.update(false);
             assertFalse(GoldenOptions.defaults().update());
-            for (String value : List.of("TRUE", "True", GoldenProperties.NEITHER_TRUE_NOR_FALSE, "1", "")) {
+            for (String value : List.of("True", "tRUE", GoldenProperties.NEITHER_TRUE_NOR_FALSE, "1", "")) {
                 properties.updateSpelled(value);
                 IllegalArgumentException error =
                         assertThrows(IllegalArgumentException.class, GoldenOptions::defaults);

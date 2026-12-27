@@ -17,6 +17,9 @@ final class ChildProcesses {
     /** The JDK that runs the tests. */
     private static final String JDK = System.getProperty("java.home");
 
+    /** What the tests set in the environment of a child, by its name there. */
+    private enum Variable { JAVA_HOME }
+
     private ChildProcesses() { }
 
     /** Prepares a JVM that sees {@code classPath} alone and runs {@code mainClass} with {@code arguments}. */
@@ -31,7 +34,7 @@ final class ChildProcesses {
 
     /** Makes the Gradle build that {@code builder} starts run on the JDK of the tests. */
     static void useTheJdkOfTheTests(ProcessBuilder builder) {
-        builder.environment().put("JAVA_HOME", JDK);
+        builder.environment().put(Variable.JAVA_HOME.name(), JDK);
     }
 
     /**

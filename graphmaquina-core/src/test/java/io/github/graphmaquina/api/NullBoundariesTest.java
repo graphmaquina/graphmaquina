@@ -25,6 +25,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 class NullBoundariesTest {
 
     private static final String ENTITY = "e";
+    /** The name of a parameter that several of these types have. */
+    private static final String TRANSITION = "transition";
 
     static Stream<Arguments> entries() {
         return Stream.of(
@@ -32,7 +34,7 @@ class NullBoundariesTest {
                         new TransitionSpec<String, DayOfWeek, Month>(null, Month.JANUARY,
                         DayOfWeek.MONDAY, Optional.empty(), List.of(), Optional.empty(), List.of(), Optional.empty(),
                         Optional.empty())),
-                Arguments.of("transition", (Executable) () ->
+                Arguments.of(TRANSITION, (Executable) () ->
                         new TransitionSpec<String, DayOfWeek, Month>(DayOfWeek.MONDAY,
                         null, DayOfWeek.MONDAY, Optional.empty(), List.of(), Optional.empty(), List.of(),
                         Optional.empty(), Optional.empty())),
@@ -47,11 +49,11 @@ class NullBoundariesTest {
                 Arguments.of("state", (Executable) () -> new StatePolicy<DayOfWeek, Month>(null, "why", Map.of())),
                 Arguments.of("otherwise", (Executable) () ->
                         new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, null, Map.of())),
-                Arguments.of("transition", (Executable) () -> new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, "why",
+                Arguments.of(TRANSITION, (Executable) () -> new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, "why",
                         Map.of()).reasonFor(null)),
                 Arguments.of("condition", (Executable) () ->
                         new WatchRule<String, DayOfWeek, Month, String, DayOfWeek, Month>(null, Month.JANUARY)),
-                Arguments.of("transition", (Executable) () ->
+                Arguments.of(TRANSITION, (Executable) () ->
                         new WatchRule<String, DayOfWeek, Month, String, DayOfWeek, Month>(
                         new NamedCondition<>(new ConditionName("c"), (String e, Collection<? extends String> peers,
                                 PeerView<String, DayOfWeek, Month> v) -> true), null)),

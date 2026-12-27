@@ -43,8 +43,7 @@ class NamesTest {
         String callback = "paid";
         assertEquals(new GuardName(callback), new GuardName(callback));
         assertNotEquals(new GuardName(callback), new ActionName(callback));
-        String constant = "PAID";
-        assertNotEquals(new StateName(constant), new TransitionName(constant));
+        assertNotEquals(new StateName("PAID"), new TransitionName("PAID"));
     }
 
     @Test

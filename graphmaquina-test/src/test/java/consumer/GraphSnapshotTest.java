@@ -387,6 +387,18 @@ class GraphSnapshotTest {
                         TicketChange.SCHEDULE_RETRY, List.of(), false))));
     }
 
+    /** What a snapshot records of {@code edge}, an edge that publishes with no guard, failure route or rule. */
+    private static Map<SnapshotPath, String> publishingEdge(String edge) {
+        Map<SnapshotPath, String> expected = new LinkedHashMap<>();
+        expected.put(path(edge + "/action/async"), FALSE);
+        expected.put(path(edge + "/action/name"), PUBLISH_ACTION.value());
+        expected.put(path(edge + "/failsOn/count"), "0");
+        expected.put(path(edge + "/guards/count"), "0");
+        expected.put(path(edge + "/kind"), TransitionKind.ACTION.name());
+        expected.put(path(edge + "/to"), TicketState.PUBLISHED.name());
+        return expected;
+    }
+
     /**
      * PUBLISH leaves READY with two rules, RETRY_PENDING with one rule that lists no throwable type, and
      * INTEGRATION_FAILED with none: each origin records its own rules under its own path, and the edge without
@@ -396,26 +408,14 @@ class GraphSnapshotTest {
     void eachOriginOfAnIdentifierRecordsOnlyItsOwnRules() {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.publication().republished(true).build());
         String retry = "/transitions/RETRY_PENDING/PUBLISH";
-        Map<SnapshotPath, String> expectedRetry = new LinkedHashMap<>();
-        expectedRetry.put(path(retry + "/action/async"), FALSE);
-        expectedRetry.put(path(retry + "/action/name"), PUBLISH_ACTION.value());
-        expectedRetry.put(path(retry + "/failsOn/count"), "0");
-        expectedRetry.put(path(retry + "/guards/count"), "0");
-        expectedRetry.put(path(retry + "/kind"), TransitionKind.ACTION.name());
+        Map<SnapshotPath, String> expectedRetry = publishingEdge(retry);
         expectedRetry.put(path(retry + "/recoveries/0/failsOn/count"), "0");
         expectedRetry.put(path(retry + "/recoveries/0/kind"), PublicationFailures.Rejected.class.getName());
         expectedRetry.put(path(retry + "/recoveries/0/transition"), TicketChange.RECORD_REJECTION.name());
         expectedRetry.put(path(retry + "/recoveries/count"), "1");
-        expectedRetry.put(path(retry + "/to"), TicketState.PUBLISHED.name());
         assertEquals(expectedRetry, under(snapshot, retry + "/"));
         String failed = "/transitions/INTEGRATION_FAILED/PUBLISH";
-        Map<SnapshotPath, String> expectedFailed = new LinkedHashMap<>();
-        expectedFailed.put(path(failed + "/action/async"), FALSE);
-        expectedFailed.put(path(failed + "/action/name"), PUBLISH_ACTION.value());
-        expectedFailed.put(path(failed + "/failsOn/count"), "0");
-        expectedFailed.put(path(failed + "/guards/count"), "0");
-        expectedFailed.put(path(failed + "/kind"), TransitionKind.ACTION.name());
-        expectedFailed.put(path(failed + "/to"), TicketState.PUBLISHED.name());
+        Map<SnapshotPath, String> expectedFailed = publishingEdge(failed);
         assertEquals(expectedFailed, under(snapshot, failed + "/"));
         assertEquals(under(GraphSnapshot.capture(SnapshotGraphs.publication().build()), PUBLISH + "/"),
                 under(snapshot, PUBLISH + "/"));

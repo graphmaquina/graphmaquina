@@ -36,7 +36,7 @@ class TestingGuideFragmentsTest {
 
     /** The class that {@link #HEADER} declares, and the last line its {@code main} prints. */
     private static final String SAMPLES_CLASS = "TestingFragments";
-    private static final String SAMPLES_MARKER = "TESTING_GUIDE_OK";
+    private static final String SAMPLES_MARKER = "testing guide ok";
 
     private static final String RECOVERY = "## Failure kinds and recovery rules";
 
@@ -459,7 +459,7 @@ class TestingGuideFragmentsTest {
                     asyncExit();
                     sameEntity();
                     flowAndTrail();
-                    System.out.println("TESTING_GUIDE_OK");
+                    System.out.println("testing guide ok");
                 }
 
             """;

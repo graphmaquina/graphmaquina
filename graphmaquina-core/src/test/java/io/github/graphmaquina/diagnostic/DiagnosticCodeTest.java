@@ -58,7 +58,7 @@ class DiagnosticCodeTest {
     /** A registered code. */
     private static final String HELD = DiagnosticCode.SG602.name();
     /** A code the enum does not hold, assembled so that this file spells no code outside the enum. */
-    private static final String UNHELD = "SG" + "999";
+    private static final String UNHELD = HELD.replaceAll("\\d", "9");
 
     @Test
     void theDiagnosticsTableDocumentsExactlyTheRegisteredCodes() throws IOException {
@@ -184,7 +184,7 @@ class DiagnosticCodeTest {
     }
 
     private static int number(String code) {
-        return Integer.parseInt(code.substring("SG".length()));
+        return Integer.parseInt(code.replaceAll("\\D", ""));
     }
 
     private static Set<String> registered() {

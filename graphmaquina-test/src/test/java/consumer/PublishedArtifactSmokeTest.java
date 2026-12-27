@@ -269,7 +269,7 @@ class PublishedArtifactSmokeTest {
                             || calls.get(2) != calls.get(3) || calls.get(0) == calls.get(2)) {
                         throw new AssertionError("the published observer must see each call start and end: " + events);
                     }
-                    System.out.println("PUBLIC_API_OK");
+                    System.out.println("public API ok");
                 }
             }
             """;
@@ -599,7 +599,7 @@ class PublishedArtifactSmokeTest {
                             if (failing != null) failing.cancel(true);
                         }
                     }
-                    System.out.println("TYPED_RECOVERY_OK");
+                    System.out.println("typed recovery ok");
                 }
             }
             """;
@@ -739,7 +739,7 @@ class PublishedArtifactSmokeTest {
                                 .byParent(TICKETS, failing, TicketState.REVIEW);
                     }
                     StartsAssert.assertThat(List.of()).isEmpty();
-                    System.out.println("SUBMACHINE_ASSERTIONS_OK");
+                    System.out.println("submachine assertions ok");
                 }
             }
             """;
@@ -770,12 +770,12 @@ class PublishedArtifactSmokeTest {
     @RequiredArgsConstructor
     private enum Program {
 
-        FACADE("PublishedConsumer", CONSUMER_SOURCE, "PUBLIC_API_OK"),
-        RECOVERY("published.recovery.RecoveryConsumer", RECOVERY_CONSUMER_SOURCE, "TYPED_RECOVERY_OK"),
+        FACADE("PublishedConsumer", CONSUMER_SOURCE, "public API ok"),
+        RECOVERY("published.recovery.RecoveryConsumer", RECOVERY_CONSUMER_SOURCE, "typed recovery ok"),
         SUBMACHINES("published.submachines.SubmachineConsumer", SUBMACHINE_CONSUMER_SOURCE,
-                "SUBMACHINE_ASSERTIONS_OK"),
+                "submachine assertions ok"),
         /** Waits until it is stopped, so it never gets to a last line. */
-        WAITING("published.recovery.WaitingConsumer", INTERRUPTED_CONSUMER_SOURCE, "NEVER_PRINTED");
+        WAITING("published.recovery.WaitingConsumer", INTERRUPTED_CONSUMER_SOURCE, "never printed");
 
         private final String mainClass;
         private final String source;
