@@ -7,6 +7,7 @@ import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
 import static io.github.graphmaquina.fixtures.FlowSamples.BATCH_ID;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_FLOW;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -55,7 +56,7 @@ class CallFailureFlowsTest {
         assertSame(flow, failure.flow());
         assertEquals("failure is marked non-null but is null", assertThrows(NullPointerException.class,
                 () -> CallFailureFlows.attach(null, flow)).getMessage());
-        assertEquals("flow is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(NULL_FLOW, assertThrows(NullPointerException.class,
                 () -> CallFailureFlows.attach(failure, null)).getMessage());
         assertSame(flow, failure.flow());
     }

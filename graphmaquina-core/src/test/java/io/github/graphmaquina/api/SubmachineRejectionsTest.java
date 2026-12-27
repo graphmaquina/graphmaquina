@@ -1,5 +1,7 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
+import static io.github.graphmaquina.fixtures.SharedTexts.NO;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -17,7 +19,7 @@ import org.junit.jupiter.api.Test;
 class SubmachineRejectionsTest {
 
     private static Outcome.Rejected<String, DayOfWeek, Month> rejected(RejectionKind kind, String reason) {
-        return new Outcome.Rejected<>("e", DayOfWeek.MONDAY, Month.JANUARY, reason, kind, Optional.empty());
+        return new Outcome.Rejected<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, reason, kind, Optional.empty());
     }
 
     /** The names are stable identifiers: the new constants follow the existing ones. */
@@ -59,7 +61,7 @@ class SubmachineRejectionsTest {
         for (RejectionKind kind : List.of(RejectionKind.NO_TRANSITION, RejectionKind.DETACHED,
                 RejectionKind.RESERVED_EXIT)) {
             IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                    () -> new Outcome.Rejected<String, DayOfWeek, Month>("e", DayOfWeek.MONDAY, Month.JANUARY, "no",
+                    () -> new Outcome.Rejected<String, DayOfWeek, Month>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, NO,
                             kind, Optional.of(new GuardName("G"))));
             assertEquals("a " + kind + " rejection carries no guard", error.getMessage());
         }

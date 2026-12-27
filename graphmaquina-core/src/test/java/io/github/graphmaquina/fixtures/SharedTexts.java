@@ -56,5 +56,17 @@ public final class SharedTexts {
     /** The message of a null transition. */
     public static final String NULL_TRANSITION = "transition is marked non-null but is null";
 
+    /** The message of a null flow. */
+    public static final String NULL_FLOW = "flow is marked non-null but is null";
+
+    /** The message of a null failure kind or rejection kind. */
+    public static final String NULL_KIND = "kind is marked non-null but is null";
+
+    /** The message of a null list of expected failures. */
+    public static final String NULL_FAILS_ON = "failsOn is marked non-null but is null";
+
+    /** How the library writes the edge that JANUARY takes from MONDAY to TUESDAY. */
+    public static final String JANUARY_EDGE = "MONDAY -JANUARY-> TUESDAY";
+
     private SharedTexts() { }
 }

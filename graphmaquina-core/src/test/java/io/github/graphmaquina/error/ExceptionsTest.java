@@ -3,6 +3,7 @@ package io.github.graphmaquina.error;
 import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
+import static io.github.graphmaquina.fixtures.SharedTexts.JANUARY_EDGE;
 import static io.github.graphmaquina.fixtures.SharedTexts.NO;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -90,7 +91,7 @@ class ExceptionsTest {
         assertEquals(Optional.of(Month.JANUARY), error.transition());
         assertEquals(Optional.of(DayOfWeek.TUESDAY), error.to());
         assertEquals(Optional.of(ACTION), error.action());
-        assertTrue(error.getMessage().contains("MONDAY -JANUARY-> TUESDAY"));
+        assertTrue(error.getMessage().contains(JANUARY_EDGE));
         assertTrue(error.getMessage().contains("[route String/DayOfWeek#e]"));
     }
 
@@ -140,7 +141,7 @@ class ExceptionsTest {
         assertEquals(CallPhase.ACTION, unhandled.phase());
         CascadeCycleException cycle = new CascadeCycleException(CALL, details(),
                 List.of(step(FIRST), step(SECOND), step(FIRST)), Month.MAY, Month.JULY);
-        assertEquals("transition aborted in String/DayOfWeek MONDAY -JANUARY-> TUESDAY: cascade cycle "
+        assertEquals("transition aborted in String/DayOfWeek " + JANUARY_EDGE + ": cascade cycle "
                 + "String/DayOfWeek#a → String/DayOfWeek#b → String/DayOfWeek#a; in flight running MAY and requested "
                 + "JULY [route String/DayOfWeek#e]", cycle.getMessage());
         assertEquals(List.of(step(FIRST), step(SECOND), step(FIRST)), cycle.route());

@@ -2,6 +2,7 @@ package io.github.graphmaquina.api;
 
 import static io.github.graphmaquina.fixtures.SharedTexts.BLANK_REASON;
 import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_KIND;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_TRANSITION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -134,7 +135,7 @@ class EligibilityTest {
         assertEquals("reason is marked non-null but is null", assertThrows(NullPointerException.class,
                 () -> new Eligibility.Ineligible<String, S, T>(ENTITY, S.OPEN, T.GO, null,
                         RejectionKind.NO_TRANSITION, Optional.empty())).getMessage());
-        assertEquals("kind is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(NULL_KIND, assertThrows(NullPointerException.class,
                 () -> new Eligibility.Ineligible<String, S, T>(ENTITY, S.OPEN, T.GO, NEEDS_REVIEW, null,
                         Optional.empty())).getMessage());
         assertEquals("guard is marked non-null but is null", assertThrows(NullPointerException.class,

@@ -1,5 +1,6 @@
 package io.github.graphmaquina.internal;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_KIND;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -96,7 +97,7 @@ class FailureTypesTest {
         assertSame(MemberKind.class, FailureTypes.requireValidKind(MemberKind.class));
         NullPointerException missing = assertThrows(NullPointerException.class,
                 () -> FailureTypes.requireValidKind(null));
-        assertEquals("kind is marked non-null but is null", missing.getMessage());
+        assertEquals(NULL_KIND, missing.getMessage());
         IllegalArgumentException open = assertThrows(IllegalArgumentException.class,
                 () -> FailureTypes.requireValidKind(OpenKind.class));
         assertEquals("io.github.graphmaquina.internal.FailureTypesTest$OpenKind is not a failure kind; a failure kind"

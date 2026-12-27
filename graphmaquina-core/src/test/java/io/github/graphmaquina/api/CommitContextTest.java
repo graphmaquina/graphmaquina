@@ -3,6 +3,7 @@ package io.github.graphmaquina.api;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_FLOW;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -73,6 +74,6 @@ class CommitContextTest {
     void aNullFlowIsRefused() {
         NullPointerException refused = assertThrows(NullPointerException.class,
                 () -> new CommitContext<>(DRAFT, SUBMIT, REVIEW, TransitionKind.MOVE, false, null));
-        assertEquals("flow is marked non-null but is null", refused.getMessage());
+        assertEquals(NULL_FLOW, refused.getMessage());
     }
 }

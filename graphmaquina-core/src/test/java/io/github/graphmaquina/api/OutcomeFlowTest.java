@@ -9,6 +9,7 @@ import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
 import static io.github.graphmaquina.fixtures.FlowSamples.BATCH_ID;
 import static io.github.graphmaquina.fixtures.SharedTexts.CLOSED;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_FLOW;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -34,9 +35,6 @@ class OutcomeFlowTest {
 
     private static final String SECOND_BATCH = "b-2";
     private static final Doc DOC = new Doc("1", DRAFT);
-
-    /** The message of a null flow. */
-    private static final String NULL_FLOW = "flow is marked non-null but is null";
 
     /** A failure kind for the failed outcomes built here. */
     record Declined() implements FailureKind { }
