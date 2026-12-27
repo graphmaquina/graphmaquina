@@ -355,10 +355,8 @@ class DotExportTest {
     }
 
     /** Writes a published index into a class output, as the completion of a compilation leaves it. */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
     private static final class ProducerIndex {
-
-        private ProducerIndex() {
-        }
 
         static void write(Path classes, ExportIndex index) throws IOException {
             Path published = OutputFile.PUBLISHED_INDEX.in(classes);

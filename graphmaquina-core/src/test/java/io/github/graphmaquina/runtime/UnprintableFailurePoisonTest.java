@@ -52,6 +52,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import lombok.AccessLevel;
+import lombok.EqualsAndHashCode;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -103,19 +104,11 @@ class UnprintableFailurePoisonTest {
 
     /** An identity that compares by name and whose printing is decided by {@link #print}. */
     @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+    @EqualsAndHashCode(onlyExplicitlyIncluded = true)
     static final class PrintedId {
+        @EqualsAndHashCode.Include
         private final String name;
         private Runnable print = () -> { };
-
-        @Override
-        public boolean equals(Object other) {
-            return other instanceof PrintedId that && that.name.equals(name);
-        }
-
-        @Override
-        public int hashCode() {
-            return name.hashCode();
-        }
 
         @Override
         public String toString() {

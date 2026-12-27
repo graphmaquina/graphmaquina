@@ -62,6 +62,7 @@ import java.util.logging.Logger;
 import java.util.stream.LongStream;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import org.junit.jupiter.api.Test;
 
@@ -584,23 +585,15 @@ class TransitionRecorderTest {
 
     /** Entity that compares equal to any other twin carrying the same id, so identity and equality differ. */
     @AllArgsConstructor(access = AccessLevel.PACKAGE)
+    @EqualsAndHashCode(onlyExplicitlyIncluded = true)
     static final class Twin {
 
+        @EqualsAndHashCode.Include
         private final EntityId id;
         @Getter(AccessLevel.PACKAGE)
         private State state;
 
         void setState(State state) { this.state = state; }
-
-        @Override
-        public boolean equals(Object other) {
-            return other instanceof Twin twin && twin.id.equals(id);
-        }
-
-        @Override
-        public int hashCode() {
-            return id.hashCode();
-        }
     }
 
     private static Outcome<Entity, State, Id> applied(Entity entity) {

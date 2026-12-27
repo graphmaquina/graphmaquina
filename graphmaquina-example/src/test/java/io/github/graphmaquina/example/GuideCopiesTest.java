@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
@@ -359,6 +360,7 @@ class GuideCopiesTest {
      * its first group, the file that the Java blocks after it quote, up to the next link or heading; a heading is any
      * line that starts with {@code #}, even inside a code block.
      */
+    @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     private static final class TestQuoteReader {
 
         private final Pattern link;
@@ -368,10 +370,6 @@ class GuideCopiesTest {
         private boolean inBlock;
         private boolean isJava;
         private int start;
-
-        TestQuoteReader(Pattern link) {
-            this.link = link;
-        }
 
         List<TestQuote> read(String guide) {
             List<String> lines = List.of(guide.split("\n", -1));

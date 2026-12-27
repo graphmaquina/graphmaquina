@@ -806,17 +806,12 @@ class RecordAssertionsTest {
 
     /** Peer entity of the engine cases: the cascade target that holds its box, so it can cascade back into it. */
     @Getter(AccessLevel.PACKAGE)
+    @AllArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Tag {
 
         private final EntityId id;
-        private final Box box;
         private TagState state;
-
-        Tag(EntityId id, TagState state, Box box) {
-            this.id = id;
-            this.state = state;
-            this.box = box;
-        }
+        private final Box box;
 
         void setState(TagState state) { this.state = state; }
     }

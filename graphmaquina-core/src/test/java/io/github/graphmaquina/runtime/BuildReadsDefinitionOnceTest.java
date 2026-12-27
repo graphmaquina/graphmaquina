@@ -30,6 +30,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -106,6 +108,7 @@ class BuildReadsDefinitionOnceTest {
      * freezes once the automatic edges of its last state were read, the last read a build makes of it before it
      * consumes a builder.
      */
+    @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     private static final class ReadingOnce implements GraphDefinition<Account, AccountStatus, AccountTransition> {
 
         private final GraphDefinition<Account, AccountStatus, AccountTransition> delegate =
@@ -114,11 +117,6 @@ class BuildReadsDefinitionOnceTest {
         private final boolean freezeAfterAutomatic;
         private final AtomicBoolean frozen = new AtomicBoolean();
         private final Set<AccountStatus> watchesRead = EnumSet.noneOf(AccountStatus.class);
-
-        ReadingOnce(boolean watchOnce, boolean freezeAfterAutomatic) {
-            this.watchOnce = watchOnce;
-            this.freezeAfterAutomatic = freezeAfterAutomatic;
-        }
 
         /** From now on, every method throws on any read. */
         void freeze() {

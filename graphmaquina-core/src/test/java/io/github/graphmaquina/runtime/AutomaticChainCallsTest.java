@@ -14,6 +14,8 @@ import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -42,14 +44,10 @@ class AutomaticChainCallsTest {
     }
 
     /** An identity whose equals and hashCode count their calls. */
+    @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     static final class CountedId {
         private final int value;
         private final Calls calls;
-
-        CountedId(int value, Calls calls) {
-            this.value = value;
-            this.calls = calls;
-        }
 
         @Override
         public boolean equals(Object other) {

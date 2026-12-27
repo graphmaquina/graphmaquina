@@ -36,6 +36,8 @@ import java.lang.reflect.UndeclaredThrowableException;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -53,6 +55,7 @@ class AutomaticEdgesReadFailureTest {
     private static final String READ_INTERRUPTED = "the read was interrupted";
 
     /** The onboarding, whose automaticFrom of PASSWORD_SET throws {@link #thrown} from its read {@link #from} on. */
+    @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     private static final class ThrowingEdges implements GraphDefinition<Account, AccountStatus, AccountTransition> {
 
         private final GraphDefinition<Account, AccountStatus, AccountTransition> delegate =
@@ -60,11 +63,6 @@ class AutomaticEdgesReadFailureTest {
         private final Throwable thrown;
         private final int from;
         private int reads;
-
-        ThrowingEdges(Throwable thrown, int from) {
-            this.thrown = thrown;
-            this.from = from;
-        }
 
         @Override
         public List<TransitionSpec<Account, AccountStatus, AccountTransition>> automaticFrom(AccountStatus state) {

@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import org.junit.jupiter.api.Test;
 
@@ -277,8 +278,10 @@ class StateSnapshotTest {
 
     /** Entity of two machines at once, comparing equal to any other box carrying the same id. */
     @AllArgsConstructor(access = AccessLevel.PACKAGE)
+    @EqualsAndHashCode(onlyExplicitlyIncluded = true)
     static final class Box {
 
+        @EqualsAndHashCode.Include
         private final EntityId id;
         @Getter(AccessLevel.PACKAGE)
         private Flag flag;
@@ -288,15 +291,5 @@ class StateSnapshotTest {
         void setFlag(Flag flag) { this.flag = flag; }
 
         void setShelf(Shelf shelf) { this.shelf = shelf; }
-
-        @Override
-        public boolean equals(Object other) {
-            return other instanceof Box box && box.id.equals(id);
-        }
-
-        @Override
-        public int hashCode() {
-            return id.hashCode();
-        }
     }
 }

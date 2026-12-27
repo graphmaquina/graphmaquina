@@ -53,6 +53,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -104,6 +105,7 @@ class EligibilityLogTest {
             MachineKey.of(Ticket.class, TicketState.class, TicketTransition.class);
 
     /** A ticket of the logs page: an id, a title if it has one, and a state. */
+    @Getter(AccessLevel.PACKAGE)
     static final class Ticket {
 
         private final String id;
@@ -115,12 +117,6 @@ class EligibilityLogTest {
             this.id = "T-" + number;
             this.title = title;
         }
-
-        String id() { return id; }
-
-        Optional<String> title() { return title; }
-
-        TicketState state() { return state; }
 
         void setState(TicketState state) { this.state = state; }
     }

@@ -63,7 +63,7 @@ class CycleWitnessDifferentialTest {
      * {@code 278640e} (the merge of pull request #17, the base the issue #9 work branched from), together with the
      * two private helpers it calls, {@code close} and {@code inside}. The bodies are the original ones. Three edits
      * and no others: the method is private and renamed, the Lombok {@code @NonNull} on its two parameters is
-     * dropped because Lombok is not on the test compile classpath and the corpus never passes null, and this
+     * dropped because Lombok was not yet on the test compile classpath and the corpus never passes null, and this
      * comment replaces the original's own. Every call the original makes still exists on {@link Graph}, so nothing
      * else had to be adapted. The changes since are structural: the membership scan and the stack bookkeeping
      * are cut into {@code membersOf}, {@code enter} and {@code leave}, which run the same statements in the same

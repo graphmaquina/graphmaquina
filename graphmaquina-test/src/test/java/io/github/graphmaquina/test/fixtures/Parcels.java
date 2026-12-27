@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.time.InstantSource;
 import java.util.concurrent.atomic.AtomicLong;
 import lombok.AllArgsConstructor;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
 /**
@@ -37,21 +38,15 @@ public final class Parcels {
 
     /** A parcel, equal to every parcel with the same id whatever its state. */
     @AllArgsConstructor
+    @EqualsAndHashCode(onlyExplicitlyIncluded = true)
     public static final class Parcel {
 
+        @EqualsAndHashCode.Include
         private final EntityId id;
         @Getter
         private Spot spot;
 
         public void setSpot(Spot spot) { this.spot = spot; }
-
-        @Override
-        public boolean equals(Object other) {
-            return other instanceof Parcel parcel && parcel.id.equals(id);
-        }
-
-        @Override
-        public int hashCode() { return id.hashCode(); }
 
         @Override
         public String toString() { return "Parcel#" + id; }

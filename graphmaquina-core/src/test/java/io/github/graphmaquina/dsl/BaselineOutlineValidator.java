@@ -20,7 +20,7 @@ import java.util.Set;
  * The frozen structural validation of commit {@code 278640e}, kept only so that tests can compare against it.
  * It is a verbatim copy of {@code MachineOutlineValidator} as that commit published it, with five edits and no
  * others: the type is package-private and renamed, its private constructor follows the new name, the Lombok
- * {@code @NonNull} on the public entry point is dropped with its import because Lombok is not on the test
+ * {@code @NonNull} on the public entry point is dropped with its import because Lombok was not yet on the test
  * compile classpath, this comment replaces the original's own, and {@code failureRoutes} first runs
  * {@code recoveryRoutes}, which checks the recovery transitions {@link TransitionOutline} gained after that
  * commit the way this copy checks onFailure, once per distinct identifier. The two changes since are structural: the

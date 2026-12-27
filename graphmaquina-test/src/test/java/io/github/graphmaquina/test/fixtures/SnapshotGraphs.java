@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import lombok.Setter;
 
 /**
  * Graphs built with the real DSL for the structural snapshot tests. {@link Variant} yields one machine
@@ -256,86 +257,27 @@ public final class SnapshotGraphs {
      * diff between two variants names only the paths that property owns: one path for most of them, and
      * several for the ones that reorder the guards or the rules or remove the watch.
      */
+    @Setter
     public static final class Variant {
 
         private ActionName actionName = CallbackNames.PREPARE_ACTION;
         private boolean asyncSecondGuard;
         private boolean reversedGuards;
+        /** {@code RECOVER} and {@code FINISH} both leave {@code NEW}, so either of them is a valid recovery route. */
         private Id onFailure = Id.RECOVER;
         private Class<? extends Throwable> failsOn = IOException.class;
         private HookName hookName = CallbackNames.AUDIT_HOOK;
+        /** The reason {@code READY} gives an identifier that has no reason of its own. */
         private String policyReason = Policy.ONLY_PREPARE.text();
+        /** The reason {@code READY} declares for {@code PREPARE}, which has no edge from there. */
         private String rejectReason = Policy.PREPARE_BELONGS_TO_NEW.text();
         private Duration timeout = Duration.ofSeconds(1);
+        /** Picks between two peer classes that share the simple name {@code Date} under different packages. */
         private boolean sqlPeer;
         private boolean reversedRules;
         private boolean watched = true;
 
         private Variant() { }
-
-        public Variant actionName(ActionName name) {
-            this.actionName = name;
-            return this;
-        }
-
-        public Variant asyncSecondGuard(boolean async) {
-            this.asyncSecondGuard = async;
-            return this;
-        }
-
-        public Variant reversedGuards(boolean reversed) {
-            this.reversedGuards = reversed;
-            return this;
-        }
-
-        /** {@code RECOVER} and {@code FINISH} both leave {@code NEW}, so either of them is a valid recovery route. */
-        public Variant onFailure(Id transition) {
-            this.onFailure = transition;
-            return this;
-        }
-
-        public Variant failsOn(Class<? extends Throwable> type) {
-            this.failsOn = type;
-            return this;
-        }
-
-        public Variant hookName(HookName name) {
-            this.hookName = name;
-            return this;
-        }
-
-        public Variant timeout(Duration timeout) {
-            this.timeout = timeout;
-            return this;
-        }
-
-        /** The reason {@code READY} gives an identifier that has no reason of its own. */
-        public Variant policyReason(String reason) {
-            this.policyReason = reason;
-            return this;
-        }
-
-        /** The reason {@code READY} declares for {@code PREPARE}, which has no edge from there. */
-        public Variant rejectReason(String reason) {
-            this.rejectReason = reason;
-            return this;
-        }
-
-        /** Picks between two peer classes that share the simple name {@code Date} under different packages. */
-        public Variant sqlPeer(boolean sql) {
-            this.sqlPeer = sql;
-            return this;
-        }
-
-        public Variant reversedRules(boolean reversed) {
-            this.reversedRules = reversed;
-            return this;
-        }
-
-        public Variant watched(boolean watched) {
-            this.watched = watched;
-            return this;
-        }
 
         public GraphDefinition<String, State, Id> build() {
             TransitionBuilder<String, State, Id> edge = StateGraph.define(KEY).initial(State.NEW)
@@ -391,6 +333,12 @@ public final class SnapshotGraphs {
     public static final class Publication {
 
         private List<RecoveryRule<TicketChange>> rules = List.of(UNAVAILABLE_RULE, REJECTED_RULE);
+        /**
+         * PUBLISH also leaves RETRY_PENDING, with one rule of {@link PublicationFailures.Rejected} towards
+         * RECORD_REJECTION that lists no throwable type, and INTEGRATION_FAILED, with no rule; RECORD_REJECTION
+         * then leaves RETRY_PENDING too.
+         */
+        @Setter
         private boolean republished;
 
         private Publication() { }
@@ -398,16 +346,6 @@ public final class SnapshotGraphs {
         /** The rules of PUBLISH from READY, declared in the order of the list; an empty list declares none. */
         public Publication rules(List<RecoveryRule<TicketChange>> rules) {
             this.rules = List.copyOf(rules);
-            return this;
-        }
-
-        /**
-         * PUBLISH also leaves RETRY_PENDING, with one rule of {@link PublicationFailures.Rejected} towards
-         * RECORD_REJECTION that lists no throwable type, and INTEGRATION_FAILED, with no rule; RECORD_REJECTION
-         * then leaves RETRY_PENDING too.
-         */
-        public Publication republished(boolean republished) {
-            this.republished = republished;
             return this;
         }
 

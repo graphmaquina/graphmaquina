@@ -12,6 +12,8 @@ import javax.annotation.processing.AbstractProcessor;
 import javax.annotation.processing.RoundEnvironment;
 import javax.lang.model.SourceVersion;
 import javax.lang.model.element.TypeElement;
+import lombok.AccessLevel;
+import lombok.Getter;
 
 /**
  * Stands for another processor of the compilation that generates sources, each one in the first round that has the
@@ -24,6 +26,8 @@ public final class AnotherProcessor extends AbstractProcessor {
     private static final Map<TypeName, String> SOURCES = new LinkedHashMap<>();
     private static final Map<TypeName, TypeName> AWAITED = new LinkedHashMap<>();
 
+    /** How many rounds javac has run since a test last handed over the sources to generate. */
+    @Getter(AccessLevel.PACKAGE)
     private static int rounds;
 
     private final Set<TypeName> written = new HashSet<>();
@@ -40,11 +44,6 @@ public final class AnotherProcessor extends AbstractProcessor {
     static void generatesAfter(TypeName awaited, TypeName type, String source) {
         SOURCES.put(type, source);
         AWAITED.put(type, awaited);
-    }
-
-    /** How many rounds javac has run since a test last handed over the sources to generate. */
-    static int rounds() {
-        return rounds;
     }
 
     @Override

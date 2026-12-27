@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -35,6 +36,7 @@ class ImplicitTimeoutTest {
     private static final String LEFT_BY_THE_LATER_EDGE = "DONE FAILED OPEN";
 
     /** What can follow the exit of {@code Parent}: its graph, and that of {@code Other} where it takes part. */
+    @RequiredArgsConstructor
     private enum Follows {
 
         /** The action of the exit fails, and the edge its {@code onFailure} names is asynchronous. */
@@ -87,15 +89,6 @@ class ImplicitTimeoutTest {
         private final String parent;
         private final Optional<String> other;
         private final String left;
-
-        Follows(List<StateName> parentStates, List<TransitionName> parentIds, String parent, Optional<String> other,
-                String left) {
-            this.parentStates = parentStates;
-            this.parentIds = parentIds;
-            this.parent = parent;
-            this.other = other;
-            this.left = left;
-        }
     }
 
     /** The scenario ends with the states the call left {@code Child}, {@code Parent} and {@code Other} in. */

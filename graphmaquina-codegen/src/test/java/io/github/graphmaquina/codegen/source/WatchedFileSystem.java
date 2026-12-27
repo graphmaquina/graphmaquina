@@ -23,6 +23,8 @@ import java.nio.file.spi.FileSystemProvider;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -30,32 +32,24 @@ import lombok.RequiredArgsConstructor;
  * again, so a test can tell whether a jar was read and whether it is still held open, and that can fail to close one.
  * It answers what reading a jar asks; any other request throws {@code UnsupportedOperationException}.
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class WatchedFileSystem extends UnansweringFileSystem {
 
+    @Getter
     private final FileSystemProvider provider = new Provider();
+    /** What the channels of this file system, once closed, throw, when there is one. */
     private final Optional<IOException> closingFailure;
+    /** How many channels were opened on the files of this file system. */
+    @Getter(AccessLevel.PACKAGE)
     private int opened;
+    /** How many of them were closed. */
+    @Getter(AccessLevel.PACKAGE)
     private int closed;
-
-    /** A file system whose channels, once closed, throw {@code closingFailure} when there is one. */
-    WatchedFileSystem(Optional<IOException> closingFailure) {
-        this.closingFailure = closingFailure;
-    }
 
     /** The path of this file system for {@code file}, a path of the default one. */
     Path watch(Path file) {
         return (Path) Proxy.newProxyInstance(Path.class.getClassLoader(), new Class<?>[] {Path.class},
                 new Watched(this, file));
-    }
-
-    /** How many channels were opened on the files of this file system. */
-    int opened() {
-        return opened;
-    }
-
-    /** How many of them were closed. */
-    int closed() {
-        return closed;
     }
 
     /** The default file system's path behind {@code path}, or {@code path} itself when it is one. */
@@ -134,11 +128,6 @@ final class WatchedFileSystem extends UnansweringFileSystem {
                 }
             }
         }
-    }
-
-    @Override
-    public FileSystemProvider provider() {
-        return provider;
     }
 
     @Override

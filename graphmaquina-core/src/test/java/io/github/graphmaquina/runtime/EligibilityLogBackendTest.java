@@ -47,6 +47,8 @@ import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -204,17 +206,13 @@ class EligibilityLogBackendTest {
      * A handler that, the first time it sees a line that has the mark {@code line}, asks for a check of d1 on
      * {@code registry}'s doc machine, and keeps the answer, or what refused it.
      */
+    @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     private static final class Reentering {
 
         private final MachineRegistry registry;
         private final LogMark line;
         private final AtomicBoolean entered = new AtomicBoolean();
         private final AtomicReference<Object> result = new AtomicReference<>();
-
-        Reentering(MachineRegistry registry, LogMark line) {
-            this.registry = registry;
-            this.line = line;
-        }
 
         Handler handler() {
             return EligibilityLogBackendTest.handler((LogRecord record) -> {

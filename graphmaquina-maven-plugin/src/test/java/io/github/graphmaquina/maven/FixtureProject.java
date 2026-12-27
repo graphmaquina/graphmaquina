@@ -2,8 +2,11 @@ package io.github.graphmaquina.maven;
 
 import io.github.graphmaquina.maven.Coordinates.ArtifactId;
 import java.nio.file.Path;
+import lombok.AccessLevel;
+import lombok.Getter;
 
 /** The projects the fixtures write: the resource each POM is read from, the directory and the name of the artifact. */
+@Getter(AccessLevel.PACKAGE)
 enum FixtureProject {
 
     /** The project every fixture starts from. */
@@ -24,8 +27,13 @@ enum FixtureProject {
     /** The directory Maven writes what it builds into, relative to the project directory. */
     static final Path TARGET = Path.of("target");
 
+    /** The test resource the POM of this project is read from. */
     private final String pom;
+
+    /** The name of the directory this project is written to. */
     private final String directory;
+
+    /** The name of the artifact this project builds. */
     private final ArtifactId artifactId;
 
     FixtureProject(String pom, String directory, String artifactId) {
@@ -42,21 +50,6 @@ enum FixtureProject {
     /** A module of the reactor, whose artifact is named after the side of the scenarios it holds. */
     FixtureProject(String pom, CrossModuleSide side) {
         this(pom, side.toString());
-    }
-
-    /** The test resource the POM of this project is read from. */
-    String pom() {
-        return pom;
-    }
-
-    /** The name of the directory this project is written to. */
-    String directory() {
-        return directory;
-    }
-
-    /** The name of the artifact this project builds. */
-    ArtifactId artifactId() {
-        return artifactId;
     }
 
     /** The jar the {@code package} phase of this project writes, relative to the project directory. */

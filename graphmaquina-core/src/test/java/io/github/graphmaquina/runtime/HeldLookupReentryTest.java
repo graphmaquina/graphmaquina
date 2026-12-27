@@ -25,6 +25,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -47,14 +49,11 @@ class HeldLookupReentryTest {
     enum ParentStep { COMPLETE }
 
     /** An identity that, compared once with {@code trigger}, first runs {@code onCompare}. */
+    @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Key {
         private final int value;
         private Optional<Key> trigger = Optional.empty();
         private Optional<Runnable> onCompare = Optional.empty();
-
-        Key(int value) {
-            this.value = value;
-        }
 
         @Override
         public boolean equals(Object other) {

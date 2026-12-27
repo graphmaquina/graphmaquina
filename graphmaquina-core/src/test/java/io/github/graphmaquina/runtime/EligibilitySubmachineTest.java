@@ -59,6 +59,8 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.stream.Stream;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
 import lombok.Getter;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
@@ -90,20 +92,13 @@ class EligibilitySubmachineTest {
             MachineKey.of(Escrow.class, EscrowStatus.class, EscrowTransition.class);
 
     /** A second parent of payments: the booking of a payment is not the only one that can hold it. */
+    @Getter
+    @AllArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Escrow {
 
-        @Getter
         private final String id;
-        @Getter
         private EscrowStatus status;
-        @Getter
         private final Optional<Payment> payment;
-
-        Escrow(String id, EscrowStatus status, Optional<Payment> payment) {
-            this.id = id;
-            this.status = status;
-            this.payment = payment;
-        }
 
         void setStatus(EscrowStatus status) { this.status = status; }
 

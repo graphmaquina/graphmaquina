@@ -58,6 +58,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -461,15 +462,12 @@ class AdvanceOnlyChainTest {
     }
 
     /** The onboarding, written by hand, whose automaticChain answers what {@link #chain} supplies. */
+    @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     private static final class HandWritten implements GraphDefinition<Account, AccountStatus, AccountTransition> {
 
         private final GraphDefinition<Account, AccountStatus, AccountTransition> delegate =
                 onboarding(new AddressVerifier());
         private final Supplier<AutomaticChain> chain;
-
-        HandWritten(Supplier<AutomaticChain> chain) {
-            this.chain = chain;
-        }
 
         @Override
         public AutomaticChain automaticChain() { return chain.get(); }
