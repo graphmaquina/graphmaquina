@@ -65,9 +65,28 @@ public final class DiagnosticMessages {
         return "the terminal " + terminal + " of " + child;
     }
 
-    /** SG804: the exit {@code exit} of a sub-machine is also {@code description}. */
-    public static String describeClaimedExit(@NonNull TransitionName exit, @NonNull String description) {
-        return exit + " is an exit of its sub-machine and cannot be " + description;
+    /** SG804: the exit {@code exit} of a sub-machine is also what a recovery rule of {@code edge} takes. */
+    public static String describeExitRecovery(@NonNull TransitionName exit, @NonNull TransitionName edge) {
+        return describeClaimedExit(exit, "a recovery of " + edge);
+    }
+
+    /** SG804: the exit {@code exit} of a sub-machine is also the {@code onFailure} of {@code edge}. */
+    public static String describeExitFallback(@NonNull TransitionName exit, @NonNull TransitionName edge) {
+        return describeClaimedExit(exit, "the onFailure of " + edge);
+    }
+
+    /** SG804: a rule of a watch also executes the exit {@code exit} of a sub-machine. */
+    public static String describeExitWatch(@NonNull TransitionName exit) {
+        return describeClaimedExit(exit, "executed by a watch rule");
+    }
+
+    /** SG804: the operation {@code operationText} names also executes the exit {@code exit} of a sub-machine. */
+    public static String describeExitOperation(@NonNull TransitionName exit, @NonNull String operationText) {
+        return describeClaimedExit(exit, "the operation " + operationText);
+    }
+
+    private static String describeClaimedExit(TransitionName exit, String claimText) {
+        return exit + " is an exit of its sub-machine and cannot be " + claimText;
     }
 
     /** SG805: the machine holds itself, through the bindings that {@code pathText} lists. */

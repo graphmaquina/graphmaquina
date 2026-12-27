@@ -102,9 +102,10 @@ class FailureTypesTest {
         assertEquals("io.github.graphmaquina.internal.FailureTypesTest$OpenKind is not a failure kind; a failure kind"
                 + " is a named final class or record that implements FailureKind and is not an interface, an enum, a"
                 + " local or anonymous class, or a Throwable", open.getMessage());
-        assertEquals(" is not a failure kind; a failure kind is a named final class or record that implements"
-                + " FailureKind and is not an interface, an enum, a local or anonymous class, or a Throwable",
-                FailureTypes.INVALID_KIND_SUFFIX);
+        assertEquals("shop.Declined is not a failure kind; a failure kind is a named final class or record that"
+                + " implements FailureKind and is not an interface, an enum, a local or anonymous class, or a"
+                + " Throwable",
+                FailureTypes.describeInvalidKind("shop.Declined"));
         assertEquals(open.getMessage(), FailureTypes.invalidKindMessage(OpenKind.class));
         assertThrows(NullPointerException.class, () -> FailureTypes.isValidKind(null));
         assertThrows(NullPointerException.class, () -> FailureTypes.invalidKindMessage(null));

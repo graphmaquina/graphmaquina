@@ -483,13 +483,13 @@ public final class MachineOutlineValidator {
             for (TransitionName recovery : new LinkedHashSet<>(edge.recoveryTransitions())) {
                 if (reserved.contains(recovery)) {
                     problems.add(DiagnosticCode.SG804, node, index.transitionIndex(recovery), where
-                            + DiagnosticMessages.describeClaimedExit(recovery, "a recovery of " + edge.transition()));
+                            + DiagnosticMessages.describeExitRecovery(recovery, edge.transition()));
                 }
             }
             if (edge.onFailure().isPresent() && reserved.contains(edge.onFailure().get())) {
                 TransitionName claimed = edge.onFailure().get();
                 problems.add(DiagnosticCode.SG804, node, index.transitionIndex(claimed), where
-                        + DiagnosticMessages.describeClaimedExit(claimed, "the onFailure of " + edge.transition()));
+                        + DiagnosticMessages.describeExitFallback(claimed, edge.transition()));
             }
         }
         for (WatchOutline watch : outline.watches()) {
@@ -499,7 +499,7 @@ public final class MachineOutlineValidator {
             for (TransitionName executed : new LinkedHashSet<>(watch.transitions())) {
                 if (reserved.contains(executed)) {
                     problems.add(DiagnosticCode.SG804, node, index.transitionIndex(executed), where
-                            + DiagnosticMessages.describeClaimedExit(executed, "executed by a watch rule"));
+                            + DiagnosticMessages.describeExitWatch(executed));
                 }
             }
         }

@@ -1,7 +1,6 @@
 package io.github.graphmaquina.test.internal;
 
-import io.github.graphmaquina.internal.Messages;
-import io.github.graphmaquina.test.FixedProperty;
+import io.github.graphmaquina.internal.TypeArgument;
 import lombok.NonNull;
 
 /** Reference-type token validation shared by recorded input readers and assertions. */
@@ -10,7 +9,7 @@ public final class InputTypes {
 
     public static <I> Class<I> referenceType(@NonNull Class<I> type) {
         if (type.isPrimitive()) {
-            throw new IllegalArgumentException(FixedProperty.INPUT_TYPE + Messages.PRIMITIVE_TYPE_SUFFIX);
+            throw new IllegalArgumentException(TypeArgument.INPUT_TYPE.describePrimitive());
         }
         return type;
     }

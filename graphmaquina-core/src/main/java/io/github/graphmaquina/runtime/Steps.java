@@ -411,7 +411,7 @@ final class Steps {
         if (tx.log().trace()) {
             String said = verdict instanceof GuardResult.Reject reject
                     ? " REJECT" + LogField.showReason(reject.reason()) : " PASS";
-            tx.log().trace(depth, "guard " + guard.name() + said + LogField.showElapsed(started));
+            tx.log().trace(depth, CallLog.showGuard(guard.name()) + said + LogField.showElapsed(started));
         }
         return verdict;
     }
@@ -527,7 +527,7 @@ final class Steps {
         if (kind == RejectionKind.NO_TRANSITION) {
             who = "no such transition";
         } else if (kind == RejectionKind.GUARD) {
-            who = "guard " + guard.orElseThrow();
+            who = CallLog.showGuard(guard.orElseThrow());
         } else if (kind == RejectionKind.DETACHED) {
             who = "detached sub-machine";
         } else {

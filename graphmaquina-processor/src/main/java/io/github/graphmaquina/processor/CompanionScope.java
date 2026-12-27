@@ -474,7 +474,7 @@ final class CompanionScope {
         }
         for (VariableName field : fields) {
             SimpleName name = new SimpleName(field.value());
-            variables.put(name, declared(Subject.Member.FIELD.describe() + " " + member(companion, name)));
+            variables.put(name, declared(Subject.Member.FIELD.describe(member(companion, name))));
         }
         return variables;
     }

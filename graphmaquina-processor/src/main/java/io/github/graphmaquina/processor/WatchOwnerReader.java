@@ -2,6 +2,8 @@ package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Watch;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.internal.StateMember;
+import io.github.graphmaquina.internal.Subject;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.processor.model.Binding;
 import io.github.graphmaquina.processor.model.MachineTypes;
@@ -43,8 +45,9 @@ final class WatchOwnerReader {
         Annotations.Values<Watch> declared = annotations.values(watch);
         boolean owner = declares(declared, Watch.OWNER);
         if (owner == declares(declared, Watch.OWNER_LOOKUP)) {
-            DiagnosticAnchor.of(facade, watch).report(diagnostics, DiagnosticCode.SG405, Refusals.describeWatch(state)
-                    + " declares " + (owner ? "both owner and ownerLookup" : "neither owner nor ownerLookup")
+            DiagnosticAnchor.of(facade, watch).report(diagnostics, DiagnosticCode.SG405,
+                    Subject.of(StateMember.WATCH, state) + " declares "
+                    + (owner ? "both owner and ownerLookup" : "neither owner nor ownerLookup")
                     + ": it declares exactly one of them");
             return Optional.empty();
         }

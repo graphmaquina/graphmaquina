@@ -9,6 +9,7 @@ import io.github.graphmaquina.error.EligibilityCheckException;
 import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.Interrupts;
 import io.github.graphmaquina.internal.Texts;
+import io.github.graphmaquina.name.GuardName;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.List;
@@ -271,6 +272,11 @@ final class CallLog {
      */
     static String show(Object value) {
         return Texts.show(value);
+    }
+
+    /** {@code guard <name>}, as the log and the abort of a nested rejection name a guard. */
+    static String showGuard(GuardName guard) {
+        return "guard " + guard;
     }
 
     /** {@code nanos} as whole microseconds: {@code <n>us}. */

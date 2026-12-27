@@ -17,20 +17,11 @@ import lombok.NonNull;
  */
 public final class FailureTypes {
 
-    /** The shared suffix of the message that refuses a type as a failure kind. */
-    public static final String INVALID_KIND_SUFFIX = " is not a failure kind; a failure kind is a named final class"
-            + " or record that implements FailureKind and is not an interface, an enum, a local or anonymous class,"
-            + " or a Throwable";
-
     /** Which throwable types may be declared as expected failures, and why the others may not. */
     public static final String FORBIDDEN_THROWABLE_RULE = "only throwable types foreign to the library, and never"
             + " Throwable, Exception, RuntimeException, an Error or a CancellationException, which are never domain"
             + " failures, nor CompletionException or ExecutionException, which are unwrapped before matching:"
             + " declare the type of their cause";
-
-    /** What refuses, after its name, a throwable type that one edge declares twice as an expected failure. */
-    public static final String REPEATED_THROWABLE_SUFFIX = " is declared more than once across recover and failsOn; a"
-            + " throwable type selects a single route";
 
     private FailureTypes() { }
 
@@ -67,9 +58,21 @@ public final class FailureTypes {
         return "recover(" + kindText + ", " + transition + ")";
     }
 
+    /** SG303: the type {@code kindText} names is not a failure kind. */
+    public static String describeInvalidKind(@NonNull String kindText) {
+        return kindText + " is not a failure kind; a failure kind is a named final class or record that implements"
+                + " FailureKind and is not an interface, an enum, a local or anonymous class, or a Throwable";
+    }
+
     /** SG304: two recovery rules of one edge declare the failure kind {@code kindText} names. */
     public static String describeRepeatedKind(@NonNull String kindText) {
         return "failure kind " + kindText + " is declared by more than one recover";
+    }
+
+    /** SG304: one edge declares the throwable type {@code typeText} names twice as an expected failure. */
+    public static String describeRepeatedThrowable(@NonNull String typeText) {
+        return typeText + " is declared more than once across recover and failsOn; a throwable type selects a single"
+                + " route";
     }
 
     /**
@@ -96,7 +99,7 @@ public final class FailureTypes {
      * @return the message
      */
     public static String invalidKindMessage(Class<?> type) {
-        return type.getName() + INVALID_KIND_SUFFIX;
+        return describeInvalidKind(type.getName());
     }
 
     /**

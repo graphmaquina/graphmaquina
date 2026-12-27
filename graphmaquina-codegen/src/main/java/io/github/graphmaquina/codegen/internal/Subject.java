@@ -72,6 +72,11 @@ public sealed interface Subject {
             return describe() + " " + name;
         }
 
+        /** The same for a member that {@code name} spells with its type, or for a generated symbol, which is a type. */
+        public String describe(@NonNull SpelledName name) {
+            return describe() + " " + name;
+        }
+
         public String describe(@NonNull MemberName name, @NonNull TypeName owner) {
             return describe(name) + " of " + owner;
         }

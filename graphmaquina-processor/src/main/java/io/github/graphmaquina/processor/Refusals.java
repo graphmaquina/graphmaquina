@@ -4,9 +4,6 @@ import io.github.graphmaquina.codegen.name.RelativePath;
 import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.vocabulary.VocabularyAnnotation;
-import io.github.graphmaquina.internal.EdgeTexts;
-import io.github.graphmaquina.name.MachineName;
-import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import java.io.IOException;
@@ -47,20 +44,6 @@ final class Refusals {
     /** The companion of {@code declaration}, a facade or a set, named by what it is for. */
     static String describeCompanionOf(SimpleName declaration) {
         return ProcessorSubject.COMPANION.describe() + " of " + declaration;
-    }
-
-    /** The watch a facade declares of {@code state}. */
-    static String describeWatch(StateName state) {
-        return describeWatchOf(state.value());
-    }
-
-    /** The same for the watch that {@code machine} declares, in the diagnostic of another declaration. */
-    static String describeWatch(MachineName machine, StateName state) {
-        return describeWatchOf(EdgeTexts.describeState(machine, state));
-    }
-
-    private static String describeWatchOf(String stateText) {
-        return "the watch of " + stateText;
     }
 
     /** The transition {@code identifier} names. */

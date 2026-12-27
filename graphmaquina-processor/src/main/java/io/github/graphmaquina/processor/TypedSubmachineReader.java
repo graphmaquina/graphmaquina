@@ -245,8 +245,8 @@ final class TypedSubmachineReader {
                 if (operation.transitionId().equals(transition.get())) {
                     DiagnosticAnchor.of(facade, exit, declaredTransition.get()).report(diagnostics,
                             DiagnosticCode.SG804, EdgeTexts.describeState(ElementNames.machine(facade), state) + ": "
-                                    + DiagnosticMessages.describeClaimedExit(transition.get(),
-                                            "the operation " + operation.name()));
+                                    + DiagnosticMessages.describeExitOperation(transition.get(),
+                                            operation.name().value()));
                 }
             }
             exits.add(new SubmachineModel.Exit(on.get(), transition.get()));

@@ -9,8 +9,8 @@ import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.name.VariableName;
-import io.github.graphmaquina.internal.EdgeTexts;
-import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.internal.StateMember;
+import io.github.graphmaquina.internal.Subject;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.AutomaticOrderModel;
@@ -449,8 +449,8 @@ final class GraphStatements {
                                       VariableName peer, MachineVariables variables, Names names,
                                       BoundInvocation invocations) {
         String call = peer + "." + read.property().method() + "()";
-        String refusal = Messages.describeNullOwner(
-                EdgeTexts.describeState(MachineGenerator.runtimeName(model.types()), state));
+        String refusal = Subject.of(StateMember.OWNER_OF, MachineGenerator.runtimeName(model.types()), state)
+                .describeNull();
         String owner = read.optional()
                 ? call
                 : names.qualifier(CompanionTypes.OPTIONAL) + ".of(" + JavaText.nonNullExpression(

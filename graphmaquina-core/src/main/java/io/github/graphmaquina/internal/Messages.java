@@ -17,9 +17,6 @@ public final class Messages {
     /** Refuses a blank reason. */
     public static final String BLANK_REASON_MESSAGE = "reason must not be blank";
 
-    /** Ends the refusal of a primitive class token, after what the token is the type of. */
-    public static final String PRIMITIVE_TYPE_SUFFIX = " must be a reference type; use its wrapper class";
-
     /** Refuses an edge that continues a chain through a failure route it does not declare. */
     public static final String CONTINUATION_RULE = "onFailureContinues needs an onFailure";
 
@@ -50,11 +47,6 @@ public final class Messages {
     /** Refuses a node that a graph does not hold, null among them. */
     public static String describeUnknownNode(Object node) {
         return "unknown node: " + node;
-    }
-
-    /** Refuses the null that the {@code ownerOf} of the watch of the state {@code stateText} names returned. */
-    public static String describeNullOwner(@NonNull String stateText) {
-        return Subject.of(StateMember.OWNER_OF, stateText).describeNull();
     }
 
     /** Says that a call or a check ended on {@code error}, a failure of no callback. */

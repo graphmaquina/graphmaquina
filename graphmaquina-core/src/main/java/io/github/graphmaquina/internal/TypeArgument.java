@@ -16,6 +16,6 @@ public enum TypeArgument {
 
     /** Refuses a primitive class token given as this. */
     public String describePrimitive() {
-        return Texts.describeWords(this) + Messages.PRIMITIVE_TYPE_SUFFIX;
+        return Texts.describeWords(this) + " must be a reference type; use its wrapper class";
     }
 }

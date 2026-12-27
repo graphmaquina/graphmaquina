@@ -16,6 +16,7 @@ import io.github.graphmaquina.codegen.model.PropertyDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import io.github.graphmaquina.name.StateName;
@@ -76,7 +77,7 @@ final class ManifestChecks {
         ANNOTATION_TYPE(Verb.LISTS, ProcessorSubject.ANNOTATION_TYPE::describe),
         VOCABULARY(Verb.LISTS, TypeName::value),
         MACHINE(Verb.DESCRIBES, Subject.Type.MACHINE::describe),
-        SYMBOL(Verb.DESCRIBES, (TypeName type) -> Subject.Member.SYMBOL.describe() + " " + type),
+        SYMBOL(Verb.DESCRIBES, (TypeName type) -> Subject.Member.SYMBOL.describe(SpelledName.of(type))),
         SYMBOL_DETAIL(Verb.DESCRIBES, TypeName::value);
 
         private final Verb verb;

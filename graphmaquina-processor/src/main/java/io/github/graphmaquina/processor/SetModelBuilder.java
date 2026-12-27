@@ -7,7 +7,8 @@ import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.MachineHeaders;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import io.github.graphmaquina.internal.EdgeTexts;
+import io.github.graphmaquina.internal.StateMember;
+import io.github.graphmaquina.internal.Subject;
 import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.processor.gen.BoundInvocation;
 import io.github.graphmaquina.processor.gen.SetGenerator;
@@ -233,14 +234,14 @@ final class SetModelBuilder {
             MachineName machine = ElementNames.machine(accessor.machine().types().facade());
             for (WatchModel watch : accessor.machine().watches()) {
                 if (!seen.contains(ElementNames.type(watch.peer().facade()))) {
-                    diagnostics.error(DiagnosticCode.SG510, Refusals.describeWatch(machine, watch.state())
+                    diagnostics.error(DiagnosticCode.SG510, Subject.of(StateMember.WATCH, machine, watch.state())
                             + " points to " + describeMissing(watch.peer(), type), type, set);
                 }
             }
             for (SubmachineModel submachine : accessor.machine().submachines()) {
                 if (!seen.contains(ElementNames.type(submachine.child().facade()))) {
                     diagnostics.error(DiagnosticCode.SG806,
-                            "the sub-machine of " + EdgeTexts.describeState(machine, submachine.state()) + " is "
+                            Subject.of(StateMember.SUBMACHINE, machine, submachine.state()) + " is "
                             + describeMissing(submachine.child(), type), type, set);
                 }
             }

@@ -6,6 +6,7 @@ import io.github.graphmaquina.name.CallbackName;
 import io.github.graphmaquina.name.ConditionName;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
+import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import java.util.List;
@@ -16,8 +17,9 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * What a message of the library is about, in the words that name it: a callback, a machine, a graph, what a graph
- * declares for a state, or a work of the engine. Only the types of those things make one, so no message can name a guard as an
- * action. It is built for a refusal or a failure alone, never on the plain path of a call. Not part of the API.
+ * declares for a state, or a work of the engine. Only the types of those things make one, so no message can name a
+ * guard as an action. It is built for a refusal or a failure alone, never on the plain path of a call. Not part of the
+ * API.
  */
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class Subject {
@@ -69,6 +71,11 @@ public final class Subject {
     /** {@code the <member> of <machine>.<STATE>}. */
     public static Subject of(@NonNull StateMember member, @NonNull MachineKey<?, ?, ?> machine,
                              @NonNull Enum<?> state) {
+        return of(member, EdgeTexts.nameOf(machine), StateName.of(state));
+    }
+
+    /** The same for a machine and a state known by their names alone. */
+    public static Subject of(@NonNull StateMember member, @NonNull MachineName machine, @NonNull StateName state) {
         return of(member, EdgeTexts.describeState(machine, state));
     }
 
@@ -77,8 +84,7 @@ public final class Subject {
         return of(member, state.value());
     }
 
-    /** {@code the <member> of <state>}, for a state that is already in words. */
-    static Subject of(StateMember member, String stateText) {
+    private static Subject of(StateMember member, String stateText) {
         return new Subject(member.label + stateText);
     }
 

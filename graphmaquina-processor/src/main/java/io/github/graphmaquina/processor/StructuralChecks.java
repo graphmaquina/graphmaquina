@@ -364,7 +364,7 @@ final class StructuralChecks {
             String kind = binaryName(recovery.kind());
             DiagnosticAnchor kindAnchor = DiagnosticAnchor.of(element, recovery.annotation(), recovery.kindValue());
             if (!contains(kinds, recovery.kind()) && !isFailureKind(recovery.kind())) {
-                kindAnchor.report(diagnostics, DiagnosticCode.SG303, kind + FailureTypes.INVALID_KIND_SUFFIX);
+                kindAnchor.report(diagnostics, DiagnosticCode.SG303, FailureTypes.describeInvalidKind(kind));
             }
             repeated(recovery.kind(), kinds, repeatedKinds, kindAnchor,
                     FailureTypes.describeRepeatedKind(kind));
@@ -395,7 +395,7 @@ final class StructuralChecks {
         List<TypeMirror> repeatedTypes = new ArrayList<>();
         for (ThrowableOccurrence occurrence : occurrences) {
             repeated(occurrence.type(), types, repeatedTypes, occurrence.anchor(),
-                    binaryName(occurrence.type()) + FailureTypes.REPEATED_THROWABLE_SUFFIX);
+                    FailureTypes.describeRepeatedThrowable(binaryName(occurrence.type())));
         }
     }
 

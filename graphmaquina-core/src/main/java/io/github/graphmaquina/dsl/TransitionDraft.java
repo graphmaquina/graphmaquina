@@ -557,8 +557,8 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
                     valid = false;
                 }
                 if ((!declared.add(type) || failsOnTypes.contains(type)) && repeatedTypes.add(type)) {
-                    problems.add(DiagnosticCode.SG304, fromIndex, idIndex, edge + ": " + type.getName()
-                            + FailureTypes.REPEATED_THROWABLE_SUFFIX);
+                    problems.add(DiagnosticCode.SG304, fromIndex, idIndex, edge + ": "
+                            + FailureTypes.describeRepeatedThrowable(type.getName()));
                     valid = false;
                 }
             }
