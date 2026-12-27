@@ -462,7 +462,7 @@ final class StructuralChecks {
         if (clashing.isEmpty()) {
             return;
         }
-        CompanionFactory factory = CompanionFactory.of(model.facadeName(), name, parameters, takenDescription);
+        CompanionFactory factory = new CompanionFactory(model.facadeName(), name, parameters, takenDescription);
         for (ExecutableElement method : clashing) {
             if (method.getEnclosingElement().equals(facade)) {
                 diagnostics.error(DiagnosticCode.SG504, factory.describeMethodClash(), method);

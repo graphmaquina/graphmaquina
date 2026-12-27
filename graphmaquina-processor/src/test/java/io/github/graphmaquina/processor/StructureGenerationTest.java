@@ -94,8 +94,8 @@ class StructureGenerationTest {
         assertTrue(structure.contains(".submachine(BookingStatus.DEPOSIT, paymentsGraph, (Booking booking) ->"
                 + " booking.deposit(), (Payment payment) -> BookingLookups.depositOf(payment))"), structure);
         assertTrue(structure.contains(".submachine(BookingStatus.BALANCE, paymentsGraph, (Booking booking) ->"
-                + " booking.balance(), (Payment payment) -> UnboundCollaborator.<Ledger>of(\"fx.Ledger\","
-                + " \"fx.BookingsRuntime\").balanceOf(payment))"), structure);
+                + " booking.balance(), (Payment payment) -> UnboundCollaborator.of(Ledger.class,"
+                + " BookingsRuntime.class).balanceOf(payment))"), structure);
         assertEquals(GraphvizExporter.render(GraphView.of(boundBookings(result))),
                 GraphvizExporter.render(GraphView.of(structure(result, FxTypes.BOOKINGS_RUNTIME))));
     }

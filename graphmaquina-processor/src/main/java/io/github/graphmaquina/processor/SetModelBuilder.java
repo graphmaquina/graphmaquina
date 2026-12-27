@@ -347,7 +347,7 @@ final class SetModelBuilder {
                     + " machines use";
         }
         CompanionFactory builder =
-                CompanionFactory.of(model.setName(), SetGenerator.BUILDER_FACTORY, parameters, takes);
+                new CompanionFactory(model.setName(), SetGenerator.BUILDER_FACTORY, parameters, takes);
         for (ExecutableElement method : clashing) {
             if (method.getEnclosingElement().equals(type)) {
                 diagnostics.error(DiagnosticCode.SG510,

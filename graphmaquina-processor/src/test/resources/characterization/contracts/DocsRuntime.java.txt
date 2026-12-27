@@ -67,7 +67,7 @@ public final class DocsRuntime implements Docs {
         graph = graph.initial(DocStatus.DRAFT);
         graph = graph.terminal(DocStatus.PUBLISHED);
         graph = graph.statePolicy(DocStatus.DRAFT, "publish before finishing");
-        graph = graph.transition(DocTransition.PUBLISH, DocStatus.DRAFT, DocStatus.PUBLISHED).action(new ActionName("publish"), (context) -> UnboundCollaborator.<DocActions>of("fx.DocActions", "fx.DocsRuntime").publish(context)).guard(new GuardName("approved"), (context) -> UnboundCollaborator.<DocActions>of("fx.DocActions", "fx.DocsRuntime").approved(context)).afterCommit(new HookName("notified"), (doc) -> UnboundCollaborator.<DocActions>of("fx.DocActions", "fx.DocsRuntime").notified(doc)).endTransition();
+        graph = graph.transition(DocTransition.PUBLISH, DocStatus.DRAFT, DocStatus.PUBLISHED).action(new ActionName("publish"), (context) -> UnboundCollaborator.of(DocActions.class, DocsRuntime.class).publish(context)).guard(new GuardName("approved"), (context) -> UnboundCollaborator.of(DocActions.class, DocsRuntime.class).approved(context)).afterCommit(new HookName("notified"), (doc) -> UnboundCollaborator.of(DocActions.class, DocsRuntime.class).notified(doc)).endTransition();
         return graph.build();
     }
 

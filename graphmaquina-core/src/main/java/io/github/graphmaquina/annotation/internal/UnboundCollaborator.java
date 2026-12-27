@@ -17,18 +17,20 @@ public final class UnboundCollaborator {
     private UnboundCollaborator() { }
 
     /**
-     * Never returns: refuses to stand for {@code collaboratorText} in the definition {@code companionText}'s
+     * Never returns: refuses to stand for {@code collaborator} in the definition {@code companion}'s
      * {@code structure()} built.
      *
-     * @param collaboratorText the qualified name of the class whose instance member the callable calls
-     * @param companionText the qualified name of the companion whose {@code structure()} built the definition
+     * @param collaborator the class whose instance member the callable calls
+     * @param companion the companion whose {@code structure()} built the definition
      * @param <T> the type of the collaborator, which only lets the generated call compile as it does in
      *            {@code graph(...)}
      * @return nothing: it always throws
      * @throws IllegalStateException always, naming the collaborator and the companion
      */
-    public static <T> T of(@NonNull String collaboratorText, @NonNull String companionText) {
-        throw new IllegalStateException(companionText + "." + CompanionMethod.STRUCTURE + "() binds no "
-                + collaboratorText + ": build a machine from " + companionText + "." + CompanionMethod.GRAPH + "(...)");
+    public static <T> T of(@NonNull Class<T> collaborator, @NonNull Class<?> companion) {
+        String companionName = companion.getCanonicalName();
+        throw new IllegalStateException(companionName + "." + CompanionMethod.STRUCTURE + "() binds no "
+                + collaborator.getCanonicalName() + ": build a machine from " + companionName + "."
+                + CompanionMethod.GRAPH + "(...)");
     }
 }

@@ -205,16 +205,16 @@ class TypedRecoveryRuntimeTest {
                     graph = graph.transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT).endTransition();
                     graph = graph.transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).endTransition();
                     graph = graph.transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)\
-            .action(new ActionName("publish"), (context) -> UnboundCollaborator.<DocActions>of("fx.DocActions", \
-            "fx.DocsRuntime")\
-            .publish(context))\
-            .guard(new GuardName("approved"), (context) -> UnboundCollaborator.<DocActions>of("fx.DocActions", \
-            "fx.DocsRuntime").approved(context)).onFailure(DocTransition.RETURN)\
-            .afterCommit(new HookName("notify"), (doc) -> \
-            UnboundCollaborator.<DocActions>of("fx.DocActions", "fx.DocsRuntime").notify(doc)).endTransition();
+            .action(new ActionName("publish"), (context) -> \
+            UnboundCollaborator.of(DocActions.class, DocsRuntime.class).publish(context))\
+            .guard(new GuardName("approved"), (context) -> \
+            UnboundCollaborator.of(DocActions.class, DocsRuntime.class).approved(context))\
+            .onFailure(DocTransition.RETURN).afterCommit(new HookName("notify"), (doc) -> \
+            UnboundCollaborator.of(DocActions.class, DocsRuntime.class).notify(doc)).endTransition();
                     graph = graph.transition(DocTransition.ARCHIVE, DocStatus.PUBLISHED, DocStatus.ARCHIVED)\
-            .asyncAction(new ActionName("archive"), (context) -> UnboundCollaborator.<DocActions>of("fx.DocActions", \
-            "fx.DocsRuntime").archiveAsync(context)).timeout(Duration.parse("PT2S")).endTransition();
+            .asyncAction(new ActionName("archive"), (context) -> \
+            UnboundCollaborator.of(DocActions.class, DocsRuntime.class).archiveAsync(context))\
+            .timeout(Duration.parse("PT2S")).endTransition();
                     return graph.build();
                 }
 

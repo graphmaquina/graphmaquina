@@ -44,9 +44,9 @@ import javax.lang.model.type.TypeMirror;
  *
  * <p>{@code structure()} makes the very declarations {@code graph(...)} makes, but takes nothing: it reads the
  * definition of each child from that child's own {@code structure()}, and calls each instance member of a class with
- * instance members on the receiver {@code UnboundCollaborator.<Host>of(host, companion)} returns, which throws when
- * the callable runs. Every other expression, a call of a static member, a property read and a built-in watch
- * condition, is the one {@code graph(...)} writes.</p>
+ * instance members on the receiver {@code UnboundCollaborator.of(Host.class, ...)} returns, which throws when the
+ * callable runs. Every other expression, a call of a static member, a property read and a built-in watch condition, is
+ * the one {@code graph(...)} writes.</p>
  */
 final class GraphStatements {
 
@@ -91,7 +91,7 @@ final class GraphStatements {
         }
         define(builderSource, names, variables, out);
         declareAndBuild(statements, declared, variables, out);
-        partMethods(statements, declarations, builderSource, CompanionMethod.GRAPH + "(...)", variables, out);
+        partMethods(statements, declarations, builderSource, variables, out);
     }
 
     /**
@@ -102,7 +102,6 @@ final class GraphStatements {
      */
     static void structure(MachineModel model, Names names, MachineVariables variables, BoundInvocation invocations,
                           SourceWriter out) {
-        TypeName companion = MachineGenerator.qualifiedName(model);
         List<String> declarations = new ArrayList<>();
         List<VariableName> declared = new ArrayList<>();
         List<String> children = new ArrayList<>();
@@ -117,9 +116,8 @@ final class GraphStatements {
         Map<TypeName, String> receiverExpressions = new LinkedHashMap<>();
         for (TypeElement dependency : model.instanceDependencies()) {
             TypeName host = ElementNames.type(dependency);
-            receiverExpressions.put(host, names.qualifier(CompanionTypes.UNBOUND_COLLABORATOR) + ".<"
-                    + names.of(host) + ">of("
-                    + new StringLiteral(host.value()) + ", " + new StringLiteral(companion.value()) + ")");
+            receiverExpressions.put(host, names.qualifier(CompanionTypes.UNBOUND_COLLABORATOR) + ".of("
+                    + names.of(host) + ".class, " + names.of(MachineGenerator.qualifiedName(model)) + ".class)");
         }
         MachineVariables unbound = variables.unbound(receiverExpressions);
         String builderSource = names.of(CompanionTypes.GRAPH_BUILDER)
@@ -142,7 +140,7 @@ final class GraphStatements {
         }
         define(builderSource, names, unbound, out);
         declareAndBuild(statements, declared, unbound, out);
-        partMethods(statements, declarations, builderSource, CompanionMethod.STRUCTURE + "()", unbound, out);
+        partMethods(statements, declarations, builderSource, unbound, out);
     }
 
     /** Declares the variable that holds the builder of the graph, typed {@code builderSource}. */
@@ -172,14 +170,12 @@ final class GraphStatements {
     }
 
     /**
-     * Writes the private methods that make {@code statements} for a graph too large for the method that
-     * {@code methodText} names, the {@code graph(...)} or the {@code structure()} that calls them, each taking the
-     * builder, typed {@code builderSource}, then the parameters {@code declarations} of that method, and returning the
-     * builder; none for a graph that method declares itself.
+     * Writes the private methods that make {@code statements} for a graph too large for the method of
+     * {@code variables}, which calls them, each taking the builder, typed {@code builderSource}, then the parameters
+     * {@code declarations} of that method, and returning the builder; none for a graph that method declares itself.
      */
     private static void partMethods(List<List<String>> statements, List<String> declarations,
-                                    String builderSource, String methodText, MachineVariables variables,
-                                    SourceWriter out) {
+                                    String builderSource, MachineVariables variables, SourceWriter out) {
         VariableName graph = variables.builder();
         int parts = parts(statements.size());
         String parameterList = declarations.isEmpty() ? "" : ", " + String.join(", ", declarations);
@@ -188,7 +184,9 @@ final class GraphStatements {
             int last = Math.min(statements.size(), first + MachineGenerator.DECLARATIONS_PER_METHOD);
             out.blank();
             out.line("/** Declarations " + (first + 1) + " to " + last + " of the definition "
-                    + JavaSyntax.renderCode(methodText) + " builds, in its order. */");
+                    + JavaSyntax.renderCode(variables.method()
+                            + (variables.method() == CompanionMethod.GRAPH ? "(...)" : "()"))
+                    + " builds, in its order. */");
             out.open(builderSource + " " + variables.part().orElseThrow() + part + "("
                     + builderSource + " " + graph + parameterList + ")", Modifier.PRIVATE, Modifier.STATIC);
             declare(statements.subList(first, last), graph, out);

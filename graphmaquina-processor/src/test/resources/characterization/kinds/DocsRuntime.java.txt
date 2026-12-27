@@ -78,12 +78,12 @@ public final class DocsRuntime implements Docs {
         graph = graph.statePolicy(DocStatus.DRAFT, "a draft is submitted");
         graph = graph.statePolicy(DocStatus.REVIEW, "a review is published or returned");
         graph = graph.statePolicy(DocStatus.PUBLISHED, "a publication is retired by the archive");
-        graph = graph.transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT).afterCommit(new HookName("notified"), (doc) -> UnboundCollaborator.<DocActions>of("fx.DocActions", "fx.DocsRuntime").notified(doc)).endTransition();
-        graph = graph.transition(DocTransition.FAST, DocStatus.DRAFT, DocStatus.PUBLISHED).automatic().afterCommit(new HookName("notified"), (doc) -> UnboundCollaborator.<DocActions>of("fx.DocActions", "fx.DocsRuntime").notified(doc)).endTransition();
+        graph = graph.transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT).afterCommit(new HookName("notified"), (doc) -> UnboundCollaborator.of(DocActions.class, DocsRuntime.class).notified(doc)).endTransition();
+        graph = graph.transition(DocTransition.FAST, DocStatus.DRAFT, DocStatus.PUBLISHED).automatic().afterCommit(new HookName("notified"), (doc) -> UnboundCollaborator.of(DocActions.class, DocsRuntime.class).notified(doc)).endTransition();
         graph = graph.transition(DocTransition.PEEK, DocStatus.REVIEW, DocStatus.REVIEW).gate().endTransition();
         graph = graph.transition(DocTransition.RETIRE, DocStatus.PUBLISHED, DocStatus.RETIRED).external().endTransition();
-        graph = graph.transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).afterCommit(new HookName("notified"), (doc) -> UnboundCollaborator.<DocActions>of("fx.DocActions", "fx.DocsRuntime").notified(doc)).endTransition();
-        graph = graph.transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED).automatic().action(new ActionName("publish"), (context) -> UnboundCollaborator.<DocActions>of("fx.DocActions", "fx.DocsRuntime").publish(context)).guard(new GuardName("approved"), (context) -> UnboundCollaborator.<DocActions>of("fx.DocActions", "fx.DocsRuntime").approved(context)).onFailureAndContinue(DocTransition.RETURN).failsOn(java.lang.IllegalStateException.class).afterCommit(new HookName("notified"), (doc) -> UnboundCollaborator.<DocActions>of("fx.DocActions", "fx.DocsRuntime").notified(doc)).endTransition();
+        graph = graph.transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).afterCommit(new HookName("notified"), (doc) -> UnboundCollaborator.of(DocActions.class, DocsRuntime.class).notified(doc)).endTransition();
+        graph = graph.transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED).automatic().action(new ActionName("publish"), (context) -> UnboundCollaborator.of(DocActions.class, DocsRuntime.class).publish(context)).guard(new GuardName("approved"), (context) -> UnboundCollaborator.of(DocActions.class, DocsRuntime.class).approved(context)).onFailureAndContinue(DocTransition.RETURN).failsOn(java.lang.IllegalStateException.class).afterCommit(new HookName("notified"), (doc) -> UnboundCollaborator.of(DocActions.class, DocsRuntime.class).notified(doc)).endTransition();
         return graph.build();
     }
 

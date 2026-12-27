@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor.gen;
 
+import io.github.graphmaquina.annotation.internal.CompanionMethod;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.name.VariableName;
@@ -28,12 +29,13 @@ import javax.lang.model.util.Elements;
  * catches anything. {@code builder} names the variable that holds the graph's builder, and the parameter of each
  * private method that declares part of the graph, the methods {@code part} names followed by their number, starting at
  * {@code 1}; {@code structurePart} names those of {@code structure()} the same way, and both are empty for a graph one
- * method declares.
+ * method declares. {@code method} is the one that declares the graph with these variables.
  */
-record MachineVariables(Set<VariableName> reserved, VariableName machine, VariableName state, VariableName call,
-                        Map<TypeName, VariableName> definitions, Map<TypeName, VariableName> parameters,
-                        Map<TypeName, String> receiverExpressions, VariableName entity, Optional<Rethrow> rethrow,
-                        VariableName builder, Optional<MemberName> part, Optional<MemberName> structurePart) {
+record MachineVariables(CompanionMethod method, Set<VariableName> reserved, VariableName machine,
+                        VariableName state, VariableName call, Map<TypeName, VariableName> definitions,
+                        Map<TypeName, VariableName> parameters, Map<TypeName, String> receiverExpressions,
+                        VariableName entity, Optional<Rethrow> rethrow, VariableName builder,
+                        Optional<MemberName> part, Optional<MemberName> structurePart) {
 
     /**
      * The names for the companion of {@code model}, chosen once the file knows what it writes: no variable takes an
@@ -67,8 +69,8 @@ record MachineVariables(Set<VariableName> reserved, VariableName machine, Variab
         Set<VariableName> declared = new LinkedHashSet<>(reserved);
         declared.addAll(definitions.values());
         declared.addAll(parameters.values());
-        return new MachineVariables(Set.copyOf(reserved), machine, state, call, definitions, parameters,
-                receiverExpressions, entityParameter(model, declared), rethrow, builder,
+        return new MachineVariables(CompanionMethod.GRAPH, Set.copyOf(reserved), machine, state, call, definitions,
+                parameters, receiverExpressions, entityParameter(model, declared), rethrow, builder,
                 partName(new MemberName("graphPart"), methods, parts),
                 partName(new MemberName("structurePart"), methods, parts));
     }
@@ -154,7 +156,7 @@ record MachineVariables(Set<VariableName> reserved, VariableName machine, Variab
      * the names of the parameters of {@code graph(...)}, so its lambdas keep clear of them too.
      */
     MachineVariables unbound(Map<TypeName, String> unboundExpressions) {
-        return new MachineVariables(reserved, machine, state, call, definitions, Map.of(),
+        return new MachineVariables(CompanionMethod.STRUCTURE, reserved, machine, state, call, definitions, Map.of(),
                 Map.copyOf(unboundExpressions), entity, rethrow, builder, structurePart, structurePart);
     }
 }

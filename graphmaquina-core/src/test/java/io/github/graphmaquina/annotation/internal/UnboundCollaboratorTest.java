@@ -8,18 +8,23 @@ import org.junit.jupiter.api.Test;
 /** The receiver a companion's {@code structure()} calls an instance member of a collaborator on never answers. */
 class UnboundCollaboratorTest {
 
+    /** A collaborator, nested as the host of an application may be. */
+    private static final class Actions { }
+
     @Test
     void ofAlwaysThrowsNamingTheCollaboratorAndTheCompanion() {
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
-                () -> UnboundCollaborator.of("a.Actions", "a.ThingsRuntime"));
-        assertEquals("a.ThingsRuntime.structure() binds no a.Actions: build a machine from a.ThingsRuntime.graph(...)",
+                () -> UnboundCollaborator.of(Actions.class, UnboundCollaboratorTest.class));
+        assertEquals("io.github.graphmaquina.annotation.internal.UnboundCollaboratorTest.structure() binds no"
+                + " io.github.graphmaquina.annotation.internal.UnboundCollaboratorTest.Actions: build a machine from"
+                + " io.github.graphmaquina.annotation.internal.UnboundCollaboratorTest.graph(...)",
                 thrown.getMessage());
     }
 
     @Test
-    void ofRefusesANullName() {
-        assertThrows(NullPointerException.class, () -> UnboundCollaborator.of(null, "a.ThingsRuntime"));
-        assertThrows(NullPointerException.class, () -> UnboundCollaborator.of("a.Actions", null));
+    void ofRefusesANullClass() {
+        assertThrows(NullPointerException.class, () -> UnboundCollaborator.of(null, UnboundCollaboratorTest.class));
+        assertThrows(NullPointerException.class, () -> UnboundCollaborator.of(Actions.class, null));
     }
 
     @Test
