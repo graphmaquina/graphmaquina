@@ -3,7 +3,7 @@ package io.github.graphmaquina.test.fixtures;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.FINISH_ACTION;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.OPEN_GUARD;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
-import static io.github.graphmaquina.test.fixtures.CallbackNames.READY_GUARD;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.FINISH_GUARD;
 
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.AutomaticChain;
@@ -68,7 +68,7 @@ public final class AutomaticDomain {
                 .transition(Id.ABANDON, State.READY, State.DONE).automatic().endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).automatic()
                     .action(FINISH_ACTION, (TransitionContext<Entity, State, Id> ctx) -> ActionOutcome.ok())
-                    .guard(READY_GUARD, (GuardContext<Entity, State, Id> ctx) -> GuardResult.pass())
+                    .guard(FINISH_GUARD, (GuardContext<Entity, State, Id> ctx) -> GuardResult.pass())
                     .onFailureAndContinue(Id.RECOVER)
                     .endTransition()
                 .transition(Id.RECOVER, State.READY, State.FAILED).endTransition()

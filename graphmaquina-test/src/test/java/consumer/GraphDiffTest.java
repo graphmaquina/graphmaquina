@@ -304,12 +304,12 @@ class GraphDiffTest {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.minimalGraph());
         assertThrows(NullPointerException.class, () -> GraphDiff.compare(null, snapshot));
         assertThrows(NullPointerException.class, () -> GraphDiff.compare(snapshot, null));
-        assertThrows(NullPointerException.class,
-                () -> new GraphDiff.Change(null, Optional.of("a"), Optional.of("b")));
-        assertThrows(NullPointerException.class,
-                () -> new GraphDiff.Change(new SnapshotPath("/a"), null, Optional.of("b")));
-        assertThrows(NullPointerException.class,
-                () -> new GraphDiff.Change(new SnapshotPath("/a"), Optional.of("a"), null));
+        SnapshotPath changed = new SnapshotPath("/a");
+        Optional<String> before = Optional.of("a");
+        Optional<String> after = Optional.of("b");
+        assertThrows(NullPointerException.class, () -> new GraphDiff.Change(null, before, after));
+        assertThrows(NullPointerException.class, () -> new GraphDiff.Change(changed, null, after));
+        assertThrows(NullPointerException.class, () -> new GraphDiff.Change(changed, before, null));
     }
 
     private static void assertInvisibleToTheDiagram(GraphDefinition<?, ?, ?> before,

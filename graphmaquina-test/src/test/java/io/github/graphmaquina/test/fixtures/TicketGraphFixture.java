@@ -29,7 +29,7 @@ public final class TicketGraphFixture {
 
     /**
      * The entity: a mutable state plus the log its actions append to; the base builder's action adds
-     * {@code "manual"}.
+     * its own name, {@code manual}.
      */
     @AllArgsConstructor
     public static final class Ticket {
@@ -40,14 +40,15 @@ public final class TicketGraphFixture {
 
     public static final MachineKey<Ticket,State,Id> KEY =
         MachineKey.of(Ticket.class, State.class, Id.class);
+    private static final ActionName MANUAL = new ActionName("manual");
     public static GraphBuilder<Ticket,State,Id> builder() {
         return StateGraph.define(KEY).initial(State.OPEN).terminal(State.DONE)
             .statePolicy(State.OPEN, Policy.SUBMIT_FIRST.text())
             .statePolicy(State.REVIEW, "review required")
             .transition(Id.SUBMIT, State.OPEN, State.REVIEW).endTransition()
             .transition(Id.APPROVE, State.REVIEW, State.DONE)
-                .action(new ActionName("manual"),
-                        ctx -> { ctx.entity().calls.add("manual"); return ActionOutcome.ok(); })
+                .action(MANUAL,
+                        ctx -> { ctx.entity().calls.add(MANUAL.value()); return ActionOutcome.ok(); })
                 .endTransition();
     }
     public static MachineRegistry registry(GraphDefinition<Ticket,State,Id> graph) {

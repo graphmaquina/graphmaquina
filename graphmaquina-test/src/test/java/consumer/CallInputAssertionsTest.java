@@ -15,6 +15,7 @@ import io.github.graphmaquina.test.probe.ActionCall;
 import io.github.graphmaquina.test.probe.GuardCall;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -24,6 +25,11 @@ import org.junit.jupiter.api.Test;
 class CallInputAssertionsTest {
 
     private static final String ELIGIBLE_INPUT = "eligible";
+
+    /** The check of an input whose type must be refused before it. */
+    private static final Consumer<String> UNREACHED = (String input) -> {
+        throw new AssertionError("unreached");
+    };
 
     private final Entity entity = entity(State.NEW);
 
@@ -49,7 +55,7 @@ class CallInputAssertionsTest {
             assertEquals("yes", missing.expected());
             assertEquals(null, missing.actual());
             GraphAssertionError typed = assertThrows(GraphAssertionError.class,
-                    () -> view.inputSatisfies(String.class, input -> { throw new AssertionError("unreached"); }));
+                    () -> view.inputSatisfies(String.class, UNREACHED));
             assertEquals(Property.INPUT_TYPE.text(), typed.property().label());
             assertEquals(String.class, typed.expected());
         }
@@ -61,7 +67,7 @@ class CallInputAssertionsTest {
             assertEquals(Property.INPUT.text(), unexpected.property().label());
             assertEquals(7, unexpected.actual());
             GraphAssertionError type = assertThrows(GraphAssertionError.class,
-                    () -> view.inputSatisfies(String.class, input -> { throw new AssertionError("unreached"); }));
+                    () -> view.inputSatisfies(String.class, UNREACHED));
             assertEquals(Integer.class, type.actual());
         }
     }

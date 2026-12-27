@@ -27,6 +27,9 @@ public enum Policy {
     /** Said by OPEN of the machine of {@link TicketGraphFixture}. */
     SUBMIT_FIRST("submit first"),
 
+    /** Said by OPEN of the smallest graphs of {@link SnapshotGraphs}. */
+    STAY_PUT("stay put"),
+
     /** Said by the states of a publication that wait for somebody to act. */
     PUBLISH_THE_TICKET("publish the ticket"),
     RETRY_EXPLICITLY("retry the publication explicitly"),

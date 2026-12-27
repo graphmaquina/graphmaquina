@@ -329,7 +329,7 @@ class ControlledAsyncTest {
             Entity entity = entity(State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> result =
                     registry.of(KEY).async().execute(entity, Id.PREPARE);
-            awaitLatch(entered, "the action was not entered");
+            awaitLatch(entered, BoundedWaits.ACTION_NOT_ENTERED);
             action.close();
             GraphAssertionError error =
                     assertThrows(GraphAssertionError.class, () -> action.awaitInvocation(GENEROUS));
@@ -355,7 +355,7 @@ class ControlledAsyncTest {
             Entity entity = entity(State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> result =
                     registry.of(KEY).async().execute(entity, Id.PREPARE);
-            awaitLatch(entered, "the action was not entered");
+            awaitLatch(entered, BoundedWaits.ACTION_NOT_ENTERED);
             action.close();
             release.countDown();
             // The engine holds the stage only once the action returned it, which is after it was published or

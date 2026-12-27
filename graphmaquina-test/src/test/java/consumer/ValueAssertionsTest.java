@@ -317,7 +317,7 @@ class ValueAssertionsTest {
     void aValueWhoseToStringIsInterruptedStillFailsAsAnAssertionAndKeepsTheInterrupt() {
         Rendered expected = new Rendered(() -> {
             if (Thread.interrupted()) {
-                throw ValueAssertionsTest.<RuntimeException>sneaky(new InterruptedException("interrupted"));
+                throw anInterrupt();
             }
             return EXPECTED;
         });
@@ -361,6 +361,7 @@ class ValueAssertionsTest {
     void aValueWhoseToStringReturnsNullStillFailsAsAnAssertion() {
         NullPrinting expected = new NullPrinting();
         NullPrinting actual = new NullPrinting();
+        String printable = "text";
         GraphAssertionError both = assertThrows(GraphAssertionError.class,
                 () -> Checks.same(ENTITY, IDENTITY, expected, actual));
         assertSame(expected, both.expected());
@@ -368,11 +369,11 @@ class ValueAssertionsTest {
         assertTrue(both.getMessage().contains(NullPrinting.shown(expected)), both.getMessage());
         assertTrue(both.getMessage().contains(NullPrinting.shown(actual)), both.getMessage());
         GraphAssertionError onlyExpected = assertThrows(GraphAssertionError.class,
-                () -> Checks.same(ENTITY, IDENTITY, expected, "text"));
+                () -> Checks.same(ENTITY, IDENTITY, expected, printable));
         assertEquals("entity: identity expected <" + NullPrinting.shown(expected) + "> but was <text>",
                 onlyExpected.getMessage());
         GraphAssertionError onlyActual = assertThrows(GraphAssertionError.class,
-                () -> Checks.equal(ENTITY, () -> "name", "text", actual));
+                () -> Checks.equal(ENTITY, () -> "name", printable, actual));
         assertEquals("entity: name expected <text> but was <" + NullPrinting.shown(actual) + ">",
                 onlyActual.getMessage());
     }
@@ -441,6 +442,11 @@ class ValueAssertionsTest {
         throw (X) thrown;
     }
 
+    /** What a rendering throws when its thread is interrupted, for an interface that declares no exception. */
+    private static RuntimeException anInterrupt() {
+        return ValueAssertionsTest.<RuntimeException>sneaky(new InterruptedException("interrupted"));
+    }
+
     /** A value that renders as its supplier answers or throws. */
     @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     private static final class Rendered {
@@ -467,7 +473,7 @@ class ValueAssertionsTest {
 
         @Override
         public String toString() {
-            throw ValueAssertionsTest.<RuntimeException>sneaky(new InterruptedException("interrupted"));
+            throw anInterrupt();
         }
     }
 

@@ -206,8 +206,9 @@ class LineDiffTest {
         StringBuilder expected = new StringBuilder();
         StringBuilder actual = new StringBuilder();
         for (int line = 0; line < 1200; line++) {
-            expected.append("L").append(line).append('\n');
-            actual.append(line % 2 == 0 ? "X" + line : "L" + line).append('\n');
+            String kept = "L" + line;
+            expected.append(kept).append('\n');
+            actual.append(line % 2 == 0 ? "X" + line : kept).append('\n');
         }
         String diff = LineDiff.render(expected.toString(), actual.toString());
         List<String> lines = new ArrayList<>(List.of(diff.split("\n", -1)));
@@ -228,9 +229,10 @@ class LineDiffTest {
 
     @Test
     void nullTextsAreArgumentErrors() {
+        String text = "a\n";
         assertEquals("expected", assertThrows(NullPointerException.class,
-                () -> LineDiff.render(null, "a\n")).getMessage());
+                () -> LineDiff.render(null, text)).getMessage());
         assertEquals("actual", assertThrows(NullPointerException.class,
-                () -> LineDiff.render("a\n", null)).getMessage());
+                () -> LineDiff.render(text, null)).getMessage());
     }
 }

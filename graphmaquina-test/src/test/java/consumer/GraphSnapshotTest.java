@@ -56,6 +56,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeoutException;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -92,7 +93,10 @@ class GraphSnapshotTest {
             /transitions/OPEN/CLOSE/to\tCLOSED
             """;
 
-    private static final String PUBLISH = "/transitions/READY/PUBLISH";
+    private static final SnapshotPath PUBLISH = path("/transitions/READY/PUBLISH");
+
+    /** What stands between the path of an edge and the index of one of its recovery rules. */
+    private static final String RECOVERIES = "/recoveries/";
 
     /** The capture of {@code TestDomain}, which declares no rule: the very text of {@code contracts/simple.graph}. */
     private static final String SIMPLE = """
@@ -141,6 +145,27 @@ class GraphSnapshotTest {
             /transitions/READY/FINISH/kind\tMOVE
             /transitions/READY/FINISH/to\tDONE
             """;
+
+    /** What a snapshot records of an edge or of one of its recovery rules, each by the end of its path. */
+    @RequiredArgsConstructor
+    private enum Field {
+
+        ACTION_ASYNC("/action/async"),
+        ACTION_NAME("/action/name"),
+        FAILS_ON_COUNT("/failsOn/count"),
+        GUARD_COUNT("/guards/count"),
+        KIND("/kind"),
+        RECOVERY_COUNT("/recoveries/count"),
+        TO("/to"),
+        TRANSITION("/transition");
+
+        private final String pathEnd;
+
+        /** The path of this field of {@code owner}, an edge or a rule. */
+        SnapshotPath of(SnapshotPath owner) {
+            return path(owner + pathEnd);
+        }
+    }
 
     // --- what a capture carries ---------------------------------------------------------------------
 
@@ -314,28 +339,28 @@ class GraphSnapshotTest {
     void theRulesOfAnEdgeAreRecordedWithTheirCountsInDeclarationOrder() {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.publication().build());
         Map<SnapshotPath, String> expected = new LinkedHashMap<>();
-        expected.put(path(PUBLISH + "/action/async"), FALSE);
-        expected.put(path(PUBLISH + "/action/name"), PUBLISH_ACTION.value());
+        expected.put(Field.ACTION_ASYNC.of(PUBLISH), FALSE);
+        expected.put(Field.ACTION_NAME.of(PUBLISH), PUBLISH_ACTION.value());
         expected.put(path(PUBLISH + "/failsOn/0"), InvalidResponseException.class.getName());
-        expected.put(path(PUBLISH + "/failsOn/count"), count(1));
-        expected.put(path(PUBLISH + "/guards/count"), count(0));
-        expected.put(path(PUBLISH + "/kind"), TransitionKind.ACTION.name());
+        expected.put(Field.FAILS_ON_COUNT.of(PUBLISH), count(1));
+        expected.put(Field.GUARD_COUNT.of(PUBLISH), count(0));
+        expected.put(Field.KIND.of(PUBLISH), TransitionKind.ACTION.name());
         expected.put(path(PUBLISH + "/onFailure"), TicketChange.MARK_INTEGRATION_FAILED.name());
         expected.put(path(PUBLISH + "/recoveries/0/failsOn/0"), ServiceUnavailableException.class.getName());
-        expected.put(path(PUBLISH + "/recoveries/0/failsOn/count"), count(1));
-        expected.put(path(PUBLISH + "/recoveries/0/kind"), PublicationFailures.Unavailable.class.getName());
-        expected.put(path(PUBLISH + "/recoveries/0/transition"), TicketChange.SCHEDULE_RETRY.name());
+        expected.put(Field.FAILS_ON_COUNT.of(rule(PUBLISH, 0)), count(1));
+        expected.put(Field.KIND.of(rule(PUBLISH, 0)), PublicationFailures.Unavailable.class.getName());
+        expected.put(Field.TRANSITION.of(rule(PUBLISH, 0)), TicketChange.SCHEDULE_RETRY.name());
         expected.put(path(PUBLISH + "/recoveries/1/failsOn/0"), ProviderRejectedException.class.getName());
-        expected.put(path(PUBLISH + "/recoveries/1/failsOn/count"), count(1));
-        expected.put(path(PUBLISH + "/recoveries/1/kind"), PublicationFailures.Rejected.class.getName());
-        expected.put(path(PUBLISH + "/recoveries/1/transition"), TicketChange.RECORD_REJECTION.name());
-        expected.put(path(PUBLISH + "/recoveries/count"), count(2));
-        expected.put(path(PUBLISH + "/to"), TicketState.PUBLISHED.name());
+        expected.put(Field.FAILS_ON_COUNT.of(rule(PUBLISH, 1)), count(1));
+        expected.put(Field.KIND.of(rule(PUBLISH, 1)), PublicationFailures.Rejected.class.getName());
+        expected.put(Field.TRANSITION.of(rule(PUBLISH, 1)), TicketChange.RECORD_REJECTION.name());
+        expected.put(Field.RECOVERY_COUNT.of(PUBLISH), count(2));
+        expected.put(Field.TO.of(PUBLISH), TicketState.PUBLISHED.name());
         assertEquals(expected, under(snapshot, PUBLISH + "/"));
         assertEquals(List.copyOf(expected.keySet()), List.copyOf(under(snapshot, PUBLISH + "/").keySet()));
         assertTrue(snapshot.fieldTexts().keySet().stream()
-                        .filter((SnapshotPath path) -> path.value().contains("/recoveries/"))
-                        .allMatch((SnapshotPath path) -> path.value().startsWith(PUBLISH + "/recoveries/")),
+                        .filter((SnapshotPath path) -> path.value().contains(RECOVERIES))
+                        .allMatch((SnapshotPath path) -> path.value().startsWith(PUBLISH + RECOVERIES)),
                 snapshot.serialize());
     }
 
@@ -386,15 +411,20 @@ class GraphSnapshotTest {
                         TicketChange.SCHEDULE_RETRY, List.of(), false))));
     }
 
+    /** The path of the recovery rule of {@code edge} at {@code index}. */
+    private static SnapshotPath rule(SnapshotPath edge, int index) {
+        return path(edge + RECOVERIES + index);
+    }
+
     /** What a snapshot records of {@code edge}, an edge that publishes with no guard, failure route or rule. */
     private static Map<SnapshotPath, String> publishingEdge(SnapshotPath edge) {
         Map<SnapshotPath, String> expected = new LinkedHashMap<>();
-        expected.put(path(edge + "/action/async"), FALSE);
-        expected.put(path(edge + "/action/name"), PUBLISH_ACTION.value());
-        expected.put(path(edge + "/failsOn/count"), count(0));
-        expected.put(path(edge + "/guards/count"), count(0));
-        expected.put(path(edge + "/kind"), TransitionKind.ACTION.name());
-        expected.put(path(edge + "/to"), TicketState.PUBLISHED.name());
+        expected.put(Field.ACTION_ASYNC.of(edge), FALSE);
+        expected.put(Field.ACTION_NAME.of(edge), PUBLISH_ACTION.value());
+        expected.put(Field.FAILS_ON_COUNT.of(edge), count(0));
+        expected.put(Field.GUARD_COUNT.of(edge), count(0));
+        expected.put(Field.KIND.of(edge), TransitionKind.ACTION.name());
+        expected.put(Field.TO.of(edge), TicketState.PUBLISHED.name());
         return expected;
     }
 
@@ -408,10 +438,10 @@ class GraphSnapshotTest {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.publication().republished(true).build());
         SnapshotPath retry = path("/transitions/RETRY_PENDING/PUBLISH");
         Map<SnapshotPath, String> expectedRetry = publishingEdge(retry);
-        expectedRetry.put(path(retry + "/recoveries/0/failsOn/count"), count(0));
-        expectedRetry.put(path(retry + "/recoveries/0/kind"), PublicationFailures.Rejected.class.getName());
-        expectedRetry.put(path(retry + "/recoveries/0/transition"), TicketChange.RECORD_REJECTION.name());
-        expectedRetry.put(path(retry + "/recoveries/count"), count(1));
+        expectedRetry.put(Field.FAILS_ON_COUNT.of(rule(retry, 0)), count(0));
+        expectedRetry.put(Field.KIND.of(rule(retry, 0)), PublicationFailures.Rejected.class.getName());
+        expectedRetry.put(Field.TRANSITION.of(rule(retry, 0)), TicketChange.RECORD_REJECTION.name());
+        expectedRetry.put(Field.RECOVERY_COUNT.of(retry), count(1));
         assertEquals(expectedRetry, under(snapshot, retry + "/"));
         SnapshotPath failed = path("/transitions/INTEGRATION_FAILED/PUBLISH");
         Map<SnapshotPath, String> expectedFailed = publishingEdge(failed);

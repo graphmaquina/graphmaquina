@@ -40,6 +40,9 @@ class GraphSnapshotsTest {
 
     private static final String RESOURCE = Golden.SIMPLE_SNAPSHOT.path();
 
+    /** What a snapshot of a version this library does not read holds. */
+    private static final String OLD_VERSION_TEXT = "graphmaquina-snapshot-v0\nnonsense\n";
+
     /**
      * The negative cases name the checked-in fixture with content that deliberately does not match, so they
      * must never follow {@code graphmaquina.goldens.update}: a regeneration run would rewrite the fixture
@@ -128,8 +131,7 @@ class GraphSnapshotsTest {
     void updateReplacesAnUnreadableSnapshotWithTheCurrentVersion(@TempDir Path root) throws Exception {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(Duration.ofSeconds(1));
         Files.createDirectories(Folder.CONTRACTS.in(root));
-        Files.writeString(root.resolve(RESOURCE), "graphmaquina-snapshot-v0\nnonsense\n",
-                StandardCharsets.UTF_8);
+        Files.writeString(root.resolve(RESOURCE), OLD_VERSION_TEXT, StandardCharsets.UTF_8);
         List<Path> written = new ArrayList<>();
         try (URLClassLoader loader = new URLClassLoader(new URL[] {root.toUri().toURL()}, null)) {
             GraphSnapshots.assertMatches(graph, RESOURCE, GoldenOptions.updating(loader, root, written::add));
@@ -174,9 +176,8 @@ class GraphSnapshotsTest {
     @Test
     void anUnreadableSnapshotInReadModeExplainsTheFormatAndWritesNothing(@TempDir Path root)
             throws Exception {
-        String stored = "graphmaquina-snapshot-v0\nnonsense\n";
         Files.createDirectories(Folder.CONTRACTS.in(root));
-        Files.writeString(root.resolve(RESOURCE), stored, StandardCharsets.UTF_8);
+        Files.writeString(root.resolve(RESOURCE), OLD_VERSION_TEXT, StandardCharsets.UTF_8);
         try (URLClassLoader loader = new URLClassLoader(new URL[] {root.toUri().toURL()}, null)) {
             IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                     () -> GraphSnapshots.assertMatches(TestDomain.graph(Duration.ofSeconds(1)), RESOURCE,
@@ -186,7 +187,7 @@ class GraphSnapshotsTest {
             assertTrue(error.getMessage().contains(Reported.UNSUPPORTED_VERSION), error.getMessage());
             assertInstanceOf(IllegalArgumentException.class, error.getCause());
         }
-        assertEquals(stored, Files.readString(root.resolve(RESOURCE), StandardCharsets.UTF_8));
+        assertEquals(OLD_VERSION_TEXT, Files.readString(root.resolve(RESOURCE), StandardCharsets.UTF_8));
     }
 
     // --- a null subject fails as an assertion, a null argument as a programming error ----------------

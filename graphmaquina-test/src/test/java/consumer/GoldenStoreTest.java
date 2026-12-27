@@ -356,7 +356,7 @@ class GoldenStoreTest {
     void aNameThatCouldLeaveTheRootIsRejected() {
         for (String resource : List.of("", "/golden/x.dot", "golden\\x.dot", "golden//x.dot",
                 "golden/./x.dot", "golden/../../x.dot", "C:/golden/x.dot", "golden/", "..",
-                "golden/" + (char) 0 + "x.dot")) {
+                "golden/\0x.dot")) {
             assertThrows(IllegalArgumentException.class,
                     () -> GoldenStore.assertMatches(new GoldenResource(resource), CONTENT,
                             GoldenOptions.readOnly(GoldenStoreTest.class.getClassLoader()), DIFF),
@@ -372,7 +372,7 @@ class GoldenStoreTest {
     @Test
     void aNameThatStartsWithAForbiddenCharacterOrIsADriveAloneIsRejected() {
         GoldenOptions options = GoldenOptions.readOnly(GoldenStoreTest.class.getClassLoader());
-        for (String resource : List.of("\\x.dot", (char) 0 + "x.dot")) {
+        for (String resource : List.of("\\x.dot", "\0x.dot")) {
             assertEquals("the resource <" + resource + "> must use / as its only separator and carry no NUL",
                     assertThrows(IllegalArgumentException.class,
                             () -> GoldenStore.assertMatches(new GoldenResource(resource), CONTENT,
@@ -562,7 +562,7 @@ class GoldenStoreTest {
             throws Exception {
         Path module = Files.createDirectory(Folder.MODULE.in(root));
         Files.createSymbolicLink(Golden.X.in(module), Golden.X.in(outside));
-        Files.createSymbolicLink(module.resolve("y.dot"), outside.resolve("missing/y.dot"));
+        Files.createSymbolicLink(Golden.Y.in(module), outside.resolve("missing/y.dot"));
         Files.createSymbolicLink(Folder.AWAY.in(root), outside.resolve("missing"));
         List<Path> written = new ArrayList<>();
         try (URLClassLoader loader = loader(root)) {
@@ -591,7 +591,7 @@ class GoldenStoreTest {
         Path outside = Files.createDirectory(Folder.OUTSIDE.in(temp));
         Path module = Files.createDirectory(Folder.MODULE.in(root));
         Files.createSymbolicLink(Golden.X.in(module), Path.of("../missing/../../outside/new/x.dot"));
-        Files.createSymbolicLink(module.resolve("y.dot"), Path.of("../missing/./y.dot"));
+        Files.createSymbolicLink(Golden.Y.in(module), Path.of("../missing/./y.dot"));
         List<Path> written = new ArrayList<>();
         try (URLClassLoader loader = loader(root)) {
             for (Golden golden : List.of(Golden.MODULE_X, Golden.MODULE_Y)) {

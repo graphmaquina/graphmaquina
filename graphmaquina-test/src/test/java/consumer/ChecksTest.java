@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 class ChecksTest {
 
     private static final ViewContext CONTEXT = new ViewContext(Context.GUARD_RESULT.text());
+    private static final List<String> TWO_ELEMENTS = List.of("a", "b");
 
     @Test
     void theVariantAViewRequiresComesBackAsItsType() {
@@ -44,13 +45,13 @@ class ChecksTest {
 
     @Test
     void theElementAtAPositionIsAnsweredWhenTheListHoldsIt() {
-        assertEquals("b", Checks.elementAt(CONTEXT, List.of("a", "b"), 1));
+        assertEquals("b", Checks.elementAt(CONTEXT, TWO_ELEMENTS, 1));
     }
 
     @Test
     void aPositionPastTheEndFailsOnItsPresence() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> Checks.elementAt(CONTEXT, List.of("a", "b"), 2));
+                () -> Checks.elementAt(CONTEXT, TWO_ELEMENTS, 2));
         assertEquals(new CheckedProperty.IndexPresent(2), error.property());
         assertEquals("guard result: index 2 present expected <true> but was <false>", error.getMessage());
     }
@@ -58,7 +59,7 @@ class ChecksTest {
     @Test
     void aNegativePositionIsAnErrorOfTheTest() {
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                () -> Checks.elementAt(CONTEXT, List.of("a"), -1));
+                () -> Checks.elementAt(CONTEXT, TWO_ELEMENTS, -1));
         assertEquals(ArgumentError.NEGATIVE_INDEX.message(), refused.getMessage());
     }
 }

@@ -213,7 +213,7 @@ class ControlledAsyncGuardTest {
             Parcel parcel = new Parcel(EntityId.GATED_PARCEL, Status.NEW);
             CompletableFuture<Outcome<Parcel, Status, Move>> result =
                     registry.of(PARCEL).async().execute(parcel, Move.SEND);
-            awaitLatch(entered, "the guard was not entered");
+            awaitLatch(entered, BoundedWaits.GUARD_NOT_ENTERED);
             gate.close();
             GraphAssertionError error =
                     assertThrows(GraphAssertionError.class, () -> gate.awaitInvocation(GENEROUS));
@@ -240,7 +240,7 @@ class ControlledAsyncGuardTest {
             Parcel parcel = new Parcel(EntityId.GATED_PARCEL, Status.NEW);
             CompletableFuture<Outcome<Parcel, Status, Move>> result =
                     registry.of(PARCEL).async().execute(parcel, Move.SEND);
-            awaitLatch(entered, "the guard was not entered");
+            awaitLatch(entered, BoundedWaits.GUARD_NOT_ENTERED);
             gate.close();
             release.countDown();
             AsyncAssertions.awaitFailure(result, GENEROUS).isAbort().hasCause(CancellationException.class);

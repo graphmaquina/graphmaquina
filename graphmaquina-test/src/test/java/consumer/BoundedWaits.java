@@ -17,6 +17,8 @@ final class BoundedWaits {
     static final String FIRST_NOT_ENTERED = "first side effect was not entered";
     static final String FIRST_NOT_RELEASED = "first side effect was not released";
 
+    static final String ACTION_NOT_ENTERED = "the action was not entered";
+    static final String GUARD_NOT_ENTERED = "the guard was not entered";
     static final String SIDE_EFFECT_NOT_RELEASED = "the side effect was not released";
     static final String FIRST_ENTERED_IS_LISTED_FIRST = "the invocation that entered first is listed first";
     static final String HANDED_OUT_LIST_DOES_NOT_GROW = "a list already handed out does not grow";

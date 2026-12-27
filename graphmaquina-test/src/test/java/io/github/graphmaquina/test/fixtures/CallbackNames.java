@@ -20,13 +20,13 @@ public final class CallbackNames {
     public static final ActionName SEND_SHIPMENT_ACTION = new ActionName("SendShipment");
 
     /** An action no test machine declares, for the assertions that must not find it. */
-    public static final ActionName UNDECLARED_ACTION = new ActionName("audit");
+    public static final ActionName UNDECLARED_ACTION = new ActionName("undeclared");
 
     public static final GuardName FIRST_GUARD = new GuardName("first");
     public static final GuardName SECOND_GUARD = new GuardName("second");
     public static final GuardName GATE_GUARD = new GuardName("gate");
     public static final GuardName OPEN_GUARD = new GuardName("open");
-    public static final GuardName READY_GUARD = new GuardName("ready");
+    public static final GuardName FINISH_GUARD = new GuardName("canFinish");
     public static final GuardName PAID_GUARD = new GuardName("paid");
     public static final GuardName REMOTE_GUARD = new GuardName("remote");
     public static final GuardName QUOTA_GUARD = new GuardName("quota");

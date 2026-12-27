@@ -22,8 +22,11 @@ import org.junit.jupiter.api.Test;
  */
 class LineDiffCharacterizationTest {
 
+    /** The line a diff prints for a missing final line feed, here as a line of a text. */
+    private static final String MARKER_LINE = "\\ No newline at end of file";
+
     private static final List<String> VOCABULARY = List.of("alpha", "beta", "gamma", "delta", "", "  alpha",
-            "alpha  ", "\\ No newline at end of file");
+            "alpha  ", MARKER_LINE);
 
     private static final List<String> ENDINGS = List.of("\n", "\n", "\n", "\r\n", "\r");
 
@@ -42,13 +45,12 @@ class LineDiffCharacterizationTest {
 
     @Test
     void edgeTextsKeepTheirDiffs() {
-        String marker = "\\ No newline at end of file";
         assertEquals("83f6fec4cc8fb0c21c3855d6c3974cdf572e00cf83c180777eba6a8b226de8d3",
                 digest(List.of(new String[] {"", ""}, new String[] {"a\n", "a\n"},
                 new String[] {"", "a\n"}, new String[] {"a\n", ""}, new String[] {"a", "a\n"},
                 new String[] {"a\n", "a"}, new String[] {"a\r\nb\n", "a\nb\n"}, new String[] {"\n", ""},
-                new String[] {"\n\n", "\n"}, new String[] {"x\n" + marker + "\n", "x\n" + marker},
-                new String[] {"x\n" + marker, "x\n" + marker + "\n"}, new String[] {"\r", "\r\n"},
+                new String[] {"\n\n", "\n"}, new String[] {"x\n" + MARKER_LINE + "\n", "x\n" + MARKER_LINE},
+                new String[] {"x\n" + MARKER_LINE, "x\n" + MARKER_LINE + "\n"}, new String[] {"\r", "\r\n"},
                 new String[] {"a\rb", "a\nb\n"})));
     }
 
@@ -81,8 +83,9 @@ class LineDiffCharacterizationTest {
             StringBuilder expected = new StringBuilder();
             StringBuilder actual = new StringBuilder();
             for (int i = 0; i < lines; i++) {
-                expected.append("expected ").append(i).append('\n');
-                actual.append(i % 9 == 0 ? "expected " : "actual ").append(i).append('\n');
+                String line = "expected " + i + '\n';
+                expected.append(line);
+                actual.append(i % 9 == 0 ? line : "actual " + i + '\n');
             }
             pairs.add(new String[] {expected.toString(), actual.toString()});
         }
@@ -95,8 +98,9 @@ class LineDiffCharacterizationTest {
         StringBuilder expected = new StringBuilder();
         StringBuilder actual = new StringBuilder();
         for (int i = 0; i < lines; i++) {
-            expected.append("line ").append(i).append('\n');
-            actual.append(i % 10 == 3 ? "changed " : "line ").append(i).append('\n');
+            String line = "line " + i + '\n';
+            expected.append(line);
+            actual.append(i % 10 == 3 ? "changed " + i + '\n' : line);
         }
         return new String[] {expected.toString(), actual.toString()};
     }
@@ -106,10 +110,14 @@ class LineDiffCharacterizationTest {
         StringBuilder expected = new StringBuilder();
         StringBuilder actual = new StringBuilder();
         for (int i = 0; i < lines; i++) {
-            expected.append("word ").append(random.nextInt(12)).append('\n');
-            actual.append("word ").append(random.nextInt(12)).append('\n');
+            expected.append(repeatedLine(random));
+            actual.append(repeatedLine(random));
         }
         return new String[] {expected.toString(), actual.toString()};
+    }
+
+    private static String repeatedLine(Random random) {
+        return "word " + random.nextInt(12) + '\n';
     }
 
     /** The two texts of a comparison, as the lines of a block spell them. */

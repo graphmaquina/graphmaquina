@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 enum Golden {
 
     X("x.dot"),
+    Y("y.dot"),
     ABSENT("absent.dot"),
     INSIDE("inside.dot"),
     GOLDEN_X("golden/x.dot"),

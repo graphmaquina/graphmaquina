@@ -204,7 +204,7 @@ public final class SnapshotGraphs {
     /** Two states and one edge: every path of the snapshot fits in one assertion. */
     public static GraphDefinition<String, Flow, Gate> minimalGraph() {
         return StateGraph.define(FLOW_KEY).initial(Flow.OPEN).terminal(Flow.CLOSED)
-                .statePolicy(Flow.OPEN, "stay put")
+                .statePolicy(Flow.OPEN, Policy.STAY_PUT.text())
                 .transition(Gate.CLOSE, Flow.OPEN, Flow.CLOSED).endTransition()
                 .build();
     }
@@ -215,7 +215,7 @@ public final class SnapshotGraphs {
      */
     public static GraphDefinition<String, Flow, Gate> identityGraph(Gate transition) {
         return StateGraph.define(FLOW_KEY).initial(Flow.OPEN).terminal(Flow.CLOSED)
-                .statePolicy(Flow.OPEN, "stay put")
+                .statePolicy(Flow.OPEN, Policy.STAY_PUT.text())
                 .transition(transition, Flow.OPEN, Flow.CLOSED)
                     .action(CallbackNames.CLOSE_ACTION, FLOW_ACTION).endTransition()
                 .build();
