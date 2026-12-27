@@ -253,7 +253,7 @@ try (MachineRegistry registry = registry(
     registry.of(ORDERS).execute(order, OrderChange.CHECKOUT);
     registry.of(PAYMENTS).execute(payment, PaymentChange.CAPTURE);
 }
-trace.assertNamesExactly("inStock", "confirm", "receipt");
+trace.assertNamesExactly(inStock.name(), confirm.name(), receipt.name());
 assertThat(confirm.calls().single()).hasNoInput();
 recorder.assertRecorded()
         .hasSize(2)

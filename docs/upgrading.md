@@ -44,7 +44,7 @@ What no longer compiles:
 | `cascadePath()` of `AbortDetails` and `TransitionAbortedException`, and `CascadeCycleException.route()` | `List<String>` | `List<CascadeStep>` |
 | `InvalidGraphException.codes()` and `Problem.code()` | `String` | `DiagnosticCode` |
 | The colors of `GraphvizTheme` | `String` | `Color`, which refuses what is not `#RRGGBB` or `#RRGGBBAA` |
-| In `graphmaquina-test`: `hasActionNamed`, `hasActionsExactly`, `hasHookNamed`, `isRejectedByGuardNamed`, `JournalAssert.hasEntry`, `GuardExpectation`, `WatchRuleExpectation` and `TraceEvent` | `String` | The name types above |
+| In `graphmaquina-test`: `hasActionNamed`, `hasActionsExactly`, `hasHookNamed`, `isRejectedByGuardNamed`, `JournalAssert.hasEntry`, `GuardExpectation`, `WatchRuleExpectation`, `TraceEvent` and `CallTrace.assertNamesExactly`, which takes the `name()` of each probe | `String` | The name types above |
 | `hasCodesExactly` and `hasCascadePathExactly` | `String` | `DiagnosticCode` and `CascadeStep` |
 | `GraphAssertionError.context()` and `property()`, and its constructors | `String` | `ViewContext` and `CheckedProperty` |
 | The paths of `GraphSnapshot` and `GraphDiff.Change` | `String` | `SnapshotPath` |

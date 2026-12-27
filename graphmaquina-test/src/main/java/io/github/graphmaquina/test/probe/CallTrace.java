@@ -46,18 +46,15 @@ public final class CallTrace {
     }
 
     /**
-     * Expects exactly these probe names, in this order and with this multiplicity, and raises
-     * {@link GraphAssertionError} otherwise. A name repeats once per invocation, so a probe entered twice is
+     * Expects exactly these names, each the {@code name()} of a probe, in this order and with this multiplicity, and
+     * raises {@link GraphAssertionError} otherwise. A name repeats once per invocation, so a probe entered twice is
      * named twice.
      */
-    public CallTrace assertNamesExactly(@NonNull String... labels) {
-        List<String> expected = List.of(labels);
-        List<String> actual = new ArrayList<>();
-        for (TraceEvent event : events()) {
-            actual.add(event.name().value());
-        }
+    public CallTrace assertNamesExactly(@NonNull CallbackName... names) {
+        List<CallbackName> expected = List.of(names);
+        List<CallbackName> actual = events().stream().map(TraceEvent::name).toList();
         if (!expected.equals(actual)) {
-            Checks.fail(new ViewContext("call trace"), FixedProperty.NAMES, expected, List.copyOf(actual));
+            Checks.fail(new ViewContext("call trace"), FixedProperty.NAMES, expected, actual);
         }
         return this;
     }

@@ -22,6 +22,7 @@ import lombok.NonNull;
  */
 public final class HookProbe<E> implements Consumer<E> {
 
+    @Getter
     private final HookName name;
     private final CallTrace trace;
     @Getter

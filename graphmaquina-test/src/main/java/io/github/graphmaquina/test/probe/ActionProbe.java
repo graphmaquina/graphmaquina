@@ -33,6 +33,7 @@ import lombok.NonNull;
  */
 public final class ActionProbe<E, S extends Enum<S>, T extends Enum<T>> implements TransitionAction<E, S, T> {
 
+    @Getter
     private final ActionName name;
     private final CallTrace trace;
     @Getter

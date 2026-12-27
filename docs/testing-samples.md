@@ -275,7 +275,7 @@ ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create("p
 ```
 
 ```java
-trace.assertNamesExactly("first");
+trace.assertNamesExactly(first.name());
 second.calls().assertCount(0);
 action.calls().assertCount(0);
 ```

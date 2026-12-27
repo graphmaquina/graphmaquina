@@ -28,6 +28,7 @@ import lombok.NonNull;
  */
 public final class GuardProbe<E, S extends Enum<S>, T extends Enum<T>> implements TransitionGuard<E, S, T> {
 
+    @Getter
     private final GuardName name;
     private final CallTrace trace;
     @Getter

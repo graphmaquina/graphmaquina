@@ -106,7 +106,7 @@ class ProbeTest {
         try (MachineRegistry registry = TestDomain.registry(graph)) {
             registry.of(TestDomain.KEY).execute(new Entity("e", State.NEW), Id.PREPARE);
         }
-        trace.assertNamesExactly("first");
+        trace.assertNamesExactly(first.name());
         second.calls().assertCount(0);
         action.calls().assertCount(0);
     }
@@ -123,7 +123,7 @@ class ProbeTest {
         HookProbe<Entity> hook = HookProbe.<Entity>create("audit", trace).otherwiseSucceed();
         Entity entity = new Entity("e", State.NEW);
         transition(graph(first, second, action, hook), entity);
-        trace.assertNamesExactly("first", "second", "prepare", "audit");
+        trace.assertNamesExactly(first.name(), second.name(), action.name(), hook.name());
         assertEquals(State.READY, entity.state());
         first.calls().assertCount(1);
         hook.calls().assertCount(1);
@@ -141,7 +141,7 @@ class ProbeTest {
         TransitionAbortedException aborted = assertThrows(TransitionAbortedException.class,
                 () -> transition(graph(first, PASS_SECOND, action, hook), entity));
         assertSame(boom, aborted.getCause());
-        trace.assertNamesExactly("first", "prepare");
+        trace.assertNamesExactly(first.name(), action.name());
         hook.calls().assertCount(0);
         assertEquals(State.NEW, entity.state());
     }
@@ -201,7 +201,7 @@ class ProbeTest {
         assertEquals(List.of(moved, failed),
                 action.calls().snapshot().stream().map(ActionCall::entity).toList());
         assertEquals(List.of(moved), hook.calls().snapshot());
-        trace.assertNamesExactly("prepare", "audit", "prepare");
+        trace.assertNamesExactly(action.name(), hook.name(), action.name());
     }
 
     @Test
@@ -246,7 +246,7 @@ class ProbeTest {
         assertEquals("probe prepare", error.context().value());
         assertEquals("scripted response for call 1", error.property().label());
         assertEquals(State.NEW, entity.state());
-        trace.assertNamesExactly("prepare");
+        trace.assertNamesExactly(action.name());
     }
 
     @Test
@@ -269,7 +269,7 @@ class ProbeTest {
                 () -> transition(graph(first, PASS_SECOND, action, NO_HOOK), new Entity("e", State.NEW)));
         assertSame(boom, aborted.getCause());
         action.calls().assertCount(0);
-        trace.assertNamesExactly("first");
+        trace.assertNamesExactly(first.name());
     }
 
     @Test
@@ -447,16 +447,16 @@ class ProbeTest {
         audit.accept(entity);
         notify.accept(entity);
         audit.accept(entity);
-        assertSame(trace, trace.assertNamesExactly("audit", "notify", "audit"));
+        assertSame(trace, trace.assertNamesExactly(audit.name(), notify.name(), audit.name()));
         GraphAssertionError order = assertThrows(GraphAssertionError.class,
-                () -> trace.assertNamesExactly("notify", "audit", "audit"));
+                () -> trace.assertNamesExactly(notify.name(), audit.name(), audit.name()));
         assertEquals("call trace", order.context().value());
         assertEquals("names", order.property().label());
-        assertEquals(List.of("notify", "audit", "audit"), order.expected());
-        assertEquals(List.of("audit", "notify", "audit"), order.actual());
+        assertEquals(List.of(notify.name(), audit.name(), audit.name()), order.expected());
+        assertEquals(List.of(audit.name(), notify.name(), audit.name()), order.actual());
         GraphAssertionError multiplicity = assertThrows(GraphAssertionError.class,
-                () -> trace.assertNamesExactly("audit", "notify"));
-        assertEquals(List.of("audit", "notify", "audit"), multiplicity.actual());
+                () -> trace.assertNamesExactly(audit.name(), notify.name()));
+        assertEquals(List.of(audit.name(), notify.name(), audit.name()), multiplicity.actual());
     }
 
     // --- fixture configuration errors -----------------------------------------------------------------
@@ -609,7 +609,7 @@ class ProbeTest {
         }
         assertEquals(TicketState.REJECTED_BY_PROVIDER, rejected.state());
         assertEquals(TicketState.RETRY_PENDING, unavailable.state());
-        trace.assertNamesExactly("publish", "publish");
+        trace.assertNamesExactly(publish.name(), publish.name());
     }
 
     // --- fixtures -------------------------------------------------------------------------------------
