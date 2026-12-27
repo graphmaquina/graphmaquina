@@ -25,8 +25,16 @@ import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
 import static io.github.graphmaquina.fixtures.LogLines.budgets;
 import static io.github.graphmaquina.fixtures.LogLines.lines;
+import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
+import static io.github.graphmaquina.runtime.GivenReasons.BOOKING_ROW_LOCKED;
 import static io.github.graphmaquina.runtime.GivenReasons.DISK_FULL;
+import static io.github.graphmaquina.runtime.GivenReasons.MESSAGE_UNREADABLE;
+import static io.github.graphmaquina.runtime.GivenReasons.NO_OWNER_INDEX;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
+import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER_LIST;
+import static io.github.graphmaquina.runtime.GivenReasons.OUT_OF_REVIEWERS;
+import static io.github.graphmaquina.runtime.GivenReasons.REVIEWER_AWAY;
+import static io.github.graphmaquina.runtime.GivenReasons.ROW_LOCKED;
 import static io.github.graphmaquina.runtime.Role.OWNER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -113,7 +121,7 @@ class RuntimeLogTraceTest {
         @Override
         public String getMessage() {
             reads++;
-            throw new IllegalStateException("the message of this failure cannot be read");
+            throw new IllegalStateException(MESSAGE_UNREADABLE);
         }
     }
 
@@ -244,7 +252,7 @@ class RuntimeLogTraceTest {
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 ctx.entity() == busy
                                         ? ActionOutcome.failed(Busy.class, "the reviewer is busy")
-                                        : ActionOutcome.failed("the reviewer is away"))
+                                        : ActionOutcome.failed(REVIEWER_AWAY))
                         .recover(Busy.class, DISCARD).onFailure(DISCARD),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok()));
@@ -288,7 +296,7 @@ class RuntimeLogTraceTest {
         GraphDefinition<Doc, DocStatus, DocTransition> unrouted = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
-                                ActionOutcome.failed("the reviewer is away")));
+                                ActionOutcome.failed(REVIEWER_AWAY)));
         try (MachineRegistry registry = registry(unrouted); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             UnhandledFailureException error = assertThrows(UnhandledFailureException.class,
                     () -> registry.of(DOCS).execute(doc, SUBMIT));
@@ -317,7 +325,7 @@ class RuntimeLogTraceTest {
                             if (ctx.entity() == routed) {
                                 throw new GatewayException("the gateway is down");
                             }
-                            throw new IllegalStateException("no reviewer list");
+                            throw new IllegalStateException(NO_REVIEWER_LIST);
                         })
                         .failsOn(GatewayException.class).onFailure(DISCARD));
         try (MachineRegistry registry = registry(throwing); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
@@ -713,7 +721,7 @@ class RuntimeLogTraceTest {
         new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
         MachineRegistry.Builder builder = MachineRegistry.builder()
                 .add(StateMachines.from(billing.bookings).state((Booking booking) -> {
-                    throw new IllegalStateException("the booking row is locked");
+                    throw new IllegalStateException(BOOKING_ROW_LOCKED);
                 }, Booking::setStatus).identity(Booking::id))
                 .add(billing.paymentMachine());
         try (MachineRegistry registry = builder.build(); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
@@ -903,7 +911,7 @@ class RuntimeLogTraceTest {
     @Test
     void theSetterLineIsLoggedBeforeTheSetterRuns() {
         Doc doc = new Doc("1", DRAFT);
-        IllegalStateException locked = new IllegalStateException("the row is locked");
+        IllegalStateException locked = new IllegalStateException(ROW_LOCKED);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(plain()).state(Doc::status, (Doc target, DocStatus status) -> {
                     throw locked;
@@ -933,12 +941,12 @@ class RuntimeLogTraceTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .guard(READY_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == guarded) {
-                                throw new IllegalStateException("no reviewer list");
+                                throw new IllegalStateException(NO_REVIEWER_LIST);
                             }
                             return GuardResult.pass();
                         })
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            throw new Fatal("out of reviewers");
+                            throw new Fatal(OUT_OF_REVIEWERS);
                         }));
         try (MachineRegistry registry = registry(graph); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
@@ -969,7 +977,7 @@ class RuntimeLogTraceTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            throw new Fatal("out of reviewers");
+                            throw new Fatal(OUT_OF_REVIEWERS);
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
                         .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -1063,7 +1071,7 @@ class RuntimeLogTraceTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> {
-                    throw new IllegalStateException("no owner index");
+                    throw new IllegalStateException(NO_OWNER_INDEX);
                 })
                     .when(ALWAYS, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true)
@@ -1096,7 +1104,7 @@ class RuntimeLogTraceTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> {
-                    throw Sneaky.raise(new IOException("no owner index"));
+                    throw Sneaky.raise(new IOException(NO_OWNER_INDEX));
                 })
                     .when(ALWAYS, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true)
@@ -1130,7 +1138,7 @@ class RuntimeLogTraceTest {
                 .build();
         try (MachineRegistry registry = MachineRegistry.builder().add(StateMachines.from(watching)
                 .state(Doc::status, Doc::setStatus)
-                .identity((Doc target) -> target == owner ? new UnhashableId("owner") : target.id())).build();
+                .identity((Doc target) -> target == owner ? new UnhashableId(OWNER.id()) : target.id())).build();
              LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             Outcome<Doc, DocStatus, DocTransition> outcome = registry.of(DOCS).execute(doc, SUBMIT);
             assertInstanceOf(Reaction.Aborted.class, outcome.reactions().get(0));
@@ -1218,7 +1226,7 @@ class RuntimeLogTraceTest {
                 .build();
              LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             assertEquals(OutcomeCode.APPLIED, registry.of(DOCS).execute(doc, SUBMIT).code());
-            String marker = "Doc/DocStatus#<toString threw java.lang.IllegalStateException>";
+            String marker = "Doc/DocStatus#" + toStringThrew(IllegalStateException.class);
             assertEquals(List.of(
                     "FINE call=A start Doc/DocStatus SUBMIT",
                     "FINER call=A depth=0 resolved " + marker + " DRAFT -SUBMIT-> REVIEW kind=MOVE",

@@ -17,6 +17,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.ARCHIVED_IS_TERMINAL;
 import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
 import static io.github.graphmaquina.runtime.GivenReasons.REFUSAL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -107,7 +108,7 @@ class EligibilityCheckTest {
     @ParameterizedTest
     @CsvSource({
         "DRAFT, PUBLISH, a draft is submitted or discarded",
-        "ARCHIVED, SUBMIT, terminal state ARCHIVED accepts no transitions"
+        "ARCHIVED, SUBMIT, " + ARCHIVED_IS_TERMINAL
     })
     void noEdgeAnswersThePolicyReason(DocStatus state, DocTransition id, String reason) {
         Doc doc = new Doc("1", state);

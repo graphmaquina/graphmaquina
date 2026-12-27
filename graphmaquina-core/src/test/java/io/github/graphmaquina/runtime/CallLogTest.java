@@ -11,6 +11,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.BROKEN_TO_STRING;
+import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
 import static io.github.graphmaquina.runtime.GivenReasons.DISK_FULL;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -210,7 +211,7 @@ class CallLogTest {
     @Test
     void showPrintsTheValueOrAMarkerWhenItsToStringThrows() {
         assertEquals("Doc/DocStatus#7", CallLog.show(new EntityRef(DOCS, "7", new Doc("7", DRAFT))));
-        assertEquals("Doc/DocStatus#<toString threw java.lang.IllegalStateException>",
+        assertEquals("Doc/DocStatus#" + toStringThrew(IllegalStateException.class),
                 CallLog.show(new EntityRef(DOCS, new BrokenId("7"), new Doc("7", DRAFT))));
         Object fatal = new Object() {
             @Override

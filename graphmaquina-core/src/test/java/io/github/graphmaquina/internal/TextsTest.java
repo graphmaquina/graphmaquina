@@ -3,6 +3,7 @@ package io.github.graphmaquina.internal;
 import static io.github.graphmaquina.fixtures.SharedTexts.BROKEN_TO_STRING;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNREACHED;
+import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -49,10 +50,10 @@ class TextsTest {
 
     @Test
     void aToStringThatThrowsPrintsTheClassOfWhatItThrew() {
-        assertEquals("<toString threw java.lang.IllegalStateException>", Texts.show(new Printed(() -> {
+        assertEquals(toStringThrew(IllegalStateException.class), Texts.show(new Printed(() -> {
             throw new IllegalStateException(UNPRINTABLE);
         })));
-        assertEquals("<toString threw java.io.IOException>", Texts.show(new Printed(() -> {
+        assertEquals(toStringThrew(IOException.class), Texts.show(new Printed(() -> {
             TextsTest.<RuntimeException>sneaky(new IOException(UNPRINTABLE));
             return UNREACHED;
         })));
@@ -84,10 +85,10 @@ class TextsTest {
 
     @Test
     void anIdentityWhoseToStringThrowsPrintsTheClassOfWhatItThrew() {
-        assertEquals("<toString threw java.lang.IllegalStateException>", Texts.showIdentity(new Printed(() -> {
+        assertEquals(toStringThrew(IllegalStateException.class), Texts.showIdentity(new Printed(() -> {
             throw new IllegalStateException(UNPRINTABLE);
         })));
-        assertEquals("<toString threw java.io.IOException>", Texts.showIdentity(new Printed(() -> {
+        assertEquals(toStringThrew(IOException.class), Texts.showIdentity(new Printed(() -> {
             TextsTest.<RuntimeException>sneaky(new IOException(UNPRINTABLE));
             return UNREACHED;
         })));

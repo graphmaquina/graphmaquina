@@ -9,6 +9,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.GivenReasons.HASH_CODE_FAILED;
 import static io.github.graphmaquina.runtime.GivenReasons.REFUSAL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -117,7 +118,7 @@ class TransactionClassifyTest {
         Doc doc = new Doc("1", DRAFT);
         Transaction tx = transaction(doc);
         tx.enter(CallPhase.ACTION);
-        IllegalStateException boom = new IllegalStateException("hashCode failed");
+        IllegalStateException boom = new IllegalStateException(HASH_CODE_FAILED);
         TransitionAbortedException abort = assertInstanceOf(TransitionAbortedException.class, tx.classify(boom));
         assertSame(boom, abort.getCause());
         assertSame(tx.call(), abort.call());

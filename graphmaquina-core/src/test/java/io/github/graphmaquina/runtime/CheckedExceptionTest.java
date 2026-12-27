@@ -18,6 +18,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
+import static io.github.graphmaquina.runtime.GivenReasons.ENTRY_REFUSED;
 import static io.github.graphmaquina.runtime.GivenReasons.INVARIANT_BROKEN;
 import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
 import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
@@ -482,7 +483,7 @@ class CheckedExceptionTest {
      */
     @Test
     void anEngineExceptionFromACallbackAbortsTheCallOnEveryPath() {
-        StateMachineException engine = new StateMachineException("the ledger refused the entry");
+        StateMachineException engine = new StateMachineException(ENTRY_REFUSED);
         Map<String, GraphDefinition<Doc, DocStatus, DocTransition>> paths = new LinkedHashMap<>();
         addActionPaths(paths, engine);
         addGuardPaths(paths, engine);
@@ -620,7 +621,7 @@ class CheckedExceptionTest {
      */
     @Test
     void anEngineExceptionIsTheCauseHoweverDeeplyItIsWrapped() {
-        StateMachineException engine = new StateMachineException("the ledger refused the entry");
+        StateMachineException engine = new StateMachineException(ENTRY_REFUSED);
         CompletionException deep = nested(10_000, engine);
         Map<String, GraphDefinition<Doc, DocStatus, DocTransition>> paths = new LinkedHashMap<>();
         addDeepActionPaths(paths, deep);

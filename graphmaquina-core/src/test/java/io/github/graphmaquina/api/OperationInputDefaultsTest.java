@@ -1,5 +1,7 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_ENTITY;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_INPUT;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_TRANSITION;
 import static io.github.graphmaquina.fixtures.SharedTexts.VALUE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -23,9 +25,6 @@ import org.junit.jupiter.api.Test;
  * instead of reading it as absent.
  */
 class OperationInputDefaultsTest {
-    /** The message of a null input. */
-    private static final String NULL_INPUT = "input is marked non-null but is null";
-
     /** The single state of the fixture machine. */
     enum S { OPEN }
 
@@ -158,11 +157,11 @@ class OperationInputDefaultsTest {
     @Test void eligibilityRefusesANullArgumentBeforeAnythingElse() {
         Object e = new Object();
         PlainMachine machine = new PlainMachine();
-        assertEquals("entity is marked non-null but is null",
+        assertEquals(NULL_ENTITY,
                 assertThrows(NullPointerException.class, () -> machine.eligibility(null, T.GO)).getMessage());
         assertEquals(NULL_TRANSITION,
                 assertThrows(NullPointerException.class, () -> machine.eligibility(e, null)).getMessage());
-        assertEquals("entity is marked non-null but is null",
+        assertEquals(NULL_ENTITY,
                 assertThrows(NullPointerException.class, () -> machine.eligibility(null, T.GO, VALUE)).getMessage());
         assertEquals(NULL_TRANSITION,
                 assertThrows(NullPointerException.class, () -> machine.eligibility(e, null, VALUE)).getMessage());

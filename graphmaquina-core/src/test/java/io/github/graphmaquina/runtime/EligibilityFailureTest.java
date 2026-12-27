@@ -17,8 +17,13 @@ import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_DOC_IDENTITY;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_ENTITY;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_INPUT;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_TRANSITION;
 import static io.github.graphmaquina.runtime.GivenReasons.DOWN;
 import static io.github.graphmaquina.runtime.GivenReasons.INVARIANT_BROKEN;
+import static io.github.graphmaquina.runtime.GivenReasons.NO_ID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -237,7 +242,7 @@ class EligibilityFailureTest {
     /** The identity was not read, so the message names the machine's key alone. */
     @Test
     void identityThatThrowsFailsTheCheck() {
-        IllegalStateException unreadable = new IllegalStateException("no id");
+        IllegalStateException unreadable = new IllegalStateException(NO_ID);
         EligibilityCheckException error = failure(unidentifiable(unreadable));
         assertSame(unreadable, error.getCause());
         assertEquals(Optional.empty(), error.from());
@@ -251,7 +256,7 @@ class EligibilityFailureTest {
     void nullIdentityFailsTheCheck() {
         EligibilityCheckException error = failure(nullIdentity());
         NullPointerException cause = assertInstanceOf(NullPointerException.class, error.getCause());
-        assertEquals("identity of Doc/DocStatus returned null", cause.getMessage());
+        assertEquals(NULL_DOC_IDENTITY, cause.getMessage());
         assertEquals(Optional.empty(), error.from());
         assertEquals(Optional.empty(), error.guard());
         assertEquals("eligibility of SUBMIT for Doc/DocStatus ? could not be decided: reading the entity threw"
@@ -345,7 +350,7 @@ class EligibilityFailureTest {
                 Arguments.of(Named.of("a null verdict", nullVerdict()), EligibilityCheckException.class),
                 Arguments.of(Named.of("a wait past the deadline", neverCompletes()), EligibilityCheckException.class),
                 Arguments.of(Named.of("a null state", nullState()), EligibilityCheckException.class),
-                Arguments.of(Named.of("an identity that throws", unidentifiable(new IllegalStateException("no id"))),
+                Arguments.of(Named.of("an identity that throws", unidentifiable(new IllegalStateException(NO_ID))),
                         EligibilityCheckException.class),
                 Arguments.of(Named.of("an identity that answers null", nullIdentity()),
                         EligibilityCheckException.class),
@@ -554,11 +559,11 @@ class EligibilityFailureTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(new GuardName("counts"),
                         guard));
         Doc doc = new Doc("1", DRAFT);
-        assertEquals("entity is marked non-null but is null",
+        assertEquals(NULL_ENTITY,
                 assertThrows(NullPointerException.class, () -> m.eligibility(null, SUBMIT)).getMessage());
-        assertEquals("transition is marked non-null but is null",
+        assertEquals(NULL_TRANSITION,
                 assertThrows(NullPointerException.class, () -> m.eligibility(doc, null, "input")).getMessage());
-        assertEquals("input is marked non-null but is null",
+        assertEquals(NULL_INPUT,
                 assertThrows(NullPointerException.class, () -> m.eligibility(doc, SUBMIT, null)).getMessage());
         StateMachine raw = m;
         assertEquals("transition must belong to io.github.graphmaquina.fixtures.DocTransition: CHARGE",

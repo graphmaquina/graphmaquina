@@ -11,6 +11,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_FAILS_ON;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_KIND;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_TRANSITION;
 import static io.github.graphmaquina.fixtures.SharedTexts.SUBMIT_EDGE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -106,8 +107,7 @@ class AutomaticDslRefusalTest {
         withNull.add(IllegalStateException.class);
         withNull.add(null);
         TransitionBuilder<Doc, DocStatus, DocTransition> stage = submit();
-        assertEquals(List.of("recovery is marked non-null but is null", NULL_KIND,
-                        "transition is marked non-null but is null", "failsOn",
+        assertEquals(List.of("recovery is marked non-null but is null", NULL_KIND, NULL_TRANSITION, "failsOn",
                         NULL_FAILS_ON, "failsOn contains a null element"),
                 List.of(nullRefusal(() -> stage.onFailureAndContinue(null)),
                         nullRefusal(() -> stage.recoverAndContinue(null, DISCARD)),

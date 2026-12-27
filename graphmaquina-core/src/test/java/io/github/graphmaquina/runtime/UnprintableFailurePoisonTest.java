@@ -11,6 +11,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
 import static io.github.graphmaquina.runtime.GivenReasons.MESSAGE_UNREADABLE;
 import static io.github.graphmaquina.runtime.GivenReasons.REFUSAL;
 import static io.github.graphmaquina.runtime.Role.PEER;
@@ -171,7 +172,7 @@ class UnprintableFailurePoisonTest {
                     () -> registry.of(DOCS).execute(root, SUBMIT));
             assertSame(failure, thrown.getCause());
             assertTrue(thrown.getMessage().contains(
-                    "the cascade to Doc/DocStatus failed: <toString threw java.lang.IllegalStateException>"),
+                    "the cascade to Doc/DocStatus failed: " + toStringThrew(IllegalStateException.class)),
                     thrown.getMessage());
             assertEquals(List.of(thrown), caught);
         }
@@ -272,7 +273,7 @@ class UnprintableFailurePoisonTest {
             TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(DOCS).execute(root, SUBMIT));
             assertEquals(List.of(new CascadeStep(DOCS,
-                    Optional.of("<toString threw java.lang.IllegalStateException>"))), thrown.cascadePath());
+                    Optional.of(toStringThrew(IllegalStateException.class)))), thrown.cascadePath());
             assertEquals(List.of(thrown), caught);
         }
         assertEquals(List.of(DRAFT, REVIEW), List.of(root.status(), peer.status()));

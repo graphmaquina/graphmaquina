@@ -68,5 +68,34 @@ public final class SharedTexts {
     /** How the library writes the edge that JANUARY takes from MONDAY to TUESDAY. */
     public static final String JANUARY_EDGE = "MONDAY -JANUARY-> TUESDAY";
 
+    /** The message of a null entity. */
+    public static final String NULL_ENTITY = "entity is marked non-null but is null";
+
+    /** The message of a null input. */
+    public static final String NULL_INPUT = "input is marked non-null but is null";
+
+    /** Why the library refuses to move a payment that no booking holds. */
+    public static final String NOT_HELD_BY_A_BOOKING = "no parent holds it in DEPOSIT or BALANCE";
+
+    /** Why the library refuses to move a child that no parent holds, when HOLDING is the state that binds it. */
+    public static final String NOT_HELD_IN_HOLDING = "no parent holds it in HOLDING";
+
+    /** Why the library refuses to pay a deposit whose payment did not end. */
+    public static final String DEPOSIT_PAID_RESERVED = "DEPOSIT_PAID leaves DEPOSIT only when its sub-machine ends";
+
+    /** Why the library refuses to move an archived doc. */
+    public static final String ARCHIVED_IS_TERMINAL = "terminal state ARCHIVED accepts no transitions";
+
+    /** The message of an identity function that answers null for a doc. */
+    public static final String NULL_DOC_IDENTITY = "identity of Doc/DocStatus returned null";
+
+    /** What the library says of a draft that the commit found published. */
+    public static final String DRAFT_FOUND_PUBLISHED = "expected DRAFT but is PUBLISHED";
+
     private SharedTexts() { }
+
+    /** What the library prints for a value whose {@code toString()} throws a {@code thrown}. */
+    public static String toStringThrew(Class<? extends Throwable> thrown) {
+        return "<toString threw " + thrown.getName() + ">";
+    }
 }

@@ -14,6 +14,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
 import static io.github.graphmaquina.runtime.GivenReasons.MESSAGE_UNREADABLE;
 import static io.github.graphmaquina.runtime.GivenReasons.ROUTE_IT;
 import static io.github.graphmaquina.runtime.Role.PEER;
@@ -66,8 +67,6 @@ import org.junit.jupiter.api.Test;
  * whose read throws an Error ends the call with that Error, which the observers hear as the call's end.
  */
 class UnprintableFailureMessageTest {
-
-    private static final String MARKER = "<toString threw java.lang.IllegalStateException>";
 
     /** A failure whose message cannot be read. */
     static final class UnreadableMessage extends RuntimeException {
@@ -149,7 +148,8 @@ class UnprintableFailureMessageTest {
 
     private static void assertDescribes(CallFailedException thrown, UnreadableMessage failure, String what) {
         assertSame(failure, thrown.getCause());
-        assertTrue(thrown.getMessage().contains(what + MARKER), thrown.getMessage());
+        assertTrue(thrown.getMessage().contains(what + toStringThrew(IllegalStateException.class)),
+                thrown.getMessage());
     }
 
     @Test

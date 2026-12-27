@@ -4,6 +4,7 @@ import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
 import static io.github.graphmaquina.fixtures.RecordTexts.described;
 import static io.github.graphmaquina.fixtures.SharedTexts.ONLY_ID;
+import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static io.github.graphmaquina.runtime.SubmachineAsyncDescendantTest.WAIT_FOR_THE_CHILD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -529,7 +530,7 @@ class SubmachineExitReentryTest {
             Holding holding) {
         return StateGraph.define(MEMBERS)
                 .initial(MemberState.READY).terminal(MemberState.SETTLED)
-                .statePolicy(MemberState.READY, "wait for the leaf")
+                .statePolicy(MemberState.READY, WHY)
                 .statePolicy(MemberState.PARKED, "settle later")
                 .transition(MemberId.SETTLE, MemberState.READY, MemberState.SETTLED)
                     .action(new ActionName("Settle"), (TransitionContext<Member, MemberState, MemberId> ctx) -> {

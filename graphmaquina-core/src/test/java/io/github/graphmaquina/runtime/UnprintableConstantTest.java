@@ -1,6 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.fixtures.SharedTexts.DRAFT_FOUND_PUBLISHED;
 import static io.github.graphmaquina.runtime.GivenReasons.REFUSAL;
 import static io.github.graphmaquina.runtime.Role.ROOT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -295,7 +296,7 @@ class UnprintableConstantTest {
                 root.setStage(Stage.PUBLISHED), Optional.empty()), Optional.empty(), events)) {
             CommitFailedException thrown = assertThrows(CommitFailedException.class,
                     () -> registry.of(PAPERS).execute(root, Move.SUBMIT));
-            assertTrue(thrown.getMessage().contains("expected DRAFT but is PUBLISHED"), thrown.getMessage());
+            assertTrue(thrown.getMessage().contains(DRAFT_FOUND_PUBLISHED), thrown.getMessage());
         }
     }
 

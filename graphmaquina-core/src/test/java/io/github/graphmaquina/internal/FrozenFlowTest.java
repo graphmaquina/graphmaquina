@@ -10,6 +10,7 @@ import static io.github.graphmaquina.fixtures.FlowSamples.COUNT;
 import static io.github.graphmaquina.fixtures.FlowSamples.NULL_KEY;
 import static io.github.graphmaquina.fixtures.FlowSamples.RESERVED;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_ENTITY;
 import static io.github.graphmaquina.fixtures.SharedTexts.REVIEWER_UNAVAILABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -126,7 +127,7 @@ class FrozenFlowTest {
     void aFrozenFlowRefusesNullsAndAValueOfAnotherClass() {
         Map<FlowKey<?>, Object> nullKey = new HashMap<>();
         nullKey.put(null, BATCH_ID);
-        assertEquals("entity is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(NULL_ENTITY, assertThrows(NullPointerException.class,
                 () -> new FrozenFlow(null, values(BATCH, BATCH_ID))).getMessage());
         assertEquals("values is marked non-null but is null", assertThrows(NullPointerException.class,
                 () -> new FrozenFlow(Optional.empty(), null)).getMessage());

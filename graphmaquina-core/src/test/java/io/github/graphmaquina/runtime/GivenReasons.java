@@ -26,6 +26,19 @@ final class GivenReasons {
     static final String HANDLER_INVARIANT = "handler invariant";
     static final String UNREADABLE = "unreadable";
     static final String MESSAGE_UNREADABLE = "the message cannot be read";
+    static final String REVIEWER_AWAY = "the reviewer is away";
+    static final String NO_REVIEWER_LIST = "no reviewer list";
+    static final String OUT_OF_REVIEWERS = "out of reviewers";
+    static final String ROW_LOCKED = "the row is locked";
+    static final String BOOKING_ROW_LOCKED = "the booking row is locked";
+    static final String NO_OWNER_INDEX = "no owner index";
+    static final String LOOKUP_BROKEN = "broken lookup";
+    static final String TIMEOUT = "timeout";
+    static final String NO_ID = "no id";
+    static final String HASH_CODE_FAILED = "hashCode failed";
+    static final String ADAPTER_BUG = "adapter bug";
+    static final String ENTRY_REFUSED = "the ledger refused the entry";
+    static final String AUDIT_DOWN = "the audit is down";
 
     private GivenReasons() { }
 }

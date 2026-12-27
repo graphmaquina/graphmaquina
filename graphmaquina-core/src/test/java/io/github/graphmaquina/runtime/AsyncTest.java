@@ -12,6 +12,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
+import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static io.github.graphmaquina.runtime.GivenReasons.DOWN;
 import static io.github.graphmaquina.runtime.ThrownNames.ABORTED_BY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -341,7 +342,7 @@ class AsyncTest {
         return StateGraph.define(ORDERS)
                 .initial(OrderStatus.NEW).terminal(OrderStatus.SHIPPED).terminal(OrderStatus.CANCELLED)
                 .terminal(OrderStatus.PAID).terminal(OrderStatus.PAYMENT_DECLINED)
-                .statePolicy(OrderStatus.NEW, "x")
+                .statePolicy(OrderStatus.NEW, WHY)
                 .transition(OrderTransition.CHARGE, OrderStatus.NEW, OrderStatus.PAID)
                     .asyncAction(CHARGE_ACTION,
                         (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {

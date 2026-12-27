@@ -4,7 +4,12 @@ import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
 import static io.github.graphmaquina.fixtures.Billing.RISKS;
 import static io.github.graphmaquina.fixtures.RecordTexts.described;
+import static io.github.graphmaquina.fixtures.SharedTexts.DEPOSIT_PAID_RESERVED;
+import static io.github.graphmaquina.fixtures.SharedTexts.NOT_HELD_BY_A_BOOKING;
+import static io.github.graphmaquina.fixtures.SharedTexts.NOT_HELD_IN_HOLDING;
+import static io.github.graphmaquina.runtime.GivenReasons.BOOKING_ROW_LOCKED;
 import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
+import static io.github.graphmaquina.runtime.GivenReasons.LOOKUP_BROKEN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -343,7 +348,7 @@ class SubmachineBindingTest {
             Outcome.Rejected<Payment, PaymentStatus, PaymentTransition> rejected = outcome.asRejected().orElseThrow();
             assertEquals(RejectionKind.DETACHED, rejected.kind());
             assertEquals(OutcomeCode.DETACHED, outcome.code());
-            assertEquals(Optional.of("no parent holds it in DEPOSIT or BALANCE"), outcome.explanation());
+            assertEquals(Optional.of(NOT_HELD_BY_A_BOOKING), outcome.explanation());
             assertEquals(Optional.empty(), rejected.guard());
             assertEquals(PaymentStatus.AUTHORIZING, outcome.from());
             assertEquals(List.of(), billing.paymentActions.calls);
@@ -375,7 +380,7 @@ class SubmachineBindingTest {
             Outcome<Payment, PaymentStatus, PaymentTransition> outcome =
                     registry.of(PAYMENTS).execute(stale, PaymentTransition.HOLD);
             assertEquals(OutcomeCode.DETACHED, outcome.code());
-            assertEquals(Optional.of("no parent holds it in DEPOSIT or BALANCE"), outcome.explanation());
+            assertEquals(Optional.of(NOT_HELD_BY_A_BOOKING), outcome.explanation());
             assertEquals(PaymentStatus.AUTHORIZING, stale.status());
         }
     }
@@ -476,7 +481,7 @@ class SubmachineBindingTest {
             Outcome.Rejected<Booking, BookingStatus, BookingTransition> rejected = paid.asRejected().orElseThrow();
             assertEquals(RejectionKind.RESERVED_EXIT, rejected.kind());
             assertEquals(OutcomeCode.RESERVED_EXIT, paid.code());
-            assertEquals(Optional.of("DEPOSIT_PAID leaves DEPOSIT only when its sub-machine ends"), paid.explanation());
+            assertEquals(Optional.of(DEPOSIT_PAID_RESERVED), paid.explanation());
             assertEquals(Optional.empty(), rejected.guard());
             Outcome<Booking, BookingStatus, BookingTransition> failed =
                     registry.of(BOOKINGS).execute(balance, BookingTransition.PAYMENT_FAILED);
@@ -598,7 +603,7 @@ class SubmachineBindingTest {
     @Test
     void anErrorThatAParentOfThrowsPropagates() {
         Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        AssertionError broken = new AssertionError("broken lookup");
+        AssertionError broken = new AssertionError(LOOKUP_BROKEN);
         billing.bookingOf = (Payment payment) -> {
             throw broken;
         };
@@ -869,7 +874,7 @@ class SubmachineBindingTest {
     void aParentWhoseGetterThrowsStopsCollectAtOnce() {
         Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
         Booking locked = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
-        IllegalStateException failure = new IllegalStateException("the booking row is locked");
+        IllegalStateException failure = new IllegalStateException(BOOKING_ROW_LOCKED);
         MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(billing.bookings).state((Booking booking) -> {
                     if (booking == locked) {
@@ -922,7 +927,7 @@ class SubmachineBindingTest {
             Outcome<Booking, BookingStatus, BookingTransition> outcome = registry.of(BOOKINGS).reevaluate(booking);
             assertEquals(OutcomeCode.DETACHED, outcome.code());
             assertEquals(Optional.of(BookingTransition.BOOK), outcome.requestedTransition());
-            assertEquals(Optional.of("no parent holds it in HOLDING"), outcome.explanation());
+            assertEquals(Optional.of(NOT_HELD_IN_HOLDING), outcome.explanation());
             assertEquals(List.of(), billing.bookingActions.calls);
             assertEquals(BookingStatus.REQUESTED, booking.status());
         }

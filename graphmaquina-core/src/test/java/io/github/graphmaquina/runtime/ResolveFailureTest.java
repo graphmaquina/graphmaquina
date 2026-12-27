@@ -14,7 +14,13 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.DRAFT_FOUND_PUBLISHED;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_DOC_IDENTITY;
+import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
+import static io.github.graphmaquina.runtime.GivenReasons.HASH_CODE_FAILED;
+import static io.github.graphmaquina.runtime.GivenReasons.NO_ID;
 import static io.github.graphmaquina.runtime.GivenReasons.OTHER_CALL_FAILED;
+import static io.github.graphmaquina.runtime.GivenReasons.ROW_LOCKED;
 import static io.github.graphmaquina.runtime.Role.OTHER;
 import static io.github.graphmaquina.runtime.Role.PEER;
 import static io.github.graphmaquina.runtime.Role.ROOT;
@@ -63,9 +69,6 @@ import org.junit.jupiter.api.Test;
  */
 class ResolveFailureTest {
 
-    /** What a persistence that cannot read an entity says. */
-    private static final String ROW_LOCKED = "row locked";
-
     /** The functions of a machine and of its watch that a reevaluation runs, in that order. */
     private enum Lookup { GETTER, PEERS_OF, CONDITION }
 
@@ -100,7 +103,7 @@ class ResolveFailureTest {
 
     @Test
     void anIdentityThatThrowsOrReturnsNullAbortsTheCallBeforeItsStateIsRead() {
-        IllegalStateException boom = new IllegalStateException("no id");
+        IllegalStateException boom = new IllegalStateException(NO_ID);
         AtomicBoolean nullIdentity = new AtomicBoolean();
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(plain()).state(Doc::status, Doc::setStatus).identity((Doc doc) -> {
@@ -125,7 +128,7 @@ class ResolveFailureTest {
             TransitionAbortedException absent = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(DOCS).execute(doc, SUBMIT));
             NullPointerException cause = assertInstanceOf(NullPointerException.class, absent.getCause());
-            assertEquals("identity of Doc/DocStatus returned null", cause.getMessage());
+            assertEquals(NULL_DOC_IDENTITY, cause.getMessage());
             assertEquals(DRAFT, doc.status());
         }
     }
@@ -282,7 +285,7 @@ class ResolveFailureTest {
      */
     @Test
     void aGroupingThatFailsListsEveryPlannedEntityOnceInOrderOfFirstAppearance() {
-        IllegalStateException boom = new IllegalStateException("hashCode failed");
+        IllegalStateException boom = new IllegalStateException(HASH_CODE_FAILED);
         AtomicBoolean armed = new AtomicBoolean();
         Doc root = ROOT.doc(DRAFT);
         Doc a = new Doc("a", REVIEW);
@@ -387,7 +390,7 @@ class ResolveFailureTest {
         GraphDefinition<Ticket, Stage, StageStep> stageGraph = stageGraphWhoseRootCascadesToBothMachines(stages,
                 reviews, root, peer, armed);
         GraphDefinition<Ticket, Review, ReviewStep> reviewGraph = StateGraph.define(reviews).initial(Review.PENDING)
-                .terminal(Review.DONE).statePolicy(Review.PENDING, "x")
+                .terminal(Review.DONE).statePolicy(Review.PENDING, WHY)
                 .transition(ReviewStep.APPROVE, Review.PENDING, Review.DONE).endTransition()
                 .build();
         try (MachineRegistry registry = MachineRegistry.builder()
@@ -422,7 +425,7 @@ class ResolveFailureTest {
             MachineKey<Ticket, Stage, StageStep> stages, MachineKey<Ticket, Review, ReviewStep> reviews,
             Ticket root, Ticket peer, AtomicBoolean armed) {
         return StateGraph.define(stages).initial(Stage.OPEN)
-                .terminal(Stage.CLOSED).statePolicy(Stage.OPEN, "x").statePolicy(Stage.WORKING, "x")
+                .terminal(Stage.CLOSED).statePolicy(Stage.OPEN, WHY).statePolicy(Stage.WORKING, WHY)
                 .transition(StageStep.START, Stage.OPEN, Stage.WORKING)
                     .action(new ActionName("Start"), (TransitionContext<Ticket, Stage, StageStep> ctx) -> {
                         if (ctx.entity() == root) {
@@ -544,7 +547,7 @@ class ResolveFailureTest {
         assertEquals(CallPhase.COMMIT, error.phase());
         assertEquals(StatesWritten.NONE, error.statesWritten());
         assertEquals(Optional.empty(), Optional.ofNullable(error.getCause()));
-        assertTrue(error.getMessage().contains("expected DRAFT but is PUBLISHED"), error.getMessage());
+        assertTrue(error.getMessage().contains(DRAFT_FOUND_PUBLISHED), error.getMessage());
         assertEquals(List.of(), error.journal());
         assertEquals(List.of(), error.applied());
         assertEquals(Optional.empty(), error.failedEntity());

@@ -66,8 +66,6 @@ import org.junit.jupiter.api.function.Executable;
 class GraphBuilderTest {
 
     private static final GuardName PASSES = new GuardName("pass");
-    /** The reason of a policy that no test reads. */
-    private static final String ANY_REASON = "x";
 
     /** A synchronous action that always succeeds, named after its class when no name is given. */
     static final class Publish implements TransitionAction<Doc, DocStatus, DocTransition> {
@@ -159,7 +157,7 @@ class GraphBuilderTest {
     void edgesAreOrderedByOriginIdentifierAndDestination() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS)
                 .initial(DRAFT).terminal(ARCHIVED).allowsCycle(REVIEW)
-                .statePolicy(DRAFT, ANY_REASON).statePolicy(REVIEW, ANY_REASON).statePolicy(PUBLISHED, ANY_REASON)
+                .statePolicy(DRAFT, WHY).statePolicy(REVIEW, WHY).statePolicy(PUBLISHED, WHY)
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT).endTransition()
                 .transition(RETOUCH, DRAFT, ARCHIVED).endTransition()
@@ -181,7 +179,7 @@ class GraphBuilderTest {
     void explicitNameWins() {
         GraphDefinition<Doc, DocStatus, DocTransition> named = StateGraph.define(DOCS)
                 .initial(DRAFT).terminal(ARCHIVED).allowsCycle(REVIEW)
-                .statePolicy(DRAFT, ANY_REASON).statePolicy(REVIEW, ANY_REASON).statePolicy(PUBLISHED, ANY_REASON)
+                .statePolicy(DRAFT, WHY).statePolicy(REVIEW, WHY).statePolicy(PUBLISHED, WHY)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
                     .action(PUBLISH_ACTION,
@@ -332,7 +330,7 @@ class GraphBuilderTest {
         List<String> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS)
                 .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, ANY_REASON).statePolicy(REVIEW, ANY_REASON).statePolicy(PUBLISHED, ANY_REASON)
+                .statePolicy(DRAFT, WHY).statePolicy(REVIEW, WHY).statePolicy(PUBLISHED, WHY)
                 .transition(SUBMIT, DRAFT, REVIEW)
                     .afterCommit(new HookName("noteReview"), (Doc doc) -> seen.add("review")).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)

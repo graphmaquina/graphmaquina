@@ -23,7 +23,12 @@ import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
 import static io.github.graphmaquina.fixtures.LogLines.lines;
+import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
+import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER_LIST;
+import static io.github.graphmaquina.runtime.GivenReasons.OUT_OF_REVIEWERS;
+import static io.github.graphmaquina.runtime.GivenReasons.REVIEWER_AWAY;
+import static io.github.graphmaquina.runtime.GivenReasons.ROW_LOCKED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -173,7 +178,7 @@ class RuntimeLogDebugTest {
         GraphDefinition<Doc, DocStatus, DocTransition> refusing = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
-                                ActionOutcome.failed("the reviewer is away"))
+                                ActionOutcome.failed(REVIEWER_AWAY))
                         .onFailure(DISCARD));
         try (MachineRegistry registry = registry(refusing); LibraryLog log = LibraryLog.runtime(Level.FINE)) {
             assertEquals(OutcomeCode.FAILURE_ROUTED, registry.of(DOCS).execute(doc, SUBMIT).code());
@@ -192,7 +197,7 @@ class RuntimeLogDebugTest {
         GraphDefinition<Doc, DocStatus, DocTransition> broken = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            throw new IllegalStateException("no reviewer list");
+                            throw new IllegalStateException(NO_REVIEWER_LIST);
                         }));
         try (MachineRegistry registry = registry(broken); LibraryLog log = LibraryLog.runtime(Level.FINE)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
@@ -208,7 +213,7 @@ class RuntimeLogDebugTest {
     void aCommitFailureLogsWhatTheSettersWrote() {
         Doc doc = new Doc("1", DRAFT);
         BiConsumer<Doc, DocStatus> failing = (Doc target, DocStatus status) -> {
-            throw new IllegalStateException("the row is locked");
+            throw new IllegalStateException(ROW_LOCKED);
         };
         try (MachineRegistry registry = registry(plain(), failing); LibraryLog log = LibraryLog.runtime(Level.FINE)) {
             CommitFailedException error = assertThrows(CommitFailedException.class,
@@ -246,7 +251,7 @@ class RuntimeLogDebugTest {
         GraphDefinition<Doc, DocStatus, DocTransition> fatalAction = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            throw new Fatal("out of reviewers");
+                            throw new Fatal(OUT_OF_REVIEWERS);
                         }));
         Doc hooked = new Doc("2", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> fatalHook = docs(
@@ -555,7 +560,7 @@ class RuntimeLogDebugTest {
                 .build();
              LibraryLog log = LibraryLog.runtime(Level.FINE)) {
             assertEquals(OutcomeCode.APPLIED, registry.of(DOCS).execute(doc, SUBMIT).code());
-            String marker = "Doc/DocStatus#<toString threw java.lang.IllegalStateException>";
+            String marker = "Doc/DocStatus#" + toStringThrew(IllegalStateException.class);
             assertEquals(List.of(
                     "FINE call=A start Doc/DocStatus SUBMIT",
                     "FINE call=A committed " + marker + " DRAFT -SUBMIT-> REVIEW depth=0",
@@ -720,7 +725,7 @@ class RuntimeLogDebugTest {
         Doc failing = new Doc("2", DRAFT);
         BiConsumer<Doc, DocStatus> setter = (Doc target, DocStatus status) -> {
             if (target == failing) {
-                throw new IllegalStateException("the row is locked");
+                throw new IllegalStateException(ROW_LOCKED);
             }
             target.setStatus(status);
         };

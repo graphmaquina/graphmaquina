@@ -26,7 +26,9 @@ enum Role {
     OBSERVER("observer"),
     WATCHED("watched"),
     /** The entity whose cascade is refused. */
-    REFUSED("refused");
+    REFUSED("refused"),
+    /** An entity of a cascade that collects failures. */
+    ELEMENT("element");
 
     private final String id;
 

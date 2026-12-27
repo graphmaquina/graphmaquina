@@ -9,6 +9,7 @@ import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
+import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
 import static io.github.graphmaquina.runtime.GivenReasons.MESSAGE_UNREADABLE;
 import static io.github.graphmaquina.runtime.Role.FIRST;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -416,15 +417,15 @@ class AsyncSubmissionTest {
             Throwable suppliedFailure = failureOf(supplied);
             assertInstanceOf(CompletionException.class, executedFailure);
             assertSame(error, executedFailure.getCause());
-            assertEquals("<toString threw java.lang.IllegalStateException>", executedFailure.getMessage());
+            assertEquals(toStringThrew(IllegalStateException.class), executedFailure.getMessage());
             assertSame(executedFailure, assertThrows(CompletionException.class, executed::join));
             assertInstanceOf(CompletionException.class, suppliedFailure);
             assertSame(failure, suppliedFailure.getCause());
-            assertEquals("<toString threw java.lang.IllegalStateException>", suppliedFailure.getMessage());
+            assertEquals(toStringThrew(IllegalStateException.class), suppliedFailure.getMessage());
             assertSame(suppliedFailure, assertThrows(CompletionException.class, supplied::join));
             CompletableFuture<String> plain = new CompletableFuture<>();
             plain.completeExceptionally(
-                    new CompletionException("<toString threw java.lang.IllegalStateException>", failure));
+                    new CompletionException(toStringThrew(IllegalStateException.class), failure));
             assertEquals(described(assertThrows(Throwable.class, plain::get), failure),
                     described(assertThrows(Throwable.class, supplied::get), failure));
             executor.submit(() -> { }).get(10, TimeUnit.SECONDS);
@@ -451,7 +452,7 @@ class AsyncSubmissionTest {
             Throwable seen = failureOf(future);
             assertInstanceOf(CompletionException.class, seen);
             assertSame(thrown, seen.getCause());
-            assertEquals("<toString threw java.lang.AssertionError>", seen.getMessage());
+            assertEquals(toStringThrew(AssertionError.class), seen.getMessage());
             executor.submit(() -> { }).get(10, TimeUnit.SECONDS);
             assertEquals(List.of(), escaped);
         } finally {

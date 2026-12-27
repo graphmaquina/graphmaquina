@@ -1,8 +1,10 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.RecoveryFixtures.PUBLISH_ACTION;
+import static io.github.graphmaquina.runtime.GivenReasons.ADAPTER_BUG;
 import static io.github.graphmaquina.runtime.GivenReasons.INVARIANT_BROKEN;
 import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
+import static io.github.graphmaquina.runtime.GivenReasons.MESSAGE_UNREADABLE;
 import static io.github.graphmaquina.runtime.GivenReasons.OTHER_CALL_FAILED;
 import static io.github.graphmaquina.runtime.GivenReasons.UPLOAD_FAILED;
 import static io.github.graphmaquina.runtime.Publications.CONNECTION_RESET;
@@ -88,7 +90,7 @@ class ThrownFailureRoutingTest {
         @Override
         public String getMessage() {
             reads++;
-            throw new IllegalStateException("the message of this failure cannot be read");
+            throw new IllegalStateException(MESSAGE_UNREADABLE);
         }
     }
 
@@ -136,7 +138,7 @@ class ThrownFailureRoutingTest {
         failures.put("unavailable", new ServiceUnavailableException(PROVIDER_DOWN));
         failures.put("rejected", new ProviderRejectedException(CONTENT_REFUSED));
         failures.put("invalid", new InvalidResponseException(GARBLED_BODY));
-        failures.put("undeclared", new IllegalStateException("adapter bug"));
+        failures.put("undeclared", new IllegalStateException(ADAPTER_BUG));
         List<String> ends = new ArrayList<>();
         for (Map.Entry<String, Throwable> failure : failures.entrySet()) {
             StateMachine<Ticket, TicketState, TicketChange> machine =
@@ -265,7 +267,7 @@ class ThrownFailureRoutingTest {
     /** A fallback never admits anything: an exception no declared type accepts aborts with a THREW journal. */
     @Test
     void anExceptionNoDeclaredTypeAcceptsAbortsEvenWithAFallback() {
-        IllegalStateException bug = new IllegalStateException("adapter bug");
+        IllegalStateException bug = new IllegalStateException(ADAPTER_BUG);
         Ticket ticket = new Ticket("T-1");
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> RecoveryFixtures.machine(RecoveryFixtures.exampleGraph(throwing(bug)))

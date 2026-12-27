@@ -13,6 +13,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.runtime.FlowKeys.HIDDEN_NOTE;
 import static io.github.graphmaquina.runtime.Role.CHILD;
+import static io.github.graphmaquina.runtime.Role.ELEMENT;
 import static io.github.graphmaquina.runtime.Role.FIRST;
 import static io.github.graphmaquina.runtime.Role.ROOT;
 import static io.github.graphmaquina.runtime.Role.SECOND;
@@ -157,8 +158,8 @@ class CollectRollbackFailureTest {
         Doc root = ROOT.doc(DRAFT);
         Doc first = FIRST.doc(DRAFT);
         Doc second = SECOND.doc(DRAFT);
-        Doc element = new Doc("element", REVIEW);
-        ArmedId elementId = new ArmedId("element");
+        Doc element = ELEMENT.doc(REVIEW);
+        ArmedId elementId = new ArmedId(ELEMENT.id());
         IllegalStateException hashFailure = new IllegalStateException("identity hash failed during rollback");
         List<String> ran = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()

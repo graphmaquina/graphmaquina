@@ -15,6 +15,8 @@ import static io.github.graphmaquina.fixtures.Billing.PaymentStatus.CAPTURED;
 import static io.github.graphmaquina.fixtures.Billing.PaymentStatus.HELD;
 import static io.github.graphmaquina.fixtures.Billing.PaymentTransition.CAPTURE;
 import static io.github.graphmaquina.fixtures.Billing.PaymentTransition.VOID;
+import static io.github.graphmaquina.fixtures.SharedTexts.DEPOSIT_PAID_RESERVED;
+import static io.github.graphmaquina.fixtures.SharedTexts.NOT_HELD_BY_A_BOOKING;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -72,9 +74,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class EligibilitySubmachineTest {
 
-    private static final String DETACHED_REASON = "no parent holds it in DEPOSIT or BALANCE";
     private static final String ENDED_REASON = "terminal state CAPTURED accepts no transitions";
-    private static final String RESERVED_REASON = "DEPOSIT_PAID leaves DEPOSIT only when its sub-machine ends";
 
     /** States of an escrow, which holds a payment while it is {@code HOLDING}. */
     enum EscrowStatus { OPEN, HOLDING, RELEASED, FORFEITED }
@@ -216,13 +216,13 @@ class EligibilitySubmachineTest {
                 ofPayment("child no binding finds a parent for", EligibilitySubmachineTest::free, CAPTURE,
                         Optional.empty()),
                 ofPayment("detached child", () -> detached(AUTHORIZING), CAPTURE,
-                        Refusal.of(AUTHORIZING, CAPTURE, DETACHED, DETACHED_REASON)),
+                        Refusal.of(AUTHORIZING, CAPTURE, DETACHED, NOT_HELD_BY_A_BOOKING)),
                 ofPayment("detached child that ended", () -> detached(CAPTURED), CAPTURE,
-                        Refusal.of(CAPTURED, CAPTURE, DETACHED, DETACHED_REASON)),
+                        Refusal.of(CAPTURED, CAPTURE, DETACHED, NOT_HELD_BY_A_BOOKING)),
                 ofPayment("held child that ended", () -> scene(new Billing(), DEPOSIT, CAPTURED), CAPTURE,
                         Refusal.of(CAPTURED, CAPTURE, NO_TRANSITION, ENDED_REASON)),
                 ofBooking("exit of the bound state", EligibilitySubmachineTest::held, DEPOSIT_PAID,
-                        Refusal.of(DEPOSIT, DEPOSIT_PAID, RESERVED_EXIT, RESERVED_REASON)),
+                        Refusal.of(DEPOSIT, DEPOSIT_PAID, RESERVED_EXIT, DEPOSIT_PAID_RESERVED)),
                 ofBooking("entry to a bound state", () -> scene(new Billing(), REQUESTED, HELD), BOOK,
                         Optional.empty()));
     }
@@ -316,7 +316,7 @@ class EligibilitySubmachineTest {
         try (Scene scene = detached(AUTHORIZING)) {
             Eligibility<Payment, PaymentStatus, PaymentTransition> answer =
                     scene.payments().eligibility(scene.payment(), CAPTURE);
-            assertEquals(new Eligibility.Ineligible<>(scene.payment(), AUTHORIZING, CAPTURE, DETACHED_REASON,
+            assertEquals(new Eligibility.Ineligible<>(scene.payment(), AUTHORIZING, CAPTURE, NOT_HELD_BY_A_BOOKING,
                     DETACHED, Optional.empty()), answer);
             assertEquals(AUTHORIZING, scene.payment().status());
             assertEquals(List.of(), scene.billing().paymentActions.calls);
@@ -328,7 +328,7 @@ class EligibilitySubmachineTest {
         try (Scene scene = held()) {
             Eligibility<Booking, BookingStatus, BookingTransition> answer =
                     scene.bookings().eligibility(scene.booking(), DEPOSIT_PAID);
-            assertEquals(new Eligibility.Ineligible<>(scene.booking(), DEPOSIT, DEPOSIT_PAID, RESERVED_REASON,
+            assertEquals(new Eligibility.Ineligible<>(scene.booking(), DEPOSIT, DEPOSIT_PAID, DEPOSIT_PAID_RESERVED,
                     RESERVED_EXIT, Optional.empty()), answer);
             assertNothingRan(scene);
         }

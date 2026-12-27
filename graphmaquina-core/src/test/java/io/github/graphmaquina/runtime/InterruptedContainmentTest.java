@@ -21,6 +21,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNREACHED;
+import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
 import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
 import static io.github.graphmaquina.runtime.ThrownNames.CAUSED_BY;
 import static io.github.graphmaquina.runtime.ThrownNames.withCause;
@@ -225,14 +226,14 @@ class InterruptedContainmentTest {
     @Test
     void aValueWhoseToStringIsInterruptedPrintsAMarkerAndKeepsTheInterrupt() {
         Interrupted<String> shown = onInterruptedThread(() -> Texts.show(BLOCKING_TEXT));
-        assertEquals("<toString threw java.lang.InterruptedException>", shown.result());
+        assertEquals(toStringThrew(InterruptedException.class), shown.result());
         assertTrue(shown.interrupted(), INTERRUPT_LOST);
     }
 
     @Test
     void anIdentityWhoseToStringIsInterruptedPrintsAMarkerAndKeepsTheInterrupt() {
         Interrupted<String> shown = onInterruptedThread(() -> Texts.showIdentity(BLOCKING_TEXT));
-        assertEquals("<toString threw java.lang.InterruptedException>", shown.result());
+        assertEquals(toStringThrew(InterruptedException.class), shown.result());
         assertTrue(shown.interrupted(), INTERRUPT_LOST);
     }
 
@@ -252,7 +253,7 @@ class InterruptedContainmentTest {
             assertEquals(OutcomeCode.APPLIED, called.result().code());
             assertTrue(called.interrupted(), INTERRUPT_LOST);
             assertTrue(log.records().stream().map(LogRecord::getMessage).anyMatch((String line) -> line.endsWith(
-                    "flow-put note:Object=<toString threw java.lang.InterruptedException>")));
+                    "flow-put note:Object=" + toStringThrew(InterruptedException.class))));
         }
     }
 
@@ -799,7 +800,7 @@ class InterruptedContainmentTest {
 
     @Test
     void aThreadThatWasNeverInterruptedStaysUninterrupted() {
-        assertEquals(List.of("<toString threw java.lang.IllegalStateException>"), List.of(Texts.show(new Object() {
+        assertEquals(List.of(toStringThrew(IllegalStateException.class)), List.of(Texts.show(new Object() {
             @Override
             public String toString() {
                 throw new IllegalStateException(UNPRINTABLE);

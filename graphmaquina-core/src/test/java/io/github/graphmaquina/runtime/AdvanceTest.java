@@ -14,6 +14,7 @@ import static io.github.graphmaquina.fixtures.AccountTransition.ACTIVATE_PREMIUM
 import static io.github.graphmaquina.fixtures.AccountTransition.COMPLETE_ADDRESS;
 import static io.github.graphmaquina.fixtures.AccountTransition.COMPLETE_INFO;
 import static io.github.graphmaquina.fixtures.AccountTransition.FLAG;
+import static io.github.graphmaquina.fixtures.SharedTexts.NOT_HELD_IN_HOLDING;
 import static io.github.graphmaquina.runtime.GivenReasons.ADDRESS_UNVERIFIABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -327,18 +328,17 @@ class AdvanceTest {
     void aDetachedCandidatePassesToTheNext() {
         GuardProbe<Lane, LaneStatus, LaneTransition> fast = new GuardProbe<>();
         Lane lane = new Lane("l1", LaneStatus.READY);
-        String reason = "no parent holds it in HOLDING";
         try (MachineRegistry registry = held(new Holder("h1", HolderStatus.CANCELLED, lane),
                 lanes(fast, new GuardProbe<>(), new GuardProbe<>(), false))) {
             Outcome.Ignored<Lane, LaneStatus, LaneTransition> ignored =
                     registry.of(LANES).advance(lane).asIgnored().orElseThrow();
             assertEquals(List.of(
-                    new Eligibility.Ineligible<>(lane, LaneStatus.READY, LaneTransition.GO_FAST, reason,
+                    new Eligibility.Ineligible<>(lane, LaneStatus.READY, LaneTransition.GO_FAST, NOT_HELD_IN_HOLDING,
                             RejectionKind.DETACHED, Optional.empty()),
-                    new Eligibility.Ineligible<>(lane, LaneStatus.READY, LaneTransition.GO_SLOW, reason,
+                    new Eligibility.Ineligible<>(lane, LaneStatus.READY, LaneTransition.GO_SLOW, NOT_HELD_IN_HOLDING,
                             RejectionKind.DETACHED, Optional.empty())), ignored.rejections());
-            assertEquals(Optional.of("no candidate was admitted: GO_FAST (DETACHED): " + reason
-                    + "; GO_SLOW (DETACHED): " + reason), ignored.explanation());
+            assertEquals(Optional.of("no candidate was admitted: GO_FAST (DETACHED): " + NOT_HELD_IN_HOLDING
+                    + "; GO_SLOW (DETACHED): " + NOT_HELD_IN_HOLDING), ignored.explanation());
         }
         assertEquals(0, fast.calls);
         assertEquals(LaneStatus.READY, lane.status());

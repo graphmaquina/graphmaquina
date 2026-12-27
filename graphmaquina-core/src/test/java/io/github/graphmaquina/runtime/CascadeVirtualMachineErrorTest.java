@@ -14,6 +14,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static io.github.graphmaquina.runtime.GivenReasons.DOWN;
 import static io.github.graphmaquina.runtime.Role.FIRST;
 import static io.github.graphmaquina.runtime.Role.PEER;
@@ -441,7 +442,7 @@ class CascadeVirtualMachineErrorTest {
                                                AsyncTransitionAction<Doc, DocStatus, DocTransition> discarding) {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS)
                 .initial(DRAFT).terminal(ARCHIVED).terminal(PUBLISHED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x")
+                .statePolicy(DRAFT, WHY).statePolicy(REVIEW, WHY)
                 .transition(SUBMIT, DRAFT, REVIEW).asyncAction(SUBMIT_ACTION, submitting)
                     .failsOn(GatewayException.class).onFailure(DISCARD).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).action(PUBLISH_ACTION, publish).endTransition()

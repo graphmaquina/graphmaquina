@@ -9,6 +9,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNREACHED;
+import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
 import static io.github.graphmaquina.runtime.FlowKeys.HIDDEN_NOTE;
 import static io.github.graphmaquina.runtime.GivenReasons.DISK_FULL;
 import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
@@ -204,7 +205,7 @@ class CheckedBackendFailureTest {
                 return UNREACHED;
             }
         };
-        assertEquals("<toString threw java.io.IOException>", CallLog.show(unprintable));
+        assertEquals(toStringThrew(IOException.class), CallLog.show(unprintable));
     }
 
     @Test

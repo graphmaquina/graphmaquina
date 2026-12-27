@@ -5,6 +5,8 @@ import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
 import static io.github.graphmaquina.fixtures.SharedTexts.JANUARY_EDGE;
 import static io.github.graphmaquina.fixtures.SharedTexts.NO;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_ENTITY;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_TRANSITION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -276,10 +278,10 @@ class ExceptionsTest {
         assertEquals("key is marked non-null but is null", assertThrows(NullPointerException.class,
                 () -> check(null, ENTITY, Month.JANUARY, Optional.empty(), Optional.empty(), MESSAGE, Optional.empty()))
                 .getMessage());
-        assertEquals("entity is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(NULL_ENTITY, assertThrows(NullPointerException.class,
                 () -> check(KEY, null, Month.JANUARY, Optional.empty(), Optional.empty(), MESSAGE, Optional.empty()))
                 .getMessage());
-        assertEquals("transition is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(NULL_TRANSITION, assertThrows(NullPointerException.class,
                 () -> check(KEY, ENTITY, null, Optional.empty(), Optional.empty(), MESSAGE, Optional.empty()))
                 .getMessage());
         assertEquals("from is marked non-null but is null", assertThrows(NullPointerException.class,

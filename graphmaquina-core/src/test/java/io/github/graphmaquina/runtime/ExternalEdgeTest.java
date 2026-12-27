@@ -10,6 +10,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.ARCHIVED_IS_TERMINAL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -77,6 +78,6 @@ class ExternalEdgeTest {
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
                 machine.execute(new Doc("1", ARCHIVED), SUBMIT).asRejected().orElseThrow();
 
-        assertEquals("terminal state ARCHIVED accepts no transitions", rejected.reason());
+        assertEquals(ARCHIVED_IS_TERMINAL, rejected.reason());
     }
 }

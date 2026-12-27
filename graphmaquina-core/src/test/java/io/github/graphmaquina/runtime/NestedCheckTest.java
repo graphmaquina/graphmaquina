@@ -12,6 +12,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_DOC_IDENTITY;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -656,7 +657,7 @@ class NestedCheckTest {
                 .of(DOCS));
         assertEquals("no identity for boom", rootCause(self.get(), root, IllegalStateException.class).getMessage());
         target.set(unnamed);
-        assertEquals("identity of Doc/DocStatus returned null",
+        assertEquals(NULL_DOC_IDENTITY,
                 rootCause(self.get(), root, NullPointerException.class).getMessage());
         assertDoesNotThrow(() -> Reentrancy.check(DOCS, root));
         Doc next = new Doc("4", DRAFT);

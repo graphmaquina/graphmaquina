@@ -18,6 +18,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.ARCHIVED_IS_TERMINAL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.api.Eligibility;
@@ -165,7 +166,7 @@ class EligibilityParityTest {
                 question("otherwise", reasoned, REVIEW, DISCARD,
                         Refusal.of(REVIEW, DISCARD, NO_TRANSITION, DocReasons.REVIEW_PUBLISHED)),
                 question("terminal state with no policy", bare, ARCHIVED, SUBMIT,
-                        Refusal.of(ARCHIVED, SUBMIT, NO_TRANSITION, "terminal state ARCHIVED accepts no transitions")),
+                        Refusal.of(ARCHIVED, SUBMIT, NO_TRANSITION, ARCHIVED_IS_TERMINAL)),
                 question("edge of a registry machine", bare, DRAFT, SUBMIT, Optional.empty()));
     }
 
@@ -197,7 +198,7 @@ class EligibilityParityTest {
         return Stream.of(
                 question("standalone edge", bare, DRAFT, SUBMIT, Optional.empty()),
                 question("standalone terminal state with no policy", bare, ARCHIVED, SUBMIT,
-                        Refusal.of(ARCHIVED, SUBMIT, NO_TRANSITION, "terminal state ARCHIVED accepts no transitions")),
+                        Refusal.of(ARCHIVED, SUBMIT, NO_TRANSITION, ARCHIVED_IS_TERMINAL)),
                 question("standalone guard rejects", rejecting, DRAFT, SUBMIT,
                         Refusal.byGuard(DRAFT, SUBMIT, B_GUARD, "no b")));
     }

@@ -3,6 +3,7 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.DocParts.ALWAYS;
 import static io.github.graphmaquina.fixtures.SharedTexts.CLOSED;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_INPUT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -115,9 +116,9 @@ class OperationInputTest {
                 (TransitionContext<Entity, S, T> ctx) -> { seen.add(ctx.input()); return ActionOutcome.ok(); },
                 (TransitionContext<Entity, S, T> ctx) -> ActionOutcome.ok());
         Entity e = new Entity();
-        assertEquals("input is marked non-null but is null",
+        assertEquals(NULL_INPUT,
                 assertThrows(NullPointerException.class, () -> m.execute(e, T.WORK, null)).getMessage());
-        assertEquals("input is marked non-null but is null",
+        assertEquals(NULL_INPUT,
                 assertThrows(NullPointerException.class, () -> m.async().execute(e, T.WORK, null)).getMessage());
         assertEquals(List.of(), seen);
         assertEquals(S.OPEN, e.state);

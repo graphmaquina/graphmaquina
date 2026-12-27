@@ -14,6 +14,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.runtime.GivenReasons.ROUTE_IT;
+import static io.github.graphmaquina.runtime.Role.ELEMENT;
 import static io.github.graphmaquina.runtime.Role.FIRST;
 import static io.github.graphmaquina.runtime.Role.OTHER;
 import static io.github.graphmaquina.runtime.Role.ROOT;
@@ -228,7 +229,7 @@ class RollbackCascadeTest {
     @Test
     void aCascadeAttemptedWhileACollectRollsAnElementBackIsRefusedTheSameWay() {
         Doc root = ROOT.doc(DRAFT);
-        Doc element = new Doc("element", REVIEW);
+        Doc element = ELEMENT.doc(REVIEW);
         Doc other = OTHER.doc(REVIEW);
         ArmedId elementId = new ArmedId(element.id());
         List<String> refusals = new ArrayList<>();

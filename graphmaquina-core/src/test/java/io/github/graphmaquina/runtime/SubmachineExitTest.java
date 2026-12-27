@@ -5,6 +5,8 @@ import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
 import static io.github.graphmaquina.fixtures.Billing.RISKS;
 import static io.github.graphmaquina.fixtures.RecordTexts.described;
 import static io.github.graphmaquina.fixtures.SharedTexts.ONLY_ID;
+import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
+import static io.github.graphmaquina.runtime.GivenReasons.AUDIT_DOWN;
 import static io.github.graphmaquina.runtime.GivenReasons.CARD_DECLINED;
 import static io.github.graphmaquina.runtime.SubmachineAsyncDescendantTest.WAIT_FOR_THE_CHILD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -608,7 +610,7 @@ class SubmachineExitTest {
         Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
         Payment balance = new Payment("d2", PaymentStatus.AUTHORIZING);
         Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
-        IllegalStateException down = new IllegalStateException("the audit is down");
+        IllegalStateException down = new IllegalStateException(AUDIT_DOWN);
         billing.afterHook = (String hop) -> {
             if (hop.startsWith("Booking#b1")) {
                 throw down;
@@ -741,7 +743,7 @@ class SubmachineExitTest {
                 .initial(LeafState.DONE).terminal(LeafState.DONE).build();
         GraphDefinition<Nested, ChildState, ChildId> childGraph = StateGraph.define(children)
                 .initial(ChildState.WAIT).terminal(ChildState.DONE)
-                .statePolicy(ChildState.WAIT, "wait for the leaf")
+                .statePolicy(ChildState.WAIT, WHY)
                 .transition(ChildId.FINISH, ChildState.WAIT, ChildState.DONE).endTransition()
                 .submachine(ChildState.WAIT, leafGraph).exit(LeafState.DONE, ChildId.FINISH).endSubmachine().build();
         GraphDefinition<Nested, ParentState, ParentId> parentGraph = StateGraph.define(parents)

@@ -6,8 +6,10 @@ import static io.github.graphmaquina.fixtures.Billing.RISKS;
 import static io.github.graphmaquina.fixtures.DocParts.AUDIT_HOOK;
 import static io.github.graphmaquina.fixtures.RecordTexts.describe;
 import static io.github.graphmaquina.fixtures.RecordTexts.described;
+import static io.github.graphmaquina.runtime.GivenReasons.AUDIT_DOWN;
 import static io.github.graphmaquina.runtime.GivenReasons.CARD_DECLINED;
 import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
+import static io.github.graphmaquina.runtime.GivenReasons.LOOKUP_BROKEN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -298,7 +300,7 @@ class SubmachineEntryTest {
     void anAfterCommitFailureCarriesTheStartsOfTheCall() {
         Payment deposit = new Payment("d1", PaymentStatus.CAPTURED);
         Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit);
-        IllegalStateException down = new IllegalStateException("the audit is down");
+        IllegalStateException down = new IllegalStateException(AUDIT_DOWN);
         billing.afterHook = (String hop) -> {
             throw down;
         };
@@ -377,7 +379,7 @@ class SubmachineEntryTest {
     void anErrorThatChildOfThrowsPropagates() {
         Booking booking = new Booking("b1", BookingStatus.REQUESTED)
                 .attachDeposit(new Payment("d1", PaymentStatus.CAPTURED));
-        AssertionError broken = new AssertionError("broken lookup");
+        AssertionError broken = new AssertionError(LOOKUP_BROKEN);
         billing.depositOf = (Booking entered) -> {
             throw broken;
         };
