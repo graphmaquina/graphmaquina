@@ -4,18 +4,25 @@ import io.github.graphmaquina.annotation.internal.CompanionMethod;
 import io.github.graphmaquina.api.FailureKind;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Machine;
+import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.codegen.SharedTypeNames;
 import io.github.graphmaquina.codegen.emit.SymbolNames;
 import io.github.graphmaquina.codegen.model.MachineParameter;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.SpelledName;
+import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.source.MachineHeaders;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.dsl.MachineOutlineValidator;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.internal.FailureTypes;
 import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
-import io.github.graphmaquina.processor.gen.ResultTypes;
 import io.github.graphmaquina.processor.model.Binding;
+import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.MachineModel;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import io.github.graphmaquina.processor.model.RecoveryModel;
@@ -25,6 +32,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.function.Function;
 import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.AnnotationValue;
 import javax.lang.model.element.Element;
@@ -50,20 +58,14 @@ import lombok.RequiredArgsConstructor;
  * the exits of sub-machines — is asked of {@link MachineOutlineValidator}, the very validator the DSL runs, so a
  * machine declared in either language is refused for the same reason under the same code. A key two edges claim,
  * a state given two policies, a rejection declared twice and a blank reason never reach it:
- * {@link TypedMachineModelBuilder} reports them first, as that validator's {@code SG102} and {@code SG103}, and
- * builds no model.</p>
+ * {@link TypedMachineModelBuilder} and {@link TypedPolicies} report them first, as that validator's {@code SG102}
+ * and {@code SG103}, and no model is built.</p>
  */
 @RequiredArgsConstructor
 final class StructuralChecks {
 
-    static final String MACHINE = Machine.class.getName();
-
     /** The types whose methods a machine's companion implements whatever the facade declares. */
-    private static final List<String> BUILT_IN = List.of(MACHINE, "java.lang.Object");
-
-    private static final String FAILURE_KIND = FailureKind.class.getName();
-
-    private static final String GRAPH_DEFINITION = GraphDefinition.class.getName();
+    private static final List<Class<?>> BUILT_IN = List.of(Machine.class, Object.class);
 
     private final Signatures signatures;
     private final Diagnostics diagnostics;
@@ -89,16 +91,16 @@ final class StructuralChecks {
         TypeElement statesElement = (TypeElement) statesType.asElement();
         TypeElement transitionsElement = (TypeElement) transitionsType.asElement();
         return Optional.of(new MachineTypes(type, entityType, (TypeElement) entityType.asElement(), statesType,
-                statesElement, constants(statesElement), transitionsType, transitionsElement,
-                constants(transitionsElement)));
+                statesElement, constants(statesElement, StateName::new), transitionsType, transitionsElement,
+                constants(transitionsElement, TransitionName::new)));
     }
 
-    /** The constants of an enum, in the order it declares them. */
-    private static List<String> constants(TypeElement type) {
-        List<String> names = new ArrayList<>();
+    /** The constants of an enum, each made what {@code fromText} makes of its name, in the order it declares them. */
+    private static <N> List<N> constants(TypeElement type, Function<String, N> fromText) {
+        List<N> names = new ArrayList<>();
         for (Element member : type.getEnclosedElements()) {
             if (member.getKind() == ElementKind.ENUM_CONSTANT) {
-                names.add(member.getSimpleName().toString());
+                names.add(fromText.apply(member.getSimpleName().toString()));
             }
         }
         return names;
@@ -112,7 +114,7 @@ final class StructuralChecks {
         for (TypeMirror supertype : types.directSupertypes(type)) {
             if (supertype instanceof DeclaredType declared) {
                 TypeElement element = (TypeElement) declared.asElement();
-                if (element.getQualifiedName().contentEquals(MACHINE)) {
+                if (element.getQualifiedName().contentEquals(SharedTypeNames.MACHINE.value())) {
                     return Optional.of(declared);
                 }
                 Optional<DeclaredType> deeper = findMachine(types, declared);
@@ -155,7 +157,7 @@ final class StructuralChecks {
             return true;
         }
         anchor.report(diagnostics, DiagnosticCode.SG502, type.getSimpleName()
-                + " must be a top-level interface: the generated companion lives next to it in the package");
+                + MachineHeaders.NESTED_FACADE_STATEMENT);
         return false;
     }
 
@@ -178,7 +180,7 @@ final class StructuralChecks {
      */
     void checkInheritedOperations(TypeElement facade) {
         for (ExecutableElement method : signatures.inheritedAbstract(facade, BUILT_IN)) {
-            String from = ((TypeElement) method.getEnclosingElement()).getQualifiedName().toString();
+            TypeName from = ElementNames.type((TypeElement) method.getEnclosingElement());
             Optional<ExecutableElement> builtIn = signatures.redeclared(method, facade, BUILT_IN);
             if (builtIn.isPresent()) {
                 String owner = ((TypeElement) builtIn.get().getEnclosingElement()).getSimpleName() + "."
@@ -249,7 +251,7 @@ final class StructuralChecks {
      * facade could declare.
      */
     boolean checkOperationSignature(ExecutableElement method, MachineTypes types) {
-        DeclaredType outcome = signatures.declared(ResultTypes.OUTCOME, types.entity(),
+        DeclaredType outcome = signatures.declared(Outcome.class, types.entity(),
                 types.states(), types.transitions());
         int arity = method.getParameters().size();
         boolean supported = arity == 1 || (arity == 2 && !method.isVarArgs()
@@ -294,13 +296,13 @@ final class StructuralChecks {
      * {@code at}, the value of the edge's {@code guards} that names the guard, for each one {@code failsOn} may not
      * list either.
      */
-    boolean checkPropagates(String guard, List<TypeMirror> propagates, Element element, AnnotationMirror mirror,
+    boolean checkPropagates(GuardName guard, List<TypeMirror> propagates, Element element, AnnotationMirror mirror,
                             AnnotationValue at) {
         boolean admitted = true;
         for (TypeMirror type : propagates) {
             if (isForbiddenFailsOn(type)) {
                 diagnostics.error(DiagnosticCode.SG302,
-                        FailureTypes.describeForbiddenPropagation(new GuardName(guard), type.toString()),
+                        FailureTypes.describeForbiddenPropagation(guard, type.toString()),
                         element, mirror, at);
                 admitted = false;
             }
@@ -309,24 +311,22 @@ final class StructuralChecks {
     }
 
     /**
-     * SG507 when an edge that runs no action still declares what only an action can use. {@code remedy} ends the
-     * message.
+     * SG507 when an edge that runs no action still declares what only an action can use.
      */
-    void checkActionRequired(boolean action, Optional<String> onFailure, List<TypeMirror> failsOn,
-            Optional<Duration> timeout, String remedy, DiagnosticAnchor anchor) {
+    void checkActionRequired(boolean action, Optional<TransitionName> onFailure, List<TypeMirror> failsOn,
+            Optional<Duration> timeout, DiagnosticAnchor anchor) {
         if (!action && (onFailure.isPresent() || !failsOn.isEmpty() || timeout.isPresent())) {
-            anchor.report(diagnostics, DiagnosticCode.SG507, "onFailure, failsOn and timeout need an action" + remedy);
+            anchor.report(diagnostics, DiagnosticCode.SG507, "onFailure, failsOn and timeout need an action");
         }
     }
 
     /**
      * SG507 when an edge that runs no action still declares recovery rules, which only a failure of an action
-     * selects; reported apart from what {@link #checkActionRequired} reports. {@code remedy} ends the message.
+     * selects; reported apart from what {@link #checkActionRequired} reports.
      */
-    void checkRecoveriesNeedAction(boolean action, List<RecoveryModel> recoveries, String remedy,
-            DiagnosticAnchor anchor) {
+    void checkRecoveriesNeedAction(boolean action, List<RecoveryModel> recoveries, DiagnosticAnchor anchor) {
         if (!action && !recoveries.isEmpty()) {
-            anchor.report(diagnostics, DiagnosticCode.SG507, "recoveries need an action" + remedy);
+            anchor.report(diagnostics, DiagnosticCode.SG507, "recoveries need an action");
         }
     }
 
@@ -372,7 +372,7 @@ final class StructuralChecks {
                         recovery.failsOnValues().get(at));
                 if (isForbiddenFailsOn(type)) {
                     anchor.report(diagnostics, DiagnosticCode.SG302, FailureTypes.describeForbiddenRecovery(kind,
-                            new TransitionName(recovery.transition()), binaryName(type)));
+                            recovery.transition(), binaryName(type)));
                 }
                 occurrences.add(new ThrowableOccurrence(type, anchor, diagnostics.sourceStart(anchor)));
             }
@@ -427,7 +427,8 @@ final class StructuralChecks {
     void checkGraphFactory(MachineModel model) {
         List<TypeMirror> parameters = new ArrayList<>();
         for (MachineTypes child : model.children()) {
-            parameters.add(signatures.declared(GRAPH_DEFINITION, child.entity(), child.states(), child.transitions()));
+            parameters.add(signatures.declared(GraphDefinition.class, child.entity(), child.states(),
+                    child.transitions()));
         }
         for (TypeElement dependency : model.instanceDependencies()) {
             parameters.add(dependency.asType());
@@ -449,33 +450,36 @@ final class StructuralChecks {
 
     /**
      * SG504 for the first instance method of the facade of {@code model} that the static method {@code declared} of its
-     * companion, which takes {@code parameters} and is described as taking {@code takes}, would clash with: at the
-     * first such method the facade declares, or else at the facade, naming the interface it inherits the first one
-     * from. Nothing when none clashes.
+     * companion, which takes {@code parameters} and is described as taking {@code takenDescription}, would clash with:
+     * at the first such method the facade declares, or else at the facade, naming the interface it inherits the first
+     * one from. Nothing when none clashes.
      */
-    private void refuseClash(MachineModel model, CompanionMethod declared, List<TypeMirror> parameters, String takes) {
+    private void refuseClash(MachineModel model, CompanionMethod declared, List<TypeMirror> parameters,
+            String takenDescription) {
         TypeElement facade = model.types().facade();
-        List<ExecutableElement> clashing = signatures.clashing(facade, declared.toString(), parameters);
+        MemberName name = new MemberName(declared.toString());
+        List<ExecutableElement> clashing = signatures.clashing(facade, name, parameters);
         if (clashing.isEmpty()) {
             return;
         }
-        String factory = factory(declared.toString(), parameters);
-        String companion = companion(model.facadeName());
+        String factory = describeFactory(name, parameters);
+        String companion = describeCompanion(model.facadeName());
         for (ExecutableElement method : clashing) {
             if (method.getEnclosingElement().equals(facade)) {
                 diagnostics.error(DiagnosticCode.SG504, factory + " is the static " + factory + " " + companion
-                        + " declares, which takes " + takes + ": give the method another name", method);
+                        + " declares, which takes " + takenDescription + ": give the method another name", method);
                 return;
             }
         }
         diagnostics.error(DiagnosticCode.SG504, facade.getSimpleName() + " inherits " + factory + " from "
                 + ((TypeElement) clashing.get(0).getEnclosingElement()).getQualifiedName() + ", but " + companion
-                + " declares a static " + factory + ", which takes " + takes + ": give that method another name",
+                + " declares a static " + factory + ", which takes " + takenDescription
+                + ": give that method another name",
                 facade);
     }
 
     /** {@code name(A, B)}: the method {@code name} with the simple names of the classes {@code parameters} are. */
-    static String factory(String name, List<TypeMirror> parameters) {
+    static String describeFactory(MemberName name, List<TypeMirror> parameters) {
         List<String> classes = new ArrayList<>();
         for (TypeMirror parameter : parameters) {
             classes.add(((DeclaredType) parameter).asElement().getSimpleName().toString());
@@ -488,9 +492,9 @@ final class StructuralChecks {
      * <Name>Runtime}, or {@code the companion of <declaration>} when that name has no PascalCase form, which the
      * processor refuses as {@code SG603} while it checks the declaration all the same.
      */
-    static String companion(String declaration) {
+    static String describeCompanion(SimpleName declaration) {
         try {
-            return "the generated " + SymbolNames.runtimeName(new SpelledName(declaration));
+            return "the generated " + SymbolNames.runtimeName(new SpelledName(declaration.value()));
         } catch (IllegalArgumentException unnamed) {
             return "the companion of " + declaration;
         }
@@ -504,10 +508,10 @@ final class StructuralChecks {
     private boolean isForbiddenFailsOn(TypeMirror type) {
         return FailureTypes.forbiddenThemselves().stream()
                         .anyMatch((Class<? extends Throwable> forbidden) ->
-                                signatures.erasureIs(type, forbidden.getName()))
+                                signatures.erasureIs(type, forbidden))
                 || FailureTypes.forbiddenWithSubclasses().stream()
                         .anyMatch((Class<? extends Throwable> forbidden) ->
-                                signatures.subtype(type, forbidden.getName()));
+                                signatures.subtype(type, forbidden));
     }
 
     /**
@@ -523,7 +527,7 @@ final class StructuralChecks {
                 || element.getNestingKind() == NestingKind.MEMBER;
         boolean classOrRecord = element.getKind() == ElementKind.CLASS || element.getKind() == ElementKind.RECORD;
         return named && classOrRecord && element.getModifiers().contains(Modifier.FINAL)
-                && signatures.subtype(type, FAILURE_KIND) && !signatures.subtype(type, "java.lang.Throwable");
+                && signatures.subtype(type, FailureKind.class) && !signatures.subtype(type, Throwable.class);
     }
 
     /**

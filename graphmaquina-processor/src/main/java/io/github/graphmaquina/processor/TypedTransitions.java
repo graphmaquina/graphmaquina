@@ -2,11 +2,17 @@ package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.annotation.GraphGuard;
 import io.github.graphmaquina.api.TransitionKind;
-import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Definition;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Recovery;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Transition;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.Binding;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import io.github.graphmaquina.processor.model.RecoveryModel;
@@ -66,20 +72,20 @@ final class TypedTransitions {
      * The identifier {@code mirror} declares, or empty when javac could not read it as a constant of
      * {@code machine}.
      */
-    Optional<String> identifier(AnnotationMirror mirror, MachineTypes machine) {
-        return annotations.find(mirror, Transition.ID)
-                .flatMap((AnnotationValue value) -> TypedValues.constantName(value, machine.transitionsElement()));
+    Optional<TransitionName> identifier(AnnotationMirror mirror, MachineTypes machine) {
+        return annotations.<Transition>values(mirror).find(Transition.ID)
+                .flatMap((AnnotationValue value) -> TypedValues.transition(value, machine));
     }
 
     /**
      * The edge {@code mirror} declares on {@code element}, or empty when it has a problem, which was reported.
-     * {@code operation} is the name of the method an operation declares it on, and is empty for a transition of
-     * the interface itself, whose label is the action it selected. {@code defaultAfterCommit} is the hook the
-     * enclosing machine declares as its default, used when this declaration names none of its own and is neither a
-     * gate nor external, which this machine never commits.
+     * {@code operation} is the name of the method an operation declares it on, and is empty for a transition of the
+     * interface itself, whose action is named after the method it selected. {@code defaultAfterCommit} is the hook the
+     * enclosing machine declares as its default, used when this declaration names none of its own and is neither a gate
+     * nor external, which this machine never commits.
      */
     Optional<TransitionModel> read(Element element, AnnotationMirror mirror, MachineTypes machine,
-            String operation, Optional<Binding> defaultAfterCommit) {
+            Optional<MemberName> operation, Optional<Binding> defaultAfterCommit) {
         int before = diagnostics.errors();
         Annotations.Values<Transition> declared = annotations.values(mirror);
         Optional<AnnotationValue> declaredId = declared.find(Transition.ID);
@@ -89,9 +95,9 @@ final class TypedTransitions {
             // javac refuses an annotation that omits an element it requires, and leaves that element out.
             return Optional.empty();
         }
-        Optional<String> id = TypedValues.constantName(declaredId.get(), machine.transitionsElement());
-        Optional<List<String>> from = origins(element, mirror, declared, declaredFrom.get(), machine);
-        Optional<String> to = TypedValues.constantName(declaredTo.get(), machine.statesElement());
+        Optional<TransitionName> id = TypedValues.transition(declaredId.get(), machine);
+        Optional<List<StateName>> from = origins(element, mirror, declared, declaredFrom.get(), machine);
+        Optional<StateName> to = TypedValues.state(declaredTo.get(), machine);
         if (id.isEmpty() || from.isEmpty() || to.isEmpty()) {
             return Optional.empty();
         }
@@ -103,8 +109,8 @@ final class TypedTransitions {
         Optional<AnnotationValue> declaredTimeout = single(element, mirror, declared, Transition.TIMEOUT);
         Optional<Duration> timeout = declaredTimeout.flatMap((AnnotationValue value) ->
                 duration(value, element, mirror));
-        Optional<String> onFailure = single(element, mirror, declared, Transition.ON_FAILURE)
-                .flatMap((AnnotationValue value) -> TypedValues.constantName(value, machine.transitionsElement()));
+        Optional<TransitionName> onFailure = single(element, mirror, declared, Transition.ON_FAILURE)
+                .flatMap((AnnotationValue value) -> TypedValues.transition(value, machine));
         List<AnnotationValue> failsOnValues = classValues(declared.array(Transition.FAILS_ON));
         List<TypeMirror> failsOn = classes(failsOnValues);
         structure.checkFailsOn(failsOn, failsOnValues, element, mirror);
@@ -114,9 +120,9 @@ final class TypedTransitions {
                 .or(() -> flag(declared, Transition.GATE) || flag(declared, Transition.EXTERNAL) ? Optional.empty()
                         : defaultAfterCommit);
 
-        structure.checkActionRequired(declaredAction.isPresent(), onFailure, failsOn, timeout, "",
+        structure.checkActionRequired(declaredAction.isPresent(), onFailure, failsOn, timeout,
                 DiagnosticAnchor.of(element, mirror, declaredTo.get()));
-        structure.checkRecoveriesNeedAction(declaredAction.isPresent(), recoveries, "",
+        structure.checkRecoveriesNeedAction(declaredAction.isPresent(), recoveries,
                 DiagnosticAnchor.of(element, mirror, declaredTo.get()));
         structure.checkAsyncTimeout(timeout, action,
                 DiagnosticAnchor.of(element, mirror, declaredTimeout.orElse(declaredTo.get())));
@@ -126,7 +132,7 @@ final class TypedTransitions {
         return diagnostics.errors() > before
                 ? Optional.empty()
                 : Optional.of(new TransitionModel(id.get(), from.get(), to.get(),
-                        action.isPresent() ? TransitionKind.ACTION : TransitionKind.MOVE, label(action, operation),
+                        action.isPresent() ? TransitionKind.ACTION : TransitionKind.MOVE, name(action, operation),
                         action, guards, onFailure, failsOn, timeout, afterCommit, recoveries,
                         flag(declared, Transition.AUTOMATIC), flag(declared, Transition.ON_FAILURE_CONTINUES),
                         flag(declared, Transition.GATE), flag(declared, Transition.EXTERNAL)));
@@ -142,11 +148,11 @@ final class TypedTransitions {
      * the states of {@code machine}, or empty when one of them is not, which javac has refused; {@code SG507} at
      * {@code declaredFrom}, the value of its {@code from}, when it declares none.
      */
-    private Optional<List<String>> origins(Element element, AnnotationMirror mirror,
+    private Optional<List<StateName>> origins(Element element, AnnotationMirror mirror,
             Annotations.Values<Transition> declared, AnnotationValue declaredFrom, MachineTypes machine) {
         List<AnnotationValue> fromValues = declared.array(Transition.FROM);
         structure.checkFrom(!fromValues.isEmpty(), DiagnosticAnchor.of(element, mirror, declaredFrom));
-        return TypedValues.constantNames(fromValues, machine.statesElement());
+        return TypedValues.states(fromValues, machine);
     }
 
     /** Resolves the optional hook of the {@code Definition} {@code mirror} at its own declaration. */
@@ -176,13 +182,13 @@ final class TypedTransitions {
     private List<Binding> guards(Element element, AnnotationMirror mirror,
             Annotations.Values<Transition> declared, MachineTypes machine) {
         List<Binding> guards = new ArrayList<>();
-        Set<String> seen = new LinkedHashSet<>();
-        Map<String, TypeMirror> named = new HashMap<>();
+        Set<RenderedType> seen = new LinkedHashSet<>();
+        Map<GuardName, TypeMirror> named = new HashMap<>();
         for (AnnotationValue value : declared.array(Transition.GUARDS)) {
             if (!(value.getValue() instanceof TypeMirror symbol)) {
                 continue;
             }
-            if (!seen.add(symbol.toString())) {
+            if (!seen.add(ManifestTypes.render(symbol))) {
                 DiagnosticAnchor.of(element, mirror, value).report(diagnostics, DiagnosticCode.SG105,
                         "the guard " + symbol + " is declared twice");
                 continue;
@@ -191,16 +197,17 @@ final class TypedTransitions {
             if (guard.isEmpty()) {
                 continue;
             }
-            TypeMirror earlier = named.putIfAbsent(guard.get().methodName(), symbol);
+            GuardName name = new GuardName(guard.get().methodName().value());
+            TypeMirror earlier = named.putIfAbsent(name, symbol);
             if (earlier != null) {
                 DiagnosticAnchor.of(element, mirror, value).report(diagnostics, DiagnosticCode.SG105,
-                        "the guards " + earlier + " and " + symbol + " share the name " + guard.get().methodName()
+                        "the guards " + earlier + " and " + symbol + " share the name " + name
                                 + ", which a rejection reports: the guards of one edge need members of distinct names");
                 continue;
             }
             List<AnnotationValue> propagates = propagates(guard.get());
             List<TypeMirror> types = classes(propagates);
-            if (structure.checkPropagates(guard.get().methodName(), types, element, mirror, value)) {
+            if (structure.checkPropagates(name, types, element, mirror, value)) {
                 guards.add(guard.get().propagating(types));
             }
         }
@@ -214,8 +221,9 @@ final class TypedTransitions {
      */
     private List<AnnotationValue> propagates(Binding guard) {
         return annotations.find(guard.method(), GraphGuard.class)
-                .map((AnnotationMirror marker) -> classValues(annotations.array(marker,
-                        AnnotationElement.GraphGuard.PROPAGATES)))
+                .map((AnnotationMirror marker) -> classValues(
+                        annotations.<AnnotationElement.GraphGuard>values(marker)
+                                .array(AnnotationElement.GraphGuard.PROPAGATES)))
                 .orElse(List.of());
     }
 
@@ -260,9 +268,9 @@ final class TypedTransitions {
                 || !(declaredKind.get().getValue() instanceof TypeMirror kind)) {
             return Optional.empty();
         }
-        Optional<String> transition = TypedValues.constantName(declaredTransition.get(), machine.transitionsElement());
+        Optional<TransitionName> transition = TypedValues.transition(declaredTransition.get(), machine);
         List<AnnotationValue> failsOnValues = classValues(declared.array(Recovery.FAILS_ON));
-        return transition.map((String identifier) -> new RecoveryModel(kind, identifier, classes(failsOnValues),
+        return transition.map((TransitionName identifier) -> new RecoveryModel(kind, identifier, classes(failsOnValues),
                 recovery, declaredKind.get(), failsOnValues, flag(declared, Recovery.CONTINUE_CHAIN)));
     }
 
@@ -289,13 +297,11 @@ final class TypedTransitions {
     }
 
     /**
-     * The label of the edge: the operation's own name, the selected action's for a type-level edge, empty for a
-     * move.
+     * What the runtime names the edge's action by: the operation's own name, the selected method's for a type-level
+     * edge, nothing for a move.
      */
-    private static String label(Optional<Binding> action, String operation) {
-        if (action.isEmpty()) {
-            return "";
-        }
-        return operation.isEmpty() ? action.get().methodName() : operation;
+    private static Optional<ActionName> name(Optional<Binding> action, Optional<MemberName> operation) {
+        return action.map((Binding selected) ->
+                new ActionName(operation.orElseGet(selected::methodName).value()));
     }
 }

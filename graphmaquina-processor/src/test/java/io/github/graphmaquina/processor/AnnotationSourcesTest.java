@@ -1,14 +1,11 @@
 package io.github.graphmaquina.processor;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import com.sun.source.util.Trees;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Container;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Recovery;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Transition;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.RecoveryModel;
 import java.io.File;
 import java.io.IOException;
@@ -41,6 +38,9 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Exercises source-binding boundaries that recovery integration cannot expose: defaults, malformed and classfile
@@ -100,8 +100,8 @@ class AnnotationSourcesTest {
             int[] found = {0};
             inspect(sample, (Element element) -> {
                 for (AnnotationMirror annotation : element.getAnnotationMirrors()) {
-                    AnnotationValue array = annotations.value(annotation, Container.VALUE);
-                    for (AnnotationValue value : annotations.array(annotation, Container.VALUE)) {
+                    AnnotationValue array = annotations.<Container>values(annotation).value(Container.VALUE);
+                    for (AnnotationValue value : annotations.<Container>values(annotation).array(Container.VALUE)) {
                         Optional<AnnotationSources.Location> location = sources.find(element, annotation, value);
                         if (element.getSimpleName().contentEquals("omitted")) {
                             assertTrue(location.isEmpty());
@@ -151,7 +151,7 @@ class AnnotationSourcesTest {
                 }
             });
             AnnotationMirror annotation = sample.getAnnotationMirrors().getFirst();
-            AnnotationValue readable = annotations.array(annotation, Container.VALUE).getFirst();
+            AnnotationValue readable = annotations.<Container>values(annotation).array(Container.VALUE).getFirst();
             assertEquals(source.indexOf("String.class"),
                     sources.find(sample, annotation, readable).orElseThrow().start());
         });
@@ -180,7 +180,7 @@ class AnnotationSourcesTest {
             TypeElement sample = environment.getElementUtils().getTypeElement("fx.Sample");
             inspect(sample, (Element element) -> {
                 for (AnnotationMirror annotation : element.getAnnotationMirrors()) {
-                    AnnotationValue value = annotations.value(annotation, Container.VALUE);
+                    AnnotationValue value = annotations.<Container>values(annotation).value(Container.VALUE);
                     DiagnosticAnchor anchor = DiagnosticAnchor.of(element, annotation, value);
                     assertEquals(element.equals(sample), diagnostics.sourceStart(anchor).isPresent());
                     anchor.report(diagnostics, DiagnosticCode.SG102, element.getSimpleName().toString());
@@ -206,20 +206,21 @@ class AnnotationSourcesTest {
             Annotations annotations = new Annotations(environment.getElementUtils());
             TypeElement carrier = environment.getElementUtils().getTypeElement("fx.Carrier");
             AnnotationMirror edge = carrier.getAnnotationMirrors().getFirst();
-            AnnotationMirror rule = annotations.annotations(edge, Transition.RECOVERIES).getFirst();
-            List<AnnotationValue> ruleValues = annotations.array(rule, Recovery.FAILS_ON);
-            AnnotationValue kind = annotations.value(rule, Recovery.KIND);
-            RecoveryModel recovery = new RecoveryModel((TypeMirror) kind.getValue(), "RETRY",
-                    annotations.types(rule, Recovery.FAILS_ON), rule, kind, ruleValues, false);
+            Annotations.Values<Transition> declared = annotations.values(edge);
+            List<AnnotationValue> failsOn = declared.array(Transition.FAILS_ON);
+            AnnotationMirror rule = declared.annotations(Transition.RECOVERIES).getFirst();
+            List<AnnotationValue> ruleValues = annotations.<Recovery>values(rule).array(Recovery.FAILS_ON);
+            AnnotationValue kind = annotations.<Recovery>values(rule).value(Recovery.KIND);
+            RecoveryModel recovery = new RecoveryModel((TypeMirror) kind.getValue(), new TransitionName("RETRY"),
+                    classes(ruleValues), rule, kind, ruleValues, false);
             for (AnnotationValue value : ruleValues) {
                 assertTrue(diagnostics.sourceStart(DiagnosticAnchor.of(carrier, rule, value)).isEmpty());
             }
-            for (AnnotationValue value : annotations.array(edge, Transition.FAILS_ON)) {
+            for (AnnotationValue value : failsOn) {
                 assertTrue(diagnostics.sourceStart(DiagnosticAnchor.of(carrier, edge, value)).isEmpty());
             }
             new StructuralChecks(new Signatures(environment.getElementUtils(), environment.getTypeUtils()), diagnostics)
-                    .checkRecoveries(List.of(recovery), annotations.types(edge, Transition.FAILS_ON),
-                            annotations.array(edge, Transition.FAILS_ON), carrier, edge);
+                    .checkRecoveries(List.of(recovery), classes(failsOn), failsOn, carrier, edge);
             assertEquals(2, diagnostics.errors());
         });
         Run result = compile("Trigger",
@@ -260,15 +261,16 @@ class AnnotationSourcesTest {
             TypeElement carrier = environment.getElementUtils().getTypeElement("fx.Carrier");
             AnnotationMirror edge = carrier.getAnnotationMirrors().getFirst();
             List<RecoveryModel> recoveries = new ArrayList<>();
-            for (AnnotationMirror rule : annotations.annotations(edge, Transition.RECOVERIES)) {
-                AnnotationValue kind = annotations.value(rule, Recovery.KIND);
-                recoveries.add(new RecoveryModel((TypeMirror) kind.getValue(), "RETRY",
-                        annotations.types(rule, Recovery.FAILS_ON), rule, kind,
-                        annotations.array(rule, Recovery.FAILS_ON), false));
+            Annotations.Values<Transition> declared = annotations.values(edge);
+            for (AnnotationMirror rule : declared.annotations(Transition.RECOVERIES)) {
+                Annotations.Values<Recovery> values = annotations.values(rule);
+                AnnotationValue kind = values.value(Recovery.KIND);
+                recoveries.add(new RecoveryModel((TypeMirror) kind.getValue(), new TransitionName("RETRY"),
+                        classes(values.array(Recovery.FAILS_ON)), rule, kind, values.array(Recovery.FAILS_ON), false));
             }
+            List<AnnotationValue> failsOn = declared.array(Transition.FAILS_ON);
             new StructuralChecks(new Signatures(environment.getElementUtils(), environment.getTypeUtils()), diagnostics)
-                    .checkRecoveries(recoveries, annotations.types(edge, Transition.FAILS_ON),
-                            annotations.array(edge, Transition.FAILS_ON), carrier, edge);
+                    .checkRecoveries(recoveries, classes(failsOn), failsOn, carrier, edge);
             assertEquals(1, diagnostics.errors());
         });
         Run result = compile("Carrier", source, processor);
@@ -310,6 +312,11 @@ class AnnotationSourcesTest {
             }
             return new Run(task.call(), List.copyOf(collector.getDiagnostics()));
         }
+    }
+
+    /** The classes {@code values} name. */
+    private static List<TypeMirror> classes(List<AnnotationValue> values) {
+        return values.stream().map((AnnotationValue value) -> (TypeMirror) value.getValue()).toList();
     }
 
     /** Runs assertions once inside a real processing environment; no process-wide mutable test state. */

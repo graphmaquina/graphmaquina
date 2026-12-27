@@ -1,10 +1,12 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.processor.model.ElementNames;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.AnnotationValue;
 import javax.lang.model.element.Element;
@@ -34,8 +36,8 @@ final class Accessibility {
      * The qualified names of the types among {@code type} and its enclosing types that code in {@code packageName}
      * cannot access.
      */
-    static Set<String> inaccessible(TypeElement type, PackageName packageName) {
-        Set<String> found = new LinkedHashSet<>();
+    static Set<TypeName> inaccessible(TypeElement type, PackageName packageName) {
+        Set<TypeName> found = new LinkedHashSet<>();
         collect(type, packageName, found);
         return found;
     }
@@ -44,23 +46,28 @@ final class Accessibility {
      * The qualified names of every type a reference to {@code type} names that code in {@code packageName} cannot
      * access.
      */
-    static Set<String> inaccessible(TypeMirror type, PackageName packageName) {
-        Set<String> found = new LinkedHashSet<>();
+    static Set<TypeName> inaccessible(TypeMirror type, PackageName packageName) {
+        Set<TypeName> found = new LinkedHashSet<>();
         collect(type, packageName, found);
         return found;
     }
 
-    private static void collect(TypeElement type, PackageName packageName, Set<String> found) {
+    /** {@code types} as a diagnostic lists them. */
+    static String joinNames(Set<TypeName> types) {
+        return types.stream().map(TypeName::value).collect(Collectors.joining(" and "));
+    }
+
+    private static void collect(TypeElement type, PackageName packageName, Set<TypeName> found) {
         for (Element current = type; current instanceof TypeElement element; current = current.getEnclosingElement()) {
             Set<Modifier> modifiers = element.getModifiers();
             if (!modifiers.contains(Modifier.PUBLIC)
                     && (modifiers.contains(Modifier.PRIVATE) || !ElementNames.packageOf(element).equals(packageName))) {
-                found.add(element.getQualifiedName().toString());
+                found.add(ElementNames.type(element));
             }
         }
     }
 
-    private static void collect(TypeMirror type, PackageName packageName, Set<String> found) {
+    private static void collect(TypeMirror type, PackageName packageName, Set<TypeName> found) {
         for (AnnotationMirror annotation : type.getAnnotationMirrors()) {
             collect(annotation, packageName, found);
         }
@@ -84,14 +91,14 @@ final class Accessibility {
         }
     }
 
-    private static void collect(AnnotationMirror annotation, PackageName packageName, Set<String> found) {
+    private static void collect(AnnotationMirror annotation, PackageName packageName, Set<TypeName> found) {
         collect((TypeElement) annotation.getAnnotationType().asElement(), packageName, found);
         for (AnnotationValue value : annotation.getElementValues().values()) {
             collect(value, packageName, found);
         }
     }
 
-    private static void collect(AnnotationValue value, PackageName packageName, Set<String> found) {
+    private static void collect(AnnotationValue value, PackageName packageName, Set<TypeName> found) {
         switch (value.getValue()) {
             case VariableElement constant -> collect((TypeElement) constant.getEnclosingElement(), packageName, found);
             case TypeMirror type -> collect(type, packageName, found);

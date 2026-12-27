@@ -1,5 +1,8 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.annotation.internal.GeneratedSymbol;
+import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
+import io.github.graphmaquina.annotation.internal.VocabularyKind;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import java.lang.annotation.Annotation;
 import java.util.ArrayList;
@@ -11,8 +14,6 @@ import javax.lang.model.element.AnnotationValue;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
-import javax.lang.model.type.TypeKind;
-import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.Elements;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -70,6 +71,15 @@ final class Annotations {
             }
             return values;
         }
+
+        /** The annotations an array element holds, in its order. */
+        List<AnnotationMirror> annotations(E element) {
+            List<AnnotationMirror> nested = new ArrayList<>();
+            for (AnnotationValue value : array(element)) {
+                nested.add((AnnotationMirror) value.getValue());
+            }
+            return nested;
+        }
     }
 
     Optional<AnnotationMirror> find(Element element, Class<? extends Annotation> type) {
@@ -79,20 +89,6 @@ final class Annotations {
             }
         }
         return Optional.empty();
-    }
-
-    /** Direct occurrences and the ones inside the container, in source order. */
-    List<AnnotationMirror> findAll(Element element, Class<? extends Annotation> single,
-                                   Class<? extends Annotation> container) {
-        List<AnnotationMirror> found = new ArrayList<>();
-        for (AnnotationMirror mirror : element.getAnnotationMirrors()) {
-            if (is(mirror, single)) {
-                found.add(mirror);
-            } else if (is(mirror, container)) {
-                found.addAll(annotations(mirror, AnnotationElement.Container.VALUE));
-            }
-        }
-        return found;
     }
 
     boolean is(AnnotationMirror mirror, Class<? extends Annotation> type) {
@@ -105,57 +101,20 @@ final class Annotations {
         return new Values<>(mirror, elements.getElementValuesWithDefaults(mirror));
     }
 
-    /**
-     * The value of {@code element}, or empty when the mirror carries none: javac refuses an annotation
-     * that omits an element without a default, and it leaves that element out of the mirror it hands over.
-     */
-    Optional<AnnotationValue> find(AnnotationMirror mirror, AnnotationElement element) {
-        return this.<AnnotationElement>values(mirror).find(element);
+    /** What the generator recorded on {@code type}, and empty when it is no vocabulary annotation. */
+    Optional<Values<AnnotationElement.GeneratedVocabulary>> vocabulary(TypeElement type) {
+        return find(type, GeneratedVocabulary.class).map(this::values);
     }
 
-    AnnotationValue value(AnnotationMirror mirror, AnnotationElement element) {
-        return this.<AnnotationElement>values(mirror).value(element);
+    /** The role of the vocabulary annotation {@code type}, and empty when it is none. */
+    Optional<VocabularyKind> vocabularyKind(TypeElement type) {
+        return vocabulary(type).map((Values<AnnotationElement.GeneratedVocabulary> metadata) ->
+                TypedValues.enumConstant(metadata.value(AnnotationElement.GeneratedVocabulary.VALUE),
+                        VocabularyKind.class));
     }
 
-    String string(AnnotationMirror mirror, AnnotationElement element) {
-        return (String) value(mirror, element).getValue();
-    }
-
-    /** The values of an array element; a single non-array value is returned as a one-element list. */
-    List<AnnotationValue> array(AnnotationMirror mirror, AnnotationElement element) {
-        return this.<AnnotationElement>values(mirror).array(element);
-    }
-
-    List<String> strings(AnnotationMirror mirror, AnnotationElement element) {
-        List<String> strings = new ArrayList<>();
-        for (AnnotationValue value : array(mirror, element)) {
-            strings.add((String) value.getValue());
-        }
-        return strings;
-    }
-
-    TypeMirror type(AnnotationMirror mirror, AnnotationElement element) {
-        return (TypeMirror) value(mirror, element).getValue();
-    }
-
-    List<TypeMirror> types(AnnotationMirror mirror, AnnotationElement element) {
-        List<TypeMirror> types = new ArrayList<>();
-        for (AnnotationValue value : array(mirror, element)) {
-            types.add((TypeMirror) value.getValue());
-        }
-        return types;
-    }
-
-    List<AnnotationMirror> annotations(AnnotationMirror mirror, AnnotationElement element) {
-        List<AnnotationMirror> nested = new ArrayList<>();
-        for (AnnotationValue value : array(mirror, element)) {
-            nested.add((AnnotationMirror) value.getValue());
-        }
-        return nested;
-    }
-
-    /** The default {@code void.class} of a Class element. */
-    boolean isVoid(TypeMirror type) {
-        return type.getKind() == TypeKind.VOID;
+    /** What the generator recorded on {@code type}, and empty when it is no symbol type. */
+    Optional<Values<AnnotationElement.GeneratedSymbol>> symbol(TypeElement type) {
+        return find(type, GeneratedSymbol.class).map(this::values);
     }
 }

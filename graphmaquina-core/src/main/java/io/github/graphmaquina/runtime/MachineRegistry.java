@@ -24,6 +24,7 @@ import io.github.graphmaquina.error.ReentrantTransitionException;
 import io.github.graphmaquina.error.UnknownFacadeException;
 import io.github.graphmaquina.error.UnknownPeerMachineException;
 import io.github.graphmaquina.internal.CallFailureFlows;
+import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.FrozenFlow;
 import io.github.graphmaquina.internal.Interrupts;
 import java.lang.invoke.MethodHandles;
@@ -273,11 +274,13 @@ public final class MachineRegistry implements AutoCloseable {
             SubmachineSpec<E, S, T, ?, ?, ?> spec = submachine.get();
             Optional<StateMachines.Builder<?, ?, ?>> child = Optional.ofNullable(builders.get(spec.childKey()));
             if (child.isEmpty()) {
-                throw new IllegalStateException("the sub-machine of " + definition.key() + "." + state.name() + " is "
+                throw new IllegalStateException("the sub-machine of "
+                        + EdgeTexts.describeState(definition.key(), state) + " is "
                         + spec.childKey() + ", which is not in the registry");
             }
             if (child.get().definition() != spec.child()) {
-                throw new IllegalStateException("the sub-machine of " + definition.key() + "." + state.name()
+                throw new IllegalStateException("the sub-machine of "
+                        + EdgeTexts.describeState(definition.key(), state)
                         + " was built from another definition of " + spec.childKey() + " than the registered machine");
             }
             bindings.computeIfAbsent(spec.childKey(), (MachineKey<?, ?, ?> key) -> new ArrayList<>())

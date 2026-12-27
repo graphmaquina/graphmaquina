@@ -4,6 +4,7 @@ import io.github.graphmaquina.annotation.internal.SymbolKind;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.source.PropertyNames;
 import io.github.graphmaquina.processor.model.Binding;
+import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.Property;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,7 +46,7 @@ final class Accessors {
 
     /** The property whose accessor is {@code method}, read as a member of {@code owner}. */
     Property property(DeclaredType owner, ExecutableElement method) {
-        return new Property(method.getSimpleName().toString(),
+        return new Property(ElementNames.member(method),
                 new Binding((TypeElement) owner.asElement(), method, signatures.asMemberOf(owner, method),
                         SymbolKind.PROPERTY, List.of(), false, false));
     }

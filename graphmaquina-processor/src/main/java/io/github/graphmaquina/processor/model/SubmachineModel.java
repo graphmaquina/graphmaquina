@@ -1,5 +1,7 @@
 package io.github.graphmaquina.processor.model;
 
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.List;
 import java.util.Optional;
 
@@ -13,11 +15,12 @@ import java.util.Optional;
  * an {@code Optional} of the parent's, or {@code parentLookup}, an exported lookup; a child over the parent's own
  * entity has none of the three. {@code exits} are the declared exits, in declaration order.</p>
  */
-public record SubmachineModel(String state, MachineTypes child, List<String> childTerminals, Optional<Property> childOf,
-                              Optional<Property> parentOf, Optional<Binding> parentLookup, List<Exit> exits) {
+public record SubmachineModel(StateName state, MachineTypes child, List<StateName> childTerminals,
+                              Optional<Property> childOf, Optional<Property> parentOf, Optional<Binding> parentLookup,
+                              List<Exit> exits) {
 
     /** One exit: the state of the child it is declared {@code on} and the identifier of the parent it executes. */
-    public record Exit(String on, String transition) { }
+    public record Exit(StateName on, TransitionName transition) { }
 
     public SubmachineModel {
         childTerminals = List.copyOf(childTerminals);

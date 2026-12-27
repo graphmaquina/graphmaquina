@@ -33,7 +33,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.stream.Stream;
 import javax.annotation.processing.ProcessingEnvironment;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -68,9 +67,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class ManifestRegistry {
 
-    /** The javac option carrying the path of the manifest the generator wrote for this compilation. */
-    static final String OPTION = "graphmaquina.annotationManifest";
-
     private static final Set<TypeName> FIXED = fixed();
 
     private final Set<TypeName> supported;
@@ -81,7 +77,7 @@ final class ManifestRegistry {
 
     /** Why no manifest could be trusted, to be reported once as {@code SG602}. */
     @Getter(AccessLevel.PACKAGE)
-    private final Optional<String> failure;
+    private final Optional<String> failureReason;
 
     /** The registry a processor holds before {@code init}: the fixed set and nothing else. */
     static ManifestRegistry unloaded() {
@@ -89,20 +85,21 @@ final class ManifestRegistry {
     }
 
     /**
-     * Reads the manifest named by {@link #OPTION} and checks it against the declarations of {@code environment}.
-     * A registry whose {@link #failure()} is present claims the fixed set alone.
+     * Reads the manifest named by {@link ProcessorOption#ANNOTATION_MANIFEST} and checks it against the declarations of
+     * {@code environment}. A registry whose {@link #failureReason()} is present claims the fixed set alone.
      */
     static ManifestRegistry load(ProcessingEnvironment environment) {
-        String option = environment.getOptions().get(OPTION);
-        if (option == null || option.isBlank()) {
+        String pathText = environment.getOptions().get(ProcessorOption.ANNOTATION_MANIFEST.toString());
+        if (pathText == null || pathText.isBlank()) {
             return failed("this compilation names no annotation manifest: run the StateGraph generator before"
-                    + " javac and pass -A" + OPTION + "=<its " + GenerationFiles.MANIFEST + ">");
+                    + " javac and pass -A" + ProcessorOption.ANNOTATION_MANIFEST + "=<its "
+                    + GenerationFiles.MANIFEST + ">");
         }
         Path file;
         try {
-            file = Path.of(option);
+            file = Path.of(pathText);
         } catch (InvalidPathException invalid) {
-            return failed("the annotation manifest " + option + " is not a usable path: " + invalid.getMessage());
+            return failed("the annotation manifest " + pathText + " is not a usable path: " + invalid.getMessage());
         }
         if (!Files.isRegularFile(file)) {
             return failed("the annotation manifest " + file + " does not exist");
@@ -113,10 +110,10 @@ final class ManifestRegistry {
         } catch (IOException | CodegenException failure) {
             return failed("the annotation manifest " + file + " cannot be read: " + failure.getMessage());
         }
-        Optional<String> problem = ManifestChecks.verify(read, environment.getElementUtils(),
+        Optional<String> distrust = ManifestChecks.distrustReason(read, environment.getElementUtils(),
                 environment.getTypeUtils());
-        if (problem.isPresent()) {
-            return failed("the annotation manifest " + file + " " + problem.get());
+        if (distrust.isPresent()) {
+            return failed("the annotation manifest " + file + " " + distrust.get());
         }
         return new ManifestRegistry(union(read), Optional.of(read), Optional.empty());
     }
@@ -137,8 +134,7 @@ final class ManifestRegistry {
      * manifest, which has been reported already, nothing is known not to be listed.
      */
     boolean isListed(TypeName name) {
-        return manifest.map((CompileManifest compiled) -> Stream.concat(Stream.of(compiled.local()),
-                        compiled.dependencies().stream())
+        return manifest.map((CompileManifest compiled) -> compiled.indexes().stream()
                 .flatMap((ExportIndex index) -> index.model().graphs().stream())
                 .anyMatch((GraphDescriptor graph) -> graph.facade().equals(name))).orElse(true);
     }
@@ -150,10 +146,7 @@ final class ManifestRegistry {
     /** The fixed set together with every annotation type {@code manifest} lists, local and dependencies. */
     private static Set<TypeName> union(CompileManifest manifest) {
         Set<TypeName> types = new LinkedHashSet<>(FIXED);
-        types.addAll(manifest.local().annotationTypes());
-        for (ExportIndex dependency : manifest.dependencies()) {
-            types.addAll(dependency.annotationTypes());
-        }
+        types.addAll(manifest.annotationTypes());
         return Collections.unmodifiableSet(types);
     }
 

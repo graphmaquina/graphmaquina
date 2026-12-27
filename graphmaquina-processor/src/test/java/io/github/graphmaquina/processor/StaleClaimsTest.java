@@ -162,6 +162,22 @@ class StaleClaimsTest {
                 "gives " + PUBLISH + " the roles [ACTION, GUARD], but that type declares [ACTION]");
     }
 
+    /** A role that only another version of the library has is reported by its name, not looked up in this one's. */
+    @Test
+    void refusesASymbolWhoseTypeDeclaresARoleThisProcessorDoesNotKnow() {
+        Map<String, String> sources = TypedFixtures.minimal();
+        sources.put("io.github.graphmaquina.annotation.internal.SymbolKind", """
+                package io.github.graphmaquina.annotation.internal;
+
+                public enum SymbolKind { ACTION, GUARD, HOOK, CONDITION, PROPERTY, LOOKUP, TIMER }
+                """);
+        Compilation.Prepared prepared = Compilation.prepare(sources);
+        ManifestEdits.generated(prepared, "fx.DocActionsRefs", (String source) ->
+                source.replace("SymbolKind.ACTION", "SymbolKind.TIMER"));
+
+        assertRefused(prepared, "gives " + PUBLISH + " the roles [ACTION], but that type declares [TIMER]");
+    }
+
     @Test
     void refusesAPropertyWhoseGetterWasRenamed() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());

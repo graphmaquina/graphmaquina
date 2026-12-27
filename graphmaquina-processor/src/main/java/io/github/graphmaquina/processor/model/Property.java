@@ -1,5 +1,7 @@
 package io.github.graphmaquina.processor.model;
 
+import io.github.graphmaquina.codegen.name.MemberName;
+
 /**
  * A resolved property accessor: the name the generated code calls and the exact declaration behind it.
  *
@@ -9,4 +11,4 @@ package io.github.graphmaquina.processor.model;
  * {@link io.github.graphmaquina.processor.gen.BoundInvocation}, so that the state writer's argument is pinned when
  * another overload of that name could take it.</p>
  */
-public record Property(String method, Binding accessor) { }
+public record Property(MemberName method, Binding accessor) { }

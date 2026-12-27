@@ -63,7 +63,7 @@ final class GeneratorContract {
     static final ClassName PROCESSOR_CLASS = new ClassName("io.github.graphmaquina.processor.StateGraphProcessor");
 
     /**
-     * What the compiler argument that names the manifest starts with. Owner: {@code ManifestRegistry} of the
+     * What the compiler argument that names the manifest starts with. Owner: {@code ProcessorOption} of the
      * annotation processor, which names the option between the {@code -A} and the {@code =} of javac.
      */
     static final String MANIFEST_ARGUMENT_PREFIX = "-Agraphmaquina.annotationManifest=";

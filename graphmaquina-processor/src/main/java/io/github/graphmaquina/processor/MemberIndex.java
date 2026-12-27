@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.lang.model.element.Element;
+import javax.lang.model.element.Name;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.util.Elements;
 import lombok.AccessLevel;
@@ -27,13 +28,13 @@ final class MemberIndex {
     /** The element utilities the members are listed with. */
     @Getter(AccessLevel.PACKAGE)
     private final Elements elements;
-    private final Map<TypeElement, Map<String, List<Element>>> declared = new HashMap<>();
-    private final Map<TypeElement, Map<String, List<Element>>> all = new HashMap<>();
+    private final Map<TypeElement, Map<Name, List<Element>>> declared = new HashMap<>();
+    private final Map<TypeElement, Map<Name, List<Element>>> all = new HashMap<>();
 
     /** The members {@code type} declares itself named {@code name}, in the order it declares them. */
     List<Element> declared(TypeElement type, CharSequence name) {
         return declared.computeIfAbsent(type, (TypeElement key) -> byName(key.getEnclosedElements()))
-                .getOrDefault(name.toString(), List.of());
+                .getOrDefault(elements.getName(name), List.of());
     }
 
     /** The members {@code type} declares itself named {@code name}, in the order it declares them. */
@@ -47,7 +48,7 @@ final class MemberIndex {
      */
     List<Element> all(TypeElement type, CharSequence name) {
         return all.computeIfAbsent(type, (TypeElement key) -> byName(elements.getAllMembers(key)))
-                .getOrDefault(name.toString(), List.of());
+                .getOrDefault(elements.getName(name), List.of());
     }
 
     /** Forgets every listing, which the members a later round enters replace. */
@@ -56,10 +57,10 @@ final class MemberIndex {
         all.clear();
     }
 
-    private static Map<String, List<Element>> byName(List<? extends Element> members) {
-        Map<String, List<Element>> byName = new LinkedHashMap<>();
+    private static Map<Name, List<Element>> byName(List<? extends Element> members) {
+        Map<Name, List<Element>> byName = new LinkedHashMap<>();
         for (Element member : members) {
-            byName.computeIfAbsent(member.getSimpleName().toString(), (String key) -> new ArrayList<>()).add(member);
+            byName.computeIfAbsent(member.getSimpleName(), (Name key) -> new ArrayList<>()).add(member);
         }
         return byName;
     }

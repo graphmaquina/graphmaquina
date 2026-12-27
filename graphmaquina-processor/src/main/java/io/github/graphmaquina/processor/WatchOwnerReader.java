@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Watch;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.processor.model.Binding;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import io.github.graphmaquina.processor.model.Property;
@@ -37,18 +38,19 @@ final class WatchOwnerReader {
      * How the watch of {@code state} that {@code facade} declares over {@code peer} finds the owner of a peer, or empty
      * when it has a problem, which was reported, or holds a value javac could not read, which javac reported.
      */
-    Optional<WatchOwner> read(TypeElement facade, AnnotationMirror watch, String state, MachineTypes machine,
+    Optional<WatchOwner> read(TypeElement facade, AnnotationMirror watch, StateName state, MachineTypes machine,
             MachineTypes peer) {
-        boolean owner = declares(watch, Watch.OWNER);
-        if (owner == declares(watch, Watch.OWNER_LOOKUP)) {
+        Annotations.Values<Watch> declared = annotations.values(watch);
+        boolean owner = declares(declared, Watch.OWNER);
+        if (owner == declares(declared, Watch.OWNER_LOOKUP)) {
             DiagnosticAnchor.of(facade, watch).report(diagnostics, DiagnosticCode.SG405, "the watch of " + state
                     + " declares " + (owner ? "both owner and ownerLookup" : "neither owner nor ownerLookup")
                     + ": it declares exactly one of them");
             return Optional.empty();
         }
         Watch element = owner ? Watch.OWNER : Watch.OWNER_LOOKUP;
-        Optional<AnnotationValue> value = TypedValues.optional(annotations.values(watch), element,
-                DiagnosticAnchor.of(facade, watch, annotations.value(watch, element)), diagnostics);
+        Optional<AnnotationValue> value = TypedValues.optional(declared, element,
+                DiagnosticAnchor.of(facade, watch, declared.value(element)), diagnostics);
         Optional<TypeMirror> symbol = value.flatMap(TypedValues::symbol);
         if (symbol.isEmpty()) {
             return Optional.empty();
@@ -62,7 +64,7 @@ final class WatchOwnerReader {
             DiagnosticAnchor anchor) {
         return properties.owner(symbol, machine, peer, anchor).map((Property property) -> new WatchOwner.Read(
                 property, signatures.same(property.accessor().effectiveType().getReturnType(),
-                        signatures.declared(Signatures.OPTIONAL, machine.entity()))));
+                        signatures.declared(Optional.class, machine.entity()))));
     }
 
     /** The owner found by an exported lookup that takes the peer's entity and returns an {@code Optional} of it. */
@@ -72,8 +74,8 @@ final class WatchOwnerReader {
                 .map((Binding binding) -> new WatchOwner.Lookup(binding));
     }
 
-    /** Whether the watch declares at least one value in {@code element}. */
-    private boolean declares(AnnotationMirror watch, Watch element) {
-        return annotations.find(watch, element).isPresent() && !annotations.array(watch, element).isEmpty();
+    /** Whether the watch, whose values are {@code watch}, declares at least one value in {@code element}. */
+    private static boolean declares(Annotations.Values<Watch> watch, Watch element) {
+        return watch.find(element).isPresent() && !watch.array(element).isEmpty();
     }
 }

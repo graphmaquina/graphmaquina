@@ -1,12 +1,17 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
+import io.github.graphmaquina.api.ChoiceEligibility;
+import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Choice;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Transition;
 import io.github.graphmaquina.codegen.vocabulary.VocabularyAnnotation;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import io.github.graphmaquina.processor.gen.ResultTypes;
+import io.github.graphmaquina.internal.EdgeTexts;
+import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.ChoiceModel;
+import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import io.github.graphmaquina.processor.model.OperationModel;
 import io.github.graphmaquina.processor.model.SubmachineModel;
@@ -75,7 +80,7 @@ final class TypedChoices {
      * edges it declares itself, among which are its gates and external edges: what the candidates of a choice are read
      * against.
      */
-    private record Graph(TypeElement facade, MachineTypes types, Set<String> declared,
+    private record Graph(TypeElement facade, MachineTypes types, Set<TransitionName> declared,
                          List<OperationModel> operations, List<SubmachineModel> submachines,
                          List<TransitionModel> edges) { }
 
@@ -88,7 +93,7 @@ final class TypedChoices {
      */
     List<ChoiceModel> read(TypeElement facade, MachineTypes types, List<ExecutableElement> declared,
             List<TransitionModel> edges, List<OperationModel> operations, List<SubmachineModel> submachines) {
-        Set<String> identifiers = new LinkedHashSet<>();
+        Set<TransitionName> identifiers = new LinkedHashSet<>();
         for (TransitionModel edge : edges) {
             identifiers.add(edge.transitionId());
         }
@@ -99,12 +104,13 @@ final class TypedChoices {
         List<ChoiceModel> choices = new ArrayList<>();
         for (ExecutableElement method : declared) {
             Optional<AnnotationMirror> choice = checks.own(method, VocabularyKind.CHOICE, facade).stream().findFirst();
-            if (choice.isEmpty() || annotations.find(choice.get(), Choice.VALUE).isEmpty()) {
+            Optional<Annotations.Values<Choice>> written = choice.map(annotations::values);
+            if (written.isEmpty() || written.get().find(Choice.VALUE).isEmpty()) {
                 // javac refuses a Choice that omits its candidates, and leaves them out.
                 continue;
             }
-            List<AnnotationValue> values = annotations.array(choice.get(), Choice.VALUE);
-            Optional<List<String>> candidates = TypedValues.constantNames(values, types.transitionsElement());
+            List<AnnotationValue> values = written.get().array(Choice.VALUE);
+            Optional<List<TransitionName>> candidates = TypedValues.transitions(values, types);
             if (candidates.isEmpty()) {
                 // javac has already refused a candidate it could not read as a constant of this machine's own enum.
                 continue;
@@ -136,11 +142,11 @@ final class TypedChoices {
      */
     private Role role(ExecutableElement method, MachineTypes types) {
         TypeMirror result = method.getReturnType();
-        if (signatures.same(result, signatures.declared(ResultTypes.OUTCOME, types.entity(), types.states(),
+        if (signatures.same(result, signatures.declared(Outcome.class, types.entity(), types.states(),
                 types.transitions()))) {
             return Role.RUNS;
         }
-        if (signatures.same(result, signatures.declared(ResultTypes.CHOICE_ELIGIBILITY, types.entity(), types.states(),
+        if (signatures.same(result, signatures.declared(ChoiceEligibility.class, types.entity(), types.states(),
                 types.transitions()))) {
             return Role.CHECKS;
         }
@@ -161,7 +167,7 @@ final class TypedChoices {
                 && signatures.same(parameters.get(0).asType(), types.entity())) {
             return true;
         }
-        String name = method.getSimpleName().toString();
+        MemberName name = ElementNames.member(method);
         diagnostics.error(DiagnosticCode.SG516, name + " must be declared as " + name + "(" + types.entityName()
                 + ") or " + name + "(" + types.entityName() + ", I), the entity and at most one input, without"
                 + " varargs or method type parameters", method);
@@ -175,8 +181,8 @@ final class TypedChoices {
      * says, is no candidate, and draws nothing more. {@code check} is whether the choice checks rather than runs.
      */
     private boolean admits(ExecutableElement method, AnnotationMirror choice, List<AnnotationValue> values,
-            List<String> candidates, Graph graph, boolean check) {
-        String name = method.getSimpleName().toString();
+            List<TransitionName> candidates, Graph graph, boolean check) {
+        MemberName name = ElementNames.member(method);
         if (candidates.isEmpty()) {
             DiagnosticAnchor.of(method, choice).report(diagnostics, DiagnosticCode.SG516,
                     name + " names no candidate: a Choice names at least one identifier");
@@ -184,10 +190,10 @@ final class TypedChoices {
         }
         Optional<TypeMirror> input = method.getParameters().size() == 2
                 ? Optional.of(method.getParameters().get(1).asType()) : Optional.empty();
-        Set<String> named = new LinkedHashSet<>();
+        Set<TransitionName> named = new LinkedHashSet<>();
         boolean admitted = true;
         for (int index = 0; index < candidates.size(); index++) {
-            String candidate = candidates.get(index);
+            TransitionName candidate = candidates.get(index);
             boolean first = named.add(candidate);
             if (first && reported(candidate, graph)) {
                 admitted = false;
@@ -216,7 +222,7 @@ final class TypedChoices {
      * Whether no edge of {@code graph} declares {@code candidate} because its own declaration was refused, which was
      * reported: the facade or one of its methods carries its {@code Transition}, as {@link #refused} says.
      */
-    private boolean reported(String candidate, Graph graph) {
+    private boolean reported(TransitionName candidate, Graph graph) {
         return !graph.declared().contains(candidate) && refused(candidate, graph);
     }
 
@@ -224,7 +230,7 @@ final class TypedChoices {
      * Why {@code candidate} cannot be a candidate of a choice that checks, when {@code check}, or runs: an external
      * identifier never, a gate only of a choice that checks; said after the candidate's name, and empty when it can be.
      */
-    private static Optional<String> misuse(String candidate, boolean check, Graph graph) {
+    private static Optional<String> misuse(TransitionName candidate, boolean check, Graph graph) {
         if (TypedChecks.marked(graph.edges(), candidate, TransitionModel::external)) {
             return Optional.of(", which is external: another system takes it, so no Choice names it");
         }
@@ -240,7 +246,8 @@ final class TypedChoices {
      * candidates, said after the candidate's name; empty when it can be. Only for a candidate that
      * {@link #reported} does not leave out.
      */
-    private Optional<String> refusal(String name, String candidate, Optional<TypeMirror> input, Graph graph) {
+    private Optional<String> refusal(MemberName name, TransitionName candidate, Optional<TypeMirror> input,
+            Graph graph) {
         if (!graph.declared().contains(candidate)) {
             return Optional.of(", which no edge of " + graph.facade().getSimpleName() + " declares: each candidate of a"
                     + " Choice is the identifier of an edge");
@@ -248,8 +255,9 @@ final class TypedChoices {
         for (SubmachineModel submachine : graph.submachines()) {
             for (SubmachineModel.Exit exit : submachine.exits()) {
                 if (exit.transition().equals(candidate)) {
-                    return Optional.of(", an exit of the sub-machine of " + graph.facade().getSimpleName() + "."
-                            + submachine.state() + ", which only the sub-machine runs: a Choice cannot name an exit");
+                    return Optional.of(", an exit of the sub-machine of "
+                            + EdgeTexts.describeState(ElementNames.machine(graph.facade()), submachine.state())
+                            + ", which only the sub-machine runs: a Choice cannot name an exit");
                 }
             }
         }
@@ -268,13 +276,14 @@ final class TypedChoices {
      * of its own vocabulary that names {@code candidate}, which no edge declares: a declaration refused, as
      * {@code SG504}, {@code SG703} or an error of the edge, which was reported.
      */
-    private boolean refused(String candidate, Graph graph) {
+    private boolean refused(TransitionName candidate, Graph graph) {
         if (checks.declaredOnAMethod(graph.facade(), candidate, graph.types())) {
             return true;
         }
         for (AnnotationMirror transition : checks.own(graph.facade(), VocabularyKind.TRANSITION, graph.facade())) {
-            Optional<String> named = annotations.find(transition, Transition.ID).flatMap((AnnotationValue value) ->
-                    TypedValues.constantName(value, graph.types().transitionsElement()));
+            Optional<TransitionName> named = annotations.<Transition>values(transition)
+                    .find(Transition.ID)
+                    .flatMap((AnnotationValue value) -> TypedValues.transition(value, graph.types()));
             if (named.isPresent() && named.get().equals(candidate)) {
                 return true;
             }
@@ -294,12 +303,11 @@ final class TypedChoices {
     }
 
     /** The choice {@code method} declares of {@code candidates}, a check when {@code check} is true. */
-    private static ChoiceModel model(ExecutableElement method, List<String> candidates, boolean check) {
+    private static ChoiceModel model(ExecutableElement method, List<TransitionName> candidates, boolean check) {
         Optional<VariableElement> input = method.getParameters().size() == 2
                 ? Optional.of(method.getParameters().get(1)) : Optional.empty();
-        return new ChoiceModel(method.getSimpleName().toString(), candidates, check,
-                method.getParameters().get(0).getSimpleName().toString(),
-                input.map((VariableElement parameter) -> parameter.getSimpleName().toString()),
+        return new ChoiceModel(ElementNames.member(method), candidates, check,
+                ElementNames.parameter(method.getParameters().get(0)), input.map(ElementNames::parameter),
                 input.map(VariableElement::asType));
     }
 }

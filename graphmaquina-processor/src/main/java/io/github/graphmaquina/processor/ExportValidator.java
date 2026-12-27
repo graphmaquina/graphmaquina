@@ -2,6 +2,12 @@ package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.annotation.GraphProperty;
 import io.github.graphmaquina.annotation.internal.SymbolKind;
+import io.github.graphmaquina.api.ActionOutcome;
+import io.github.graphmaquina.api.CommitContext;
+import io.github.graphmaquina.api.GuardContext;
+import io.github.graphmaquina.api.GuardResult;
+import io.github.graphmaquina.api.PeerView;
+import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.PropertyDescriptor;
@@ -9,6 +15,7 @@ import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -16,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletionStage;
 import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
@@ -132,7 +140,7 @@ final class ExportValidator {
         if (!declared) {
             diagnostics.error(DiagnosticCode.SG604,
                     symbol.qualifiedName() + " exports " + candidate.declaringType() + '.'
-                    + candidate.name() + " as " + name(candidate.role()) + ", which it no longer declares",
+                    + candidate.name() + " as " + describe(candidate.role()) + ", which it no longer declares",
                     declaring);
             return false;
         }
@@ -169,20 +177,20 @@ final class ExportValidator {
         DiagnosticAnchor anchor = DiagnosticAnchor.of(method, effective.marker(method).orElseThrow().mirror());
         String name = declaring.getQualifiedName() + "." + method.getSimpleName();
         if (!method.getModifiers().contains(Modifier.PUBLIC)) {
-            anchor.report(diagnostics, DiagnosticCode.SG604, name + " is exported as " + name(role)
+            anchor.report(diagnostics, DiagnosticCode.SG604, name + " is exported as " + describe(role)
                     + ", so it must be public: generated code calls it from another package");
         }
         if (!structure(method, role)) {
-            anchor.report(diagnostics, DiagnosticCode.SG604, name + " does not have the signature of " + name(role)
+            anchor.report(diagnostics, DiagnosticCode.SG604, name + " does not have the signature of " + describe(role)
                     + ": expected " + shape(role));
         }
         for (ExecutableElement contract : effective.overridden(method, declaring)) {
             SymbolKind inherited = effective.marker(contract).orElseThrow().role();
             if (inherited != role) {
                 anchor.report(diagnostics, DiagnosticCode.SG604,
-                        name + " is exported as " + name(role) + ", but it overrides "
+                        name + " is exported as " + describe(role) + ", but it overrides "
                         + ((TypeElement) contract.getEnclosingElement()).getQualifiedName() + '.'
-                        + contract.getSimpleName() + ", whose contract is " + name(inherited));
+                        + contract.getSimpleName() + ", whose contract is " + describe(inherited));
             }
         }
         return diagnostics.errors() == before;
@@ -239,17 +247,17 @@ final class ExportValidator {
         List<? extends Element> parameters = method.getParameters();
         TypeMirror returned = method.getReturnType();
         return switch (role) {
-            case ACTION -> shapedAsVerdict(parameters, returned, Bindings.TRANSITION_CONTEXT, Bindings.ACTION_OUTCOME);
-            case GUARD -> shapedAsVerdict(parameters, returned, Bindings.GUARD_CONTEXT, Bindings.GUARD_RESULT);
+            case ACTION -> shapedAsVerdict(parameters, returned, TransitionContext.class, ActionOutcome.class);
+            case GUARD -> shapedAsVerdict(parameters, returned, GuardContext.class, GuardResult.class);
             case HOOK -> (parameters.size() == 1 || (parameters.size() == 2
-                    && signatures.erasureIs(parameters.get(1).asType(), Bindings.COMMIT_CONTEXT)))
+                    && signatures.erasureIs(parameters.get(1).asType(), CommitContext.class)))
                     && returned.getKind() == TypeKind.VOID;
             case CONDITION -> parameters.size() == 3 && returned.getKind() == TypeKind.BOOLEAN
-                    && signatures.erasureAssignable(signatures.declared(Signatures.COLLECTION),
+                    && signatures.erasureAssignable(signatures.declared(Collection.class),
                             parameters.get(1).asType())
-                    && signatures.erasureIs(parameters.get(2).asType(), Bindings.PEER_VIEW);
+                    && signatures.erasureIs(parameters.get(2).asType(), PeerView.class);
             case PROPERTY -> false;
-            case LOOKUP -> parameters.size() == 1 && signatures.erasureIs(returned, Signatures.OPTIONAL);
+            case LOOKUP -> parameters.size() == 1 && signatures.erasureIs(returned, Optional.class);
         };
     }
 
@@ -257,8 +265,8 @@ final class ExportValidator {
      * Whether a method taking {@code parameters} and returning {@code returned} is shaped like an action or a guard:
      * one parameter, whose erasure is {@code context}, and a result the engine understands as {@code verdict}.
      */
-    private boolean shapedAsVerdict(List<? extends Element> parameters, TypeMirror returned, String context,
-                                    String verdict) {
+    private boolean shapedAsVerdict(List<? extends Element> parameters, TypeMirror returned, Class<?> context,
+                                    Class<?> verdict) {
         return parameters.size() == 1
                 && signatures.erasureIs(parameters.get(0).asType(), context)
                 && result(returned, verdict);
@@ -268,10 +276,10 @@ final class ExportValidator {
      * A result the engine understands: the verdict itself, or the completion stage that will carry it, never a raw
      * completion stage, which only an unchecked conversion would make one.
      */
-    private boolean result(TypeMirror returned, String verdict) {
+    private boolean result(TypeMirror returned, Class<?> verdict) {
         return signatures.same(returned, signatures.declared(verdict))
                 || signatures.subtypeOf(returned,
-                        signatures.declared(Signatures.COMPLETION_STAGE, signatures.declared(verdict)));
+                        signatures.declared(CompletionStage.class, signatures.declared(verdict)));
     }
 
     /** The declarations of {@code declaring} that {@code candidate} names and that carry a role of their own. */
@@ -311,8 +319,7 @@ final class ExportValidator {
     }
 
     /** {@code role} as a diagnostic names one: an action, a guard. */
-    static String name(SymbolKind role) {
-        String spelled = role.name().toLowerCase(Locale.ROOT);
-        return (role == SymbolKind.ACTION ? "an " : "a ") + spelled;
+    static String describe(SymbolKind role) {
+        return (role == SymbolKind.ACTION ? "an " : "a ") + role.name().toLowerCase(Locale.ROOT);
     }
 }

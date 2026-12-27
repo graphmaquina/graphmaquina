@@ -1,6 +1,9 @@
 package io.github.graphmaquina.processor.model;
 
 import io.github.graphmaquina.api.TransitionKind;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -10,9 +13,9 @@ import javax.lang.model.type.TypeMirror;
 /**
  * One declared edge of a graph, identified by {@code transitionId} and possibly leaving several origins.
  *
- * <p>{@code name} is the action's label for an ACTION edge — the operation's own name, or the selected action's
- * when the interface declares the edge itself — and empty for a MOVE. {@code onFailure} is the identifier of the
- * edge the fallback recovers through, and {@code recoveries} are the recovery rules the edge declares, in
+ * <p>{@code name} is what the runtime names the action of an ACTION edge by — the operation's own name, or the selected
+ * action's when the interface declares the edge itself — and empty for a MOVE. {@code onFailure} is the identifier of
+ * the edge the fallback recovers through, and {@code recoveries} are the recovery rules the edge declares, in
  * declaration order, each naming the identifier of the edge it recovers through. Every one of those identifiers is
  * resolved from this edge's origin, and none is a destination state.</p>
  *
@@ -22,8 +25,9 @@ import javax.lang.model.type.TypeMirror;
  * system takes. The {@code afterCommit} of a gate or an external edge is only the hook it declares itself, never the
  * machine's default one.</p>
  */
-public record TransitionModel(String transitionId, List<String> from, String to, TransitionKind kind, String name,
-                              Optional<Binding> action, List<Binding> guards, Optional<String> onFailure,
+public record TransitionModel(TransitionName transitionId, List<StateName> from, StateName to, TransitionKind kind,
+                              Optional<ActionName> name, Optional<Binding> action, List<Binding> guards,
+                              Optional<TransitionName> onFailure,
                               List<TypeMirror> failsOn, Optional<Duration> timeout, Optional<Binding> afterCommit,
                               List<RecoveryModel> recoveries, boolean automatic, boolean onFailureContinues,
                               boolean gate, boolean external) {

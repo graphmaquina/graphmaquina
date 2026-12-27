@@ -4,7 +4,9 @@ import io.github.graphmaquina.annotation.GenerateGraphApi;
 import io.github.graphmaquina.annotation.StateGraphs;
 import io.github.graphmaquina.api.Machines;
 import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.processor.gen.BoundInvocation;
 import io.github.graphmaquina.processor.gen.SetGenerator;
 import io.github.graphmaquina.processor.model.ElementNames;
@@ -13,6 +15,7 @@ import io.github.graphmaquina.processor.model.MachineModel;
 import io.github.graphmaquina.processor.model.SetModel;
 import io.github.graphmaquina.processor.model.SubmachineModel;
 import io.github.graphmaquina.processor.model.WatchModel;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -53,10 +56,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 final class SetModelBuilder {
 
-    static final String MACHINES = Machines.class.getName();
-
     /** The types whose methods a set's companion implements whatever the set declares. */
-    private static final List<String> BUILT_IN = List.of(MACHINES, "java.lang.AutoCloseable", "java.lang.Object");
+    private static final List<Class<?>> BUILT_IN = List.of(Machines.class, AutoCloseable.class, Object.class);
 
     private final Annotations annotations;
     private final Signatures signatures;
@@ -70,6 +71,9 @@ final class SetModelBuilder {
      */
     private record DeclaredAccessors(List<MachineAccessor> accessors, boolean any, boolean silent) { }
 
+    /** What a registry holds one machine for: an entity and the state enum its state is written with. */
+    private record WrittenState(TypeName entity, TypeName states) { }
+
     /**
      * {@code machines} resolves a machine to its model, or empty, with the reason already reported: when that type
      * has errors, or as {@code SG602} at the set when the index of this compilation names it but no round handed it
@@ -81,7 +85,7 @@ final class SetModelBuilder {
         if (!isTopLevelMachines(type, set)) {
             return Optional.empty();
         }
-        Set<String> seen = new LinkedHashSet<>();
+        Set<TypeName> seen = new LinkedHashSet<>();
         DeclaredAccessors declared = declaredAccessors(type, machines, seen);
         boolean anyAccessor = declared.any();
         if (refuseInheritedAccessors(type, set, seen)) {
@@ -93,8 +97,7 @@ final class SetModelBuilder {
                     + " @GenerateGraphApi interface", type, set);
         }
         checkPeersInSet(type, set, declared.accessors(), seen);
-        String packageName = signatures.elements().getPackageOf(type).getQualifiedName().toString();
-        SetModel model = new SetModel(type, packageName, declared.accessors());
+        SetModel model = new SetModel(type, ElementNames.packageOf(type), declared.accessors());
         if (declared.silent() || diagnostics.errors() > before) {
             return Optional.empty();
         }
@@ -109,9 +112,9 @@ final class SetModelBuilder {
      */
     private DeclaredAccessors declaredAccessors(TypeElement type,
                                                 Function<TypeElement, Optional<MachineModel>> machines,
-                                                Set<String> seen) {
+                                                Set<TypeName> seen) {
         List<MachineAccessor> accessors = new ArrayList<>();
-        Map<String, ExecutableElement> writers = new LinkedHashMap<>();
+        Map<WrittenState, ExecutableElement> writers = new LinkedHashMap<>();
         boolean silent = false;
         boolean anyAccessor = false;
         for (Element member : type.getEnclosedElements()) {
@@ -130,7 +133,7 @@ final class SetModelBuilder {
                 continue;
             }
             if (writesItsOwnState(method, model.get(), writers) && reachable(method, model.get(), type)) {
-                accessors.add(new MachineAccessor(method.getSimpleName().toString(), model.get()));
+                accessors.add(new MachineAccessor(ElementNames.member(method), model.get()));
             }
         }
         return new DeclaredAccessors(accessors, anyAccessor, silent);
@@ -147,7 +150,7 @@ final class SetModelBuilder {
                     + " the generated companion lives next to it in the package", type, set);
             return false;
         }
-        if (type.getKind() != ElementKind.INTERFACE || !signatures.subtype(type.asType(), MACHINES)) {
+        if (type.getKind() != ElementKind.INTERFACE || !signatures.subtype(type.asType(), Machines.class)) {
             diagnostics.error(DiagnosticCode.SG502,
                     type.getSimpleName() + " must be an interface extending Machines", type, set);
             return false;
@@ -177,7 +180,7 @@ final class SetModelBuilder {
      * {@code SG510} when the accessor takes a parameter or returns no {@code @GenerateGraphApi} interface, or when an
      * earlier accessor returns the same machine.
      */
-    private Optional<TypeElement> accessedMachine(ExecutableElement method, TypeElement type, Set<String> seen) {
+    private Optional<TypeElement> accessedMachine(ExecutableElement method, TypeElement type, Set<TypeName> seen) {
         TypeMirror returned = method.getReturnType();
         Optional<TypeElement> machineType = Optional.empty();
         if (returned instanceof DeclaredType declared && isMachine(declared.asElement())) {
@@ -189,7 +192,7 @@ final class SetModelBuilder {
                     + " @GenerateGraphApi interface", method);
             return Optional.empty();
         }
-        if (!seen.add(machineType.get().getQualifiedName().toString())) {
+        if (!seen.add(ElementNames.type(machineType.get()))) {
             diagnostics.error(DiagnosticCode.SG510, machineType.get().getSimpleName() + " appears twice in "
                     + type.getSimpleName(), method);
             return Optional.empty();
@@ -202,7 +205,7 @@ final class SetModelBuilder {
      * which the companion would not implement, and whether there is any. The machine such a method returns is noted
      * in {@code seen} all the same.
      */
-    private boolean refuseInheritedAccessors(TypeElement type, AnnotationMirror set, Set<String> seen) {
+    private boolean refuseInheritedAccessors(TypeElement type, AnnotationMirror set, Set<TypeName> seen) {
         boolean any = false;
         for (ExecutableElement inherited : signatures.inheritedAbstract(type, BUILT_IN)) {
             any = true;
@@ -213,7 +216,7 @@ final class SetModelBuilder {
                     + " itself", type, set);
             if (inherited.getReturnType() instanceof DeclaredType returned && isMachine(returned.asElement())) {
                 // The machine it returns is named by the set all the same: a watch of it is not missing too.
-                seen.add(((TypeElement) returned.asElement()).getQualifiedName().toString());
+                seen.add(ElementNames.type((TypeElement) returned.asElement()));
             }
         }
         return any;
@@ -225,22 +228,24 @@ final class SetModelBuilder {
      * set names.
      */
     private void checkPeersInSet(TypeElement type, AnnotationMirror set, List<MachineAccessor> accessors,
-                                 Set<String> seen) {
+                                 Set<TypeName> seen) {
         for (MachineAccessor accessor : accessors) {
             for (WatchModel watch : accessor.machine().watches()) {
-                String peer = watch.peer().facade().getQualifiedName().toString();
-                if (!seen.contains(peer)) {
+                if (!seen.contains(ElementNames.type(watch.peer().facade()))) {
                     diagnostics.error(DiagnosticCode.SG510,
-                            "the watch of " + accessor.machine().facadeName() + "." + watch.state()
+                            "the watch of "
+                            + EdgeTexts.describeState(ElementNames.machine(accessor.machine().types().facade()),
+                                    watch.state())
                             + " points to " + watch.peer().facade().getSimpleName() + ", which is not in "
                             + type.getSimpleName(), type, set);
                 }
             }
             for (SubmachineModel submachine : accessor.machine().submachines()) {
-                if (!seen.contains(submachine.child().facade().getQualifiedName().toString())) {
+                if (!seen.contains(ElementNames.type(submachine.child().facade()))) {
                     diagnostics.error(DiagnosticCode.SG806,
-                            "the sub-machine of " + accessor.machine().facadeName() + "."
-                            + submachine.state() + " is " + submachine.child().facade().getSimpleName()
+                            "the sub-machine of "
+                            + EdgeTexts.describeState(ElementNames.machine(accessor.machine().types().facade()),
+                                    submachine.state()) + " is " + submachine.child().facade().getSimpleName()
                             + ", which is not in " + type.getSimpleName(), type, set);
                 }
             }
@@ -254,9 +259,9 @@ final class SetModelBuilder {
      * each entity and state enum already written to the accessor that writes them.
      */
     private boolean writesItsOwnState(ExecutableElement method, MachineModel machine,
-                                      Map<String, ExecutableElement> writers) {
-        String written = machine.types().entityElement().getQualifiedName() + "/"
-                + machine.types().statesElement().getQualifiedName();
+                                      Map<WrittenState, ExecutableElement> writers) {
+        WrittenState written = new WrittenState(ElementNames.type(machine.types().entityElement()),
+                ElementNames.type(machine.types().statesElement()));
         ExecutableElement previous = writers.putIfAbsent(written, method);
         if (previous == null) {
             return true;
@@ -277,7 +282,7 @@ final class SetModelBuilder {
      */
     private boolean reachable(ExecutableElement method, MachineModel machine, TypeElement set) {
         PackageName packageName = ElementNames.packageOf(set);
-        Set<String> inaccessible = new LinkedHashSet<>();
+        Set<TypeName> inaccessible = new LinkedHashSet<>();
         for (TypeMirror type
                 : List.of(machine.types().entity(), machine.types().states(), machine.types().transitions())) {
             inaccessible.addAll(Accessibility.inaccessible(type, packageName));
@@ -294,7 +299,7 @@ final class SetModelBuilder {
         diagnostics.error(DiagnosticCode.SG510,
                 method.getSimpleName() + " holds " + machine.types().facade().getQualifiedName()
                 + ", which the companion of " + set.getSimpleName() + " builds with "
-                + String.join(" and ", inaccessible) + ", which " + packageName.describe()
+                + Accessibility.joinNames(inaccessible) + ", which " + packageName.describe()
                 + ", where that companion is generated, cannot access: make "
                 + (inaccessible.size() == 1 ? "it" : "them") + " public, or declare the set in the package of "
                 + machine.facadeName(), method);
@@ -318,12 +323,12 @@ final class SetModelBuilder {
     private void checkBuilder(TypeElement type, AnnotationMirror set, SetModel model) {
         List<TypeMirror> parameters = new ArrayList<>();
         if (model.hasAsync()) {
-            parameters.add(signatures.declared("java.time.Duration"));
+            parameters.add(signatures.declared(Duration.class));
         }
         for (TypeElement dependency : model.dependencies()) {
             parameters.add(dependency.asType());
         }
-        List<ExecutableElement> clashing = signatures.clashing(type, "builder", parameters);
+        List<ExecutableElement> clashing = signatures.clashing(type, SetGenerator.BUILDER_FACTORY, parameters);
         if (clashing.isEmpty()) {
             return;
         }
@@ -338,8 +343,8 @@ final class SetModelBuilder {
             takes = "the timeout shared by the set's asynchronous machines, then every class with instance members its"
                     + " machines use";
         }
-        String builder = StructuralChecks.factory("builder", parameters);
-        String companion = StructuralChecks.companion(model.setName());
+        String builder = StructuralChecks.describeFactory(SetGenerator.BUILDER_FACTORY, parameters);
+        String companion = StructuralChecks.describeCompanion(model.setName());
         for (ExecutableElement method : clashing) {
             if (method.getEnclosingElement().equals(type)) {
                 diagnostics.error(DiagnosticCode.SG510,

@@ -17,6 +17,7 @@ import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.error.WatchChainExceededException;
 import io.github.graphmaquina.internal.CallFailureFlows;
+import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.FrozenFlow;
 import io.github.graphmaquina.internal.Interrupts;
 import io.github.graphmaquina.internal.Messages;
@@ -198,7 +199,7 @@ final class Reevaluation {
             firstMatch(DefaultStateMachine<E, S, T> machine, WatchSpec<E, S, T, P, Q, U> watch, E entity) {
         Collection<? extends P> peers = watch.peersOf().apply(entity);
         if (peers == null) {
-            throw new NullPointerException("the peersOf of " + machine.key() + "." + watch.state().name()
+            throw new NullPointerException("the peersOf of " + EdgeTexts.describeState(machine.key(), watch.state())
                     + " returned null");
         }
         PeerView<P, Q, U> view = DefaultPeerView.committed(machine.registry().machineFor(watch.peer()));

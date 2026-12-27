@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor.model;
 
+import io.github.graphmaquina.name.StateName;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -7,7 +8,7 @@ import java.util.List;
  * A watch of a state over a peer machine: {@code peers} reads the peers of the machine's entity, and {@code owner}
  * finds the owner of a peer, through a property of the peer or an exported lookup.
  */
-public record WatchModel(String state, MachineTypes peer, Property peers, WatchOwner owner, List<RuleModel> rules) {
+public record WatchModel(StateName state, MachineTypes peer, Property peers, WatchOwner owner, List<RuleModel> rules) {
 
     public WatchModel {
         rules = List.copyOf(rules);

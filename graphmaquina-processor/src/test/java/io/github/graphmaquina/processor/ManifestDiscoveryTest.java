@@ -170,7 +170,7 @@ class ManifestDiscoveryTest {
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG602.name()), result.describe());
         assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG602 + "]")
-                && error.contains(ManifestRegistry.OPTION)), result::describe);
+                && error.contains(ProcessorOption.ANNOTATION_MANIFEST.toString())), result::describe);
         assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
 
         ManifestProcessors.Recording.reset();
@@ -183,7 +183,7 @@ class ManifestDiscoveryTest {
     @Test
     void reportsAManifestTheOptionNamesButNothingWrote() {
         Compilation.Result result = Compilation.compileRaw(TypedFixtures.minimal(),
-                List.of("-A" + ManifestRegistry.OPTION + '=' + absentManifest()));
+                List.of("-A" + ProcessorOption.ANNOTATION_MANIFEST + '=' + absentManifest()));
 
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG602.name()), result.describe());
@@ -196,7 +196,7 @@ class ManifestDiscoveryTest {
     @Test
     void reportsAnOptionThatNoPathCanSpell() {
         Compilation.Result result = Compilation.compileRaw(TypedFixtures.minimal(),
-                List.of("-A" + ManifestRegistry.OPTION + "=work/\0/annotation-manifest.json"));
+                List.of("-A" + ProcessorOption.ANNOTATION_MANIFEST + "=work/\0/annotation-manifest.json"));
 
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG602.name()), result.describe());

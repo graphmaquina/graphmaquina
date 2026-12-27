@@ -1,5 +1,8 @@
 package io.github.graphmaquina.processor.model;
 
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.VariableName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.List;
 import java.util.Optional;
 import javax.lang.model.type.TypeMirror;
@@ -13,8 +16,9 @@ import javax.lang.model.type.TypeMirror;
  * <p>A choice is no operation: it owns no identifier and opens no edge, so a candidate may also have an operation of
  * its own. Whether it runs or checks is told by its result, an {@code Outcome} or a {@code ChoiceEligibility}.</p>
  */
-public record ChoiceModel(String name, List<String> candidates, boolean check, String entityParameter,
-                          Optional<String> inputParameter, Optional<TypeMirror> inputType) {
+public record ChoiceModel(MemberName name, List<TransitionName> candidates, boolean check,
+                          VariableName entityParameter, Optional<VariableName> inputParameter,
+                          Optional<TypeMirror> inputType) {
 
     public ChoiceModel {
         candidates = List.copyOf(candidates);

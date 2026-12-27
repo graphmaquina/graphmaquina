@@ -3,11 +3,14 @@ package io.github.graphmaquina.processor;
 import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
 import io.github.graphmaquina.api.Eligibility;
-import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
+import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Check;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Transition;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.CheckModel;
+import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import io.github.graphmaquina.processor.model.OperationModel;
 import io.github.graphmaquina.processor.model.TransitionModel;
@@ -51,8 +54,6 @@ import javax.lang.model.util.ElementFilter;
  */
 final class TypedChecks {
 
-    private static final String ELIGIBILITY = Eligibility.class.getName();
-
     private final VocabularyRegistry vocabulary;
     private final Signatures signatures;
     private final Diagnostics diagnostics;
@@ -77,13 +78,13 @@ final class TypedChecks {
     List<CheckModel> read(TypeElement facade, MachineTypes types, List<ExecutableElement> declared,
             List<OperationModel> operations, List<TransitionModel> edges) {
         List<CheckModel> checks = new ArrayList<>();
-        Map<String, ExecutableElement> checked = new LinkedHashMap<>();
+        Map<TransitionName, ExecutableElement> checked = new LinkedHashMap<>();
         for (ExecutableElement method : declared) {
             Optional<AnnotationMirror> check = own(method, VocabularyKind.CHECK, facade).stream().findFirst();
             Optional<AnnotationValue> id = check.flatMap((AnnotationMirror mirror) ->
-                    annotations.find(mirror, Check.ID));
-            Optional<String> identifier = id.flatMap((AnnotationValue value) ->
-                    TypedValues.constantName(value, types.transitionsElement()));
+                    annotations.<Check>values(mirror).find(Check.ID));
+            Optional<TransitionName> identifier = id.flatMap((AnnotationValue value) ->
+                    TypedValues.transition(value, types));
             if (identifier.isEmpty()) {
                 // javac has already refused an id it could not read as a constant of this machine's own enum.
                 continue;
@@ -136,11 +137,12 @@ final class TypedChecks {
      * vocabulary that names {@code identifier}. When no operation executes that identifier, the operation the method
      * declares was refused, as {@code SG504}, {@code SG703} or an error of one of its edges, which was reported.
      */
-    boolean declaredOnAMethod(TypeElement facade, String identifier, MachineTypes types) {
+    boolean declaredOnAMethod(TypeElement facade, TransitionName identifier, MachineTypes types) {
         for (ExecutableElement method : ElementFilter.methodsIn(facade.getEnclosedElements())) {
             for (AnnotationMirror transition : own(method, VocabularyKind.TRANSITION, facade)) {
-                Optional<String> named = annotations.find(transition, Transition.ID).flatMap((AnnotationValue value) ->
-                        TypedValues.constantName(value, types.transitionsElement()));
+                Optional<TransitionName> named = annotations.<Transition>values(transition)
+                        .find(Transition.ID)
+                        .flatMap((AnnotationValue value) -> TypedValues.transition(value, types));
                 if (named.isPresent() && named.get().equals(identifier)) {
                     return true;
                 }
@@ -154,9 +156,8 @@ final class TypedChecks {
         List<AnnotationMirror> own = new ArrayList<>();
         for (AnnotationMirror mirror : vocabulary.findAll(element, kind)) {
             TypeElement declaration = (TypeElement) mirror.getAnnotationType().asElement();
-            AnnotationMirror metadata = annotations.find(declaration, GeneratedVocabulary.class).orElseThrow();
-            TypeMirror machine = TypedValues.classLiteral(annotations.value(metadata,
-                    AnnotationElement.GeneratedVocabulary.MACHINE));
+            TypeMirror machine = TypedValues.classLiteral(annotations.vocabulary(declaration).orElseThrow()
+                    .value(AnnotationElement.GeneratedVocabulary.MACHINE));
             if (machine instanceof DeclaredType declared && declared.asElement().equals(facade)) {
                 own.add(mirror);
             }
@@ -165,7 +166,7 @@ final class TypedChecks {
     }
 
     /** Whether one of {@code edges} is of {@code identifier} and carries the mark {@code kind} reads. */
-    static boolean marked(List<TransitionModel> edges, String identifier, Predicate<TransitionModel> kind) {
+    static boolean marked(List<TransitionModel> edges, TransitionName identifier, Predicate<TransitionModel> kind) {
         for (TransitionModel edge : edges) {
             if (edge.transitionId().equals(identifier) && kind.test(edge)) {
                 return true;
@@ -178,8 +179,8 @@ final class TypedChecks {
      * SG514 at {@code check} unless {@code identifier} is still unchecked: an operation or a gate has one check at
      * most.
      */
-    private boolean claims(ExecutableElement method, AnnotationMirror check, String identifier,
-            Map<String, ExecutableElement> checked) {
+    private boolean claims(ExecutableElement method, AnnotationMirror check, TransitionName identifier,
+            Map<TransitionName, ExecutableElement> checked) {
         if (!checked.containsKey(identifier)) {
             checked.put(identifier, method);
             return true;
@@ -197,7 +198,7 @@ final class TypedChecks {
      */
     private boolean repeats(ExecutableElement method, OperationModel operation, MachineTypes types) {
         List<? extends VariableElement> parameters = method.getParameters();
-        DeclaredType eligibility = signatures.declared(ELIGIBILITY, types.entity(), types.states(),
+        DeclaredType eligibility = signatures.declared(Eligibility.class, types.entity(), types.states(),
                 types.transitions());
         boolean shaped = parameters.size() == (operation.inputType().isPresent() ? 2 : 1) && !method.isVarArgs()
                 && method.getTypeParameters().isEmpty();
@@ -207,7 +208,7 @@ final class TypedChecks {
                 && signatures.same(method.getReturnType(), eligibility)) {
             return true;
         }
-        String name = method.getSimpleName().toString();
+        MemberName name = ElementNames.member(method);
         diagnostics.error(DiagnosticCode.SG513, name + " must be declared as Eligibility<" + types.entityName() + ", "
                 + types.statesName() + ", " + types.transitionsName() + "> " + name + "(" + types.entityName()
                 + operation.inputType().map((TypeMirror input) -> ", " + input).orElse("") + "), the parameters of "
@@ -221,14 +222,14 @@ final class TypedChecks {
      */
     private boolean gateShaped(ExecutableElement method, MachineTypes types) {
         List<? extends VariableElement> parameters = method.getParameters();
-        DeclaredType eligibility = signatures.declared(ELIGIBILITY, types.entity(), types.states(),
+        DeclaredType eligibility = signatures.declared(Eligibility.class, types.entity(), types.states(),
                 types.transitions());
         if ((parameters.size() == 1 || parameters.size() == 2) && !method.isVarArgs()
                 && method.getTypeParameters().isEmpty() && signatures.same(parameters.get(0).asType(), types.entity())
                 && signatures.same(method.getReturnType(), eligibility)) {
             return true;
         }
-        String name = method.getSimpleName().toString();
+        MemberName name = ElementNames.member(method);
         diagnostics.error(DiagnosticCode.SG513, name + " must be declared as Eligibility<" + types.entityName() + ", "
                 + types.statesName() + ", " + types.transitionsName() + "> " + name + "(" + types.entityName()
                 + ") or with one input after the entity, which the gate's guards read", method);
@@ -239,12 +240,11 @@ final class TypedChecks {
      * The check {@code method} declares of {@code identifier}, whose signature is that of the operation it checks, or,
      * when {@code gate}, the one it declares for the gate's guards.
      */
-    private static CheckModel model(ExecutableElement method, String identifier, boolean gate) {
+    private static CheckModel model(ExecutableElement method, TransitionName identifier, boolean gate) {
         Optional<VariableElement> input = method.getParameters().size() == 2
                 ? Optional.of(method.getParameters().get(1)) : Optional.empty();
-        return new CheckModel(method.getSimpleName().toString(), identifier,
-                method.getParameters().get(0).getSimpleName().toString(),
-                input.map((VariableElement parameter) -> parameter.getSimpleName().toString()),
+        return new CheckModel(ElementNames.member(method), identifier,
+                ElementNames.parameter(method.getParameters().get(0)), input.map(ElementNames::parameter),
                 input.map(VariableElement::asType), gate);
     }
 }

@@ -1,5 +1,8 @@
 package io.github.graphmaquina.processor.gen;
 
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.processor.model.ElementNames;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,9 +32,9 @@ import javax.lang.model.type.WildcardType;
  */
 final class TypeSource {
 
-    private final Map<String, String> roots = new LinkedHashMap<>();
-    private final Map<String, String> typeRoots = new LinkedHashMap<>();
-    private final Map<String, String> expressions = new LinkedHashMap<>();
+    private final Map<SimpleName, TypeName> roots = new LinkedHashMap<>();
+    private final Map<SimpleName, TypeName> typeRoots = new LinkedHashMap<>();
+    private final Map<SimpleName, TypeName> expressions = new LinkedHashMap<>();
 
     private TypeSource() { }
 
@@ -67,7 +70,7 @@ final class TypeSource {
         if (type.getEnclosingType().getKind() != TypeKind.NONE) {
             name = source(type.getEnclosingType()) + "." + annotations(type) + element.getSimpleName();
         } else {
-            String qualified = qualified(element);
+            String qualified = qualified(element).value();
             int separator = qualified.lastIndexOf('.') + 1;
             name = qualified.substring(0, separator) + annotations(type) + qualified.substring(separator);
         }
@@ -143,19 +146,17 @@ final class TypeSource {
      * The qualified name of {@code type} where an annotation value reads a constant of it, an expression whose
      * first identifier a field of that name would take.
      */
-    private String read(TypeElement type) {
-        String qualified = qualified(type);
-        int dot = qualified.indexOf('.');
-        expressions.putIfAbsent(dot < 0 ? qualified : qualified.substring(0, dot), qualified);
+    private TypeName read(TypeElement type) {
+        TypeName qualified = qualified(type);
+        expressions.putIfAbsent(qualified.firstSegment(), qualified);
         return qualified;
     }
 
     /** The qualified name of {@code type}, whose first segment the rendering then starts with. */
-    private String qualified(TypeElement type) {
-        String qualified = type.getQualifiedName().toString();
-        int dot = qualified.indexOf('.');
-        Map<String, String> heads = Names.packageOf(type).isUnnamed() ? typeRoots : roots;
-        heads.putIfAbsent(dot < 0 ? qualified : qualified.substring(0, dot), qualified);
+    private TypeName qualified(TypeElement type) {
+        TypeName qualified = ElementNames.type(type);
+        Map<SimpleName, TypeName> heads = ElementNames.packageOf(type).isUnnamed() ? typeRoots : roots;
+        heads.putIfAbsent(qualified.firstSegment(), qualified);
         return qualified;
     }
 }

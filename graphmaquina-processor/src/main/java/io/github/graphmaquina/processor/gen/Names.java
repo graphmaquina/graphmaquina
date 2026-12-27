@@ -1,10 +1,17 @@
 package io.github.graphmaquina.processor.gen;
 
 import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
+import io.github.graphmaquina.processor.model.ElementNames;
+import io.github.graphmaquina.processor.model.MachineTypes;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import javax.lang.model.element.Element;
@@ -45,33 +52,33 @@ final class Names {
 
     /** The single-type imports of the file, in claim order. */
     @Getter(AccessLevel.PACKAGE)
-    private final Set<String> imports = new LinkedHashSet<>();
-    private final Map<String, String> rendered = new LinkedHashMap<>();
-    private final Map<String, String> roots = new LinkedHashMap<>();
-    private final Map<String, String> typeRoots = new LinkedHashMap<>();
-    private final Map<String, String> simpleNames = new LinkedHashMap<>();
-    private final Map<String, String> expressions = new LinkedHashMap<>();
+    private final Set<TypeName> imports = new LinkedHashSet<>();
+    private final Map<TypeName, SpelledName> rendered = new LinkedHashMap<>();
+    private final Map<SimpleName, TypeName> roots = new LinkedHashMap<>();
+    private final Map<SimpleName, TypeName> typeRoots = new LinkedHashMap<>();
+    private final Map<SimpleName, TypeName> simpleNames = new LinkedHashMap<>();
+    private final Map<SimpleName, TypeName> expressions = new LinkedHashMap<>();
 
     /**
      * {@code types} maps each qualified name to the package that declares it, in the order the file claims them;
      * {@code scope} is what the generated class already sees besides its imports.
      */
-    Names(String packageName, Map<String, String> types, Scope scope) {
-        Set<String> claimed = new LinkedHashSet<>();
-        for (Map.Entry<String, String> type : types.entrySet()) {
-            String qualified = type.getKey();
-            String owner = type.getValue();
-            String simple = qualified.substring(qualified.lastIndexOf('.') + 1);
-            boolean topLevel = qualified.equals(owner.isEmpty() ? simple : owner + '.' + simple);
+    Names(PackageName packageName, Map<TypeName, PackageName> types, Scope scope) {
+        Set<SimpleName> claimed = new LinkedHashSet<>();
+        for (Map.Entry<TypeName, PackageName> type : types.entrySet()) {
+            TypeName qualified = type.getKey();
+            PackageName owner = type.getValue();
+            SimpleName simple = qualified.simpleName();
+            boolean topLevel = qualified.equals(owner.type(simple));
             if (scope.members().containsKey(simple)) {
-                render(qualified, owner, scope.members().get(simple).equals(qualified));
+                render(qualified, owner, scope.members().get(simple).filter(qualified::equals).isPresent());
             } else if (!claimed.add(simple)) {
                 render(qualified, owner, false);
             } else if (topLevel && owner.equals(packageName)) {
                 render(qualified, owner, true);
-            } else if (topLevel && owner.equals(PackageName.JAVA_LANG.value())) {
+            } else if (topLevel && owner.equals(PackageName.JAVA_LANG)) {
                 render(qualified, owner, !scope.packageTypes().test(simple));
-            } else if (owner.isEmpty() || (packageName.isEmpty() && scope.packageTypes().test(simple))) {
+            } else if (owner.isUnnamed() || (packageName.isUnnamed() && scope.packageTypes().test(simple))) {
                 render(qualified, owner, false);
             } else {
                 imports.add(qualified);
@@ -85,22 +92,20 @@ final class Names {
      * name, and whether a top-level type of its package takes a simple name.
      *
      * <p>A simple name that two different member types of the interface the class implements or of its
-     * superinterfaces take, wherever they are in that hierarchy, maps to no qualified name a type could equal, so
-     * every type of that name is written qualified. That covers two member types the class inherits from two
+     * superinterfaces take, wherever they are in that hierarchy, maps to none, so every type of that name is written
+     * qualified. That covers two member types the class inherits from two
      * interfaces, where the name resolves to neither, and one that hides another of its name from a superinterface,
      * where the name resolves to the hiding one: a qualified name is correct in both. A member type the class
      * declares itself takes its name whatever the interfaces hold.</p>
      */
-    record Scope(Map<String, String> members, Predicate<String> packageTypes) {
-
-        private static final String AMBIGUOUS = "";
+    record Scope(Map<SimpleName, Optional<TypeName>> members, Predicate<SimpleName> packageTypes) {
 
         Scope {
             members = Map.copyOf(members);
         }
 
         /**
-         * The scope of a class of {@code packageElement} that implements {@code implemented} and declares the
+         * The scope of a class of {@code packageName} that implements {@code implemented} and declares the
          * member types {@code declared}, simple name to qualified name, which hide the ones it inherits.
          *
          * <p>Whether a top-level type of the package takes a simple name is asked of {@code elements} by that
@@ -118,35 +123,33 @@ final class Names {
          * read a file named after a type it asks for, which in the unnamed package can be one that javac would not
          * read to compile the file: a file named like a type the file imports.</p>
          */
-        static Scope of(Elements elements, PackageElement packageElement, TypeElement implemented,
-                        Map<String, String> declared) {
-            Map<String, String> members = new LinkedHashMap<>();
+        static Scope of(Elements elements, PackageName packageName, TypeElement implemented,
+                        Map<SimpleName, TypeName> declared) {
+            Map<SimpleName, Optional<TypeName>> members = new LinkedHashMap<>();
             inherit(implemented, members, new LinkedHashSet<>());
-            members.putAll(declared);
-            String packageName = packageElement.getQualifiedName().toString();
-            return new Scope(members, (String simple) -> {
-                TypeElement type = elements.getTypeElement(packageName.isEmpty() ? simple : packageName + '.' + simple);
+            declared.forEach((SimpleName simple, TypeName member) -> members.put(simple, Optional.of(member)));
+            return new Scope(members, (SimpleName simple) -> {
+                TypeElement type = elements.getTypeElement(packageName.type(simple).value());
                 return type != null && type.getEnclosingElement() instanceof PackageElement owner
-                        && owner.getQualifiedName().contentEquals(packageName);
+                        && owner.getQualifiedName().contentEquals(packageName.value());
             });
         }
 
         /**
          * Every member type of {@code type} and of its superinterfaces, by simple name; a name two different ones
-         * take maps to {@code AMBIGUOUS}. An interface's member types are all public, so a class implementing it
+         * take maps to none. An interface's member types are all public, so a class implementing it
          * inherits every one it does not hide.
          */
-        private static void inherit(TypeElement type, Map<String, String> members, Set<String> visited) {
-            if (!visited.add(type.getQualifiedName().toString())) {
+        private static void inherit(TypeElement type, Map<SimpleName, Optional<TypeName>> members,
+                                    Set<TypeName> visited) {
+            if (!visited.add(ElementNames.type(type))) {
                 return;
             }
             for (Element member : type.getEnclosedElements()) {
                 if (member instanceof TypeElement nested) {
-                    String qualified = nested.getQualifiedName().toString();
-                    String previous = members.putIfAbsent(nested.getSimpleName().toString(), qualified);
-                    if (previous != null && !previous.equals(qualified)) {
-                        members.put(nested.getSimpleName().toString(), AMBIGUOUS);
-                    }
+                    members.merge(ElementNames.simple(nested), Optional.of(ElementNames.type(nested)),
+                            (Optional<TypeName> previous, Optional<TypeName> found) ->
+                                    previous.equals(found) ? previous : Optional.empty());
                 }
             }
             for (TypeMirror supertype : type.getInterfaces()) {
@@ -157,38 +160,25 @@ final class Names {
         }
     }
 
-    /** The package that declares {@code type}, the unnamed one included, however deeply the type is nested. */
-    static PackageElement packageOf(Element type) {
-        Element current = type;
-        while (!(current instanceof PackageElement)) {
-            current = current.getEnclosingElement();
-        }
-        return (PackageElement) current;
+    /** {@code types} with {@code type} claimed after the types already in it, with the package that declares it. */
+    static void claim(Map<TypeName, PackageName> types, TypeElement type) {
+        types.putIfAbsent(ElementNames.type(type), ElementNames.packageOf(type));
     }
 
-    /** {@code types} with {@code type} claimed after the types already in it, keyed by its qualified name. */
-    static void claim(Map<String, String> types, TypeElement type) {
-        types.putIfAbsent(type.getQualifiedName().toString(), packageOf(type).getQualifiedName().toString());
-    }
-
-    /** The same for a top-level type known by its qualified name only. */
-    static void claim(Map<String, String> types, TypeName topLevel) {
-        types.putIfAbsent(topLevel.value(), topLevel.topLevelPackage().value());
-    }
-
-    static void claim(Map<String, String> types, String topLevel) {
-        claim(types, new TypeName(topLevel));
+    /** The same for a top-level type known by its name only. */
+    static void claim(Map<TypeName, PackageName> types, TypeName topLevel) {
+        types.putIfAbsent(topLevel, topLevel.topLevelPackage());
     }
 
     /**
      * How the file writes the type: its simple name when that name resolves to it, its qualified name otherwise.
      *
-     * @throws IllegalArgumentException if the file never claimed {@code qualifiedName}
+     * @throws IllegalArgumentException if the file never claimed {@code type}
      */
-    String of(String qualifiedName) {
-        String name = rendered.get(qualifiedName);
+    SpelledName of(TypeName type) {
+        SpelledName name = rendered.get(type);
         if (name == null) {
-            throw new IllegalArgumentException(qualifiedName + " is not a type this file claimed");
+            throw new IllegalArgumentException(type + " is not a type this file claimed");
         }
         return name;
     }
@@ -198,21 +188,30 @@ final class Names {
      * reads: as {@link #of} writes it, noting the identifier that heads that name as one an expression reads, where
      * a field of that name would be read instead.
      *
-     * @throws IllegalArgumentException if the file never claimed {@code qualifiedName}
+     * @throws IllegalArgumentException if the file never claimed {@code type}
      */
-    String qualifier(String qualifiedName) {
-        String name = of(qualifiedName);
-        int dot = name.indexOf('.');
-        expressions.putIfAbsent(dot < 0 ? name : name.substring(0, dot), qualifiedName);
+    SpelledName qualifier(TypeName type) {
+        SpelledName name = of(type);
+        expressions.putIfAbsent(name.firstSegment(), type);
         return name;
     }
 
-    String of(TypeName type) {
-        return of(type.value());
+    SpelledName of(TypeElement type) {
+        return of(ElementNames.type(type));
     }
 
-    String qualifier(TypeName type) {
-        return qualifier(type.value());
+    SpelledName qualifier(TypeElement type) {
+        return qualifier(ElementNames.type(type));
+    }
+
+    /** An expression that reads {@code state}, a state of the machine {@code types}, from its enum. */
+    String constantExpression(MachineTypes types, StateName state) {
+        return qualifier(types.statesElement()) + "." + state;
+    }
+
+    /** An expression that reads {@code transition}, an identifier of the machine {@code types}, from its enum. */
+    String constantExpression(MachineTypes types, TransitionName transition) {
+        return qualifier(types.transitionsElement()) + "." + transition;
     }
 
     /**
@@ -228,16 +227,15 @@ final class Names {
      * Writes the type of {@code owner}, its package, by its simple name, or else by its qualified name, whose first
      * segment is a package or, for a type of the unnamed package, the top-level type it is or is nested in.
      */
-    private void render(String qualifiedName, String owner, boolean bySimpleName) {
+    private void render(TypeName type, PackageName owner, boolean bySimpleName) {
         if (bySimpleName) {
-            String simple = qualifiedName.substring(qualifiedName.lastIndexOf('.') + 1);
-            rendered.put(qualifiedName, simple);
-            simpleNames.putIfAbsent(simple, qualifiedName);
+            SimpleName simple = type.simpleName();
+            rendered.put(type, new SpelledName(simple.value()));
+            simpleNames.putIfAbsent(simple, type);
             return;
         }
-        rendered.put(qualifiedName, qualifiedName);
-        int dot = qualifiedName.indexOf('.');
-        Map<String, String> heads = owner.isEmpty() ? typeRoots : roots;
-        heads.putIfAbsent(dot < 0 ? qualifiedName : qualifiedName.substring(0, dot), qualifiedName);
+        rendered.put(type, SpelledName.of(type));
+        Map<SimpleName, TypeName> heads = owner.isUnnamed() ? typeRoots : roots;
+        heads.putIfAbsent(type.firstSegment(), type);
     }
 }

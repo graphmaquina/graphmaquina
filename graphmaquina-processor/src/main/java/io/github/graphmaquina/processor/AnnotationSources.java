@@ -13,6 +13,8 @@ import com.sun.source.tree.VariableTree;
 import com.sun.source.util.TreePath;
 import com.sun.source.util.Trees;
 import io.github.graphmaquina.codegen.SharedTypeNames;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.processor.model.ElementNames;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -40,6 +42,12 @@ final class AnnotationSources {
 
     /** The exact source expression, its compilation unit and its start offset for declaration-order comparisons. */
     record Location(CompilationUnitTree unit, Tree tree, long start) { }
+
+    /**
+     * The element whose name an annotation with one argument may leave out (JLS 9.7.3), in which a container holds the
+     * annotations it stands for (JLS 9.6.3) and {@code @Repeatable} names the container.
+     */
+    private static final MemberName VALUE = new MemberName("value");
 
     /** Null when no {@code Trees} is available to the processor (see {@code Diagnostics.treesOf}). */
     private final Trees trees;
@@ -100,7 +108,7 @@ final class AnnotationSources {
         private void bindRepeated(AnnotationMirror container) {
             for (Map.Entry<? extends ExecutableElement, ? extends AnnotationValue> entry
                     : container.getElementValues().entrySet()) {
-                if (!entry.getKey().getSimpleName().contentEquals("value")
+                if (!entry.getKey().getSimpleName().contentEquals(VALUE.value())
                         || !(entry.getValue().getValue() instanceof List<?> values)) {
                     continue;
                 }
@@ -122,7 +130,7 @@ final class AnnotationSources {
                         && type.getQualifiedName().contentEquals(SharedTypeNames.REPEATABLE.value())) {
                     for (Map.Entry<? extends ExecutableElement, ? extends AnnotationValue> entry
                             : meta.getElementValues().entrySet()) {
-                        if (entry.getKey().getSimpleName().contentEquals("value")
+                        if (entry.getKey().getSimpleName().contentEquals(VALUE.value())
                                 && entry.getValue().getValue() instanceof DeclaredType declared
                                 && declared.asElement().equals(container.getAnnotationType().asElement())) {
                             return true;
@@ -134,21 +142,21 @@ final class AnnotationSources {
         }
 
         private void bindAnnotation(AnnotationMirror mirror, AnnotationTree tree) {
-            Map<String, ExpressionTree> arguments = new HashMap<>();
+            Map<MemberName, ExpressionTree> arguments = new HashMap<>();
             for (ExpressionTree argument : tree.getArguments()) {
                 if (argument instanceof AssignmentTree assignment) {
                     if (assignment.getVariable() instanceof IdentifierTree identifier) {
-                        arguments.put(identifier.getName().toString(), assignment.getExpression());
+                        arguments.put(new MemberName(identifier.getName().toString()), assignment.getExpression());
                     }
                 } else {
-                    arguments.put("value", argument);
+                    arguments.put(VALUE, argument);
                 }
             }
             Map<AnnotationValue, Location> values = new IdentityHashMap<>();
             annotations.put(mirror, values);
             for (Map.Entry<? extends ExecutableElement, ? extends AnnotationValue> entry
                     : mirror.getElementValues().entrySet()) {
-                ExpressionTree expression = arguments.get(entry.getKey().getSimpleName().toString());
+                ExpressionTree expression = arguments.get(ElementNames.member(entry.getKey()));
                 if (expression != null) {
                     bindValue(values, entry.getValue(), expression);
                 }

@@ -1,10 +1,15 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
+import io.github.graphmaquina.processor.model.MachineTypes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 import javax.lang.model.element.AnnotationValue;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
@@ -23,13 +28,23 @@ final class TypedValues {
     private TypedValues() { }
 
     /**
-     * The enum constant {@code value} holds.
+     * The constant of {@code type}, an enum of the library, that {@code value} holds.
+     *
+     * @throws IllegalArgumentException if the element it comes from is not declared with an enum type, or if
+     *     {@code type} has no such constant
+     */
+    static <E extends Enum<E>> E enumConstant(AnnotationValue value, Class<E> type) {
+        return Enum.valueOf(type, constantName(value).value());
+    }
+
+    /**
+     * The name of the enum constant {@code value} holds.
      *
      * @throws IllegalArgumentException if the element it comes from is not declared with an enum type
      */
-    static VariableElement enumConstant(AnnotationValue value) {
+    static MemberName constantName(AnnotationValue value) {
         if (value.getValue() instanceof VariableElement constant) {
-            return constant;
+            return new MemberName(constant.getSimpleName().toString());
         }
         throw new IllegalArgumentException("the annotation value " + value + " is not an enum constant");
     }
@@ -55,32 +70,46 @@ final class TypedValues {
     }
 
     /**
-     * The name of the constant {@code value} holds, and empty when it holds anything else or a constant of
-     * another enum. The enum is compared by identity, not by name, so a constant only names a state or an
-     * identifier of the machine that declares {@code declaring}; javac has already refused what this returns
-     * empty for, and no code wraps that refusal in one of its own.
+     * The state of {@code machine} that {@code value} holds, and empty when it holds anything else or a constant of
+     * another enum. The enum is compared by identity, not by name, so a constant only names a state of the machine
+     * that declares it; javac has already refused what this returns empty for, and no code wraps that refusal in one
+     * of its own.
      */
-    static Optional<String> constantName(AnnotationValue value, TypeElement declaring) {
-        if (!(value.getValue() instanceof VariableElement)) {
-            return Optional.empty();
-        }
-        VariableElement constant = enumConstant(value);
-        return constant.getEnclosingElement().equals(declaring)
-                ? Optional.of(constant.getSimpleName().toString())
-                : Optional.empty();
+    static Optional<StateName> state(AnnotationValue value, MachineTypes machine) {
+        return constant(value, machine.statesElement(), StateName::new);
     }
 
-    /**
-     * The names of every constant of an array element, and empty when one of them is not one of {@code declaring}'s.
-     */
-    static Optional<List<String>> constantNames(List<AnnotationValue> values, TypeElement declaring) {
-        List<String> names = new ArrayList<>();
+    /** The states of an array element, and empty when one of its values is not a state of {@code machine}. */
+    static Optional<List<StateName>> states(List<AnnotationValue> values, MachineTypes machine) {
+        return constants(values, machine.statesElement(), StateName::new);
+    }
+
+    /** The identifier of {@code machine} that {@code value} holds, read as {@link #state} reads a state. */
+    static Optional<TransitionName> transition(AnnotationValue value, MachineTypes machine) {
+        return constant(value, machine.transitionsElement(), TransitionName::new);
+    }
+
+    /** The identifiers of an array element, and empty when one of its values is not one of {@code machine}. */
+    static Optional<List<TransitionName>> transitions(List<AnnotationValue> values, MachineTypes machine) {
+        return constants(values, machine.transitionsElement(), TransitionName::new);
+    }
+
+    private static <N> Optional<N> constant(AnnotationValue value, TypeElement declaring,
+            Function<String, N> fromText) {
+        return value.getValue() instanceof VariableElement constant
+                && constant.getEnclosingElement().equals(declaring)
+                ? Optional.of(fromText.apply(constant.getSimpleName().toString())) : Optional.empty();
+    }
+
+    private static <N> Optional<List<N>> constants(List<AnnotationValue> values, TypeElement declaring,
+            Function<String, N> fromText) {
+        List<N> names = new ArrayList<>();
         for (AnnotationValue value : values) {
-            Optional<String> name = constantName(value, declaring);
-            if (name.isEmpty()) {
+            Optional<N> read = constant(value, declaring, fromText);
+            if (read.isEmpty()) {
                 return Optional.empty();
             }
-            names.add(name.get());
+            names.add(read.get());
         }
         return Optional.of(List.copyOf(names));
     }
