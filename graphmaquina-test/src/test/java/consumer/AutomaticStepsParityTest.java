@@ -42,8 +42,8 @@ class AutomaticStepsParityTest {
     /** An attempt whose only candidate, FINISH, was refused by its guard {@code open}. */
     private static Outcome.Ignored<Entity, State, Id> blocked() {
         return new Outcome.Ignored<>(ENTITY, State.READY, IgnoreReason.NO_CANDIDATE_ADMITTED,
-                List.of(new Eligibility.Ineligible<>(ENTITY, State.READY, Id.FINISH, "not yet", RejectionKind.GUARD,
-                        Optional.of(OPEN_GUARD))));
+                List.of(new Eligibility.Ineligible<>(ENTITY, State.READY, Id.FINISH, Reason.NOT_YET.text(),
+                        RejectionKind.GUARD, Optional.of(OPEN_GUARD))));
     }
 
     private static AutomaticStep.Done done(Outcome<?, ?, ?> outcome) {

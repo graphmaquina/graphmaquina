@@ -8,6 +8,7 @@ final class Reported {
     static final String NONE = "none";
     static final String NO_CAUSE = "no cause";
     static final String AN_EXCEPTION = "an exception";
+    static final String COMPLETED = "completed";
     static final String COMPLETED_NORMALLY = "completed normally";
     static final String NORMAL_RESULT = "normal result";
     static final String WAIT_EXPIRED = "test wait expired";

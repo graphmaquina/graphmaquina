@@ -3,6 +3,7 @@ package consumer;
 import static consumer.GraphAssertionErrors.assertFailure;
 import static io.github.graphmaquina.api.WatchCondition.allIn;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.FIRST_GUARD;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.SEND_SHIPMENT_ACTION;
 import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -26,7 +27,6 @@ import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
-import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.GraphAssertionError;
@@ -35,6 +35,7 @@ import io.github.graphmaquina.test.RecordedTransition;
 import io.github.graphmaquina.test.RecordedTransitionsAssert;
 import io.github.graphmaquina.test.TransitionRecorder;
 import io.github.graphmaquina.test.fixtures.EntityId;
+import io.github.graphmaquina.test.fixtures.Policy;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -383,7 +384,7 @@ class TransitionRecorderTest {
         complete(recorder, TWINS, new Outcome.Applied<>(twin, Flag.OFF, TwinId.ADVANCE, Flag.ON, List.of(), List.of()));
         RecordedTransitionsAssert view = recorder.assertRecorded();
         assertTrue(assertThrows(IllegalArgumentException.class, () -> view.forEntity(TWINS, twin))
-                .getMessage().startsWith("outcome does not belong to the machine: states"));
+                .getMessage().startsWith(CheckedSubject.OUTCOME.notOfTheMachine(Property.STATES)));
     }
 
     // --- concurrent calls ---------------------------------------------------------------------------
@@ -655,9 +656,9 @@ class TransitionRecorderTest {
     private static MachineRegistry registry(MachineObserver... observers) {
         GraphDefinition<Shipment, ShipmentStatus, Sending> shipments = StateGraph.define(SHIPMENTS)
                 .initial(ShipmentStatus.OPEN).terminal(ShipmentStatus.SENT)
-                .statePolicy(ShipmentStatus.OPEN, "an open shipment only sends")
+                .statePolicy(ShipmentStatus.OPEN, Policy.UNREAD.text())
                 .transition(Sending.SEND, ShipmentStatus.OPEN, ShipmentStatus.SENT)
-                    .action(new ActionName("SendShipment"),
+                    .action(SEND_SHIPMENT_ACTION,
                             (TransitionContext<Shipment, ShipmentStatus, Sending> ctx) -> ActionOutcome.ok())
                     .endTransition()
                 .watch(ShipmentStatus.OPEN, PARCELS, Shipment::parcels, Parcel::shipment)
@@ -666,7 +667,7 @@ class TransitionRecorderTest {
                 .build();
         GraphDefinition<Parcel, ParcelStatus, Loading> parcels = StateGraph.define(PARCELS)
                 .initial(ParcelStatus.LOADING).terminal(ParcelStatus.LOADED)
-                .statePolicy(ParcelStatus.LOADING, "a loading parcel only loads")
+                .statePolicy(ParcelStatus.LOADING, Policy.UNREAD.text())
                 .transition(Loading.LOAD, ParcelStatus.LOADING, ParcelStatus.LOADED).endTransition()
                 .build();
         MachineRegistry.Builder builder = MachineRegistry.builder()

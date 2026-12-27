@@ -620,7 +620,7 @@ class ControlledAsyncTest {
     @Test
     @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void aFailedInvocationWithAnExceptionARuleListsKeepsItsKindAndItsIdentity() {
-        ServiceUnavailableException down = new ServiceUnavailableException("provider down");
+        ServiceUnavailableException down = new ServiceUnavailableException(Reason.PROVIDER_DOWN.text());
         ControlledAsyncAction<Ticket, TicketState, TicketChange> publish = ControlledAsyncAction.create();
         MachineRegistry registry = PublicationFixture.registry(PublicationFixture.asyncGraph(publish));
         try (registry; publish) {

@@ -95,7 +95,7 @@ class FlowAssertionsTest {
         assertNotSame(shipped.flow().get(Parcels.TRACKING).orElseThrow(), equal);
         OutcomeAssert.assertThat(shipped).flow()
                 .hasValue(Parcels.TRACKING, equal)
-                .hasValue(FlowKey.visible("tracking", String.class), Parcels.TRACKING_NUMBER);
+                .hasValue(FlowKey.visible(Parcels.TRACKING.name(), Parcels.TRACKING.type()), Parcels.TRACKING_NUMBER);
     }
 
     @Test

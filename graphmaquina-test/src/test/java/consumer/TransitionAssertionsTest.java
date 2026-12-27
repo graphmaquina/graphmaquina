@@ -184,10 +184,11 @@ class TransitionAssertionsTest {
 
     @Test
     void theActionNameIsComparedExactly() {
+        ActionName capitalized = new ActionName("Prepare");
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
-                        .transition(State.NEW, Id.PREPARE).hasActionNamed(new ActionName("Prepare")));
-        assertFailure(error, PREPARE, Property.ACTION, Optional.of(new ActionName("Prepare")),
+                        .transition(State.NEW, Id.PREPARE).hasActionNamed(capitalized));
+        assertFailure(error, PREPARE, Property.ACTION, Optional.of(capitalized),
                 Optional.of(PREPARE_ACTION));
     }
 

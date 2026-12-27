@@ -173,7 +173,7 @@ class ProbeTest {
                         context.cascade(TestDomain.KEY, child, Id.PREPARE);
                     }
                     return ActionOutcome.ok();
-                }).afterCommit(new HookName("hook"), entity -> {
+                }).afterCommit(later.name(), entity -> {
                     if (entity == root) {
                         throw boom;
                     }
@@ -262,7 +262,7 @@ class ProbeTest {
 
     @Test
     void aThrownResponseIsThrownByIdentity() {
-        IllegalStateException boom = new IllegalStateException("audit is down");
+        IllegalStateException boom = new IllegalStateException(Reason.AUDIT_DOWN.text());
         HookProbe<Entity> hook = HookProbe.<Entity>create(AUDIT_HOOK, CallTrace.create()).thenThrow(boom);
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
                 () -> hook.accept(entity(State.READY)));
@@ -272,7 +272,7 @@ class ProbeTest {
     @Test
     void aGuardThatThrowsAbortsWithTheVeryExceptionItWasGiven() {
         CallTrace trace = CallTrace.create();
-        IllegalStateException boom = new IllegalStateException("cannot decide");
+        IllegalStateException boom = new IllegalStateException(Reason.CANNOT_DECIDE.text());
         GuardProbe<Entity, State, Id> first =
                 GuardProbe.<Entity, State, Id>create(FIRST_GUARD, trace).thenThrow(boom);
         ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create(PREPARE_ACTION, trace)
@@ -286,7 +286,7 @@ class ProbeTest {
 
     @Test
     void theSideEffectRunsForAThrowingResponseButNotForAMissingOne() {
-        IllegalStateException boom = new IllegalStateException("audit is down");
+        IllegalStateException boom = new IllegalStateException(Reason.AUDIT_DOWN.text());
         List<Entity> seen = new ArrayList<>();
         HookProbe<Entity> hook = HookProbe.<Entity>create(AUDIT_HOOK, CallTrace.create())
                 .thenThrow(boom).onCall(seen::add);
@@ -324,7 +324,7 @@ class ProbeTest {
     @Test
     void aGuardSideEffectRunsForEveryAnsweredCallIncludingAThrowingOne() {
         CallTrace trace = CallTrace.create();
-        IllegalStateException boom = new IllegalStateException("cannot decide");
+        IllegalStateException boom = new IllegalStateException(Reason.CANNOT_DECIDE.text());
         List<Map.Entry<Entity, State>> seen = new ArrayList<>();
         GuardProbe<Entity, State, Id> first = GuardProbe.<Entity, State, Id>create(FIRST_GUARD, trace)
                 .thenReturn(GuardResult.pass())
@@ -596,7 +596,7 @@ class ProbeTest {
     @Test
     void aScriptedFailureKeepsItsKindAndAScriptedExceptionItsIdentity() {
         CallTrace trace = CallTrace.create();
-        ServiceUnavailableException down = new ServiceUnavailableException("provider down");
+        ServiceUnavailableException down = new ServiceUnavailableException(Reason.PROVIDER_DOWN.text());
         ActionProbe<Ticket, TicketState, TicketChange> publish =
                 ActionProbe.<Ticket, TicketState, TicketChange>create(PUBLISH_ACTION, trace)
                         .thenReturn(ActionOutcome.failed(PublicationFailures.Rejected.class,

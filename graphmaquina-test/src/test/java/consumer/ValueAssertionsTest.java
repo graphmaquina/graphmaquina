@@ -399,7 +399,8 @@ class ValueAssertionsTest {
     @Test
     void aThrowableReportedAsTheActualValueIsChainedAsTheCause() {
         RuntimeException thrown = deepInsideTheAction();
-        GraphAssertionError error = new GraphAssertionError(ENTITY, FixedProperty.OUTCOME, "normal result", thrown);
+        GraphAssertionError error = new GraphAssertionError(ENTITY, FixedProperty.OUTCOME, Reported.NORMAL_RESULT,
+                thrown);
         assertSame(thrown, error.actual());
         assertSame(thrown, error.getCause());
         StringWriter printed = new StringWriter();

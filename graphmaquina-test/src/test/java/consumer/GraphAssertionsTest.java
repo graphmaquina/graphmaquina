@@ -24,6 +24,7 @@ import io.github.graphmaquina.test.GraphAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.fixtures.AutomaticDomain;
 import io.github.graphmaquina.test.fixtures.EntityId;
+import io.github.graphmaquina.test.fixtures.Policy;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -599,7 +600,7 @@ class GraphAssertionsTest {
     private static GraphDefinition<String, WatchState, WatchId> graphWithAWatch() {
         return StateGraph.define(MachineKey.of(String.class, WatchState.class, WatchId.class))
                 .initial(WatchState.WAITING).terminal(WatchState.DONE)
-                .statePolicy(WatchState.WAITING, "waiting")
+                .statePolicy(WatchState.WAITING, Policy.UNREAD.text())
                 .transition(WatchId.FINISH, WatchState.WAITING, WatchState.DONE).endTransition()
                 .watch(WatchState.WAITING, TestDomain.KEY, owner -> List.<Entity>of(),
                         peer -> Optional.of(EntityId.OWNER.text()))

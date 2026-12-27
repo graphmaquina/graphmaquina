@@ -186,7 +186,7 @@ class AutomaticOutcomeAssertionsTest {
                 withSteps(entity, done(entity, blockedAttempt(entity)))).automaticBlock();
         blocked.hasReason(IgnoreReason.NO_CANDIDATE_ADMITTED);
         blocked.rejections().hasSize(1).single().isIneligible().isRejectedByGuardNamed(OPEN_GUARD)
-                .hasReason("not yet").transition(Id.FINISH).from(State.READY);
+                .hasReason(Reason.NOT_YET.text()).transition(Id.FINISH).from(State.READY);
     }
 
     @Test
@@ -459,8 +459,8 @@ class AutomaticOutcomeAssertionsTest {
     /** An attempt whose only candidate, FINISH, was refused by its guard {@code open}. */
     private static Outcome.Ignored<Entity, State, Id> blockedAttempt(Entity entity) {
         return new Outcome.Ignored<>(entity, State.READY, IgnoreReason.NO_CANDIDATE_ADMITTED,
-                List.of(new Eligibility.Ineligible<>(entity, State.READY, Id.FINISH, "not yet", RejectionKind.GUARD,
-                        Optional.of(OPEN_GUARD))));
+                List.of(new Eligibility.Ineligible<>(entity, State.READY, Id.FINISH, Reason.NOT_YET.text(),
+                        RejectionKind.GUARD, Optional.of(OPEN_GUARD))));
     }
 
     private static AutomaticStep.Done done(Object entity, Outcome<?, ?, ?> outcome) {

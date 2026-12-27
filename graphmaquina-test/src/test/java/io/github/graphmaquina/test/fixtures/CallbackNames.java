@@ -7,8 +7,7 @@ import io.github.graphmaquina.name.HookName;
 
 /**
  * The names that more than one test, or a test and its fixture, give a callback. The type of each one says what it
- * names, so an action's name cannot stand where a guard's belongs; where the DSL or a probe takes a label, a test
- * passes {@code value()}. A name only one test file knows stays in that file.
+ * names, so an action's name cannot stand where a guard's belongs. A name only one test file knows stays in that file.
  */
 public final class CallbackNames {
 
@@ -17,6 +16,8 @@ public final class CallbackNames {
     public static final ActionName PUBLISH_ACTION = new ActionName("publish");
     public static final ActionName ADVANCE_ACTION = new ActionName("advance");
     public static final ActionName CLOSE_ACTION = new ActionName("close");
+    public static final ActionName FLIP_ACTION = new ActionName("flip");
+    public static final ActionName SEND_SHIPMENT_ACTION = new ActionName("SendShipment");
 
     /** An action no test machine declares, for the assertions that must not find it. */
     public static final ActionName UNDECLARED_ACTION = new ActionName("audit");

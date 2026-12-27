@@ -1,6 +1,7 @@
 package consumer;
 
 import static consumer.GraphAssertionErrors.assertFailure;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.FLIP_ACTION;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.UNDECLARED_ACTION;
 import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
@@ -55,7 +56,6 @@ import org.junit.jupiter.api.Test;
  */
 class RecordAssertionsTest {
 
-    private static final ActionName FLIP_ACTION = new ActionName("flip");
     private static final ActionName STICK_TAG = new ActionName("StickTag");
     private static final ActionName SEAL_BOX = new ActionName("SealBox");
     private static final ActionName DROP_BOX = new ActionName("DropBox");
@@ -334,7 +334,7 @@ class RecordAssertionsTest {
         Other other = new Other(EntityId.STRANGER.text());
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> CheckedTypes.record(TestDomain.KEY, foreign(other)));
-        assertEquals(notOfTheMachine(Property.KEY, TestDomain.KEY, OTHERS), error.getMessage());
+        assertEquals(CheckedSubject.RECORD.notOfTheMachine(Property.KEY, TestDomain.KEY, OTHERS), error.getMessage());
     }
 
     @Test
@@ -347,7 +347,8 @@ class RecordAssertionsTest {
                 State.NEW, Id.PREPARE, State.READY, TransitionKind.MOVE, Optional.empty(), 0);
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> CheckedTypes.record(TestDomain.KEY, corrupt));
-        assertEquals(notOfTheMachine(Property.ENTITY, Entity.class, corrupt.entity()), error.getMessage());
+        assertEquals(CheckedSubject.RECORD.notOfTheMachine(Property.ENTITY, Entity.class, corrupt.entity()),
+                error.getMessage());
     }
 
     @Test
@@ -360,7 +361,8 @@ class RecordAssertionsTest {
                 Optional.empty(), 0);
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> CheckedTypes.record(TestDomain.KEY, corrupt));
-        assertEquals(notOfTheMachine(Property.STATES, State.class, List.of(Flag.OFF, Flag.ON)), error.getMessage());
+        assertEquals(CheckedSubject.RECORD.notOfTheMachine(Property.STATES, State.class, List.of(Flag.OFF, Flag.ON)),
+                error.getMessage());
     }
 
     @Test
@@ -373,7 +375,8 @@ class RecordAssertionsTest {
                 Optional.empty(), 0);
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> CheckedTypes.record(TestDomain.KEY, corrupt));
-        assertEquals(notOfTheMachine(Property.TRANSITIONS, Id.class, Switch.FLIP), error.getMessage());
+        assertEquals(CheckedSubject.RECORD.notOfTheMachine(Property.TRANSITIONS, Id.class, Switch.FLIP),
+                error.getMessage());
     }
 
     // --- a subject built by hand may hold a null element --------------------------------------------
@@ -863,11 +866,6 @@ class RecordAssertionsTest {
         return new ActionRecord(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY, PREPARE_ACTION,
                 1,
                 status);
-    }
-
-    /** The answer about a record whose {@code part} is {@code actual} where the machine's key names {@code expected}. */
-    private static String notOfTheMachine(Property part, Object expected, Object actual) {
-        return "record does not belong to the machine: " + part + " expected " + expected + " but was " + actual;
     }
 
     private static void assertEntryMiss(JournalAssert view, Entity entity, State from, Id transition, State to,

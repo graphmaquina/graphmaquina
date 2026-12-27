@@ -111,9 +111,9 @@ class ProbeInputTest {
             CallTrace trace = CallTrace.create();
             ActionProbe<Entity, State, Id> work = ActionProbe.create(WORK_ACTION, trace);
             if (throwing) {
-                work.thenThrow(new IllegalStateException("unavailable"));
+                work.thenThrow(new IllegalStateException(Reason.UNAVAILABLE.text()));
             } else {
-                work.thenReturn(ActionOutcome.failed("unavailable"));
+                work.thenReturn(ActionOutcome.failed(Reason.UNAVAILABLE.text()));
             }
             ActionProbe<Entity, State, Id> recovery =
                     ActionProbe.<Entity, State, Id>create(RECOVER_ACTION, trace).thenReturn(ActionOutcome.ok());
