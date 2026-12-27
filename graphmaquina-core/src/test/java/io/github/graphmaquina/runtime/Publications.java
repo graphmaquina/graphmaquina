@@ -12,12 +12,14 @@ import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketChange;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketState;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.CallbackName;
-import java.util.LinkedHashMap;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 
 /**
  * What the typed-recovery tests of this package share about the publication machine of {@link RecoveryFixtures}: the
@@ -57,17 +59,26 @@ final class Publications {
         return " after " + writes + " write(s)";
     }
 
+    /** The member of an edge that declares IllegalStateException, as a scenario calls it. */
+    @Getter
+    @RequiredArgsConstructor
+    enum Declaration {
+        RULE("rule"), FAILS_ON("failsOn");
+
+        private final String label;
+    }
+
     /**
      * PUBLISH over IllegalStateException, declared in a recovery rule to SCHEDULE_RETRY or in failsOn; either way
-     * with an onFailure. The keys are the scenario names.
+     * with an onFailure.
      */
-    static Map<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> overIllegalState() {
-        Map<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> configurations =
-                new LinkedHashMap<>();
-        configurations.put("rule", (TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
+    static Map<Declaration, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> overIllegalState() {
+        Map<Declaration, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> configurations =
+                new EnumMap<>(Declaration.class);
+        configurations.put(Declaration.RULE, (TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
                 publish.recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                         IllegalStateException.class).onFailure(TicketChange.MARK_INTEGRATION_FAILED));
-        configurations.put("failsOn", (TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
+        configurations.put(Declaration.FAILS_ON, (TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
                 publish.failsOn(IllegalStateException.class).onFailure(TicketChange.MARK_INTEGRATION_FAILED));
         return configurations;
     }

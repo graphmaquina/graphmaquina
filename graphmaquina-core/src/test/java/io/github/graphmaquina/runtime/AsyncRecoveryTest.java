@@ -41,6 +41,7 @@ import io.github.graphmaquina.fixtures.RecoveryFixtures.Ticket;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketChange;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketState;
 import io.github.graphmaquina.fixtures.Sneaky;
+import io.github.graphmaquina.runtime.Publications.Declaration;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -125,12 +126,11 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
     /** {@link #routed}, followed by whether the recovery action received {@code input}. */
     private String recovered(Ticket ticket, Object input, Throwable thrown,
                              Outcome<Ticket, TicketState, TicketChange> outcome) {
-        Object got = outcome.asFailed()
-                .map((Outcome.Failed<Ticket, TicketState, TicketChange> failed) ->
-                        received.get(new Recovery(ticket.id, failed.failureTransition())))
-                .orElse(null);
+        Optional<Object> got = outcome.asFailed()
+                .flatMap((Outcome.Failed<Ticket, TicketState, TicketChange> failed) -> received.getOrDefault(
+                        new Recovery(ticket, failed.failureTransition()), Optional.empty()));
         return routed(ticket, thrown, outcome) + "; its recovery got "
-                + (got == input ? "the call's input" : String.valueOf(got));
+                + (got.isPresent() && got.get() == input ? "the call's input" : String.valueOf(got));
     }
 
     /**
@@ -189,8 +189,22 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
         }
     }
 
+    /** What a wrapper without a cause says. */
+    private static final String NOTHING_TO_UNWRAP = "nothing to unwrap";
+
     /** What a failure of the returned-failure routing table says, whatever its kind. */
     private static final String PROVIDER_REFUSED = "provider refused";
+
+    /** What holds the failure that the action of PUBLISH lets out, as a scenario calls it. */
+    @RequiredArgsConstructor
+    private enum Wrapper {
+        NONE("a bare exception"), COMPLETION("a CompletionException"), EXECUTION("an ExecutionException"),
+        /** A CompletionException around an ExecutionException. */
+        NESTED("nested wrappers"),
+        COMPLETION_SUBCLASS("a CompletionException subclass"), EXECUTION_SUBCLASS("an ExecutionException subclass");
+
+        private final String label;
+    }
 
     /** How PUBLISH hands over the failure of a row, through the async facade. */
     @RequiredArgsConstructor
@@ -204,8 +218,14 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
      * One literal row of the returned-failure routing table, with the state and route expected independently of the
      * selector implementation.
      */
-    private record ReturnedCase(String name, Class<? extends FailureKind> kind, boolean fallback,
-                                TicketChange route, TicketState state) { }
+    private record ReturnedCase(Class<? extends FailureKind> kind, boolean fallback,
+                                TicketChange route, TicketState state) {
+
+        /** The kind that PUBLISH returns and whether the edge has a fallback, as a scenario calls them. */
+        private String label() {
+            return (kind == null ? "untyped" : kind.getSimpleName()) + (fallback ? " with" : " without") + " fallback";
+        }
+    }
 
     /**
      * The whole returned-failure routing table through the async facade: synchronous, already completed and pending
@@ -224,21 +244,19 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
 
     private static List<ReturnedCase> returnedCases() {
         return List.of(
-                new ReturnedCase("untyped with fallback", null, true,
-                        TicketChange.MARK_INTEGRATION_FAILED, TicketState.INTEGRATION_FAILED),
-                new ReturnedCase("untyped without fallback", null, false, null, TicketState.READY),
-                new ReturnedCase("known with fallback", PublicationFailures.Rejected.class, true,
+                new ReturnedCase(null, true, TicketChange.MARK_INTEGRATION_FAILED, TicketState.INTEGRATION_FAILED),
+                new ReturnedCase(null, false, null, TicketState.READY),
+                new ReturnedCase(PublicationFailures.Rejected.class, true,
                         TicketChange.RECORD_REJECTION, TicketState.REJECTED_BY_PROVIDER),
-                new ReturnedCase("known without fallback", PublicationFailures.Rejected.class, false,
+                new ReturnedCase(PublicationFailures.Rejected.class, false,
                         TicketChange.RECORD_REJECTION, TicketState.REJECTED_BY_PROVIDER),
-                new ReturnedCase("unknown with fallback", PublicationFailures.Unavailable.class, true,
+                new ReturnedCase(PublicationFailures.Unavailable.class, true,
                         TicketChange.MARK_INTEGRATION_FAILED, TicketState.INTEGRATION_FAILED),
-                new ReturnedCase("unknown without fallback", PublicationFailures.Unavailable.class, false,
-                        null, TicketState.READY));
+                new ReturnedCase(PublicationFailures.Unavailable.class, false, null, TicketState.READY));
     }
 
     private void assertTheRowOnThePath(ReturnedCase row, StagePath path) throws Exception {
-        String scenario = row.name() + ", " + path.label;
+        String scenario = row.label() + ", " + path.label;
         Ticket ticket = new Ticket(scenario);
         Request input = new Request(scenario);
         ActionOutcome result = row.kind() == null ? ActionOutcome.failed(PROVIDER_REFUSED)
@@ -298,7 +316,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
                 transport.getCause(), scenario);
         assertEquals(PROVIDER_REFUSED, error.reason(), scenario);
         assertSame(null, error.getCause(), scenario);
-        assertEquals(List.of("publish FAILED"), journal(error), scenario);
+        assertEquals(List.of(ActionEnd.failed(PUBLISH_ACTION)), ActionEnd.of(error.journal()), scenario);
         assertEquals(logged(PUBLISH_ACTION), ticket.calls, scenario);
         assertEquals(0, ticket.stateWrites, scenario);
     }
@@ -314,7 +332,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
         assertEquals(Optional.ofNullable(row.kind()), failed.failureKind(), scenario);
         assertEquals(Optional.empty(), failed.cause(), scenario);
         assertEquals(PROVIDER_REFUSED, failed.reason(), scenario);
-        assertSame(input, received.get(new Recovery(ticket.id, row.route())), scenario);
+        assertSame(input, received.get(new Recovery(ticket, row.route())).orElse(null), scenario);
         assertEquals(1, ticket.stateWrites, scenario);
         assertEquals(1, outcome.records().size(), scenario);
         assertEquals(row.route(), outcome.records().getFirst().transition(), scenario);
@@ -390,6 +408,32 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
         assertEquals(logged(PUBLISH_ACTION), root.calls);
     }
 
+    /** What the action of PUBLISH is and, when it throws, where, as a scenario calls it. */
+    @RequiredArgsConstructor
+    private enum ActionForm {
+        SYNC("sync action"), ASYNC("async action"),
+        SYNC_THROWS("sync action throws"), ASYNC_THROWS("async action throws"), STAGE_FAILS("async stage fails");
+
+        private final String label;
+
+        private Route over(CallPath path) { return new Route(this, path); }
+    }
+
+    /** How the call is made, as a scenario calls it; in the last way, the stage ends while the facade's call waits. */
+    @RequiredArgsConstructor
+    private enum CallPath {
+        DIRECT("direct call"), FACADE("async facade"), FACADE_WAITING("while the facade's call waits");
+
+        private final String label;
+    }
+
+    /** An action of PUBLISH and the way its call is made. */
+    private record Route(ActionForm form, CallPath path) {
+        private String label() {
+            return form.label + ", " + path.label;
+        }
+    }
+
     /**
      * A returned failure kind selects its rule on every path: a synchronous action and an asynchronous one whose stage
      * is already complete, called directly; and both through the async facade, the asynchronous stage completing
@@ -410,25 +454,25 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
                                     (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
                                     CompletableFuture.completedFuture(ActionOutcome.failed(
                                             PublicationFailures.Rejected.class, CONTENT_REFUSED))));
-            Map<String, Publication> paths = new LinkedHashMap<>();
-            paths.put("sync action, direct call", (Ticket ticket, Request input) ->
+            Map<Route, Publication> paths = new LinkedHashMap<>();
+            paths.put(ActionForm.SYNC.over(CallPath.DIRECT), (Ticket ticket, Request input) ->
                     machine(tickets(sync)).execute(ticket, TicketChange.PUBLISH, input));
-            paths.put("async action, direct call", (Ticket ticket, Request input) ->
+            paths.put(ActionForm.ASYNC.over(CallPath.DIRECT), (Ticket ticket, Request input) ->
                     machine(tickets(async)).execute(ticket, TicketChange.PUBLISH, input));
-            paths.put("sync action, async facade", (Ticket ticket, Request input) ->
+            paths.put(ActionForm.SYNC.over(CallPath.FACADE), (Ticket ticket, Request input) ->
                     viaFacade(machine(tickets(sync)), ticket, input));
-            paths.put("async action completed while the facade's call waits", (Ticket ticket, Request input) ->
+            paths.put(ActionForm.ASYNC.over(CallPath.FACADE_WAITING), (Ticket ticket, Request input) ->
                     publishLater(ticket, input, RecoveryFixtures::exampleRules,
                             (CompletableFuture<ActionOutcome> stage) -> stage.complete(
                                     ActionOutcome.failed(PublicationFailures.Rejected.class, CONTENT_REFUSED))));
             List<String> ends = new ArrayList<>();
             List<String> expected = new ArrayList<>();
-            for (Map.Entry<String, Publication> path : paths.entrySet()) {
-                Ticket ticket = new Ticket(path.getKey());
-                Request input = new Request(path.getKey());
-                ends.add(path.getKey() + ": "
-                        + recovered(ticket, input, null, path.getValue().publish(ticket, input)));
-                expected.add(path.getKey() + ": FAILURE_ROUTED RECORD_REJECTION to REJECTED_BY_PROVIDER, kind Rejected,"
+            for (Map.Entry<Route, Publication> path : paths.entrySet()) {
+                String scenario = path.getKey().label();
+                Ticket ticket = new Ticket(scenario);
+                Request input = new Request(scenario);
+                ends.add(scenario + ": " + recovered(ticket, input, null, path.getValue().publish(ticket, input)));
+                expected.add(scenario + ": FAILURE_ROUTED RECORD_REJECTION to REJECTED_BY_PROVIDER, kind Rejected,"
                         + " no cause; ticket REJECTED_BY_PROVIDER after 1 write(s); its recovery got the call's input");
             }
             assertEquals(expected, ends);
@@ -462,28 +506,28 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
                             publish.asyncAction(PUBLISH_ACTION,
                                     (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
                                     CompletableFuture.<ActionOutcome>failedFuture(rejected)));
-            Map<String, Publication> paths = new LinkedHashMap<>();
-            paths.put("sync action throws, direct call", (Ticket ticket, Request input) ->
+            Map<Route, Publication> paths = new LinkedHashMap<>();
+            paths.put(ActionForm.SYNC_THROWS.over(CallPath.DIRECT), (Ticket ticket, Request input) ->
                     machine(tickets(syncThrows)).execute(ticket, TicketChange.PUBLISH, input));
-            paths.put("async action throws, direct call", (Ticket ticket, Request input) ->
+            paths.put(ActionForm.ASYNC_THROWS.over(CallPath.DIRECT), (Ticket ticket, Request input) ->
                     machine(tickets(asyncThrows)).execute(ticket, TicketChange.PUBLISH, input));
-            paths.put("async stage fails, direct call", (Ticket ticket, Request input) ->
+            paths.put(ActionForm.STAGE_FAILS.over(CallPath.DIRECT), (Ticket ticket, Request input) ->
                     machine(tickets(asyncFails)).execute(ticket, TicketChange.PUBLISH, input));
-            paths.put("sync action throws, async facade", (Ticket ticket, Request input) ->
+            paths.put(ActionForm.SYNC_THROWS.over(CallPath.FACADE), (Ticket ticket, Request input) ->
                     viaFacade(machine(tickets(syncThrows)), ticket, input));
-            paths.put("async action throws, async facade", (Ticket ticket, Request input) ->
+            paths.put(ActionForm.ASYNC_THROWS.over(CallPath.FACADE), (Ticket ticket, Request input) ->
                     viaFacade(machine(tickets(asyncThrows)), ticket, input));
-            paths.put("async stage fails while the facade's call waits", (Ticket ticket, Request input) ->
+            paths.put(ActionForm.STAGE_FAILS.over(CallPath.FACADE_WAITING), (Ticket ticket, Request input) ->
                     publishLater(ticket, input, RecoveryFixtures::exampleRules,
                             (CompletableFuture<ActionOutcome> stage) -> stage.completeExceptionally(rejected)));
             List<String> ends = new ArrayList<>();
             List<String> expected = new ArrayList<>();
-            for (Map.Entry<String, Publication> path : paths.entrySet()) {
-                Ticket ticket = new Ticket(path.getKey());
-                Request input = new Request(path.getKey());
-                ends.add(path.getKey() + ": "
-                        + recovered(ticket, input, rejected, path.getValue().publish(ticket, input)));
-                expected.add(path.getKey() + ": FAILURE_ROUTED RECORD_REJECTION to REJECTED_BY_PROVIDER, kind Rejected,"
+            for (Map.Entry<Route, Publication> path : paths.entrySet()) {
+                String scenario = path.getKey().label();
+                Ticket ticket = new Ticket(scenario);
+                Request input = new Request(scenario);
+                ends.add(scenario + ": " + recovered(ticket, input, rejected, path.getValue().publish(ticket, input)));
+                expected.add(scenario + ": FAILURE_ROUTED RECORD_REJECTION to REJECTED_BY_PROVIDER, kind Rejected,"
                         + " the thrown exception; ticket REJECTED_BY_PROVIDER after 1 write(s); its recovery got the"
                         + " call's input");
             }
@@ -503,32 +547,30 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
                             publish.recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                     IOException.class);
-            Map<String, Throwable> completions = new LinkedHashMap<>();
-            completions.put("bare", reset);
-            completions.put("in a CompletionException", new CompletionException(reset));
-            completions.put("in an ExecutionException", new ExecutionException(reset));
-            Map<String, Publication> paths = new LinkedHashMap<>();
-            for (Map.Entry<String, Throwable> completion : completions.entrySet()) {
-                paths.put(completion.getKey() + ", direct call", (Ticket ticket, Request input) ->
-                        machine(tickets((TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                                rules.apply(publish.asyncAction(PUBLISH_ACTION,
-                                        (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
-                                                CompletableFuture.<ActionOutcome>failedFuture(completion.getValue())))))
-                                .execute(ticket, TicketChange.PUBLISH, input));
-                paths.put(completion.getKey() + ", while the facade's call waits", (Ticket ticket, Request input) ->
-                        publishLater(ticket, input, rules, (CompletableFuture<ActionOutcome> stage) ->
-                                stage.completeExceptionally(completion.getValue())));
-            }
+            List<Escape> completions = List.of(new Escape(Wrapper.NONE, reset, Delivery.COMPLETING),
+                    Escape.completion(new CompletionException(reset), Delivery.COMPLETING),
+                    Escape.execution(new ExecutionException(reset), Delivery.COMPLETING));
             List<String> ends = new ArrayList<>();
             List<String> expected = new ArrayList<>();
-            for (Map.Entry<String, Publication> path : paths.entrySet()) {
-                Ticket ticket = new Ticket(path.getKey());
-                Request input = new Request(path.getKey());
-                ends.add(path.getKey() + ": "
-                        + recovered(ticket, input, reset, path.getValue().publish(ticket, input)));
-                expected.add(path.getKey() + ": FAILURE_ROUTED SCHEDULE_RETRY to RETRY_PENDING, kind Unavailable, the"
-                        + " thrown exception; ticket RETRY_PENDING after 1 write(s);"
-                        + " its recovery got the call's input");
+            for (Escape completion : completions) {
+                Map<Route, Publication> paths = new LinkedHashMap<>();
+                paths.put(ActionForm.STAGE_FAILS.over(CallPath.DIRECT), (Ticket ticket, Request input) ->
+                        machine(tickets((TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
+                                rules.apply(publish.asyncAction(PUBLISH_ACTION,
+                                        completion.delivery().action(completion.failure())))))
+                                .execute(ticket, TicketChange.PUBLISH, input));
+                paths.put(ActionForm.STAGE_FAILS.over(CallPath.FACADE_WAITING), (Ticket ticket, Request input) ->
+                        publishLater(ticket, input, rules, (CompletableFuture<ActionOutcome> stage) ->
+                                stage.completeExceptionally(completion.failure())));
+                for (Map.Entry<Route, Publication> path : paths.entrySet()) {
+                    String scenario = completion.wrapper().label + ", " + path.getKey().label();
+                    Ticket ticket = new Ticket(scenario);
+                    Request input = new Request(scenario);
+                    ends.add(scenario + ": " + recovered(ticket, input, reset, path.getValue().publish(ticket, input)));
+                    expected.add(scenario + ": FAILURE_ROUTED SCHEDULE_RETRY to RETRY_PENDING, kind Unavailable, the"
+                            + " thrown exception; ticket RETRY_PENDING after 1 write(s);"
+                            + " its recovery got the call's input");
+                }
             }
             assertEquals(expected, ends);
         });
@@ -670,19 +712,19 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
         }
     }
 
-    /** One throwable, called {@code name}, and how the action of PUBLISH lets it out. */
-    private record Escape(String name, Throwable failure, Delivery delivery) {
+    /** One throwable, the wrapper it is, and how the action of PUBLISH lets it out. */
+    private record Escape(Wrapper wrapper, Throwable failure, Delivery delivery) {
 
         static Escape completion(CompletionException failure, Delivery delivery) {
-            return new Escape("a CompletionException", failure, delivery);
+            return new Escape(Wrapper.COMPLETION, failure, delivery);
         }
 
         static Escape execution(ExecutionException failure, Delivery delivery) {
-            return new Escape("an ExecutionException", failure, delivery);
+            return new Escape(Wrapper.EXECUTION, failure, delivery);
         }
 
         String scenario() {
-            return name + " " + delivery.label;
+            return wrapper.label + " " + delivery.label;
         }
     }
 
@@ -714,7 +756,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
                     Escape.execution(new ExecutionException(down), Delivery.THROWN),
                     Escape.completion(new CompletionException(down), Delivery.COMPLETING),
                     Escape.execution(new ExecutionException(down), Delivery.COMPLETING),
-                    new Escape("nested wrappers", new CompletionException(new ExecutionException(down)),
+                    new Escape(Wrapper.NESTED, new CompletionException(new ExecutionException(down)),
                             Delivery.COMPLETING));
             List<String> ends = new ArrayList<>();
             List<String> expected = new ArrayList<>();
@@ -740,9 +782,9 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
         bounded(() -> {
             ServiceUnavailableException down = new ServiceUnavailableException(PROVIDER_DOWN);
             assertEachAbortsWithItselfAsCause(List.of(
-                    new Escape("a CompletionException subclass", new WrappedCompletion(down), Delivery.THROWN),
-                    new Escape("an ExecutionException subclass", new WrappedExecution(down), Delivery.THROWN),
-                    new Escape("an ExecutionException subclass", new WrappedExecution(down), Delivery.COMPLETING)));
+                    new Escape(Wrapper.COMPLETION_SUBCLASS, new WrappedCompletion(down), Delivery.THROWN),
+                    new Escape(Wrapper.EXECUTION_SUBCLASS, new WrappedExecution(down), Delivery.THROWN),
+                    new Escape(Wrapper.EXECUTION_SUBCLASS, new WrappedExecution(down), Delivery.COMPLETING)));
         });
     }
 
@@ -771,8 +813,8 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
     @Test
     void anExactWrapperWithoutACauseIsTheCauseOfTheAbort() {
         bounded(() -> {
-            CompletionException completion = new CompletionException("nothing to unwrap", null);
-            ExecutionException execution = new ExecutionException("nothing to unwrap", null);
+            CompletionException completion = new CompletionException(NOTHING_TO_UNWRAP, null);
+            ExecutionException execution = new ExecutionException(NOTHING_TO_UNWRAP, null);
             assertEachAbortsWithItselfAsCause(List.of(
                     Escape.completion(completion, Delivery.COMPLETING),
                     Escape.execution(execution, Delivery.COMPLETING),
@@ -890,7 +932,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
     @Test
     void anAlreadyCancelledStageAbortsWithoutBeingRouted() {
         bounded(() -> {
-            for (Map.Entry<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> scenario
+            for (Map.Entry<Declaration, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> scenario
                     : overIllegalState().entrySet()) {
                 StateMachine<Ticket, TicketState, TicketChange> machine = machine(tickets(
                         (TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
@@ -901,8 +943,8 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
                                             cancelled.cancel(true);
                                             return cancelled;
                                         }))));
-                Ticket ticket = new Ticket(scenario.getKey());
-                assertCancelledAbort("already cancelled, " + scenario.getKey(), ticket,
+                Ticket ticket = new Ticket(scenario.getKey().label());
+                assertCancelledAbort("already cancelled, " + scenario.getKey().label(), ticket,
                         () -> viaFacade(machine, ticket, new Request(ticket.id)));
             }
         });
@@ -915,10 +957,10 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
     @Test
     void aPendingStageCancelledLaterAbortsWithoutBeingRouted() {
         bounded(() -> {
-            for (Map.Entry<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> scenario
+            for (Map.Entry<Declaration, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> scenario
                     : overIllegalState().entrySet()) {
-                Ticket ticket = new Ticket(scenario.getKey());
-                assertCancelledAbort("cancelled while pending, " + scenario.getKey(), ticket,
+                Ticket ticket = new Ticket(scenario.getKey().label());
+                assertCancelledAbort("cancelled while pending, " + scenario.getKey().label(), ticket,
                         () -> publishLater(ticket, new Request(ticket.id), scenario.getValue(),
                                 (CompletableFuture<ActionOutcome> stage) -> stage.cancel(true)));
             }

@@ -3,6 +3,7 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.RecoveryFixtures.PUBLISH_ACTION;
 import static io.github.graphmaquina.fixtures.RecoveryFixtures.hops;
 import static io.github.graphmaquina.fixtures.RecoveryFixtures.unavailable;
+import static io.github.graphmaquina.runtime.GivenReasons.SCHEDULER_DOWN;
 import static io.github.graphmaquina.runtime.Publications.CONTENT_REFUSED;
 import static io.github.graphmaquina.runtime.Publications.PROVIDER_DOWN;
 import static io.github.graphmaquina.runtime.Publications.REJECTION_ACTION;
@@ -39,7 +40,7 @@ import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -49,6 +50,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -59,6 +61,31 @@ import org.junit.jupiter.api.Test;
  * finally cleanup of pending stages, facade calls and test-owned workers.
  */
 class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
+
+    /** What the provider says when it refuses the action of SCHEDULE_RETRY. */
+    private static final String RETRIES_REFUSED = "the provider refuses retries";
+
+    /** Whether an edge runs its action on the thread of the call or on a stage. */
+    private enum ActionMode { SYNC, ASYNC }
+
+    /** What the action of SCHEDULE_RETRY does for the engine to abort its step, with what that abort says. */
+    @RequiredArgsConstructor
+    private enum EngineAbort {
+        NULL_OUTCOME("the action schedule retry returned null"),
+        NULL_STAGE("the action schedule retry returned a null stage"),
+        STAGE_OF_NULL("the action schedule retry returned null"),
+        PENDING_STAGE("waiting for the action schedule retry timed out");
+
+        private final String messageText;
+    }
+
+    /** What the action of SCHEDULE_RETRY does to fail, as a scenario calls it. */
+    @RequiredArgsConstructor
+    private enum RetryFault {
+        RETURNED("returns a failure"), THROWN("throws"), TIMED_OUT("times out");
+
+        private final String label;
+    }
 
     /**
      * A recovery waits under the root's budget. Its stage stays pending, its own timeout is an hour, and the root may
@@ -111,7 +138,8 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
             assertInstanceOf(TimeoutException.class, error.getCause());
             assertEquals(Optional.of(TicketChange.SCHEDULE_RETRY), error.transition());
             assertEquals(Optional.of(RETRY_ACTION), error.action());
-            assertEquals(List.of("publish FAILED", "schedule retry THREW"), journal(error));
+            assertEquals(List.of(ActionEnd.failed(PUBLISH_ACTION), ActionEnd.threw(RETRY_ACTION)),
+                    ActionEnd.of(error.journal()));
             assertEquals(logged(PUBLISH_ACTION, RETRY_ACTION), ticket.calls);
             assertEquals(TicketState.READY, ticket.state);
             assertEquals(0, ticket.stateWrites);
@@ -186,13 +214,13 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
     @Test
     void aRecoveryEntrySkipsTheGuardsThatAnOrdinaryEntryRuns() {
         bounded(() -> {
-            List<String> guarded = new ArrayList<>();
+            List<Ticket> guarded = new ArrayList<>();
             StateMachine<Ticket, TicketState, TicketChange> machine = machine(tickets(
                     unavailable(),
                     (TransitionBuilder<Ticket, TicketState, TicketChange> edge) -> edge
                             .guard(new GuardName("retry budget"),
                                     (GuardContext<Ticket, TicketState, TicketChange> ctx) -> {
-                                guarded.add(ctx.entity().id);
+                                guarded.add(ctx.entity());
                                 return GuardResult.reject("no retry budget left");
                             })
                             .action(RETRY_ACTION, recording(RETRY_ACTION))));
@@ -205,7 +233,7 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
             Outcome<Ticket, TicketState, TicketChange> ordinary = machine.execute(asked, TicketChange.SCHEDULE_RETRY);
             assertEquals(OutcomeCode.GUARD_REJECTED, ordinary.code());
             assertEquals(Optional.of("no retry budget left"), ordinary.explanation());
-            assertEquals(List.of("asked"), guarded);
+            assertEquals(List.of(asked), guarded);
             assertEquals(TicketState.READY, asked.state);
             assertEquals(0, asked.stateWrites);
         });
@@ -220,7 +248,7 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
     @Test
     void anOrdinaryEntryAppliesItsOwnRulesWhileARecoveryEntryDoesNotChain() {
         bounded(() -> {
-            ProviderRejectedException refused = new ProviderRejectedException("the provider refuses retries");
+            ProviderRejectedException refused = new ProviderRejectedException(RETRIES_REFUSED);
             StateMachine<Ticket, TicketState, TicketChange> machine = machine(tickets(
                     unavailable(),
                     (TransitionBuilder<Ticket, TicketState, TicketChange> edge) -> edge
@@ -241,7 +269,8 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                     () -> machine.execute(recovering, TicketChange.PUBLISH));
             assertSame(refused, error.getCause());
-            assertEquals(List.of("publish FAILED", "schedule retry THREW"), journal(error));
+            assertEquals(List.of(ActionEnd.failed(PUBLISH_ACTION), ActionEnd.threw(RETRY_ACTION)),
+                    ActionEnd.of(error.journal()));
             assertEquals(logged(PUBLISH_ACTION, RETRY_ACTION), recovering.calls);
             assertEquals(TicketState.READY, recovering.state);
             assertEquals(0, recovering.stateWrites);
@@ -281,26 +310,27 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
     void aRecoveryThatThrowsKeepsTheExceptionThatSelectedItAsSuppressed() {
         bounded(() -> {
             ServiceUnavailableException down = new ServiceUnavailableException(PROVIDER_DOWN);
-            IllegalStateException broken = new IllegalStateException("the scheduler is down");
+            IllegalStateException broken = new IllegalStateException(SCHEDULER_DOWN);
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> unavailableThrown =
                     throwsUnavailable(down);
-            Map<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> retries =
-                    new LinkedHashMap<>();
-            retries.put("sync", retryThrowing(broken));
-            retries.put("async", (TransitionBuilder<Ticket, TicketState, TicketChange> retry) -> retry.asyncAction(
-                    RETRY_ACTION, (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
+            Map<ActionMode, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> retries =
+                    new EnumMap<>(ActionMode.class);
+            retries.put(ActionMode.SYNC, retryThrowing(broken));
+            retries.put(ActionMode.ASYNC, (TransitionBuilder<Ticket, TicketState, TicketChange> retry) ->
+                    retry.asyncAction(RETRY_ACTION, (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
                             CompletableFuture.failedFuture(broken)));
-            for (Map.Entry<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> retry
+            for (Map.Entry<ActionMode, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> retry
                     : retries.entrySet()) {
-                Ticket ticket = new Ticket(retry.getKey());
+                String scenario = retry.getKey().name();
+                Ticket ticket = new Ticket(scenario);
                 StateMachine<Ticket, TicketState, TicketChange> machine =
                         machine(tickets(unavailableThrown, retry.getValue()));
                 TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                        () -> machine.execute(ticket, TicketChange.PUBLISH), retry.getKey());
-                assertSame(broken, error.getCause(), retry.getKey());
-                assertEquals(1, error.getSuppressed().length, retry.getKey());
-                assertSame(down, error.getSuppressed()[0], retry.getKey());
-                assertEquals(TicketState.READY, ticket.state, retry.getKey());
+                        () -> machine.execute(ticket, TicketChange.PUBLISH), scenario);
+                assertSame(broken, error.getCause(), scenario);
+                assertEquals(1, error.getSuppressed().length, scenario);
+                assertSame(down, error.getSuppressed()[0], scenario);
+                assertEquals(TicketState.READY, ticket.state, scenario);
             }
 
             StateMachine<Ticket, TicketState, TicketChange> rethrowing =
@@ -331,35 +361,35 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
     void anAbortOfARecoveryStepByTheEngineKeepsTheExceptionThatSelectedItAsSuppressed() {
         bounded(() -> {
             ServiceUnavailableException down = new ServiceUnavailableException(PROVIDER_DOWN);
-            Map<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> retries =
-                    new LinkedHashMap<>();
-            retries.put("the action schedule retry returned null",
+            Map<EngineAbort, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> retries =
+                    new EnumMap<>(EngineAbort.class);
+            retries.put(EngineAbort.NULL_OUTCOME,
                     (TransitionBuilder<Ticket, TicketState, TicketChange> retry) -> retry.action(RETRY_ACTION,
                             (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> null));
-            retries.put("the action schedule retry returned a null stage",
+            retries.put(EngineAbort.NULL_STAGE,
                     (TransitionBuilder<Ticket, TicketState, TicketChange> retry) -> retry.asyncAction(
                             RETRY_ACTION, (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> null));
-            retries.put("the action schedule retry returned null, from its stage",
+            retries.put(EngineAbort.STAGE_OF_NULL,
                     (TransitionBuilder<Ticket, TicketState, TicketChange> retry) -> retry.asyncAction(
                             RETRY_ACTION, (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
                                     CompletableFuture.<ActionOutcome>completedFuture(null)));
-            retries.put("waiting for the action schedule retry timed out",
+            retries.put(EngineAbort.PENDING_STAGE,
                     (TransitionBuilder<Ticket, TicketState, TicketChange> retry) -> retry.asyncAction(
                             RETRY_ACTION,
                                     (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> pending())
                             .timeout(Duration.ofMillis(50)));
-            for (Map.Entry<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> retry
+            for (Map.Entry<EngineAbort, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> retry
                     : retries.entrySet()) {
-                String ending = retry.getKey().replace(", from its stage", "");
-                Ticket ticket = new Ticket(retry.getKey());
+                String scenario = retry.getKey().name();
+                Ticket ticket = new Ticket(scenario);
                 StateMachine<Ticket, TicketState, TicketChange> machine =
                         machine(tickets(throwsUnavailable(down), retry.getValue()));
                 TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                        () -> machine.execute(ticket, TicketChange.PUBLISH), retry.getKey());
-                assertTrue(error.getMessage().contains(": " + ending), error.getMessage());
-                assertEquals(1, error.getSuppressed().length, retry.getKey());
-                assertSame(down, error.getSuppressed()[0], retry.getKey());
-                assertEquals(TicketState.READY, ticket.state, retry.getKey());
+                        () -> machine.execute(ticket, TicketChange.PUBLISH), scenario);
+                assertTrue(error.getMessage().contains(": " + retry.getKey().messageText), error.getMessage());
+                assertEquals(1, error.getSuppressed().length, scenario);
+                assertSame(down, error.getSuppressed()[0], scenario);
+                assertEquals(TicketState.READY, ticket.state, scenario);
             }
 
             AtomicReference<TransitionAbortedException> caught = new AtomicReference<>();
@@ -395,7 +425,7 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
                                         ctx.entity().calls.add(PUBLISH_ACTION.value());
                                         return stage;
                                     }).afterCommit(new HookName("published"),
-                                            (Ticket ticket) -> ticket.calls.add("hook of PUBLISH"))),
+                                            (Ticket ticket) -> ticket.calls.add("hook of " + TicketChange.PUBLISH))),
                     (TransitionBuilder<Ticket, TicketState, TicketChange> edge) -> edge
                             .action(RETRY_ACTION, recording(RETRY_ACTION))
                             .afterCommitWith(new HookName("retry scheduled"),
@@ -417,21 +447,21 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
      * SCHEDULE_RETRY with an action that fails in the three ways of a recovery: it returns a failure of the kind its
      * own rule lists, it throws {@code refused}, or its stage {@code unanswered} outlives its own timeout.
      */
-    private static Map<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> failingRetries(
-            ProviderRejectedException refused, CompletableFuture<ActionOutcome> unanswered) {
-        Map<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> failures =
-                new LinkedHashMap<>();
-        failures.put("returns a failure", (TransitionBuilder<Ticket, TicketState, TicketChange> edge) -> edge
+    private static Map<RetryFault, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>>
+            failingRetries(ProviderRejectedException refused, CompletableFuture<ActionOutcome> unanswered) {
+        Map<RetryFault, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> failures =
+                new EnumMap<>(RetryFault.class);
+        failures.put(RetryFault.RETURNED, (TransitionBuilder<Ticket, TicketState, TicketChange> edge) -> edge
                 .action(RETRY_ACTION, (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                     ctx.entity().calls.add(RETRY_ACTION.value());
                     return ActionOutcome.failed(PublicationFailures.Rejected.class, "retry refused");
                 }));
-        failures.put("throws", (TransitionBuilder<Ticket, TicketState, TicketChange> edge) -> edge
+        failures.put(RetryFault.THROWN, (TransitionBuilder<Ticket, TicketState, TicketChange> edge) -> edge
                 .action(RETRY_ACTION, (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                     ctx.entity().calls.add(RETRY_ACTION.value());
                     throw refused;
                 }));
-        failures.put("times out", (TransitionBuilder<Ticket, TicketState, TicketChange> edge) -> edge
+        failures.put(RetryFault.TIMED_OUT, (TransitionBuilder<Ticket, TicketState, TicketChange> edge) -> edge
                 .asyncAction(RETRY_ACTION, (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                     ctx.entity().calls.add(RETRY_ACTION.value());
                     return unanswered;
@@ -451,14 +481,14 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
     @Test
     void aRecoveryThatFailsAbortsTheCallAndTriesNoOtherRoute() {
         bounded(() -> {
-            ProviderRejectedException refused = new ProviderRejectedException("the provider refuses retries");
+            ProviderRejectedException refused = new ProviderRejectedException(RETRIES_REFUSED);
             CompletableFuture<ActionOutcome> unanswered = pending();
-            Map<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> failures =
+            Map<RetryFault, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> failures =
                     failingRetries(refused, unanswered);
             List<String> ends = new ArrayList<>();
             List<Ticket> failedTickets = new ArrayList<>();
             try {
-                for (Map.Entry<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> failure
+                for (Map.Entry<RetryFault, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> failure
                         : failures.entrySet()) {
                     StateMachine<Ticket, TicketState, TicketChange> machine = machine(tickets(
                             unavailable(),
@@ -467,15 +497,15 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
                                             .recover(PublicationFailures.Rejected.class,
                                                     TicketChange.RECORD_REJECTION, ProviderRejectedException.class)
                                             .onFailure(TicketChange.MARK_INTEGRATION_FAILED)));
-                    Ticket ticket = new Ticket(failure.getKey());
+                    Ticket ticket = new Ticket(failure.getKey().label);
                     failedTickets.add(ticket);
                     TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                             () -> machine.execute(ticket, TicketChange.PUBLISH));
                     Throwable cause = error.getCause();
-                    ends.add(failure.getKey() + ": " + error.getClass().getSimpleName() + " with "
-                            + (cause == null ? "no cause" : cause == refused ? "the thrown exception"
+                    ends.add(failure.getKey().label + ": " + error.getClass().getSimpleName() + " with "
+                            + (cause == null ? NO_CAUSE : cause == refused ? THE_THROWN
                                     : cause.getClass().getSimpleName())
-                            + ", journal " + journal(error) + ", calls " + ticket.calls + "; "
+                            + ", journal " + ActionEnd.of(error.journal()) + ", calls " + ticket.calls + "; "
                             + writtenTicket(ticket));
                 }
             } finally {

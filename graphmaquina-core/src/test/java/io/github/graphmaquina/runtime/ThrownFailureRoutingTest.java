@@ -22,7 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.graphmaquina.api.ActionOutcome;
-import io.github.graphmaquina.api.ActionRecord;
 import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.GraphDefinition;
@@ -53,6 +52,7 @@ import io.github.graphmaquina.fixtures.Sneaky;
 import io.github.graphmaquina.graph.DirectedGraph;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
+import io.github.graphmaquina.runtime.Publications.Declaration;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.util.ArrayList;
@@ -274,8 +274,7 @@ class ThrownFailureRoutingTest {
                         .execute(ticket, TicketChange.PUBLISH));
         assertEquals(CallPhase.ACTION, error.phase());
         assertSame(bug, error.getCause());
-        assertEquals(List.of("publish THREW"), error.journal().stream()
-                .map((ActionRecord record) -> record.action() + " " + record.status()).toList());
+        assertEquals(List.of(ActionEnd.threw(PUBLISH_ACTION)), ActionEnd.of(error.journal()));
         assertEquals(TicketState.READY, ticket.state);
         assertEquals(0, ticket.stateWrites);
     }
@@ -330,12 +329,12 @@ class ThrownFailureRoutingTest {
     @Test
     void aCancellationExceptionIsNeverRoutedByATypeThatAcceptsIt() {
         List<String> ends = new ArrayList<>();
-        for (Map.Entry<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> edge
+        for (Map.Entry<Declaration, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> edge
                 : overIllegalState().entrySet()) {
             CancellationException cancelled = new CancellationException("cancelled by the provider");
             StateMachine<Ticket, TicketState, TicketChange> machine =
                     RecoveryFixtures.machine(publishing(throwing(cancelled), edge.getValue()));
-            ends.add(edge.getKey() + ": " + end(machine, new Ticket("T-1"), cancelled));
+            ends.add(edge.getKey().label() + ": " + end(machine, new Ticket("T-1"), cancelled));
         }
         assertEquals(List.of("rule: aborted by the exception, READY", "failsOn: aborted by the exception, READY"),
                 ends);

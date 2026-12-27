@@ -44,6 +44,7 @@ final class GivenReasons {
     static final String WARNING_BACKEND_FAILED = "warning backend failed";
     static final String SHIP_FAILED = "ship failed";
     static final String COLLECTION_UNREADABLE = "the collection cannot be read";
+    static final String SCHEDULER_DOWN = "the scheduler is down";
 
     private GivenReasons() { }
 }

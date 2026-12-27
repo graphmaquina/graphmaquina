@@ -1,5 +1,6 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.runtime.GivenReasons.SCHEDULER_DOWN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -109,7 +110,7 @@ class SubmachineRecoveryTest {
     }
 
     /** What the actions of RUN and START throw, and what selects the route of each. */
-    private final IllegalStateException original = new IllegalStateException("the scheduler is down");
+    private final IllegalStateException original = new IllegalStateException(SCHEDULER_DOWN);
     /** The batches that parentOf searches. */
     private final List<Batch> batches = new ArrayList<>();
     /** What the binding of WORKING reaches from a batch: the batch's own job unless replaced. */

@@ -8,14 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import io.github.graphmaquina.api.ActionOutcome;
-import io.github.graphmaquina.api.ActionRecord;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.TransitionBuilder;
-import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.RecoveryFixtures;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.Ticket;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketChange;
@@ -48,8 +46,10 @@ abstract class AsyncRecoveryHarness {
     /** How long a test waits for a call or an action; every budget the engine has here is far shorter or longer. */
     static final long WAIT_SECONDS = 30;
 
-    /** What a recovery action keeps when its call carried no input. */
-    private static final Object NO_INPUT = "no input";
+    /** What a scenario calls the cause of a failure that is the very exception its action threw. */
+    static final String THE_THROWN = "the thrown exception";
+    /** What a scenario says of a failure without a cause. */
+    static final String NO_CAUSE = "no cause";
 
     /** Workers belong to the test, including calls made through the async facade. */
     private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
@@ -59,11 +59,11 @@ abstract class AsyncRecoveryHarness {
     final List<CompletableFuture<?>> calls = new CopyOnWriteArrayList<>();
     private final List<ForkJoinPool> pools = new CopyOnWriteArrayList<>();
 
-    /** A recovery that ran: {@code change} on the ticket whose id is {@code ticketId}. */
-    record Recovery(String ticketId, TicketChange change) { }
+    /** A recovery that ran: {@code change} on {@code ticket}. */
+    record Recovery(Ticket ticket, TicketChange change) { }
 
-    /** The input each recovery action received. */
-    final Map<Recovery, Object> received = new ConcurrentHashMap<>();
+    /** The input each recovery action received, empty when its call carried none. */
+    final Map<Recovery, Optional<Object>> received = new ConcurrentHashMap<>();
 
     /** Bounds the entire test independently of engine deadlines and releases every owned resource in finally. */
     void bounded(Executable test) {
@@ -166,12 +166,12 @@ abstract class AsyncRecoveryHarness {
 
     /**
      * A synchronous recovery action that logs {@code name} on the ticket and keeps in {@link #received} the input it
-     * got, or {@link #NO_INPUT}.
+     * got.
      */
     TransitionAction<Ticket, TicketState, TicketChange> recording(ActionName name) {
         return (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
             ctx.entity().calls.add(name.value());
-            received.put(new Recovery(ctx.entity().id, ctx.transition()), ctx.input(Object.class).orElse(NO_INPUT));
+            received.put(new Recovery(ctx.entity(), ctx.transition()), ctx.input(Object.class));
             return ActionOutcome.ok();
         };
     }
@@ -213,17 +213,10 @@ abstract class AsyncRecoveryHarness {
             return outcome.code() + state;
         }
         String cause = failed.get().cause()
-                .map((Throwable value) -> value == thrown ? "the thrown exception" : "cause " + value)
-                .orElse("no cause");
+                .map((Throwable value) -> value == thrown ? THE_THROWN : "cause " + value)
+                .orElse(NO_CAUSE);
         return outcome.code() + " " + failed.get().failureTransition() + " to " + failed.get().movedTo() + ", kind "
                 + kindOf(failed.get()) + ", " + cause + state;
-    }
-
-    /** Each action of the abort's journal, as {@code name STATUS}. */
-    static List<String> journal(TransitionAbortedException error) {
-        return error.journal().stream()
-                .map((ActionRecord record) -> record.action() + " " + record.status())
-                .toList();
     }
 
     /** A pool of one worker that may not start a spare one: a wait on that worker is refused. */
