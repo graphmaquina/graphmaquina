@@ -56,6 +56,12 @@ class ExportIndexReportTest {
                 + facade.simpleName().value().toLowerCase() + ":main"), facade, described);
     }
 
+    /** A class output that publishes an index of {@link Fx#ORDERS}, without symbols. */
+    private Path outputOfOrders() throws IOException {
+        return ProducerJars.published(directory.resolve("orders"), OutputFile.PUBLISHED_INDEX,
+                index(ToolVersion.current(), Fx.ORDERS, List.of()));
+    }
+
     /** The line that opens the report of the index {@code entry} publishes. */
     private static String indexOf(Path entry) {
         return "graphmaquina export index: " + entry.toAbsolutePath().normalize();
@@ -70,8 +76,7 @@ class ExportIndexReportTest {
     void reportsEachIndexWithItsToolVersionMachinesAndSymbols() throws IOException {
         Path docs = ProducerJars.archived(directory.resolve(ProducerJars.DOCS_JAR), OutputFile.PUBLISHED_INDEX,
                 index(ToolVersion.current(), Fx.DOCS, List.of(new TypeName("fx.DocsGuardsRefs.Ready"))));
-        Path orders = ProducerJars.published(directory.resolve("orders"), OutputFile.PUBLISHED_INDEX,
-                index(ToolVersion.current(), Fx.ORDERS, List.of()));
+        Path orders = outputOfOrders();
 
         List<String> report = ExportIndexReport.lines(List.of(docs, directory.resolve("absent"), orders));
 
@@ -88,8 +93,7 @@ class ExportIndexReportTest {
 
     @Test
     void theCommandPrintsTheReportOfTheClasspathItsRequestNames() throws IOException {
-        Path orders = ProducerJars.published(directory.resolve("orders"), OutputFile.PUBLISHED_INDEX,
-                index(ToolVersion.current(), Fx.ORDERS, List.of()));
+        Path orders = outputOfOrders();
         Path request = RequestFile.LIST_EXPORTS.in(directory);
         ManifestCodec.writeExportListRequest(request, new ExportListRequest(List.of(orders)));
 

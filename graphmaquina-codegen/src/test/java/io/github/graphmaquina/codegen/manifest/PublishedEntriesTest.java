@@ -49,8 +49,9 @@ class PublishedEntriesTest {
     private static final TypeName PAYMENT_ACTIONS_REFS = new TypeName("pay.PaymentActionsRefs");
     private static final SimpleName REFUND = new SimpleName("Refund");
 
-    /** The class file of {@link #PAYMENTS}; javac never reads it here, so its bytes are not a class. */
+    /** The class file of {@link #PAYMENTS}, and what stands in it: javac never reads it here. */
     private static final String CLASS_FILE = "pay/Payments.class";
+    private static final String NO_CLASS = "not a class";
 
     @TempDir
     Path directory;
@@ -61,7 +62,7 @@ class PublishedEntriesTest {
         try (OutputStream target = Files.newOutputStream(jar);
                 JarOutputStream out = new JarOutputStream(target)) {
             out.putNextEntry(new JarEntry(CLASS_FILE));
-            out.write("not a class".getBytes(StandardCharsets.UTF_8));
+            out.write(NO_CLASS.getBytes(StandardCharsets.UTF_8));
             out.closeEntry();
         }
 
@@ -73,7 +74,7 @@ class PublishedEntriesTest {
     void findsTheDirectoryOfAClassFileUnderAPathThatIsNotAscii() throws IOException {
         Path classes = directory.resolve("producer ñ/classes");
         Files.createDirectories(classes.resolve(CLASS_FILE).getParent());
-        Files.writeString(classes.resolve(CLASS_FILE), "not a class", StandardCharsets.UTF_8);
+        Files.writeString(classes.resolve(CLASS_FILE), NO_CLASS, StandardCharsets.UTF_8);
 
         assertEquals(Optional.of(classes.toAbsolutePath().normalize()),
                 PublishedEntries.entry(uriOf(classes), PAYMENTS));

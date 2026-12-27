@@ -45,8 +45,7 @@ class DependencyExportsTest {
     void readsThePublishedIndexOfADirectoryAndOfAnArchiveInCompilationOrder() throws IOException {
         Path classes = ProducerJars.published(Folder.CLASSES.in(directory), OutputFile.PUBLISHED_INDEX,
                 index(ToolVersion.current(), BETA));
-        Path archive = ProducerJars.archived(directory.resolve("alpha.jar"), OutputFile.PUBLISHED_INDEX,
-                index(ToolVersion.current(), ALPHA));
+        Path archive = archiveOfAlpha();
 
         List<PublishedIndex> indexes = DependencyExports.read(List.of(classes, archive,
                 directory.resolve("absent"), index()));
@@ -61,8 +60,7 @@ class DependencyExportsTest {
     void keepsTheEntryOfEachIndex() throws IOException {
         Path classes = ProducerJars.published(Folder.CLASSES.in(directory), OutputFile.PUBLISHED_INDEX,
                 index(ToolVersion.current(), BETA));
-        Path archive = ProducerJars.archived(directory.resolve("alpha.jar"), OutputFile.PUBLISHED_INDEX,
-                index(ToolVersion.current(), ALPHA));
+        Path archive = archiveOfAlpha();
 
         List<PublishedIndex> indexes =
                 DependencyExports.read(List.of(directory.resolve("other/../classes"), archive));
@@ -202,6 +200,12 @@ class DependencyExportsTest {
         IOException failure = assertThrows(IOException.class, () -> DependencyExports.read(List.of(archive)));
 
         assertTrue(failure.getMessage().contains(archive.toString()), failure.getMessage());
+    }
+
+    /** A jar that publishes an index of {@link #ALPHA}. */
+    private Path archiveOfAlpha() throws IOException {
+        return ProducerJars.archived(directory.resolve("alpha.jar"), OutputFile.PUBLISHED_INDEX,
+                index(ToolVersion.current(), ALPHA));
     }
 
     /** The published index of the class output of the tests. */

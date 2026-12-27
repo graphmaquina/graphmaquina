@@ -57,6 +57,8 @@ import org.junit.jupiter.api.io.TempDir;
 class DotExportTest {
 
     private static final CompilationId COMPILATION = new CompilationId("fx:things:main");
+    /** What a diagram that an earlier export wrote holds. */
+    private static final String EARLIER_DIAGRAM = "digraph {}\n";
 
     @TempDir
     Path directory;
@@ -119,7 +121,7 @@ class DotExportTest {
         Path classes = compile(Published.THINGS);
         publish(classes, Published.THINGS);
         Path output = Files.createDirectories(diagrams());
-        Path stale = Files.writeString(output.resolve("p.Renamed.dot"), "digraph {}\n");
+        Path stale = Files.writeString(output.resolve("p.Renamed.dot"), EARLIER_DIAGRAM);
         Path notes = Files.writeString(output.resolve("notes.txt"), "kept\n");
         Path nested = Files.createDirectories(output.resolve("nested.dot"));
 
@@ -136,7 +138,7 @@ class DotExportTest {
         Path classes = compile(Published.THINGS);
         publish(classes);
         Files.createDirectories(diagrams());
-        Path stale = Files.writeString(diagramOfThings(), "digraph {}\n");
+        Path stale = Files.writeString(diagramOfThings(), EARLIER_DIAGRAM);
 
         assertEquals(List.of(), DotExport.export(request(classes)));
         assertFalse(Files.exists(stale));
@@ -168,7 +170,7 @@ class DotExportTest {
     @Test
     void anIndexOfAnotherToolVersionIsRefused() throws Exception {
         Path classes = compile(Published.THINGS);
-        ProducerIndex.write(classes, new ExportIndex(GenerationFiles.SCHEMA_VERSION, new ToolVersion("0.0.0-other"),
+        ProducerIndex.write(classes, new ExportIndex(GenerationFiles.SCHEMA_VERSION, Fx.OTHER_TOOL,
                 COMPILATION, new GenerationModel(List.of(Published.THINGS.graph()), List.of()),
                 List.of()));
 
@@ -226,16 +228,19 @@ class DotExportTest {
 
     /** The simple name of the companion of every top-level machine {@code Things}. */
     private static final SimpleName THINGS_RUNTIME = new SimpleName("ThingsRuntime");
+    /** The packages of most machines, each of which declares a {@code Things}. */
+    private static final PackageName P = new PackageName("p");
+    private static final PackageName Q = new PackageName("q");
 
     /** The machines the tests publish, each with the companion its package declares for it. */
     @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
     private enum Published {
 
-        THINGS(new PackageName("p"), new TypeName("p.Things"), THINGS_RUNTIME),
-        THINGS_OF_ANOTHER_PACKAGE(new PackageName("q"), new TypeName("q.Things"), THINGS_RUNTIME),
-        BROKEN(new PackageName("q"), new TypeName("q.Broken"), new SimpleName("BrokenRuntime")),
+        THINGS(P, new TypeName("p.Things"), THINGS_RUNTIME),
+        THINGS_OF_ANOTHER_PACKAGE(Q, new TypeName("q.Things"), THINGS_RUNTIME),
+        BROKEN(Q, new TypeName("q.Broken"), new SimpleName("BrokenRuntime")),
         /** A machine declared by a type whose name folds to that of the package {@code p.outer}. */
-        NESTED_THINGS(new PackageName("p"), new TypeName("p.Outer.Things"), new SimpleName("OuterThingsRuntime")),
+        NESTED_THINGS(P, new TypeName("p.Outer.Things"), new SimpleName("OuterThingsRuntime")),
         THINGS_OF_A_FOLDED_PACKAGE(new PackageName("p.outer"), new TypeName("p.outer.Things"),
                 THINGS_RUNTIME);
 
