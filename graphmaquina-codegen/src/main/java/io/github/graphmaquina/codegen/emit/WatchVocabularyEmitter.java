@@ -1,7 +1,10 @@
 package io.github.graphmaquina.codegen.emit;
 
+import io.github.graphmaquina.codegen.internal.JavaSyntax;
+import io.github.graphmaquina.codegen.internal.Subject;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
+import io.github.graphmaquina.codegen.model.MachineParameter;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.SimpleName;
@@ -32,7 +35,7 @@ import java.util.Set;
  * state of each exit, and the owner's transition enum the transition that exit selects. As in the machine vocabulary,
  * nothing is imported and every name this file does not declare itself is written qualified, so the pair's name can
  * never collide with an import, as {@code RetentionPolicy} would, and the deprecation and removal warnings of the
- * machines and the enums it names are suppressed, as {@link JavaSource#SUPPRESS_DEPRECATION_LINE} explains. Its
+ * machines and the enums it names are suppressed, as {@link JavaSource#suppressDeprecation} explains. Its
  * annotations carry documentation comments as those of the machine vocabulary do, and each of their elements says what
  * it holds in an inline {@code {@return}} tag.</p>
  *
@@ -80,14 +83,10 @@ final class WatchVocabularyEmitter {
 
         JavaSource source = new JavaSource();
         source.header(owner.packageName(), List.of());
-        source.javadoc("Typed vocabulary generated for the pair {@link " + owner.facade() + "} over {@link "
-                + peer.facade() + "}: its watch and sub-machine annotations.",
-            "",
-            "<p>" + JavaSource.NOTICE_TEXT + "</p>");
-        source.line(JavaSource.SUPPRESS_DEPRECATION_LINE);
-        source.openHolder(simpleName);
+        String machines = JavaSyntax.renderLink(owner.facade()) + " over " + JavaSyntax.renderLink(peer.facade());
+        source.openHolder(simpleName, "Typed vocabulary generated for the pair " + machines
+            + ": its watch and sub-machine annotations.");
 
-        String machines = "{@link " + owner.facade() + "} over {@link " + peer.facade() + "}";
         VocabularyWriter writer = new VocabularyWriter(source, simpleName,
             VocabularyWriter.argumentSource(GeneratedVocabulary.MACHINE, owner.facade()) + ", "
                 + VocabularyWriter.argumentSource(GeneratedVocabulary.PEER, peer.facade()));
@@ -112,51 +111,62 @@ final class WatchVocabularyEmitter {
      */
     private static void requirePairTypesNameable(GraphDescriptor owner, GraphDescriptor peer, SimpleName simpleName,
             Map<PackageName, Set<SimpleName>> generated) {
-        String unit = "the pair vocabulary " + simpleName;
+        Subject.PassedType state = new Subject.PassedType(MachineParameter.STATE);
         Map<TypeName, String> named = new LinkedHashMap<>();
-        named.put(owner.facade(), "the machine " + owner.facade());
-        named.put(peer.facade(), "the peer machine " + peer.facade());
-        named.put(owner.stateType(), "the state type " + owner.stateType() + " of " + owner.facade());
-        named.put(owner.transitionType(), "the transition type " + owner.transitionType() + " of " + owner.facade());
-        named.put(peer.stateType(), "the state type " + peer.stateType() + " of " + peer.facade());
+        named.put(owner.facade(), Subject.Type.MACHINE.describe(owner.facade()));
+        named.put(peer.facade(), Subject.Type.PEER_MACHINE.describe(peer.facade()));
+        named.put(owner.stateType(), state.describe(RenderedType.of(owner.stateType()), owner.facade()));
+        named.put(owner.transitionType(), new Subject.PassedType(MachineParameter.TRANSITION)
+            .describe(RenderedType.of(owner.transitionType()), owner.facade()));
+        named.put(peer.stateType(), state.describe(RenderedType.of(peer.stateType()), peer.facade()));
         Map<SimpleName, String> meaningDescriptions = ApiEmitter.meaningDescriptions(simpleName, owner.packageName(),
             ANNOTATIONS.stream().map(VocabularyAnnotation::simpleName).toList(), generated);
         for (Map.Entry<TypeName, String> name : named.entrySet()) {
-            ApiEmitter.requireNameable(unit, meaningDescriptions, name.getValue(), name.getKey(), owner.origin());
+            ApiEmitter.requireNameable(Subject.Type.PAIR_VOCABULARY, simpleName, meaningDescriptions, name.getValue(),
+                name.getKey(), owner.origin());
         }
     }
 
     private static void watch(VocabularyWriter writer, GraphDescriptor owner) {
         writer.open(VocabularyAnnotation.WATCH,
-            "Watches the peers of {@link " + owner.facade() + "} while it is in one state and",
+            "Watches the peers of " + JavaSyntax.renderLink(owner.facade()) + " while it is in one state and",
             "executes the transition of the first rule that holds.");
         RenderedType property = MachineVocabularyEmitter.classOf(PropertySymbol.class);
         writer.element(RenderedType.of(owner.stateType()), Watch.STATE,
             "the state of the owner in which its peers are watched");
         writer.element(property, Watch.PEERS, "the property of the owner that reads its peers");
-        writer.element(property.array(), Watch.OWNER, "{}", "the property of a peer that reads its owner, as an"
-            + " {@code Optional}, empty for a peer without one, or as the owner itself, never null; at most one, and a"
-            + " watch declares exactly one of owner and ownerLookup");
-        writer.element(MachineVocabularyEmitter.classOf(LookupSymbol.class).array(), Watch.OWNER_LOOKUP, "{}",
-            "the exported lookup that finds the owner of a peer, {@code Optional<Owner> name(Peer)}, empty for a peer"
-                + " without one; at most one, and a watch declares exactly one of owner and ownerLookup");
+        writer.array(property, Watch.OWNER, eitherOwner("the property of a peer that reads its owner, as an"
+            + " {@code Optional}, empty for a peer without one, or as the owner itself, never null"));
+        writer.array(MachineVocabularyEmitter.classOf(LookupSymbol.class), Watch.OWNER_LOOKUP,
+            eitherOwner("the exported lookup that finds the owner of a peer, {@code Optional<Owner> name(Peer)}, empty"
+                + " for a peer without one"));
         writer.element(writer.array(VocabularyAnnotation.WHEN), Watch.RULES,
             "the rules, in order: the first that holds is applied");
         writer.close();
     }
 
+    /** {@code description}, of one of the two elements that find a peer's owner, with how they exclude each other. */
+    private static String eitherOwner(String description) {
+        return description + "; at most one, and a watch declares exactly one of " + Watch.OWNER.memberName() + " and "
+            + Watch.OWNER_LOOKUP.memberName();
+    }
+
+    /** Adds the transition of {@code owner} to what the documentation comment of an annotation says it names. */
+    private static String andTransitionOf(GraphDescriptor owner) {
+        return "and the transition of " + JavaSyntax.renderLink(owner.facade());
+    }
+
     private static void when(VocabularyWriter writer, GraphDescriptor owner, GraphDescriptor peer) {
         writer.open(VocabularyAnnotation.WHEN,
             "One watch rule: the condition or the filter over the peers' states that must hold,",
-            "and the transition of {@link " + owner.facade() + "} the entity executes.");
-        writer.element(MachineVocabularyEmitter.classOf(ConditionSymbol.class).array(), When.CONDITION, "{}",
-            "the condition that must hold" + VocabularyWriter.AT_MOST_ONE_SUFFIX);
-        writer.element(RenderedType.of(peer.stateType()).array(), When.ALL_IN, "{}",
-            "the state all the peers, at least one, must be in" + VocabularyWriter.NO_DEFAULT_SUFFIX);
-        writer.element(RenderedType.of(peer.stateType()).array(), When.ANY_IN, "{}",
-            "the state at least one peer must be in" + VocabularyWriter.NO_DEFAULT_SUFFIX);
-        writer.element(RenderedType.of(peer.stateType()).array(), When.NONE_IN, "{}",
-            "the state no peer may be in, which holds for no peers too" + VocabularyWriter.NO_DEFAULT_SUFFIX);
+            andTransitionOf(owner) + " the entity executes.");
+        writer.atMostOne(MachineVocabularyEmitter.classOf(ConditionSymbol.class), When.CONDITION,
+            "the condition that must hold");
+        writer.several(RenderedType.of(peer.stateType()), When.ALL_IN,
+            "the state all the peers, at least one, must be in");
+        writer.several(RenderedType.of(peer.stateType()), When.ANY_IN, "the state at least one peer must be in");
+        writer.several(RenderedType.of(peer.stateType()), When.NONE_IN,
+            "the state no peer may be in, which holds for no peers too");
         writer.element(RenderedType.of(owner.transitionType()), When.TRANSITION,
             "the transition the owner executes when the rule holds");
         writer.close();
@@ -164,19 +174,17 @@ final class WatchVocabularyEmitter {
 
     private static void submachine(VocabularyWriter writer, GraphDescriptor owner, GraphDescriptor peer) {
         writer.open(VocabularyAnnotation.SUBMACHINE,
-            "One sub-machine of {@link " + owner.facade() + "}: the state of {@link " + owner.facade()
-                + "} that holds a {@link " + peer.facade() + "},",
-            "how to reach the child from the parent and back, and the transition of {@link " + owner.facade() + "}",
+            "One sub-machine of " + JavaSyntax.renderLink(owner.facade()) + ": the state of "
+                + JavaSyntax.renderLink(owner.facade()) + " that holds a " + JavaSyntax.renderLink(peer.facade()) + ",",
+            "how to reach the child from the parent and back, " + andTransitionOf(owner),
             "each terminal state of the child selects.");
         RenderedType property = MachineVocabularyEmitter.classOf(PropertySymbol.class);
         writer.element(RenderedType.of(owner.stateType()), Submachine.STATE,
             "the state of the parent that holds the child");
-        writer.element(property.array(), Submachine.CHILD, "{}",
-            "the property of the parent that reads the child" + VocabularyWriter.AT_MOST_ONE_SUFFIX);
-        writer.element(property.array(), Submachine.PARENT, "{}",
-            "the property of the child that reads the parent" + VocabularyWriter.AT_MOST_ONE_SUFFIX);
-        writer.element(MachineVocabularyEmitter.classOf(LookupSymbol.class).array(), Submachine.PARENT_LOOKUP, "{}",
-            "the lookup that finds the parent of a child" + VocabularyWriter.AT_MOST_ONE_SUFFIX);
+        writer.atMostOne(property, Submachine.CHILD, "the property of the parent that reads the child");
+        writer.atMostOne(property, Submachine.PARENT, "the property of the child that reads the parent");
+        writer.atMostOne(MachineVocabularyEmitter.classOf(LookupSymbol.class), Submachine.PARENT_LOOKUP,
+            "the lookup that finds the parent of a child");
         writer.element(writer.array(VocabularyAnnotation.EXIT), Submachine.EXITS,
             "the exits, one per terminal state of the child");
         writer.close();
@@ -184,9 +192,10 @@ final class WatchVocabularyEmitter {
 
     private static void exit(VocabularyWriter writer, GraphDescriptor owner, GraphDescriptor peer) {
         writer.open(VocabularyAnnotation.EXIT,
-            "One exit in the {@code exits} of a {@link " + writer.reference(VocabularyAnnotation.SUBMACHINE)
-                + "}: a terminal state of {@link " + peer.facade() + "}",
-            "and the transition of {@link " + owner.facade() + "} it selects.");
+            "One exit in the " + writer.describeElement(Submachine.EXITS, VocabularyAnnotation.SUBMACHINE)
+                + ": a terminal state of "
+                + JavaSyntax.renderLink(peer.facade()),
+            andTransitionOf(owner) + " it selects.");
         writer.element(RenderedType.of(peer.stateType()), Exit.ON, "the terminal state of the child");
         writer.element(RenderedType.of(owner.transitionType()), Exit.TRANSITION,
             "the transition of the parent that state selects");

@@ -35,6 +35,7 @@ import java.util.Locale;
  */
 final class CompilationMarkerEmitter {
 
+    private static final TypeName ANNOTATION = TypeName.of(GraphCompilation.class);
     private static final int NAME_LENGTH = 16;
 
     private CompilationMarkerEmitter() {
@@ -51,7 +52,7 @@ final class CompilationMarkerEmitter {
         SimpleName simpleName = carrier.simpleName();
 
         JavaSource source = new JavaSource();
-        source.header(GenerationFiles.CARRIER_PACKAGE, List.of(TypeName.of(GraphCompilation.class)));
+        source.header(GenerationFiles.CARRIER_PACKAGE, List.of(ANNOTATION));
         source.javadoc("Carries the identity of one compilation for the StateGraph annotation processor.",
             "",
             "<p>Tool-internal: this type is not API and must not be referenced by an application. The completion of",
@@ -59,7 +60,7 @@ final class CompilationMarkerEmitter {
             "StateGraph Gradle plugin also keeps this source out of the sources jar and the API documentation of its",
             "source set; under Maven, a sources or javadoc plugin may still pick it up from the generated source",
             "root. " + JavaSource.NOTICE_TEXT + "</p>");
-        source.line("@GraphCompilation(\"" + escaped(compilationId) + "\")");
+        source.line("@" + ANNOTATION.simpleName() + "(\"" + escaped(compilationId) + "\")");
         source.openHolder(simpleName);
         source.closeType();
         return new GeneratedSource(carrier, source.toString());
