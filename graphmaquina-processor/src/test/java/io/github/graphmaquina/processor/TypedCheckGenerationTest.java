@@ -374,7 +374,7 @@ class TypedCheckGenerationTest {
     private static Map<TypeName, String> bound(String header) {
         Map<TypeName, String> sources = TypedSubmachineTest.bound(header);
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
-                .replace(FacadeTexts.PUBLISH_LINE, FacadeTexts.PUBLISH_LINE + check("Doc doc")));
+                .replace(FacadeTexts.PUBLISH_LINE, FacadeTexts.PUBLISH_LINE + check(FacadeTexts.Parameters.ENTITY.toString())));
         return sources;
     }
 }
