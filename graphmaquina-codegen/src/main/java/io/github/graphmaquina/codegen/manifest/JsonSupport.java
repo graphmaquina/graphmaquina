@@ -45,10 +45,6 @@ import java.util.function.Supplier;
  */
 final class JsonSupport {
 
-    /** What a strict reader says about syntax only its lenient mode accepts. */
-    private static final String LENIENT_ADVICE =
-        "Use JsonReader.setStrictness(Strictness.LENIENT) to accept malformed JSON";
-
     /** The segment that leads out of a directory. */
     private static final Path PARENT = Path.of("..");
 
@@ -90,15 +86,18 @@ final class JsonSupport {
                 element = parseStrict(reader, path);
                 requireEndOfDocument(reader, path);
             } catch (MalformedJsonException | EOFException malformed) {
-                throw new CodegenException(DiagnosticCode.SG602,
-                        "malformed JSON in " + path + ": " + describe(malformed));
+                throw malformed(path, describe(malformed));
             } catch (CharacterCodingException undecodable) {
                 // The reader decodes a whole buffer ahead of the token it reads, so no position would be exact.
-                throw new CodegenException(DiagnosticCode.SG602,
-                        "malformed JSON in " + path + ": bytes that are not UTF-8 text");
+                throw malformed(path, "bytes that are not UTF-8 text");
             }
             return asObject(element, path);
         }
+    }
+
+    /** The refusal of {@code file}, whose text is not the strict JSON these files hold, as {@code problem} says. */
+    private static CodegenException malformed(Path file, String problem) {
+        return new CodegenException(DiagnosticCode.SG602, "malformed JSON in " + file + ": " + problem);
     }
 
     /**
@@ -126,7 +125,8 @@ final class JsonSupport {
         String message = String.valueOf(malformed.getMessage());
         int lineBreak = message.indexOf('\n');
         String firstLine = lineBreak < 0 ? message : message.substring(0, lineBreak);
-        return firstLine.replace(LENIENT_ADVICE, "content that strict JSON does not allow");
+        return firstLine.replace("Use JsonReader.setStrictness(Strictness.LENIENT) to accept malformed JSON",
+                "content that strict JSON does not allow");
     }
 
     private static JsonElement parseStrict(JsonReader reader, Path file) throws IOException {
@@ -164,7 +164,7 @@ final class JsonSupport {
                     // Well-formed JSON all the same, such as 1e99999999999: no BigDecimal holds that exponent.
                     throw new CodegenException(DiagnosticCode.SG602,
                         "number with an exponent out of range in " + file + ": "
-                        + text + " at path " + reader.getPreviousPath());
+                        + text + describePlace(reader.getPreviousPath()));
                 }
             }
             case BOOLEAN -> new JsonPrimitive(reader.nextBoolean());
@@ -189,13 +189,17 @@ final class JsonSupport {
         while (index < text.length()) {
             int codePoint = text.codePointAt(index);
             if (Character.charCount(codePoint) == 1 && Character.isSurrogate((char) codePoint)) {
-                throw new CodegenException(DiagnosticCode.SG602,
-                    "malformed JSON in " + file + ": an unpaired surrogate "
-                    + escaped(Character.toString(codePoint)) + " at path " + escaped(placeDescription.get()));
+                throw malformed(file, "an unpaired surrogate " + escaped(Character.toString(codePoint))
+                    + describePlace(escaped(placeDescription.get())));
             }
             index += Character.charCount(codePoint);
         }
         return text;
+    }
+
+    /** Says, after what a document holds, the place it stands at, which the reader describes. */
+    private static String describePlace(String placeDescription) {
+        return " at path " + placeDescription;
     }
 
     /** {@code text} with every surrogate that is not half of a pair written as its Unicode escape. */
@@ -216,59 +220,49 @@ final class JsonSupport {
     private static JsonElement requireMember(JsonObject object, JsonMember member, Path file) {
         JsonElement element = object.get(member.memberName().value());
         if (element == null || element.isJsonNull()) {
-            throw new CodegenException(DiagnosticCode.SG602, "missing member '" + member.memberName() + "' in " + file);
+            throw new CodegenException(DiagnosticCode.SG602, "missing " + member.describe() + " in " + file);
+        }
+        return element;
+    }
+
+    /** The value the member holds, which must be of {@code kind}. */
+    private static JsonElement requireMember(JsonObject object, JsonMember member, JsonKind kind, Path file) {
+        JsonElement element = requireMember(object, member, file);
+        if (!kind.isOf(element)) {
+            throw new CodegenException(DiagnosticCode.SG602, member.describe() + " must be " + kind + " in " + file);
         }
         return element;
     }
 
     /** The string the member holds, made what {@code fromText} makes of it, such as a name. */
     static <T> T requireString(JsonObject object, JsonMember member, Function<String, T> fromText, Path file) {
-        JsonElement element = requireMember(object, member, file);
-        if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
-            throw new CodegenException(DiagnosticCode.SG602,
-                    "member '" + member.memberName() + "' must be a string in " + file);
-        }
-        return fromText.apply(element.getAsString());
+        return fromText.apply(requireMember(object, member, JsonKind.STRING, file).getAsString());
     }
 
     /** The member as an {@code int}, refusing a fraction or a value outside that range instead of truncating it. */
     static int requireInt(JsonObject object, JsonMember member, Path file) {
-        BigDecimal value = requireNumber(object, member, file);
-        try {
-            return value.intValueExact();
-        } catch (ArithmeticException inexact) {
-            throw new CodegenException(DiagnosticCode.SG602,
-                "member '" + member.memberName() + "' must be a 32-bit integer in " + file + ", but is " + value);
-        }
+        return requireInteger(object, member, Integer.SIZE, BigDecimal::intValueExact, file);
     }
 
     /** The member as a {@code long}, refusing a fraction or a value outside that range instead of truncating it. */
     static long requireLong(JsonObject object, JsonMember member, Path file) {
-        BigDecimal value = requireNumber(object, member, file);
-        try {
-            return value.longValueExact();
-        } catch (ArithmeticException inexact) {
-            throw new CodegenException(DiagnosticCode.SG602,
-                "member '" + member.memberName() + "' must be a 64-bit integer in " + file + ", but is " + value);
-        }
+        return requireInteger(object, member, Long.SIZE, BigDecimal::longValueExact, file);
     }
 
-    private static BigDecimal requireNumber(JsonObject object, JsonMember member, Path file) {
-        JsonElement element = requireMember(object, member, file);
-        if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
-            throw new CodegenException(DiagnosticCode.SG602,
-                    "member '" + member.memberName() + "' must be a number in " + file);
+    /** The number the member holds as {@code exactly} makes it an integer of {@code bits} bits, refusing any other. */
+    private static <N> N requireInteger(JsonObject object, JsonMember member, int bits,
+            Function<BigDecimal, N> exactly, Path file) {
+        BigDecimal value = requireMember(object, member, JsonKind.NUMBER, file).getAsBigDecimal();
+        try {
+            return exactly.apply(value);
+        } catch (ArithmeticException inexact) {
+            throw new CodegenException(DiagnosticCode.SG602, member.describe() + " must be a " + bits
+                + "-bit integer in " + file + ", but is " + value);
         }
-        return element.getAsBigDecimal();
     }
 
     static boolean requireBoolean(JsonObject object, JsonMember member, Path file) {
-        JsonElement element = requireMember(object, member, file);
-        if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isBoolean()) {
-            throw new CodegenException(DiagnosticCode.SG602,
-                    "member '" + member.memberName() + "' must be a boolean in " + file);
-        }
-        return element.getAsBoolean();
+        return requireMember(object, member, JsonKind.BOOLEAN, file).getAsBoolean();
     }
 
     static JsonObject requireObject(JsonObject object, JsonMember member, Path file) {
@@ -283,12 +277,7 @@ final class JsonSupport {
     }
 
     static JsonArray requireArray(JsonObject object, JsonMember member, Path file) {
-        JsonElement element = requireMember(object, member, file);
-        if (!element.isJsonArray()) {
-            throw new CodegenException(DiagnosticCode.SG602,
-                    "member '" + member.memberName() + "' must be an array in " + file);
-        }
-        return element.getAsJsonArray();
+        return requireMember(object, member, JsonKind.ARRAY, file).getAsJsonArray();
     }
 
     /**
@@ -301,9 +290,9 @@ final class JsonSupport {
         JsonArray array = requireArray(object, member, file);
         List<String> texts = new ArrayList<>(array.size());
         for (JsonElement element : array) {
-            if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
+            if (!JsonKind.STRING.isOf(element)) {
                 throw new CodegenException(DiagnosticCode.SG602,
-                        "member '" + member.memberName() + "' must contain only strings in " + file);
+                        member.describe() + " must contain only strings in " + file);
             }
             texts.add(element.getAsString());
         }
@@ -360,6 +349,12 @@ final class JsonSupport {
         }
     }
 
+    /** The refusal of {@code claimed}, an inventory path that {@code file} holds, as {@code problem} says. */
+    private static CodegenException refusal(RelativePath claimed, String problem, Path file) {
+        return new CodegenException(DiagnosticCode.SG602,
+                "inventory path '" + claimed + "' " + problem + " in " + file);
+    }
+
     /**
      * Rejects an inventory path that no path can spell, such as one holding the NUL character, one that is absolute
      * or has a root, as {@code \x} and {@code C:x} have on Windows, where resolving one against a directory can give
@@ -371,22 +366,18 @@ final class JsonSupport {
         try {
             candidate = claimed.toPath();
         } catch (InvalidPathException unspellable) {
-            throw new CodegenException(DiagnosticCode.SG602,
-                    "inventory path '" + claimed + "' is not a path in " + file);
+            throw refusal(claimed, "is not a path", file);
         }
         if (candidate.isAbsolute() || candidate.getRoot() != null) {
-            throw new CodegenException(DiagnosticCode.SG602,
-                    "inventory path '" + claimed + "' must be relative in " + file);
+            throw refusal(claimed, "must be relative", file);
         }
         for (Path segment : candidate) {
             if (segment.equals(PARENT)) {
-                throw new CodegenException(DiagnosticCode.SG602,
-                        "inventory path '" + claimed + "' escapes its root in " + file);
+                throw refusal(claimed, "escapes its root", file);
             }
         }
         if (candidate.normalize().toString().isEmpty()) {
-            throw new CodegenException(DiagnosticCode.SG602,
-                    "inventory path '" + claimed + "' names no file in " + file);
+            throw refusal(claimed, "names no file", file);
         }
     }
 
@@ -396,8 +387,7 @@ final class JsonSupport {
      */
     static void requireJavaSource(RelativePath claimed, Path file) {
         if (!claimed.isA(FileKind.JAVA_SOURCE)) {
-            throw new CodegenException(DiagnosticCode.SG602,
-                    "inventory path '" + claimed + "' names no Java source in " + file);
+            throw refusal(claimed, "names no Java source", file);
         }
     }
 

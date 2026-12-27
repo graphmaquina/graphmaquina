@@ -15,6 +15,11 @@ sealed interface JsonMember {
         return MemberName.of((Enum<?>) this);
     }
 
+    /** This member as a refusal names it, such as {@code member 'sources'}. */
+    default String describe() {
+        return "member '" + memberName() + "'";
+    }
+
     /** What opens a document: its schema, in all but the requests, then the tool version, in an index and a manifest. */
     enum Header implements JsonMember { SCHEMA_VERSION, TOOL_VERSION }
 
