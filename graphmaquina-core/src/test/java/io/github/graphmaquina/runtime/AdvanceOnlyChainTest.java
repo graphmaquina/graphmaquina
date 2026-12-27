@@ -52,6 +52,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -424,7 +425,7 @@ class AdvanceOnlyChainTest {
      */
     @Test
     void aBuildReadsTheAutomaticChainOnce() {
-        List<String> reads = new ArrayList<>();
+        AtomicInteger reads = new AtomicInteger();
         Account alone = account(NEW);
         assertEquals(List.of(), builder(answeringOnce(reads)).build().execute(alone, SET_PASSWORD).automaticSteps());
         Account registered = account(NEW);
@@ -435,18 +436,18 @@ class AdvanceOnlyChainTest {
                 .build()) {
             assertEquals(List.of(), registry.of(ACCOUNTS).execute(registered, SET_PASSWORD).automaticSteps());
         }
-        assertEquals(List.of("read", "read"), reads);
+        assertEquals(2, reads.get());
         assertEquals(List.of(PASSWORD_SET, PASSWORD_SET), List.of(alone.status(), registered.status()));
     }
 
-    /** An automaticChain that answers ON_ADVANCE on its first read, noted in {@code reads}, and throws on any later. */
-    private static Supplier<AutomaticChain> answeringOnce(List<String> reads) {
+    /** An automaticChain that answers ON_ADVANCE once, counting that read in {@code reads}, and throws on any later. */
+    private static Supplier<AutomaticChain> answeringOnce(AtomicInteger reads) {
         AtomicBoolean answered = new AtomicBoolean();
         return () -> {
             if (answered.getAndSet(true)) {
                 throw new IllegalStateException("automaticChain read again");
             }
-            reads.add("read");
+            reads.incrementAndGet();
             return AutomaticChain.ON_ADVANCE;
         };
     }

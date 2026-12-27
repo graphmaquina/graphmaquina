@@ -175,7 +175,7 @@ class AutomaticChainCallsTest {
                         .identity((Item i) -> i.id))
                 .add(StateMachines.from(parents)
                         .state((Parent p) -> p.status, (Parent p, ParentStatus s) -> p.status = s)
-                        .identity((Parent p) -> "parent"))
+                        .identity((Parent p) -> Role.PARENT.id()))
                 .build();
     }
 }

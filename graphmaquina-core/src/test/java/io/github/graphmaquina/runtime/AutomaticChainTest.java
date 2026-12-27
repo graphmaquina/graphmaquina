@@ -58,6 +58,9 @@ import org.junit.jupiter.api.Test;
  */
 class AutomaticChainTest {
 
+    private static final String OPEN_TASK_POLICY = "an open task is finished";
+    private static final String BLOCKED_TASK_POLICY = "a blocked task is escalated";
+
     /** States of a parcel: once labelled, it awaits its receipt, then it is released and shipped. */
     enum ParcelStatus { PACKED, LABELLED, AWAITING, RELEASED, SHIPPED }
 
@@ -267,8 +270,8 @@ class AutomaticChainTest {
     void aManualEdgeFailedByAContinuingRouteChainsFromTheRecoveryState() {
         GraphDefinition<Task, TaskStatus, TaskTransition> tasks = StateGraph.define(TASKS)
                 .initial(TaskStatus.OPEN).terminal(TaskStatus.DONE).terminal(TaskStatus.ESCALATED)
-                .statePolicy(TaskStatus.OPEN, "an open task is finished")
-                .statePolicy(TaskStatus.BLOCKED, "a blocked task is escalated")
+                .statePolicy(TaskStatus.OPEN, OPEN_TASK_POLICY)
+                .statePolicy(TaskStatus.BLOCKED, BLOCKED_TASK_POLICY)
                 .transition(TaskTransition.FINISH, TaskStatus.OPEN, TaskStatus.DONE)
                     .action(new ActionName("finish"), (TransitionContext<Task, TaskStatus, TaskTransition> ctx) ->
                             ActionOutcome.failed("the task is blocked"))
@@ -295,8 +298,8 @@ class AutomaticChainTest {
     private StateMachine<Task, TaskStatus, TaskTransition> counted(Calls calls) {
         GraphDefinition<Task, TaskStatus, TaskTransition> tasks = StateGraph.define(TASKS)
                 .initial(TaskStatus.OPEN).terminal(TaskStatus.DONE).terminal(TaskStatus.ESCALATED)
-                .statePolicy(TaskStatus.OPEN, "an open task is finished")
-                .statePolicy(TaskStatus.BLOCKED, "a blocked task is escalated")
+                .statePolicy(TaskStatus.OPEN, OPEN_TASK_POLICY)
+                .statePolicy(TaskStatus.BLOCKED, BLOCKED_TASK_POLICY)
                 .transition(TaskTransition.FINISH, TaskStatus.OPEN, TaskStatus.DONE)
                     .afterCommit(new HookName("finished"), (Task task) -> onFinish.accept(task)).endTransition()
                 .transition(TaskTransition.BLOCK, TaskStatus.OPEN, TaskStatus.BLOCKED).endTransition()
