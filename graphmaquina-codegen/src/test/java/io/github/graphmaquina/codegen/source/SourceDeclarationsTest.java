@@ -198,7 +198,8 @@ class SourceDeclarationsTest {
     @Test
     void writesTheAbsolutePathOfASourceOnAnotherDriveWithForwardSlashes() {
         assertEquals(new SourcePath("D:/sources/fx/Doc.java"),
-                SourceDeclarations.relative(directory, new BackslashPath("D:\\sources\\fx\\Doc.java", new BackslashFileSystem())));
+                SourceDeclarations.relative(directory,
+                        new BackslashPath("D:\\sources\\fx\\Doc.java", new BackslashFileSystem())));
     }
 
     /** A file system that only answers its separator, a backslash as on Windows. */
