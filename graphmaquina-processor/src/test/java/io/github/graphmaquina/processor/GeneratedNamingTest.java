@@ -44,6 +44,13 @@ class GeneratedNamingTest {
     private static final TypeName HOSTS = new TypeName("Hosts");
     private static final TypeName SHOP_RUNTIME = new TypeName("ShopRuntime");
 
+    /** The companion of a set named {@code LIBRARY}. */
+    private static final TypeName UPPER_CASE_RUNTIME = new TypeName("fx.LIBRARYRuntime");
+
+    /** The refusal of the second of the two sets that normalize to one companion. */
+    private static final String CLAIMED_TWICE = "[" + DiagnosticCode.SG603
+            + "] the generated runtime fx.LibraryRuntime is claimed by both fx.Library and fx._Library";
+
     /** The class of the markers of {@link #UNNAMED_HOSTS}. */
     private static final SimpleName HOSTS_PAYMENTS_REFS = new SimpleName("HostsPaymentsRefs");
 
@@ -98,16 +105,14 @@ class GeneratedNamingTest {
         sources.put(FxTypes.UNDERSCORE_LIBRARY, libraryNamed(FxTypes.UNDERSCORE_LIBRARY.simpleName()));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertFalse(result.success(), result.describe());
-        assertEquals(List.of("[" + DiagnosticCode.SG603
-                + "] the generated runtime fx.LibraryRuntime is claimed by both fx.Library and"
-                + " fx._Library"), result.errors(), result.describe());
+        assertEquals(List.of(CLAIMED_TWICE), result.errors(), result.describe());
         Diagnostic<? extends JavaFileObject> refusal = result.diagnostics().stream()
                 .filter((Diagnostic<? extends JavaFileObject> diagnostic) ->
                         diagnostic.getKind() == Diagnostic.Kind.ERROR)
                 .findFirst().orElseThrow();
         assertTrue(refusal.getSource().getName().endsWith("_Library.java"), refusal.getSource().getName());
         String companion = result.generated(FxTypes.LIBRARY_RUNTIME);
-        assertTrue(companion.contains("public final class LibraryRuntime implements Library"), companion);
+        assertTrue(companion.contains(GeneratedLayout.LIBRARY_COMPANION), companion);
     }
 
     /**
@@ -124,9 +129,8 @@ class GeneratedNamingTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertEquals(List.of("[" + DiagnosticCode.SG603 + "] the generated runtime fx.LibraryRuntime for fx.Library"
-                + " conflicts with existing type fx.LibraryRuntime", "[" + DiagnosticCode.SG603
-                + "] the generated runtime fx.LibraryRuntime is claimed by both fx.Library and fx._Library"),
-                result.errors(), result.describe());
+                + " conflicts with existing type fx.LibraryRuntime", CLAIMED_TWICE), result.errors(),
+                result.describe());
     }
 
     /**
@@ -157,7 +161,7 @@ class GeneratedNamingTest {
                 + result.output().toRealPath() + " does not tell their files apart"), result.errors(),
                 result.describe());
         String companion = result.generated(FxTypes.LIBRARY_RUNTIME);
-        assertTrue(companion.contains("public final class LibraryRuntime implements Library"), companion);
+        assertTrue(companion.contains(GeneratedLayout.LIBRARY_COMPANION), companion);
     }
 
     /** The set refused there for the case of its companion's name is not refused again for a class of that name. */
@@ -194,8 +198,8 @@ class GeneratedNamingTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertTrue(result.success(), result.describe());
-        assertEquals("fx.LibraryRuntime", result.load(FxTypes.LIBRARY_RUNTIME).getName());
-        assertEquals("fx.LIBRARYRuntime", result.load(new TypeName("fx.LIBRARYRuntime")).getName());
+        assertEquals(FxTypes.LIBRARY_RUNTIME.value(), result.load(FxTypes.LIBRARY_RUNTIME).getName());
+        assertEquals(UPPER_CASE_RUNTIME.value(), result.load(UPPER_CASE_RUNTIME).getName());
     }
 
     @Test
@@ -205,7 +209,7 @@ class GeneratedNamingTest {
         Compilation.Result result = Compilation.compileTyped(sources);
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG603), result.describe());
-        assertTrue(result.describe().contains("fx.DocsRuntime"), result.describe());
+        assertTrue(result.describe().contains(FxTypes.DOCS_RUNTIME.value()), result.describe());
         assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME));
     }
 

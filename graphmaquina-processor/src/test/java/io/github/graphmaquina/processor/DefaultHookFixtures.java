@@ -18,7 +18,7 @@ final class DefaultHookFixtures {
     enum DefaultHook {
 
         OMITTED(""),
-        EMPTY(", afterCommit = {}"),
+        EMPTY(EdgeElements.EMPTY_HOOK.elements()),
         PERSIST(", afterCommit = RecorderRefs.Persist.class"),
         NOTIFIED(FacadeTexts.NOTIFIED_HOOK),
         PERSIST_TWICE(", afterCommit = {RecorderRefs.Persist.class, RecorderRefs.Persist.class}"),

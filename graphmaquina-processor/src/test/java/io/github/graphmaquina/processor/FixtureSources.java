@@ -23,6 +23,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class FixtureSources {
 
+    /** What the scenario of {@link #watchOwner()} answers when the watch ships the order with its second item. */
+    static final String SHIPPED_WITH_THE_SECOND = "PAID SHIPPED";
+
     /** How the watch of {@link #watchOwner} finds the owner of an item. */
     static final String OWNER_LOOKUP = "ownerLookup = OrderLookupsRefs.OrderOf.class,";
 

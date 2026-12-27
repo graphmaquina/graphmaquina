@@ -28,7 +28,7 @@ class DefaultAfterCommitTest {
             Compilation.Result result = Compilation.compileTyped(DefaultHookFixtures.sources(value, EdgeElements.NONE));
             assertTrue(result.success(), result::describe);
             assertEquals(0, hooks(result, PERSIST));
-            assertFalse(result.generated(FxTypes.LIBRARY_RUNTIME).contains("Recorder"));
+            assertFalse(result.generated(FxTypes.LIBRARY_RUNTIME).contains(FxTypes.RECORDER.simpleName().value()));
         }
     }
 
@@ -76,7 +76,7 @@ class DefaultAfterCommitTest {
         assertTrue(result.success(), result::describe);
         assertEquals(0, hooks(result, PERSIST));
         assertEquals(3, hooks(result, NOTIFIED));
-        assertFalse(result.generated(FxTypes.LIBRARY_RUNTIME).contains("Recorder"));
+        assertFalse(result.generated(FxTypes.LIBRARY_RUNTIME).contains(FxTypes.RECORDER.simpleName().value()));
         // Even an entirely overridden default must be validated at its declaration.
         sources.compute(FxTypes.RECORDER, (key, text) -> text.replace("persist(Doc doc)", "persist(String doc)"));
         Compilation.Result invalid = Compilation.compileTyped(sources);

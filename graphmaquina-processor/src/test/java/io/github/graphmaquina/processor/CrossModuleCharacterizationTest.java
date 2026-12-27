@@ -49,6 +49,14 @@ class CrossModuleCharacterizationTest {
     /** The jar of the producer whose index is current, beside those whose index is not. */
     private static final Path CURRENT_JAR = Path.of("current.jar");
 
+    /** How the refusal of a peer opens, before the path of its jar. */
+    private static final String PEER_COMES_FROM =
+            "the peer machine pay.Payments declared by book.Bookings comes from ";
+
+    /** How the refusal of a manifest opens, before its path. */
+    private static final String REFUSED_MANIFEST =
+            "[" + DiagnosticCode.SG602 + "] the annotation manifest ";
+
     /** What the facade passes an enum to {@code Machine} as, in the words of a diagnostic. */
     @RequiredArgsConstructor
     private enum EnumRole {
@@ -87,7 +95,7 @@ class CrossModuleCharacterizationTest {
         PublishedJars.stripIndex(jar);
 
         assertRefused(DiagnosticCode.SG602,
-                "the peer machine pay.Payments declared by book.Bookings comes from " + jar
+                PEER_COMES_FROM + jar
                 + ", which carries no export index META-INF/graphmaquina/exports.json, so no index this compilation"
                 + " reads lists it: package the index the producer's StateGraph build publishes with its classes, or"
                 + " rebuild the producer through the complete lifecycle", SourceTree.CONSUMER.sources(), List.of(jar));
@@ -102,7 +110,7 @@ class CrossModuleCharacterizationTest {
         Path jar = publishedProducer(PAYMENTS_JAR, RENAMES_A_STATE);
 
         assertRefused(DiagnosticCode.SG602,
-                "the peer machine pay.Payments declared by book.Bookings comes from " + jar
+                PEER_COMES_FROM + jar
                 + ", whose export index META-INF/graphmaquina/exports.json gives pay.PaymentStatus the states"
                 + " [PENDING, CAPTURED, REFUSED], but that enum now declares [PENDING, CAPTURED, DECLINED]: package"
                 + " the index the producer's StateGraph build publishes with its classes, or rebuild the producer"
@@ -119,9 +127,7 @@ class CrossModuleCharacterizationTest {
         Path second = publishedProducer(SECOND_JAR, UnaryOperator.identity());
 
         assertRefused(DiagnosticCode.SG602,
-                "the machine pay.Payments is described by the export indexes of " + first + " and "
-                + second + ": keep one artifact of its producer on the classpath", SourceTree.CONSUMER.sources(),
-                List.of(first, second));
+                describedTwice(first, second), SourceTree.CONSUMER.sources(), List.of(first, second));
     }
 
     /**
@@ -135,9 +141,7 @@ class CrossModuleCharacterizationTest {
         assertCompiles(SourceTree.SHELF.sources(), List.of(first));
 
         assertRefused(DiagnosticCode.SG602,
-                "the machine pay.Payments is described by the export indexes of " + first + " and "
-                + second + ": keep one artifact of its producer on the classpath", SourceTree.SHELF.sources(),
-                List.of(first, second));
+                describedTwice(first, second), SourceTree.SHELF.sources(), List.of(first, second));
     }
 
     /**
@@ -153,7 +157,7 @@ class CrossModuleCharacterizationTest {
         Compilation.Prepared prepared = Compilation.prepare(SourceTree.SHELF.sources(), List.of(stale));
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
-        assertEquals(List.of("[" + DiagnosticCode.SG602 + "] the annotation manifest "
+        assertEquals(List.of(REFUSED_MANIFEST
                 + prepared.generation().annotationManifest()
                 + " gives pay.PaymentStatus the states [PENDING, CAPTURED, REFUSED], but that enum now declares"
                 + " [PENDING, CAPTURED, DECLINED]"), result.errors(), result.describe());
@@ -255,6 +259,12 @@ class CrossModuleCharacterizationTest {
         }
     }
 
+    /** The refusal of the machine that both {@code first} and {@code second}, in classpath order, describe. */
+    private static String describedTwice(Path first, Path second) {
+        return "the machine pay.Payments is described by the export indexes of " + first + " and " + second
+                + ": keep one artifact of its producer on the classpath";
+    }
+
     /**
      * The consumer that uses nothing of {@code jar} is refused by the processor with the one problem it finds in the
      * annotation manifest, which carries the index of {@code jar}.
@@ -263,7 +273,7 @@ class CrossModuleCharacterizationTest {
         Compilation.Prepared prepared = Compilation.prepare(SourceTree.UNUSED.sources(), List.of(jar));
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
-        assertEquals(List.of("[" + DiagnosticCode.SG602 + "] the annotation manifest "
+        assertEquals(List.of(REFUSED_MANIFEST
                 + prepared.generation().annotationManifest() + " " + problem), result.errors(), result.describe());
     }
 

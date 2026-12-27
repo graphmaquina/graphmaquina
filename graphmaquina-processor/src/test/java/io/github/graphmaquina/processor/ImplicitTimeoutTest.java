@@ -31,6 +31,9 @@ class ImplicitTimeoutTest {
     private static final TransitionName EXIT = new TransitionName("EXIT");
     private static final TransitionName LATER = new TransitionName("LATER");
 
+    /** Where the three machines end when the exit of {@code Parent} fails and the edge {@code LATER} follows it. */
+    private static final String LEFT_BY_THE_LATER_EDGE = "DONE FAILED OPEN";
+
     /** What can follow the exit of {@code Parent}: its graph, and that of {@code Other} where it takes part. */
     private enum Follows {
 
@@ -42,7 +45,7 @@ class ImplicitTimeoutTest {
                 @ParentGraph.Transition(id = EXIT, from = BOUND, to = DONE, action = ActionsRefs.Fail.class,
                     onFailure = LATER)
                 @ParentGraph.Transition(id = LATER, from = BOUND, to = FAILED, action = ActionsRefs.Later.class)
-                """, Optional.empty(), "DONE FAILED OPEN"),
+                """, Optional.empty(), LEFT_BY_THE_LATER_EDGE),
 
         /** The action of the exit fails with a kind whose recovery is asynchronous. */
         A_RECOVERY(List.of(BOUND, DONE, FAILED), List.of(EXIT, LATER), """
@@ -52,7 +55,7 @@ class ImplicitTimeoutTest {
                 @ParentGraph.Transition(id = EXIT, from = BOUND, to = DONE, action = ActionsRefs.Fail.class,
                     recoveries = @ParentGraph.Recovery(kind = Actions.Down.class, transition = LATER))
                 @ParentGraph.Transition(id = LATER, from = BOUND, to = FAILED, action = ActionsRefs.Later.class)
-                """, Optional.empty(), "DONE FAILED OPEN"),
+                """, Optional.empty(), LEFT_BY_THE_LATER_EDGE),
 
         /** The exit finishes {@code Parent}, whose own parent, {@code Other}, leaves by an asynchronous exit. */
         THE_EXIT_OF_THE_GRANDPARENT(List.of(BOUND, DONE), List.of(EXIT), """

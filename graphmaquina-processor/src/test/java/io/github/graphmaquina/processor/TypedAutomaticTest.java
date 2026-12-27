@@ -23,6 +23,10 @@ import org.junit.jupiter.api.Test;
  */
 class TypedAutomaticTest {
 
+    /** How the companion declares the edge that submits a draft by itself. */
+    private static final String AUTOMATIC_SUBMISSION = ".transition(DocTransition.SUBMIT, DocStatus.DRAFT,"
+            + " DocStatus.REVIEW).automatic().endTransition()";
+
     /** The operation that publishes a review and runs nothing, alone. */
     private static final FacadeMembers PUBLISH_OPERATION = new FacadeMembers("""
             @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED)
@@ -57,8 +61,7 @@ class TypedAutomaticTest {
                 """));
 
         assertTrue(result.success(), result.describe());
-        assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains(
-                ".transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).automatic().endTransition()"),
+        assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains(AUTOMATIC_SUBMISSION),
                 result.generated(FxTypes.DOCS_RUNTIME));
         assertEquals(1, result.beforeStructure(FxTypes.DOCS_RUNTIME).split("\\.automatic\\(\\)", -1).length - 1);
     }
@@ -89,8 +92,7 @@ class TypedAutomaticTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertTrue(result.success(), result.describe());
-        assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains(
-                ".transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).automatic().endTransition()"),
+        assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains(AUTOMATIC_SUBMISSION),
                 result.generated(FxTypes.DOCS_RUNTIME));
         assertEquals("true REVIEW", result.run(FxTypes.SCENARIO));
     }

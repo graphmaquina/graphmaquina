@@ -18,6 +18,10 @@ import org.junit.jupiter.api.Test;
  */
 class TransitionIdentityTest {
 
+    /** How the companion declares the edge that publishes a review. */
+    private static final String PUBLICATION =
+            ".transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)";
+
     /** A valid graph over the fixture's four states: every negative case varies exactly one declaration of it. */
     private static final FacadeMembers BODY = new FacadeMembers("""
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
@@ -112,8 +116,7 @@ class TransitionIdentityTest {
         Compilation.Result result = compile(Fixtures.DOCS_HEADER, BODY.with(Fixtures.AUTO_PUBLISH));
         assertTrue(result.success(), result.describe());
         String source = result.generated(FxTypes.DOCS_RUNTIME);
-        assertTrue(source.contains(".transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)"),
-                source);
+        assertTrue(source.contains(PUBLICATION), source);
         assertTrue(source.contains(".transition(DocTransition.AUTO_PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)"),
                 source);
     }
@@ -136,8 +139,7 @@ class TransitionIdentityTest {
         assertTrue(result.success(), result.describe());
         String source = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(source.contains(".transition(DocTransition.PUBLISH, DocStatus.DRAFT, DocStatus.REVIEW)"), source);
-        assertTrue(source.contains(".transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)"),
-                source);
+        assertTrue(source.contains(PUBLICATION), source);
     }
 
     @Test

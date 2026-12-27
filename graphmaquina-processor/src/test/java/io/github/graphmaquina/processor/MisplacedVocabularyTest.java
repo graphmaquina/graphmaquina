@@ -110,8 +110,8 @@ class MisplacedVocabularyTest {
 
         assertEquals(1, result.countError(DiagnosticCode.SG606), result.describe());
         assertEquals(0, result.countError(DiagnosticCode.SG504), result.describe());
-        assertTrue(result.errors().get(0).contains("shop.Orders") && !result.errors().get(0).contains("of Refunds"),
-                result.describe());
+        assertTrue(result.errors().get(0).contains(ShopTypes.ORDERS.value())
+                && !result.errors().get(0).contains("of Refunds"), result.describe());
         assertEquals(1, result.errors().size(), result.describe());
     }
 
@@ -177,7 +177,7 @@ class MisplacedVocabularyTest {
         assertEquals(3, result.countError(DiagnosticCode.SG606), result.describe());
         assertTrue(result.errors().stream().anyMatch((String error) -> error.contains("fx.DocService.misplaced")
                 && error.contains("Transitions")), result.describe());
-        assertTrue(result.errors().stream().anyMatch((String error) -> error.contains("fx.DocService")
+        assertTrue(result.errors().stream().anyMatch((String error) -> error.contains(FxTypes.DOC_SERVICE.value())
                 && error.contains("Reject")), result.describe());
         assertTrue(result.errors().stream().anyMatch((String error) -> error.contains("fx.Docs.Nested")),
                 result.describe());

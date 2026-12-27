@@ -299,7 +299,7 @@ class MachineGenerationTest {
         assertInstanceOf(Outcome.Applied.class, docs.call(AUTO_PUBLISH));
 
         assertEquals(DocStates.PUBLISHED, docs.status());
-        assertEquals(List.of("autoPublish"), docs.calls());
+        assertEquals(List.of(AUTO_PUBLISH.value()), docs.calls());
     }
 
     @Test
@@ -330,7 +330,7 @@ class MachineGenerationTest {
     void anOperationTakesItsParametersUnderTheNamesTheFacadeDeclares() throws Exception {
         Map<TypeName, String> sources = TypedFixtures.minimal();
         sources.put(FxTypes.DOC_TRANSITION, Fixtures.TWO_DOC_TRANSITIONS);
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("publish(Doc doc);", """
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.PUBLISH_OPERATION + ";", """
                 publish(Doc theDocument, String theReason);
                     @DocsGraph.Transition(id = AUTO_PUBLISH, from = DRAFT, to = PUBLISHED)
                     Outcome<Doc, DocStatus, DocTransition> autoPublish(Doc stateMachine);

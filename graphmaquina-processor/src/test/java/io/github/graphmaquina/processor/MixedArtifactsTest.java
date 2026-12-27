@@ -34,6 +34,9 @@ class MixedArtifactsTest {
 
     private static final TypeName MACHINE = new TypeName("io.github.graphmaquina.api.Machine");
 
+    /** Where a test puts the class files that the jar of the producer loses. */
+    private static final Path LOST_JAR = Path.of("lost.jar");
+
     /** A consumer that uses nothing of the producer, whose index is checked all the same. */
     private static final Map<TypeName, String> UNRELATED = Map.of(new TypeName("cons.Hooks"), """
             package cons;
@@ -60,7 +63,7 @@ class MixedArtifactsTest {
     @Test
     void refusesAJarThatLostTheHostOfASymbolItsIndexDescribes() throws IOException {
         Path jar = producer();
-        PublishedJars.moved(jar, FxTypes.DOC_ACTIONS, directory.resolve("lost.jar"));
+        PublishedJars.moved(jar, FxTypes.DOC_ACTIONS, directory.resolve(LOST_JAR));
 
         assertRefused(jar, "describes the symbol fx.DocActionsRefs.Publish on the host fx.DocActions, which this"
                 + " compilation does not declare");
@@ -91,7 +94,7 @@ class MixedArtifactsTest {
                 FxTypes.DOCS, "package fx;\npublic interface Docs"
                         + " extends io.github.graphmaquina.api.Machine<Doc, DocStatus> { }\n"), List.of());
         replace(jar, FxTypes.DOCS, other);
-        PublishedJars.moved(jar, FxTypes.DOC_TRANSITION, directory.resolve("lost.jar"));
+        PublishedJars.moved(jar, FxTypes.DOC_TRANSITION, directory.resolve(LOST_JAR));
 
         assertRefused(jar, "describes the machine fx.Docs over the transition enum fx.DocTransition, which this"
                 + " compilation does not declare");
@@ -158,7 +161,7 @@ class MixedArtifactsTest {
         return List.of(
                 Arguments.of("int.class", DiagnosticCode.SG605, "int is not a generated symbol"),
                 Arguments.of("DocRefs.Id.class", DiagnosticCode.SG605, "fx.DocRefs.Id exports property, not an action"),
-                Arguments.of("DocActionsRefs.Publish.class, recoveries ="
+                Arguments.of(FacadeTexts.PUBLISH_MARKER + ", recoveries ="
                         + " @DocsGraph.Recovery(kind = int.class, transition = PUBLISH)", DiagnosticCode.SG303,
                         "int is not a failure kind; "));
     }

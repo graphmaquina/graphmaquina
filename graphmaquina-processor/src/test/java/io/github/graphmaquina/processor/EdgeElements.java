@@ -14,11 +14,11 @@ enum EdgeElements {
     NONE(""),
 
     PUBLISH_ACTION(", " + FacadeTexts.PUBLISH_ACTION),
+    PUBLISH_ACTION_TWICE(", action = {" + FacadeTexts.PUBLISH_MARKER + ", " + FacadeTexts.PUBLISH_MARKER + "}"),
 
     EMPTY_HOOK(", afterCommit = {}"),
     NOTIFIED(FacadeTexts.NOTIFIED_HOOK),
     NOTIFIED_TWICE(", afterCommit = {DocActionsRefs.Notified.class, DocActionsRefs.Notified.class}"),
-    NOTIFIED_AND_FAILURE_ROUTE(FacadeTexts.NOTIFIED_HOOK + ", onFailure = RETURN"),
 
     /** The hook of {@code hooks.Doc}, a host the test adds to the sources. */
     HOOK_OF_ANOTHER_DOC(", afterCommit = hooks.DocRefs.Notified.class"),
@@ -43,10 +43,11 @@ enum EdgeElements {
     GUARD_OBSERVE(", guards = DocActionsRefs.Observe.class"),
 
     FAILURE_ROUTE(", onFailure = RETURN"),
+    NOTIFIED_AND_FAILURE_ROUTE(NOTIFIED.elements + FAILURE_ROUTE.elements),
     TWO_FAILURE_ROUTES(", onFailure = {RETURN, SUBMIT}"),
     PUBLISH_AS_FAILURE_ROUTE(", onFailure = PUBLISH"),
-    CONTINUING_FAILURE_ROUTE(FAILURE_ROUTE.elements + ", onFailureContinues = true"),
     CONTINUING_WITHOUT_FAILURE_ROUTE(", onFailureContinues = true"),
+    CONTINUING_FAILURE_ROUTE(FAILURE_ROUTE.elements + CONTINUING_WITHOUT_FAILURE_ROUTE.elements),
     CONTINUING_RECOVERY("""
             , recoveries = {
                 @DocsGraph.Recovery(kind = Busy.class, transition = RETURN, continueChain = true)}"""),

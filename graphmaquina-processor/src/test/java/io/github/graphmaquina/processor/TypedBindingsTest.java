@@ -193,10 +193,7 @@ class TypedBindingsTest {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         sources.put(FxTypes.DOC_STATUS, Fixtures.TWO_DOC_STATES);
         sources.put(FxTypes.DOC_TRANSITION, Fixtures.ONE_DOC_TRANSITION);
-        sources.put(FxTypes.DOC, """
-                package fx;
-                public final class Doc { }
-                """);
+        sources.put(FxTypes.DOC, Fixtures.BARE_DOC);
         sources.put(FxTypes.PAGE_STATUS, Fixtures.PAGE_STATUS);
         sources.put(FxTypes.PAGE_TRANSITION, Fixtures.PAGE_TRANSITION);
         sources.put(FxTypes.PAGE, """
@@ -232,16 +229,7 @@ class TypedBindingsTest {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         sources.put(FxTypes.DOC_STATUS, Fixtures.TWO_DOC_STATES);
         sources.put(FxTypes.DOC_TRANSITION, Fixtures.ONE_DOC_TRANSITION);
-        sources.put(FxTypes.DOC, """
-                package fx;
-                import io.github.graphmaquina.annotation.GraphProperty;
-                public final class Doc {
-                    @GraphProperty private DocStatus status = DocStatus.DRAFT;
-                    @GraphProperty public String id() { return "doc"; }
-                    public DocStatus status() { return status; }
-                    public void status(DocStatus value) { status = value; }
-                }
-                """);
+        sources.put(FxTypes.DOC, TypedFixtures.SMALL_DOC);
         sources.put(new TypeName("fx.Other"), "package fx;\npublic final class Other { }\n");
         sources.put(FxTypes.BASE_HOOKS, """
                 package fx;
@@ -287,10 +275,7 @@ class TypedBindingsTest {
     private static void putEntities(Map<TypeName, String> sources) {
         sources.put(FxTypes.DOC_STATUS, Fixtures.TWO_DOC_STATES);
         sources.put(FxTypes.DOC_TRANSITION, Fixtures.ONE_DOC_TRANSITION);
-        sources.put(FxTypes.DOC, """
-                package fx;
-                public final class Doc { }
-                """);
+        sources.put(FxTypes.DOC, Fixtures.BARE_DOC);
         sources.put(FxTypes.NOTE_STATUS, """
                 package fx;
                 public enum NoteStatus { OPEN, CLOSED }

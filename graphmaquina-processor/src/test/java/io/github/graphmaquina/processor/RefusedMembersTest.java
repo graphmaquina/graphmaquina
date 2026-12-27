@@ -16,13 +16,16 @@ import org.junit.jupiter.api.Test;
  */
 class RefusedMembersTest {
 
+    /** The edge that another system takes to publish a review. */
+    private static final String EXTERNAL_PUBLICATION =
+            "@DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, external = true)\n";
+
     private static final FacadeHeader HEADER = new FacadeHeader("""
             @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                 state = DocRefs.Status.class, id = DocRefs.Id.class)
             @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is submitted")
             @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published")
-            @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, external = true)
-            """);
+            """ + EXTERNAL_PUBLICATION);
 
     private static final TransitionName PEEK = new TransitionName("PEEK");
 
@@ -66,11 +69,9 @@ class RefusedMembersTest {
     /** The same for an operation that would run what only another system takes. */
     @Test
     void aCheckOfAnOperationThatIsExternalIsNotCompared() {
-        assertErrors(HEADER.replace("@DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED,"
-                + " external = true)\n", ""), new FacadeMembers("""
-                    @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, external = true)
-                    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """).with(check(TypedFixtures.PUBLISH, "canPublish(Doc doc, String reader)").source()),
+        assertErrors(HEADER.replace(EXTERNAL_PUBLICATION, ""),
+                new FacadeMembers("    " + EXTERNAL_PUBLICATION + FacadeTexts.PUBLISH_LINE)
+                .with(check(TypedFixtures.PUBLISH, "canPublish(Doc doc, String reader)").source()),
                 "[" + DiagnosticCode.SG517 + "] publish executes PUBLISH, which is external: another system takes it,"
                         + " so no operation runs it; declare it on the facade");
     }

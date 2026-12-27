@@ -70,6 +70,18 @@ final class TypedFixtures {
             }
             """;
 
+    /** The entity of {@link #minimal()} and of {@link #domain()}: a state and one fixed identity. */
+    static final String SMALL_DOC = """
+            package fx;
+            import io.github.graphmaquina.annotation.GraphProperty;
+            public final class Doc {
+                @GraphProperty private DocStatus status = DocStatus.DRAFT;
+                @GraphProperty public String id() { return "doc"; }
+                public DocStatus status() { return status; }
+                public void status(DocStatus value) { status = value; }
+            }
+            """;
+
     private TypedFixtures() { }
 
     /**
@@ -102,24 +114,9 @@ final class TypedFixtures {
 
     /** The states, the changes and the entity of {@link #minimal()}. */
     private static void putMinimalDomain(Map<TypeName, String> sources) {
-        sources.put(FxTypes.DOC_STATUS, """
-                package fx;
-                public enum DocStatus { DRAFT, PUBLISHED }
-                """);
-        sources.put(FxTypes.DOC_TRANSITION, """
-                package fx;
-                public enum DocTransition { PUBLISH }
-                """);
-        sources.put(FxTypes.DOC, """
-                package fx;
-                import io.github.graphmaquina.annotation.GraphProperty;
-                public final class Doc {
-                    @GraphProperty private DocStatus status = DocStatus.DRAFT;
-                    @GraphProperty public String id() { return "doc"; }
-                    public DocStatus status() { return status; }
-                    public void status(DocStatus value) { status = value; }
-                }
-                """);
+        sources.put(FxTypes.DOC_STATUS, Fixtures.TWO_DOC_STATES);
+        sources.put(FxTypes.DOC_TRANSITION, Fixtures.ONE_DOC_TRANSITION);
+        sources.put(FxTypes.DOC, SMALL_DOC);
     }
 
     /**
@@ -134,16 +131,7 @@ final class TypedFixtures {
                 package fx;
                 public enum DocTransition { SUBMIT, PUBLISH, RETURN }
                 """);
-        sources.put(FxTypes.DOC, """
-                package fx;
-                import io.github.graphmaquina.annotation.GraphProperty;
-                public final class Doc {
-                    @GraphProperty private DocStatus status = DocStatus.DRAFT;
-                    @GraphProperty public String id() { return "doc"; }
-                    public DocStatus status() { return status; }
-                    public void status(DocStatus value) { status = value; }
-                }
-                """);
+        sources.put(FxTypes.DOC, SMALL_DOC);
         sources.put(FxTypes.DOC_ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -208,14 +196,8 @@ final class TypedFixtures {
                 package fx;
                 public enum DocTransition { SUBMIT, PUBLISH }
                 """);
-        sources.put(FxTypes.PAGE_STATUS, """
-                package fx;
-                public enum PageStatus { OPEN, DONE }
-                """);
-        sources.put(FxTypes.PAGE_TRANSITION, """
-                package fx;
-                public enum PageTransition { FINISH }
-                """);
+        sources.put(FxTypes.PAGE_STATUS, Fixtures.PAGE_STATUS);
+        sources.put(FxTypes.PAGE_TRANSITION, Fixtures.PAGE_TRANSITION);
     }
 
     /** The document and the page that belongs to it. */
@@ -274,16 +256,7 @@ final class TypedFixtures {
                 }
                 """);
         sources.put(FxTypes.DOCS, watchingDocs(peers, watchSource));
-        sources.put(FxTypes.LIBRARY, """
-                package fx;
-                import io.github.graphmaquina.annotation.StateGraphs;
-                import io.github.graphmaquina.api.Machines;
-                @StateGraphs
-                public interface Library extends Machines {
-                    Docs docs();
-                    Pages pages();
-                }
-                """);
+        sources.put(FxTypes.LIBRARY, Fixtures.LIBRARY);
     }
 
     /** The peers a facade {@code Docs} declares. {@link #watching()} declares the one its watch follows. */

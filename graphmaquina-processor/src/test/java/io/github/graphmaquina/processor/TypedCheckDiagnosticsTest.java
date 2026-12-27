@@ -32,6 +32,9 @@ class TypedCheckDiagnosticsTest {
     /** The check of {@link TypedFixtures#PUBLISH} most fixtures declare. */
     private static final MemberName CAN_PUBLISH = new MemberName("canPublish");
 
+    /** That method with the entity alone, after what it returns. */
+    private static final String CAN_PUBLISH_A_DOC = " " + CAN_PUBLISH + "(" + Parameters.ENTITY + ");\n";
+
     @Test
     void checkOfARecoveryRouteIsNotExecutedByAnyOperation() {
         Map<TypeName, String> sources = minimal(Parameters.ENTITY,
@@ -145,7 +148,7 @@ class TypedCheckDiagnosticsTest {
     @Test
     void checkWithAnotherReturnMismatchesItsOperation() {
         Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
-                FacadeTexts.PUBLISH_CHECK + "    " + FacadeTexts.OUTCOME + " canPublish(Doc doc);\n"));
+                FacadeTexts.PUBLISH_CHECK + "    " + FacadeTexts.OUTCOME + CAN_PUBLISH_A_DOC));
 
         assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
     }
@@ -166,7 +169,7 @@ class TypedCheckDiagnosticsTest {
     @Test
     void checkWithAMethodTypeParameterMismatchesItsOperation() {
         Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
-                FacadeTexts.PUBLISH_CHECK + "    <X> " + FacadeTexts.ELIGIBILITY + " canPublish(Doc doc);\n"));
+                FacadeTexts.PUBLISH_CHECK + "    <X> " + FacadeTexts.ELIGIBILITY + CAN_PUBLISH_A_DOC));
 
         assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
     }

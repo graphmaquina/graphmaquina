@@ -33,12 +33,17 @@ class StaticFactoryClashTest {
     private static final String GRAPHED_SOURCE = "package fx;\npublic interface Graphed<T> {\n"
             + "    default String graph(T host) { return \"graphed\"; }\n}\n";
 
+    /** The line of the operation of {@code Pages}. */
+    private static final String FINISH_LINE = "    Outcome<Page, PageStatus, PageTransition> finish(Page page);\n";
+
+    /** The start of the declaration of {@code Pages}. */
+    private static final String PAGES_DECLARATION = "public interface Pages";
+
     /** {@code Pages}, which binds nothing, with {@code members} added to its body. */
     private static Map<TypeName, String> pages(String members) {
         Map<TypeName, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
         sources.put(FxTypes.PAGES, Fixtures.PAGES.replace(
-                "    Outcome<Page, PageStatus, PageTransition> finish(Page page);\n",
-                "    Outcome<Page, PageStatus, PageTransition> finish(Page page);\n" + members));
+                FINISH_LINE, FINISH_LINE + members));
         return sources;
     }
 
@@ -133,7 +138,7 @@ class StaticFactoryClashTest {
                 + "] Pages inherits structure() from fx.Named, but the generated PagesRuntime declares a static"
                 + " structure(), which takes no parameter: give that method another name"),
                 inherited.errors(), inherited.describe());
-        assertEquals(lineOf(named, FxTypes.PAGES, "public interface Pages"),
+        assertEquals(lineOf(named, FxTypes.PAGES, PAGES_DECLARATION),
                 inherited.locationOf(DiagnosticCode.SG504), inherited.describe());
     }
 
@@ -190,7 +195,7 @@ class StaticFactoryClashTest {
                 + "] Pages inherits graph() from fx.Named, but the generated PagesRuntime declares a"
                 + " static graph(), which takes no parameter for a machine without sub-machines and without instance"
                 + " dependencies: give that method another name"), inherited.errors(), inherited.describe());
-        assertEquals(lineOf(named, FxTypes.PAGES, "public interface Pages"),
+        assertEquals(lineOf(named, FxTypes.PAGES, PAGES_DECLARATION),
                 inherited.locationOf(DiagnosticCode.SG504), inherited.describe());
         assertFalse(inherited.hasGenerated(FxTypes.PAGES_RUNTIME), inherited.describe());
 

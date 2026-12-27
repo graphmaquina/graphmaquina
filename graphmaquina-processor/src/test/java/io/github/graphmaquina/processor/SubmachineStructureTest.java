@@ -146,8 +146,8 @@ class SubmachineStructureTest {
                 public enum PageTransition { FINISH, CLOSE }
                 """);
         sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES)
-                .replace("@GenerateGraphApi",
-                        "/** The page machine in the composition cycle fixture. */ @GenerateGraphApi")
+                .replace(FacadeTexts.GENERATED_MACHINE,
+                        "/** The page machine in the composition cycle fixture. */ " + FacadeTexts.GENERATED_MACHINE)
                 .replace("import io.github.graphmaquina.annotation.GenerateGraphApi;\n",
                         "import io.github.graphmaquina.annotation.GenerateGraphApi;\n"
                                 + "import io.github.graphmaquina.annotation.GraphPeers;\n")
@@ -161,18 +161,14 @@ class SubmachineStructureTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(List.of(
-                "[" + DiagnosticCode.SG805
-                        + "] the sub-machines of Docs contain Docs again: Docs.REVIEW -> Pages.OPEN -> Docs",
-                "[" + DiagnosticCode.SG805
-                        + "] the sub-machines of Pages contain Pages again: Pages.OPEN -> Docs.REVIEW -> Pages"),
-                result.errors().stream().sorted().toList(), result.describe());
-        assertEquals(HEADER_LINE, lineOf(result, "[" + DiagnosticCode.SG805
-                + "] the sub-machines of Docs contain Docs again: Docs.REVIEW -> Pages.OPEN -> Docs"),
+        String docsCycle = "[" + DiagnosticCode.SG805
+                + "] the sub-machines of Docs contain Docs again: Docs.REVIEW -> Pages.OPEN -> Docs";
+        String pagesCycle = "[" + DiagnosticCode.SG805
+                + "] the sub-machines of Pages contain Pages again: Pages.OPEN -> Docs.REVIEW -> Pages";
+        assertEquals(List.of(docsCycle, pagesCycle), result.errors().stream().sorted().toList(),
                 result.describe());
-        assertEquals(10, lineOf(result, "[" + DiagnosticCode.SG805
-                + "] the sub-machines of Pages contain Pages again: Pages.OPEN -> Docs.REVIEW -> Pages"),
-                result.describe());
+        assertEquals(HEADER_LINE, lineOf(result, docsCycle), result.describe());
+        assertEquals(10, lineOf(result, pagesCycle), result.describe());
         assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
         assertFalse(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
     }

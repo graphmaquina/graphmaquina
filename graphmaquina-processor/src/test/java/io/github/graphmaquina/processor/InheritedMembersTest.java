@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
  */
 class InheritedMembersTest {
 
+    private static final TypeName ARCHIVABLE = new TypeName("fx.Archivable");
     private static final TypeName DOC_OPERATIONS = new TypeName("fx.DocOperations");
     private static final TypeName REEVALUABLE = new TypeName("fx.Reevaluable");
     private static final TypeName ASYNC_CAPABLE = new TypeName("fx.AsyncCapable");
@@ -27,7 +28,7 @@ class InheritedMembersTest {
     @Test
     void sg504AnOperationTheFacadeInheritsFromAnotherInterface() {
         Map<TypeName, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
-        sources.put(new TypeName("fx.Archivable"), """
+        sources.put(ARCHIVABLE, """
                 package fx;
                 import io.github.graphmaquina.api.Outcome;
                 public interface Archivable {
@@ -39,7 +40,7 @@ class InheritedMembersTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertEquals(1, result.countError(DiagnosticCode.SG504), result.describe());
-        assertTrue(result.errors().get(0).contains("shelve") && result.errors().get(0).contains("fx.Archivable"),
+        assertTrue(result.errors().get(0).contains("shelve") && result.errors().get(0).contains(ARCHIVABLE.value()),
                 result.describe());
         assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
     }
@@ -83,12 +84,12 @@ class InheritedMembersTest {
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                 }
                 """);
-        declareDocs(sources, "DocOperations");
+        declareDocs(sources, DOC_OPERATIONS.simpleName().value());
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertEquals(1, result.countError(DiagnosticCode.SG504), result.describe());
-        assertTrue(result.errors().get(0).contains("submit") && result.errors().get(0).contains("fx.DocOperations"),
+        assertTrue(result.errors().get(0).contains("submit") && result.errors().get(0).contains(DOC_OPERATIONS.value()),
                 result.describe());
         assertEquals(0, result.countError(DiagnosticCode.SG203), result.describe());
     }
@@ -112,7 +113,7 @@ class InheritedMembersTest {
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                 }
                 """);
-        declareDocs(sources, "DocOperations");
+        declareDocs(sources, DOC_OPERATIONS.simpleName().value());
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -167,9 +168,10 @@ class InheritedMembersTest {
             Object outcome = result.load(REEVALUABLE)
                     .getMethod(CompanionMembers.REEVALUATE.value(), Object.class).invoke(docs, doc);
             assertTrue(outcome instanceof io.github.graphmaquina.api.Outcome.Ignored, String.valueOf(outcome));
+            String answered = "answered";
             Object answer = result.load(ASYNC_CAPABLE).getMethod("async", java.util.function.Supplier.class)
-                    .invoke(docs, (java.util.function.Supplier<String>) () -> "answered");
-            assertEquals("answered", ((java.util.concurrent.CompletionStage<?>) answer).toCompletableFuture().get());
+                    .invoke(docs, (java.util.function.Supplier<String>) () -> answered);
+            assertEquals(answered, ((java.util.concurrent.CompletionStage<?>) answer).toCompletableFuture().get());
         }
     }
 

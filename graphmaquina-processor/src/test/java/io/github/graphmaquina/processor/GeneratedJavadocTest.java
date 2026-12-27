@@ -72,7 +72,7 @@ class GeneratedJavadocTest {
         TransitionName[] candidates = {TypedChoiceGenerationTest.REJECT, TypedChoiceGenerationTest.APPROVE};
         Map<TypeName, String> sources = TypedChoiceGenerationTest.choosing(
                 TypedChoiceGenerationTest.choice(TypedChoiceGenerationTest.Answer.OUTCOME,
-                        "review(Doc doc, external.Verdict verdict)", candidates)
+                        TypedChoiceGenerationTest.REVIEW_WITH_A_VERDICT, candidates)
                 + TypedChoiceGenerationTest.choice(TypedChoiceGenerationTest.Answer.ELIGIBILITY,
                         "canReview(Doc doc)", candidates));
 

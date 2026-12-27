@@ -40,7 +40,7 @@ class WatchOwnerLookupTest {
     void aStaticLookupFindsTheOwner() throws Exception {
         Compilation.Result result = compile(sources(OwnerElements.ORDER_OF));
 
-        assertEquals("PAID SHIPPED", run(result));
+        assertEquals(FixtureSources.SHIPPED_WITH_THE_SECOND, run(result));
         assertCompanion(result, PEERS + "(Item item) -> OrderLookups.orderOf(item))");
     }
 
@@ -48,7 +48,7 @@ class WatchOwnerLookupTest {
     void anInstanceLookupFindsTheOwner() throws Exception {
         Compilation.Result result = compile(sources(OwnerElements.HELD_ORDER_OF, LOOKUPS));
 
-        assertEquals("PAID SHIPPED", run(result));
+        assertEquals(FixtureSources.SHIPPED_WITH_THE_SECOND, run(result));
         assertCompanion(result, PEERS + "(Item item) -> orderLookups.heldOrderOf(item))");
     }
 
@@ -72,7 +72,7 @@ class WatchOwnerLookupTest {
     void aCheckedExceptionOfTheLookupIsCaught() throws Exception {
         Compilation.Result result = compile(sources(OwnerElements.STORED_ORDER_OF));
 
-        assertEquals("PAID SHIPPED", run(result));
+        assertEquals(FixtureSources.SHIPPED_WITH_THE_SECOND, run(result));
         assertCompanion(result, PEERS + "(Item item) -> { try { return OrderLookups.storedOrderOf(item); }"
                 + " catch (Exception failure) { throw rethrow(failure); } })");
     }
@@ -85,7 +85,7 @@ class WatchOwnerLookupTest {
                 "condition = OrderLookupsRefs.Packed.class"));
         Compilation.Result result = compile(sources);
 
-        assertEquals("PAID SHIPPED", run(result));
+        assertEquals(FixtureSources.SHIPPED_WITH_THE_SECOND, run(result));
         assertCompanion(result, " graph(OrderLookups orderLookups) {");
     }
 
@@ -103,7 +103,7 @@ class WatchOwnerLookupTest {
                 "@OrdersGraph.Transition(id = PAY, from = NEW, to = PAID, action = OrderActionsRefs.Charge.class)"));
         Compilation.Result result = compile(sources);
 
-        assertEquals("PAID SHIPPED", run(result));
+        assertEquals(FixtureSources.SHIPPED_WITH_THE_SECOND, run(result));
         assertCompanion(result, " graph(OrderConditions orderConditions, OrderLookups orderLookups,"
                 + " OrderActions orderActions) {");
     }
@@ -125,7 +125,7 @@ class WatchOwnerLookupTest {
                 public interface Orders"""));
         Compilation.Result result = compile(sources);
 
-        assertEquals("PAID SHIPPED", run(result));
+        assertEquals(FixtureSources.SHIPPED_WITH_THE_SECOND, run(result));
         assertCompanion(result, " graph(OrderConditions orderConditions, OrderLookups orderLookups,"
                 + " UnpaidOrderConditions unpaidOrderConditions, UnpaidOrderLookups unpaidOrderLookups) {");
     }
@@ -136,8 +136,8 @@ class WatchOwnerLookupTest {
         Compilation.Result optional = compile(sources(OwnerElements.ORDER));
         Compilation.Result plain = compile(sources(OwnerElements.PLACED_IN));
 
-        assertEquals("PAID SHIPPED", run(optional));
-        assertEquals("PAID SHIPPED", run(plain));
+        assertEquals(FixtureSources.SHIPPED_WITH_THE_SECOND, run(optional));
+        assertEquals(FixtureSources.SHIPPED_WITH_THE_SECOND, run(plain));
         assertCompanion(optional, PEERS + "(Item item) -> item.order())");
         assertCompanion(plain, PEERS + "(Item item) -> Optional.of(Objects.requireNonNull(item.placedIn(),"
                 + " \"the ownerOf of Order/OrderStatus.PAID returned null\")))");

@@ -31,6 +31,10 @@ class OperationInputProcessorTest {
     /** The payload of every operation whose type of payload is not what its test is about. */
     private static final RenderedType VERDICT = RenderedType.of(FxTypes.VERDICT);
 
+    /** How the companion hands the payload of {@code publish} to the machine. */
+    private static final String PAYLOAD_PASSED =
+            "return stateMachine.execute(doc, DocTransition.PUBLISH, value);";
+
     /** The supported types of payload, each as a facade spells it; a value of a primitive one cannot be null. */
     @RequiredArgsConstructor
     private enum Payload {
@@ -164,8 +168,7 @@ class OperationInputProcessorTest {
             Compilation.Result result = Compilation.compileTyped(taking(payload.type));
             assertTrue(result.success(), payload.type + "\n" + result.describe());
             String generated = result.generated(FxTypes.DOCS_RUNTIME);
-            assertTrue(generated.contains(
-                    "return stateMachine.execute(doc, DocTransition.PUBLISH, value);"), generated);
+            assertTrue(generated.contains(PAYLOAD_PASSED), generated);
             assertEquals(!payload.primitive, generated.contains("Objects.requireNonNull(value, \"value\");"),
                     () -> payload.type + "\n" + generated);
         }
@@ -180,7 +183,7 @@ class OperationInputProcessorTest {
         Compilation.Result result = Compilation.compileTyped(twoOperations(false));
         assertTrue(result.success(), result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
-        assertTrue(generated.contains("return stateMachine.execute(doc, DocTransition.PUBLISH, value);"), generated);
+        assertTrue(generated.contains(PAYLOAD_PASSED), generated);
         assertTrue(generated.contains("return stateMachine.execute(doc, DocTransition.AUTO_PUBLISH);"), generated);
         assertTrue(generated.contains("public Outcome<Doc, DocStatus, DocTransition> announce(Doc doc)"), generated);
     }
@@ -212,14 +215,14 @@ class OperationInputProcessorTest {
      */
     private Map<TypeName, String> twoOperations(boolean move) {
         Map<TypeName, String> src = taking(VERDICT);
-        String announce = "    @DocsGraph.Transition(id = AUTO_PUBLISH, from = DRAFT, to = PUBLISHED,"
-                + " action = DocActionsRefs.Publish.class, guards = DocActionsRefs.Eligible.class)\n"
+        String announce = "    @DocsGraph.Transition(id = AUTO_PUBLISH, from = DRAFT, to = PUBLISHED"
+                + EdgeElements.PUBLISH_ACTION.elements() + EdgeElements.GUARD_ELIGIBLE.elements() + ")\n"
                 + "    " + FacadeTexts.OUTCOME + " announce(Doc doc);\n";
         String publish = "    " + FacadeTexts.OUTCOME + " publish(Doc doc, external.Verdict value);\n";
         String docs = Fixtures.withPublishElements(src.get(FxTypes.DOCS), EdgeElements.GUARD_ELIGIBLE)
                 .replace(publish, publish + announce);
         src.put(FxTypes.DOCS, move
-                ? docs.replace("action = DocActionsRefs.Publish.class, guards = ", "guards = ")
+                ? docs.replace(EdgeElements.PUBLISH_ACTION.elements(), "")
                 : docs);
         src.put(FxTypes.DOC_ACTIONS, PAYLOAD_HOST);
         src.put(FxTypes.CONSUMER, PAYLOAD_CONSUMER);

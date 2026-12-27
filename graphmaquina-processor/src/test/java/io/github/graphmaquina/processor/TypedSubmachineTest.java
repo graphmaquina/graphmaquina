@@ -299,8 +299,8 @@ class TypedSubmachineTest {
      */
     static Map<TypeName, String> bound(String header) {
         Map<TypeName, String> sources = TypedFixtures.watching(TypedFixtures.Peers.PAGES, header + COMPLETE);
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("@GenerateGraphApi",
-                "/** The parent document machine fixture. */ @GenerateGraphApi"));
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.GENERATED_MACHINE,
+                "/** The parent document machine fixture. */ " + FacadeTexts.GENERATED_MACHINE));
         sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 /** Identifiers of the document fixture. */

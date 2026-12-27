@@ -110,9 +110,10 @@ class StructureGenerationTest {
         }
         sources.put(FxTypes.BOOKING_TRANSITION, sources.get(FxTypes.BOOKING_TRANSITION)
                 .replace(CANCEL + " }", CANCEL + ids.toString() + " }"));
+        String declaration = "public interface Bookings";
         sources.put(FxTypes.BOOKINGS, sources.get(FxTypes.BOOKINGS)
-                .replace("public interface Bookings", edges + "public interface Bookings")
-                .replace("book(Booking booking);\n", "book(Booking booking);\n"
+                .replace(declaration, edges + declaration)
+                .replace(FacadeTexts.BOOK_LINE, FacadeTexts.BOOK_LINE
                         + "    default String structurePart1() { return \"bookings\"; }\n"));
 
         Compilation.Result result = Compilation.compileTyped(sources);

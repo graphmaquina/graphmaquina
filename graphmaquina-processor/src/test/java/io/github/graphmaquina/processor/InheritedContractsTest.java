@@ -19,6 +19,14 @@ import org.junit.jupiter.api.Test;
  */
 class InheritedContractsTest {
 
+    /** How an error of {@code Left.notified} opens, and one of {@code SubHooks.notified}. */
+    private static final String LEFT = "ERROR Left.java:4:15 [" + DiagnosticCode.SG604 + "] fx.Left.notified";
+    private static final String SUB_HOOKS =
+            "ERROR SubHooks.java:4:15 [" + DiagnosticCode.SG604 + "] fx.SubHooks.notified";
+
+    /** How the error of a contract that {@code SubHooks.notified} contradicts goes on, up to that contract. */
+    private static final String GUARD_OVERRIDES = SUB_HOOKS + " is exported as a guard, but it overrides ";
+
     /**
      * The generic base whose action and hook {@code DocActions} overrides, the action two classes up, and whose hook
      * the class between them overrides without a marker.
@@ -100,10 +108,10 @@ class InheritedContractsTest {
 
         assertFalse(result.success(), result.describe());
         assertEquals(List.of(
-                "ERROR Left.java:4:15 [" + DiagnosticCode.SG604 + "] fx.Left.notified does not have the signature of"
+                LEFT + " does not have the signature of"
                         + " a lookup: expected Optional of the parent or owner entity from the child or peer entity"
                         + " alone",
-                "ERROR Left.java:4:15 [" + DiagnosticCode.SG604 + "] fx.Left.notified is exported as a lookup, but it"
+                LEFT + " is exported as a lookup, but it"
                         + " overrides fx.Notifying.notified, whose contract is a condition",
                 "ERROR Notifying.java:4:5 [" + DiagnosticCode.SG604 + "] fx.Notifying.notified does not have the"
                         + " signature of a condition: expected boolean from the entity, a supertype of Collection and a"
@@ -111,17 +119,13 @@ class InheritedContractsTest {
                 "ERROR RootHooks.java:4:5 [" + DiagnosticCode.SG604 + "] fx.RootHooks.notified does not have the"
                         + " signature of an action: expected ActionOutcome or CompletionStage<ActionOutcome> from one"
                         + " TransitionContext",
-                "ERROR SubHooks.java:4:15 [" + DiagnosticCode.SG604 + "] fx.SubHooks.notified does not have the"
+                SUB_HOOKS + " does not have the"
                         + " signature of a guard: expected GuardResult or CompletionStage<GuardResult> from one"
                         + " GuardContext",
-                "ERROR SubHooks.java:4:15 [" + DiagnosticCode.SG604 + "] fx.SubHooks.notified is exported as a guard,"
-                        + " but it overrides fx.Left.notified, whose contract is a lookup",
-                "ERROR SubHooks.java:4:15 [" + DiagnosticCode.SG604 + "] fx.SubHooks.notified is exported as a guard,"
-                        + " but it overrides fx.RootHooks.notified, whose contract is an action",
-                "ERROR SubHooks.java:4:15 [" + DiagnosticCode.SG604 + "] fx.SubHooks.notified is exported as a guard,"
-                        + " but it overrides fx.Right.notified, whose contract is a hook",
-                "ERROR SubHooks.java:4:15 [" + DiagnosticCode.SG604 + "] fx.SubHooks.notified is exported as a guard,"
-                        + " but it overrides fx.Notifying.notified, whose contract is a condition"),
+                GUARD_OVERRIDES + "fx.Left.notified, whose contract is a lookup",
+                GUARD_OVERRIDES + "fx.RootHooks.notified, whose contract is an action",
+                GUARD_OVERRIDES + "fx.Right.notified, whose contract is a hook",
+                GUARD_OVERRIDES + "fx.Notifying.notified, whose contract is a condition"),
                 result.located(), result.describe());
     }
 

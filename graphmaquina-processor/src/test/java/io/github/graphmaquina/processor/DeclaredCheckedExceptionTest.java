@@ -97,7 +97,12 @@ class DeclaredCheckedExceptionTest {
             """;
 
     /** What an edge declares to go back to the drafts when its action throws an IOException. */
-    private static final String IO_ROUTE = ", failsOn = java.io.IOException.class, onFailure = RETURN";
+    private static final String IO_ROUTE =
+            EdgeElements.FAILS_ON_IO.elements() + EdgeElements.FAILURE_ROUTE.elements();
+
+    /** What a scenario answers when what the host throws fails the publication, and when it aborts it. */
+    private static final String FAILED = "failed by it, DRAFT";
+    private static final String ABORTED = "aborted by it, REVIEW";
 
     /** What the edge of an operation binds, by the elements it declares after its identifier and its states. */
     @RequiredArgsConstructor
@@ -105,10 +110,10 @@ class DeclaredCheckedExceptionTest {
 
         NOTHING(""),
         SUBMIT(", action = DocActionsRefs.Submit.class"),
-        PUBLISH(", " + FacadeTexts.PUBLISH_ACTION),
+        PUBLISH(EdgeElements.PUBLISH_ACTION.elements()),
 
         /** The action {@code publish}, whose {@code failsOn} lists the IOException it declares. */
-        PUBLISH_WITH_A_ROUTE(", " + FacadeTexts.PUBLISH_ACTION + IO_ROUTE),
+        PUBLISH_WITH_A_ROUTE(EdgeElements.PUBLISH_ACTION.elements() + IO_ROUTE),
 
         /** The asynchronous action {@code archive}, whose {@code failsOn} lists the IOException it declares. */
         ARCHIVE_WITH_A_ROUTE(", action = DocActionsRefs.Archive.class" + IO_ROUTE),
@@ -198,14 +203,14 @@ class DeclaredCheckedExceptionTest {
     void anActionThatDeclaresACheckedExceptionTakesTheFailureRouteWhenFailsOnListsIt() throws Exception {
         Map<TypeName, String> sources = docs(Bound.NOTHING, Bound.PUBLISH_WITH_A_ROUTE);
 
-        assertEquals("failed by it, DRAFT", run(sources, FAILED_PUBLICATION));
+        assertEquals(FAILED, run(sources, FAILED_PUBLICATION));
     }
 
     @Test
     void anActionThatDeclaresACheckedExceptionIsATechnicalAbortCarryingItWhenFailsOnDoesNotListIt() throws Exception {
         Map<TypeName, String> sources = docs(Bound.NOTHING, Bound.PUBLISH);
 
-        assertEquals("aborted by it, REVIEW", run(sources, """
+        assertEquals(ABORTED, run(sources, """
                 DocActions actions = new DocActions();
                 try (Library library = LibraryRuntime.builder(actions).build()) {
                     Doc doc = new Doc();
@@ -224,7 +229,7 @@ class DeclaredCheckedExceptionTest {
     void anAsynchronousActionThatDeclaresACheckedExceptionTakesTheFailureRouteWhenFailsOnListsIt() throws Exception {
         Map<TypeName, String> sources = docs(Bound.NOTHING, Bound.ARCHIVE_WITH_A_ROUTE);
 
-        assertEquals("failed by it, DRAFT", run(sources, """
+        assertEquals(FAILED, run(sources, """
                 DocActions actions = new DocActions();
                 try (Library library = LibraryRuntime.builder(Duration.ofSeconds(5), actions).build()) {
                     Doc doc = new Doc();
@@ -242,7 +247,7 @@ class DeclaredCheckedExceptionTest {
     void aGuardThatDeclaresACheckedExceptionIsATechnicalAbortCarryingIt() throws Exception {
         Map<TypeName, String> sources = docs(Bound.APPROVED, Bound.REVIEWED);
 
-        assertEquals(List.of("aborted by it, DRAFT", "aborted by it, REVIEW"), run(sources, """
+        assertEquals(List.of("aborted by it, DRAFT", ABORTED), run(sources, """
                 List<String> ends = new ArrayList<>();
                 DocActions actions = new DocActions();
                 try (Library library = LibraryRuntime.builder(Duration.ofSeconds(5), actions).build()) {
@@ -325,7 +330,7 @@ class DeclaredCheckedExceptionTest {
                 }
                 """);
 
-        assertEquals("aborted by it, REVIEW", run(sources, """
+        assertEquals(ABORTED, run(sources, """
                 DocActions actions = new DocActions();
                 try (Library library = LibraryRuntime.builder(actions).build()) {
                     Doc doc = new Doc("d");
@@ -356,7 +361,7 @@ class DeclaredCheckedExceptionTest {
                         "public final IOException failure = new IOException(\"directory down\");\n"
                         + "    @GraphProperty public Doc doc() throws IOException { throw failure; }"));
 
-        assertEquals("aborted by it, REVIEW", run(peers, """
+        assertEquals(ABORTED, run(peers, """
                 try (Library library = LibraryRuntime.builder(new DocActions()).build()) {
                     Doc doc = new Doc("d");
                     Page page = new Page("p", doc);
@@ -364,7 +369,7 @@ class DeclaredCheckedExceptionTest {
                     return reaction(library.pages().finish(page), doc.failure) + ", " + doc.status();
                 }
                 """));
-        assertEquals("aborted by it, REVIEW", run(owner, """
+        assertEquals(ABORTED, run(owner, """
                 try (Library library = LibraryRuntime.builder(new DocActions()).build()) {
                     Doc doc = new Doc("d");
                     Page page = new Page("p", doc);
@@ -488,7 +493,7 @@ class DeclaredCheckedExceptionTest {
                 }
                 """);
 
-        assertEquals("failed by it, DRAFT", result.run(FxTypes.SCENARIO));
+        assertEquals(FAILED, result.run(FxTypes.SCENARIO));
         String docs = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(docs.contains("catch (Exception failure) { throw rethrow(failure); }"), docs);
     }
@@ -539,7 +544,7 @@ class DeclaredCheckedExceptionTest {
                 }
                 """);
 
-        assertEquals("failed by it, DRAFT", result.run(FxTypes.SCENARIO));
+        assertEquals(FAILED, result.run(FxTypes.SCENARIO));
         String docs = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(docs.contains(".action(new ActionName(\"submit\"), (context) -> DocActions.submit(context))"), docs);
         assertTrue(docs.contains(".action(new ActionName(\"publish\"), (context) ->"
@@ -583,6 +588,6 @@ class DeclaredCheckedExceptionTest {
                 + "    @SuppressWarnings(\"unchecked\")\n"
                 + "    default <X extends Throwable> X rethrow(Throwable failure) throws X { throw (X) failure; }\n}"));
 
-        assertEquals("failed by it, DRAFT", run(sources, FAILED_PUBLICATION));
+        assertEquals(FAILED, run(sources, FAILED_PUBLICATION));
     }
 }

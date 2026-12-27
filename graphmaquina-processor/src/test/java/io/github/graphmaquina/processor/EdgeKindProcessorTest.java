@@ -31,6 +31,12 @@ class EdgeKindProcessorTest {
 
     private static final String CHOICE = "io.github.graphmaquina.api.ChoiceEligibility<Doc, DocStatus, DocTransition>";
 
+    /** The method that checks a choice, below the line that names its candidates. */
+    private static final String CAN_MOVE = "    " + CHOICE + " canMove(Doc doc);\n";
+
+    /** The line that names the gate and the operation as the candidates of the method below it. */
+    private static final String PEEK_OR_PUBLISH = "    @DocsGraph.Choice({PEEK, PUBLISH})\n";
+
     private static Map<TypeName, String> sources(FacadeHeader header, FacadeMembers members) {
         Map<TypeName, String> sources = TypedFixtures.graph(header, members);
         sources.put(FxTypes.DOC_STATUS, Fixtures.DOC_STATES_WITH_RETIRED);
@@ -98,22 +104,21 @@ class EdgeKindProcessorTest {
     @Test
     void aGateAmongTheCandidatesOfARunningChoiceIsSg517() {
         assertSg517(Compilation.compileTyped(sources(HEADER.with(FacadeTexts.PEEK_GATE),
-                TypedFixtures.REVIEW_OPERATIONS.with("    @DocsGraph.Choice({PEEK, PUBLISH})\n"
+                TypedFixtures.REVIEW_OPERATIONS.with(PEEK_OR_PUBLISH
                         + "    " + FacadeTexts.OUTCOME + " move(Doc doc);\n"))), "PEEK");
     }
 
     @Test
     void anExternalIdentifierAmongTheCandidatesOfAChoiceCheckIsSg517() {
         assertSg517(Compilation.compileTyped(sources(HEADER.with(FacadeTexts.PEEK_GATE),
-                TypedFixtures.REVIEW_OPERATIONS.with("    @DocsGraph.Choice({RETIRE, PUBLISH})\n    " + CHOICE
-                        + " canMove(Doc doc);\n"))), "RETIRE");
+                TypedFixtures.REVIEW_OPERATIONS.with("    @DocsGraph.Choice({RETIRE, PUBLISH})\n" + CAN_MOVE))),
+                "RETIRE");
     }
 
     @Test
     void aGateAmongTheCandidatesOfAChoiceCheckCompiles() {
         Compilation.Result result = Compilation.compileTyped(sources(HEADER.with(FacadeTexts.PEEK_GATE),
-                TypedFixtures.REVIEW_OPERATIONS.with("    @DocsGraph.Choice({PEEK, PUBLISH})\n    " + CHOICE
-                        + " canMove(Doc doc);\n")));
+                TypedFixtures.REVIEW_OPERATIONS.with(PEEK_OR_PUBLISH + CAN_MOVE)));
 
         assertTrue(result.success(), result.describe());
     }
@@ -121,8 +126,8 @@ class EdgeKindProcessorTest {
     @Test
     void aGateWithAnActionIsSg111() {
         Compilation.Result result = Compilation.compileTyped(sources(HEADER.with(
-                "@DocsGraph.Transition(id = PEEK, from = REVIEW, to = REVIEW, gate = true,"
-                + " action = DocActionsRefs.Publish.class)\n"), TypedFixtures.REVIEW_OPERATIONS));
+                FacadeTexts.PEEK_GATE.replace(")", EdgeElements.PUBLISH_ACTION.elements() + ")")),
+                TypedFixtures.REVIEW_OPERATIONS));
 
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG111), result.describe());

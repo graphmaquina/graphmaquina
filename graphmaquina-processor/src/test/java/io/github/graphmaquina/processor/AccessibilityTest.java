@@ -20,32 +20,37 @@ import org.junit.jupiter.api.Test;
 class AccessibilityTest {
 
     private static final TypeName CHARGES = new TypeName("billing.Charges");
+    private static final TypeName OUTER = new TypeName("billing.Outer");
+    private static final TypeName PAGE = new TypeName("pages.Page");
     private static final SpelledName CHARGE = new SpelledName("billing.ChargesRefs.Charge");
+
+    /** A host of another package that is package-private, though its action is public. */
+    private static final String CHARGES_SOURCE = """
+            package billing;
+            import io.github.graphmaquina.annotation.GraphAction;
+            import io.github.graphmaquina.api.ActionOutcome;
+            import io.github.graphmaquina.api.TransitionContext;
+            import shop.Order;
+            import shop.OrderStatus;
+            import shop.OrderTransition;
+            final class Charges {
+                @GraphAction public ActionOutcome charge(TransitionContext<Order, OrderStatus, OrderTransition> \
+            context) {
+                    return ActionOutcome.ok();
+                }
+            }
+            """;
 
     /** A package-private host in another package: its member is public, the class is not. */
     @Test
     void sg505AHostTheCompanionsPackageCannotAccess() {
         Map<TypeName, String> sources = Fixtures.shop(CHARGE);
-        sources.put(CHARGES, """
-                package billing;
-                import io.github.graphmaquina.annotation.GraphAction;
-                import io.github.graphmaquina.api.ActionOutcome;
-                import io.github.graphmaquina.api.TransitionContext;
-                import shop.Order;
-                import shop.OrderStatus;
-                import shop.OrderTransition;
-                final class Charges {
-                    @GraphAction public ActionOutcome charge(TransitionContext<Order, OrderStatus, OrderTransition> \
-                context) {
-                        return ActionOutcome.ok();
-                    }
-                }
-                """);
+        sources.put(CHARGES, CHARGES_SOURCE);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertEquals(1, result.countError(DiagnosticCode.SG505), result.describe());
-        assertTrue(result.errors().get(0).contains("billing.Charges") && result.errors().get(0).contains("shop"),
+        assertTrue(result.errors().get(0).contains(CHARGES.value()) && result.errors().get(0).contains("shop"),
                 result.describe());
         assertFalse(result.hasGenerated(ShopTypes.ORDERS_RUNTIME), result.describe());
     }
@@ -54,7 +59,7 @@ class AccessibilityTest {
     @Test
     void sg505AHostWhoseEnclosingClassTheCompanionsPackageCannotAccess() {
         Map<TypeName, String> sources = Fixtures.shop(new SpelledName("billing.OuterInnerRefs.Charge"));
-        sources.put(new TypeName("billing.Outer"), """
+        sources.put(OUTER, """
                 package billing;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -75,7 +80,7 @@ class AccessibilityTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertEquals(1, result.countError(DiagnosticCode.SG505), result.describe());
-        assertTrue(result.errors().get(0).contains("billing.Outer"), result.describe());
+        assertTrue(result.errors().get(0).contains(OUTER.value()), result.describe());
         assertFalse(result.hasGenerated(ShopTypes.ORDERS_RUNTIME), result.describe());
     }
 
@@ -95,8 +100,8 @@ class AccessibilityTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertEquals(1, result.countError(DiagnosticCode.SG510), result.describe());
-        assertTrue(result.errors().get(0).contains("shop.Order") && result.errors().get(0).contains("shop.Payments"),
-                result.describe());
+        assertTrue(result.errors().get(0).contains(ShopTypes.ORDER.value())
+                && result.errors().get(0).contains(ShopTypes.PAYMENTS.value()), result.describe());
         assertFalse(result.hasGenerated(ShopTypes.APP_SHOP_RUNTIME), result.describe());
         assertTrue(result.hasGenerated(ShopTypes.ORDERS_RUNTIME), result.describe());
     }
@@ -140,7 +145,7 @@ class AccessibilityTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertEquals(1, result.countError(DiagnosticCode.SG509), result.describe());
-        assertTrue(result.errors().get(0).contains("pages.Page"), result.describe());
+        assertTrue(result.errors().get(0).contains(PAGE.value()), result.describe());
         assertFalse(result.hasGenerated(new TypeName("docs.DocsRuntime")), result.describe());
     }
 
@@ -180,21 +185,7 @@ class AccessibilityTest {
     void sg505AnInaccessibleHostIsTheOnlyProblemOfAnEdgeWithATimeout() {
         Map<TypeName, String> sources = Fixtures.shop(CHARGE, ",\n"
                 + "        timeout = @io.github.graphmaquina.annotation.Timeout(seconds = 5)");
-        sources.put(CHARGES, """
-                package billing;
-                import io.github.graphmaquina.annotation.GraphAction;
-                import io.github.graphmaquina.api.ActionOutcome;
-                import io.github.graphmaquina.api.TransitionContext;
-                import shop.Order;
-                import shop.OrderStatus;
-                import shop.OrderTransition;
-                final class Charges {
-                    @GraphAction public ActionOutcome charge(TransitionContext<Order, OrderStatus, OrderTransition> \
-                context) {
-                        return ActionOutcome.ok();
-                    }
-                }
-                """);
+        sources.put(CHARGES, CHARGES_SOURCE);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -226,7 +217,7 @@ class AccessibilityTest {
                     @GraphProperty public Collection<Page> pages() { return pages; }
                 }
                 """);
-        sources.put(new TypeName("pages.Page"), """
+        sources.put(PAGE, """
                 package pages;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 import java.util.Optional;

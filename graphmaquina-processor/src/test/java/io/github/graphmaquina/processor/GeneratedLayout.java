@@ -1,7 +1,10 @@
 package io.github.graphmaquina.processor;
 
-/** How the lines of a generated source start, for the assertions that read several of them in one text. */
+/** How the lines of a generated source start, for the assertions that read them, and one that several tests expect. */
 final class GeneratedLayout {
+
+    /** The declaration of the companion of {@link Fixtures#LIBRARY}. */
+    static final String LIBRARY_COMPANION = "public final class LibraryRuntime implements Library";
 
     private GeneratedLayout() { }
 

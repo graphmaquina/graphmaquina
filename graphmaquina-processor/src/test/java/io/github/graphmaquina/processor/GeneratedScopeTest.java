@@ -53,6 +53,13 @@ class GeneratedScopeTest {
     private static final TypeName SHOP_RUNTIME = new TypeName("shop.ShopRuntime");
     private static final TypeName FX_B = new TypeName("fx.b");
     private static final TypeName REASON = new TypeName("ShopRuntime.Reason");
+    private static final TypeName PAYMENT = BILLING_PACKAGE.type(new SimpleName("Payment"));
+
+    /** The annotation of an overriding method where the package declares an {@code Override} of its own. */
+    private static final String QUALIFIED_OVERRIDE = "@java.lang.Override";
+
+    /** The key of the machine whose companion declares a {@code Status} of its own. */
+    private static final String QUALIFIED_STATUS_KEY = "MachineKey<Doc, fx.Status, Step>";
 
     /** The class of the facade's package named like the package {@link #BILLING_PACKAGE}. */
     private static final String BILLING_CLASS = "package shop;\npublic final class billing { }\n";
@@ -109,7 +116,7 @@ class GeneratedScopeTest {
 
         assertTrue(result.success(), result.describe());
         String companion = result.generated(ShopTypes.ORDERS_RUNTIME);
-        assertTrue(companion.contains("@java.lang.Override"), companion);
+        assertTrue(companion.contains(QUALIFIED_OVERRIDE), companion);
         assertTrue(companion.contains("graph(shop.Payments payments)"), companion);
     }
 
@@ -241,7 +248,7 @@ class GeneratedScopeTest {
         packageType.put(BILLING, BILLING_CLASS);
         Compilation.Result typed = Compilation.compileTyped(packageType);
         assertEquals(1, typed.countError(DiagnosticCode.SG603), typed.describe());
-        assertTrue(typed.errors().get(0).contains("billing.Payment") && typed.errors().get(0).contains("shop.billing")
+        assertTrue(typed.errors().get(0).contains(PAYMENT.value()) && typed.errors().get(0).contains(BILLING.value())
                 && typed.errors().get(0).contains("Orders"), typed.describe());
         assertFalse(typed.hasGenerated(ShopTypes.ORDERS_RUNTIME), typed.describe());
     }
@@ -429,7 +436,7 @@ class GeneratedScopeTest {
 
         assertTrue(memberTypes.success(), memberTypes.describe());
         String set = memberTypes.generated(FxTypes.BOTH_RUNTIME);
-        assertTrue(set.contains("@Override") && !set.contains("@java.lang.Override"), set);
+        assertTrue(set.contains("@Override") && !set.contains(QUALIFIED_OVERRIDE), set);
         assertEquals(List.of("[" + DiagnosticCode.SG603
                 + "] the companion BothRuntime of fx.Both writes b.Things, but in its scope b names"
                 + " the type fx.b, not a package: rename that type or the package b"), topLevelType.errors(),
@@ -508,7 +515,7 @@ class GeneratedScopeTest {
                 javaLang.errors(), javaLang.describe());
         assertFalse(javaLang.hasGenerated(ShopTypes.ORDERS_RUNTIME), javaLang.describe());
         assertTrue(nestedInJava.success(), nestedInJava.describe());
-        assertTrue(nestedInJava.generated(ShopTypes.ORDERS_RUNTIME).contains("billing.Payment"),
+        assertTrue(nestedInJava.generated(ShopTypes.ORDERS_RUNTIME).contains(PAYMENT.value()),
                 nestedInJava.generated(ShopTypes.ORDERS_RUNTIME));
     }
 
@@ -721,7 +728,7 @@ class GeneratedScopeTest {
                 Added.members("    enum Step { OTHER }\n"));
         Compilation.Result direct = Compilation.compileTyped(declared);
         assertTrue(direct.success(), direct.describe());
-        assertTrue(direct.generated(FxTypes.DOCS_RUNTIME).contains("MachineKey<Doc, fx.Status, Step>"),
+        assertTrue(direct.generated(FxTypes.DOCS_RUNTIME).contains(QUALIFIED_STATUS_KEY),
                 direct.generated(FxTypes.DOCS_RUNTIME));
         assertTrue(direct.generated(FxTypes.LIBRARY_RUNTIME).contains("StateMachines.Builder<Doc, Status, fx.Step>"),
                 direct.generated(FxTypes.LIBRARY_RUNTIME));
@@ -731,7 +738,7 @@ class GeneratedScopeTest {
         inherited.put(FxTypes.SHELF, "package fx;\npublic interface Shelf { interface Step { } }\n");
         Compilation.Result through = Compilation.compileTyped(inherited);
         assertTrue(through.success(), through.describe());
-        assertTrue(through.generated(FxTypes.DOCS_RUNTIME).contains("MachineKey<Doc, fx.Status, Step>"),
+        assertTrue(through.generated(FxTypes.DOCS_RUNTIME).contains(QUALIFIED_STATUS_KEY),
                 through.generated(FxTypes.DOCS_RUNTIME));
     }
 

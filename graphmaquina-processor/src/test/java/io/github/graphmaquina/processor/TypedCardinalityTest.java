@@ -84,7 +84,7 @@ class TypedCardinalityTest {
                 none.generated(FxTypes.DOCS_RUNTIME));
 
         Compilation.Result one = Compilation.compileTyped(TypedFixtures.graph(
-                HEADER.replace("to = DRAFT)", "to = DRAFT, action = DocActionsRefs.Publish.class)"),
+                HEADER.replace(FacadeTexts.RETURN_EDGE, FacadeTexts.returnEdge(EdgeElements.PUBLISH_ACTION)),
                 TypedFixtures.operations(EdgeElements.NONE)));
         assertTrue(one.success(), one.describe());
         assertTrue(one.generated(FxTypes.DOCS_RUNTIME).contains(
@@ -93,8 +93,7 @@ class TypedCardinalityTest {
                 one.generated(FxTypes.DOCS_RUNTIME));
 
         Compilation.Result many = Compilation.compileTyped(TypedFixtures.graph(
-                HEADER.replace("to = DRAFT)",
-                        "to = DRAFT, action = {DocActionsRefs.Publish.class, DocActionsRefs.Publish.class})"),
+                HEADER.replace(FacadeTexts.RETURN_EDGE, FacadeTexts.returnEdge(EdgeElements.PUBLISH_ACTION_TWICE)),
                 TypedFixtures.operations(EdgeElements.NONE)));
         assertFalse(many.success(), many.describe());
         assertTrue(many.hasError(DiagnosticCode.SG607), many.describe());

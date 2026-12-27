@@ -28,6 +28,9 @@ class CommitHookTest {
     /** The body of a hook that records the name of the state each transition enters. */
     private static final String RECORDS_THE_DESTINATION = "calls.add(context.to().name());";
 
+    /** What {@link #PROBE} answers when that hook heard both transitions. */
+    private static final String BOTH_DESTINATIONS = "[REVIEW, PUBLISHED]";
+
     /** The parameters the hook of a fixture declares. */
     @RequiredArgsConstructor
     private enum HookParameters {
@@ -82,7 +85,7 @@ class CommitHookTest {
         String runtime = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(runtime.contains(".afterCommit(new HookName(\"notified\"), (doc) -> docActions.notified(doc))"),
                 runtime);
-        assertEquals("[REVIEW, PUBLISHED]", result.run(PROBE_NAME));
+        assertEquals(BOTH_DESTINATIONS, result.run(PROBE_NAME));
     }
 
     @Test
@@ -147,7 +150,7 @@ class CommitHookTest {
                 """);
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
-        assertEquals("[REVIEW, PUBLISHED]", result.run(PROBE_NAME));
+        assertEquals(BOTH_DESTINATIONS, result.run(PROBE_NAME));
     }
 
     @Test
@@ -160,7 +163,7 @@ class CommitHookTest {
         sources.put(PROBE_NAME, replaced(sources.get(PROBE_NAME), "actions.calls", "DocActions.calls"));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
-        assertEquals("[REVIEW, PUBLISHED]", result.run(PROBE_NAME));
+        assertEquals(BOTH_DESTINATIONS, result.run(PROBE_NAME));
     }
 
     @Test
@@ -175,7 +178,7 @@ class CommitHookTest {
         String runtime = result.generated(new TypeName("fx.CommitsRuntime"));
         assertTrue(runtime.contains(".afterCommitWith(new HookName(\"notified\"), (commit, commit2) ->"
                 + " commitActions.notified(commit, commit2))"), runtime);
-        assertEquals("[REVIEW, PUBLISHED]", result.run(PROBE_NAME));
+        assertEquals(BOTH_DESTINATIONS, result.run(PROBE_NAME));
     }
 
     @Test

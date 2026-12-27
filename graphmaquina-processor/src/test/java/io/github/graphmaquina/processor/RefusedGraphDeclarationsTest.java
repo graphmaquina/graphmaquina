@@ -26,7 +26,7 @@ class RefusedGraphDeclarationsTest {
 
     @Test
     void sg102AnEdgeTheFacadeAndAnOperationBothDeclare() {
-        assertErrors(header("@DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n"),
+        assertErrors(header(FacadeTexts.SUBMIT_EDGE + "\n"),
                 "[" + DiagnosticCode.SG102 + "] the transition SUBMIT leaves DRAFT twice");
     }
 

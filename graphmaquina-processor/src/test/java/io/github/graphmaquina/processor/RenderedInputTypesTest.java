@@ -17,9 +17,9 @@ class RenderedInputTypesTest {
 
     @Test
     void anUnboundedWildcardIsKept() throws ReflectiveOperationException {
-        assertEquals("java.util.Map<?, java.util.List<?>>",
-                publish(new RenderedType("java.util.Map<?, java.util.List<?>>"), Map.class)
-                        .getGenericParameterTypes()[1].getTypeName());
+        RenderedType input = new RenderedType("java.util.Map<?, java.util.List<?>>");
+
+        assertEquals(input.value(), publish(input, Map.class).getGenericParameterTypes()[1].getTypeName());
     }
 
     @Test

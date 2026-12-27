@@ -185,8 +185,8 @@ class MachineHeaderErrorsTest {
      */
     @Test
     void sg502NestedInterfaceIsToldToBeTopLevelWhetherOrNotItAppliesItsDefinition() {
-        String definition = "@HolderInnerGraph.Definition(initial = DRAFT, terminals = ARCHIVED,"
-                + " state = DocRefs.Status.class, id = DocRefs.Id.class)\n";
+        String definition = "@HolderInnerGraph.Definition(" + String.join(", ", FacadeTexts.STARTS_AT_DRAFT,
+                FacadeTexts.ENDS_ARCHIVED, FacadeTexts.STATE_PROPERTY, FacadeTexts.ID_PROPERTY) + ")\n";
         for (String header : List.of("", definition)) {
             Map<TypeName, String> sources = Fixtures.domain();
             sources.put(FxTypes.HOLDER, """

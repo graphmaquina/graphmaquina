@@ -217,13 +217,16 @@ final class Fixtures {
                 Outcome<Doc, DocStatus, DocTransition> autoPublish(Doc doc);
             """;
 
+    /** The element of a policy whose reason says nothing. */
+    private static final String BLANK_REASON = "otherwise = \" \"";
+
     /** {@link #DOCS_HEADER} with a blank reason in the policy of the drafts. */
     static final FacadeHeader DOCS_HEADER_WITH_A_BLANK_REASON =
-            DOCS_HEADER.replace("otherwise = \"a draft is sent to review\"", "otherwise = \" \"");
+            DOCS_HEADER.replace("otherwise = \"a draft is sent to review\"", BLANK_REASON);
 
     /** {@link #PAGES} with a blank reason in its one policy. */
     static final String PAGES_WITH_A_BLANK_REASON =
-            PAGES.replace("otherwise = \"a page is finished\"", "otherwise = \" \"");
+            PAGES.replace("otherwise = \"a page is finished\"", BLANK_REASON);
 
     /** The declaration of the class {@code DocActions}, which a test edits in the source of an action host. */
     static final String HOST_DECLARATION = "public final class DocActions {";

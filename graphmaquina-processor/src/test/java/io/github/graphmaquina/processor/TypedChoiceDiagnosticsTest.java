@@ -27,6 +27,9 @@ import org.junit.jupiter.params.provider.EnumSource;
  */
 class TypedChoiceDiagnosticsTest {
 
+    /** The line that makes the method below it a choice of the one operation. */
+    private static final String PUBLISH_CHOICE = "    @DocsGraph.Choice(PUBLISH)\n";
+
     /** What {@code SG516} says of an input a candidate's operation does not take. */
     private static final String SAME_INPUT =
             ": a Choice takes the same input as each operation that executes one of its candidates";
@@ -61,8 +64,8 @@ class TypedChoiceDiagnosticsTest {
     @Test
     void aChoiceThatReturnsNeitherAnOutcomeNorAChoiceEligibilityIsRefused() {
         Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
-                "    @DocsGraph.Choice(PUBLISH)\n"
-                + "    io.github.graphmaquina.api.Eligibility<Doc, DocStatus, DocTransition> pick(Doc doc);\n"));
+                PUBLISH_CHOICE
+                + "    " + FacadeTexts.ELIGIBILITY + " pick(Doc doc);\n"));
 
         assertEquals(List.of("[" + DiagnosticCode.SG516 + "] pick must return Outcome<Doc, DocStatus, DocTransition>,"
                 + " to run the choice, or ChoiceEligibility<Doc, DocStatus, DocTransition>, to check it"),
@@ -74,7 +77,7 @@ class TypedChoiceDiagnosticsTest {
     @EnumSource
     void aChoiceThatTakesAnythingButTheEntityAndOneInputIsRefused(Misshapen choice) {
         Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
-                "    @DocsGraph.Choice(PUBLISH)\n    " + choice.declaration() + ";\n"));
+                PUBLISH_CHOICE + "    " + choice.declaration() + ";\n"));
 
         assertEquals(List.of("[" + DiagnosticCode.SG516 + "] pick must be declared as pick(Doc) or pick(Doc, I), the"
                 + " entity and at most one input, without varargs or method type parameters"), result.errors(),
@@ -86,7 +89,7 @@ class TypedChoiceDiagnosticsTest {
     void aChoiceOnAnOperationIsRefused() {
         Map<TypeName, String> sources = TypedFixtures.minimal();
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
-                .replace(FacadeTexts.PUBLISH_LINE, "    @DocsGraph.Choice(PUBLISH)\n" + FacadeTexts.PUBLISH_LINE));
+                .replace(FacadeTexts.PUBLISH_LINE, PUBLISH_CHOICE + FacadeTexts.PUBLISH_LINE));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -99,7 +102,7 @@ class TypedChoiceDiagnosticsTest {
     @Test
     void aChoiceOnACheckIsRefused() {
         Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
-                "    @DocsGraph.Choice(PUBLISH)\n"
+                PUBLISH_CHOICE
                 + FacadeTexts.PUBLISH_CHECK
                 + "    " + FacadeTexts.ELIGIBILITY + " canPublish(Doc doc);\n"));
 
@@ -198,9 +201,9 @@ class TypedChoiceDiagnosticsTest {
     void aChoiceOfAnEdgeRefusedOnTheInterfaceReportsThatRefusalAlone() {
         Map<TypeName, String> sources = TypedChoiceGenerationTest.choosing(
                 TypedChoiceGenerationTest.review(TypedChoiceGenerationTest.REJECT, TypedChoiceGenerationTest.APPROVE));
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("@DocsGraph.Transition(id = APPROVE, from = DRAFT,"
-                + " to = PUBLISHED)", "@DocsGraph.Transition(id = APPROVE, from = DRAFT, to = PUBLISHED,"
-                + " action = DocActionsRefs.Publish.class, failsOn = Exception.class)"));
+        String approval = "@DocsGraph.Transition(id = APPROVE, from = DRAFT, to = PUBLISHED";
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(approval + ")", approval
+                + EdgeElements.PUBLISH_ACTION.elements() + EdgeElements.FAILS_ON_EXCEPTION.elements() + ")"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 

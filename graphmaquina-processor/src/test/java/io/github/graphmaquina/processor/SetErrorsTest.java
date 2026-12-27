@@ -23,11 +23,14 @@ class SetErrorsTest {
 
     /** The two accessors of the shared set, and one that holds the pages under the name of a companion's method. */
     private static final String DOCS = "Docs docs();";
-    private static final String PAGES = "Pages pages();";
+    private static final String PAGES = FacadeTexts.PAGES_ACCESSOR.strip();
     private static final String BUILDER = "Pages builder();";
 
+    /** An accessor that takes a parameter, as none may. */
+    private static final String DOCS_OF_A_NAME = "Docs docs(String name);";
+
     /** The whole body of the shared set. */
-    private static final String ACCESSORS = "    " + DOCS + "\n    " + PAGES + "\n";
+    private static final String ACCESSORS = "    " + DOCS + "\n" + FacadeTexts.PAGES_ACCESSOR;
 
     private static Compilation.Result library(String source) {
         return Compilation.compileTyped(Fixtures.withLibrary(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
@@ -87,7 +90,7 @@ class SetErrorsTest {
 
     @Test
     void sg510AccessorShapeDuplicatesAndMissingPeer() {
-        assertTrue(library(Fixtures.LIBRARY.replace(DOCS, "Docs docs(String name);"))
+        assertTrue(library(Fixtures.LIBRARY.replace(DOCS, DOCS_OF_A_NAME))
                 .hasError(DiagnosticCode.SG510));
         assertTrue(library(Fixtures.LIBRARY.replace(DOCS, "String docs();")).hasError(DiagnosticCode.SG510));
         assertTrue(library(Fixtures.LIBRARY.replace(PAGES, PAGES + "\n    Pages more();"))
@@ -249,7 +252,7 @@ class SetErrorsTest {
      */
     @Test
     void aBuilderAccessorIsNotReportedBesideAnotherErrorOfTheSet() {
-        Compilation.Result result = library(Fixtures.LIBRARY.replace(DOCS, "Docs docs(String name);")
+        Compilation.Result result = library(Fixtures.LIBRARY.replace(DOCS, DOCS_OF_A_NAME)
                 .replace(PAGES, BUILDER));
 
         assertEquals(1, result.errors().size(), result.describe());

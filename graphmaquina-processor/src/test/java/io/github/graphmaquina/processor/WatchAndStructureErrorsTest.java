@@ -92,7 +92,7 @@ class WatchAndStructureErrorsTest {
         assertTrue(deadCycle.hasError(DiagnosticCode.SG205), deadCycle.describe());
 
         Compilation.Result badRoute = Compilation.compileTyped(Fixtures.withDocs(Fixtures.DOCS_HEADER,
-                Fixtures.DOCS_BODY.replace("onFailure = RETURN", "onFailure = ARCHIVE")));
+                Fixtures.DOCS_BODY.replace(FacadeTexts.RETURN_ROUTE, "onFailure = ARCHIVE,")));
         assertTrue(badRoute.hasError(DiagnosticCode.SG301), badRoute.describe());
 
         assertTrue(watch(Fixtures.WATCH_OF_AN_UNDECLARED_EDGE).hasError(DiagnosticCode.SG401));

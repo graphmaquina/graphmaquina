@@ -35,6 +35,22 @@ class ManifestDiscoveryTest {
     private static final TypeName OUTER = new TypeName("fx.Outer");
     private static final TypeName SUB = new TypeName("fx.Sub");
 
+    /** The marker of the compilation the generator emitted, and that of a companion the processor writes. */
+    private static final String COMPILATION_MARKER = "io.github.graphmaquina.annotation.internal.GraphCompilation";
+    private static final String COMPANION_MARKER = "io.github.graphmaquina.annotation.internal.GeneratedCompanion";
+
+    /** The annotation that holds several edges of {@code Docs}. */
+    private static final String EDGE_CONTAINER = "fx.DocsGraph.Transitions";
+
+    /** The hook of {@link #HOOKS}, as an error names it. */
+    private static final String HOOK = "fx.Hooks.notify";
+
+    /** The version of a tool that is not this one. */
+    private static final ToolVersion ANOTHER_TOOL = new ToolVersion("0.0.0-another-tool");
+
+    /** A generic class whose inner class {@link #SUB} inherits. */
+    private static final String GENERIC_BASE = "package fx; public class Base<T> { public class Inner {} }";
+
     /** The name of the file a build writes the manifest to. */
     private static final String MANIFEST_FILE = "annotation-manifest.json";
 
@@ -52,8 +68,8 @@ class ManifestDiscoveryTest {
             "io.github.graphmaquina.annotation.Timeout",
             "io.github.graphmaquina.annotation.internal.GeneratedVocabulary",
             "io.github.graphmaquina.annotation.internal.GeneratedSymbol",
-            "io.github.graphmaquina.annotation.internal.GraphCompilation",
-            "io.github.graphmaquina.annotation.internal.GeneratedCompanion",
+            COMPILATION_MARKER,
+            COMPANION_MARKER,
             "io.github.graphmaquina.annotation.StateGraphs");
 
     /** What other source generators mark their output with, which this processor neither claims nor reads. */
@@ -84,7 +100,7 @@ class ManifestDiscoveryTest {
     /** The vocabulary the generator emits for the machine of {@link TypedFixtures#minimal()}. */
     private static final Set<String> GENERATED = Set.of(
             "fx.DocsGraph.Definition", "fx.DocsGraph.StatePolicy", "fx.DocsGraph.StatePolicies",
-            "fx.DocsGraph.Transition", "fx.DocsGraph.Transitions", "fx.DocsGraph.Recovery",
+            FxTypes.DOCS_TRANSITION_ANNOTATION.value(), EDGE_CONTAINER, "fx.DocsGraph.Recovery",
             "fx.DocsGraph.Reject", "fx.DocsGraph.Rejects", "fx.DocsGraph.Check", "fx.DocsGraph.Choice",
             "fx.DocsGraph.AutomaticOrder", "fx.DocsGraph.AutomaticOrders");
 
@@ -94,9 +110,8 @@ class ManifestDiscoveryTest {
         assertTrue(result.success(), result.describe());
 
         Set<String> claimed = ManifestProcessors.Recording.claimed();
-        assertTrue(claimed.containsAll(List.of("fx.DocsGraph.Transition", "fx.DocsGraph.Transitions",
-                "io.github.graphmaquina.annotation.internal.GraphCompilation",
-                "io.github.graphmaquina.annotation.internal.GeneratedCompanion")), claimed::toString);
+        assertTrue(claimed.containsAll(List.of(FxTypes.DOCS_TRANSITION_ANNOTATION.value(), EDGE_CONTAINER,
+                COMPILATION_MARKER, COMPANION_MARKER)), claimed::toString);
         assertFalse(claimed.contains(ManifestProcessors.GeneratedProbe.GENERATED), claimed::toString);
         assertFalse(claimed.stream().anyMatch(name -> name.contains("*")), claimed::toString);
         assertEquals(union(FIXED, GENERATED), new TreeSet<>(claimed));
@@ -228,11 +243,11 @@ class ManifestDiscoveryTest {
     void reportsAManifestWrittenByAnotherToolVersion() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
         rewrite(prepared, manifest -> new CompileManifest(manifest.schemaVersion(),
-                new ToolVersion("0.0.0-another-tool"), manifest.local(), manifest.dependencies(),
+                ANOTHER_TOOL, manifest.local(), manifest.dependencies(),
                 manifest.processorInventory(), manifest.ownedSources()));
 
         assertSingleManifestError(Compilation.compileWithoutLifecycle(prepared, List.of()),
-                "0.0.0-another-tool");
+                ANOTHER_TOOL.value());
     }
 
     @Test
@@ -250,7 +265,7 @@ class ManifestDiscoveryTest {
         rewrite(prepared, manifest -> annotationTypes(manifest, added(manifest, DOCS_GRAPH_NOPE)));
 
         assertSingleManifestError(Compilation.compileWithoutLifecycle(prepared, List.of()),
-                "fx.DocsGraph.Nope");
+                DOCS_GRAPH_NOPE.value());
     }
 
     @Test
@@ -287,7 +302,7 @@ class ManifestDiscoveryTest {
         Compilation.Prepared prepared = Compilation.prepare(Map.of(FxTypes.HOOKS, HOOKS));
         ManifestEdits.original(prepared, FxTypes.HOOKS,
                 (String hooks) -> hooks.replace("java.lang.Object", "java.lang.String"));
-        assertSingleManifestError(Compilation.compilePrepared(prepared), "fx.Hooks.notify");
+        assertSingleManifestError(Compilation.compilePrepared(prepared), HOOK);
         assertFalse(Files.exists(prepared.request().classesOutput().resolve(PublishedJars.PUBLISHED)));
     }
 
@@ -296,7 +311,7 @@ class ManifestDiscoveryTest {
         Compilation.Prepared prepared = Compilation.prepare(Map.of(FxTypes.HOOKS, HOOKS));
         ManifestEdits.original(prepared, FxTypes.HOOKS,
                 (String hooks) -> hooks.replace("public void", "public static void"));
-        assertSingleManifestError(Compilation.compilePrepared(prepared), "fx.Hooks.notify");
+        assertSingleManifestError(Compilation.compilePrepared(prepared), HOOK);
     }
 
     @Test
@@ -329,7 +344,7 @@ class ManifestDiscoveryTest {
     @Test
     void acceptsUnchangedSignaturesWithAnInheritedEnclosingType() {
         Compilation.Result result = Compilation.compileTyped(Map.of(
-                FxTypes.BASE, "package fx; public class Base<T> { public class Inner {} }",
+                FxTypes.BASE, GENERIC_BASE,
                 SUB, "package fx; public class Sub<A, B> extends Base<B> {}",
                 FxTypes.HOOKS, """
                     package fx;
@@ -344,7 +359,7 @@ class ManifestDiscoveryTest {
     @Test
     void acceptsUnchangedSignaturesWithAnImplicitInheritedEnclosingType() {
         Compilation.Result result = Compilation.compileTyped(Map.of(
-                FxTypes.BASE, "package fx; public class Base<T> { public class Inner {} }",
+                FxTypes.BASE, GENERIC_BASE,
                 SUB, """
                     package fx;
                     public class Sub<A, B> extends Base<B> {
@@ -363,7 +378,7 @@ class ManifestDiscoveryTest {
                 public enum DocStatus { DRAFT, PUBLISHED, ARCHIVED }
                 """);
 
-        assertSingleManifestError(Compilation.compilePrepared(prepared), "fx.DocStatus");
+        assertSingleManifestError(Compilation.compilePrepared(prepared), FxTypes.DOC_STATUS.value());
     }
 
     @Test
@@ -374,7 +389,7 @@ class ManifestDiscoveryTest {
                 public enum DocTransition { PUBLISH, ARCHIVE }
                 """);
 
-        assertSingleManifestError(Compilation.compilePrepared(prepared), "fx.DocTransition");
+        assertSingleManifestError(Compilation.compilePrepared(prepared), FxTypes.DOC_TRANSITION.value());
     }
 
     /** Exactly one SG602, naming the manifest and the claim that no longer holds. */

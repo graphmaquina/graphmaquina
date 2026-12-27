@@ -63,7 +63,7 @@ class GraphPartsTest {
     @Test
     void theMethodsTakeNoNameOfAMethodOfTheFacade() throws ReflectiveOperationException {
         Map<TypeName, String> sources = filled(TypedFixtures.minimal(), 150);
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("publish(Doc doc);\n", "publish(Doc doc);\n"
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.PUBLISH_LINE, FacadeTexts.PUBLISH_LINE
                 + "    default " + BUILDER + " graphPart2(\n"
                 + "            " + BUILDER + " graph, DocActions docActions) {\n"
                 + "        return graph;\n    }\n"));

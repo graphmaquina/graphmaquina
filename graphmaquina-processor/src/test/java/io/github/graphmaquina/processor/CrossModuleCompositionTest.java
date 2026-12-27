@@ -237,10 +237,9 @@ class CrossModuleCompositionTest {
     @Test
     void anOperationOnAnExitOfTheChildIsReportedAsWithinOneCompilation() throws Exception {
         String edge = "@BookingsGraph.Transition(id = DEPOSIT_PAID, from = DEPOSIT, to = CONFIRMED)";
-        String operation = "    Outcome<Booking, BookingStatus, BookingTransition> book(Booking booking);\n";
         Map<TypeName, String> sources = CrossModuleSources.consumer();
         String bookings = replaced(sources.get(BOOKINGS), edge + "\n", "");
-        sources.put(BOOKINGS, replaced(bookings, operation, operation + "\n    " + edge
+        sources.put(BOOKINGS, replaced(bookings, FacadeTexts.BOOK_LINE, FacadeTexts.BOOK_LINE + "\n    " + edge
                 + "\n    Outcome<Booking, BookingStatus, BookingTransition> confirm(Booking booking);\n"));
 
         assertReportedAsWithinOneCompilation(sources, EXIT_AS_AN_OPERATION);
@@ -281,7 +280,8 @@ class CrossModuleCompositionTest {
                 FixtureSources.HOSTS, ""));
         Path jar = published(producer, Path.of("shop.jar"));
 
-        assertEquals("PAID SHIPPED", run(compiled(consumer, List.of(jar)), List.of(jar), ShopTypes.SCENARIO));
+        assertEquals(FixtureSources.SHIPPED_WITH_THE_SECOND,
+                run(compiled(consumer, List.of(jar)), List.of(jar), ShopTypes.SCENARIO));
     }
 
     /**

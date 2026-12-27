@@ -107,7 +107,7 @@ class SetGenerationTest {
         String source = async.generated(FxTypes.LIBRARY_RUNTIME);
         assertTrue(source.contains("public static Builder builder(Duration asyncTimeout, DocActions docActions)"),
                 source);
-        assertTrue(source.contains("public final class LibraryRuntime implements Library"), source);
+        assertTrue(source.contains(GeneratedLayout.LIBRARY_COMPANION), source);
         assertTrue(source.contains(".as(Docs.class)"), source);
         assertTrue(source.contains(".as(Pages.class)"), source);
 
@@ -317,12 +317,14 @@ class SetGenerationTest {
         assertTrue(result.success(), result.describe());
         String source = result.generated(FxTypes.LIBRARY_RUNTIME);
         String body = GeneratedLayout.codeLine(12);
-        assertTrue(source.contains("    public Builder recordTrail() {" + body + "checkUnused();" + body
-                + "docsBuilder.recordTrail();" + body + "pagesBuilder.recordTrail();" + body + "return this;\n"),
+        String check = body + "checkUnused();";
+        String end = body + "return this;\n";
+        assertTrue(source.contains("    public Builder recordTrail() {" + check + body
+                + "docsBuilder.recordTrail();" + body + "pagesBuilder.recordTrail();" + end),
                 source);
-        assertTrue(source.contains("    public Builder clock(InstantSource clock) {" + body + "checkUnused();"
+        assertTrue(source.contains("    public Builder clock(InstantSource clock) {" + check
                 + body + "Objects.requireNonNull(clock, \"clock\");" + body + "docsBuilder.clock(clock);" + body
-                + "pagesBuilder.clock(clock);" + body + "return this;\n"), source);
+                + "pagesBuilder.clock(clock);" + end), source);
         assertFalse(source.contains("recordTrail(InstantSource"), source);
         assertEquals(RECORD_TRAIL_DOC + " @return this builder", doc(result, "public Builder recordTrail()"));
         assertEquals(CLOCK_DOC + " @param clock the clock of every machine of the set @return this builder",

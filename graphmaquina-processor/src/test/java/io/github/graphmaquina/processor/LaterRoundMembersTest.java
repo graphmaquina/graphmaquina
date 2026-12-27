@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -207,10 +209,10 @@ class LaterRoundMembersTest {
 
     private static void putMachine(Map<TypeName, String> sources, SimpleName name, SimpleName entity,
             EdgeHook hook, String policy) {
-        sources.put(Fixtures.FX.type(new SimpleName(name + "Status")),
-                "package fx;\npublic enum " + name + "Status { OPEN, DONE }\n");
-        sources.put(Fixtures.FX.type(new SimpleName(name + "Id")),
-                "package fx;\npublic enum " + name + "Id { FINISH }\n");
+        TypeName states = Fixtures.FX.type(new SimpleName(name + "Status"));
+        TypeName transitions = Fixtures.FX.type(new SimpleName(name + "Id"));
+        sources.put(states, EnumSources.states(states, List.of(new StateName("OPEN"), new StateName("DONE"))));
+        sources.put(transitions, EnumSources.transitions(transitions, List.of(new TransitionName("FINISH"))));
         sources.put(Fixtures.FX.type(new SimpleName(name + "s")), """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;

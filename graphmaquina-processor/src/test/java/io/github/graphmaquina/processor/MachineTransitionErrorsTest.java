@@ -47,7 +47,7 @@ class MachineTransitionErrorsTest {
                 + ARCHIVE).hasError(DiagnosticCode.SG504));
         assertTrue(body(SUBMIT
                 + "    " + FacadeTexts.publishEdge(EdgeElements.NONE) + "\n"
-                + "    void publish(Doc doc);\n" + ARCHIVE).hasError(DiagnosticCode.SG504));
+                + "    void " + FacadeTexts.PUBLISH_OPERATION + ";\n" + ARCHIVE).hasError(DiagnosticCode.SG504));
         Compilation.Result defaults = body(SUBMIT + publish(EdgeElements.NONE) + ARCHIVE
                 + "    default " + FacadeTexts.OUTCOME + " publishTwice(Doc doc) {"
                 + " publish(doc); return publish(doc); }\n");

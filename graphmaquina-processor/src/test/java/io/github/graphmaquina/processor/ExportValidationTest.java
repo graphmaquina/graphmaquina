@@ -18,6 +18,15 @@ import org.junit.jupiter.api.Test;
  */
 class ExportValidationTest {
 
+    /** What a property has to be, in the words of its refusal. */
+    private static final String INSTANCE_METHOD = "public instance method";
+
+    /** The hook of several fixtures, as a refusal names it. */
+    private static final String NOTIFIED = "notified";
+
+    /** What a refusal says of a method and the one whose contract it contradicts. */
+    private static final String OVERRIDES = "overrides";
+
     @Test
     void refusesAMarkedMethodTheGeneratedCodeCouldNotCall() {
         Compilation.Result result = Compilation.compileTyped(exports(new TypeName("fx.Hidden"), """
@@ -115,7 +124,7 @@ class ExportValidationTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG604, "notified"), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG604, NOTIFIED), result::describe);
     }
 
     @Test
@@ -135,7 +144,7 @@ class ExportValidationTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG604, "notified", "overrides"), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG604, NOTIFIED, OVERRIDES), result::describe);
     }
 
     /**
@@ -166,7 +175,7 @@ class ExportValidationTest {
         assertEquals(List.of("[" + DiagnosticCode.SG604
                 + "] fx.SubHooks.notified is exported as a guard, but it overrides"
                 + " fx.Notifying.notified, whose contract is a hook"), result.errors().stream()
-                .filter((String error) -> error.contains("overrides")).toList(), result.describe());
+                .filter((String error) -> error.contains(OVERRIDES)).toList(), result.describe());
     }
 
     @Test
@@ -206,7 +215,7 @@ class ExportValidationTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG604, "status", "public instance method"), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG604, "status", INSTANCE_METHOD), result::describe);
     }
 
     @Test
@@ -220,7 +229,7 @@ class ExportValidationTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG604, "id", "public instance method"), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG604, "id", INSTANCE_METHOD), result::describe);
     }
 
     @Test

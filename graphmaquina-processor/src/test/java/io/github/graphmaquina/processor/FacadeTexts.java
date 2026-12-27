@@ -67,6 +67,10 @@ final class FacadeTexts {
     /** The line of the shared set that holds the machine of the pages. */
     static final String PAGES_ACCESSOR = "    Pages pages();\n";
 
+    /** The line of the operation of {@code Bookings}, in one compilation or compiled against a jar. */
+    static final String BOOK_LINE =
+            "    Outcome<Booking, BookingStatus, BookingTransition> book(Booking booking);\n";
+
     /** The element by which a definition allows the cycle its reviews take part in. */
     static final String REVIEW_CYCLE = "allowsCycle = REVIEW";
 

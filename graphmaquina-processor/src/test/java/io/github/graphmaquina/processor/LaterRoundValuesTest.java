@@ -41,6 +41,14 @@ class LaterRoundValuesTest {
     /** An exception every round knows, in the place of the one {@link AnotherProcessor} generates. */
     private static final SimpleName KNOWN_EXCEPTION = new SimpleName("IllegalStateException");
 
+    /** The reason that {@link Fixtures#DOCS_HEADER} gives for a draft, as the header writes it. */
+    private static final String DRAFT_REASON = "\"a draft is sent to review\"";
+
+    /** The call by which the companion of a set hands a machine the writer of its state. */
+    private static final String STATE_WRITER = ".status(state)";
+
+    /** What {@link AnotherProcessor} generates as {@link #STAGE}, where a test writes it itself. */
+    private static final String STAGE_SOURCE = "package fx.model;\npublic interface Stage { }\n";
 
     /** An application annotation that takes a class, which {@link ManifestProcessors.Other} claims. */
     private static final String MARKER = """
@@ -227,7 +235,7 @@ class LaterRoundValuesTest {
      */
     @Test
     void javacRefusesAnUnresolvedConstantInAnAnnotationRepeatedWithoutItsContainer() {
-        FacadeHeader header = Fixtures.DOCS_HEADER.replace("\"a draft is sent to review\"", "Texts.DRAFT");
+        FacadeHeader header = Fixtures.DOCS_HEADER.replace(DRAFT_REASON, "Texts.DRAFT");
         Map<TypeName, String> sources = Fixtures.withLibrary(header.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY);
         AnotherProcessor.generates(Map.of(TEXTS_NAME, TEXTS));
@@ -301,7 +309,8 @@ class LaterRoundValuesTest {
      */
     @Test
     void aTextThatReadsLikeAnUnresolvedValueIsStillAText() {
-        FacadeHeader header = Fixtures.DOCS_HEADER.replace("\"a draft is sent to review\"", "\"<error>\"");
+        String placeholder = "\"<error>\"";
+        FacadeHeader header = Fixtures.DOCS_HEADER.replace(DRAFT_REASON, placeholder);
         Map<TypeName, String> sources = Fixtures.withLibrary(header.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY);
 
@@ -310,7 +319,7 @@ class LaterRoundValuesTest {
 
         assertTrue(result.success(), result.describe());
         assertEquals(List.of(), result.diagnostics(), result.describe());
-        assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains("\"<error>\""),
+        assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains(placeholder),
                 result.generated(FxTypes.DOCS_RUNTIME));
         assertTrue(result.hasGenerated(FxTypes.LIBRARY_RUNTIME), result.describe());
         assertTrue(Files.isRegularFile(publishedIndex(prepared)), result.describe());
@@ -355,7 +364,7 @@ class LaterRoundValuesTest {
 
         assertTrue(result.success(), result.describe());
         assertEquals(List.of(), result.diagnostics(), result.describe());
-        assertTrue(result.generated(LIBRARY_RUNTIME).contains(".status(state)"),
+        assertTrue(result.generated(LIBRARY_RUNTIME).contains(STATE_WRITER),
                 result.generated(LIBRARY_RUNTIME));
     }
 
@@ -366,9 +375,9 @@ class LaterRoundValuesTest {
     @Test
     void aSetIsGeneratedTheSameInALaterRound() {
         Map<TypeName, String> waiting = staged(BROKEN_NAME.simpleName());
-        waiting.put(STAGE, "package fx.model;\npublic interface Stage { }\n");
+        waiting.put(STAGE, STAGE_SOURCE);
         Map<TypeName, String> immediate = staged(KNOWN_EXCEPTION);
-        immediate.put(STAGE, "package fx.model;\npublic interface Stage { }\n");
+        immediate.put(STAGE, STAGE_SOURCE);
         AnotherProcessor.generates(Map.of(BROKEN_NAME, BROKEN));
         Compilation.Result later = compile(Compilation.prepare(waiting), AnotherProcessor.class);
         AnotherProcessor.generates(Map.of());
@@ -389,7 +398,7 @@ class LaterRoundValuesTest {
 
         assertTrue(result.success(), result.describe());
         assertEquals(List.of(), result.diagnostics(), result.describe());
-        assertTrue(result.generated(LIBRARY_RUNTIME).contains(".status(state)"),
+        assertTrue(result.generated(LIBRARY_RUNTIME).contains(STATE_WRITER),
                 result.generated(LIBRARY_RUNTIME));
     }
 
@@ -498,7 +507,7 @@ class LaterRoundValuesTest {
     private static Map<TypeName, String> facadeMarkedWith(SimpleName type) {
         Map<TypeName, String> sources = marked(TypedFixtures.minimal());
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.GENERATED_MACHINE,
-                "@GenerateGraphApi\n@OtherMarker(" + type + ".class)\n"));
+                FacadeTexts.GENERATED_MACHINE + "@OtherMarker(" + type + ".class)\n"));
         return sources;
     }
 

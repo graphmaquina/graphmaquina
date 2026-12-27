@@ -53,11 +53,9 @@ class MisplacedSubmachineVocabularyTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(List.of("[" + DiagnosticCode.SG606
-                + "] fx.DocsPages.Submachine is the vocabulary of a pair of fx.Docs, not of fx.Pages",
-                "[" + DiagnosticCode.SG606
-                        + "] fx.DocsPages.Submachine is the vocabulary of a pair of fx.Docs, not of fx.Pages"),
-                result.errors(), result.describe());
+        String refusal = "[" + DiagnosticCode.SG606
+                + "] fx.DocsPages.Submachine is the vocabulary of a pair of fx.Docs, not of fx.Pages";
+        assertEquals(List.of(refusal, refusal), result.errors(), result.describe());
         assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
         assertFalse(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
     }

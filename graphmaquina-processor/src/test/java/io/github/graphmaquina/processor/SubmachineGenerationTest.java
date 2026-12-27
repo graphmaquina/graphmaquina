@@ -31,6 +31,10 @@ import org.junit.jupiter.api.Test;
  */
 class SubmachineGenerationTest {
 
+    /** What a call answers when a descendant it starts takes longer than the timeout it was given. */
+    private static final String LATE_DESCENDANT =
+            "ACTION NONE TimeoutException OPEN WAIT DONE OPEN 0 false false 1";
+
     private static final TypeName BILLING_RUNTIME = new TypeName("fx.BillingRuntime");
     private static final TypeName BOOKING_LOOKUPS_NAME = new TypeName("fx.BookingLookups");
     private static final TypeName ORDERS_NAME = new TypeName("fx.Orders");
@@ -604,14 +608,13 @@ class SubmachineGenerationTest {
     void sg504AGraphMethodWithTheDefinitionsTheCompanionTakes() {
         Map<TypeName, String> sources = billing();
         sources.put(FxTypes.BOOKINGS, sources.get(FxTypes.BOOKINGS).replace(
-                "    Outcome<Booking, BookingStatus, BookingTransition> book(Booking booking);\n",
-                "    Outcome<Booking, BookingStatus, BookingTransition> book(Booking booking);\n"
+                FacadeTexts.BOOK_LINE, FacadeTexts.BOOK_LINE
                         + "    default String graph(io.github.graphmaquina.api.GraphDefinition<Payment, PaymentStatus,"
                         + " PaymentTransition> payments, Ledger ledger) { return \"bookings\"; }\n"
                         + "    default String graph(Ledger ledger) { return \"overload\"; }\n"));
+        String submit = "    Outcome<Order, OrderStatus, OrderTransition> submit(Order order);\n";
         sources.put(ORDERS_NAME, sources.get(ORDERS_NAME).replace(
-                "    Outcome<Order, OrderStatus, OrderTransition> submit(Order order);\n",
-                "    Outcome<Order, OrderStatus, OrderTransition> submit(Order order);\n"
+                submit, submit
                         + "    default String graph(io.github.graphmaquina.api.GraphDefinition<?, ?, ?> reviews,"
                         + " io.github.graphmaquina.api.GraphDefinition<?, ?, ?> payments) { return \"orders\"; }\n"));
 
@@ -647,15 +650,13 @@ class SubmachineGenerationTest {
     /** A caller's own entry starts a terminal-initial grandchild and must bound its asynchronous exit. */
     @Test
     void anOwnEntryInstallsAndOverridesTheInitialDescendantsTimeout() throws Exception {
-        assertEquals("ACTION NONE TimeoutException OPEN WAIT DONE OPEN 0 false false 1",
-                runInitialDescendants(Entry.OWN));
+        assertEquals(LATE_DESCENDANT, runInitialDescendants(Entry.OWN));
     }
 
     /** An implicit parent exit that enters another binding must also bound its terminal-initial descendants. */
     @Test
     void anImplicitEnteredBindingInstallsAndOverridesTheInitialDescendantsTimeout() throws Exception {
-        assertEquals("ACTION NONE TimeoutException OPEN WAIT DONE OPEN 0 false false 1",
-                runInitialDescendants(Entry.IMPLICIT));
+        assertEquals(LATE_DESCENDANT, runInitialDescendants(Entry.IMPLICIT));
     }
 
     /** Unrelated asynchronous child work behind a nonterminal initial state does not make the root asynchronous. */

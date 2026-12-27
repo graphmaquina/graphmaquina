@@ -20,6 +20,9 @@ class GenericTypesTest {
 
     private static final TypeName LEDGER = new TypeName("shop.Ledger");
 
+    /** What a refusal says an entity with type arguments is. */
+    private static final String PARAMETERIZED = "parameterized";
+
     @Test
     void sg601AParameterizedEntity() {
         Map<TypeName, String> sources = new LinkedHashMap<>();
@@ -56,7 +59,7 @@ class GenericTypesTest {
 
         assertEquals(1, result.countError(DiagnosticCode.SG601), result.describe());
         assertTrue(result.errors().get(0).contains("shop.Ticket<java.lang.String>")
-                && result.errors().get(0).contains("parameterized"), result.describe());
+                && result.errors().get(0).contains(PARAMETERIZED), result.describe());
         assertEquals(0, result.countError(DiagnosticCode.SG605), result.describe());
         assertFalse(result.hasGenerated(new TypeName("shop.TicketsRuntime")), result.describe());
     }
@@ -93,7 +96,7 @@ class GenericTypesTest {
 
         assertEquals(1, result.countError(DiagnosticCode.SG601), result.describe());
         assertTrue(result.errors().get(0).contains("fx.Store<java.lang.String>.Doc")
-                && result.errors().get(0).contains("parameterized"), result.describe());
+                && result.errors().get(0).contains(PARAMETERIZED), result.describe());
         assertEquals(0, result.countError(DiagnosticCode.SG605), result.describe());
         assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
     }
@@ -113,7 +116,7 @@ class GenericTypesTest {
 
         assertEquals(1, result.countError(DiagnosticCode.SG601), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG509), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG509, "fx.Page<java.lang.String>", "parameterized"),
+        assertTrue(result.hasError(DiagnosticCode.SG509, "fx.Page<java.lang.String>", PARAMETERIZED),
                 result.describe());
         assertEquals(0, result.countError(DiagnosticCode.SG605), result.describe());
     }
@@ -123,7 +126,7 @@ class GenericTypesTest {
         Compilation.Result result = Compilation.compileTyped(ledger(Membership.INSTANCE));
 
         assertEquals(1, result.countError(DiagnosticCode.SG505), result.describe());
-        assertTrue(result.errors().get(0).contains("shop.Ledger") && result.errors().get(0).contains("generic"),
+        assertTrue(result.errors().get(0).contains(LEDGER.value()) && result.errors().get(0).contains("generic"),
                 result.describe());
         assertFalse(result.hasGenerated(ShopTypes.ORDERS_RUNTIME), result.describe());
     }

@@ -30,6 +30,12 @@ class TypedChoiceGenerationTest {
     static final TransitionName REJECT = new TransitionName("REJECT");
     static final TransitionName APPROVE = new TransitionName("APPROVE");
 
+    /** A choice that takes an input, as its facade and its companion declare it. */
+    static final String REVIEW_WITH_A_VERDICT = "review(Doc doc, external.Verdict verdict)";
+
+    /** The statement that refuses a null input. */
+    private static final String VERDICT_CHECK = "Objects.requireNonNull(verdict, \"verdict\");";
+
     /** What a choice over the machine of {@link #choosing(String)} returns: it runs the choice, or checks it. */
     @RequiredArgsConstructor
     enum Answer {
@@ -129,12 +135,12 @@ class TypedChoiceGenerationTest {
     @Test
     void aChoiceWithInputPassesIt() {
         Compilation.Result result = Compilation.compileTyped(choosing(choice(Answer.OUTCOME,
-                "review(Doc doc, external.Verdict verdict)", REJECT, APPROVE)));
+                REVIEW_WITH_A_VERDICT, REJECT, APPROVE)));
 
         assertTrue(result.success(), result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
-        assertTrue(generated.contains("review(Doc doc, external.Verdict verdict)"), generated);
-        assertTrue(generated.contains("Objects.requireNonNull(verdict, \"verdict\");"), generated);
+        assertTrue(generated.contains(REVIEW_WITH_A_VERDICT), generated);
+        assertTrue(generated.contains(VERDICT_CHECK), generated);
         assertTrue(generated.contains("return stateMachine.choose(doc, List.of(DocTransition.REJECT,"
                 + " DocTransition.APPROVE), verdict);"), generated);
     }
@@ -148,7 +154,7 @@ class TypedChoiceGenerationTest {
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(generated.contains("public ChoiceEligibility<Doc, DocStatus, DocTransition> canReview(Doc doc,"
                 + " external.Verdict verdict)"), generated);
-        assertTrue(generated.contains("Objects.requireNonNull(verdict, \"verdict\");"), generated);
+        assertTrue(generated.contains(VERDICT_CHECK), generated);
         assertTrue(generated.contains("return stateMachine.chooseEligibility(doc, List.of(DocTransition.REJECT,"
                 + " DocTransition.APPROVE), verdict);"), generated);
         assertTrue(generated.contains("without running it"), generated);
