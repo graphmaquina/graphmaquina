@@ -35,6 +35,14 @@ public final class SymbolicLinks {
     }
 
     /**
+     * Creates, in the package {@code fx} of the source root {@code root}, a link back to that root, under the
+     * conditions of {@link #create}.
+     */
+    public static void createLoop(Path root) throws IOException {
+        create(root.resolve("fx/again"), root);
+    }
+
+    /**
      * Why a symbolic link cannot be created here, empty when it can. The probe creates one in a new temporary
      * directory, where no file is in its way and its directory exists, so an {@code UnsupportedOperationException}
      * or a {@code FileSystemException} there is taken to mean that links cannot be created at all.

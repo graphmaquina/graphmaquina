@@ -5,20 +5,17 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
-import io.github.graphmaquina.codegen.manifest.ManifestCodec;
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.RequestDocument;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,6 +34,11 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class ModuleImportsTest {
 
+    /** The import of the module that every other module requires. */
+    private static final String JAVA_BASE = "import module java.base;\n";
+    /** The result of a guard, in the tests that are about its parameters. */
+    private static final String BOOLEAN = "boolean";
+
     @TempDir
     Path directory;
 
@@ -48,9 +50,8 @@ class ModuleImportsTest {
 
     @Test
     void resolvesTheTypesAModuleImportBrings() throws IOException {
-        MemberDescriptor usable = usable("""
-            import module java.base;
-            """, "CompletionStage<Boolean>", "BigDecimal amount, List<String> names, Map.Entry<String, UUID> entry");
+        MemberDescriptor usable = usable(JAVA_BASE, "CompletionStage<Boolean>",
+                "BigDecimal amount, List<String> names, Map.Entry<String, UUID> entry");
 
         assertEquals(List.of(new RenderedType("java.math.BigDecimal"),
                 new RenderedType("java.util.List<java.lang.String>"),
@@ -63,7 +64,7 @@ class ModuleImportsTest {
         // java.sql requires java.logging transitively, and java.base only as every module does.
         MemberDescriptor usable = usable("""
             import module java.sql;
-            """, "boolean", "Connection connection, Level level, BigDecimal amount");
+            """, BOOLEAN, "Connection connection, Level level, BigDecimal amount");
 
         assertEquals(List.of(new RenderedType("java.sql.Connection"), new RenderedType("java.util.logging.Level"),
                 new RenderedType("BigDecimal")), usable.parameterTypes());
@@ -78,7 +79,7 @@ class ModuleImportsTest {
             import module java.desktop;
             import java.awt.*;
             import java.util.Map;
-            """, "boolean", "Duration duration, List names, Map<Object, String> map");
+            """, BOOLEAN, "Duration duration, List names, Map<Object, String> map");
 
         assertEquals(List.of(new RenderedType("fx.Duration"), new RenderedType("java.awt.List"),
                 new RenderedType("java.util.Map<java.lang.Object, java.lang.String>")), usable.parameterTypes());
@@ -89,7 +90,7 @@ class ModuleImportsTest {
         CodegenException ambiguous = assertThrows(CodegenException.class, () -> usable("""
             import module java.base;
             import module java.desktop;
-            """, "boolean", "List names"));
+            """, BOOLEAN, "List names"));
 
         assertEquals(DiagnosticCode.SG601, ambiguous.code(), ambiguous.getMessage());
         assertTrue(ambiguous.getMessage().contains("the type List is ambiguous between")
@@ -100,9 +101,7 @@ class ModuleImportsTest {
     @Test
     void importsNoPackageTheModuleExportsToNamedModulesOnly() throws IOException {
         // java.base exports jdk.internal.misc to a list of JDK modules only, and javac reports Unsafe as unknown.
-        MemberDescriptor usable = usable("""
-            import module java.base;
-            """, "boolean", "Unsafe unsafe");
+        MemberDescriptor usable = usable(JAVA_BASE, BOOLEAN, "Unsafe unsafe");
 
         assertEquals(List.of(new RenderedType("Unsafe")), usable.parameterTypes());
     }
@@ -111,9 +110,7 @@ class ModuleImportsTest {
     void importsNoTypeOfAnExportedPackageThatIsNotPublic() throws IOException {
         // java.util.concurrent.atomic declares Striped64, a superclass of LongAdder, for itself, and javac refuses
         // the name in any other package.
-        MemberDescriptor usable = usable("""
-            import module java.base;
-            """, "boolean", "Striped64 cells");
+        MemberDescriptor usable = usable(JAVA_BASE, BOOLEAN, "Striped64 cells");
 
         assertEquals(List.of(new RenderedType("Striped64")), usable.parameterTypes());
     }
@@ -122,7 +119,7 @@ class ModuleImportsTest {
     void leavesAModuleJavacCannotFindToJavac() throws IOException {
         MemberDescriptor usable = usable("""
             import module fx.missing;
-            """, "boolean", "Connection connection");
+            """, BOOLEAN, "Connection connection");
 
         assertEquals(List.of(new RenderedType("Connection")), usable.parameterTypes());
     }
@@ -133,9 +130,9 @@ class ModuleImportsTest {
      * {@code fx.Duration}.
      */
     private MemberDescriptor usable(String imports, String result, String parameters) throws IOException {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.Duration", "package fx;\npublic final class Duration {}\n");
-        sources.put("fx.Rules", """
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(new TypeName("fx.Duration"), "package fx;\npublic final class Duration {}\n");
+        sources.put(new TypeName("fx.Rules"), """
             package fx;
             %s
             import io.github.graphmaquina.annotation.GraphGuard;
@@ -144,40 +141,13 @@ class ModuleImportsTest {
                 public static %s usable(%s) { return null; }
             }
             """.formatted(imports, result, parameters));
-        for (Map.Entry<String, String> source : sources.entrySet()) {
-            Path file = directory.resolve("originals").resolve(source.getKey().replace('.', '/') + ".java");
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, source.getValue(), StandardCharsets.UTF_8);
-        }
-        SymbolDescriptor symbol = Bootstrap.inspect(request()).symbols().stream()
+        SourceFiles.write(Folder.ORIGINALS.in(directory), sources);
+        SymbolDescriptor symbol = Bootstrap.inspect(
+                        new RequestDocument(directory, new CompilationId("fx:rules:main")).release(25).read())
+                .symbols().stream()
                 .filter((SymbolDescriptor described) -> described.qualifiedName()
                 .equals(new TypeName("fx.RulesRefs.Usable"))).findFirst().orElseThrow();
         assertEquals(1, symbol.candidates().size(), symbol::toString);
         return symbol.candidates().get(0);
-    }
-
-    /** The request of the fixture at release 25, written as a build plugin writes it and read back. */
-    private GenerationRequest request() throws IOException {
-        JsonObject request = new JsonObject();
-        request.addProperty("projectDirectory", directory.toString());
-        request.add("sources", strings(List.of(directory.resolve("originals").toString())));
-        request.add("classpath", strings(SourceFiles.classpath().stream().map(Path::toString).toList()));
-        request.addProperty("sourcesOutput", directory.resolve("generated").toString());
-        request.addProperty("processorSourcesOutput", directory.resolve("processor").toString());
-        request.addProperty("classesOutput", directory.resolve("classes").toString());
-        request.addProperty("workDirectory", directory.resolve("work").toString());
-        request.addProperty("compilationId", "fx:rules:main");
-        request.addProperty("release", 25);
-        Path file = directory.resolve("request.json");
-        Files.writeString(file, new Gson().toJson(request), StandardCharsets.UTF_8);
-        return ManifestCodec.readRequest(file);
-    }
-
-    private static JsonArray strings(List<String> values) {
-        JsonArray array = new JsonArray();
-        for (String value : values) {
-            array.add(value);
-        }
-        return array;
     }
 }

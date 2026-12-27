@@ -5,6 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.FxSources;
+import io.github.graphmaquina.codegen.fixture.Unnamed;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
@@ -22,7 +26,9 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class InheritedExportsTest {
 
-    private static final String ORDER = "package fx; public class Order {}";
+    /** The symbol of the hook {@code archive} of {@link Fx#HOST}. */
+    private static final TypeName ARCHIVE = new TypeName("fx.HostRefs.Archive");
+    private static final SourcePath HOST_PATH = new SourcePath("fx/Host.java");
 
     @TempDir
     Path directory;
@@ -34,9 +40,9 @@ class InheritedExportsTest {
     @Test
     void exportsTheStaticMethodsTheHostOnlyOverloads() {
         List<Path> files = SourceFiles.write(directory, Map.of(
-                "fx.Order", ORDER,
-                "fx.Status", "package fx; public enum Status { NEW, DONE }",
-                "fx.BaseActions", """
+                Fx.ORDER, FxSources.ORDER,
+                Fx.STATUS, FxSources.STATUS,
+                Fx.BASE_ACTIONS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphHook;
                     public class BaseActions {
@@ -48,7 +54,7 @@ class InheritedExportsTest {
                         public static void sort(Order[] orders) {}
                     }
                     """,
-                "fx.Host", """
+                Fx.HOST, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphBindings;
                     @GraphBindings
@@ -58,7 +64,7 @@ class InheritedExportsTest {
                         public static void sort(Status[] statuses) {}
                     }
                     """,
-                "fx.Caller", """
+                new TypeName("fx.Caller"), """
                     package fx;
                     public class Caller {
                         public static void call(Order order) {
@@ -68,10 +74,11 @@ class InheritedExportsTest {
                         }
                     }
                     """));
-        SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, directory.resolve("classes"));
+        SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, Folder.CLASSES.in(directory));
         assertTrue(compilation.success(), () -> compilation.messages().toString());
 
-        assertEquals(List.of("fx.HostRefs.Archive", "fx.HostRefs.Send", "fx.HostRefs.Sort"), hostSymbols(files));
+        assertEquals(List.of(ARCHIVE, new TypeName("fx.HostRefs.Send"), new TypeName("fx.HostRefs.Sort")),
+                hostSymbols(files));
     }
 
     /**
@@ -81,9 +88,9 @@ class InheritedExportsTest {
      */
     @Test
     void leavesASupertypeOfTheWrongKindToJavac() {
-        assertEquals(List.of("fx.HostRefs.Archive"), hostSymbols(SourceFiles.write(directory, Map.of(
-                "fx.Order", ORDER,
-                "fx.BaseActions", """
+        assertEquals(List.of(ARCHIVE), hostSymbols(SourceFiles.write(directory, Map.of(
+                Fx.ORDER, FxSources.ORDER,
+                Fx.BASE_ACTIONS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphHook;
                     public class BaseActions {
@@ -91,21 +98,21 @@ class InheritedExportsTest {
                         public static void archive(Order order) {}
                     }
                     """,
-                "fx.Api", """
+                new TypeName("fx.Api"), """
                     package fx;
                     public interface Api extends BaseActions {
                         static void archive(Order order) {}
                     }
                     """,
-                "fx.Host", """
+                Fx.HOST, """
                     package fx;
                     @io.github.graphmaquina.annotation.GraphBindings
                     public class Host implements Api {}
                     """))));
 
-        assertEquals(List.of("fx.HostRefs.Keep"), hostSymbols(SourceFiles.write(directory, Map.of(
-                "fx.Order", ORDER,
-                "fx.Host", """
+        assertEquals(List.of(new TypeName("fx.HostRefs.Keep")), hostSymbols(SourceFiles.write(directory, Map.of(
+                Fx.ORDER, FxSources.ORDER,
+                Fx.HOST, """
                     package fx;
                     @io.github.graphmaquina.annotation.GraphBindings
                     public class Host<T> extends T {
@@ -119,8 +126,8 @@ class InheritedExportsTest {
     @Test
     void exportsNoInheritedBindingsOfAClassWithoutGraphBindings() {
         assertEquals(List.of(), hostSymbols(SourceFiles.write(directory, Map.of(
-                "fx.Order", ORDER,
-                "fx.BaseActions", """
+                Fx.ORDER, FxSources.ORDER,
+                Fx.BASE_ACTIONS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphHook;
                     public class BaseActions {
@@ -128,7 +135,7 @@ class InheritedExportsTest {
                         public void archive(Order order) {}
                     }
                     """,
-                "fx.Host", """
+                Fx.HOST, """
                     package fx;
                     @Deprecated
                     public class Host extends BaseActions {}
@@ -136,10 +143,10 @@ class InheritedExportsTest {
     }
 
     /** The names of the symbols {@code files} export for the host {@code fx.Host}. */
-    private List<String> hostSymbols(List<Path> files) {
+    private List<TypeName> hostSymbols(List<Path> files) {
         return collect(directory, files, SourceFiles.classpath()).stream()
-                .filter((SymbolDescriptor symbol) -> symbol.host().equals(new TypeName("fx.Host")))
-                .map(SymbolDescriptor::qualifiedName).map(TypeName::value).toList();
+                .filter((SymbolDescriptor symbol) -> symbol.host().equals(Fx.HOST))
+                .map(SymbolDescriptor::qualifiedName).toList();
     }
 
     /**
@@ -148,17 +155,18 @@ class InheritedExportsTest {
      */
     @Test
     void anchorsAMemberOfABinaryBaseAtTheHost() {
-        SymbolDescriptor label = collectOverBinary("labels", """
+        SymbolDescriptor label = collectOverBinary(directory.resolve("labels"), """
                     @io.github.graphmaquina.annotation.GraphProperty
                     public String getLabel() { return ""; }
                 """).get(0);
         assertEquals(new TypeName("fx.HostRefs.Label"), label.qualifiedName());
-        assertEquals(new TypeName("fx.Base"), label.property().orElseThrow().declaringType());
-        assertEquals(new SourcePath("fx/Host.java"), label.origin().path());
+        assertEquals(Fx.BASE, label.property().orElseThrow().declaringType());
+        assertEquals(HOST_PATH, label.origin().path());
         assertEquals(3L, label.origin().line());
         assertEquals(label.origin(), label.property().orElseThrow().origin());
 
-        CodegenException failure = assertThrows(CodegenException.class, () -> collectOverBinary("roles", """
+        CodegenException failure = assertThrows(CodegenException.class,
+                () -> collectOverBinary(directory.resolve("roles"), """
                     @io.github.graphmaquina.annotation.GraphAction
                     @io.github.graphmaquina.annotation.GraphHook
                     public void run(Object entity) {}
@@ -166,7 +174,7 @@ class InheritedExportsTest {
         assertEquals(DiagnosticCode.SG604, failure.code());
         assertEquals("the member run of fx.Base declares more than one graph role: ACTION and HOOK",
                 failure.getMessage());
-        assertEquals(new SourcePath("fx/Host.java"), failure.location().orElseThrow().path());
+        assertEquals(HOST_PATH, failure.location().orElseThrow().path());
         assertEquals(3L, failure.location().orElseThrow().line());
     }
 
@@ -176,8 +184,8 @@ class InheritedExportsTest {
      */
     @Test
     void exportsTheBindingsOfAMemberTypeOfABinaryOfTheUnnamedPackage() {
-        Path jar = SourceFiles.compileToJar(directory.resolve("build"), Map.of(
-                "Handlers", """
+        Path jar = SourceFiles.compileToJar(Folder.BUILD.in(directory), Map.of(
+                Unnamed.HANDLERS, """
                     public class Handlers {
                         public static class Archiving {
                             @io.github.graphmaquina.annotation.GraphHook
@@ -185,10 +193,10 @@ class InheritedExportsTest {
                         }
                     }
                     """,
-                "Base", "public class Base extends Handlers.Archiving {}\n"), directory.resolve("base.jar"));
+                Unnamed.BASE, "public class Base extends Handlers.Archiving {}\n"));
         List<Path> classpath = new ArrayList<>(SourceFiles.classpath());
         classpath.add(jar);
-        List<Path> files = SourceFiles.write(directory, Map.of("Host", """
+        List<Path> files = SourceFiles.write(directory, Map.of(Unnamed.HOST, """
                 import io.github.graphmaquina.annotation.GraphBindings;
                 @GraphBindings
                 public class Host extends Base {}
@@ -198,13 +206,12 @@ class InheritedExportsTest {
                 .map(SymbolDescriptor::qualifiedName).toList());
     }
 
-    /** The symbols of a host, declared on line 3, that inherits {@code member} from a class of the jar {@code name}. */
-    private List<SymbolDescriptor> collectOverBinary(String name, String member) {
-        Path root = directory.resolve(name);
+    /** The symbols of a host of {@code root}, declared on line 3, that inherits {@code member} from a jar. */
+    private static List<SymbolDescriptor> collectOverBinary(Path root, String member) {
         List<Path> classpath = new ArrayList<>(SourceFiles.classpath());
-        classpath.add(SourceFiles.compileToJar(root.resolve("build"),
-                Map.of("fx.Base", "package fx;\npublic class Base {\n" + member + "}\n"), root.resolve("base.jar")));
-        return collect(root, SourceFiles.write(root, Map.of("fx.Host", """
+        classpath.add(SourceFiles.compileToJar(Folder.BUILD.in(root),
+                Map.of(Fx.BASE, "package fx;\npublic class Base {\n" + member + "}\n"), root.resolve("base.jar")));
+        return collect(root, SourceFiles.write(root, Map.of(Fx.HOST, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphBindings;
                 @GraphBindings

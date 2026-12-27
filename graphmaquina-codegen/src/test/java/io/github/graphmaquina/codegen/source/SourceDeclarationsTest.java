@@ -7,7 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.source.tree.ClassTree;
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.FxSources;
 import io.github.graphmaquina.codegen.name.SourcePath;
+import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.source.SourceFiles.JavacOption;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.lang.reflect.InvocationHandler;
@@ -20,6 +24,7 @@ import java.nio.file.PathMatcher;
 import java.nio.file.WatchService;
 import java.nio.file.attribute.UserPrincipalLookupService;
 import java.nio.file.spi.FileSystemProvider;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,13 +44,15 @@ import org.junit.jupiter.api.io.TempDir;
 /** Verifies that original sources are read syntactically, with no attribution of their bodies. */
 class SourceDeclarationsTest {
 
+    private static final SourcePath NESTED_PATH = new SourcePath("fx/deep/Nested.java");
+
     @TempDir
     Path directory;
 
     @Test
     void parsesDeclarationsWhoseImportsAnnotationsAndBodiesNameTypesThatDoNotExistYet() {
-        Map<String, String> sources = Map.of(
-                "fx.Orders", """
+        Map<TypeName, String> sources = Map.of(
+                Fx.ORDERS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import fx.OrdersGraph.Definition;
@@ -62,15 +69,15 @@ class SourceDeclarationsTest {
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
 
         assertEquals(1, units.size());
-        assertEquals(new SourcePath("fx/Orders.java"), units.get(0).origin().path());
+        assertEquals(Fx.ORDERS_PATH, units.get(0).origin().path());
         assertEquals(1, units.get(0).tree().getTypeDecls().size());
         assertEquals("Orders", ((ClassTree) units.get(0).tree().getTypeDecls().get(0)).getSimpleName().toString());
     }
 
     @Test
     void failsWithJavacsOwnErrorInsteadOfReadingATruncatedTree() {
-        Map<String, String> sources = Map.of(
-                "fx.Orders", """
+        Map<TypeName, String> sources = Map.of(
+                Fx.ORDERS, """
                     package fx;
                     public interface Orders extends Base<Order, Status> {
                         void broken(
@@ -84,7 +91,7 @@ class SourceDeclarationsTest {
         assertEquals(DiagnosticCode.SG601, failure.code());
         assertEquals("the original sources cannot be read: fx/Orders.java:4: illegal start of type",
                 failure.getMessage());
-        assertEquals(new SourcePath("fx/Orders.java"), failure.location().orElseThrow().path());
+        assertEquals(Fx.ORDERS_PATH, failure.location().orElseThrow().path());
         assertEquals(4L, failure.location().orElseThrow().line());
         assertEquals(1L, failure.location().orElseThrow().column());
     }
@@ -98,9 +105,9 @@ class SourceDeclarationsTest {
 
     /** What the refusal of {@code files} sources, each of one syntax error, says after describing the first. */
     private String furtherErrors(int files) {
-        Map<String, String> sources = new LinkedHashMap<>();
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         for (int at = 1; at <= files; at++) {
-            sources.put("fx.Broken" + at, "package fx;\npublic class Broken" + at + " { int }\n");
+            sources.put(new TypeName("fx.Broken" + at), "package fx;\npublic class Broken" + at + " { int }\n");
         }
         Path root = directory.resolve("broken-" + files);
         List<Path> written = SourceFiles.write(root, sources);
@@ -119,11 +126,12 @@ class SourceDeclarationsTest {
     @Test
     void readsSourcesThatJavacOnlyWarnsAbout() throws IOException {
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
-        List<Path> files = SourceFiles.write(directory, Map.of("fx.Order", "package fx;\npublic class Order {}\n"));
+        List<Path> files = SourceFiles.write(directory, Map.of(Fx.ORDER, FxSources.ORDER));
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         try (StandardJavaFileManager fileManager = compiler.getStandardFileManager(null, null, null)) {
             compiler.getTask(null, fileManager, diagnostics,
-                    List.of("-proc:none", "--release", "8", "-d", directory.toString()), null,
+                    JavacOption.line(List.of(JavacOption.NO_PROCESSING, JavacOption.release(8),
+                            new JavacOption(List.of("-d", directory.toString())))), null,
                     fileManager.getJavaFileObjectsFromPaths(files)).call();
         }
         assertEquals(Set.of(Diagnostic.Kind.WARNING), diagnostics.getDiagnostics().stream()
@@ -139,7 +147,7 @@ class SourceDeclarationsTest {
      */
     @Test
     void recordsTheModifiersTheLanguageImpliesForANestedDeclaration() {
-        Map<String, String> sources = Map.of("fx.Outer", """
+        Map<TypeName, String> sources = Map.of(Fx.OUTER, """
                 package fx;
                 public class Outer {
                     class Inner {}
@@ -155,22 +163,22 @@ class SourceDeclarationsTest {
                 }
                 """);
         List<SourceUnit> units = SourceDeclarations.parse(directory, SourceFiles.write(directory, sources));
-        Map<String, Set<Modifier>> modifiers = new LinkedHashMap<>();
+        Map<TypeName, Set<Modifier>> modifiers = new LinkedHashMap<>();
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             for (TypeHeader header : index.sourceHeaders()) {
-                modifiers.put(header.canonicalName().value(), header.modifiers());
+                modifiers.put(header.canonicalName(), header.modifiers());
             }
         }
 
-        assertEquals(Set.of(Modifier.PUBLIC), modifiers.get("fx.Outer"));
-        assertEquals(Set.of(), modifiers.get("fx.Outer.Inner"));
-        assertEquals(Set.of(Modifier.STATIC), modifiers.get("fx.Outer.Phase"));
-        assertEquals(Set.of(Modifier.STATIC), modifiers.get("fx.Outer.Pair"));
-        assertEquals(Set.of(Modifier.STATIC), modifiers.get("fx.Outer.Api"));
-        assertEquals(Set.of(Modifier.PUBLIC, Modifier.STATIC), modifiers.get("fx.Outer.Api.Ctx"));
-        assertEquals(Set.of(Modifier.PUBLIC, Modifier.STATIC), modifiers.get("fx.Outer.Api.Mode"));
-        assertEquals(Set.of(Modifier.STATIC), modifiers.get("fx.Outer.Marker"));
-        assertEquals(Set.of(Modifier.PUBLIC, Modifier.STATIC), modifiers.get("fx.Outer.Marker.Value"));
+        assertEquals(Set.of(Modifier.PUBLIC), modifiers.get(Fx.OUTER));
+        assertEquals(Set.of(), modifiers.get(new TypeName("fx.Outer.Inner")));
+        assertEquals(Set.of(Modifier.STATIC), modifiers.get(new TypeName("fx.Outer.Phase")));
+        assertEquals(Set.of(Modifier.STATIC), modifiers.get(new TypeName("fx.Outer.Pair")));
+        assertEquals(Set.of(Modifier.STATIC), modifiers.get(new TypeName("fx.Outer.Api")));
+        assertEquals(Set.of(Modifier.PUBLIC, Modifier.STATIC), modifiers.get(new TypeName("fx.Outer.Api.Ctx")));
+        assertEquals(Set.of(Modifier.PUBLIC, Modifier.STATIC), modifiers.get(new TypeName("fx.Outer.Api.Mode")));
+        assertEquals(Set.of(Modifier.STATIC), modifiers.get(new TypeName("fx.Outer.Marker")));
+        assertEquals(Set.of(Modifier.PUBLIC, Modifier.STATIC), modifiers.get(new TypeName("fx.Outer.Marker.Value")));
     }
 
     /**
@@ -180,8 +188,8 @@ class SourceDeclarationsTest {
      */
     @Test
     void spellsOriginPathsWithForwardSlashesWhateverTheSeparatorOfTheFileSystem() {
-        assertEquals("fx/deep/Nested.java", SourcePath.of(backslashPath("fx\\deep\\Nested.java")).value());
-        assertEquals("fx/deep/Nested.java", SourcePath.of(Path.of("fx", "deep", "Nested.java")).value());
+        assertEquals(NESTED_PATH, SourcePath.of(backslashPath("fx\\deep\\Nested.java")));
+        assertEquals(NESTED_PATH, SourcePath.of(Path.of("fx", "deep", "Nested.java")));
     }
 
     /**
@@ -290,15 +298,16 @@ class SourceDeclarationsTest {
 
     @Test
     void originPathsAreRelativeToTheProjectDirectory() {
-        Map<String, String> sources = Map.of(
-                "fx.deep.Nested", "package fx.deep; public class Nested {}",
-                "Root", "public class Root {}");
+        Map<TypeName, String> sources = Map.of(
+                new TypeName("fx.deep.Nested"), "package fx.deep; public class Nested {}",
+                new TypeName("Root"), "public class Root {}");
         List<Path> files = SourceFiles.write(directory, sources);
 
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
 
-        List<String> paths = units.stream().map(unit -> unit.origin().path().value()).sorted().toList();
-        assertEquals(List.of("Root.java", "fx/deep/Nested.java"), paths);
+        List<SourcePath> paths = units.stream().map((SourceUnit unit) -> unit.origin().path())
+                .sorted(Comparator.comparing(SourcePath::value)).toList();
+        assertEquals(List.of(new SourcePath("Root.java"), NESTED_PATH), paths);
         assertTrue(units.stream().allMatch(unit -> unit.origin().line() == 1L && unit.origin().column() == 1L));
     }
 }

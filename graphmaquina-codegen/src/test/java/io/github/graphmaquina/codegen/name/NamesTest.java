@@ -16,6 +16,14 @@ import org.junit.jupiter.api.Test;
 
 class NamesTest {
 
+    private static final PackageName PAY = new PackageName("pay");
+    private static final SimpleName ORDERS = new SimpleName("Orders");
+    private static final SimpleName LINE = new SimpleName("Line");
+    private static final TypeName PAY_ORDERS = new TypeName("pay.Orders");
+    private static final TypeName PAY_ORDERS_LINE = new TypeName("pay.Orders.Line");
+    private static final RelativePath ORDERS_SOURCE = new RelativePath("Orders.java");
+    private static final RelativePath PAY_ORDERS_SOURCE = new RelativePath("pay/Orders.java");
+
     private static final List<Function<String, Record>> NAMES =
             List.of(TypeName::new, SpelledName::new, BinaryName::new, SimpleName::new, PackageName::new,
             ModuleName::new, MemberName::new, TypeParameterName::new, VariableName::new, CompilationId::new,
@@ -30,12 +38,13 @@ class NamesTest {
 
     @Test
     void aNameNeverEqualsOneOfAnotherKindWithTheSameText() {
+        String text = "Orders";
         for (Function<String, Record> first : NAMES) {
             for (Function<String, Record> second : NAMES) {
                 if (first == second) {
-                    assertEquals(first.apply("Orders"), second.apply("Orders"));
+                    assertEquals(first.apply(text), second.apply(text));
                 } else {
-                    assertNotEquals(first.apply("Orders"), second.apply("Orders"));
+                    assertNotEquals(first.apply(text), second.apply(text));
                 }
             }
         }
@@ -60,35 +69,31 @@ class NamesTest {
 
     @Test
     void aTypeNameTellsItsPartsApart() {
-        TypeName line = new TypeName("pay.Orders.Line");
-
         assertEquals(new TypeName("java.util.Map.Entry"), TypeName.of(Map.Entry.class));
-        assertEquals(line, TypeName.of(line.segments()));
-        assertEquals(new SimpleName("pay"), line.firstSegment());
-        assertEquals(new SimpleName("Line"), line.simpleName());
-        assertEquals(new TypeName("pay.Orders"), line.declaringType());
-        assertEquals(line, line.declaringType().member(new SimpleName("Line")));
-        assertEquals(new PackageName("pay"), line.declaringType().topLevelPackage());
-        assertEquals(new BinaryName("pay.Orders"), line.declaringType().topLevelBinaryName());
+        assertEquals(PAY_ORDERS_LINE, TypeName.of(PAY_ORDERS_LINE.segments()));
+        assertEquals(new SimpleName("pay"), PAY_ORDERS_LINE.firstSegment());
+        assertEquals(LINE, PAY_ORDERS_LINE.simpleName());
+        assertEquals(PAY_ORDERS, PAY_ORDERS_LINE.declaringType());
+        assertEquals(PAY_ORDERS_LINE, PAY_ORDERS_LINE.declaringType().member(LINE));
+        assertEquals(PAY, PAY_ORDERS_LINE.declaringType().topLevelPackage());
+        assertEquals(new BinaryName("pay.Orders"), PAY_ORDERS_LINE.declaringType().topLevelBinaryName());
     }
 
     @Test
     void aTopLevelTypeOfTheUnnamedPackageIsItsOwnFirstSegment() {
         TypeName orders = new TypeName("Orders");
 
-        assertEquals(new SimpleName("Orders"), orders.firstSegment());
-        assertEquals(new SimpleName("Orders"), orders.simpleName());
+        assertEquals(ORDERS, orders.firstSegment());
+        assertEquals(ORDERS, orders.simpleName());
         assertEquals(PackageName.UNNAMED, orders.topLevelPackage());
     }
 
     @Test
     void aTypeIsNamedWithinItsOwnPackageOnly() {
-        TypeName line = new TypeName("pay.Orders.Line");
-
-        assertEquals(new SpelledName("Orders.Line"), line.within(new PackageName("pay")));
-        assertEquals(new SpelledName("pay.Orders.Line"), line.within(PackageName.UNNAMED));
+        assertEquals(new SpelledName("Orders.Line"), PAY_ORDERS_LINE.within(PAY));
+        assertEquals(new SpelledName("pay.Orders.Line"), PAY_ORDERS_LINE.within(PackageName.UNNAMED));
         IllegalArgumentException refused =
-                assertThrows(IllegalArgumentException.class, () -> line.within(new PackageName("pa")));
+                assertThrows(IllegalArgumentException.class, () -> PAY_ORDERS_LINE.within(new PackageName("pa")));
         assertEquals("pay.Orders.Line is not declared in package pa", refused.getMessage());
     }
 
@@ -96,8 +101,8 @@ class NamesTest {
     void aPackageQualifiesItsTypesUnlessItIsUnnamed() {
         PackageName pay = new PackageName("pay.core");
 
-        assertEquals(new TypeName("pay.core.Orders"), pay.type(new SimpleName("Orders")));
-        assertEquals(new TypeName("Orders"), PackageName.UNNAMED.type(new SimpleName("Orders")));
+        assertEquals(new TypeName("pay.core.Orders"), pay.type(ORDERS));
+        assertEquals(new TypeName("Orders"), PackageName.UNNAMED.type(ORDERS));
         assertFalse(pay.isUnnamed());
         assertTrue(PackageName.UNNAMED.isUnnamed());
         assertTrue(PackageName.of(List.of()).isUnnamed());
@@ -112,13 +117,13 @@ class NamesTest {
     void aSpelledNameSelectsFromItsQualifier() {
         SpelledName line = new SpelledName("Orders.Line");
 
-        assertEquals(List.of(new SimpleName("Orders"), new SimpleName("Line")), line.segments());
-        assertEquals(new SimpleName("Orders"), line.firstSegment());
-        assertEquals(new SimpleName("Line"), line.simpleName());
+        assertEquals(List.of(ORDERS, LINE), line.segments());
+        assertEquals(ORDERS, line.firstSegment());
+        assertEquals(LINE, line.simpleName());
         assertEquals(new TypeName("Orders.Line"), line.canonical());
         assertEquals(Optional.of(new SpelledName("Orders")), line.qualifier());
         assertEquals(Optional.empty(), new SpelledName("Line").qualifier());
-        assertEquals(line, new SpelledName("Orders").select(new SimpleName("Line")));
+        assertEquals(line, new SpelledName("Orders").select(LINE));
         assertEquals(line, SpelledName.of(new TypeName("Orders.Line")));
     }
 
@@ -138,7 +143,7 @@ class NamesTest {
     void aRenderedTypeIsTheUseASourceWrites() {
         assertEquals(new RenderedType("java.util.Map.Entry"), RenderedType.of(Map.Entry.class));
         assertEquals(new RenderedType("boolean"), RenderedType.of(boolean.class));
-        assertEquals(new RenderedType("pay.Orders[]"), RenderedType.of(new TypeName("pay.Orders")).array());
+        assertEquals(new RenderedType("pay.Orders[]"), RenderedType.of(PAY_ORDERS).array());
     }
 
     @Test
@@ -167,37 +172,33 @@ class NamesTest {
 
     @Test
     void aRelativePathGoesFromATypeToItsFilesAndBack() {
-        TypeName type = new TypeName("pay.Orders");
-
-        assertEquals(new RelativePath("pay/Orders.java"), type.sourceFile());
-        assertEquals(type, type.sourceFile().type());
-        assertEquals(new RelativePath("Orders.java"), new TypeName("Orders").sourceFile());
+        assertEquals(PAY_ORDERS_SOURCE, PAY_ORDERS.sourceFile());
+        assertEquals(PAY_ORDERS, PAY_ORDERS.sourceFile().type());
+        assertEquals(ORDERS_SOURCE, new TypeName("Orders").sourceFile());
         assertEquals(new RelativePath("pay/Orders$Line.class"), new BinaryName("pay.Orders$Line").classFile());
-        assertEquals(new RelativePath("Orders.java"), type.sourceFile().fileName());
-        assertEquals(type.sourceFile(), RelativePath.of(new PackageName("pay"), Path.of("Orders.java")));
-        assertEquals(new RelativePath("Orders.java"), RelativePath.of(PackageName.UNNAMED, Path.of("Orders.java")));
+        assertEquals(ORDERS_SOURCE, PAY_ORDERS.sourceFile().fileName());
+        assertEquals(PAY_ORDERS.sourceFile(), RelativePath.of(PAY, Path.of("Orders.java")));
+        assertEquals(ORDERS_SOURCE, RelativePath.of(PackageName.UNNAMED, Path.of("Orders.java")));
     }
 
     @Test
     void aRelativePathStaysUnderItsRootWhateverItStartsWith() {
         Path root = Path.of("out");
 
-        assertEquals(root.resolve("pay").resolve("Orders.java"), new RelativePath("pay/Orders.java").under(root));
+        assertEquals(root.resolve("pay").resolve("Orders.java"), PAY_ORDERS_SOURCE.under(root));
         assertEquals(root.resolve("etc").resolve("hosts"), new RelativePath("/etc//hosts").under(root));
         assertEquals(root, new RelativePath("").under(root));
     }
 
     @Test
     void aRelativePathTellsWhereItStands() {
-        RelativePath path = new RelativePath("pay/Orders.java");
-
-        assertTrue(path.isBeside(new RelativePath("pay/Refunds.java")));
-        assertFalse(path.isBeside(new RelativePath("Pay/Refunds.java")));
-        assertFalse(path.isBeside(new RelativePath("Orders.java")));
-        assertTrue(path.isBelow(new PackageName("pay")));
-        assertFalse(new RelativePath("payments/Orders.java").isBelow(new PackageName("pay")));
-        assertEquals(path.folded(), new RelativePath("PAY/orders.JAVA").folded());
-        assertNotEquals(path.folded(), new RelativePath("pay/Order.java").folded());
+        assertTrue(PAY_ORDERS_SOURCE.isBeside(new RelativePath("pay/Refunds.java")));
+        assertFalse(PAY_ORDERS_SOURCE.isBeside(new RelativePath("Pay/Refunds.java")));
+        assertFalse(PAY_ORDERS_SOURCE.isBeside(ORDERS_SOURCE));
+        assertTrue(PAY_ORDERS_SOURCE.isBelow(PAY));
+        assertFalse(new RelativePath("payments/Orders.java").isBelow(PAY));
+        assertEquals(PAY_ORDERS_SOURCE.folded(), new RelativePath("PAY/orders.JAVA").folded());
+        assertNotEquals(PAY_ORDERS_SOURCE.folded(), new RelativePath("pay/Order.java").folded());
     }
 
     @Test
@@ -226,7 +227,7 @@ class NamesTest {
 
         assertEquals("java.util.Map<? extends pay.Order, ? super pay.Order, ?>[]", map.array().toString());
         assertEquals("pay.Order<?>.Line", order.withArguments(List.of(RenderedType.WILDCARD))
-                .member(new SimpleName("Line")).toString());
+                .member(LINE).toString());
         assertEquals("long[]", RenderedType.of(long[].class).toString());
     }
 }

@@ -3,6 +3,9 @@ package io.github.graphmaquina.codegen.source;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.source.SourceFiles.JavacCode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -27,15 +30,15 @@ class SourceFilesTest {
      */
     @Test
     void reportsNoSuccessForAnErrorJavacReportsWithoutFailingItsTask() throws IOException {
-        Path file = directory.resolve("src/fx/Resume.java");
+        Path file = SourceFiles.source(Folder.SRC.in(directory), new TypeName("fx.Resume"));
         Files.createDirectories(file.getParent());
         Files.write(file, "package fx;\nfinal class Resume { /* r\u00e9sum\u00e9 */ }\n"
                 .getBytes(StandardCharsets.ISO_8859_1));
 
         SourceFiles.Compilation compilation =
-                SourceFiles.compileStrict(List.of(file), directory.resolve("classes"));
+                SourceFiles.compileStrict(List.of(file), Folder.CLASSES.in(directory));
 
-        assertTrue(compilation.codes().contains("compiler.err.illegal.char.for.encoding"),
+        assertTrue(compilation.codes().contains(JavacCode.UNDECODABLE_BYTE),
                 () -> String.valueOf(compilation.codes()));
         assertFalse(compilation.success(), () -> String.valueOf(compilation.messages()));
     }

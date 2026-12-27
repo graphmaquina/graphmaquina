@@ -5,13 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
-import io.github.graphmaquina.codegen.manifest.ManifestCodec;
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.FxSources;
+import io.github.graphmaquina.codegen.fixture.RequestDocument;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
@@ -45,19 +46,13 @@ class ReleaseAndEncodingTest {
     Path directory;
 
     /** A machine, its entity and its two enums; a test that needs a host of marked members adds one. */
-    private static final Map<String, String> ORIGINALS = originals();
+    private static final Map<TypeName, String> ORIGINALS = originals();
 
-    private static Map<String, String> originals() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", """
-            package fx;
-            public enum DocStatus { DRAFT, PUBLISHED }
-            """);
-        sources.put("fx.DocTransition", """
-            package fx;
-            public enum DocTransition { SUBMIT, PUBLISH, ARCHIVE }
-            """);
-        sources.put("fx.Doc", """
+    private static Map<TypeName, String> originals() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Fx.DOC_STATUS, FxSources.DOC_STATUS);
+        sources.put(Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION);
+        sources.put(Fx.DOC, """
             package fx;
             import io.github.graphmaquina.annotation.GraphProperty;
             public class Doc {
@@ -67,13 +62,7 @@ class ReleaseAndEncodingTest {
                 public void setStatus(DocStatus next) { this.status = next; }
             }
             """);
-        sources.put("fx.Docs", """
-            package fx;
-            import io.github.graphmaquina.annotation.GenerateGraphApi;
-            import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
-            public interface Docs extends Machine<Doc, DocStatus, DocTransition> {}
-            """);
+        sources.put(Fx.DOCS, FxSources.DOCS);
         return Map.copyOf(sources);
     }
 
@@ -86,8 +75,8 @@ class ReleaseAndEncodingTest {
     void parsesTheSyntaxOfTheReleaseTheRequestNames() throws IOException {
         int release = Runtime.version().feature();
         assumeTrue(release >= 22, "unnamed variables are Java 22 syntax; this test runs on Java " + release);
-        Map<String, String> sources = new LinkedHashMap<>(ORIGINALS);
-        sources.put("fx.Parsing", """
+        Map<TypeName, String> sources = new LinkedHashMap<>(ORIGINALS);
+        sources.put(new TypeName("fx.Parsing"), """
             package fx;
             final class Parsing {
                 static boolean parses(String text) {
@@ -103,11 +92,11 @@ class ReleaseAndEncodingTest {
         write(sources, StandardCharsets.UTF_8);
 
         CodegenException atTheDefault = assertThrows(CodegenException.class,
-                () -> StateGraphCodegen.generate(request(new JsonObject())));
-        StateGraphCodegen.generate(request(members("release", release)));
+                () -> StateGraphCodegen.generate(request().read()));
+        StateGraphCodegen.generate(request().release(release).read());
 
         assertEquals(DiagnosticCode.SG601, atTheDefault.code(), atTheDefault.getMessage());
-        assertTrue(Files.isRegularFile(directory.resolve("generated/fx/DocsGraph.java")));
+        assertTrue(Files.isRegularFile(SourceFiles.source(Folder.GENERATED.in(directory), Fx.DOCS_GRAPH)));
     }
 
     /**
@@ -117,8 +106,8 @@ class ReleaseAndEncodingTest {
      */
     @Test
     void parsesAtTheReleaseTheRequestNamesBelowTheDefaultToo() throws IOException {
-        Map<String, String> sources = new LinkedHashMap<>(ORIGINALS);
-        sources.put("fx.Describe", """
+        Map<TypeName, String> sources = new LinkedHashMap<>(ORIGINALS);
+        sources.put(new TypeName("fx.Describe"), """
             package fx;
             final class Describe {
                 static String describe(Object value) {
@@ -132,12 +121,12 @@ class ReleaseAndEncodingTest {
         write(sources, StandardCharsets.UTF_8);
 
         CodegenException atRelease17 = assertThrows(CodegenException.class,
-                () -> StateGraphCodegen.generate(request(members("release", 17))));
-        StateGraphCodegen.generate(request(new JsonObject()));
+                () -> StateGraphCodegen.generate(request().release(17).read()));
+        StateGraphCodegen.generate(request().read());
 
         assertEquals(DiagnosticCode.SG601, atRelease17.code(), atRelease17.getMessage());
         assertTrue(atRelease17.getMessage().contains("originals/fx/Describe.java"), atRelease17.getMessage());
-        assertTrue(Files.isRegularFile(directory.resolve("generated/fx/DocsGraph.java")));
+        assertTrue(Files.isRegularFile(SourceFiles.source(Folder.GENERATED.in(directory), Fx.DOCS_GRAPH)));
     }
 
     /**
@@ -149,8 +138,8 @@ class ReleaseAndEncodingTest {
     void resolvesTheJdkTypesOfTheReleaseTheRequestNames() throws IOException {
         int release = Runtime.version().feature();
         assumeTrue(release >= 24, "java.util.stream.Gatherer is Java 24 API; this test runs on Java " + release);
-        Map<String, String> sources = new LinkedHashMap<>(ORIGINALS);
-        sources.put("fx.Rules", """
+        Map<TypeName, String> sources = new LinkedHashMap<>(ORIGINALS);
+        sources.put(new TypeName("fx.Rules"), """
             package fx;
             import io.github.graphmaquina.annotation.GraphGuard;
             import java.util.stream.Gatherer;
@@ -161,7 +150,7 @@ class ReleaseAndEncodingTest {
             """);
         write(sources, StandardCharsets.UTF_8);
 
-        GenerationModel model = Bootstrap.inspect(request(members("release", release)));
+        GenerationModel model = Bootstrap.inspect(request().release(release).read());
 
         SymbolDescriptor usable = model.symbols().stream().filter((SymbolDescriptor symbol) ->
                 symbol.qualifiedName().equals(new TypeName("fx.RulesRefs.Usable"))).findFirst().orElseThrow();
@@ -180,9 +169,9 @@ class ReleaseAndEncodingTest {
         Charset latin = StandardCharsets.ISO_8859_1;
         List<Path> originals = write(accented("approveRésumé", "The actions that approve a résumé."), latin);
 
-        GenerationResult result = StateGraphCodegen.generate(request(members("encoding", "ISO-8859-1")));
+        GenerationResult result = StateGraphCodegen.generate(request().encoding(StandardCharsets.ISO_8859_1).read());
 
-        Path references = directory.resolve("generated/fx/DocActionsRefs.java");
+        Path references = SourceFiles.source(Folder.GENERATED.in(directory), Fx.DOC_ACTIONS_REFS);
         String text = Files.readString(references, latin);
         assertTrue(text.contains("ApproveRésumé"), text);
         SourceFiles.Compilation compilation = compile(originals, result, latin);
@@ -196,8 +185,8 @@ class ReleaseAndEncodingTest {
      */
     @Test
     void refusesAGeneratedTypeDeclaredByASourceReadInTheEncodingOfTheRequest() throws IOException {
-        Map<String, String> sources = new LinkedHashMap<>(accented("approveRésumé", "The actions of a résumé."));
-        sources.put("fx.Helpers", """
+        Map<TypeName, String> sources = new LinkedHashMap<>(accented("approveRésumé", "The actions of a résumé."));
+        sources.put(Fx.HELPERS, """
             package fx;
             /** Helpers for a résumé. */
             public class Helpers {}
@@ -206,7 +195,7 @@ class ReleaseAndEncodingTest {
         write(sources, StandardCharsets.ISO_8859_1);
 
         CodegenException failure = assertThrows(CodegenException.class,
-                () -> StateGraphCodegen.generate(request(members("encoding", "ISO-8859-1"))));
+                () -> StateGraphCodegen.generate(request().encoding(StandardCharsets.ISO_8859_1).read()));
 
         assertEquals(DiagnosticCode.SG603, failure.code(), failure.getMessage());
         assertTrue(failure.getMessage().contains("fx.DocActionsRefs"), failure.getMessage());
@@ -223,9 +212,9 @@ class ReleaseAndEncodingTest {
         List<Path> originals = write(accented("approveR\\u00e9sum\\u00e9",
                 "The actions that approve a r\\u00e9sum\\u00e9."), StandardCharsets.US_ASCII);
 
-        GenerationResult result = StateGraphCodegen.generate(request(members("encoding", "US-ASCII")));
+        GenerationResult result = StateGraphCodegen.generate(request().encoding(StandardCharsets.US_ASCII).read());
 
-        byte[] references = Files.readAllBytes(directory.resolve("generated/fx/DocActionsRefs.java"));
+        byte[] references = Files.readAllBytes(SourceFiles.source(Folder.GENERATED.in(directory), Fx.DOC_ACTIONS_REFS));
         String text = new String(references, StandardCharsets.US_ASCII);
         assertTrue(text.contains("ApproveR\\u00e9sum\\u00e9"), text);
         for (byte value : references) {
@@ -239,9 +228,9 @@ class ReleaseAndEncodingTest {
      * The fixture with an action host whose action and comment are spelled {@code action} and {@code comment},
      * and a source that names the symbol the generator derives from that action.
      */
-    private static Map<String, String> accented(String action, String comment) {
-        Map<String, String> sources = new LinkedHashMap<>(ORIGINALS);
-        sources.put("fx.DocActions", """
+    private static Map<TypeName, String> accented(String action, String comment) {
+        Map<TypeName, String> sources = new LinkedHashMap<>(ORIGINALS);
+        sources.put(Fx.DOC_ACTIONS, """
             package fx;
             import io.github.graphmaquina.annotation.GraphAction;
             /** %s */
@@ -250,7 +239,7 @@ class ReleaseAndEncodingTest {
                 public Doc %s(Doc doc) { return doc; }
             }
             """.formatted(comment, action));
-        sources.put("fx.Uses", """
+        sources.put(new TypeName("fx.Uses"), """
             package fx;
             final class Uses {
                 static final Class<?> SYMBOL = DocActionsRefs.A%s.class;
@@ -260,10 +249,10 @@ class ReleaseAndEncodingTest {
     }
 
     /** Writes {@code sources} under {@code originals}, each in {@code charset}, and returns their paths. */
-    private List<Path> write(Map<String, String> sources, Charset charset) {
+    private List<Path> write(Map<TypeName, String> sources, Charset charset) {
         List<Path> written = new ArrayList<>();
-        for (Map.Entry<String, String> source : sources.entrySet()) {
-            Path file = directory.resolve("originals").resolve(source.getKey().replace('.', '/') + ".java");
+        for (Map.Entry<TypeName, String> source : sources.entrySet()) {
+            Path file = SourceFiles.source(Folder.ORIGINALS.in(directory), source.getKey());
             try {
                 Files.createDirectories(file.getParent());
                 Files.writeString(file, source.getValue(), charset);
@@ -279,47 +268,11 @@ class ReleaseAndEncodingTest {
     private SourceFiles.Compilation compile(List<Path> originals, GenerationResult result, Charset encoding) {
         List<Path> files = new ArrayList<>(originals);
         files.addAll(result.generatedSources());
-        return SourceFiles.compileStrict(files, directory.resolve("classes"), encoding);
+        return SourceFiles.compileStrict(files, Folder.CLASSES.in(directory), encoding);
     }
 
-    /** One member, as the JSON object {@link #request(JsonObject)} adds to the request. */
-    private static JsonObject members(String name, Object value) {
-        JsonObject members = new JsonObject();
-        if (value instanceof Number number) {
-            members.addProperty(name, number);
-        } else {
-            members.addProperty(name, String.valueOf(value));
-        }
-        return members;
-    }
-
-    /**
-     * Writes the request of the fixture as a build plugin writes it, with {@code extra} added to its members, and
-     * reads it back the way the command line reads it.
-     */
-    private GenerationRequest request(JsonObject extra) throws IOException {
-        JsonObject request = new JsonObject();
-        request.addProperty("projectDirectory", directory.toString());
-        request.add("sources", strings(List.of(directory.resolve("originals").toString())));
-        request.add("classpath", strings(SourceFiles.classpath().stream().map(Path::toString).toList()));
-        request.addProperty("sourcesOutput", directory.resolve("generated").toString());
-        request.addProperty("processorSourcesOutput", directory.resolve("processor").toString());
-        request.addProperty("classesOutput", directory.resolve("classes").toString());
-        request.addProperty("workDirectory", directory.resolve("work").toString());
-        request.addProperty("compilationId", "fx:docs:main");
-        for (String name : extra.keySet()) {
-            request.add(name, extra.get(name));
-        }
-        Path file = directory.resolve("request.json");
-        Files.writeString(file, new Gson().toJson(request), StandardCharsets.UTF_8);
-        return ManifestCodec.readRequest(file);
-    }
-
-    private static JsonArray strings(List<String> values) {
-        JsonArray array = new JsonArray();
-        for (String value : values) {
-            array.add(value);
-        }
-        return array;
+    /** The request of the fixture as a build plugin writes it. */
+    private RequestDocument request() {
+        return new RequestDocument(directory, new CompilationId("fx:docs:main"));
     }
 }

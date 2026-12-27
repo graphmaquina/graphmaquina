@@ -5,6 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.name.BinaryName;
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import java.io.ByteArrayOutputStream;
@@ -15,12 +19,13 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -35,6 +40,9 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class OwnedClassFilesTest {
 
+    /** The class of the unit {@link Fx#DOCS}. */
+    private static final BinaryName UNIT = new BinaryName("fx.Docs");
+
     @TempDir
     Path directory;
 
@@ -44,8 +52,9 @@ class OwnedClassFilesTest {
      */
     @Test
     void attributesEveryBinaryOfAUnitThroughChainsOfLocalAndAnonymousClasses() throws IOException {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.Docs", """
+        TypeName manual = new TypeName("fx.Docs$Manual");
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Fx.DOCS, """
                 package fx;
                 final class Docs {
                     static final class Transition { }
@@ -67,7 +76,7 @@ class OwnedClassFilesTest {
                     };
                 }
                 """);
-        sources.put("fx.Docs$Manual", """
+        sources.put(manual, """
                 package fx;
                 final class Docs$Manual {
                     void local() {
@@ -77,23 +86,21 @@ class OwnedClassFilesTest {
                     }
                 }
                 """);
-        Path classes = directory.resolve("classes");
+        Path classes = Folder.CLASSES.in(directory);
         SourceFiles.Compilation compilation =
-                SourceFiles.compileStrict(SourceFiles.write(directory.resolve("src"), sources), classes);
+                SourceFiles.compileStrict(SourceFiles.write(Folder.SRC.in(directory), sources), classes);
         assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
-        assertEquals(new TreeSet<>(List.of("Docs$1$1Local$1.class", "Docs$1$1Local.class", "Docs$1.class",
+        Set<String> ofDocs = Set.of("Docs$1$1Local$1.class", "Docs$1$1Local.class", "Docs$1.class",
                 "Docs$1Outer$Member$1.class", "Docs$1Outer$Member$Deep.class", "Docs$1Outer$Member.class",
-                "Docs$1Outer.class", "Docs$Manual$1Helper$Member.class", "Docs$Manual$1Helper.class",
-                "Docs$Manual.class", "Docs$Transition.class", "Docs.class")), names(classes.resolve("fx")));
+                "Docs$1Outer.class", "Docs$Transition.class", "Docs.class");
+        Set<String> ofManual =
+                Set.of("Docs$Manual$1Helper$Member.class", "Docs$Manual$1Helper.class", "Docs$Manual.class");
+        Set<String> all = new TreeSet<>(ofDocs);
+        all.addAll(ofManual);
+        assertEquals(all, names(classes.resolve("fx")));
 
-        List<Path> owned = OwnedClassFiles.enumerate(classes, Set.of(new TypeName("fx.Docs")));
-
-        assertEquals(new TreeSet<>(List.of("Docs$1$1Local$1.class", "Docs$1$1Local.class", "Docs$1.class",
-                "Docs$1Outer$Member$1.class", "Docs$1Outer$Member$Deep.class", "Docs$1Outer$Member.class",
-                "Docs$1Outer.class", "Docs$Transition.class", "Docs.class")), fileNames(owned));
-        assertEquals(new TreeSet<>(List.of("Docs$Manual$1Helper$Member.class", "Docs$Manual$1Helper.class",
-                "Docs$Manual.class")), fileNames(OwnedClassFiles.enumerate(classes,
-                Set.of(new TypeName("fx.Docs$Manual")))));
+        assertEquals(ofDocs, fileNames(OwnedClassFiles.enumerate(classes, Set.of(Fx.DOCS))));
+        assertEquals(ofManual, fileNames(OwnedClassFiles.enumerate(classes, Set.of(manual))));
     }
 
     /**
@@ -102,15 +109,14 @@ class OwnedClassFilesTest {
      */
     @Test
     void attributesNoBinaryWhoseChainComesBackToAClassItAlreadyReached() throws IOException {
-        Path classes = directory.resolve("classes");
-        Files.createDirectories(classes.resolve("fx"));
-        Files.write(classes.resolve("fx/Docs$1.class"),
-                classFile("fx/Docs$1", "Docs.java", Map.of("fx/Docs$1", ""), "fx/Docs$2"));
-        Files.write(classes.resolve("fx/Docs$2.class"),
-                classFile("fx/Docs$2", "Docs.java", Map.of("fx/Docs$2", "fx/Docs$1", "fx/Docs$1", ""), ""));
+        Path classes = Folder.CLASSES.in(directory);
+        BinaryName first = new BinaryName("fx.Docs$1");
+        BinaryName second = new BinaryName("fx.Docs$2");
+        write(first, Map.of(first, Optional.empty()), Optional.of(second));
+        write(second, Map.of(second, Optional.of(first), first, Optional.empty()), Optional.empty());
 
         List<Path> owned = assertTimeoutPreemptively(Duration.ofSeconds(10),
-                () -> OwnedClassFiles.enumerate(classes, Set.of(new TypeName("fx.Docs"))));
+                () -> OwnedClassFiles.enumerate(classes, Set.of(Fx.DOCS)));
 
         assertEquals(List.of(), owned);
     }
@@ -121,13 +127,15 @@ class OwnedClassFilesTest {
      */
     @Test
     void attributesTheBinariesOfLargeUnitsInTheOrderOfTheirPaths() throws IOException {
+        List<SimpleName> nested =
+                Stream.of("A", "B", "C", "D", "E", "F", "G", "H", "I", "J").map(SimpleName::new).toList();
         StringBuilder members = new StringBuilder();
         for (int index = 0; index < 300; index++) {
             members.append("    static final int CONSTANT_").append(index).append(" = ").append(100_000 + index)
                     .append(";\n");
         }
-        for (String nested : List.of("A", "B", "C", "D", "E", "F", "G", "H", "I", "J")) {
-            members.append("    static final class ").append(nested).append(" { }\n");
+        for (SimpleName name : nested) {
+            members.append("    static final class ").append(name).append(" { }\n");
         }
         String unit = """
                 package %s;
@@ -139,17 +147,18 @@ class OwnedClassFilesTest {
                     static Runnable task() { return () -> text(); }
                 %s}
                 """;
-        Path classes = compile(Map.of("fx.Docs", unit.formatted("fx", members), "ax.Docs",
+        TypeName alike = new TypeName("ax.Docs");
+        Path classes = compile(Map.of(Fx.DOCS, unit.formatted("fx", members), alike,
                 unit.formatted("ax", members)));
 
-        List<Path> owned = OwnedClassFiles.enumerate(classes, Set.of(new TypeName("fx.Docs"), new TypeName("ax.Docs")));
+        List<Path> owned = OwnedClassFiles.enumerate(classes, Set.of(Fx.DOCS, alike));
 
         List<Path> expected = new ArrayList<>();
         for (String packageName : List.of("ax", "fx")) {
-            for (String name : List.of("Docs$A", "Docs$B", "Docs$C", "Docs$D", "Docs$E", "Docs$F", "Docs$G", "Docs$H",
-                    "Docs$I", "Docs$J", "Docs")) {
-                expected.add(classes.resolve(packageName).resolve(name + ".class"));
+            for (SimpleName name : nested) {
+                expected.add(classes.resolve(packageName).resolve("Docs$" + name + ".class"));
             }
+            expected.add(classes.resolve(packageName).resolve("Docs.class"));
         }
         assertEquals(expected, owned);
     }
@@ -160,7 +169,7 @@ class OwnedClassFilesTest {
      */
     @Test
     void tracesABinaryPastAMissingClassFileOnlyAsFarAsItsOwnEntriesLead() throws IOException {
-        Path classes = compile(Map.of("fx.Docs", """
+        Path classes = compile(Map.of(Fx.DOCS, """
                 package fx;
                 final class Docs {
                     static final class Transition {
@@ -176,7 +185,7 @@ class OwnedClassFilesTest {
         Files.delete(classes.resolve("fx/Docs$Transition.class"));
         Files.delete(classes.resolve("fx/Docs$1Outer.class"));
 
-        List<Path> owned = OwnedClassFiles.enumerate(classes, Set.of(new TypeName("fx.Docs")));
+        List<Path> owned = OwnedClassFiles.enumerate(classes, Set.of(Fx.DOCS));
 
         assertEquals(new TreeSet<>(List.of("Docs$Transition$Deep.class", "Docs.class")), fileNames(owned));
     }
@@ -184,14 +193,13 @@ class OwnedClassFilesTest {
     /** The class file of a class on the way says where that class is declared even when the first one does not. */
     @Test
     void tracesABinaryThroughAnEntryThatOnlyTheClassFileOnTheWayHolds() throws IOException {
-        Path classes = directory.resolve("classes");
-        Files.createDirectories(classes.resolve("fx"));
-        Path local = Files.write(classes.resolve("fx/Docs$Member$1.class"), classFile("fx/Docs$Member$1", "Docs.java",
-                Map.of("fx/Docs$Member$1", ""), "fx/Docs$Member"));
-        Path member = Files.write(classes.resolve("fx/Docs$Member.class"),
-                classFile("fx/Docs$Member", "Docs.java", Map.of("fx/Docs$Member", "fx/Docs"), ""));
+        BinaryName member = new BinaryName("fx.Docs$Member");
+        BinaryName local = new BinaryName("fx.Docs$Member$1");
+        Path localFile = write(local, Map.of(local, Optional.empty()), Optional.of(member));
+        Path memberFile = write(member, Map.of(member, Optional.of(UNIT)), Optional.empty());
 
-        assertEquals(List.of(local, member), OwnedClassFiles.enumerate(classes, Set.of(new TypeName("fx.Docs"))));
+        assertEquals(List.of(localFile, memberFile),
+                OwnedClassFiles.enumerate(Folder.CLASSES.in(directory), Set.of(Fx.DOCS)));
     }
 
     /**
@@ -200,13 +208,13 @@ class OwnedClassFilesTest {
      */
     @Test
     void readsNeitherAResourceNorADirectoryNamedLikeABinaryOfAUnit() throws IOException {
-        Path classes = compile(Map.of("fx.Docs", "package fx;\nfinal class Docs { }\n"));
+        Path classes = compile(Map.of(Fx.DOCS, "package fx;\nfinal class Docs { }\n"));
         Files.writeString(classes.resolve("fx/Docs.properties"), "title=Docs\n");
         Files.writeString(classes.resolve("fx/Docs$notes.txt"), "kept\n");
         Files.createDirectory(classes.resolve("fx/Docs$data.class"));
 
-        assertEquals(List.of(classes.resolve("fx/Docs.class")),
-                OwnedClassFiles.enumerate(classes, Set.of(new TypeName("fx.Docs"))));
+        assertEquals(List.of(SourceFiles.classFile(classes, Fx.DOCS)),
+                OwnedClassFiles.enumerate(classes, Set.of(Fx.DOCS)));
     }
 
     /**
@@ -215,9 +223,9 @@ class OwnedClassFilesTest {
      */
     @Test
     void namesAClassFileThatEndsInsideItsLastAttribute() throws IOException {
-        byte[] whole = classFile("fx/Docs", "Docs.java", Map.of(), "");
-        byte[] ofJavac = Files.readAllBytes(compile(Map.of("fx.Docs",
-                "package fx;\nfinal class Docs { static final class Nested { } }\n")).resolve("fx/Docs.class"));
+        byte[] whole = classFile(UNIT, Map.of(), Optional.empty());
+        byte[] ofJavac = Files.readAllBytes(SourceFiles.classFile(compile(Map.of(Fx.DOCS,
+                "package fx;\nfinal class Docs { static final class Nested { } }\n")), Fx.DOCS));
 
         for (byte[] bytes : List.of(whole, ofJavac)) {
             assertEquals("truncated class file: " + unit(bytes), refusal(Arrays.copyOf(bytes, bytes.length - 1)));
@@ -227,7 +235,7 @@ class OwnedClassFilesTest {
     /** An attribute that says it is shorter than the value it holds names the file too. */
     @Test
     void namesAClassFileWhoseAttributeIsShorterThanItsValue() throws IOException {
-        byte[] whole = classFile("fx/Docs", "Docs.java", Map.of(), "");
+        byte[] whole = classFile(UNIT, Map.of(), Optional.empty());
         byte[] shorter = Arrays.copyOf(whole, whole.length - 1);
         shorter[whole.length - 3] = 1;
 
@@ -237,10 +245,10 @@ class OwnedClassFilesTest {
     /** An index one past the last constant names no constant, whether a string or a class is asked for. */
     @Test
     void namesAClassFileThatRefersToAConstantItDoesNotHold() throws IOException {
-        byte[] noSourceFile = classFile("fx/Docs", "Docs.java", Map.of(), "");
+        byte[] noSourceFile = classFile(UNIT, Map.of(), Optional.empty());
         int strings = constants(noSourceFile);
         putShort(noSourceFile, noSourceFile.length - 2, strings);
-        byte[] noEnclosing = classFile("fx/Docs", "Docs.java", Map.of(), "fx/Outer");
+        byte[] noEnclosing = classFile(UNIT, Map.of(), Optional.of(new BinaryName("fx.Outer")));
         int classes = constants(noEnclosing);
         putShort(noEnclosing, noEnclosing.length - 4, classes);
 
@@ -264,17 +272,17 @@ class OwnedClassFilesTest {
     }
 
     /** Compiles {@code sources} into a class output of the test directory and returns that output. */
-    private Path compile(Map<String, String> sources) {
-        Path classes = directory.resolve("classes");
+    private Path compile(Map<TypeName, String> sources) {
+        Path classes = Folder.CLASSES.in(directory);
         SourceFiles.Compilation compilation =
-                SourceFiles.compileStrict(SourceFiles.write(directory.resolve("src"), sources), classes);
+                SourceFiles.compileStrict(SourceFiles.write(Folder.SRC.in(directory), sources), classes);
         assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
         return classes;
     }
 
     /** Writes {@code bytes} as the class file of the unit {@code fx.Docs}. */
     private Path unit(byte[] bytes) throws IOException {
-        Path file = directory.resolve("classes/fx/Docs.class");
+        Path file = SourceFiles.classFile(Folder.CLASSES.in(directory), Fx.DOCS);
         Files.createDirectories(file.getParent());
         return Files.write(file, bytes);
     }
@@ -282,8 +290,8 @@ class OwnedClassFilesTest {
     /** What the enumeration of {@code fx.Docs} says when {@code bytes} are its class file. */
     private String refusal(byte[] bytes) throws IOException {
         unit(bytes);
-        return assertThrows(IOException.class, () -> OwnedClassFiles.enumerate(directory.resolve("classes"),
-                Set.of(new TypeName("fx.Docs")))).getMessage();
+        return assertThrows(IOException.class, () -> OwnedClassFiles.enumerate(Folder.CLASSES.in(directory),
+                Set.of(Fx.DOCS))).getMessage();
     }
 
     /**
@@ -291,7 +299,7 @@ class OwnedClassFilesTest {
      * {@code length} of the one attribute that field announces.
      */
     private static byte[] withFieldAttribute(int length) throws IOException {
-        byte[] whole = classFile("fx/Docs", "Docs.java", Map.of(), "");
+        byte[] whole = classFile(UNIT, Map.of(), Optional.empty());
         // What follows the interfaces: no field, no method, one attribute, its name, its length and its value.
         int fields = whole.length - 14;
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -331,28 +339,35 @@ class OwnedClassFilesTest {
         return names;
     }
 
+    /** Writes into the class output the class file {@link #classFile} describes, and returns where it stands. */
+    private Path write(BinaryName thisClass, Map<BinaryName, Optional<BinaryName>> outerOf,
+            Optional<BinaryName> enclosing) throws IOException {
+        Path file = SourceFiles.classFile(Folder.CLASSES.in(directory), new TypeName(thisClass.value()));
+        Files.createDirectories(file.getParent());
+        return Files.write(file, classFile(thisClass, outerOf, enclosing));
+    }
+
     /**
-     * The bytes of a class file that declares {@code thisClass} and carries no member: its {@code SourceFile} is
-     * {@code sourceFile}, its {@code InnerClasses} map each class of {@code outerOf} to its outer class, none for an
-     * empty one, and its {@code EnclosingMethod}, present when {@code enclosing} is not empty, names that class.
-     * Class names are internal ones, with slashes.
+     * The bytes of a class file of the unit {@code fx.Docs} that declares {@code thisClass} and carries no member: its
+     * {@code SourceFile} is the unit's, its {@code InnerClasses} map each class of {@code outerOf} to its outer class,
+     * if it has one, and its {@code EnclosingMethod}, present when {@code enclosing} is, names that class.
      */
-    private static byte[] classFile(String thisClass, String sourceFile, Map<String, String> outerOf,
-            String enclosing) throws IOException {
+    private static byte[] classFile(BinaryName thisClass, Map<BinaryName, Optional<BinaryName>> outerOf,
+            Optional<BinaryName> enclosing) throws IOException {
         Pool pool = new Pool();
         int self = pool.type(thisClass);
-        int superClass = pool.type("java/lang/Object");
+        int superClass = pool.type(new BinaryName("java.lang.Object"));
         ByteArrayOutputStream attributeBytes = new ByteArrayOutputStream();
         DataOutputStream attributes = new DataOutputStream(attributeBytes);
         int count = 1;
-        writeSourceFile(attributes, pool, sourceFile);
+        writeSourceFile(attributes, pool);
         if (!outerOf.isEmpty()) {
             count++;
             writeInnerClasses(attributes, pool, outerOf);
         }
-        if (!enclosing.isEmpty()) {
+        if (enclosing.isPresent()) {
             count++;
-            writeEnclosingMethod(attributes, pool, enclosing);
+            writeEnclosingMethod(attributes, pool, enclosing.get());
         }
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
@@ -372,33 +387,33 @@ class OwnedClassFilesTest {
         return bytes.toByteArray();
     }
 
-    /** The {@code SourceFile} attribute naming {@code sourceFile}. */
-    private static void writeSourceFile(DataOutputStream attributes, Pool pool, String sourceFile)
-            throws IOException {
+    /** The {@code SourceFile} attribute naming the source of the unit {@code fx.Docs}. */
+    private static void writeSourceFile(DataOutputStream attributes, Pool pool) throws IOException {
         attributes.writeShort(pool.utf8("SourceFile"));
         attributes.writeInt(2);
-        attributes.writeShort(pool.utf8(sourceFile));
+        attributes.writeShort(pool.utf8("Docs.java"));
     }
 
     /**
-     * The {@code InnerClasses} attribute: each class of {@code outerOf} with its outer class, or with none for an
-     * entry whose outer class is empty.
+     * The {@code InnerClasses} attribute: each class of {@code outerOf} with its outer class, if it has one, in the
+     * order of their names.
      */
-    private static void writeInnerClasses(DataOutputStream attributes, Pool pool, Map<String, String> outerOf)
-            throws IOException {
+    private static void writeInnerClasses(DataOutputStream attributes, Pool pool,
+            Map<BinaryName, Optional<BinaryName>> outerOf) throws IOException {
         attributes.writeShort(pool.utf8("InnerClasses"));
         attributes.writeInt(2 + 8 * outerOf.size());
         attributes.writeShort(outerOf.size());
-        for (Map.Entry<String, String> entry : new TreeMap<>(outerOf).entrySet()) {
-            attributes.writeShort(pool.type(entry.getKey()));
-            attributes.writeShort(entry.getValue().isEmpty() ? 0 : pool.type(entry.getValue()));
+        for (BinaryName inner : outerOf.keySet().stream().sorted(Comparator.comparing(BinaryName::value)).toList()) {
+            Optional<BinaryName> outer = outerOf.get(inner);
+            attributes.writeShort(pool.type(inner));
+            attributes.writeShort(outer.isEmpty() ? 0 : pool.type(outer.get()));
             attributes.writeShort(0);
             attributes.writeShort(0);
         }
     }
 
     /** The {@code EnclosingMethod} attribute naming the class {@code enclosing}. */
-    private static void writeEnclosingMethod(DataOutputStream attributes, Pool pool, String enclosing)
+    private static void writeEnclosingMethod(DataOutputStream attributes, Pool pool, BinaryName enclosing)
             throws IOException {
         attributes.writeShort(pool.utf8("EnclosingMethod"));
         attributes.writeInt(4);
@@ -412,7 +427,7 @@ class OwnedClassFilesTest {
         private final ByteArrayOutputStream entries = new ByteArrayOutputStream();
         private final DataOutputStream out = new DataOutputStream(entries);
         private final Map<String, Integer> strings = new HashMap<>();
-        private final Map<String, Integer> types = new HashMap<>();
+        private final Map<BinaryName, Integer> types = new HashMap<>();
         private int next = 1;
 
         int utf8(String value) throws IOException {
@@ -426,15 +441,16 @@ class OwnedClassFilesTest {
             return next++;
         }
 
-        int type(String internalName) throws IOException {
-            Integer known = types.get(internalName);
+        /** The class {@code type}, by its internal name, which has slashes for dots. */
+        int type(BinaryName type) throws IOException {
+            Integer known = types.get(type);
             if (known != null) {
                 return known;
             }
-            int name = utf8(internalName);
+            int name = utf8(type.value().replace('.', '/'));
             out.writeByte(7);
             out.writeShort(name);
-            types.put(internalName, next);
+            types.put(type, next);
             return next++;
         }
     }

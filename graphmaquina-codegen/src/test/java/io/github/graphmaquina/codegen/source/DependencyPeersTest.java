@@ -9,9 +9,10 @@ import io.github.graphmaquina.codegen.GenerationFiles;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.ToolVersion;
 import io.github.graphmaquina.codegen.emit.ApiEmitter;
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.manifest.DependencyExports;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
-import io.github.graphmaquina.codegen.manifest.PublishedEntries;
 import io.github.graphmaquina.codegen.manifest.PublishedIndex;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
@@ -57,12 +58,44 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class DependencyPeersTest {
 
-    private static final GraphDescriptor PAYMENTS = new GraphDescriptor(new TypeName("pay.Payments"),
-            new PackageName("pay"), new RenderedType("pay.Payment"), new TypeName("pay.PaymentStatus"),
-            List.of(new StateName("PENDING"), new StateName("CAPTURED"), new StateName("DECLINED")),
-            new TypeName("pay.PaymentTransition"), List.of(new TransitionName("CAPTURE"),
-            new TransitionName("DECLINE")), List.of(),
+    private static final PackageName PAY = new PackageName("pay");
+    /** The machine of the producer, its entity and its enums. */
+    private static final TypeName PAYMENTS = new TypeName("pay.Payments");
+    private static final TypeName PAYMENT = new TypeName("pay.Payment");
+    private static final TypeName PAYMENT_STATUS = new TypeName("pay.PaymentStatus");
+    private static final TypeName PAYMENT_TRANSITION = new TypeName("pay.PaymentTransition");
+    /** The enums of a producer whose entity nests them. */
+    private static final TypeName NESTED_STATUS = new TypeName("pay.Payment.Status");
+    private static final TypeName NESTED_STEP = new TypeName("pay.Payment.Step");
+    /** The supertype through which {@link #PAYMENTS} reaches {@code Machine} in some producers. */
+    private static final TypeName PAYMENT_BASE = new TypeName("pay.Base");
+    /** The machines of the compilation under test, which declare a peer. */
+    private static final TypeName BOOKINGS = new TypeName("book.Bookings");
+    private static final TypeName SUBSCRIPTIONS = new TypeName("sub.Subscriptions");
+
+    private static final StateName PENDING = new StateName("PENDING");
+    private static final StateName CAPTURED = new StateName("CAPTURED");
+    private static final TransitionName CAPTURE = new TransitionName("CAPTURE");
+
+    private static final CompilationId COMPILATION = new CompilationId("book:test:main");
+    private static final SourcePath BOOKINGS_PATH = new SourcePath("src/book/Bookings.java");
+    private static final SourcePath PAYMENTS_PATH = new SourcePath("src/pay/Payments.java");
+
+    private static final GraphDescriptor DESCRIPTOR = new GraphDescriptor(PAYMENTS, PAY,
+            new RenderedType("pay.Payment"),
+            PAYMENT_STATUS, List.of(PENDING, CAPTURED, new StateName("DECLINED")), PAYMENT_TRANSITION,
+            List.of(CAPTURE, new TransitionName("DECLINE")), List.of(),
             new SourceLocation(new SourcePath("src/main/java/pay/Payments.java"), 5L, 1L));
+
+    private static final String NO_INDEX = ", which carries no export index META-INF/graphmaquina/exports.json, so no"
+            + " index this compilation reads lists it";
+    private static final String BINDS_NO_ENUMS = "describes it over pay.PaymentStatus and pay.PaymentTransition, but"
+            + " it does not extend Machine over two enums the classpath declares";
+    private static final String REACHES_NO_MACHINE = "its supertype pay.Base is missing from this classpath, and it"
+            + " reaches Machine through no supertype this classpath declares";
+    /** What every report of an index that is missing or stale asks for. */
+    private static final String REMEDY = ": package the index the producer's StateGraph build publishes with its"
+            + " classes, or rebuild the producer through the complete lifecycle";
 
     @TempDir
     Path project;
@@ -71,27 +104,26 @@ class DependencyPeersTest {
 
     @BeforeEach
     void publishTheProducer() throws IOException {
-        jar = ProducerJars.producer(project.resolve("producer"), producer(), index(PAYMENTS),
+        jar = ProducerJars.producer(project.resolve("producer"), producer(), index(DESCRIPTOR),
                 project.resolve("libs/payments.jar")).toAbsolutePath().normalize();
     }
 
     @Test
     void resolvesAPeerOneDependencyIndexDescribes() throws IOException {
-        Bootstrap.Inspection inspection = read(Map.of("book.Bookings", owner("book", "Bookings", "pay.Payments")));
+        Bootstrap.Inspection inspection = read(bookings());
 
-        assertEquals(List.of(PAYMENTS), inspection.dependencyPeers());
+        assertEquals(List.of(DESCRIPTOR), inspection.dependencyPeers());
         assertEquals(List.of(jar), inspection.dependencies().stream().map(PublishedIndex::entry).toList());
     }
 
     @Test
     void refusesAPeerThatIsNoMachine() {
         CodegenException failure = assertThrows(CodegenException.class,
-                () -> read(Map.of("book.Bookings", owner("book", "Bookings", "pay.Payment"))));
+                () -> read(Map.of(BOOKINGS, owner(BOOKINGS, PAYMENT))));
 
         assertEquals(DiagnosticCode.SG608, failure.code());
-        assertEquals("the peer machine pay.Payment declared by book.Bookings is not a @GenerateGraphApi machine of"
-                + " this compilation or of a dependency export index", failure.getMessage());
-        assertEquals(new SourcePath("src/book/Bookings.java"), failure.location().orElseThrow().path());
+        assertEquals(noMachine(PAYMENT), failure.getMessage());
+        assertEquals(BOOKINGS_PATH, failure.location().orElseThrow().path());
     }
 
     /**
@@ -100,16 +132,16 @@ class DependencyPeersTest {
      */
     @Test
     void refusesAnAnnotatedTypeOfAJarThatIsNoMachine() {
-        Map<String, String> sources = new LinkedHashMap<>(producer());
-        sources.put("pay.Ledger", "package pay;\n@Deprecated\npublic interface Ledger {}\n");
+        Map<TypeName, String> sources = new LinkedHashMap<>(producer());
+        TypeName ledger = new TypeName("pay.Ledger");
+        sources.put(ledger, "package pay;\n@Deprecated\npublic interface Ledger {}\n");
         Path library = SourceFiles.compileToJar(project.resolve("ledger"), sources, project.resolve("libs/ledger.jar"));
 
         CodegenException failure = assertThrows(CodegenException.class,
-                () -> read(Map.of("book.Bookings", owner("book", "Bookings", "pay.Ledger")), library));
+                () -> read(Map.of(BOOKINGS, owner(BOOKINGS, ledger)), library));
 
         assertEquals(DiagnosticCode.SG608, failure.code());
-        assertEquals("the peer machine pay.Ledger declared by book.Bookings is not a @GenerateGraphApi machine of"
-                + " this compilation or of a dependency export index", failure.getMessage());
+        assertEquals(noMachine(ledger), failure.getMessage());
     }
 
     /**
@@ -120,8 +152,8 @@ class DependencyPeersTest {
     @Test
     void refusesAMachineOfAJarThatSharesItsNameWithAMachineOfThisCompilation() {
         Path bare = SourceFiles.compileToJar(project.resolve("bare"), producer(), project.resolve("libs/bare.jar"));
-        Map<String, String> sources = new LinkedHashMap<>(bookings());
-        sources.put("pay", """
+        Map<TypeName, String> sources = new LinkedHashMap<>(bookings());
+        sources.put(new TypeName("pay"), """
             public class pay {
                 @io.github.graphmaquina.annotation.GenerateGraphApi
                 public interface Payments
@@ -132,21 +164,19 @@ class DependencyPeersTest {
         CodegenException failure = assertThrows(CodegenException.class, () -> read(sources, bare));
 
         assertEquals(DiagnosticCode.SG608, failure.code());
-        assertEquals("the peer machine pay.Payments declared by book.Bookings is not a @GenerateGraphApi machine of"
-                + " this compilation or of a dependency export index", failure.getMessage());
+        assertEquals(noMachine(PAYMENTS), failure.getMessage());
     }
 
     @Test
     void refusesALocalMachineADependencyAlsoDescribes() {
-        Map<String, String> sources = new LinkedHashMap<>(producer());
-        sources.put("book.Bookings", owner("book", "Bookings", "pay.Payments"));
+        Map<TypeName, String> sources = new LinkedHashMap<>(producer());
+        sources.put(BOOKINGS, owner(BOOKINGS, PAYMENTS));
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(sources));
 
         assertEquals(DiagnosticCode.SG602, failure.code());
-        assertEquals("the machine pay.Payments is generated by this compilation and also described by the export"
-                + " index of " + jar, failure.getMessage());
-        assertEquals(new SourcePath("src/pay/Payments.java"), failure.location().orElseThrow().path());
+        assertEquals(describedTwice(), failure.getMessage());
+        assertEquals(PAYMENTS_PATH, failure.location().orElseThrow().path());
     }
 
     /** The refusal does not depend on a peer: a machine described twice is refused whether or not one is declared. */
@@ -155,8 +185,7 @@ class DependencyPeersTest {
         CodegenException failure = assertThrows(CodegenException.class, () -> read(producer()));
 
         assertEquals(DiagnosticCode.SG602, failure.code());
-        assertEquals("the machine pay.Payments is generated by this compilation and also described by the export"
-                + " index of " + jar, failure.getMessage());
+        assertEquals(describedTwice(), failure.getMessage());
     }
 
     /**
@@ -165,9 +194,9 @@ class DependencyPeersTest {
      */
     @Test
     void refusesALocalMachineADependencyAlsoDescribesBeforeAnInaccessiblePeer() {
-        Map<String, String> sources = new LinkedHashMap<>(producer());
-        sources.put("pay.PaymentStatus", "package pay;\nenum PaymentStatus { PENDING, CAPTURED, DECLINED }\n");
-        sources.put("book.Bookings", owner("book", "Bookings", "pay.Payments"));
+        Map<TypeName, String> sources = new LinkedHashMap<>(producer());
+        sources.put(PAYMENT_STATUS, "package pay;\nenum PaymentStatus { PENDING, CAPTURED, DECLINED }\n");
+        sources.put(BOOKINGS, owner(BOOKINGS, PAYMENTS));
         GenerationRequest request = request(sources);
         CodegenException control = assertThrows(CodegenException.class, () -> Bootstrap.read(request));
         assertEquals(DiagnosticCode.SG608, control.code());
@@ -179,20 +208,19 @@ class DependencyPeersTest {
                 () -> Bootstrap.read(request, DependencyExports.read(request.classpath())));
 
         assertEquals(DiagnosticCode.SG602, failure.code());
-        assertEquals("the machine pay.Payments is generated by this compilation and also described by the export"
-                + " index of " + jar, failure.getMessage());
+        assertEquals(describedTwice(), failure.getMessage());
     }
 
     /** Nor is a peer literal resolved first: one that names no type does not hide the duplicate. */
     @Test
     void refusesALocalMachineADependencyAlsoDescribesBeforeAnUnresolvedPeer() {
-        Map<String, String> sources = new LinkedHashMap<>(producer());
-        sources.put("book.Bookings", owner("book", "Bookings", "nowhere.Missing"));
+        Map<TypeName, String> sources = new LinkedHashMap<>(producer());
+        sources.put(BOOKINGS, owner(BOOKINGS, new TypeName("nowhere.Missing")));
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(sources));
 
         assertEquals(DiagnosticCode.SG602, failure.code());
-        assertEquals(new SourcePath("src/pay/Payments.java"), failure.location().orElseThrow().path());
+        assertEquals(PAYMENTS_PATH, failure.location().orElseThrow().path());
     }
 
     /**
@@ -202,17 +230,16 @@ class DependencyPeersTest {
     @Test
     void refusesASourceTypeThatIsNoMachineThoughAnIndexDescribesItsName() {
         CodegenException failure = assertThrows(CodegenException.class, () -> read(Map.of(
-                "book.Bookings", owner("book", "Bookings", "pay.Payments"),
-                "pay.Payments", """
+                BOOKINGS, owner(BOOKINGS, PAYMENTS),
+                PAYMENTS, """
                     package pay;
                     import io.github.graphmaquina.api.Machine;
                     public interface Payments extends Machine<Payment, PaymentStatus, PaymentTransition> {}
                     """)));
 
         assertEquals(DiagnosticCode.SG608, failure.code());
-        assertEquals("the peer machine pay.Payments declared by book.Bookings is not a @GenerateGraphApi machine of"
-                + " this compilation or of a dependency export index", failure.getMessage());
-        assertEquals(new SourcePath("src/book/Bookings.java"), failure.location().orElseThrow().path());
+        assertEquals(noMachine(PAYMENTS), failure.getMessage());
+        assertEquals(BOOKINGS_PATH, failure.location().orElseThrow().path());
     }
 
     /**
@@ -226,38 +253,34 @@ class DependencyPeersTest {
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), bare));
 
-        assertUnlisted(failure, bare, ", which carries no export index " + GenerationFiles.PUBLISHED_INDEX);
+        assertUnlisted(failure, bare, NO_INDEX);
     }
 
     /** A machine of a jar whose index lists only another machine is reported as that stale index. */
     @Test
     void reportsAMachinePeerTheIndexOfItsJarDoesNotList() throws IOException {
         GraphDescriptor refunds =
-                new GraphDescriptor(new TypeName("pay.Refunds"), new PackageName("pay"),
-                new RenderedType("pay.Payment"),
-                new TypeName("pay.PaymentStatus"),
-                List.of(new StateName("PENDING"), new StateName("CAPTURED"), new StateName("DECLINED")),
-                new TypeName("pay.PaymentTransition"),
-                List.of(new TransitionName("CAPTURE"), new TransitionName("DECLINE")),
-                List.of(), new SourceLocation(new SourcePath("src/main/java/pay/Refunds.java"), 5L, 1L));
+                new GraphDescriptor(new TypeName("pay.Refunds"), PAY, DESCRIPTOR.entityType(), PAYMENT_STATUS,
+                DESCRIPTOR.states(), PAYMENT_TRANSITION, DESCRIPTOR.transitions(), List.of(),
+                new SourceLocation(new SourcePath("src/main/java/pay/Refunds.java"), 5L, 1L));
         Path stale = ProducerJars.producer(project.resolve("stale"), producer(), index(refunds),
                 project.resolve("libs/stale.jar")).toAbsolutePath().normalize();
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), stale));
 
-        assertUnlisted(failure, stale, ", whose export index " + GenerationFiles.PUBLISHED_INDEX
-                + " does not list it, so that index is stale or another build's");
+        assertUnlisted(failure, stale, ", whose export index META-INF/graphmaquina/exports.json does not list"
+                + " it, so that index is stale or another build's");
     }
 
     /** A producer that is a directory of classes is such an entry too, and the report names that directory. */
     @Test
     void reportsAMachinePeerFromADirectoryWithoutIndex() throws IOException {
         SourceFiles.compileToJar(project.resolve("directory"), producer(), project.resolve("libs/unused.jar"));
-        Path classes = project.resolve("directory/jar-classes").toRealPath();
+        Path classes = SourceFiles.jarClasses(project.resolve("directory")).toRealPath();
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), classes));
 
-        assertUnlisted(failure, classes, ", which carries no export index " + GenerationFiles.PUBLISHED_INDEX);
+        assertUnlisted(failure, classes, NO_INDEX);
     }
 
     /**
@@ -275,7 +298,7 @@ class DependencyPeersTest {
                 + " export index this compilation reads lists: package the index the producer's StateGraph build"
                 + " publishes with its classes, or rebuild the producer through the complete lifecycle",
                 failure.getMessage());
-        assertEquals(new SourcePath("src/book/Bookings.java"), failure.location().orElseThrow().path());
+        assertEquals(BOOKINGS_PATH, failure.location().orElseThrow().path());
     }
 
     /**
@@ -285,7 +308,7 @@ class DependencyPeersTest {
      */
     @Test
     void refusesAMachineOfItsOwnClassOutputAsNoMachine() {
-        Path classes = project.resolve("classes");
+        Path classes = Folder.CLASSES.in(project);
         SourceFiles.Compilation previous =
                 SourceFiles.compileStrict(SourceFiles.write(project.resolve("previous"), producer()), classes);
         assertTrue(previous.success(), () -> previous.messages().toString());
@@ -293,18 +316,17 @@ class DependencyPeersTest {
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), classes));
 
         assertEquals(DiagnosticCode.SG608, failure.code());
-        assertEquals("the peer machine pay.Payments declared by book.Bookings is not a @GenerateGraphApi machine of"
-                + " this compilation or of a dependency export index", failure.getMessage());
-        assertEquals(new SourcePath("src/book/Bookings.java"), failure.location().orElseThrow().path());
+        assertEquals(noMachine(PAYMENTS), failure.getMessage());
+        assertEquals(BOOKINGS_PATH, failure.location().orElseThrow().path());
     }
 
     /** Each owner has the pair vocabulary over the peer, while the peer itself is resolved once. */
     @Test
     void twoOwnersShareOnePeerFromAJar() throws IOException {
-        Bootstrap.Inspection inspection = read(Map.of("book.Bookings", owner("book", "Bookings", "pay.Payments"),
-                "sub.Subscriptions", owner("sub", "Subscriptions", "pay.Payments")));
+        Bootstrap.Inspection inspection = read(Map.of(BOOKINGS, owner(BOOKINGS, PAYMENTS),
+                SUBSCRIPTIONS, owner(SUBSCRIPTIONS, PAYMENTS)));
 
-        assertEquals(List.of(PAYMENTS), inspection.dependencyPeers());
+        assertEquals(List.of(DESCRIPTOR), inspection.dependencyPeers());
         List<TypeName> annotations = ApiEmitter.annotationTypes(inspection.model(), inspection.dependencyPeers());
         assertTrue(annotations.contains(new TypeName("book.BookingsPayments.Watch")), annotations::toString);
         assertTrue(annotations.contains(new TypeName("sub.SubscriptionsPayments.Watch")), annotations::toString);
@@ -313,9 +335,9 @@ class DependencyPeersTest {
     /** An index that gives the state enum of the peer other constants than its class file declares is stale. */
     @Test
     void refusesAPeerWhoseIndexListsOtherStates() throws IOException {
-        Path stale = published("states", producer(), payments("pay.PaymentStatus",
-                List.of(new StateName("PENDING"), new StateName("CAPTURED"), new StateName("REFUSED")),
-                "pay.PaymentTransition", PAYMENTS.transitions()));
+        Path stale = published("states", producer(), payments(PAYMENT_STATUS,
+                List.of(PENDING, CAPTURED, new StateName("REFUSED")),
+                PAYMENT_TRANSITION, DESCRIPTOR.transitions()));
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), stale));
 
@@ -326,8 +348,8 @@ class DependencyPeersTest {
     /** So is one that does that to the transition enum, which the pair vocabulary does not name. */
     @Test
     void refusesAPeerWhoseIndexListsOtherTransitions() throws IOException {
-        Path stale = published("transitions", producer(), payments("pay.PaymentStatus", PAYMENTS.states(),
-                "pay.PaymentTransition", List.of(new TransitionName("CAPTURE"), new TransitionName("REFUND"))));
+        Path stale = published("transitions", producer(), payments(PAYMENT_STATUS, DESCRIPTOR.states(),
+                PAYMENT_TRANSITION, List.of(CAPTURE, new TransitionName("REFUND"))));
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), stale));
 
@@ -341,10 +363,11 @@ class DependencyPeersTest {
      */
     @Test
     void refusesAPeerWhoseFacadeNoLongerUsesTheIndexedEnums() throws IOException {
-        Map<String, String> sources = new LinkedHashMap<>(producer());
-        sources.put("pay.OldStatus", "package pay;\npublic enum OldStatus { PENDING, CAPTURED, DECLINED }\n");
-        Path stale = published("facade", sources, payments("pay.OldStatus", PAYMENTS.states(),
-                "pay.PaymentTransition", PAYMENTS.transitions()));
+        Map<TypeName, String> sources = new LinkedHashMap<>(producer());
+        TypeName oldStatus = new TypeName("pay.OldStatus");
+        sources.put(oldStatus, "package pay;\npublic enum OldStatus { PENDING, CAPTURED, DECLINED }\n");
+        Path stale = published("facade", sources, payments(oldStatus, DESCRIPTOR.states(),
+                PAYMENT_TRANSITION, DESCRIPTOR.transitions()));
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), stale));
 
@@ -355,10 +378,11 @@ class DependencyPeersTest {
     /** So is one that does that to the transition enum, though the pair vocabulary does not name it. */
     @Test
     void refusesAPeerWhoseFacadeNoLongerUsesTheIndexedTransitionEnum() throws IOException {
-        Map<String, String> sources = new LinkedHashMap<>(producer());
-        sources.put("pay.OldTransition", "package pay;\npublic enum OldTransition { CAPTURE, DECLINE }\n");
-        Path stale = published("transition-facade", sources, payments("pay.PaymentStatus", PAYMENTS.states(),
-                "pay.OldTransition", PAYMENTS.transitions()));
+        Map<TypeName, String> sources = new LinkedHashMap<>(producer());
+        TypeName oldTransition = new TypeName("pay.OldTransition");
+        sources.put(oldTransition, "package pay;\npublic enum OldTransition { CAPTURE, DECLINE }\n");
+        Path stale = published("transition-facade", sources, payments(PAYMENT_STATUS, DESCRIPTOR.states(),
+                oldTransition, DESCRIPTOR.transitions()));
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), stale));
 
@@ -369,83 +393,67 @@ class DependencyPeersTest {
     /** So is one beside classes whose state type, as the facade passes it to {@code Machine}, is no longer an enum. */
     @Test
     void refusesAPeerWhoseStateTypeIsNoLongerAnEnum() throws IOException {
-        Path stale = published("unenumed", producer(), PAYMENTS);
-        SourceFiles.compileToJar(project.resolve("class"),
-                Map.of("pay.PaymentStatus", "package pay;\npublic final class PaymentStatus {}\n"),
-                project.resolve("libs/class.jar"));
-        try (FileSystem archive = FileSystems.newFileSystem(stale)) {
-            Files.copy(project.resolve("class/jar-classes/pay/PaymentStatus.class"),
-                    archive.getPath("pay/PaymentStatus.class"), StandardCopyOption.REPLACE_EXISTING);
-        }
+        Path stale = published("unenumed", producer(), DESCRIPTOR);
+        replace(stale, PAYMENT_STATUS, "package pay;\npublic final class PaymentStatus {}\n");
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), stale));
 
-        assertStale(failure, stale, "describes it over pay.PaymentStatus and pay.PaymentTransition, but it does not"
-                + " extend Machine over two enums the classpath declares");
+        assertStale(failure, stale, BINDS_NO_ENUMS);
     }
 
     /** So is one whose transition type is no longer an enum, though the enum the index lists had the same name. */
     @Test
     void refusesAPeerWhoseTransitionTypeIsNoLongerAnEnum() throws IOException {
-        Path stale = published("untransitioned", producer(), payments("pay.PaymentStatus",
-                List.of(new StateName("PENDING"), new StateName("CAPTURED"), new StateName("DECLINED")),
-                "pay.PaymentTransition", List.of()));
-        SourceFiles.compileToJar(project.resolve("class"),
-                Map.of("pay.PaymentTransition", "package pay;\npublic final class PaymentTransition {}\n"),
-                project.resolve("libs/class.jar"));
-        try (FileSystem archive = FileSystems.newFileSystem(stale)) {
-            Files.copy(project.resolve("class/jar-classes/pay/PaymentTransition.class"),
-                    archive.getPath("pay/PaymentTransition.class"), StandardCopyOption.REPLACE_EXISTING);
-        }
+        Path stale = published("untransitioned", producer(), payments(PAYMENT_STATUS,
+                DESCRIPTOR.states(),
+                PAYMENT_TRANSITION, List.of()));
+        replace(stale, PAYMENT_TRANSITION, "package pay;\npublic final class PaymentTransition {}\n");
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), stale));
 
-        assertStale(failure, stale, "describes it over pay.PaymentStatus and pay.PaymentTransition, but it does not"
-                + " extend Machine over two enums the classpath declares");
+        assertStale(failure, stale, BINDS_NO_ENUMS);
     }
 
     /** So is one that describes a peer whose facade no longer extends {@code Machine} at all. */
     @Test
     void refusesAPeerWhoseFacadeNoLongerExtendsMachine() throws IOException {
-        Map<String, String> sources = new LinkedHashMap<>(producer());
-        sources.put("pay.Payments", """
+        Map<TypeName, String> sources = new LinkedHashMap<>(producer());
+        sources.put(PAYMENTS, """
             package pay;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             @GenerateGraphApi
             public interface Payments {}
             """);
-        Path stale = published("unmachined", sources, PAYMENTS);
+        Path stale = published("unmachined", sources, DESCRIPTOR);
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), stale));
 
-        assertStale(failure, stale, "describes it over pay.PaymentStatus and pay.PaymentTransition, but it does not"
-                + " extend Machine over two enums the classpath declares");
+        assertStale(failure, stale, BINDS_NO_ENUMS);
     }
 
     /** So is one beside a facade that now passes a type variable to {@code Machine} as its state enum. */
     @Test
     void refusesAPeerWhoseFacadePassesATypeVariableAsItsStateType() throws IOException {
-        Map<String, String> sources = new LinkedHashMap<>(producer());
-        sources.put("pay.Payments", """
+        Map<TypeName, String> sources = new LinkedHashMap<>(producer());
+        sources.put(PAYMENTS, """
             package pay;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             import io.github.graphmaquina.api.Machine;
             @GenerateGraphApi
             public interface Payments<S extends Enum<S>> extends Machine<Payment, S, PaymentTransition> {}
             """);
-        Path stale = published("generic", sources, PAYMENTS);
+        Path stale = published("generic", sources, DESCRIPTOR);
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), stale));
 
-        assertStale(failure, stale, "describes it over pay.PaymentStatus and pay.PaymentTransition, but it does not"
-                + " extend Machine over two enums the classpath declares");
+        assertStale(failure, stale, BINDS_NO_ENUMS);
     }
 
     /** So is one beside a facade that extends {@code Machine} as a raw type, which binds no enum. */
     @Test
     void refusesAPeerWhoseFacadeExtendsARawMachine() throws IOException {
-        Map<String, String> sources = new LinkedHashMap<>(producer());
-        sources.put("pay.Payments", """
+        Map<TypeName, String> sources = new LinkedHashMap<>(producer());
+        sources.put(PAYMENTS, """
             package pay;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             import io.github.graphmaquina.api.Machine;
@@ -453,23 +461,21 @@ class DependencyPeersTest {
             @SuppressWarnings("rawtypes")
             public interface Payments extends Machine {}
             """);
-        Path stale = published("raw", sources, PAYMENTS);
+        Path stale = published("raw", sources, DESCRIPTOR);
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), stale));
 
-        assertStale(failure, stale, "describes it over pay.PaymentStatus and pay.PaymentTransition, but it does not"
-                + " extend Machine over two enums the classpath declares");
+        assertStale(failure, stale, BINDS_NO_ENUMS);
     }
 
     /** So is one beside a facade that extends, as a raw type, the supertype through which it reaches it. */
     @Test
     void refusesAPeerWhoseFacadeExtendsARawSupertypeOfMachine() throws IOException {
-        Path stale = published("raw-based", based("Base"), PAYMENTS);
+        Path stale = published("raw-based", based("Base"), DESCRIPTOR);
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), stale));
 
-        assertStale(failure, stale, "describes it over pay.PaymentStatus and pay.PaymentTransition, but it does not"
-                + " extend Machine over two enums the classpath declares");
+        assertStale(failure, stale, BINDS_NO_ENUMS);
     }
 
     /**
@@ -479,11 +485,11 @@ class DependencyPeersTest {
      */
     @Test
     void reportsAPeerWhoseEnumsAJarOffTheClasspathHolds() throws IOException {
-        Path payments = published("split", producer(), PAYMENTS);
+        Path payments = published("split", producer(), DESCRIPTOR);
         Path enums = project.resolve("libs/enums.jar");
-        ProducerJars.moved(payments, "pay/PaymentStatus.class", enums);
-        ProducerJars.moved(payments, "pay/PaymentTransition.class", enums);
-        assertEquals(List.of(PAYMENTS), read(bookings(), List.of(payments, enums)).dependencyPeers());
+        ProducerJars.moved(payments, PAYMENT_STATUS, enums);
+        ProducerJars.moved(payments, PAYMENT_TRANSITION, enums);
+        assertEquals(List.of(DESCRIPTOR), read(bookings(), List.of(payments, enums)).dependencyPeers());
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), payments));
 
@@ -496,9 +502,9 @@ class DependencyPeersTest {
      */
     @Test
     void reportsAPeerWhoseStateTypeTheClasspathLacks() throws IOException {
-        Path lacking = published("lacking", producer(), PAYMENTS);
+        Path lacking = published("lacking", producer(), DESCRIPTOR);
         try (FileSystem archive = FileSystems.newFileSystem(lacking)) {
-            Files.delete(archive.getPath("pay/PaymentStatus.class"));
+            Files.delete(SourceFiles.classFile(archive.getPath(""), PAYMENT_STATUS));
         }
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), lacking));
@@ -509,9 +515,9 @@ class DependencyPeersTest {
     /** So are classes that lack only the transition enum, which the pair vocabulary does not name. */
     @Test
     void reportsAPeerWhoseTransitionTypeTheClasspathLacks() throws IOException {
-        Path lacking = published("lacking-transition", producer(), PAYMENTS);
+        Path lacking = published("lacking-transition", producer(), DESCRIPTOR);
         try (FileSystem archive = FileSystems.newFileSystem(lacking)) {
-            Files.delete(archive.getPath("pay/PaymentTransition.class"));
+            Files.delete(SourceFiles.classFile(archive.getPath(""), PAYMENT_TRANSITION));
         }
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), lacking));
@@ -526,14 +532,13 @@ class DependencyPeersTest {
      */
     @Test
     void reportsAPeerWhoseSupertypeAJarOffTheClasspathHolds() throws IOException {
-        Path payments = published("based", based("Base<Payment, PaymentStatus, PaymentTransition>"), PAYMENTS);
-        Path bases = ProducerJars.moved(payments, "pay/Base.class", project.resolve("libs/bases.jar"));
-        assertEquals(List.of(PAYMENTS), read(bookings(), List.of(payments, bases)).dependencyPeers());
+        Path payments = published("based", based("Base<Payment, PaymentStatus, PaymentTransition>"), DESCRIPTOR);
+        Path bases = ProducerJars.moved(payments, PAYMENT_BASE, project.resolve("libs/bases.jar"));
+        assertEquals(List.of(DESCRIPTOR), read(bookings(), List.of(payments, bases)).dependencyPeers());
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), payments));
 
-        assertMissing(failure, payments, "its supertype pay.Base is missing from this classpath, and it reaches"
-                + " Machine through no supertype this classpath declares");
+        assertMissing(failure, payments, REACHES_NO_MACHINE);
     }
 
     /**
@@ -542,21 +547,20 @@ class DependencyPeersTest {
      */
     @Test
     void reportsAPeerWhoseIndirectSupertypeTheClasspathLacks() throws IOException {
-        Map<String, String> sources = new LinkedHashMap<>(producer());
-        sources.put("pay.Base", "package pay;\nimport io.github.graphmaquina.api.Machine;\n"
+        Map<TypeName, String> sources = new LinkedHashMap<>(producer());
+        sources.put(PAYMENT_BASE, "package pay;\nimport io.github.graphmaquina.api.Machine;\n"
                 + "public interface Base extends Machine<Payment, PaymentStatus, PaymentTransition> {}\n");
-        sources.put("pay.Middle", "package pay;\npublic interface Middle extends Base {}\n");
-        sources.put("pay.Payments", "package pay;\nimport io.github.graphmaquina.annotation.GenerateGraphApi;\n"
+        sources.put(new TypeName("pay.Middle"), "package pay;\npublic interface Middle extends Base {}\n");
+        sources.put(PAYMENTS, "package pay;\nimport io.github.graphmaquina.annotation.GenerateGraphApi;\n"
                 + "@GenerateGraphApi\npublic interface Payments extends Middle {}\n");
-        Path lacking = published("middled", sources, PAYMENTS);
+        Path lacking = published("middled", sources, DESCRIPTOR);
         try (FileSystem archive = FileSystems.newFileSystem(lacking)) {
-            Files.delete(archive.getPath("pay/Base.class"));
+            Files.delete(SourceFiles.classFile(archive.getPath(""), PAYMENT_BASE));
         }
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), lacking));
 
-        assertMissing(failure, lacking, "its supertype pay.Base is missing from this classpath, and it reaches"
-                + " Machine through no supertype this classpath declares");
+        assertMissing(failure, lacking, REACHES_NO_MACHINE);
     }
 
     /**
@@ -565,9 +569,9 @@ class DependencyPeersTest {
      */
     @Test
     void refusesAPeerWhoseStateTypeTheOwnersPackageCannotName() throws IOException {
-        Map<String, String> sources = new LinkedHashMap<>(producer());
-        sources.put("pay.PaymentStatus", "package pay;\nenum PaymentStatus { PENDING, CAPTURED, DECLINED }\n");
-        Path hidden = published("hidden", sources, PAYMENTS);
+        Map<TypeName, String> sources = new LinkedHashMap<>(producer());
+        sources.put(PAYMENT_STATUS, "package pay;\nenum PaymentStatus { PENDING, CAPTURED, DECLINED }\n");
+        Path hidden = published("hidden", sources, DESCRIPTOR);
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), hidden));
 
@@ -580,8 +584,8 @@ class DependencyPeersTest {
      */
     @Test
     void resolvesAPeerWhoseEnumsAreNestedInItsEntity() throws IOException {
-        GraphDescriptor nested = payments("pay.Payment.Status", PAYMENTS.states(), "pay.Payment.Step",
-                PAYMENTS.transitions());
+        GraphDescriptor nested = payments(NESTED_STATUS, DESCRIPTOR.states(), NESTED_STEP,
+                DESCRIPTOR.transitions());
         Path producer = published("nested", nestedProducer("public final class Payment {\n"
                 + "public enum Status { PENDING, CAPTURED, DECLINED }\npublic enum Step { CAPTURE, DECLINE }\n}\n"),
                 nested);
@@ -590,7 +594,7 @@ class DependencyPeersTest {
 
         assertEquals(List.of(nested), inspection.dependencyPeers());
         String vocabulary = ApiEmitter.emit(inspection.model(), inspection.dependencyPeers(),
-                new CompilationId("book:test:main"))
+                COMPILATION)
                 .stream()
                 .filter((GeneratedSource source) ->
                         source.qualifiedName().equals(new TypeName("book.BookingsPayments")))
@@ -603,7 +607,7 @@ class DependencyPeersTest {
     void refusesAPeerWhoseNestedStateTypeTheOwnersPackageCannotName() throws IOException {
         Path producer = published("nested-hidden", nestedProducer("public final class Payment {\n"
                 + "enum Status { PENDING, CAPTURED, DECLINED }\npublic enum Step { CAPTURE, DECLINE }\n}\n"),
-                payments("pay.Payment.Status", PAYMENTS.states(), "pay.Payment.Step", PAYMENTS.transitions()));
+                payments(NESTED_STATUS, DESCRIPTOR.states(), NESTED_STEP, DESCRIPTOR.transitions()));
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), producer));
 
@@ -618,7 +622,7 @@ class DependencyPeersTest {
     void refusesAPeerWhoseStateTypeIsNestedInAClassTheOwnersPackageCannotName() throws IOException {
         Path producer = published("holder-hidden", nestedProducer("final class Payment {\n"
                 + "public enum Status { PENDING, CAPTURED, DECLINED }\npublic enum Step { CAPTURE, DECLINE }\n}\n"),
-                payments("pay.Payment.Status", PAYMENTS.states(), "pay.Payment.Step", PAYMENTS.transitions()));
+                payments(NESTED_STATUS, DESCRIPTOR.states(), NESTED_STEP, DESCRIPTOR.transitions()));
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), producer));
 
@@ -632,13 +636,13 @@ class DependencyPeersTest {
     @Test
     void refusesAPeerWhosePackageTheOwnersPackageObscures() {
         CodegenException failure = assertThrows(CodegenException.class, () -> read(Map.of(
-                "book.pay", "package book; public class pay {}",
-                "book.Bookings", importingOwner("book", "Bookings"))));
+                new TypeName("book.pay"), "package book; public class pay {}",
+                BOOKINGS, importingOwner(BOOKINGS))));
 
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("the pair vocabulary generated for the machine book.Bookings over pay.Payments in package book"
                 + " cannot name pay.Payments: the type book.pay obscures the package pay there", failure.getMessage());
-        assertEquals(new SourcePath("src/book/Bookings.java"), failure.location().orElseThrow().path());
+        assertEquals(BOOKINGS_PATH, failure.location().orElseThrow().path());
     }
 
     /**
@@ -648,9 +652,9 @@ class DependencyPeersTest {
     @Test
     void refusesAPeerOnlyTheSecondOwnersPackageCannotName() {
         CodegenException failure = assertThrows(CodegenException.class, () -> read(Map.of(
-                "book.Bookings", owner("book", "Bookings", "pay.Payments"),
-                "sub.pay", "package sub; public class pay {}",
-                "sub.Subscriptions", importingOwner("sub", "Subscriptions"))));
+                BOOKINGS, owner(BOOKINGS, PAYMENTS),
+                new TypeName("sub.pay"), "package sub; public class pay {}",
+                SUBSCRIPTIONS, importingOwner(SUBSCRIPTIONS))));
 
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("the pair vocabulary generated for the machine sub.Subscriptions over pay.Payments in package"
@@ -660,17 +664,17 @@ class DependencyPeersTest {
     }
 
     /** Reads {@code sources} as {@link #request} gives them, with the indexes its classpath publishes. */
-    private Bootstrap.Inspection read(Map<String, String> sources) throws IOException {
+    private Bootstrap.Inspection read(Map<TypeName, String> sources) throws IOException {
         return read(sources, jar);
     }
 
     /** The same, with {@code producer} on the classpath in place of the producer's jar. */
-    private Bootstrap.Inspection read(Map<String, String> sources, Path producer) throws IOException {
+    private Bootstrap.Inspection read(Map<TypeName, String> sources, Path producer) throws IOException {
         return read(sources, List.of(producer));
     }
 
     /** The same, with the entries of {@code producer}, in order, on the classpath in place of the producer's jar. */
-    private Bootstrap.Inspection read(Map<String, String> sources, List<Path> producer) throws IOException {
+    private Bootstrap.Inspection read(Map<TypeName, String> sources, List<Path> producer) throws IOException {
         GenerationRequest request = request(sources, producer);
         return Bootstrap.read(request, DependencyExports.read(request.classpath()));
     }
@@ -679,19 +683,29 @@ class DependencyPeersTest {
      * A request over {@code sources}, written under {@code src}, on the test classpath and the producer's jar, whose
      * class output is {@code classes}.
      */
-    private GenerationRequest request(Map<String, String> sources) {
+    private GenerationRequest request(Map<TypeName, String> sources) {
         return request(sources, List.of(jar));
     }
 
     /** The same, with the entries of {@code producer}, in order, on the classpath in place of the producer's jar. */
-    private GenerationRequest request(Map<String, String> sources, List<Path> producer) {
-        Path root = project.resolve("src");
+    private GenerationRequest request(Map<TypeName, String> sources, List<Path> producer) {
+        Path root = Folder.SRC.in(project);
         SourceFiles.write(root, sources);
         List<Path> classpath = new ArrayList<>(SourceFiles.classpath());
         classpath.addAll(producer);
-        return new GenerationRequest(project, List.of(root), classpath, project.resolve("generated"),
-                project.resolve("processor-generated"), project.resolve("classes"), project.resolve("work"),
-                new CompilationId("book:test:main"));
+        return Requests.of(project, List.of(root), classpath, COMPILATION);
+    }
+
+    /** What the refusal of {@code peer}, a type of a dependency or of the sources that is no machine, says. */
+    private static String noMachine(TypeName peer) {
+        return "the peer machine " + peer + " declared by book.Bookings is not a @GenerateGraphApi machine of"
+                + " this compilation or of a dependency export index";
+    }
+
+    /** What the refusal of {@code pay.Payments}, declared by the sources and by the producer's jar, says. */
+    private String describedTwice() {
+        return "the machine pay.Payments is generated by this compilation and also described by the export index of "
+                + jar;
     }
 
     /**
@@ -700,11 +714,10 @@ class DependencyPeersTest {
      */
     private static void assertUnlisted(CodegenException failure, Path entry, String variant) {
         assertEquals(DiagnosticCode.SG602, failure.code());
-        assertEquals("the peer machine pay.Payments declared by book.Bookings"
-                + PublishedEntries.unlistedReason(entry, new TypeName("pay.Payments")).orElseThrow(),
+        assertEquals("the peer machine pay.Payments declared by book.Bookings comes from " + entry + variant + REMEDY,
                 failure.getMessage());
         assertTrue(failure.getMessage().contains(" comes from " + entry + variant), failure::getMessage);
-        assertEquals(new SourcePath("src/book/Bookings.java"), failure.location().orElseThrow().path());
+        assertEquals(BOOKINGS_PATH, failure.location().orElseThrow().path());
     }
 
     /**
@@ -715,9 +728,9 @@ class DependencyPeersTest {
     private static void assertStale(CodegenException failure, Path entry, String discrepancy) {
         assertEquals(DiagnosticCode.SG602, failure.code());
         assertEquals("the peer machine pay.Payments declared by book.Bookings comes from " + entry + ", whose export"
-                + " index META-INF/graphmaquina/exports.json " + discrepancy + PublishedEntries.REMEDY,
+                + " index META-INF/graphmaquina/exports.json " + discrepancy + REMEDY,
                 failure.getMessage());
-        assertEquals(new SourcePath("src/book/Bookings.java"), failure.location().orElseThrow().path());
+        assertEquals(BOOKINGS_PATH, failure.location().orElseThrow().path());
     }
 
     /**
@@ -738,7 +751,7 @@ class DependencyPeersTest {
         assertEquals("the peer machine pay.Payments declared by book.Bookings comes from " + entry + ", but " + missing
                 + ": add the dependency that declares that type to this compilation's classpath, or rebuild the"
                 + " producer through the complete lifecycle if its own artifact should carry it", failure.getMessage());
-        assertEquals(new SourcePath("src/book/Bookings.java"), failure.location().orElseThrow().path());
+        assertEquals(BOOKINGS_PATH, failure.location().orElseThrow().path());
     }
 
     /**
@@ -749,11 +762,21 @@ class DependencyPeersTest {
         assertEquals(DiagnosticCode.SG608, failure.code());
         assertEquals("the peer machine pay.Payments declared by book.Bookings cannot be named from package book,"
                 + " where its pair vocabulary is generated: " + reason, failure.getMessage());
-        assertEquals(new SourcePath("src/book/Bookings.java"), failure.location().orElseThrow().path());
+        assertEquals(BOOKINGS_PATH, failure.location().orElseThrow().path());
+    }
+
+    /** Puts the class file of {@code source}, which declares {@code type}, in place of the one {@code packed} holds. */
+    private void replace(Path packed, TypeName type, String source) throws IOException {
+        Path work = project.resolve("class");
+        SourceFiles.compileToJar(work, Map.of(type, source));
+        try (FileSystem archive = FileSystems.newFileSystem(packed)) {
+            Files.copy(SourceFiles.classFile(SourceFiles.jarClasses(work), type),
+                    SourceFiles.classFile(archive.getPath(""), type), StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 
     /** The jar {@code libs/<name>.jar} of {@code sources}, compiled by javac alone, published with {@code graph}. */
-    private Path published(String name, Map<String, String> sources, GraphDescriptor graph) throws IOException {
+    private Path published(String name, Map<TypeName, String> sources, GraphDescriptor graph) throws IOException {
         return ProducerJars.producer(project.resolve(name), sources, index(graph),
                 project.resolve("libs/" + name + ".jar")).toAbsolutePath().normalize();
     }
@@ -762,11 +785,11 @@ class DependencyPeersTest {
      * The descriptor of {@code pay.Payments} over {@code stateType} and {@code transitionType}, with the constants an
      * index lists.
      */
-    private static GraphDescriptor payments(String stateType, List<StateName> states, String transitionType,
+    private static GraphDescriptor payments(TypeName stateType, List<StateName> states, TypeName transitionType,
             List<TransitionName> transitions) {
-        return new GraphDescriptor(new TypeName("pay.Payments"), new PackageName("pay"),
-                new RenderedType("pay.Payment"), new TypeName(stateType), states, new TypeName(transitionType),
-                transitions, List.of(), PAYMENTS.origin());
+        return new GraphDescriptor(PAYMENTS, PAY,
+                DESCRIPTOR.entityType(), stateType, states, transitionType,
+                transitions, List.of(), DESCRIPTOR.origin());
     }
 
     /** The export index of a producer that describes {@code graph} alone. */
@@ -778,15 +801,15 @@ class DependencyPeersTest {
     }
 
     /** The machine {@code book.Bookings}, which declares {@code pay.Payments} its peer. */
-    private static Map<String, String> bookings() {
-        return Map.of("book.Bookings", owner("book", "Bookings", "pay.Payments"));
+    private static Map<TypeName, String> bookings() {
+        return Map.of(BOOKINGS, owner(BOOKINGS, PAYMENTS));
     }
 
     /**
-     * A machine {@code name} of {@code packageName} that declares {@code peer} its peer. Its own types are the JDK's,
+     * The source of the machine {@code type}, which declares {@code peer} its peer. Its own types are the JDK's,
      * which is all the bootstrap needs to resolve it.
      */
-    private static String owner(String packageName, String name, String peer) {
+    private static String owner(TypeName type, TypeName peer) {
         return """
             package %s;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -795,14 +818,14 @@ class DependencyPeersTest {
             @GenerateGraphApi
             @GraphPeers(%s.class)
             public interface %s extends Machine<Object, Thread.State, java.time.DayOfWeek> {}
-            """.formatted(packageName, peer, name);
+            """.formatted(type.topLevelPackage(), peer, type.simpleName());
     }
 
     /**
-     * A machine {@code name} of {@code packageName} that imports {@code pay.Payments} and declares it its peer by its
-     * simple name, so that a type of {@code packageName} named {@code pay} does not hide the peer itself.
+     * The source of the machine {@code type}, which imports {@code pay.Payments} and declares it its peer by its simple
+     * name, so that a type of its own package named {@code pay} does not hide the peer itself.
      */
-    private static String importingOwner(String packageName, String name) {
+    private static String importingOwner(TypeName type) {
         return """
             package %s;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -812,7 +835,7 @@ class DependencyPeersTest {
             @GenerateGraphApi
             @GraphPeers(Payments.class)
             public interface %s extends Machine<Object, Thread.State, java.time.DayOfWeek> {}
-            """.formatted(packageName, name);
+            """.formatted(type.topLevelPackage(), type.simpleName());
     }
 
     /**
@@ -820,10 +843,10 @@ class DependencyPeersTest {
      * {@code Payment.Step} to {@code Machine}, with {@code payment} the body of {@code pay.Payment}, which declares
      * them.
      */
-    private static Map<String, String> nestedProducer(String payment) {
+    private static Map<TypeName, String> nestedProducer(String payment) {
         return Map.of(
-                "pay.Payment", "package pay;\n" + payment,
-                "pay.Payments", """
+                PAYMENT, "package pay;\n" + payment,
+                PAYMENTS, """
                     package pay;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
@@ -836,14 +859,14 @@ class DependencyPeersTest {
      * The producer's sources with {@code pay.Payments} extending {@code supertype}, a use of the generic
      * {@code pay.Base} that extends {@code Machine} over its own type parameters.
      */
-    private static Map<String, String> based(String supertype) {
-        Map<String, String> sources = new LinkedHashMap<>(producer());
-        sources.put("pay.Base", """
+    private static Map<TypeName, String> based(String supertype) {
+        Map<TypeName, String> sources = new LinkedHashMap<>(producer());
+        sources.put(PAYMENT_BASE, """
             package pay;
             import io.github.graphmaquina.api.Machine;
             public interface Base<E, S extends Enum<S>, T extends Enum<T>> extends Machine<E, S, T> {}
             """);
-        sources.put("pay.Payments", """
+        sources.put(PAYMENTS, """
             package pay;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             @GenerateGraphApi
@@ -853,13 +876,13 @@ class DependencyPeersTest {
         return sources;
     }
 
-    /** The producer's sources, which declare the machine {@link #PAYMENTS} describes. */
-    private static Map<String, String> producer() {
+    /** The producer's sources, which declare the machine {@link #DESCRIPTOR} describes. */
+    private static Map<TypeName, String> producer() {
         return Map.of(
-                "pay.Payment", "package pay;\npublic final class Payment {}\n",
-                "pay.PaymentStatus", "package pay;\npublic enum PaymentStatus { PENDING, CAPTURED, DECLINED }\n",
-                "pay.PaymentTransition", "package pay;\npublic enum PaymentTransition { CAPTURE, DECLINE }\n",
-                "pay.Payments", """
+                PAYMENT, "package pay;\npublic final class Payment {}\n",
+                PAYMENT_STATUS, "package pay;\npublic enum PaymentStatus { PENDING, CAPTURED, DECLINED }\n",
+                PAYMENT_TRANSITION, "package pay;\npublic enum PaymentTransition { CAPTURE, DECLINE }\n",
+                PAYMENTS, """
                     package pay;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;

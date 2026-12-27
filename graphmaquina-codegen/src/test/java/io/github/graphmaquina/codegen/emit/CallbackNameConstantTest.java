@@ -4,13 +4,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.codegen.GenerationRequest;
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.FxSources;
+import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
+import io.github.graphmaquina.codegen.source.SourceFiles.JavacCode;
 import io.github.graphmaquina.name.GuardName;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -25,6 +31,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -35,7 +43,14 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class CallbackNameConstantTest {
 
-    private static final String PACKAGE = "io.github.graphmaquina.name.";
+    /** The constant of a symbol of one role. */
+    private static final MemberName NAME = new MemberName("NAME");
+    /** The constant of the guard, in a symbol of several roles. */
+    private static final MemberName GUARD_NAME = new MemberName("GUARD_NAME");
+    /** The guard of {@link #APPROVED}, and the symbol type exported for it. */
+    private static final MemberName APPROVED_MEMBER = new MemberName("approved");
+    private static final SimpleName APPROVED_SYMBOL = new SimpleName("Approved");
+    private static final CompilationId COMPILATION = new CompilationId("callback-names");
 
     private static final String APPROVED = """
         @GraphGuard public boolean approved(Doc doc) { return true; }
@@ -52,9 +67,12 @@ class CallbackNameConstantTest {
             @GraphCondition public boolean settled(Doc doc, int level) { return true; }
             """);
 
-        assertTrue(bodyOf(refs, "Approved").contains(constant("GuardName", "NAME", "approved")), refs);
-        assertTrue(bodyOf(refs, "Announce").contains(constant("HookName", "NAME", "announce")), refs);
-        assertTrue(bodyOf(refs, "Settled").contains(constant("ConditionName", "NAME", "settled")), refs);
+        assertTrue(bodyOf(refs, APPROVED_SYMBOL)
+                .contains(constant(NameType.GUARD, NAME, APPROVED_MEMBER)), refs);
+        assertTrue(bodyOf(refs, new SimpleName("Announce"))
+                .contains(constant(NameType.HOOK, NAME, new MemberName("announce"))), refs);
+        assertTrue(bodyOf(refs, new SimpleName("Settled"))
+                .contains(constant(NameType.CONDITION, NAME, new MemberName("settled"))), refs);
     }
 
     @Test
@@ -64,8 +82,8 @@ class CallbackNameConstantTest {
             @GraphLookup public java.util.Optional<Doc> parent(Doc doc) { return java.util.Optional.empty(); }
             """);
 
-        assertFalse(bodyOf(refs, "Publish").contains("NAME"), refs);
-        assertFalse(bodyOf(refs, "Parent").contains("NAME"), refs);
+        assertFalse(bodyOf(refs, new SimpleName("Publish")).contains(NAME.value()), refs);
+        assertFalse(bodyOf(refs, new SimpleName("Parent")).contains(NAME.value()), refs);
     }
 
     @Test
@@ -73,10 +91,11 @@ class CallbackNameConstantTest {
         String body = bodyOf(refsOf("""
             @GraphGuard public boolean approved(Doc doc) { return true; }
             @GraphCondition public boolean approved(Doc doc, int level) { return true; }
-            """), "Approved");
+            """), APPROVED_SYMBOL);
 
-        assertTrue(body.contains(constant("GuardName", "GUARD_NAME", "approved")), body);
-        assertTrue(body.contains(constant("ConditionName", "CONDITION_NAME", "approved")), body);
+        assertTrue(body.contains(constant(NameType.GUARD, GUARD_NAME, APPROVED_MEMBER)), body);
+        assertTrue(body.contains(
+                constant(NameType.CONDITION, new MemberName("CONDITION_NAME"), APPROVED_MEMBER)), body);
         assertFalse(body.contains(" NAME ="), body);
     }
 
@@ -85,10 +104,10 @@ class CallbackNameConstantTest {
         String body = bodyOf(refsOf("""
             @GraphGuard public boolean approved(Doc doc) { return true; }
             @GraphAction public void approved(Doc doc, int level) { }
-            """), "Approved");
+            """), APPROVED_SYMBOL);
 
-        assertTrue(body.contains(constant("GuardName", "GUARD_NAME", "approved")), body);
-        assertFalse(body.contains("ACTION_NAME"), body);
+        assertTrue(body.contains(constant(NameType.GUARD, GUARD_NAME, APPROVED_MEMBER)), body);
+        assertFalse(body.contains(new MemberName("ACTION_NAME").value()), body);
         assertFalse(body.contains(" NAME ="), body);
     }
 
@@ -102,9 +121,9 @@ class CallbackNameConstantTest {
             """));
 
         assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
-        URL[] classes = {directory.resolve("classes").toUri().toURL()};
+        URL[] classes = {Folder.CLASSES.in(directory).toUri().toURL()};
         try (URLClassLoader loader = new URLClassLoader(classes, getClass().getClassLoader())) {
-            Method approves = loader.loadClass("fx.Usage").getMethod("approves", Optional.class);
+            Method approves = loader.loadClass(Fx.USAGE.value()).getMethod("approves", Optional.class);
             assertEquals(true, approves.invoke(null, Optional.of(new GuardName("approved"))));
             assertEquals(false, approves.invoke(null, Optional.of(new GuardName("settled"))));
         }
@@ -116,7 +135,7 @@ class CallbackNameConstantTest {
             String name() { return DocActionsRefs.Approved.NAME; }
             """));
 
-        assertEquals(List.of("compiler.err.prob.found.req"), compilation.codes());
+        assertEquals(List.of(JavacCode.INCOMPATIBLE_TYPES), compilation.codes());
     }
 
     @Test
@@ -137,14 +156,24 @@ class CallbackNameConstantTest {
         assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
     }
 
-    /** The line that declares the constant {@code name} of the type {@code type}, which holds {@code member}. */
-    private static String constant(String type, String name, String member) {
-        return "public static final " + PACKAGE + type + " " + name + " = new " + PACKAGE + type + "(\"" + member
-            + "\");";
+    /** The type of the name of a role, as the generated source spells it. */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+    private enum NameType {
+
+        GUARD("io.github.graphmaquina.name.GuardName"),
+        HOOK("io.github.graphmaquina.name.HookName"),
+        CONDITION("io.github.graphmaquina.name.ConditionName");
+
+        private final String text;
     }
 
-    private static Map<String, String> usage(String members) {
-        return Map.of("fx.Usage", """
+    /** The line that declares the constant {@code name} of the type {@code type}, which holds {@code member}. */
+    private static String constant(NameType type, MemberName name, MemberName member) {
+        return "public static final " + type.text + " " + name + " = new " + type.text + "(\"" + member + "\");";
+    }
+
+    private static Map<TypeName, String> usage(String members) {
+        return Map.of(Fx.USAGE, """
             package fx;
             public class Usage {
             %s}
@@ -153,16 +182,15 @@ class CallbackNameConstantTest {
 
     private String refsOf(String members) {
         return emit(members).stream().filter((GeneratedSource source) ->
-                source.qualifiedName().equals(new TypeName("fx.DocActionsRefs"))).findFirst().orElseThrow().content();
+                source.qualifiedName().equals(Fx.DOC_ACTIONS_REFS)).findFirst().orElseThrow().content();
     }
 
-    private SourceFiles.Compilation compile(String members, Map<String, String> usage) {
+    private SourceFiles.Compilation compile(String members, Map<TypeName, String> usage) {
         List<GeneratedSource> emitted = emit(members);
-        List<Path> files = new ArrayList<>(SourceFiles.write(directory.resolve("sources"), originals(members)));
-        files.addAll(SourceFiles.write(directory.resolve("usage"), usage));
+        List<Path> files = new ArrayList<>(SourceFiles.write(Folder.SOURCES.in(directory), originals(members)));
+        files.addAll(SourceFiles.write(Folder.USAGE.in(directory), usage));
         for (GeneratedSource source : emitted) {
-            Path file = directory.resolve("generated")
-                    .resolve(source.qualifiedName().value().replace('.', '/') + ".java");
+            Path file = SourceFiles.source(Folder.GENERATED.in(directory), source.qualifiedName());
             try {
                 Files.createDirectories(file.getParent());
                 Files.writeString(file, source.content(), StandardCharsets.UTF_8);
@@ -171,31 +199,23 @@ class CallbackNameConstantTest {
             }
             files.add(file);
         }
-        return SourceFiles.compileStrict(files, directory.resolve("classes"));
+        return SourceFiles.compileStrict(files, Folder.CLASSES.in(directory));
     }
 
     private List<GeneratedSource> emit(String members) {
-        Path sources = directory.resolve("sources");
+        Path sources = Folder.SOURCES.in(directory);
         SourceFiles.write(sources, originals(members));
-        GenerationModel model = Bootstrap.inspect(new GenerationRequest(directory, List.of(sources),
-            SourceFiles.classpath(), directory.resolve("generated"), directory.resolve("processor-generated"),
-            directory.resolve("classes"), directory.resolve("work"), new CompilationId("callback-names")));
-        return ApiEmitter.emit(model, new CompilationId("callback-names"));
+        GenerationModel model = Bootstrap.inspect(Requests.of(directory, sources, COMPILATION));
+        return ApiEmitter.emit(model, COMPILATION);
     }
 
-    private static Map<String, String> originals(String members) {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", "package fx; public enum DocStatus { DRAFT, PUBLISHED }");
-        sources.put("fx.DocTransition", "package fx; public enum DocTransition { PUBLISH }");
-        sources.put("fx.Doc", "package fx; public class Doc { }");
-        sources.put("fx.Docs", """
-            package fx;
-            import io.github.graphmaquina.annotation.GenerateGraphApi;
-            import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
-            public interface Docs extends Machine<Doc, DocStatus, DocTransition> {}
-            """);
-        sources.put("fx.DocActions", """
+    private static Map<TypeName, String> originals(String members) {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Fx.DOC_STATUS, FxSources.DOC_STATUS);
+        sources.put(Fx.DOC_TRANSITION, "package fx; public enum DocTransition { PUBLISH }");
+        sources.put(Fx.DOC, "package fx; public class Doc { }");
+        sources.put(Fx.DOCS, FxSources.DOCS);
+        sources.put(Fx.DOC_ACTIONS, """
             package fx;
             import io.github.graphmaquina.annotation.*;
             public class DocActions {
@@ -205,7 +225,7 @@ class CallbackNameConstantTest {
     }
 
     /** The text of the symbol type {@code name}, from its declaration to the closing brace of its own body. */
-    private static String bodyOf(String refs, String name) {
+    private static String bodyOf(String refs, SimpleName name) {
         int start = refs.indexOf("public static final class " + name + " ");
         int end = refs.indexOf("\n    }\n", start);
         return refs.substring(start, end);

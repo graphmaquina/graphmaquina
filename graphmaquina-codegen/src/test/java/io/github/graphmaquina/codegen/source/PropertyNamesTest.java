@@ -8,12 +8,14 @@ import org.junit.jupiter.api.Test;
 /** Verifies the JavaBeans decapitalization a marked getter's logical property name is derived with. */
 class PropertyNamesTest {
 
+    private static final MemberName STATUS = new MemberName("status");
+
     @Test
     void getterNamesPreserveJavaBeansAcronyms() {
-        assertEquals(new MemberName("status"), PropertyNames.fromGetter(new MemberName("getStatus")));
+        assertEquals(STATUS, PropertyNames.fromGetter(new MemberName("getStatus")));
         assertEquals(new MemberName("ready"), PropertyNames.fromGetter(new MemberName("isReady")));
         assertEquals(new MemberName("URL"), PropertyNames.fromGetter(new MemberName("getURL")));
-        assertEquals(new MemberName("status"), PropertyNames.fromGetter(new MemberName("status")));
+        assertEquals(STATUS, PropertyNames.fromGetter(STATUS));
     }
 
     @Test

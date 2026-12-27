@@ -5,13 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.annotation.internal.SymbolKind;
-import io.github.graphmaquina.codegen.ToolVersion;
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.OutputFile;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.BinaryName;
 import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.ProducerJars;
@@ -40,7 +43,12 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class PublishedEntriesTest {
 
-    /** The class file both entries carry; javac never reads it here, so its bytes are not a class. */
+    /** The one class both entries carry. */
+    private static final BinaryName PAYMENTS = new BinaryName("pay.Payments");
+    private static final TypeName PAYMENT_ACTIONS_REFS = new TypeName("pay.PaymentActionsRefs");
+    private static final SimpleName REFUND = new SimpleName("Refund");
+
+    /** The class file of {@link #PAYMENTS}; javac never reads it here, so its bytes are not a class. */
     private static final String CLASS_FILE = "pay/Payments.class";
 
     @TempDir
@@ -57,7 +65,7 @@ class PublishedEntriesTest {
         }
 
         assertEquals(Optional.of(jar.toAbsolutePath().normalize()),
-                PublishedEntries.entry(uriOf(jar), new BinaryName("pay.Payments")));
+                PublishedEntries.entry(uriOf(jar), PAYMENTS));
     }
 
     @Test
@@ -67,26 +75,28 @@ class PublishedEntriesTest {
         Files.writeString(classes.resolve(CLASS_FILE), "not a class", StandardCharsets.UTF_8);
 
         assertEquals(Optional.of(classes.toAbsolutePath().normalize()),
-                PublishedEntries.entry(uriOf(classes), new BinaryName("pay.Payments")));
+                PublishedEntries.entry(uriOf(classes), PAYMENTS));
     }
 
     @Test
     void reportsASymbolOnlyWhenTheIndexOfItsEntryDoesNotListIt() throws IOException {
-        Path classes = ProducerJars.published(directory.resolve("classes"), "exports.json",
-                new ExportIndex(2, new ToolVersion("2.0.0-test"), new CompilationId("pay:actions:main"),
-                new GenerationModel(List.of(), List.of(symbol("Capture"), symbol("Refund"))), List.of()));
+        Path classes = ProducerJars.published(Folder.CLASSES.in(directory), OutputFile.PUBLISHED_INDEX,
+                new ExportIndex(2, Fx.TOOL, new CompilationId("pay:actions:main"),
+                new GenerationModel(List.of(), List.of(symbol(new SimpleName("Capture")), symbol(REFUND))), List.of()));
 
         assertEquals(Optional.empty(), PublishedEntries.unlistedReason(classes,
-                new TypeName("pay.PaymentActionsRefs.Refund")));
+                PAYMENT_ACTIONS_REFS.member(REFUND)));
         assertEquals(Optional.of(" comes from " + classes + ", whose export index META-INF/graphmaquina/exports.json"
-                + " does not list it, so that index is stale or another build's" + PublishedEntries.REMEDY),
-                PublishedEntries.unlistedReason(classes, new TypeName("pay.PaymentActionsRefs.Cancel")));
+                + " does not list it, so that index is stale or another build's: package the index"
+                + " the producer's StateGraph build publishes with its classes, or rebuild the producer through the"
+                + " complete lifecycle"),
+                PublishedEntries.unlistedReason(classes, PAYMENT_ACTIONS_REFS.member(new SimpleName("Cancel"))));
     }
 
     /** The class output of a compilation is one of the entries of its classpath, however that entry is spelled. */
     @Test
     void tellsAnEntryFromTheClassOutputByTheFileItLocates() throws IOException {
-        Path output = Files.createDirectory(directory.resolve("classes"));
+        Path output = Files.createDirectory(Folder.CLASSES.in(directory));
         Path dependency = Files.createDirectory(directory.resolve("dependency"));
 
         assertTrue(PublishedEntries.sameFile(dependency.resolve("../classes"), output));
@@ -94,9 +104,9 @@ class PublishedEntriesTest {
     }
 
     /** An action of {@code pay.PaymentActions} exported as {@code name}. */
-    private static SymbolDescriptor symbol(String name) {
-        return new SymbolDescriptor(new TypeName("pay.PaymentActionsRefs." + name), new TypeName("pay.PaymentActions"),
-                new MemberName(name.toLowerCase()), Set.of(SymbolKind.ACTION), List.of(), Optional.empty(),
+    private static SymbolDescriptor symbol(SimpleName name) {
+        return new SymbolDescriptor(PAYMENT_ACTIONS_REFS.member(name), new TypeName("pay.PaymentActions"),
+                new MemberName(name.value().toLowerCase()), Set.of(SymbolKind.ACTION), List.of(), Optional.empty(),
                 new SourceLocation(new SourcePath("src/pay/PaymentActions.java"), 1, 1));
     }
 
@@ -105,7 +115,7 @@ class PublishedEntriesTest {
         try (StandardJavaFileManager files =
                 ToolProvider.getSystemJavaCompiler().getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
             files.setLocationFromPaths(StandardLocation.CLASS_PATH, List.of(entry));
-            JavaFileObject read = files.getJavaFileForInput(StandardLocation.CLASS_PATH, "pay.Payments",
+            JavaFileObject read = files.getJavaFileForInput(StandardLocation.CLASS_PATH, PAYMENTS.value(),
                     JavaFileObject.Kind.CLASS);
             return read.toUri();
         }

@@ -11,16 +11,19 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.ToolVersion;
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.OutputFile;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.manifest.OwnedOutputs;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
-import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.RelativePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.SourceFiles;
+import io.github.graphmaquina.codegen.source.SourceFiles.JavacOption;
 import io.github.graphmaquina.codegen.source.SymbolicLinks;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
@@ -54,16 +57,6 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 class CompilationOutputsTest {
 
-    private static final String CARRIER = "io.github.graphmaquina.generated.bootstrap.GraphCompilation0123456789abcdef";
-    private static final String CARRIER_SOURCE =
-            "io/github/graphmaquina/generated/bootstrap/GraphCompilation0123456789abcdef.java";
-    private static final String CARRIER_BINARY =
-            "io/github/graphmaquina/generated/bootstrap/GraphCompilation0123456789abcdef.class";
-    private static final String PUBLISHED = "META-INF/graphmaquina/exports.json";
-    private static final String PENDING = "META-INF/graphmaquina/pending-exports.json";
-    private static final String INVENTORY = "owned-outputs.json";
-    private static final String PENDING_INVENTORY = "owned-outputs.pending.json";
-
     @TempDir
     Path project;
 
@@ -95,19 +88,19 @@ class CompilationOutputsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {INVENTORY, PENDING_INVENTORY})
+    @ValueSource(strings = {"owned-outputs.json", "owned-outputs.pending.json"})
     void refusesInventoriesOfAnotherSchemaBeforeChangingAnyOutput(String inventoryName) throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE));
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
         Path inventory = workDirectory.resolve(inventoryName);
         ManifestCodec.writeOwned(inventory, new OwnedOutputs(99, List.of(new RelativePath("fx/Old.java")),
-                List.of(new RelativePath("fx/Old.class")), List.of(new RelativePath(PUBLISHED)), List.of()));
+                List.of(new RelativePath("fx/Old.class")), List.of(OutputFile.PUBLISHED_INDEX.path()), List.of()));
         Map<Path, byte[]> original = new LinkedHashMap<>();
         original.put(inventory, Files.readAllBytes(inventory));
-        original.put(workDirectory.resolve("annotation-manifest.json"),
-                Files.readAllBytes(workDirectory.resolve("annotation-manifest.json")));
+        original.put(OutputFile.ANNOTATION_MANIFEST.in(workDirectory),
+                Files.readAllBytes(OutputFile.ANNOTATION_MANIFEST.in(workDirectory)));
         for (Path file : List.of(processorSourcesOutput.resolve("fx/Old.java"),
-                classesOutput.resolve("fx/Old.class"), classesOutput.resolve("fx/Manual.class"),
-                classesOutput.resolve(PUBLISHED), classesOutput.resolve(PENDING))) {
+                classesOutput.resolve("fx/Old.class"), UnitFiles.MANUAL_CLASS.under(classesOutput),
+                OutputFile.PUBLISHED_INDEX.in(classesOutput), OutputFile.PENDING_INDEX.in(classesOutput))) {
             byte[] bytes = ("unchanged " + file.getFileName()).getBytes(StandardCharsets.UTF_8);
             write(file, bytes);
             original.put(file, bytes);
@@ -127,56 +120,55 @@ class CompilationOutputsTest {
     /** Current-schema inventories retire owned files while preserving every unlisted user file. */
     @Test
     void retiresTheOutputsTheInventoryListsAndLeavesEveryOtherFileAlone() throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE));
-        ManifestCodec.writeOwned(workDirectory.resolve(INVENTORY),
-                new OwnedOutputs(2, List.of(new RelativePath("fx/Docs_.java")),
-                List.of(new RelativePath("fx/OldGraph$Transition.class"),
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
+        List<RelativePath> retired = List.of(new RelativePath("fx/OldGraph$Transition.class"),
                 new RelativePath("fx/OldGraph$Transitions.class"), new RelativePath("fx/OldGraph$Policy.class"),
-                new RelativePath("fx/OldGraph$Policies.class")), List.of(new RelativePath(PUBLISHED)), List.of()));
+                new RelativePath("fx/OldGraph$Policies.class"));
+        ManifestCodec.writeOwned(OutputFile.OWNED_OUTPUTS.in(workDirectory),
+                new OwnedOutputs(2, List.of(UnitFiles.COMPANION_SOURCE), retired,
+                List.of(OutputFile.PUBLISHED_INDEX.path()), List.of()));
         byte[] manualBytes = {(byte) 0xCA, (byte) 0xFE, (byte) 0xBA, (byte) 0xBE, 0, 0, 0, 65};
         Path manualClass = write(classesOutput.resolve("fx/MachineGraph$Manual.class"), manualBytes);
         Path userClass = write(classesOutput.resolve("fx/Order.class"), manualBytes);
-        write(classesOutput.resolve("fx/OldGraph$Transition.class"), manualBytes);
-        write(classesOutput.resolve("fx/OldGraph$Transitions.class"), manualBytes);
-        write(classesOutput.resolve("fx/OldGraph$Policy.class"), manualBytes);
-        write(classesOutput.resolve("fx/OldGraph$Policies.class"), manualBytes);
-        write(classesOutput.resolve(PUBLISHED), "{}".getBytes(StandardCharsets.UTF_8));
-        write(classesOutput.resolve(PENDING), "{}".getBytes(StandardCharsets.UTF_8));
-        write(processorSourcesOutput.resolve("fx/Docs_.java"),
-                OutputRootsTest.companion("Docs_").getBytes(StandardCharsets.UTF_8));
+        for (RelativePath binary : retired) {
+            write(binary.under(classesOutput), manualBytes);
+        }
+        write(OutputFile.PUBLISHED_INDEX.in(classesOutput), "{}".getBytes(StandardCharsets.UTF_8));
+        write(OutputFile.PENDING_INDEX.in(classesOutput), "{}".getBytes(StandardCharsets.UTF_8));
+        write(UnitFiles.COMPANION_SOURCE.under(processorSourcesOutput),
+                OutputRootsTest.companion(Fx.DOCS_COMPANION).getBytes(StandardCharsets.UTF_8));
 
         CompilationOutputs.prepare(request());
 
-        assertFalse(Files.exists(classesOutput.resolve(PUBLISHED)));
-        assertFalse(Files.exists(classesOutput.resolve(PENDING)));
-        assertFalse(Files.exists(classesOutput.resolve("META-INF")));
-        assertFalse(Files.exists(classesOutput.resolve("fx/OldGraph$Transition.class")));
-        assertFalse(Files.exists(classesOutput.resolve("fx/OldGraph$Transitions.class")));
-        assertFalse(Files.exists(classesOutput.resolve("fx/OldGraph$Policy.class")));
-        assertFalse(Files.exists(classesOutput.resolve("fx/OldGraph$Policies.class")));
-        assertFalse(Files.exists(processorSourcesOutput.resolve("fx/Docs_.java")));
+        assertFalse(Files.exists(OutputFile.PUBLISHED_INDEX.in(classesOutput)));
+        assertFalse(Files.exists(OutputFile.PENDING_INDEX.in(classesOutput)));
+        assertFalse(Files.exists(Folder.METADATA.in(classesOutput).getParent()));
+        for (RelativePath binary : retired) {
+            assertFalse(Files.exists(binary.under(classesOutput)), binary::value);
+        }
+        assertFalse(Files.exists(UnitFiles.COMPANION_SOURCE.under(processorSourcesOutput)));
         assertArrayEquals(manualBytes, Files.readAllBytes(manualClass));
         assertArrayEquals(manualBytes, Files.readAllBytes(userClass));
     }
 
     @Test
     void recordsWhatItIsAboutToRetireBeforeItDeletesAnything() throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE, "fx/DocsGraph.java"));
-        ManifestCodec.writeOwned(workDirectory.resolve(INVENTORY), new OwnedOutputs(2,
-                List.of(new RelativePath("fx/Docs_.java")), List.of(new RelativePath("fx/Old_.class")),
-                List.of(new RelativePath(PUBLISHED)),
-                List.of(new RelativePath(
-                        "io/github/graphmaquina/generated/bootstrap/GraphCompilation_fedcba9876543210.class"))));
+        RelativePath priorCarrier = new RelativePath(
+                "io/github/graphmaquina/generated/bootstrap/GraphCompilation_fedcba9876543210.class");
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE, UnitFiles.DOCS_GRAPH_SOURCE));
+        ManifestCodec.writeOwned(OutputFile.OWNED_OUTPUTS.in(workDirectory), new OwnedOutputs(2,
+                List.of(UnitFiles.COMPANION_SOURCE), List.of(UnitFiles.OLD_CLASS),
+                List.of(OutputFile.PUBLISHED_INDEX.path()),
+                List.of(priorCarrier)));
 
         CompilationOutputs.prepare(request());
 
-        OwnedOutputs pending = ManifestCodec.readOwned(workDirectory.resolve(PENDING_INVENTORY));
-        assertEquals(List.of(new RelativePath("fx/DocsGraph.java"), new RelativePath("fx/Docs_.java"),
-                new RelativePath(CARRIER_SOURCE)), pending.sources());
-        assertEquals(List.of(new RelativePath("fx/Old_.class")), pending.binaries());
-        assertEquals(List.of(new RelativePath(PUBLISHED)), pending.resources());
-        assertEquals(List.of(new RelativePath(
-                        "io/github/graphmaquina/generated/bootstrap/GraphCompilation_fedcba9876543210.class")),
+        OwnedOutputs pending = ManifestCodec.readOwned(OutputFile.PENDING_OWNED_OUTPUTS.in(workDirectory));
+        assertEquals(List.of(UnitFiles.DOCS_GRAPH_SOURCE, UnitFiles.COMPANION_SOURCE,
+                UnitFiles.CARRIER_SOURCE), pending.sources());
+        assertEquals(List.of(UnitFiles.OLD_CLASS), pending.binaries());
+        assertEquals(List.of(OutputFile.PUBLISHED_INDEX.path()), pending.resources());
+        assertEquals(List.of(priorCarrier),
                 pending.excludedBinaries());
     }
 
@@ -186,9 +178,9 @@ class CompilationOutputsTest {
      */
     @Test
     void replacesThePendingInventoryInsteadOfRewritingItInPlace() throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE, "fx/DocsGraph.java"));
-        Path pending = workDirectory.resolve(PENDING_INVENTORY);
-        ManifestCodec.writeOwned(pending, new OwnedOutputs(2, List.of(new RelativePath(CARRIER_SOURCE)), List.of(),
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE, UnitFiles.DOCS_GRAPH_SOURCE));
+        Path pending = OutputFile.PENDING_OWNED_OUTPUTS.in(workDirectory);
+        ManifestCodec.writeOwned(pending, new OwnedOutputs(2, List.of(UnitFiles.CARRIER_SOURCE), List.of(),
                 List.of(), List.of()));
         byte[] interrupted = Files.readAllBytes(pending);
         Path snapshot = Files.createLink(workDirectory.resolve("snapshot.json"), pending);
@@ -196,15 +188,15 @@ class CompilationOutputsTest {
         CompilationOutputs.prepare(request());
 
         assertArrayEquals(interrupted, Files.readAllBytes(snapshot));
-        assertEquals(List.of(new RelativePath("fx/DocsGraph.java"), new RelativePath(CARRIER_SOURCE)),
+        assertEquals(List.of(UnitFiles.DOCS_GRAPH_SOURCE, UnitFiles.CARRIER_SOURCE),
                 ManifestCodec.readOwned(pending).sources());
     }
 
     /** A truncated pending inventory names itself, so the user knows which file stands in the way. */
     @Test
     void namesAPendingInventoryThatIsNotWellFormedJson() throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE));
-        Path pending = workDirectory.resolve(PENDING_INVENTORY);
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
+        Path pending = OutputFile.PENDING_OWNED_OUTPUTS.in(workDirectory);
         Files.writeString(pending, "{\n  \"schemaVersion\": 2,\n  \"sources\": [\n", StandardCharsets.UTF_8);
 
         CodegenException failure = assertThrows(CodegenException.class, () -> CompilationOutputs.prepare(request()));
@@ -229,8 +221,8 @@ class CompilationOutputsTest {
     @ParameterizedTest
     @ValueSource(strings = {"../outside.class", "/outside.class"})
     void refusesAnInventoryPathThatEscapesItsRoot(String entry) throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE));
-        ManifestCodec.writeOwned(workDirectory.resolve(INVENTORY),
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
+        ManifestCodec.writeOwned(OutputFile.OWNED_OUTPUTS.in(workDirectory),
                 new OwnedOutputs(2, List.of(), List.of(new RelativePath(entry)), List.of(), List.of()));
 
         CodegenException failure =
@@ -246,8 +238,8 @@ class CompilationOutputsTest {
      */
     @Test
     void refusesABlankInventoryPath() throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE));
-        ManifestCodec.writeOwned(workDirectory.resolve(INVENTORY),
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
+        ManifestCodec.writeOwned(OutputFile.OWNED_OUTPUTS.in(workDirectory),
                 new OwnedOutputs(2, List.of(), List.of(new RelativePath("")), List.of(), List.of()));
         Path kept = write(classesOutput.resolve("fx/Kept.class"), new byte[] {1});
 
@@ -261,10 +253,10 @@ class CompilationOutputsTest {
 
     @Test
     void refusesInventoryPathsThatNormalizeToTheOutputRoot() throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE));
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
         Path kept = write(classesOutput.resolve("fx/Kept.class"), new byte[] {1});
         for (String entry : List.of(".", "fx/..")) {
-            ManifestCodec.writeOwned(workDirectory.resolve(INVENTORY),
+            ManifestCodec.writeOwned(OutputFile.OWNED_OUTPUTS.in(workDirectory),
                     new OwnedOutputs(2, List.of(), List.of(new RelativePath(entry)), List.of(), List.of()));
             CodegenException failure = assertThrows(CodegenException.class,
                     () -> CompilationOutputs.prepare(request()));
@@ -278,12 +270,12 @@ class CompilationOutputsTest {
      * with {@code SG603} naming it, in the sealed and in the pending inventory, before any output is changed.
      */
     @ParameterizedTest
-    @ValueSource(strings = {INVENTORY, PENDING_INVENTORY})
+    @ValueSource(strings = {"owned-outputs.json", "owned-outputs.pending.json"})
     void refusesAnInventoryPathThatNoPathCanSpell(String inventoryName) throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE));
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
         ManifestCodec.writeOwned(workDirectory.resolve(inventoryName),
                 new OwnedOutputs(2, List.of(new RelativePath("fx/Old_\u0000.java")), List.of(), List.of(), List.of()));
-        Path kept = write(classesOutput.resolve(PUBLISHED), new byte[] {1});
+        Path kept = write(OutputFile.PUBLISHED_INDEX.in(classesOutput), new byte[] {1});
 
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> CompilationOutputs.prepare(request()));
@@ -309,16 +301,10 @@ class CompilationOutputsTest {
         "annotation-manifest.json, ownedSources, x, ''"})
     void refusesAnEntryThatIsNotTheKindOfFileItsListHolds(String file, String list, String entry, String kind)
             throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE));
-        Map<String, List<RelativePath>> lists = new LinkedHashMap<>();
-        for (String name : List.of("sources", "binaries", "excludedBinaries")) {
-            lists.put(name, name.equals(list) ? List.of(new RelativePath(entry)) : List.of());
-        }
-        OwnedOutputs inventory = new OwnedOutputs(2, lists.get("sources"), lists.get("binaries"), List.of(),
-                lists.get("excludedBinaries"));
-        Path manifest = workDirectory.resolve("annotation-manifest.json");
-        Path pending = workDirectory.resolve(PENDING_INVENTORY);
-        writeTheInterruptedCycle(file, inventory, entry, manifest, pending);
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
+        Path manifest = OutputFile.ANNOTATION_MANIFEST.in(workDirectory);
+        Path pending = OutputFile.PENDING_OWNED_OUTPUTS.in(workDirectory);
+        writeTheInterruptedCycle(Path.of(file), inventory(list, new RelativePath(entry)), entry);
         byte[] interrupted = Files.readAllBytes(pending);
 
         Exception failure = assertThrows(Exception.class, () -> CompilationOutputs.prepare(request()));
@@ -344,14 +330,14 @@ class CompilationOutputsTest {
     @ParameterizedTest
     @ValueSource(strings = {"link/x.class", "link/../x.class"})
     void refusesAnInventoryPathThatASymbolicLinkTakesOutOfItsRoot(String entry) throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE));
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
         Path outside = Files.createDirectories(project.resolve("outside/deep/er"));
         Path throughLink = write(outside.resolve("x.class"), new byte[] {1});
         Path upFromLink = write(outside.getParent().resolve("x.class"), new byte[] {2});
         SymbolicLinks.create(classesOutput.resolve("link"), outside);
-        ManifestCodec.writeOwned(workDirectory.resolve(INVENTORY),
+        ManifestCodec.writeOwned(OutputFile.OWNED_OUTPUTS.in(workDirectory),
                 new OwnedOutputs(2, List.of(), List.of(new RelativePath(entry)), List.of(), List.of()));
-        Path kept = write(classesOutput.resolve(PUBLISHED), new byte[] {1});
+        Path kept = write(OutputFile.PUBLISHED_INDEX.in(classesOutput), new byte[] {1});
 
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> CompilationOutputs.prepare(request()));
@@ -369,16 +355,16 @@ class CompilationOutputsTest {
      */
     @Test
     void leavesAFileThatASymbolicLinkInsideItsRootTakesOutOfIt() throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE, "fx/DocsGraph.java"));
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE, UnitFiles.DOCS_GRAPH_SOURCE));
         CompilationOutputs.prepare(request());
         Path linkedSources = Files.createDirectories(project.resolve("outside/sources"));
         Path source = write(linkedSources.resolve("Old_.java"), new byte[] {1});
         SymbolicLinks.create(processorSourcesOutput.resolve("fx"), linkedSources);
         Path linkedMeta = Files.createDirectories(project.resolve("outside/meta/graphmaquina"));
         Path index = write(linkedMeta.resolve("exports.json"), new byte[] {2});
-        SymbolicLinks.create(classesOutput.resolve("META-INF"), linkedMeta.getParent());
-        ManifestCodec.writeProcessorInventory(workDirectory.resolve("processor-inventory.json"),
-                List.of(new TypeName("fx.Old_")));
+        SymbolicLinks.create(Folder.METADATA.in(classesOutput).getParent(), linkedMeta.getParent());
+        ManifestCodec.writeProcessorInventory(OutputFile.PROCESSOR_INVENTORY.in(workDirectory),
+                List.of(UnitFiles.OLD));
 
         CompilationOutputs.prepare(request());
 
@@ -392,18 +378,18 @@ class CompilationOutputsTest {
      */
     @Test
     void prunesNoDirectoryThatASymbolicLinkTakesOutOfItsRoot() throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE));
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
         Path inside = Files.createDirectories(classesOutput.resolve("inside"));
-        write(inside.resolve("x.class"), new byte[] {1});
-        Path outside = Files.createDirectories(project.resolve("outside"));
+        Path binary = write(inside.resolve("x.class"), new byte[] {1});
+        Path outside = Files.createDirectories(Folder.OUTSIDE.in(project));
         Path back = SymbolicLinks.create(outside.resolve("back"), inside);
         SymbolicLinks.create(classesOutput.resolve("out"), outside);
-        ManifestCodec.writeOwned(workDirectory.resolve(INVENTORY),
+        ManifestCodec.writeOwned(OutputFile.OWNED_OUTPUTS.in(workDirectory),
                 new OwnedOutputs(2, List.of(), List.of(new RelativePath("out/back/x.class")), List.of(), List.of()));
 
         CompilationOutputs.prepare(request());
 
-        assertFalse(Files.exists(inside.resolve("x.class")));
+        assertFalse(Files.exists(binary));
         assertTrue(Files.isSymbolicLink(back));
     }
 
@@ -415,15 +401,16 @@ class CompilationOutputsTest {
     @ParameterizedTest
     @ValueSource(strings = {"prepare", "complete"})
     void refusesAManifestWhoseProcessorInventoryNoPathCanSpell(String step) throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE));
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
         CompilationOutputs.prepare(request());
         writeProvisionalIndex();
-        Path manifest = workDirectory.resolve("annotation-manifest.json");
-        String inventory = workDirectory.resolve("processor-inventory.json").toString()
-                .replace("processor-inventory.json", "processor-inventory\u0000.json");
+        Path manifest = OutputFile.ANNOTATION_MANIFEST.in(workDirectory);
+        String inventory = OutputFile.PROCESSOR_INVENTORY.in(workDirectory).toString()
+                .replace(OutputFile.PROCESSOR_INVENTORY.toString(), "processor-inventory\u0000.json");
         Files.writeString(manifest, Files.readString(manifest, StandardCharsets.UTF_8)
-                .replace("processor-inventory.json", "processor-inventory\\u0000.json"), StandardCharsets.UTF_8);
-        byte[] pending = Files.readAllBytes(workDirectory.resolve(PENDING_INVENTORY));
+                .replace(OutputFile.PROCESSOR_INVENTORY.toString(), "processor-inventory\\u0000.json"),
+                StandardCharsets.UTF_8);
+        byte[] pending = Files.readAllBytes(OutputFile.PENDING_OWNED_OUTPUTS.in(workDirectory));
 
         Exception failure = assertThrows(Exception.class, () -> {
             if (step.equals("prepare")) {
@@ -436,24 +423,24 @@ class CompilationOutputsTest {
         CodegenException refusal = assertInstanceOf(CodegenException.class, failure);
         assertEquals(DiagnosticCode.SG602, refusal.code());
         assertEquals("processor inventory '" + inventory + "' is not a path in " + manifest, refusal.getMessage());
-        assertArrayEquals(pending, Files.readAllBytes(workDirectory.resolve(PENDING_INVENTORY)));
-        assertTrue(Files.exists(classesOutput.resolve(PENDING)));
+        assertArrayEquals(pending, Files.readAllBytes(OutputFile.PENDING_OWNED_OUTPUTS.in(workDirectory)));
+        assertTrue(Files.exists(OutputFile.PENDING_INDEX.in(classesOutput)));
     }
 
     @Test
     void refusesToCompleteACompilationThatWasNeverPrepared() throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE));
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
 
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> CompilationOutputs.complete(request()));
 
         assertEquals(DiagnosticCode.SG602, failure.code());
-        assertTrue(failure.getMessage().contains(PENDING_INVENTORY), failure.getMessage());
+        assertTrue(failure.getMessage().contains(OutputFile.PENDING_OWNED_OUTPUTS.toString()), failure.getMessage());
     }
 
     @Test
     void refusesToCompleteACompilationWhoseProvisionalIndexIsMissing() throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE));
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
         CompilationOutputs.prepare(request());
 
         CodegenException failure =
@@ -465,9 +452,9 @@ class CompilationOutputsTest {
 
     @Test
     void refusesToCompleteACompilationPreparedForAnotherGeneration() throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE));
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
         CompilationOutputs.prepare(request());
-        writeManifest(List.of(CARRIER_SOURCE, "fx/DocsGraph.java"));
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE, UnitFiles.DOCS_GRAPH_SOURCE));
 
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> CompilationOutputs.complete(request()));
@@ -478,30 +465,30 @@ class CompilationOutputsTest {
 
     @Test
     void sealsTheInventoryOfWhatTheCompilationProducedAndRetiresTheCarrier() throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE, "fx/DocsGraph.java"));
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE, UnitFiles.DOCS_GRAPH_SOURCE));
         CompilationOutputs.prepare(request());
         compileOwnedAndManualSources();
         byte[] index = writeProvisionalIndex();
-        writeProcessorInventory(List.of("fx.Docs_"));
+        writeProcessorInventory(List.of(Fx.DOCS_COMPANION));
 
         CompilationOutputs.complete(request());
 
-        OwnedOutputs owned = ManifestCodec.readOwned(workDirectory.resolve(INVENTORY));
-        assertEquals(List.of(new RelativePath("fx/Docs_.java")), owned.sources());
-        assertEquals(new TreeSet<>(List.of(new RelativePath("fx/DocsGraph.class"),
-                new RelativePath("fx/DocsGraph$Transition.class"), new RelativePath("fx/Docs_.class"))),
+        OwnedOutputs owned = ManifestCodec.readOwned(OutputFile.OWNED_OUTPUTS.in(workDirectory));
+        assertEquals(List.of(UnitFiles.COMPANION_SOURCE), owned.sources());
+        assertEquals(new TreeSet<>(List.of(UnitFiles.DOCS_GRAPH_CLASS,
+                UnitFiles.TRANSITION_CLASS, UnitFiles.COMPANION_CLASS)),
                 new TreeSet<>(owned.binaries()));
-        assertEquals(List.of(new RelativePath(PUBLISHED)), owned.resources());
-        assertEquals(List.of(new RelativePath(CARRIER_BINARY)), owned.excludedBinaries());
+        assertEquals(List.of(OutputFile.PUBLISHED_INDEX.path()), owned.resources());
+        assertEquals(List.of(UnitFiles.CARRIER_CLASS), owned.excludedBinaries());
 
-        assertFalse(Files.exists(classesOutput.resolve(CARRIER_BINARY)));
+        assertFalse(Files.exists(UnitFiles.CARRIER_CLASS.under(classesOutput)));
         assertFalse(Files.exists(classesOutput.resolve("io/github/graphmaquina")));
-        assertTrue(Files.isRegularFile(classesOutput.resolve("fx/Manual.class")));
-        assertTrue(Files.isRegularFile(classesOutput.resolve("fx/DocsGraph$Manual.class")));
-        assertArrayEquals(index, Files.readAllBytes(classesOutput.resolve(PUBLISHED)));
-        assertFalse(Files.exists(classesOutput.resolve(PENDING)));
-        assertFalse(Files.exists(workDirectory.resolve(PENDING_INVENTORY)));
-        assertEquals(List.of("annotation-manifest.json", INVENTORY, "processor-inventory.json"),
+        assertTrue(Files.isRegularFile(UnitFiles.MANUAL_CLASS.under(classesOutput)));
+        assertTrue(Files.isRegularFile(UnitFiles.NAMED_ALIKE_CLASS.under(classesOutput)));
+        assertArrayEquals(index, Files.readAllBytes(OutputFile.PUBLISHED_INDEX.in(classesOutput)));
+        assertFalse(Files.exists(OutputFile.PENDING_INDEX.in(classesOutput)));
+        assertFalse(Files.exists(OutputFile.PENDING_OWNED_OUTPUTS.in(workDirectory)));
+        assertEquals(List.of("annotation-manifest.json", "owned-outputs.json", "processor-inventory.json"),
                 sorted(names(workDirectory)));
     }
 
@@ -512,13 +499,13 @@ class CompilationOutputsTest {
      */
     @Test
     void refusesToCompleteWhenASymbolicLinkTakesTheIndexOutOfTheClassOutput() throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE, "fx/DocsGraph.java"));
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE, UnitFiles.DOCS_GRAPH_SOURCE));
         CompilationOutputs.prepare(request());
         compileOwnedAndManualSources();
-        Path outside = Files.createDirectories(project.resolve("outside"));
-        SymbolicLinks.create(classesOutput.resolve("META-INF"), outside);
+        Path outside = Files.createDirectories(Folder.OUTSIDE.in(project));
+        SymbolicLinks.create(Folder.METADATA.in(classesOutput).getParent(), outside);
         byte[] index = writeProvisionalIndex();
-        writeProcessorInventory(List.of("fx.Docs_"));
+        writeProcessorInventory(List.of(Fx.DOCS_COMPANION));
 
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> CompilationOutputs.complete(request()));
@@ -526,31 +513,31 @@ class CompilationOutputsTest {
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertArrayEquals(index, Files.readAllBytes(outside.resolve("graphmaquina/pending-exports.json")));
         assertFalse(Files.exists(outside.resolve("graphmaquina/exports.json")));
-        assertTrue(Files.isRegularFile(classesOutput.resolve(CARRIER_BINARY)));
-        assertTrue(Files.isRegularFile(workDirectory.resolve(PENDING_INVENTORY)));
+        assertTrue(Files.isRegularFile(UnitFiles.CARRIER_CLASS.under(classesOutput)));
+        assertTrue(Files.isRegularFile(OutputFile.PENDING_OWNED_OUTPUTS.in(workDirectory)));
     }
 
     @Test
     void refusesAClassOutputThatCarriesNoBinaryOfItsOwnCarrier() throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE, "fx/DocsGraph.java"));
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE, UnitFiles.DOCS_GRAPH_SOURCE));
         CompilationOutputs.prepare(request());
-        compileOwnedAndManualSources(List.of("-g:none"));
+        compileOwnedAndManualSources(List.of(new JavacOption("-g:none")));
         byte[] index = writeProvisionalIndex();
-        writeProcessorInventory(List.of("fx.Docs_"));
+        writeProcessorInventory(List.of(Fx.DOCS_COMPANION));
 
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> CompilationOutputs.complete(request()));
 
         assertEquals(DiagnosticCode.SG602, failure.code());
-        assertTrue(failure.getMessage().contains(CARRIER), failure.getMessage());
+        assertTrue(failure.getMessage().contains(UnitFiles.CARRIER.value()), failure.getMessage());
         assertTrue(failure.getMessage().contains("-g:none"), failure.getMessage());
-        assertFalse(Files.exists(classesOutput.resolve(PUBLISHED)));
-        assertFalse(Files.exists(workDirectory.resolve(INVENTORY)));
-        assertTrue(Files.isRegularFile(workDirectory.resolve(PENDING_INVENTORY)));
-        assertTrue(Files.isRegularFile(classesOutput.resolve(CARRIER_BINARY)));
-        assertTrue(Files.isRegularFile(classesOutput.resolve("fx/DocsGraph.class")));
-        assertTrue(Files.isRegularFile(classesOutput.resolve("fx/Manual.class")));
-        assertArrayEquals(index, Files.readAllBytes(classesOutput.resolve(PENDING)));
+        assertFalse(Files.exists(OutputFile.PUBLISHED_INDEX.in(classesOutput)));
+        assertFalse(Files.exists(OutputFile.OWNED_OUTPUTS.in(workDirectory)));
+        assertTrue(Files.isRegularFile(OutputFile.PENDING_OWNED_OUTPUTS.in(workDirectory)));
+        assertTrue(Files.isRegularFile(UnitFiles.CARRIER_CLASS.under(classesOutput)));
+        assertTrue(Files.isRegularFile(UnitFiles.DOCS_GRAPH_CLASS.under(classesOutput)));
+        assertTrue(Files.isRegularFile(UnitFiles.MANUAL_CLASS.under(classesOutput)));
+        assertArrayEquals(index, Files.readAllBytes(OutputFile.PENDING_INDEX.in(classesOutput)));
     }
 
     /**
@@ -559,11 +546,11 @@ class CompilationOutputsTest {
      */
     @Test
     void namesEveryDebugSettingThatLeavesTheSourceFileAttributeOut() throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE, "fx/DocsGraph.java"));
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE, UnitFiles.DOCS_GRAPH_SOURCE));
         CompilationOutputs.prepare(request());
-        compileOwnedAndManualSources(List.of("-g:lines,vars"));
+        compileOwnedAndManualSources(List.of(new JavacOption("-g:lines,vars")));
         writeProvisionalIndex();
-        writeProcessorInventory(List.of("fx.Docs_"));
+        writeProcessorInventory(List.of(Fx.DOCS_COMPANION));
 
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> CompilationOutputs.complete(request()));
@@ -579,37 +566,37 @@ class CompilationOutputsTest {
      */
     @Test
     void retiresAnInterruptedCompilationWithoutReadingClassFilesItCannotOwn() throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE, "fx/DocsGraph.java"));
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE, UnitFiles.DOCS_GRAPH_SOURCE));
         CompilationOutputs.prepare(request());
         compileOwnedAndManualSources();
-        Path unrelated = classesOutput.resolve("fx/Manual.class");
+        Path unrelated = UnitFiles.MANUAL_CLASS.under(classesOutput);
         byte[] truncated = Arrays.copyOf(Files.readAllBytes(unrelated), 30);
         Files.write(unrelated, truncated);
 
         CompilationOutputs.prepare(request());
 
-        assertFalse(Files.exists(classesOutput.resolve(CARRIER_BINARY)));
-        assertFalse(Files.exists(classesOutput.resolve("fx/DocsGraph.class")));
-        assertFalse(Files.exists(classesOutput.resolve("fx/DocsGraph$Transition.class")));
+        assertFalse(Files.exists(UnitFiles.CARRIER_CLASS.under(classesOutput)));
+        assertFalse(Files.exists(UnitFiles.DOCS_GRAPH_CLASS.under(classesOutput)));
+        assertFalse(Files.exists(UnitFiles.TRANSITION_CLASS.under(classesOutput)));
         assertArrayEquals(truncated, Files.readAllBytes(unrelated));
     }
 
     /** A resource that merely ends in {@code .class}, as Maven may copy into the class output, is never read. */
     @Test
     void sealsTheInventoryWithoutReadingAResourceNamedLikeAClassFile() throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE, "fx/DocsGraph.java"));
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE, UnitFiles.DOCS_GRAPH_SOURCE));
         CompilationOutputs.prepare(request());
         compileOwnedAndManualSources();
         byte[] text = "plain text fixture\n".getBytes(StandardCharsets.UTF_8);
         Path resource = write(classesOutput.resolve("samples/legacy.class"), text);
         writeProvisionalIndex();
-        writeProcessorInventory(List.of("fx.Docs_"));
+        writeProcessorInventory(List.of(Fx.DOCS_COMPANION));
 
         CompilationOutputs.complete(request());
 
-        assertEquals(new TreeSet<>(List.of(new RelativePath("fx/DocsGraph.class"),
-                new RelativePath("fx/DocsGraph$Transition.class"), new RelativePath("fx/Docs_.class"))),
-                new TreeSet<>(ManifestCodec.readOwned(workDirectory.resolve(INVENTORY)).binaries()));
+        assertEquals(new TreeSet<>(List.of(UnitFiles.DOCS_GRAPH_CLASS,
+                UnitFiles.TRANSITION_CLASS, UnitFiles.COMPANION_CLASS)),
+                new TreeSet<>(ManifestCodec.readOwned(OutputFile.OWNED_OUTPUTS.in(workDirectory)).binaries()));
         assertArrayEquals(text, Files.readAllBytes(resource));
     }
 
@@ -619,20 +606,20 @@ class CompilationOutputsTest {
      */
     @Test
     void retiresTheClassFilesAnInterruptedCompilationLeftBehind() throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE, "fx/DocsGraph.java"));
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE, UnitFiles.DOCS_GRAPH_SOURCE));
         CompilationOutputs.prepare(request());
         compileOwnedAndManualSources();
-        byte[] manualBytes = Files.readAllBytes(classesOutput.resolve("fx/Manual.class"));
-        byte[] namedAlikeBytes = Files.readAllBytes(classesOutput.resolve("fx/DocsGraph$Manual.class"));
+        byte[] manualBytes = Files.readAllBytes(UnitFiles.MANUAL_CLASS.under(classesOutput));
+        byte[] namedAlikeBytes = Files.readAllBytes(UnitFiles.NAMED_ALIKE_CLASS.under(classesOutput));
 
         CompilationOutputs.prepare(request());
 
-        assertFalse(Files.exists(classesOutput.resolve(CARRIER_BINARY)), "the carrier of an interrupted cycle");
+        assertFalse(Files.exists(UnitFiles.CARRIER_CLASS.under(classesOutput)), "the carrier of an interrupted cycle");
         assertFalse(Files.exists(classesOutput.resolve("io/github/graphmaquina")));
-        assertFalse(Files.exists(classesOutput.resolve("fx/DocsGraph.class")));
-        assertFalse(Files.exists(classesOutput.resolve("fx/DocsGraph$Transition.class")));
-        assertArrayEquals(manualBytes, Files.readAllBytes(classesOutput.resolve("fx/Manual.class")));
-        assertArrayEquals(namedAlikeBytes, Files.readAllBytes(classesOutput.resolve("fx/DocsGraph$Manual.class")));
+        assertFalse(Files.exists(UnitFiles.DOCS_GRAPH_CLASS.under(classesOutput)));
+        assertFalse(Files.exists(UnitFiles.TRANSITION_CLASS.under(classesOutput)));
+        assertArrayEquals(manualBytes, Files.readAllBytes(UnitFiles.MANUAL_CLASS.under(classesOutput)));
+        assertArrayEquals(namedAlikeBytes, Files.readAllBytes(UnitFiles.NAMED_ALIKE_CLASS.under(classesOutput)));
     }
 
     /**
@@ -643,17 +630,19 @@ class CompilationOutputsTest {
      */
     @Test
     void keepsAFileOfTheProcessorSourceOutputNamedLikeASourceAnInterruptedGenerationOwned() throws IOException {
-        generate(request(), List.of(CARRIER, "fx.OldRefs"));
+        TypeName earlier = new TypeName("fx.OldRefs");
+        TypeName later = new TypeName("fx.NewRefs");
+        generate(request(), List.of(UnitFiles.CARRIER, earlier));
         CompilationOutputs.prepare(request());
-        generate(request(), List.of(CARRIER, "fx.NewRefs"));
+        generate(request(), List.of(UnitFiles.CARRIER, later));
         byte[] foreign = "package fx;\nfinal class OldRefs { }\n".getBytes(StandardCharsets.UTF_8);
-        Path other = write(processorSourcesOutput.resolve("fx/OldRefs.java"), foreign);
+        Path other = write(SourceFiles.source(processorSourcesOutput, earlier), foreign);
 
         CompilationOutputs.prepare(request());
 
         assertArrayEquals(foreign, Files.readAllBytes(other));
-        assertFalse(Files.exists(sourcesOutput.resolve("fx/OldRefs.java")));
-        assertTrue(Files.isRegularFile(sourcesOutput.resolve("fx/NewRefs.java")));
+        assertFalse(Files.exists(SourceFiles.source(sourcesOutput, earlier)));
+        assertTrue(Files.isRegularFile(SourceFiles.source(sourcesOutput, later)));
     }
 
     /**
@@ -662,33 +651,31 @@ class CompilationOutputsTest {
      */
     @Test
     void retiresAProcessorSourceEvenWhenTheGenerationWritesASourceOfTheSamePath() throws IOException {
-        generate(request(), List.of(CARRIER, "fx.Docs_"));
-        ManifestCodec.writeOwned(workDirectory.resolve(INVENTORY),
-                new OwnedOutputs(2, List.of(new RelativePath("fx/Docs_.java")), List.of(),
-                List.of(new RelativePath(PUBLISHED)), List.of()));
-        Path stale = write(processorSourcesOutput.resolve("fx/Docs_.java"),
-                OutputRootsTest.companion("Docs_").getBytes(StandardCharsets.UTF_8));
+        generate(request(), List.of(UnitFiles.CARRIER, Fx.DOCS_COMPANION));
+        ManifestCodec.writeOwned(OutputFile.OWNED_OUTPUTS.in(workDirectory),
+                new OwnedOutputs(2, List.of(UnitFiles.COMPANION_SOURCE), List.of(),
+                List.of(OutputFile.PUBLISHED_INDEX.path()), List.of()));
+        Path stale = write(UnitFiles.COMPANION_SOURCE.under(processorSourcesOutput),
+                OutputRootsTest.companion(Fx.DOCS_COMPANION).getBytes(StandardCharsets.UTF_8));
 
         CompilationOutputs.prepare(request());
 
         assertFalse(Files.exists(stale));
-        assertTrue(Files.isRegularFile(sourcesOutput.resolve("fx/Docs_.java")));
+        assertTrue(Files.isRegularFile(UnitFiles.COMPANION_SOURCE.under(sourcesOutput)));
     }
 
     /** Where the two source outputs are one directory, a source of the generation there is its own and stays. */
     @Test
     void keepsTheGeneratedSourceWhereBothSourceOutputsAreOneDirectory() throws IOException {
-        GenerationRequest shared = new GenerationRequest(project, List.of(project.resolve("originals")),
-                SourceFiles.classpath(), sourcesOutput, sourcesOutput, classesOutput, workDirectory,
-                new CompilationId("fx:test:main"));
-        ManifestCodec.writeOwned(workDirectory.resolve(INVENTORY),
-                new OwnedOutputs(2, List.of(new RelativePath("fx/Docs_.java")), List.of(),
-                List.of(new RelativePath(PUBLISHED)), List.of()));
-        generate(shared, List.of(CARRIER, "fx.Docs_"));
+        GenerationRequest shared = requestWith(sourcesOutput);
+        ManifestCodec.writeOwned(OutputFile.OWNED_OUTPUTS.in(workDirectory),
+                new OwnedOutputs(2, List.of(UnitFiles.COMPANION_SOURCE), List.of(),
+                List.of(OutputFile.PUBLISHED_INDEX.path()), List.of()));
+        generate(shared, List.of(UnitFiles.CARRIER, Fx.DOCS_COMPANION));
 
         CompilationOutputs.prepare(shared);
 
-        assertTrue(Files.isRegularFile(sourcesOutput.resolve("fx/Docs_.java")));
+        assertTrue(Files.isRegularFile(UnitFiles.COMPANION_SOURCE.under(sourcesOutput)));
     }
 
     /**
@@ -705,17 +692,15 @@ class CompilationOutputsTest {
                 : SymbolicLinks.create(project.resolve("processor-alias"), sourcesOutput);
         assumeTrue(!alias.equals(sourcesOutput) && Files.isDirectory(alias) && Files.isSameFile(alias, sourcesOutput),
                 "only a case-insensitive volume finds a directory under another case");
-        GenerationRequest shared = new GenerationRequest(project, List.of(project.resolve("originals")),
-                SourceFiles.classpath(), sourcesOutput, alias, classesOutput, workDirectory,
-                new CompilationId("fx:test:main"));
-        ManifestCodec.writeOwned(workDirectory.resolve(INVENTORY),
-                new OwnedOutputs(2, List.of(new RelativePath("fx/Docs_.java")), List.of(),
-                List.of(new RelativePath(PUBLISHED)), List.of()));
-        generate(shared, List.of(CARRIER, "fx.Docs_"));
+        GenerationRequest shared = requestWith(alias);
+        ManifestCodec.writeOwned(OutputFile.OWNED_OUTPUTS.in(workDirectory),
+                new OwnedOutputs(2, List.of(UnitFiles.COMPANION_SOURCE), List.of(),
+                List.of(OutputFile.PUBLISHED_INDEX.path()), List.of()));
+        generate(shared, List.of(UnitFiles.CARRIER, Fx.DOCS_COMPANION));
 
         CompilationOutputs.prepare(shared);
 
-        assertTrue(Files.isRegularFile(sourcesOutput.resolve("fx/Docs_.java")));
+        assertTrue(Files.isRegularFile(UnitFiles.COMPANION_SOURCE.under(sourcesOutput)));
     }
 
     /**
@@ -726,19 +711,19 @@ class CompilationOutputsTest {
      */
     @Test
     void retiresWhatTheProcessorFirstGeneratedInAnInterruptedCompilation() throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE, "fx/DocsGraph.java"));
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE, UnitFiles.DOCS_GRAPH_SOURCE));
         CompilationOutputs.prepare(request());
         compileProcessorSources();
-        ManifestCodec.writeProcessorInventory(workDirectory.resolve("processor-inventory.json"),
-                List.of(new TypeName("fx.Old_")));
+        ManifestCodec.writeProcessorInventory(OutputFile.PROCESSOR_INVENTORY.in(workDirectory),
+                List.of(UnitFiles.OLD));
 
         CompilationOutputs.prepare(request());
 
-        assertFalse(Files.exists(processorSourcesOutput.resolve("fx/Old_.java")));
-        assertFalse(Files.exists(classesOutput.resolve("fx/Old_.class")));
-        assertFalse(Files.exists(classesOutput.resolve("fx/Old_$Builder.class")));
-        assertTrue(Files.isRegularFile(processorSourcesOutput.resolve("fx/Other_.java")));
-        assertTrue(Files.isRegularFile(classesOutput.resolve("fx/Other_.class")));
+        assertFalse(Files.exists(UnitFiles.OLD_SOURCE.under(processorSourcesOutput)));
+        assertFalse(Files.exists(UnitFiles.OLD_CLASS.under(classesOutput)));
+        assertFalse(Files.exists(UnitFiles.OLD_BUILDER_CLASS.under(classesOutput)));
+        assertTrue(Files.isRegularFile(UnitFiles.OTHER_SOURCE.under(processorSourcesOutput)));
+        assertTrue(Files.isRegularFile(UnitFiles.OTHER_CLASS.under(classesOutput)));
     }
 
     /**
@@ -753,10 +738,10 @@ class CompilationOutputsTest {
     @ValueSource(strings = {"missing", "half-written", "an exponent out of range", "NUL in a name", "a path",
         "an empty name", "a Windows path"})
     void retiresNothingThatOnlyAnUnusableProcessorInventoryWouldName(String inventory) throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE, "fx/DocsGraph.java"));
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE, UnitFiles.DOCS_GRAPH_SOURCE));
         CompilationOutputs.prepare(request());
         compileProcessorSources();
-        Path file = workDirectory.resolve("processor-inventory.json");
+        Path file = OutputFile.PROCESSOR_INVENTORY.in(workDirectory);
         switch (inventory) {
             case "missing" -> { }
             case "half-written" -> Files.writeString(file,
@@ -769,9 +754,9 @@ class CompilationOutputsTest {
 
         CompilationOutputs.prepare(request());
 
-        assertTrue(Files.isRegularFile(processorSourcesOutput.resolve("fx/Old_.java")));
-        assertTrue(Files.isRegularFile(classesOutput.resolve("fx/Old_.class")));
-        assertTrue(Files.isRegularFile(classesOutput.resolve("fx/Old_$Builder.class")));
+        assertTrue(Files.isRegularFile(UnitFiles.OLD_SOURCE.under(processorSourcesOutput)));
+        assertTrue(Files.isRegularFile(UnitFiles.OLD_CLASS.under(classesOutput)));
+        assertTrue(Files.isRegularFile(UnitFiles.OLD_BUILDER_CLASS.under(classesOutput)));
     }
 
     /**
@@ -781,21 +766,21 @@ class CompilationOutputsTest {
      */
     @Test
     void retiresATypeWhoseNameHoldsASupplementaryCharacterJavacKeeps() throws IOException {
-        String simpleName = "Tag" + Character.toString(0xE0001) + "_";
-        writeManifest(List.of(CARRIER_SOURCE, "fx/DocsGraph.java"));
+        TypeName companion = new TypeName("fx.Tag" + Character.toString(0xE0001) + "_");
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE, UnitFiles.DOCS_GRAPH_SOURCE));
         CompilationOutputs.prepare(request());
         List<Path> files = SourceFiles.write(processorSourcesOutput,
-                Map.of("fx." + simpleName, OutputRootsTest.companion(simpleName)));
+                Map.of(companion, OutputRootsTest.companion(companion)));
         SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, classesOutput);
         assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
-        assertTrue(Files.isRegularFile(classesOutput.resolve("fx/" + simpleName + ".class")));
-        ManifestCodec.writeProcessorInventory(workDirectory.resolve("processor-inventory.json"),
-                List.of(new TypeName("fx." + simpleName)));
+        assertTrue(Files.isRegularFile(SourceFiles.classFile(classesOutput, companion)));
+        ManifestCodec.writeProcessorInventory(OutputFile.PROCESSOR_INVENTORY.in(workDirectory),
+                List.of(companion));
 
         CompilationOutputs.prepare(request());
 
-        assertFalse(Files.exists(processorSourcesOutput.resolve("fx/" + simpleName + ".java")));
-        assertFalse(Files.exists(classesOutput.resolve("fx/" + simpleName + ".class")));
+        assertFalse(Files.exists(SourceFiles.source(processorSourcesOutput, companion)));
+        assertFalse(Files.exists(SourceFiles.classFile(classesOutput, companion)));
     }
 
     /**
@@ -805,17 +790,15 @@ class CompilationOutputsTest {
      */
     @Test
     void keepsTheGeneratedSourceThatTheProcessorInventoryOfAnInterruptedCompilationNames() throws IOException {
-        GenerationRequest shared = new GenerationRequest(project, List.of(project.resolve("originals")),
-                SourceFiles.classpath(), sourcesOutput, sourcesOutput, classesOutput, workDirectory,
-                new CompilationId("fx:test:main"));
-        generate(shared, List.of(CARRIER, "fx.Docs_"));
+        GenerationRequest shared = requestWith(sourcesOutput);
+        generate(shared, List.of(UnitFiles.CARRIER, Fx.DOCS_COMPANION));
         CompilationOutputs.prepare(shared);
-        ManifestCodec.writeProcessorInventory(workDirectory.resolve("processor-inventory.json"),
-                List.of(new TypeName("fx.Docs_")));
+        ManifestCodec.writeProcessorInventory(OutputFile.PROCESSOR_INVENTORY.in(workDirectory),
+                List.of(Fx.DOCS_COMPANION));
 
         CompilationOutputs.prepare(shared);
 
-        assertTrue(Files.isRegularFile(sourcesOutput.resolve("fx/Docs_.java")));
+        assertTrue(Files.isRegularFile(UnitFiles.COMPANION_SOURCE.under(sourcesOutput)));
     }
 
     /**
@@ -825,13 +808,13 @@ class CompilationOutputsTest {
      */
     @Test
     void readsNoProcessorInventoryAfterACompletedCycle() throws IOException {
-        writeManifest(List.of(CARRIER_SOURCE, "fx/DocsGraph.java"));
-        ManifestCodec.writeOwned(workDirectory.resolve(INVENTORY),
-                new OwnedOutputs(2, List.of(new RelativePath("fx/Docs_.java")), List.of(),
-                List.of(new RelativePath(PUBLISHED)), List.of()));
-        ManifestCodec.writeProcessorInventory(workDirectory.resolve("processor-inventory.json"),
-                List.of(new TypeName("fx.Docs_"), new TypeName("fx.Other_")));
-        Path other = write(processorSourcesOutput.resolve("fx/Other_.java"),
+        writeManifest(List.of(UnitFiles.CARRIER_SOURCE, UnitFiles.DOCS_GRAPH_SOURCE));
+        ManifestCodec.writeOwned(OutputFile.OWNED_OUTPUTS.in(workDirectory),
+                new OwnedOutputs(2, List.of(UnitFiles.COMPANION_SOURCE), List.of(),
+                List.of(OutputFile.PUBLISHED_INDEX.path()), List.of()));
+        ManifestCodec.writeProcessorInventory(OutputFile.PROCESSOR_INVENTORY.in(workDirectory),
+                List.of(Fx.DOCS_COMPANION, UnitFiles.OTHER));
+        Path other = write(UnitFiles.OTHER_SOURCE.under(processorSourcesOutput),
                 "package fx;\npublic final class Other_ { }\n".getBytes(StandardCharsets.UTF_8));
 
         CompilationOutputs.prepare(request());
@@ -841,34 +824,38 @@ class CompilationOutputsTest {
 
     /** The request every test runs against: five roots that share no parent but the temporary file system. */
     private GenerationRequest request() {
-        return new GenerationRequest(project, List.of(project.resolve("originals")), SourceFiles.classpath(),
-                sourcesOutput, processorSourcesOutput, classesOutput, workDirectory, new CompilationId("fx:test:main"));
+        return requestWith(processorSourcesOutput);
+    }
+
+    /** The same request, with the sources of the processor under {@code processorOutput}. */
+    private GenerationRequest requestWith(Path processorOutput) {
+        return new GenerationRequest(project, List.of(Folder.ORIGINALS.in(project)), SourceFiles.classpath(),
+                sourcesOutput, processorOutput, classesOutput, workDirectory, Fx.COMPILATION);
     }
 
     /** Writes the manifest of a compilation that owns {@code ownedSources}, as {@link #manifest} describes it. */
-    private void writeManifest(List<String> ownedSources) throws IOException {
-        ManifestCodec.writeCompile(workDirectory.resolve("annotation-manifest.json"), manifest(ownedSources));
+    private void writeManifest(List<RelativePath> ownedSources) throws IOException {
+        ManifestCodec.writeCompile(OutputFile.ANNOTATION_MANIFEST.in(workDirectory), manifest(ownedSources));
     }
 
     /** A manifest describing a compilation that owns {@code ownedSources} and writes its inventory in work. */
-    private CompileManifest manifest(List<String> ownedSources) {
-        ExportIndex local = new ExportIndex(2, ToolVersion.current(), new CompilationId("fx:test:main"),
+    private CompileManifest manifest(List<RelativePath> ownedSources) {
+        ExportIndex local = new ExportIndex(2, ToolVersion.current(), Fx.COMPILATION,
                 new GenerationModel(List.of(), List.of()), List.of());
         return new CompileManifest(2, ToolVersion.current(), local, List.of(),
-                workDirectory.resolve("processor-inventory.json"),
-                ownedSources.stream().map(RelativePath::new).toList());
+                OutputFile.PROCESSOR_INVENTORY.in(workDirectory), ownedSources);
     }
 
     /**
      * Publishes, as the generator does, a generation that writes a source for each of {@code types} and owns them:
      * the sources the previous generation owned are retired from the generated source output first.
      */
-    private void generate(GenerationRequest request, List<String> types) throws IOException {
+    private void generate(GenerationRequest request, List<TypeName> types) throws IOException {
         List<GeneratedSource> sources = new ArrayList<>();
-        List<String> owned = new ArrayList<>();
-        for (String type : types) {
-            sources.add(new GeneratedSource(new TypeName(type), "// " + type + "\n"));
-            owned.add(type.replace('.', '/') + ".java");
+        List<RelativePath> owned = new ArrayList<>();
+        for (TypeName type : types) {
+            sources.add(new GeneratedSource(type, "// " + type + "\n"));
+            owned.add(RelativePath.of(SourceFiles.source(Path.of(""), type)));
         }
         GenerationOutput.publish(request, sources, manifest(owned), List.of());
     }
@@ -879,7 +866,7 @@ class CompilationOutputsTest {
      */
     private void compileProcessorSources() {
         List<Path> files = SourceFiles.write(processorSourcesOutput, Map.of(
-                "fx.Old_", """
+                UnitFiles.OLD, """
                         package fx;
                         @io.github.graphmaquina.annotation.internal.GeneratedCompanion
                         public final class Old_ {
@@ -887,7 +874,7 @@ class CompilationOutputsTest {
                             public static final class Builder { }
                         }
                         """,
-                "fx.Other_", """
+                UnitFiles.OTHER, """
                         package fx;
                         public final class Other_ { }
                         """));
@@ -918,30 +905,30 @@ class CompilationOutputsTest {
     }
 
     /** The same, under {@code options} of the build's own choosing, such as a debug setting. */
-    private void compileOwnedAndManualSources(List<String> options) {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocsGraph", """
+    private void compileOwnedAndManualSources(List<JavacOption> options) {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Fx.DOCS_GRAPH, """
                 package fx;
                 public class DocsGraph {
                     public static class Transition { }
                 }
                 """);
-        sources.put(CARRIER, """
+        sources.put(UnitFiles.CARRIER, """
                 package io.github.graphmaquina.generated.bootstrap;
                 public final class GraphCompilation0123456789abcdef {
                     private GraphCompilation0123456789abcdef() { }
                 }
                 """);
-        sources.put("fx.Manual", """
+        sources.put(new TypeName("fx.Manual"), """
                 package fx;
                 public class Manual { }
                 """);
-        sources.put("fx.DocsGraph$Manual", """
+        sources.put(new TypeName("fx.DocsGraph$Manual"), """
                 package fx;
                 public class DocsGraph$Manual { }
                 """);
-        List<Path> files = SourceFiles.write(project.resolve("originals"), sources);
-        Map<String, String> generated = Map.of("fx.Docs_", """
+        List<Path> files = SourceFiles.write(Folder.ORIGINALS.in(project), sources);
+        Map<TypeName, String> generated = Map.of(Fx.DOCS_COMPANION, """
                 package fx;
                 public class Docs_ { }
                 """);
@@ -951,21 +938,27 @@ class CompilationOutputsTest {
         assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
     }
 
+    /** An inventory whose list {@code list} holds {@code entry} alone, and no other list anything. */
+    private static OwnedOutputs inventory(String list, RelativePath entry) {
+        List<RelativePath> claimed = List.of(entry);
+        return new OwnedOutputs(2, list.equals("sources") ? claimed : List.of(),
+                list.equals("binaries") ? claimed : List.of(), List.of(),
+                list.equals("excludedBinaries") ? claimed : List.of());
+    }
+
     /**
-     * Writes the state an interrupted cycle left, in which {@code file} holds {@code entry}: {@code inventory} as the
-     * inventory or as the pending one, or the manifest with the entry among its owned sources.
+     * Writes the state an interrupted cycle left, in which {@code file}, of the work directory, holds {@code entry}:
+     * {@code inventory} as the inventory or as the pending one, or the manifest with the entry among its owned sources.
      */
-    private void writeTheInterruptedCycle(String file, OwnedOutputs inventory, String entry, Path manifest,
-            Path pending) throws IOException {
-        if (file.equals(INVENTORY)) {
-            ManifestCodec.writeOwned(workDirectory.resolve(INVENTORY), inventory);
-            ManifestCodec.writeOwned(pending, new OwnedOutputs(2, List.of(), List.of(), List.of(), List.of()));
-        } else if (file.equals(PENDING_INVENTORY)) {
-            ManifestCodec.writeOwned(pending, inventory);
+    private void writeTheInterruptedCycle(Path file, OwnedOutputs inventory, String entry) throws IOException {
+        Path written = workDirectory.resolve(file);
+        Path pending = OutputFile.PENDING_OWNED_OUTPUTS.in(workDirectory);
+        ManifestCodec.writeOwned(pending, new OwnedOutputs(2, List.of(), List.of(), List.of(), List.of()));
+        if (written.equals(OutputFile.ANNOTATION_MANIFEST.in(workDirectory))) {
+            Files.writeString(written, Files.readString(written).replace("\"" + UnitFiles.CARRIER_SOURCE + "\"",
+                    "\"" + UnitFiles.CARRIER_SOURCE + "\", \"" + entry + "\""));
         } else {
-            Files.writeString(manifest, Files.readString(manifest).replace("\"" + CARRIER_SOURCE + "\"",
-                    "\"" + CARRIER_SOURCE + "\", \"" + entry + "\""));
-            ManifestCodec.writeOwned(pending, new OwnedOutputs(2, List.of(), List.of(), List.of(), List.of()));
+            ManifestCodec.writeOwned(written, inventory);
         }
     }
 
@@ -977,28 +970,28 @@ class CompilationOutputsTest {
             throws IOException {
         TypeName invalid = new TypeName(Map.of("NUL in a name", "fx.Old_\u0000", "a path", "../outside/Victim",
                 "an empty name", "", "a Windows path", "C:\\x").get(inventory));
-        ManifestCodec.writeProcessorInventory(file, List.of(new TypeName("fx.Old_"), invalid));
+        ManifestCodec.writeProcessorInventory(file, List.of(UnitFiles.OLD, invalid));
     }
 
     /** The provisional index the processor writes through the Filer, and the bytes it must be promoted with. */
     private byte[] writeProvisionalIndex() throws IOException {
-        Path pending = classesOutput.resolve(PENDING);
+        Path pending = OutputFile.PENDING_INDEX.in(classesOutput);
         Files.createDirectories(pending.getParent());
-        ManifestCodec.writeExports(pending, new ExportIndex(2, ToolVersion.current(), new CompilationId("fx:test:main"),
+        ManifestCodec.writeExports(pending, new ExportIndex(2, ToolVersion.current(), Fx.COMPILATION,
                 new GenerationModel(List.of(), List.of()), List.of()));
         return Files.readAllBytes(pending);
     }
 
     /** The inventory the processor writes at the absolute path the manifest names. */
-    private void writeProcessorInventory(List<String> generatedTypes) throws IOException {
+    private void writeProcessorInventory(List<TypeName> generatedTypes) throws IOException {
         StringBuilder json = new StringBuilder("{\n  \"schemaVersion\": 2,\n  \"generatedTypes\": [");
         String separator = "\n    ";
-        for (String name : generatedTypes) {
+        for (TypeName name : generatedTypes) {
             json.append(separator).append('"').append(name).append('"');
             separator = ",\n    ";
         }
         json.append(generatedTypes.isEmpty() ? "]\n}\n" : "\n  ]\n}\n");
-        Files.writeString(workDirectory.resolve("processor-inventory.json"), json.toString(),
+        Files.writeString(OutputFile.PROCESSOR_INVENTORY.in(workDirectory), json.toString(),
                 StandardCharsets.UTF_8);
     }
 
