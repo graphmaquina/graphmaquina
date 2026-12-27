@@ -27,9 +27,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.converter.ConvertWith;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /** A retained action context cannot enlarge the log after phase 2 has fixed the changes it will write. */
 class CommitCascadeTest {
@@ -37,10 +38,15 @@ class CommitCascadeTest {
     /** The callback of the commit that tries to stage a hop. */
     private enum CommitCallback { GETTER, SETTER }
 
+    /** Each callback of the commit, with each method that cascades. */
+    static Stream<Arguments> callbacksThatCascade() {
+        return Stream.of(CommitCallback.values()).flatMap((CommitCallback callback) ->
+                Stream.of(CascadeCall.values()).map((CascadeCall cascade) -> Arguments.of(callback, cascade)));
+    }
+
     @ParameterizedTest
-    @CsvSource({"getter,single", "getter,all", "setter,single", "setter,all"})
-    void aCommitCallbackCannotStageAnotherHop(@ConvertWith(EnumArgument.class) CommitCallback callback,
-                                              @ConvertWith(EnumArgument.class) CascadeCall cascade) {
+    @MethodSource("callbacksThatCascade")
+    void aCommitCallbackCannotStageAnotherHop(CommitCallback callback, CascadeCall cascade) {
         Doc root = ROOT.doc(DRAFT);
         Doc child = CHILD.doc(DRAFT);
         AtomicReference<Optional<TransitionContext<Doc, DocStatus, DocTransition>>> retained =

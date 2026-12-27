@@ -45,10 +45,11 @@ import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.converter.ConvertWith;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The lines of an eligibility check when the backend that writes them throws, read through {@code java.util.logging}
@@ -256,15 +257,20 @@ class EligibilityLogBackendTest {
         }
     }
 
+    /** Each line whose logging breaks, with the doc that is checked and how many lines are logged up to that one. */
+    static Stream<Arguments> brokenLines() {
+        return Stream.of(Arguments.of(LogMark.START, TitledDoc.D1, 1), Arguments.of(LogMark.GUARD, TitledDoc.D1, 3),
+                Arguments.of(LogMark.END, TitledDoc.D1, 4), Arguments.of(LogMark.FAILED, TitledDoc.D3, 3));
+    }
+
     /**
      * An Error of the backend ends the check with that very Error, on its start line, on the line of its guard, on
      * its verdict line and on the failed line of a check that throws; the lines logged up to it stay, and none
      * follows it.
      */
     @ParameterizedTest
-    @CsvSource({"start, d1, 1", "guard, d1, 3", "end, d1, 4", "failed, d3, 3"})
-    void aBackendErrorPropagatesAsItself(@ConvertWith(EnumArgument.class) LogMark line,
-                                         @ConvertWith(EnumArgument.class) TitledDoc doc, int logged) {
+    @MethodSource("brokenLines")
+    void aBackendErrorPropagatesAsItself(LogMark line, TitledDoc doc, int logged) {
         Fatal broken = new Fatal(HANDLER_INVARIANT);
         Handler failing = handler((LogRecord record) -> {
             if (line.isIn(record)) {

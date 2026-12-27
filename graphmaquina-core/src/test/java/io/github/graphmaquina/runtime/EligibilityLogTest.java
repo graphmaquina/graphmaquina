@@ -51,12 +51,13 @@ import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.converter.ConvertWith;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The lines an eligibility check logs on the runtime logger, read through {@code java.util.logging}: at {@code FINE} a
@@ -174,9 +175,15 @@ class EligibilityLogTest {
                 logged(Level.FINE, TitledDoc.D1, PUBLISH));
     }
 
+    /** A check that admits its edge, one that a guard refuses, and one that finds no edge. */
+    static Stream<Arguments> checksThatAnswer() {
+        return Stream.of(Arguments.of(TitledDoc.D1, SUBMIT), Arguments.of(TitledDoc.D2, SUBMIT),
+                Arguments.of(TitledDoc.D1, PUBLISH));
+    }
+
     @ParameterizedTest
-    @CsvSource({"d1, SUBMIT", "d2, SUBMIT", "d1, PUBLISH"})
-    void traceLinesUseTheCheckPrefix(@ConvertWith(EnumArgument.class) TitledDoc doc, DocTransition id) {
+    @MethodSource("checksThatAnswer")
+    void traceLinesUseTheCheckPrefix(TitledDoc doc, DocTransition id) {
         List<String> trace = logged(Level.FINER, doc, id).stream()
                 .filter((String line) -> line.startsWith("FINER ")).toList();
         assertFalse(trace.isEmpty());

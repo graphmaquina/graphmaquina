@@ -40,13 +40,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.Getter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.converter.ConvertWith;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The engine names the states and identifiers of the application's enums by {@code name()} in the aborts, the commit
@@ -186,11 +187,15 @@ class UnprintableConstantTest {
         return kind == Thrown.ERROR ? new AssertionError(message) : new IllegalStateException(message);
     }
 
+    /** Every way in which the peers fail, with each thing that the {@code toString()} of a stage throws. */
+    static Stream<Arguments> unprintableCascades() {
+        return Stream.of(Scenario.values()).flatMap((Scenario cascade) ->
+                Stream.of(Thrown.values()).map((Thrown kind) -> Arguments.of(cascade, kind)));
+    }
+
     @ParameterizedTest
-    @CsvSource({"cascade, runtime", "cascade, error", "collect, runtime", "collect, error", "aggregate, runtime",
-            "aggregate, error"})
-    void aCascadeThatFailsWhileNoStageCanBePrintedStillPoisonsTheCall(
-            @ConvertWith(EnumArgument.class) Scenario cascade, @ConvertWith(EnumArgument.class) Thrown kind) {
+    @MethodSource("unprintableCascades")
+    void aCascadeThatFailsWhileNoStageCanBePrintedStillPoisonsTheCall(Scenario cascade, Thrown kind) {
         Paper root = new Paper(ROOT.id(), Stage.DRAFT);
         Paper good = new Paper(GOOD.id(), Stage.REVIEW);
         Paper failing = new Paper(FAILING.id(), Stage.REVIEW);
@@ -226,9 +231,8 @@ class UnprintableConstantTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"runtime", "error"})
-    void aRootStepThatFailsWhileNoStageCanBePrintedEndsAsAFailureTheObserversHear(
-            @ConvertWith(EnumArgument.class) Thrown kind) {
+    @EnumSource
+    void aRootStepThatFailsWhileNoStageCanBePrintedEndsAsAFailureTheObserversHear(Thrown kind) {
         Paper root = new Paper(ROOT.id(), Stage.DRAFT);
         IllegalArgumentException guardFailure = new IllegalArgumentException(GUARD_FAILED);
         GraphDefinition<Paper, Stage, Move> graph = paperStates()

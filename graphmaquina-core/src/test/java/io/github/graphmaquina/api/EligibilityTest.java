@@ -12,10 +12,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.name.GuardName;
+import java.util.EnumSet;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Contracts of the eligibility result: the invariants of the ineligible variant, which repeat those of a rejection,
@@ -50,8 +52,13 @@ class EligibilityTest {
         assertEquals("a GUARD rejection names the guard that rejected", refused.getMessage());
     }
 
+    /** Every kind of rejection but the one that names a guard. */
+    static Set<RejectionKind> kindsWithoutAGuard() {
+        return EnumSet.complementOf(EnumSet.of(RejectionKind.GUARD));
+    }
+
     @ParameterizedTest
-    @EnumSource(value = RejectionKind.class, names = "GUARD", mode = EnumSource.Mode.EXCLUDE)
+    @MethodSource("kindsWithoutAGuard")
     void onlyAGuardRejectionCarriesAGuard(RejectionKind kind) {
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                 () -> new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, NEEDS_REVIEW, kind,
@@ -69,7 +76,7 @@ class EligibilityTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = RejectionKind.class, names = "GUARD", mode = EnumSource.Mode.EXCLUDE)
+    @MethodSource("kindsWithoutAGuard")
     void everyOtherKindIsIneligibleWithoutAGuard(RejectionKind kind) {
         Eligibility.Ineligible<String, S, T> ineligible =
                 new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, NEEDS_REVIEW, kind, Optional.empty());

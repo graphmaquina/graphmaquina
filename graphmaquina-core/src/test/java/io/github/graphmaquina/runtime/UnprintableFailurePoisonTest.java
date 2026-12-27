@@ -55,8 +55,7 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.converter.ConvertWith;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * A failed cascade poisons the transaction even when printing the failure or an entity in flight throws: the poison is
@@ -158,8 +157,8 @@ class UnprintableFailurePoisonTest {
     private enum CascadeForm { CASCADE, FAIL_FAST, COLLECT }
 
     @ParameterizedTest
-    @ValueSource(strings = {"cascade", "fail-fast", "collect"})
-    void aFailureWhoseMessageCannotBeReadStillPoisons(@ConvertWith(EnumArgument.class) CascadeForm cascade) {
+    @EnumSource
+    void aFailureWhoseMessageCannotBeReadStillPoisons(CascadeForm cascade) {
         Doc root = ROOT.doc(DRAFT);
         Doc peer = PEER.doc(REVIEW);
         UnreadableMessage failure = new UnreadableMessage();

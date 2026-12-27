@@ -39,8 +39,7 @@ import lombok.AccessLevel;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.converter.ConvertWith;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /** A fatal TRACE backend cannot make a failed cascade safe to commit when the action catches that Error. */
 class CascadeLogPoisonTest {
@@ -127,9 +126,8 @@ class CascadeLogPoisonTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"collect-rollback", "aggregate", "cycle", "unknown", "empty-unknown"})
-    void catchingAnErrorOfTheCascadeLogStillPreventsCommit(
-            @ConvertWith(EnumArgument.class) BrokenCascade scenario) {
+    @EnumSource
+    void catchingAnErrorOfTheCascadeLogStillPreventsCommit(BrokenCascade scenario) {
         MachineKey<Node, State, Step> key = MachineKey.of(Node.class, State.class, Step.class);
         MachineKey<Missing, State, Step> missing = MachineKey.of(Missing.class, State.class, Step.class);
         Node first = new Node(FIRST.id(), false, List.of());
@@ -210,9 +208,8 @@ class CascadeLogPoisonTest {
      * collect-rollback line, which the action catches, still aborts the call.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"cycle", "depth", "cycle poison", "depth poison"})
-    void anUnpoisonedCollectAbortStaysPoisonedThroughItsRollbackLine(
-            @ConvertWith(EnumArgument.class) CollectedAbort scenario) {
+    @EnumSource
+    void anUnpoisonedCollectAbortStaysPoisonedThroughItsRollbackLine(CollectedAbort scenario) {
         MachineKey<Node, State, Step> key = MachineKey.of(Node.class, State.class, Step.class);
         Node grandchild = new Node(GRANDCHILD.id(), false, List.of());
         Node child = new Node(CHILD.id(), false, List.of(grandchild));

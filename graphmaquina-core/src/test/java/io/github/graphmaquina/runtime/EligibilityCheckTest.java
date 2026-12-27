@@ -73,7 +73,6 @@ import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
@@ -106,11 +105,14 @@ class EligibilityCheckTest {
                 Optional.of(guard));
     }
 
+    /** A state, an identifier that has no edge from it, and the reason of the state's policy. */
+    static Stream<Arguments> missingEdges() {
+        return Stream.of(Arguments.of(DRAFT, PUBLISH, DocReasons.DRAFT_SUBMITTED_OR_DISCARDED),
+                Arguments.of(ARCHIVED, SUBMIT, ARCHIVED_IS_TERMINAL));
+    }
+
     @ParameterizedTest
-    @CsvSource({
-        "DRAFT, PUBLISH, a draft is submitted or discarded",
-        "ARCHIVED, SUBMIT, " + ARCHIVED_IS_TERMINAL
-    })
+    @MethodSource("missingEdges")
     void noEdgeAnswersThePolicyReason(DocStatus state, DocTransition id, String reason) {
         Doc doc = new Doc(1, state);
         assertEquals(new Eligibility.Ineligible<>(doc, state, id, reason, RejectionKind.NO_TRANSITION,
