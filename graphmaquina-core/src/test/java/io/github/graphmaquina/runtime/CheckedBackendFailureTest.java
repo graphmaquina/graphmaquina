@@ -121,7 +121,7 @@ class CheckedBackendFailureTest {
 
     @Test
     void aFlowLineWhoseBackendThrowsACheckedExceptionNeitherAbortsNorRoutesTheStep() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -147,7 +147,7 @@ class CheckedBackendFailureTest {
 
     @Test
     void aCommittedLineWhoseBackendThrowsACheckedExceptionLeavesTheCallApplied() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         FailingHandler handler = new FailingHandler(LogMark.COMMITTED);
         Logger logger = Logger.getLogger(CallLog.class.getPackageName());
@@ -194,7 +194,7 @@ class CheckedBackendFailureTest {
 
     @Test
     void aWarningBackendThatThrowsACheckedExceptionLetsTheCallRunForEveryObserver() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         MachineObserver failing = new MachineObserver() {
             @Override
@@ -222,7 +222,7 @@ class CheckedBackendFailureTest {
 
     @Test
     void aTrailClockThatThrowsACheckedExceptionOnAHopFailsTheCall() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         IOException offline = new IOException(CLOCK_STOPPED);
         InstantSource clock = () -> {
@@ -244,7 +244,7 @@ class CheckedBackendFailureTest {
 
     @Test
     void aTrailClockThatThrowsACheckedExceptionOnTheFailedEntryIsSuppressed() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         IOException offline = new IOException(CLOCK_STOPPED);
         int[] reads = {0};

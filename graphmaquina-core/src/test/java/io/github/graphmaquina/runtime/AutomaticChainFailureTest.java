@@ -92,7 +92,7 @@ class AutomaticChainFailureTest {
 
     /** An account in {@code status} whose personal info and address are complete. */
     private static Account complete(AccountStatus status) {
-        Account account = new Account("a1", status);
+        Account account = new Account(1, status);
         account.setInfoComplete(true);
         account.setAddressComplete(true);
         return account;
@@ -171,9 +171,9 @@ class AutomaticChainFailureTest {
      */
     @Test
     void aHookThatThrowsInAStepStopsTheChainWithStatesWritten() {
-        Doc doc = new Doc("d1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         failingHook = Optional.of(new HookRun(PUBLISH_HOOK, doc));
-        Doc control = new Doc("d2", DRAFT);
+        Doc control = new Doc(2, DRAFT);
         try (MachineRegistry docs = pipeline()) {
             Outcome<Doc, DocStatus, DocTransition> outcome = docs.of(DOCS).execute(doc, SUBMIT);
             assertEquals(List.of("Aborted AfterCommitException"), described(outcome.automaticSteps()));
@@ -195,7 +195,7 @@ class AutomaticChainFailureTest {
     /** A hook of the application's own call that throws throws to it, as before: the commit chains nothing. */
     @Test
     void aHookThatThrowsInTheApplicationCallRunsNoChain() {
-        Doc doc = new Doc("d1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         failingHook = Optional.of(new HookRun(SUBMIT_HOOK, doc));
         try (MachineRegistry docs = pipeline()) {
             AfterCommitException error = assertThrows(AfterCommitException.class,
@@ -209,10 +209,10 @@ class AutomaticChainFailureTest {
     /** A setter that throws once a step wrote another entity ends the chain with the states partially written. */
     @Test
     void aSetterThatFailsMidwayIsAbortedWithPartialStates() {
-        Doc other = new Doc("p1", DRAFT);
+        Doc other = new Doc(11, DRAFT);
         partner = Optional.of(other);
         failingSetter = Optional.of(other);
-        Doc doc = new Doc("d1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         try (MachineRegistry docs = pipeline()) {
             Outcome<Doc, DocStatus, DocTransition> outcome = docs.of(DOCS).execute(doc, SUBMIT);
             assertEquals(List.of("Aborted CommitFailedException"), described(outcome.automaticSteps()));
@@ -249,7 +249,7 @@ class AutomaticChainFailureTest {
         slow.verdict = (GuardContext<AdvanceTest.Lane, AdvanceTest.LaneStatus, AdvanceTest.LaneTransition> ctx) -> {
             throw new IllegalStateException("the slow lane cannot tell");
         };
-        AdvanceTest.Lane lane = new AdvanceTest.Lane("l1", AdvanceTest.LaneStatus.WAITING);
+        AdvanceTest.Lane lane = new AdvanceTest.Lane(1, AdvanceTest.LaneStatus.WAITING);
         Outcome<AdvanceTest.Lane, AdvanceTest.LaneStatus, AdvanceTest.LaneTransition> outcome =
                 AdvanceTest.lanes(fast, slow).execute(lane, AdvanceTest.LaneTransition.PREPARE);
         assertEquals(List.of("Aborted TransitionAbortedException"), described(outcome.automaticSteps()));

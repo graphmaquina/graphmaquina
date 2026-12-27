@@ -112,9 +112,9 @@ class TrailTest {
     @Test
     void aRecordingRootListsEveryHopAndStartAtItsMark() throws InterruptedException {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment balance = new Payment("p2", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment balance = new Payment(12, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
         TickingClock clock = new TickingClock();
         Outcome<Payment, PaymentStatus, PaymentTransition> outcome;
         try (MachineRegistry registry = MachineRegistry.builder().add(billing.bookingMachine())
@@ -150,11 +150,11 @@ class TrailTest {
     @Test
     void aRootThatDoesNotRecordRecordsNothingWhateverItsPeersDo() {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment balance = new Payment("p2", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
-        Payment written = new Payment("d2", PaymentStatus.AUTHORIZING);
-        new Booking("b2", BookingStatus.DEPOSIT).attachDeposit(written).attachBalance(new Payment("p3",
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment balance = new Payment(12, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
+        Payment written = new Payment(2, PaymentStatus.AUTHORIZING);
+        new Booking(2, BookingStatus.DEPOSIT).attachDeposit(written).attachBalance(new Payment(13,
                 PaymentStatus.AUTHORIZING));
         billing.paymentActions.behaviour = (TransitionContext<Payment, PaymentStatus, PaymentTransition> ctx) -> {
             if (ctx.entity() == written) {
@@ -187,7 +187,7 @@ class TrailTest {
     void anIgnoredReevaluationOfARecordingMachineHandsOutTheEmptyFlow() {
         TickingClock clock = new TickingClock();
         Outcome<Doc, DocStatus, DocTransition> ignored = recording(docs(UnaryOperator.identity()), clock).build()
-                .reevaluate(new Doc("1", DRAFT));
+                .reevaluate(new Doc(1, DRAFT));
         assertInstanceOf(Outcome.Ignored.class, ignored);
         assertSame(FlowView.empty(), ignored.flow());
         assertEquals(0, clock.reads());
@@ -200,7 +200,7 @@ class TrailTest {
      */
     @Test
     void theMarkOfAHopIsReadAfterItsGuardsAndBeforeItsAction() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         TickingClock clock = new TickingClock();
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
@@ -230,8 +230,8 @@ class TrailTest {
      */
     @Test
     void aFailureRouteLeavesItsRecoveryOnTheRecoveryHop() {
-        Doc returned = new Doc("1", DRAFT);
-        Doc thrown = new Doc("2", DRAFT);
+        Doc returned = new Doc(1, DRAFT);
+        Doc thrown = new Doc(2, DRAFT);
         IllegalStateException unavailable = new IllegalStateException(REVIEWER_UNAVAILABLE);
         TickingClock clock = new TickingClock();
         List<List<FlowEntry>> seen = new ArrayList<>();
@@ -279,7 +279,7 @@ class TrailTest {
      */
     @Test
     void aThrowableARecoveryRuleRoutesLeavesTheRulesKindOnTheRecoveryHop() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         IllegalArgumentException refused = new IllegalArgumentException(NO_REVIEWER);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
@@ -308,8 +308,8 @@ class TrailTest {
         Billing billing = new Billing();
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) ->
                 ActionOutcome.failed(CARD_DECLINED);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED)
-                .attachBalance(new Payment("p1", PaymentStatus.AUTHORIZING));
+        Booking booking = new Booking(1, BookingStatus.REQUESTED)
+                .attachBalance(new Payment(11, PaymentStatus.AUTHORIZING));
         TransitionAbortedException aborted;
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(billing.bookingMachine().clock(new TickingClock()).recordTrail())
@@ -333,7 +333,7 @@ class TrailTest {
      */
     @Test
     void eachReactionRecordsItsOwnTrail() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         TickingClock clock = new TickingClock();
         GraphDefinition<Doc, DocStatus, DocTransition> pingPong = docStates().allowsCycle(REVIEW)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
@@ -377,8 +377,8 @@ class TrailTest {
         TickingClock items = new TickingClock();
         List<Outcome<Item, ItemStatus, ItemTransition>> outcomes = new ArrayList<>();
         for (boolean orderRecords : List.of(true, false)) {
-            Order order = new Order("o1", OrderStatus.PAID);
-            Item item = new Item("i1", ItemStatus.PACKING, Optional.of(order));
+            Order order = new Order(1, OrderStatus.PAID);
+            Item item = new Item(1, ItemStatus.PACKING, Optional.of(order));
             order.add(item);
             StateMachines.Builder<Order, OrderStatus, OrderTransition> orderMachine = StateMachines.from(
                             OrderGraphs.order(
@@ -424,8 +424,8 @@ class TrailTest {
      */
     @Test
     void stepsAndHooksReadTheTrailSoFar() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
         TickingClock clock = new TickingClock();
         List<List<FlowEntry>> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
@@ -466,9 +466,9 @@ class TrailTest {
     @Test
     void everyHookReadsEveryHopAndStartTheCallCommitted() {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment balance = new Payment("p2", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment balance = new Payment(12, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
         List<List<FlowEntry>> read = new ArrayList<>();
         billing.onCommit = (CommitContext<?, ?> context) -> read.add(context.flow().trail());
         Outcome<Payment, PaymentStatus, PaymentTransition> outcome;
@@ -489,7 +489,7 @@ class TrailTest {
      */
     @Test
     void outcomesCompareTheirTrails() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(UnaryOperator.identity());
         StateMachine<Doc, DocStatus, DocTransition> fixed =
                 recording(graph, InstantSource.fixed(Instant.ofEpochSecond(7))).build();
@@ -511,7 +511,7 @@ class TrailTest {
     /** {@code recordTrail()} reads the system clock: the instant of each entry lies within the call. */
     @Test
     void recordTrailWithoutAClockReadsTheSystemClock() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(UnaryOperator.identity()))
                 .state(Doc::status, Doc::setStatus).recordTrail().build();
         Instant before = Instant.now();
@@ -527,7 +527,7 @@ class TrailTest {
         StateMachines.Builder<Doc, DocStatus, DocTransition> builder =
                 StateMachines.from(docs(UnaryOperator.identity())).state(Doc::status, Doc::setStatus);
         assertEquals("clock", assertThrows(NullPointerException.class, () -> builder.clock(null)).getMessage());
-        Outcome<Doc, DocStatus, DocTransition> outcome = builder.build().execute(new Doc("1", DRAFT), SUBMIT);
+        Outcome<Doc, DocStatus, DocTransition> outcome = builder.build().execute(new Doc(1, DRAFT), SUBMIT);
         assertSame(FlowView.empty(), outcome.flow());
     }
 
@@ -538,8 +538,8 @@ class TrailTest {
     @Test
     void aHopThatStartsAChildAndItsChildListsBothStarts() {
         Billing billing = Billing.withRiskCheck();
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED)
-                .attachDeposit(new Payment("d1", PaymentStatus.AUTHORIZING));
+        Booking booking = new Booking(1, BookingStatus.REQUESTED)
+                .attachDeposit(new Payment(1, PaymentStatus.AUTHORIZING));
         Outcome<Booking, BookingStatus, BookingTransition> outcome;
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(billing.bookingMachine().clock(new TickingClock()).recordTrail()).add(billing.paymentMachine())

@@ -53,7 +53,7 @@ class ChoiceEligibilityTest {
 
     @Test
     void chosenListsTheCandidatesRefusedBeforeIt() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         ChoiceEligibility<Doc, DocStatus, DocTransition> answer = registry(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(NOT_READY))))
@@ -72,7 +72,7 @@ class ChoiceEligibilityTest {
 
     @Test
     void noneAdmittedListsEveryRefusal() {
-        Doc doc = new Doc("1", REVIEW);
+        Doc doc = new Doc(1, REVIEW);
         ChoiceEligibility<Doc, DocStatus, DocTransition> answer =
                 registry(plain()).of(DOCS).chooseEligibility(doc, List.of(SUBMIT, DISCARD), "note");
         assertEquals(new ChoiceEligibility.NoneAdmitted<>(doc, REVIEW, List.of(
@@ -102,7 +102,7 @@ class ChoiceEligibilityTest {
                             writes.incrementAndGet();
                             doc.setStatus(status);
                         }).of(DOCS);
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         assertEquals(Optional.of(SUBMIT), machine.chooseEligibility(doc, List.of(SUBMIT), "note").chosen());
         assertEquals(List.of("guard Optional[note]"), seen);
         assertEquals(List.of(DRAFT, 0), List.of(doc.status(), writes.get()));
@@ -110,7 +110,7 @@ class ChoiceEligibilityTest {
 
     @Test
     void theRecordsRefuseNullsAndCopyTheirLists() {
-        Doc doc = new Doc("1", REVIEW);
+        Doc doc = new Doc(1, REVIEW);
         List<Eligibility.Ineligible<Doc, DocStatus, DocTransition>> refusals =
                 new ArrayList<>(List.of(noEdge(doc, REVIEW, SUBMIT, REVIEW_PUBLISHED)));
         ChoiceEligibility.Chosen<Doc, DocStatus, DocTransition> chosen =
@@ -136,7 +136,7 @@ class ChoiceEligibilityTest {
     @Test
     void noneAdmittedRefusesAnEmptyList() {
         IllegalArgumentException empty = assertThrows(IllegalArgumentException.class,
-                () -> new ChoiceEligibility.NoneAdmitted<Doc, DocStatus, DocTransition>(new Doc("1", REVIEW), REVIEW,
+                () -> new ChoiceEligibility.NoneAdmitted<Doc, DocStatus, DocTransition>(new Doc(1, REVIEW), REVIEW,
                         List.of()));
         assertEquals("a NoneAdmitted answer lists the refusal of each candidate", empty.getMessage());
     }

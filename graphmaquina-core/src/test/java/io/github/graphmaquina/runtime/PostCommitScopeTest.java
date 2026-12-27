@@ -42,6 +42,11 @@ class PostCommitScopeTest {
      * @param value the id
      */
     record Touchy(String value) {
+        /** Identified by its number, which the id writes after {@code t}. */
+        Touchy(int number) {
+            this("t" + number);
+        }
+
 
         @Override
         public int hashCode() {
@@ -66,7 +71,7 @@ class PostCommitScopeTest {
 
     /** The doc that commits in {@code round}. */
     private static EntityRef ref(int round) {
-        return new EntityRef(DOCS, round, new Doc("d" + round, DocStatus.DRAFT));
+        return new EntityRef(DOCS, round, new Doc(round, DocStatus.DRAFT));
     }
 
     /** Each open scope takes the report; one closed before it does not. Entities compare by key and identity. */
@@ -109,8 +114,8 @@ class PostCommitScopeTest {
     void aHookSeesAScopeOnlyInARegistryWithAnAutomaticEdge() {
         List<Boolean> without = new ArrayList<>();
         List<Boolean> with = new ArrayList<>();
-        docsWatchedBy(without, false).execute(new Doc("d1", DocStatus.DRAFT), DocTransition.SUBMIT);
-        docsWatchedBy(with, true).execute(new Doc("d2", DocStatus.DRAFT), DocTransition.SUBMIT);
+        docsWatchedBy(without, false).execute(new Doc(1, DocStatus.DRAFT), DocTransition.SUBMIT);
+        docsWatchedBy(with, true).execute(new Doc(2, DocStatus.DRAFT), DocTransition.SUBMIT);
         assertEquals(List.of(List.of(false), List.of(true)), List.of(without, with));
         assertFalse(PostCommitScope.anyOpen());
     }
@@ -158,14 +163,14 @@ class PostCommitScopeTest {
      */
     @Test
     void anIdentityThatThrowsAsItIsIndexedFailsOnlyItsOwnLookups() {
-        Doc doc = new Doc("t1", DocStatus.DRAFT);
+        Doc doc = new Doc(11, DocStatus.DRAFT);
         PostCommitScope scope = PostCommitScope.open();
-        PostCommitScope.report(List.of(new EntityRef(DOCS, new Touchy("t1"), doc), ref(FIRST)));
+        PostCommitScope.report(List.of(new EntityRef(DOCS, new Touchy(1), doc), ref(FIRST)));
         scope.closed = true;
         scope.close();
         assertTrue(scope.movedBelow(ref(FIRST)));
         assertFalse(scope.movedBelow(ref(SECOND)));
-        EntityRef touchy = new EntityRef(DOCS, new Touchy("t1"), doc);
+        EntityRef touchy = new EntityRef(DOCS, new Touchy(1), doc);
         assertThrows(IllegalStateException.class, () -> scope.movedBelow(touchy));
         assertFalse(scope.movedBelow(ref(THIRD)));
     }
@@ -209,7 +214,7 @@ class PostCommitScopeTest {
     @Test
     void anIdentityInterruptedAsAScopeIndexesItLeavesTheThreadInterrupted() {
         PostCommitScope scope = PostCommitScope.open();
-        PostCommitScope.report(List.of(new EntityRef(DOCS, new Interrupting("d1"), new Doc("d1", DocStatus.DRAFT)),
+        PostCommitScope.report(List.of(new EntityRef(DOCS, new Interrupting("d1"), new Doc(1, DocStatus.DRAFT)),
                 ref(SECOND)));
         scope.close();
         assertTrue(scope.movedBelow(ref(SECOND)));

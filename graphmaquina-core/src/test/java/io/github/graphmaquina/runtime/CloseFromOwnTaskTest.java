@@ -95,7 +95,7 @@ class CloseFromOwnTaskTest {
         List<Throwable> refusals = new CopyOnWriteArrayList<>();
         MachineRegistry registry = registry(closingDocs(holder, refusals));
         holder.set(registry);
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         assertInstanceOf(Outcome.Applied.class,
                 registry.of(DOCS).async().execute(doc, SUBMIT).get(5, TimeUnit.SECONDS));
         assertEquals(1, refusals.size());
@@ -112,7 +112,7 @@ class CloseFromOwnTaskTest {
         MachineRegistry registry = registry(closingDocs(holder, refusals));
         holder.set(registry);
         assertInstanceOf(Outcome.Applied.class,
-                registry.of(DOCS).async().execute(new Doc("1", DRAFT), DISCARD).get(5, TimeUnit.SECONDS));
+                registry.of(DOCS).async().execute(new Doc(1, DRAFT), DISCARD).get(5, TimeUnit.SECONDS));
         assertEquals(1, refusals.size());
         assertEquals(REFUSAL, assertInstanceOf(IllegalStateException.class, refusals.get(0)).getMessage());
         assertOpen(registry);
@@ -152,7 +152,7 @@ class CloseFromOwnTaskTest {
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
         MachineRegistry registry = registry(graph);
-        CompletableFuture<String> closing = registry.of(DOCS).async().execute(new Doc("1", DRAFT), SUBMIT)
+        CompletableFuture<String> closing = registry.of(DOCS).async().execute(new Doc(1, DRAFT), SUBMIT)
                 .thenApply((Outcome<Doc, DocStatus, DocTransition> outcome) -> {
                     registry.close();
                     return UNREACHED;
@@ -174,7 +174,7 @@ class CloseFromOwnTaskTest {
         List<Throwable> refusals = new CopyOnWriteArrayList<>();
         MachineRegistry closedByItsOwnCall = registry(closingDocs(holder, refusals));
         holder.set(closedByItsOwnCall);
-        assertInstanceOf(Outcome.Applied.class, closedByItsOwnCall.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+        assertInstanceOf(Outcome.Applied.class, closedByItsOwnCall.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
         ExecutionException rejected = assertThrows(ExecutionException.class,
                 () -> closedByItsOwnCall.of(DOCS).supplyAsync(() -> RUNS).get(5, TimeUnit.SECONDS));
         assertInstanceOf(RejectedExecutionException.class, rejected.getCause());
@@ -184,7 +184,7 @@ class CloseFromOwnTaskTest {
         other.set(closedByAnother);
         MachineRegistry closing = registry(closingDocs(other, refusals));
         assertInstanceOf(Outcome.Applied.class,
-                closing.of(DOCS).async().execute(new Doc("2", DRAFT), SUBMIT).get(5, TimeUnit.SECONDS));
+                closing.of(DOCS).async().execute(new Doc(2, DRAFT), SUBMIT).get(5, TimeUnit.SECONDS));
         ExecutionException closed = assertThrows(ExecutionException.class,
                 () -> closedByAnother.of(DOCS).supplyAsync(() -> RUNS).get(5, TimeUnit.SECONDS));
         assertInstanceOf(RejectedExecutionException.class, closed.getCause());

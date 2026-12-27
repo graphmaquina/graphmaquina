@@ -11,6 +11,11 @@ public final class Item {
     private ItemStatus status;
     private final Optional<Order> order;
 
+    /** Identified by its number, which the id writes after {@code i}. */
+    public Item(int number, ItemStatus status, Optional<Order> order) {
+        this("i" + number, status, order);
+    }
+
     public Item(String id, ItemStatus status, Optional<Order> order) {
         this.id = id;
         this.status = status;

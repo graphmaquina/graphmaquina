@@ -55,7 +55,7 @@ class EntityRefTextTest {
     }
 
     private static EntityRef refOf(Supplier<String> text) {
-        return new EntityRef(DOCS, new Id(text), new Doc("1", DRAFT));
+        return new EntityRef(DOCS, new Id(text), new Doc(1, DRAFT));
     }
 
     @Test

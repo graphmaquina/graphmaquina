@@ -198,8 +198,8 @@ class PoisonTest {
             throw broken;
         };
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(false);
-        Doc doc = new Doc("1", DRAFT);
-        Doc peer = new Doc("2", REVIEW);
+        Doc doc = new Doc(1, DRAFT);
+        Doc peer = new Doc(2, REVIEW);
         AtomicReference<Throwable> caught = new AtomicReference<>();
         swallowing(caught, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ctx.cascade(DOCS, peer, PUBLISH));
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
@@ -218,8 +218,8 @@ class PoisonTest {
             throw Sneaky.raise(shipping);
         };
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(false);
-        Doc doc = new Doc("1", DRAFT);
-        Doc peer = new Doc("2", REVIEW);
+        Doc doc = new Doc(1, DRAFT);
+        Doc peer = new Doc(2, REVIEW);
         AtomicReference<Throwable> caught = new AtomicReference<>();
         swallowing(caught, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ctx.cascade(DOCS, peer, PUBLISH));
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
@@ -237,9 +237,9 @@ class PoisonTest {
         List<String> ends = new ArrayList<>();
         for (CascadePolicy policy : CascadePolicy.values()) {
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(false);
-            Doc doc = new Doc("1", DRAFT);
-            Doc failing = new Doc("p3", REVIEW);
-            List<Doc> peers = List.of(new Doc("p1", REVIEW), new Doc("p2", REVIEW), failing);
+            Doc doc = new Doc(1, DRAFT);
+            Doc failing = new Doc(13, REVIEW);
+            List<Doc> peers = List.of(new Doc(11, REVIEW), new Doc(12, REVIEW), failing);
             publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                 if (ctx.entity() == failing) {
                     throw broken;
@@ -277,9 +277,9 @@ class PoisonTest {
         List<String> ends = new ArrayList<>();
         for (CascadePolicy policy : CascadePolicy.values()) {
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(false);
-            Doc doc = new Doc("1", DRAFT);
-            Doc failing = new Doc("p3", REVIEW);
-            List<Doc> peers = List.of(new Doc("p1", REVIEW), new Doc("p2", REVIEW), failing);
+            Doc doc = new Doc(1, DRAFT);
+            Doc failing = new Doc(13, REVIEW);
+            List<Doc> peers = List.of(new Doc(11, REVIEW), new Doc(12, REVIEW), failing);
             publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                 if (ctx.entity() == failing) {
                     throw Sneaky.raise(shipping);
@@ -314,8 +314,8 @@ class PoisonTest {
         List<String> ends = new ArrayList<>();
         for (boolean discardRuns : List.of(false, true)) {
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(discardRuns);
-            Doc doc = new Doc("1", DRAFT);
-            Doc peer = new Doc("2", REVIEW);
+            Doc doc = new Doc(1, DRAFT);
+            Doc peer = new Doc(2, REVIEW);
             AtomicReference<Throwable> poison = new AtomicReference<>();
             submit.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                 try {
@@ -350,7 +350,7 @@ class PoisonTest {
     @Test
     void anUnknownFacadeInACascadePoisonsLikeAnUnknownKeyAndReachesTheActionAsAnAbort() {
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(false);
-        Doc peer = new Doc("2", REVIEW);
+        Doc peer = new Doc(2, REVIEW);
         List<Consumer<TransitionContext<Doc, DocStatus, DocTransition>>> cascades = List.of(
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                         ctx.cascade(Facades.Docs.class, peer, PUBLISH),
@@ -359,7 +359,7 @@ class PoisonTest {
         for (Consumer<TransitionContext<Doc, DocStatus, DocTransition>> cascade : cascades) {
             AtomicReference<Throwable> caught = new AtomicReference<>();
             swallowing(caught, cascade);
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                     () -> machine.execute(doc, SUBMIT));
             assertSame(caught.get(), error);
@@ -410,14 +410,14 @@ class PoisonTest {
      */
     @Test
     void anUnknownMachineIsRefusedAndPoisonsWhateverValidElementsItsCollectionHolds() {
-        Item item = new Item("i1", ItemStatus.PACKING, Optional.empty());
+        Item item = new Item(1, ItemStatus.PACKING, Optional.empty());
         List<String> ends = new ArrayList<>();
         List<String> expected = new ArrayList<>();
         for (UnknownCascade cascade : cascadesToAnUnknownMachine(item)) {
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(false);
             AtomicReference<Throwable> caught = new AtomicReference<>();
             swallowing(caught, cascade.run());
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             String end;
             try {
                 end = machine.execute(doc, SUBMIT).status().name();
@@ -438,7 +438,7 @@ class PoisonTest {
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(false);
         AtomicReference<Throwable> caught = new AtomicReference<>();
         swallowing(caught, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ctx.peer(Facades.Docs.class));
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         assertInstanceOf(Outcome.Applied.class, machine.execute(doc, SUBMIT));
         assertInstanceOf(UnknownFacadeException.class, caught.get());
         assertEquals(REVIEW, doc.status());
@@ -451,7 +451,7 @@ class PoisonTest {
     @Test
     @SuppressWarnings({"unchecked", "rawtypes"})
     void aWrongCatalogueIdentifierIsRefusedWithoutPoisoning() {
-        Doc peer = new Doc("2", REVIEW);
+        Doc peer = new Doc(2, REVIEW);
         Map<Way, Consumer<TransitionContext<Doc, DocStatus, DocTransition>>> cascades = new LinkedHashMap<>();
         cascades.put(Way.single(Naming.KEY), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                 ((TransitionContext) ctx).cascade(DOCS, peer, ItemTransition.PACK));
@@ -467,7 +467,7 @@ class PoisonTest {
             AtomicReference<Throwable> caught = new AtomicReference<>();
             swallowing(caught, cascade.getValue());
             publish.calls.clear();
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             String end;
             try {
                 end = machine.execute(doc, SUBMIT).status().name();
@@ -488,12 +488,12 @@ class PoisonTest {
         List<String> ends = new ArrayList<>();
         for (CascadePolicy policy : CascadePolicy.values()) {
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(false);
-            Doc peer = new Doc("2", REVIEW);
+            Doc peer = new Doc(2, REVIEW);
             AtomicReference<Throwable> caught = new AtomicReference<>();
             swallowing(caught, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                     ctx.cascadeAll(DOCS, Arrays.asList(peer, null), PUBLISH, policy));
             publish.calls.clear();
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(doc, SUBMIT);
             ends.add(policy + ": root " + outcome.status().name() + caughtAndRan(caught) + ", doc " + doc.status()
                     + ", peer " + peer.status());
@@ -539,7 +539,7 @@ class PoisonTest {
                 AtomicReference<Throwable> caught = new AtomicReference<>();
                 swallowing(caught, cascade.getValue());
                 publish.calls.clear();
-                Doc doc = new Doc("1", DRAFT);
+                Doc doc = new Doc(1, DRAFT);
                 String end;
                 try {
                     end = machine.execute(doc, SUBMIT).status().name();
@@ -562,7 +562,7 @@ class PoisonTest {
      */
     @Test
     void aNullElementIsRefusedBeforeAnUnknownMachineAndPoisonsNothing() {
-        List<Item> withNull = Arrays.asList(new Item("i1", ItemStatus.PACKING, Optional.empty()), null);
+        List<Item> withNull = Arrays.asList(new Item(1, ItemStatus.PACKING, Optional.empty()), null);
         Map<Way, Consumer<TransitionContext<Doc, DocStatus, DocTransition>>> cascades = new LinkedHashMap<>();
         for (CascadePolicy policy : CascadePolicy.values()) {
             cascades.put(Way.all(Naming.KEY, policy), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
@@ -577,7 +577,7 @@ class PoisonTest {
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(false);
             AtomicReference<Throwable> caught = new AtomicReference<>();
             swallowing(caught, cascade.getValue());
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             String end;
             try {
                 end = machine.execute(doc, SUBMIT).status().name();
@@ -601,7 +601,7 @@ class PoisonTest {
     @Test
     @SuppressWarnings({"unchecked", "rawtypes"})
     void aForeignIdentifierIsRefusedAsSoonAsTheCatalogueOfItsMachineIsKnown() {
-        Item item = new Item("i1", ItemStatus.PACKING, Optional.empty());
+        Item item = new Item(1, ItemStatus.PACKING, Optional.empty());
         Map<Way, Consumer<TransitionContext<Doc, DocStatus, DocTransition>>> cascades = new LinkedHashMap<>();
         cascades.put(Way.single(Naming.KEY), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                 ((TransitionContext) ctx).cascade(ITEMS, item, PUBLISH));
@@ -620,7 +620,7 @@ class PoisonTest {
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(false);
             AtomicReference<Throwable> caught = new AtomicReference<>();
             swallowing(caught, cascade.getValue());
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             String end;
             try {
                 end = machine.execute(doc, SUBMIT).status().name();
@@ -646,7 +646,7 @@ class PoisonTest {
     @Test
     @SuppressWarnings({"unchecked", "rawtypes"})
     void aForeignIdentifierWithARegisteredFacadeIsRefusedWithoutPoisoning() {
-        Doc peer = new Doc("2", REVIEW);
+        Doc peer = new Doc(2, REVIEW);
         Map<Way, Consumer<TransitionContext<Doc, DocStatus, DocTransition>>> cascades = new LinkedHashMap<>();
         cascades.put(Way.single(Naming.FACADE), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                 ((TransitionContext) ctx).cascade(Facades.Docs.class, peer, ItemTransition.PACK));
@@ -664,7 +664,7 @@ class PoisonTest {
             AtomicReference<Throwable> caught = new AtomicReference<>();
             swallowing(caught, cascade.getValue());
             publish.calls.clear();
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             String end;
             try {
                 end = machine.execute(doc, SUBMIT).status().name();
@@ -712,9 +712,9 @@ class PoisonTest {
     private String runWithACollectionThatChanges(Way way, boolean grows) {
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(machine(false).definition())
                 .state(Doc::status, Doc::setStatus).as(Facades.Docs.class).build();
-        Doc doc = new Doc("1", DRAFT);
-        Doc first = new Doc("p1", REVIEW);
-        Doc second = new Doc("p2", REVIEW);
+        Doc doc = new Doc(1, DRAFT);
+        Doc first = new Doc(11, REVIEW);
+        Doc second = new Doc(12, REVIEW);
         Doc late = LATE.doc(REVIEW);
         List<Doc> peers = new ArrayList<>(List.of(first, second));
         publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -757,7 +757,7 @@ class PoisonTest {
         AtomicReference<Throwable> first = new AtomicReference<>();
         submit.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             first.set(assertThrows(TransitionAbortedException.class,
-                    () -> ctx.cascade(DOCS, new Doc("2", DRAFT), PUBLISH)));
+                    () -> ctx.cascade(DOCS, new Doc(2, DRAFT), PUBLISH)));
             PoisonedUnitOfWorkException refused = assertThrows(PoisonedUnitOfWorkException.class,
                     () -> ctx.cascadeAll(Facades.Docs.class, Arrays.asList((Doc) null), PUBLISH,
                             CascadePolicy.FAIL_FAST));
@@ -765,7 +765,7 @@ class PoisonTest {
             return ActionOutcome.ok();
         };
         assertSame(assertThrows(TransitionAbortedException.class,
-                () -> machine(false).execute(new Doc("1", DRAFT), SUBMIT)), first.get());
+                () -> machine(false).execute(new Doc(1, DRAFT), SUBMIT)), first.get());
     }
 
     /**
@@ -778,7 +778,7 @@ class PoisonTest {
         AtomicReference<Throwable> inner = new AtomicReference<>();
         inStock.verdict = (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
             try {
-                kept.get().cascade(DOCS, new Doc("3", DRAFT), PUBLISH);
+                kept.get().cascade(DOCS, new Doc(3, DRAFT), PUBLISH);
             } catch (TransitionAbortedException aborted) {
                 inner.set(aborted);
                 throw aborted;
@@ -788,10 +788,10 @@ class PoisonTest {
         AtomicReference<Throwable> caught = new AtomicReference<>();
         swallowing(caught, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             kept.set(ctx);
-            ctx.cascade(DOCS, new Doc("2", REVIEW), PUBLISH);
+            ctx.cascade(DOCS, new Doc(2, REVIEW), PUBLISH);
         });
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                () -> machine(false).execute(new Doc("1", DRAFT), SUBMIT));
+                () -> machine(false).execute(new Doc(1, DRAFT), SUBMIT));
         assertInstanceOf(TransitionAbortedException.class, inner.get());
         assertSame(inner.get(), caught.get());
         assertSame(inner.get(), error);
@@ -803,8 +803,8 @@ class PoisonTest {
      */
     @Test
     void aKeptGuardContextRefusesAPeerReadOfAPoisonedCallNamingItsOwnStep() {
-        Doc doc = new Doc("1", DRAFT);
-        Doc peer = new Doc("2", REVIEW);
+        Doc doc = new Doc(1, DRAFT);
+        Doc peer = new Doc(2, REVIEW);
         AtomicReference<GuardContext<Doc, DocStatus, DocTransition>> kept = new AtomicReference<>();
         inStock.verdict = (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
             kept.set(ctx);
@@ -813,7 +813,7 @@ class PoisonTest {
         AtomicReference<PoisonedUnitOfWorkException> refused = new AtomicReference<>();
         submit.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             ctx.cascade(DOCS, peer, PUBLISH);
-            assertThrows(TransitionAbortedException.class, () -> ctx.cascade(DOCS, new Doc("3", DRAFT), PUBLISH));
+            assertThrows(TransitionAbortedException.class, () -> ctx.cascade(DOCS, new Doc(3, DRAFT), PUBLISH));
             refused.set(assertThrows(PoisonedUnitOfWorkException.class, () -> kept.get().peer(DOCS)));
             return ActionOutcome.ok();
         };

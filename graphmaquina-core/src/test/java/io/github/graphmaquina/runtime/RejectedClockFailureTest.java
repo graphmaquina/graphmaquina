@@ -84,7 +84,7 @@ class RejectedClockFailureTest {
         TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                 () -> StateMachines.from(guarded()).state(Doc::status, Doc::setStatus)
                         .clock(STOPPED).recordTrail().build()
-                        .execute(new Doc("1", DRAFT), SUBMIT));
+                        .execute(new Doc(1, DRAFT), SUBMIT));
         assertEquals(CallPhase.GUARD, thrown.phase());
         assertDescribes(thrown, DOCS, DRAFT, SUBMIT, Optional.of(REVIEW));
     }
@@ -94,7 +94,7 @@ class RejectedClockFailureTest {
         TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                 () -> StateMachines.from(guarded()).state(Doc::status, Doc::setStatus)
                         .clock(STOPPED).recordTrail().build()
-                        .execute(new Doc("1", DRAFT), PUBLISH));
+                        .execute(new Doc(1, DRAFT), PUBLISH));
         assertDescribes(thrown, DOCS, DRAFT, PUBLISH, Optional.empty());
     }
 
@@ -103,15 +103,15 @@ class RejectedClockFailureTest {
         TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                 () -> StateMachines.from(guarded()).state(Doc::status, Doc::setStatus)
                         .clock(STOPPED).recordTrail().build()
-                        .reevaluate(new Doc("1", DRAFT)));
+                        .reevaluate(new Doc(1, DRAFT)));
         assertDescribes(thrown, DOCS, DRAFT, SUBMIT, Optional.of(REVIEW));
     }
 
     @Test
     void aReservedExitRejectionNamesTheDestinationOfItsEdge() {
         Billing billing = new Billing();
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT)
-                .attachDeposit(new Payment("d1", PaymentStatus.AUTHORIZING));
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT)
+                .attachDeposit(new Payment(1, PaymentStatus.AUTHORIZING));
         try (MachineRegistry registry = MachineRegistry.builder().add(billing.bookingMachine()
                 .clock(STOPPED).recordTrail())
                 .add(billing.paymentMachine()).build()) {
@@ -125,8 +125,8 @@ class RejectedClockFailureTest {
     @Test
     void aDetachedSubMachineNamesNoDestination() {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.CONFIRMED).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.CONFIRMED).attachDeposit(deposit);
         try (MachineRegistry registry = MachineRegistry.builder().add(billing.bookingMachine())
                 .add(billing.paymentMachine().clock(STOPPED).recordTrail()).build()) {
             TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,

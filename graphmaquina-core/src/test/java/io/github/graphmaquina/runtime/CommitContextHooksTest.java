@@ -79,7 +79,7 @@ class CommitContextHooksTest {
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition();
         builder.terminal(REVIEW).terminal(PUBLISHED).terminal(ARCHIVED);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = builder.build();
-        machine(graph).execute(new Doc("1", DRAFT), SUBMIT);
+        machine(graph).execute(new Doc(1, DRAFT), SUBMIT);
         assertEquals(List.of(new SeenHop<>(DRAFT, SUBMIT, REVIEW, TransitionKind.MOVE, true, REVIEW)), seen);
         assertTrue(graph.terminals().contains(REVIEW));
     }
@@ -89,7 +89,7 @@ class CommitContextHooksTest {
         List<SeenHop<DocStatus, DocTransition>> seen = new ArrayList<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(graph((doc, context) ->
                 seen.add(SeenHop.of(context, doc.status())), true));
-        Doc doc = new Doc("1", REVIEW);
+        Doc doc = new Doc(1, REVIEW);
         assertInstanceOf(Outcome.Failed.class, machine.execute(doc, PUBLISH));
         assertEquals(List.of(new SeenHop<>(REVIEW, SEND_BACK, ARCHIVED, TransitionKind.MOVE, true, ARCHIVED)), seen);
         assertInstanceOf(Outcome.Ignored.class, machine.reevaluate(doc));
@@ -102,7 +102,7 @@ class CommitContextHooksTest {
         List<SeenHop<DocStatus, DocTransition>> seen = new ArrayList<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(graph((doc, context) ->
                 seen.add(SeenHop.of(context, doc.status())), false));
-        assertInstanceOf(Outcome.Applied.class, machine.async().execute(new Doc("1", REVIEW), PUBLISH).join());
+        assertInstanceOf(Outcome.Applied.class, machine.async().execute(new Doc(1, REVIEW), PUBLISH).join());
         assertEquals(List.of(new SeenHop<>(REVIEW, PUBLISH, PUBLISHED, TransitionKind.ACTION, false, PUBLISHED)), seen);
     }
 
@@ -110,7 +110,7 @@ class CommitContextHooksTest {
     void contextualHookFailureKeepsCommittedStateAndExceptionDetails() {
         IllegalStateException boom = new IllegalStateException(PERSISTENCE_UNAVAILABLE);
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(graph((doc, context) -> { throw boom; }, false));
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         AfterCommitException error = assertThrows(AfterCommitException.class, () -> machine.execute(doc, SUBMIT));
         assertSame(boom, error.getCause());
         assertEquals(COMMITTED_HOOK, error.hook());
@@ -136,7 +136,7 @@ class CommitContextHooksTest {
         BiConsumer<Item, CommitContext<ItemStatus, ItemTransition>> hook =
                 (item, context) -> seen.add(SeenHop.of(context, item.status()));
         GraphDefinition<Item, ItemStatus, ItemTransition> items = items(hook);
-        Item item = new Item("1", ItemStatus.PENDING, Optional.empty());
+        Item item = new Item(1, ItemStatus.PENDING, Optional.empty());
         GraphDefinition<Doc, DocStatus, DocTransition> docs = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).action(new ActionName("pack"), context -> {
                     context.cascade(ITEMS, item, ItemTransition.START_PACKING);
@@ -150,7 +150,7 @@ class CommitContextHooksTest {
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(docs).state(Doc::status, Doc::setStatus).identity(Doc::id))
                 .add(StateMachines.from(items).state(Item::status, Item::setStatus).identity(Item::id)).build()) {
-            assertInstanceOf(Outcome.Applied.class, registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+            assertInstanceOf(Outcome.Applied.class, registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             assertEquals(List.of(new SeenHop<>(DRAFT, SUBMIT, REVIEW, TransitionKind.ACTION, false, REVIEW),
                     new SeenHop<>(ItemStatus.PENDING, ItemTransition.START_PACKING, ItemStatus.PACKING,
                             TransitionKind.MOVE, false, ItemStatus.PACKED),
@@ -175,8 +175,8 @@ class CommitContextHooksTest {
                     .afterCommitWith(new HookName("archived"), hook).endTransition()
                 .build();
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(graph);
-        assertInstanceOf(Outcome.Failed.class, machine.execute(new Doc("1", REVIEW), PUBLISH));
-        assertInstanceOf(Outcome.Applied.class, machine.execute(new Doc("2", PUBLISHED), ARCHIVE));
+        assertInstanceOf(Outcome.Failed.class, machine.execute(new Doc(1, REVIEW), PUBLISH));
+        assertInstanceOf(Outcome.Applied.class, machine.execute(new Doc(2, PUBLISHED), ARCHIVE));
         assertEquals(List.of(new SeenHop<>(REVIEW, DISCARD, ARCHIVED, TransitionKind.ACTION, true, ARCHIVED),
                 new SeenHop<>(PUBLISHED, ARCHIVE, ARCHIVED, TransitionKind.ACTION, true, ARCHIVED)), seen);
     }
@@ -199,7 +199,7 @@ class CommitContextHooksTest {
         BiConsumer<Item, CommitContext<ItemStatus, ItemTransition>> itemHook =
                 (item, context) -> seen.add(SeenHop.of(context, item.status()));
         GraphDefinition<Item, ItemStatus, ItemTransition> items = items(itemHook);
-        Item item = new Item("1", ItemStatus.PENDING, Optional.empty());
+        Item item = new Item(1, ItemStatus.PENDING, Optional.empty());
         GraphDefinition<Doc, DocStatus, DocTransition> docs = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).action(new ActionName("pack"), context -> {
                     context.cascade(ITEMS, item, ItemTransition.START_PACKING);
@@ -220,7 +220,7 @@ class CommitContextHooksTest {
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(docs).state(Doc::status, Doc::setStatus).identity(Doc::id))
                 .add(StateMachines.from(items).state(Item::status, Item::setStatus).identity(Item::id)).build()) {
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             Outcome<Doc, DocStatus, DocTransition> outcome = registry.of(DOCS).execute(doc, SUBMIT);
             assertInstanceOf(Outcome.Failed.class, outcome);
             Outcome.Failed<Doc, DocStatus, DocTransition> failed =

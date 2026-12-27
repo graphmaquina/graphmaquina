@@ -58,7 +58,7 @@ class BuildReadsDefinitionOnceTest {
 
     @Test
     void aRegistryBuildReadsEachStatesWatchOnce() {
-        Account account = new Account("a1", NEW);
+        Account account = new Account(1, NEW);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(DocGraphs.plain()).state(Doc::status, Doc::setStatus).identity(Doc::id))
                 .add(builder(new ReadingOnce(true, false)))

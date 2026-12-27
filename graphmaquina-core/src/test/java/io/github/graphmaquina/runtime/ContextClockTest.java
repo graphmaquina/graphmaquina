@@ -90,10 +90,10 @@ class ContextClockTest {
     @Test
     void guardsActionsAndCascadesOfOneCallSeeOneInstant() {
         TickingClock clock = new TickingClock();
-        Doc peer = new Doc("2", DRAFT);
+        Doc peer = new Doc(2, DRAFT);
 
         Outcome<Doc, DocStatus, DocTransition> outcome =
-                machine(cascading(peer), clock).execute(new Doc("1", DRAFT), SUBMIT);
+                machine(cascading(peer), clock).execute(new Doc(1, DRAFT), SUBMIT);
 
         assertEquals(OutcomeStatus.APPLIED, outcome.status());
         assertEquals(List.of(TickingClock.at(1), TickingClock.at(1), TickingClock.at(1), TickingClock.at(1)), seen);
@@ -110,18 +110,18 @@ class ContextClockTest {
                         .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                         .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()), clock);
 
-        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc("1", DRAFT), SUBMIT).status());
-        assertTrue(machine.eligibility(new Doc("1", REVIEW), PUBLISH).isEligible());
+        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc(1, DRAFT), SUBMIT).status());
+        assertTrue(machine.eligibility(new Doc(1, REVIEW), PUBLISH).isEligible());
         assertEquals(0, clock.reads());
     }
 
     @Test
     void aCheckReadsItsOwnInstant() {
         TickingClock clock = new TickingClock();
-        StateMachine<Doc, DocStatus, DocTransition> machine = machine(cascading(new Doc("2", DRAFT)), clock);
+        StateMachine<Doc, DocStatus, DocTransition> machine = machine(cascading(new Doc(2, DRAFT)), clock);
 
-        assertTrue(machine.eligibility(new Doc("3", DRAFT), SUBMIT).isEligible());
-        assertTrue(machine.eligibility(new Doc("3", DRAFT), SUBMIT).isEligible());
+        assertTrue(machine.eligibility(new Doc(3, DRAFT), SUBMIT).isEligible());
+        assertTrue(machine.eligibility(new Doc(3, DRAFT), SUBMIT).isEligible());
 
         assertEquals(List.of(TickingClock.at(1), TickingClock.at(2)), seen);
         assertEquals(2, clock.reads());
@@ -131,7 +131,7 @@ class ContextClockTest {
     void aCheckStartedByAGuardInheritsTheCallsInstant() {
         TickingClock clock = new TickingClock();
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
-        Doc other = new Doc("9", DRAFT);
+        Doc other = new Doc(9, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(graph(
                 (GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
                         .transition(SUBMIT, DRAFT, REVIEW)
@@ -145,7 +145,7 @@ class ContextClockTest {
                         .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()), clock);
         self.set(machine);
 
-        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc("1", DRAFT), SUBMIT).status());
+        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc(1, DRAFT), SUBMIT).status());
 
         assertEquals(List.of(TickingClock.at(1), TickingClock.at(1)), seen);
         assertEquals(1, clock.reads());
@@ -160,7 +160,7 @@ class ContextClockTest {
                         .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                         .transition(PUBLISH, REVIEW, PUBLISHED).automatic().guard(STAMP_GUARD, this::stamp)
                         .endTransition()), clock);
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
 
         Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(doc, SUBMIT);
 
@@ -183,7 +183,7 @@ class ContextClockTest {
                         .recordTrail())
                 .build().of(DOCS);
 
-        Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(new Doc("1", DRAFT), SUBMIT);
+        Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(new Doc(1, DRAFT), SUBMIT);
 
         assertEquals(List.of(TickingClock.at(1)), seen);
         assertEquals(TickingClock.at(2), outcome.flow().trail().get(0).at());
@@ -196,11 +196,11 @@ class ContextClockTest {
         InstantSource clock = () -> {
             throw stopped;
         };
-        StateMachine<Doc, DocStatus, DocTransition> machine = machine(cascading(new Doc("2", DRAFT)), clock);
+        StateMachine<Doc, DocStatus, DocTransition> machine = machine(cascading(new Doc(2, DRAFT)), clock);
 
-        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc("3", REVIEW), PUBLISH).status());
+        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc(3, REVIEW), PUBLISH).status());
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("3", DRAFT), SUBMIT));
+                () -> machine.execute(new Doc(3, DRAFT), SUBMIT));
 
         assertEquals(stopped, abort.guardFailure().orElseThrow());
     }
@@ -208,11 +208,11 @@ class ContextClockTest {
     @Test
     void aNullInstantAbortsOnlyWhenAsked() {
         InstantSource clock = () -> null;
-        StateMachine<Doc, DocStatus, DocTransition> machine = machine(cascading(new Doc("2", DRAFT)), clock);
+        StateMachine<Doc, DocStatus, DocTransition> machine = machine(cascading(new Doc(2, DRAFT)), clock);
 
-        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc("3", REVIEW), PUBLISH).status());
+        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc(3, REVIEW), PUBLISH).status());
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("3", DRAFT), SUBMIT));
+                () -> machine.execute(new Doc(3, DRAFT), SUBMIT));
 
         NullPointerException refused = assertInstanceOf(NullPointerException.class, abort.guardFailure().orElseThrow());
         assertEquals("the clock answered null", refused.getMessage());

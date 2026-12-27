@@ -218,9 +218,9 @@ class CallLogTest {
 
     @Test
     void showPrintsTheValueOrAMarkerWhenItsToStringThrows() {
-        assertEquals("Doc/DocStatus#7", CallLog.show(new EntityRef(DOCS, "7", new Doc("7", DRAFT))));
+        assertEquals("Doc/DocStatus#7", CallLog.show(new EntityRef(DOCS, "7", new Doc(7, DRAFT))));
         assertEquals("Doc/DocStatus#" + toStringThrew(IllegalStateException.class),
-                CallLog.show(new EntityRef(DOCS, new BrokenId("7"), new Doc("7", DRAFT))));
+                CallLog.show(new EntityRef(DOCS, new BrokenId(7), new Doc(7, DRAFT))));
         Object fatal = new Object() {
             @Override
             public String toString() {
@@ -306,8 +306,8 @@ class CallLogTest {
     void theCommittedAndStartedLinesFollowTheLogInOrder() {
         Backend backend = new Backend(Level.DEBUG);
         CallLog log = CallLog.open(backend, Optional.empty());
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", ARCHIVED);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, ARCHIVED);
         TransitionSpec<Doc, DocStatus, DocTransition> submit = graph().findTransition(DRAFT, SUBMIT).orElseThrow();
         log.committed(List.of(new LogEntry.Hop(ref(parent), submit, 0, false),
                 new LogEntry.Start(ref(child), ARCHIVED, DRAFT, ref(parent), REVIEW, 1)));
@@ -320,7 +320,7 @@ class CallLogTest {
     @Test
     void theEndLineCountsWhatTheOutcomeCarriesAndQuotesItsExplanation() {
         Backend backend = new Backend(Level.DEBUG);
-        Doc doc = new Doc("1", REVIEW);
+        Doc doc = new Doc(1, REVIEW);
         CallLog rejected = CallLog.open(backend, Optional.empty());
         rejected.end(new Outcome.Rejected<>(doc, REVIEW, SUBMIT, REVIEW_PUBLISHED, RejectionKind.NO_TRANSITION,
                 Optional.empty()));
@@ -346,7 +346,7 @@ class CallLogTest {
     void theFailedLineNamesThePhaseTheStatesWrittenAndTheError() {
         Backend backend = new Backend(Level.DEBUG);
         CallLog log = CallLog.open(backend, Optional.empty());
-        log.entity(new EntityRef(DOCS, new BrokenId("1"), new Doc("1", DRAFT)));
+        log.entity(new EntityRef(DOCS, new BrokenId(1), new Doc(1, DRAFT)));
         log.failed(new CallFailure(CallPhase.COMMIT, StatesWritten.PARTIAL, new IllegalStateException(DISK_FULL)));
         assertEquals(List.of("DEBUG call=" + log.id() + " failed phase=COMMIT written=PARTIAL"
                         + " entity=Doc/DocStatus#<toString threw java.lang.IllegalStateException>"

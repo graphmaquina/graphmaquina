@@ -97,7 +97,7 @@ class FlowHookTest {
     /** A hook reads what the steps of its call put, in the order of their writes. */
     @Test
     void aHookReadsWhatTheStepsOfItsCallPut() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
@@ -124,8 +124,8 @@ class FlowHookTest {
      */
     @Test
     void aLaterHookOfTheCallReadsWhatAnEarlierHookWrote() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommitWith(SECOND_HOOK,
@@ -160,8 +160,8 @@ class FlowHookTest {
      */
     @Test
     void everyHookOfTheCallReachesTheRootEntity() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
         List<Object> roots = new ArrayList<>();
         List<Object> owns = new ArrayList<>();
         List<Object> read = new ArrayList<>();
@@ -205,8 +205,8 @@ class FlowHookTest {
      */
     @Test
     void theFlowOfAHookIsStaleOnEveryOperationOnceTheHookReturned() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
         AtomicReference<Optional<CommitContext<DocStatus, DocTransition>>> first =
                 new AtomicReference<>(Optional.empty());
         AtomicReference<Optional<CommitContext<DocStatus, DocTransition>>> second =
@@ -245,7 +245,7 @@ class FlowHookTest {
     /** Spec R14.3: the flow of a hook that throws goes stale too, on every operation. */
     @Test
     void theFlowOfAHookIsStaleOnEveryOperationOnceTheHookThrew() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         AtomicReference<Optional<FlowContext>> retained =
                 new AtomicReference<>(Optional.empty());
         IllegalStateException boom = new IllegalStateException(PERSISTENCE_UNAVAILABLE);
@@ -279,7 +279,7 @@ class FlowHookTest {
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) ->
                                         retained.set(Optional.of(commit.flow()))));
         try (MachineRegistry registry = registry(graph)) {
-            assertInstanceOf(Outcome.Applied.class, registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+            assertInstanceOf(Outcome.Applied.class, registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
         }
         Map<FlowOperation, String> offThread = new EnumMap<>(FlowOperation.class);
         FlowOperation.on(retained.get().orElseThrow()).forEach((FlowOperation operation, Runnable run) ->
@@ -293,7 +293,7 @@ class FlowHookTest {
      */
     @Test
     void everyOperationOfAHooksFlowRefusesAnotherThread() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         AtomicReference<Optional<String>> owner =
                 new AtomicReference<>(Optional.empty());
         Map<FlowOperation, String> offThread = new EnumMap<>(FlowOperation.class);
@@ -322,7 +322,7 @@ class FlowHookTest {
      */
     @Test
     void aHooksFlowRefusesWhatEveryFlowRefuses() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         @SuppressWarnings("unchecked")
         FlowKey<Object> loose = (FlowKey<Object>) (FlowKey<?>) BATCH;
         List<String> refused = new ArrayList<>();
@@ -360,8 +360,8 @@ class FlowHookTest {
      */
     @Test
     void aHookThatStartsANewCallKeepsTheFlowOfItsOwnCall() {
-        Doc outer = new Doc("1", DRAFT);
-        Doc inner = new Doc("2", DRAFT);
+        Doc outer = new Doc(1, DRAFT);
+        Doc inner = new Doc(2, DRAFT);
         AtomicReference<Optional<StateMachine<Doc, DocStatus, DocTransition>>> machine =
                 new AtomicReference<>(Optional.empty());
         List<String> seen = new ArrayList<>();
@@ -413,8 +413,8 @@ class FlowHookTest {
      */
     @Test
     void aHookDoesNotRunWhenAnEarlierHookOfItsCallThrows() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
         IllegalStateException boom = new IllegalStateException(PERSISTENCE_UNAVAILABLE);
         List<String> ran = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
@@ -449,10 +449,10 @@ class FlowHookTest {
      */
     @Test
     void aHookAssignsWhatAnActionLeftInTheFlowOnlyWhenTheHopCommits() {
-        Doc shipped = new Doc("1", DRAFT);
-        Doc declined = new Doc("2", DRAFT);
-        Doc aborted = new Doc("3", DRAFT);
-        Doc reviewed = new Doc("4", REVIEW);
+        Doc shipped = new Doc(1, DRAFT);
+        Doc declined = new Doc(2, DRAFT);
+        Doc aborted = new Doc(3, DRAFT);
+        Doc reviewed = new Doc(4, REVIEW);
         List<String> hooks = new ArrayList<>();
         List<String> assigned = new ArrayList<>();
         BiConsumer<Doc, CommitContext<DocStatus, DocTransition>> assign =
@@ -497,8 +497,8 @@ class FlowHookTest {
      */
     @Test
     void aHooksHandleCreatesTheCallsFlowOnlyOnItsFirstWrite() {
-        Doc root = new Doc("1", DRAFT);
-        Doc peer = new Doc("2", DRAFT);
+        Doc root = new Doc(1, DRAFT);
+        Doc peer = new Doc(2, DRAFT);
         UnitOfWork uow = new UnitOfWork(8, Long.MAX_VALUE);
         FlowHandle.Hook flow = FlowHandle.hook(uow, root, CallLog.OFF, PERSIST_HOOK,
                 new EntityRef(DOCS, "2", peer));
@@ -526,7 +526,7 @@ class FlowHookTest {
      */
     @Test
     void eachWriteOfAHookIsTracedWithTheHooksName() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .afterCommitWith(PERSIST_HOOK,
@@ -557,7 +557,7 @@ class FlowHookTest {
     /** A call that does not log at TRACE builds no line for a hook's write, and never prints a visible value. */
     @Test
     void aHooksWriteBuildsNoLineWithoutTrace() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Counted counted = new Counted();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit

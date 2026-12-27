@@ -164,7 +164,7 @@ class ThrownFailureRoutingTest {
                 (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.recover(
                         PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                         ServiceUnavailableException.class));
-        Ticket ticket = new Ticket("T-1");
+        Ticket ticket = new Ticket(1);
         Outcome.Failed<Ticket, TicketState, TicketChange> failed =
                 publishFails(RecoveryFixtures.machine(graph), ticket);
         assertEquals(TicketChange.SCHEDULE_RETRY, failed.failureTransition());
@@ -183,7 +183,7 @@ class ThrownFailureRoutingTest {
         GraphDefinition<Ticket, TicketState, TicketChange> graph = publishing(throwing(upload),
                 (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.recover(
                         PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY, IOException.class));
-        Ticket ticket = new Ticket("T-1");
+        Ticket ticket = new Ticket(1);
         Outcome.Failed<Ticket, TicketState, TicketChange> failed =
                 publishFails(RecoveryFixtures.machine(graph), ticket);
         assertEquals(TicketChange.SCHEDULE_RETRY, failed.failureTransition());
@@ -201,7 +201,7 @@ class ThrownFailureRoutingTest {
                 StateMachine<Ticket, TicketState, TicketChange> machine =
                         RecoveryFixtures.machine(publishing(throwing(failure), twoRules(subclassFirst)));
                 ends.add((subclassFirst ? "subclass first, " : "subclass last, ")
-                        + failure.getClass().getSimpleName() + ": " + end(machine, new Ticket("T-1"), failure));
+                        + failure.getClass().getSimpleName() + ": " + end(machine, new Ticket(1), failure));
             }
         }
         assertEquals(List.of(
@@ -255,7 +255,7 @@ class ThrownFailureRoutingTest {
                 StateMachine<Ticket, TicketState, TicketChange> machine =
                         RecoveryFixtures.machine(publishing(throwing(failure), edge::declaredOn));
                 ends.add(edge + ", " + failure.getClass().getSimpleName() + ": "
-                        + end(machine, new Ticket("T-1"), failure));
+                        + end(machine, new Ticket(1), failure));
             }
         }
         assertEquals(List.of(
@@ -273,7 +273,7 @@ class ThrownFailureRoutingTest {
     @Test
     void anExceptionNoDeclaredTypeAcceptsAbortsEvenWithAFallback() {
         IllegalStateException bug = new IllegalStateException(ADAPTER_BUG);
-        Ticket ticket = new Ticket("T-1");
+        Ticket ticket = new Ticket(1);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> RecoveryFixtures.machine(RecoveryFixtures.exampleGraph(throwing(bug)))
                         .execute(ticket, TicketChange.PUBLISH));
@@ -293,7 +293,7 @@ class ThrownFailureRoutingTest {
                                 ServiceUnavailableException.class)
                         .failsOn(InvalidResponseException.class);
         InvalidResponseException garbled = new InvalidResponseException(GARBLED_BODY);
-        Ticket unhandled = new Ticket("T-1");
+        Ticket unhandled = new Ticket(1);
         UnhandledFailureException error = assertThrows(UnhandledFailureException.class,
                 () -> RecoveryFixtures.machine(publishing(throwing(garbled), rules))
                         .execute(unhandled, TicketChange.PUBLISH));
@@ -302,7 +302,7 @@ class ThrownFailureRoutingTest {
         assertEquals(TicketState.READY, unhandled.state);
 
         ServiceUnavailableException down = new ServiceUnavailableException(PROVIDER_DOWN);
-        Ticket routed = new Ticket("T-2");
+        Ticket routed = new Ticket(2);
         Outcome.Failed<Ticket, TicketState, TicketChange> failed =
                 publishFails(RecoveryFixtures.machine(publishing(throwing(down), rules)), routed);
         assertEquals(TicketChange.SCHEDULE_RETRY, failed.failureTransition());
@@ -319,11 +319,11 @@ class ThrownFailureRoutingTest {
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                 List.of(IllegalStateException.class, ServiceUnavailableException.class));
         Outcome.Failed<Ticket, TicketState, TicketChange> unnamed = publishFails(
-                RecoveryFixtures.machine(publishing(throwing(anonymous), rules)), new Ticket("T-1"));
+                RecoveryFixtures.machine(publishing(throwing(anonymous), rules)), new Ticket(1));
         assertEquals(anonymous.getClass().getName(), unnamed.reason());
         assertSame(anonymous, unnamed.cause().orElseThrow());
         Outcome.Failed<Ticket, TicketState, TicketChange> messageless = publishFails(
-                RecoveryFixtures.machine(publishing(throwing(silent), rules)), new Ticket("T-2"));
+                RecoveryFixtures.machine(publishing(throwing(silent), rules)), new Ticket(2));
         assertEquals("ServiceUnavailableException", messageless.reason());
     }
 
@@ -339,7 +339,7 @@ class ThrownFailureRoutingTest {
             CancellationException cancelled = new CancellationException("cancelled by the provider");
             StateMachine<Ticket, TicketState, TicketChange> machine =
                     RecoveryFixtures.machine(publishing(throwing(cancelled), edge.getValue()));
-            ends.add(edge.getKey().label() + ": " + end(machine, new Ticket("T-1"), cancelled));
+            ends.add(edge.getKey().label() + ": " + end(machine, new Ticket(1), cancelled));
         }
         assertEquals(List.of("rule: aborted by the exception, READY", "failsOn: aborted by the exception, READY"),
                 ends);
@@ -349,7 +349,7 @@ class ThrownFailureRoutingTest {
     @Test
     void anErrorThrownByTheActionPropagatesUnchanged() {
         AssertionError broken = new AssertionError(INVARIANT_BROKEN);
-        Ticket ticket = new Ticket("T-1");
+        Ticket ticket = new Ticket(1);
         StateMachine<Ticket, TicketState, TicketChange> machine =
                 RecoveryFixtures.machine(RecoveryFixtures.exampleGraph(throwing(broken)));
         assertSame(broken, assertThrows(AssertionError.class, () -> machine.execute(ticket, TicketChange.PUBLISH)));
@@ -370,12 +370,12 @@ class ThrownFailureRoutingTest {
         Future<TransitionAbortedException> outerCall = null;
         try {
             StateMachine<Ticket, TicketState, TicketChange> other = failingMachineRunningOn(workers);
-            Ticket elsewhere = new Ticket("T-2");
+            Ticket elsewhere = new Ticket(2);
             GraphDefinition<Ticket, TicketState, TicketChange> listing = new ListingRuntimeException(publishing(
                     (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
                             awaitTheOtherCall(other, elsewhere, foreignCall, foreignFailure),
                     ThrownFailureRoutingTest::ruleOnIllegalState));
-            Ticket ticket = new Ticket("T-1");
+            Ticket ticket = new Ticket(1);
             outerCall = workers.submit(() -> assertThrows(TransitionAbortedException.class,
                     () -> RecoveryFixtures.machine(listing).execute(ticket, TicketChange.PUBLISH)));
             TransitionAbortedException error = outerCall.get(10, TimeUnit.SECONDS);
@@ -448,7 +448,7 @@ class ThrownFailureRoutingTest {
      */
     @Test
     void aFailureOfThisCallThatTheActionLetsThroughEndsTheCallAsItIs() {
-        Ticket peer = new Ticket("T-2");
+        Ticket peer = new Ticket(2);
         AtomicReference<RuntimeException> seen = new AtomicReference<>();
         GraphDefinition<Ticket, TicketState, TicketChange> listing = new ListingRuntimeException(publishing(
                 (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
@@ -464,7 +464,7 @@ class ThrownFailureRoutingTest {
                     return ActionOutcome.ok();
                 },
                 ThrownFailureRoutingTest::ruleOnIllegalState));
-        Ticket ticket = new Ticket("T-1");
+        Ticket ticket = new Ticket(1);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> RecoveryFixtures.machine(listing).execute(ticket, TicketChange.PUBLISH));
         assertSame(seen.get(), error);
@@ -481,7 +481,7 @@ class ThrownFailureRoutingTest {
      */
     @Test
     void withAPoisonedTransactionThePoisonWinsAndTheMessageIsNeverRead() {
-        Ticket peer = new Ticket("T-2");
+        Ticket peer = new Ticket(2);
         UnreadableFailure unreadable = new UnreadableFailure();
         AtomicReference<RuntimeException> poison = new AtomicReference<>();
         GraphDefinition<Ticket, TicketState, TicketChange> graph = publishing(
@@ -501,7 +501,7 @@ class ThrownFailureRoutingTest {
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                 UnreadableFailure.class)
                         .onFailure(TicketChange.MARK_INTEGRATION_FAILED));
-        Ticket ticket = new Ticket("T-1");
+        Ticket ticket = new Ticket(1);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> RecoveryFixtures.machine(graph).execute(ticket, TicketChange.PUBLISH));
         assertSame(poison.get(), error);
@@ -532,7 +532,7 @@ class ThrownFailureRoutingTest {
                         .guard(new GuardName("reachable"), (GuardContext<Ticket, TicketState, TicketChange> ctx) -> {
                             throw down;
                         })));
-        Ticket blocked = new Ticket("T-1");
+        Ticket blocked = new Ticket(1);
         TransitionAbortedException guardFailure = assertThrows(TransitionAbortedException.class,
                 () -> RecoveryFixtures.machine(guarded).execute(blocked, TicketChange.PUBLISH));
         assertEquals(CallPhase.GUARD, guardFailure.phase());
@@ -545,7 +545,7 @@ class ThrownFailureRoutingTest {
                 })
                 .identity((Ticket ticket) -> ticket.id)
                 .build();
-        Ticket unsaved = new Ticket("T-2");
+        Ticket unsaved = new Ticket(2);
         CommitFailedException commitFailure = assertThrows(CommitFailedException.class,
                 () -> unwritable.execute(unsaved, TicketChange.PUBLISH));
         assertSame(down, commitFailure.getCause());
@@ -557,7 +557,7 @@ class ThrownFailureRoutingTest {
                         .afterCommit(new HookName("notify"), (Ticket ticket) -> {
                             throw down;
                         })));
-        Ticket notified = new Ticket("T-3");
+        Ticket notified = new Ticket(3);
         AfterCommitException hookFailure = assertThrows(AfterCommitException.class,
                 () -> RecoveryFixtures.machine(notifying).execute(notified, TicketChange.PUBLISH));
         assertSame(down, hookFailure.getCause());

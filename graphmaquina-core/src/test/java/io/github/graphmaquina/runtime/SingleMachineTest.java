@@ -168,7 +168,7 @@ class SingleMachineTest {
 
     @Test
     void moveIsAppliedAndWritten() {
-        Doc doc = new Doc("1", REVIEW);
+        Doc doc = new Doc(1, REVIEW);
         Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(doc, SEND_BACK);
         assertInstanceOf(Outcome.Applied.class, outcome);
         Outcome.Applied<Doc, DocStatus, DocTransition> applied =
@@ -191,7 +191,7 @@ class SingleMachineTest {
      */
     @Test
     void anIdentifierWithNoEdgeFromHereIsRejectedAndNothingRuns() {
-        Doc doc = new Doc("1", REVIEW);
+        Doc doc = new Doc(1, REVIEW);
         Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(doc, SUBMIT);
         assertInstanceOf(Outcome.Rejected.class, outcome);
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
@@ -203,7 +203,7 @@ class SingleMachineTest {
 
     @Test
     void absentEdgeIsRejectedWithTheStatePolicyReason() {
-        Doc doc = new Doc("1", REVIEW);
+        Doc doc = new Doc(1, REVIEW);
         Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(doc, ARCHIVE);
         assertInstanceOf(Outcome.Rejected.class, outcome);
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
@@ -216,7 +216,7 @@ class SingleMachineTest {
     @Test
     void guardsRunInOrderAndTheFirstRejectCuts() {
         g1.verdict = () -> GuardResult.reject("no title");
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(doc, SUBMIT);
         assertInstanceOf(Outcome.Rejected.class, outcome);
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
@@ -240,7 +240,7 @@ class SingleMachineTest {
 
     @Test
     void actionOkIsAppliedWithContext() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(doc, SUBMIT);
         assertInstanceOf(Outcome.Applied.class, outcome);
         Outcome.Applied<Doc, DocStatus, DocTransition> applied =
@@ -255,7 +255,7 @@ class SingleMachineTest {
     void failedOutcomeTakesTheFailureRouteWithoutItsGuards() {
         submit.behaviour = () -> ActionOutcome.failed(NO_CONTENT);
         archiveGuard.verdict = () -> GuardResult.reject("should not be evaluated");
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(doc, SUBMIT);
         assertInstanceOf(Outcome.Failed.class, outcome);
         Outcome.Failed<Doc, DocStatus, DocTransition> failed = (Outcome.Failed<Doc, DocStatus, DocTransition>) outcome;
@@ -276,7 +276,7 @@ class SingleMachineTest {
     @Test
     void listedExceptionIsADomainFailure() {
         submit.behaviour = () -> { throw new GatewayException(TIMEOUT); };
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(doc, SUBMIT);
         assertInstanceOf(Outcome.Failed.class, outcome);
         Outcome.Failed<Doc, DocStatus, DocTransition> failed = (Outcome.Failed<Doc, DocStatus, DocTransition>) outcome;
@@ -288,7 +288,7 @@ class SingleMachineTest {
     @Test
     void aWrappedListedExceptionIsUnwrappedBeforeFailsOn() {
         submit.behaviour = () -> { throw new CompletionException(new GatewayException("x")); };
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(doc, SUBMIT);
         assertInstanceOf(Outcome.Failed.class, outcome);
         Outcome.Failed<Doc, DocStatus, DocTransition> failed = (Outcome.Failed<Doc, DocStatus, DocTransition>) outcome;
@@ -301,7 +301,7 @@ class SingleMachineTest {
     void unlistedExceptionAbortsWithJournal() {
         IllegalStateException boom = new IllegalStateException(BOOM);
         submit.behaviour = () -> { throw boom; };
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> machine.execute(doc, SUBMIT));
         assertSame(boom, error.getCause());
@@ -322,7 +322,7 @@ class SingleMachineTest {
     @Test
     void failedWithoutRouteIsUnhandled() {
         publish.behaviour = () -> ActionOutcome.failed("reviewer absent");
-        Doc doc = new Doc("1", REVIEW);
+        Doc doc = new Doc(1, REVIEW);
         UnhandledFailureException error = assertThrows(UnhandledFailureException.class,
                 () -> machine.execute(doc, PUBLISH));
         assertEquals("reviewer absent", error.reason());
@@ -333,7 +333,7 @@ class SingleMachineTest {
     void failureInsideTheFailureRouteAbortsWithOriginalState() {
         submit.behaviour = () -> ActionOutcome.failed(NO_CONTENT);
         discard.behaviour = () -> ActionOutcome.failed("could not discard");
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> machine.execute(doc, SUBMIT));
         assertTrue(error.getMessage().contains("failure route"));
@@ -346,7 +346,7 @@ class SingleMachineTest {
     @Test
     void directCallToTheFailureEdgeEvaluatesItsGuards() {
         archiveGuard.verdict = () -> GuardResult.reject(DocReasons.NOT_YET);
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(doc, DISCARD);
         assertInstanceOf(Outcome.Rejected.class, outcome);
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
@@ -358,7 +358,7 @@ class SingleMachineTest {
     @Test
     void manualSetterInsideAnActionFailsTheCommit() {
         submit.onCall = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ctx.entity().setStatus(PUBLISHED);
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         CommitFailedException error = assertThrows(CommitFailedException.class, () -> machine.execute(doc, SUBMIT));
         assertEquals(List.of(), error.applied());
         assertEquals(List.of(doc), error.pending());
@@ -373,13 +373,13 @@ class SingleMachineTest {
      */
     @Test
     void aPreReadThatFailsLeavesEverySetterUncalled() {
-        Doc peer = new Doc("2", REVIEW);
+        Doc peer = new Doc(2, REVIEW);
         StateMachine<Doc, DocStatus, DocTransition> recording = recordingWrites();
         submit.onCall = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             ctx.cascade(DOCS, peer, PUBLISH);
             peer.setStatus(ARCHIVED);
         };
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         CommitFailedException error = assertThrows(CommitFailedException.class, () -> recording.execute(doc, SUBMIT));
         assertEquals(List.of(), error.applied());
         assertEquals(List.of(doc, peer), error.pending());
@@ -395,10 +395,10 @@ class SingleMachineTest {
      */
     @Test
     void aSetterThatThrowsReportsExactlyWhatWasAppliedAndWhatWasNot() {
-        Doc peer = new Doc("2", REVIEW);
+        Doc peer = new Doc(2, REVIEW);
         StateMachine<Doc, DocStatus, DocTransition> recording = recordingWrites(Optional.of(peer));
         submit.onCall = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ctx.cascade(DOCS, peer, PUBLISH);
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         CommitFailedException error = assertThrows(CommitFailedException.class, () -> recording.execute(doc, SUBMIT));
         assertEquals(CallPhase.COMMIT, error.phase());
         assertEquals(StatesWritten.PARTIAL, error.statesWritten());
@@ -414,13 +414,13 @@ class SingleMachineTest {
     /** Two hops of one entity are two records and a single write, with the state its last hop ends in. */
     @Test
     void everyEntityIsWrittenOnceWithTheStateOfItsLastHop() {
-        Doc peer = new Doc("2", REVIEW);
+        Doc peer = new Doc(2, REVIEW);
         StateMachine<Doc, DocStatus, DocTransition> recording = recordingWrites();
         submit.onCall = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             ctx.cascade(DOCS, peer, PUBLISH);
             ctx.cascade(DOCS, peer, ARCHIVE);
         };
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Outcome<Doc, DocStatus, DocTransition> outcome = recording.execute(doc, SUBMIT);
         assertInstanceOf(Outcome.Applied.class, outcome);
         Outcome.Applied<Doc, DocStatus, DocTransition> applied =
@@ -435,11 +435,11 @@ class SingleMachineTest {
     /** A failure route rolls its cascaded hops back before phase 2: the discarded peer is not part of the commit. */
     @Test
     void aFailureRouteCommitsWithoutTheHopsItDiscarded() {
-        Doc peer = new Doc("2", REVIEW);
+        Doc peer = new Doc(2, REVIEW);
         StateMachine<Doc, DocStatus, DocTransition> recording = recordingWrites();
         submit.onCall = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ctx.cascade(DOCS, peer, PUBLISH);
         submit.behaviour = () -> { throw new GatewayException(TIMEOUT); };
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Outcome<Doc, DocStatus, DocTransition> outcome = recording.execute(doc, SUBMIT);
         assertInstanceOf(Outcome.Failed.class, outcome);
         Outcome.Failed<Doc, DocStatus, DocTransition> failed = (Outcome.Failed<Doc, DocStatus, DocTransition>) outcome;
@@ -453,18 +453,18 @@ class SingleMachineTest {
     void reentrancyIsDetected() {
         submit.onCall = (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                 machine.execute(ctx.entity(), DISCARD);
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> machine.execute(doc, SUBMIT));
         assertInstanceOf(ReentrantTransitionException.class, error.getCause());
         assertEquals(DRAFT, doc.status());
-        Outcome<Doc, DocStatus, DocTransition> later = machine.execute(new Doc("2", REVIEW), SEND_BACK);
+        Outcome<Doc, DocStatus, DocTransition> later = machine.execute(new Doc(2, REVIEW), SEND_BACK);
         assertInstanceOf(Outcome.Applied.class, later);
     }
 
     @Test
     void nullStateIsUninitialized() {
-        Doc doc = new Doc("1", null);
+        Doc doc = new Doc(1, null);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> machine.execute(doc, SUBMIT));
         assertInstanceOf(UninitializedStateException.class, error.getCause());
@@ -476,7 +476,7 @@ class SingleMachineTest {
     void contextIsStaleAfterCommit() {
         AtomicReference<TransitionContext<Doc, DocStatus, DocTransition>> captured = new AtomicReference<>();
         submit.onCall = captured::set;
-        machine.execute(new Doc("1", DRAFT), SUBMIT);
+        machine.execute(new Doc(1, DRAFT), SUBMIT);
         assertThrows(StaleContextException.class, () -> captured.get().peer(DOCS));
     }
 
@@ -501,7 +501,7 @@ class SingleMachineTest {
                             recovery.set(ctx);
                             return ActionOutcome.ok();
                         }));
-        StateMachines.from(keeping).state(Doc::status, Doc::setStatus).build().execute(new Doc("1", DRAFT), SUBMIT);
+        StateMachines.from(keeping).state(Doc::status, Doc::setStatus).build().execute(new Doc(1, DRAFT), SUBMIT);
         assertThrows(StaleContextException.class, () -> guard.get().peer(DOCS));
         assertThrows(StaleContextException.class, () -> guard.get().now());
         for (TransitionContext<Doc, DocStatus, DocTransition> kept : List.of(action.get(), recovery.get())) {
@@ -516,7 +516,7 @@ class SingleMachineTest {
     void peerViewIsStaleAfterCommit() {
         AtomicReference<PeerView<Doc, DocStatus, DocTransition>> captured = new AtomicReference<>();
         submit.onCall = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> captured.set(ctx.peer(DOCS));
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         machine.execute(doc, SUBMIT);
         PeerView<Doc, DocStatus, DocTransition> view = captured.get();
         assertThrows(StaleContextException.class, () -> view.stateOf(doc));
@@ -545,7 +545,7 @@ class SingleMachineTest {
                 Thread.currentThread().interrupt();
             }
         };
-        machine.execute(new Doc("1", DRAFT), SUBMIT);
+        machine.execute(new Doc(1, DRAFT), SUBMIT);
         assertInstanceOf(WrongThreadException.class, captured.get());
     }
 
@@ -576,7 +576,7 @@ class SingleMachineTest {
                 }
             }
         };
-        machine.execute(new Doc("1", DRAFT), SUBMIT);
+        machine.execute(new Doc(1, DRAFT), SUBMIT);
         assertEquals(List.of("ALL_IN WrongThreadException", "ANY_IN WrongThreadException",
                 "NONE_IN WrongThreadException"), ends);
     }
@@ -589,7 +589,7 @@ class SingleMachineTest {
             seen.set(ctx.peer(DOCS).stateOf(ctx.entity()));
             raw.set(ctx.entity().status());
         };
-        machine.execute(new Doc("1", DRAFT), SUBMIT);
+        machine.execute(new Doc(1, DRAFT), SUBMIT);
         assertEquals(REVIEW, seen.get());
         assertEquals(DRAFT, raw.get());
     }
@@ -613,7 +613,7 @@ class SingleMachineTest {
                     written.setStatus(status);
                 })
                 .build();
-        Doc doc = new Doc("1", REVIEW);
+        Doc doc = new Doc(1, REVIEW);
         Outcome<Doc, DocStatus, DocTransition> outcome = loops.execute(doc, RETOUCH);
         assertInstanceOf(Outcome.Applied.class, outcome);
         assertEquals(List.of(new Call(REVIEW, RETOUCH, REVIEW, 0)), retouch.calls);

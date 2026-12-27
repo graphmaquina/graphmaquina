@@ -47,7 +47,7 @@ class RegistryAutomaticEdgesTest {
                 .state(Doc::status, Doc::setStatus).identity(Doc::id).build();
         assertEquals(List.of(DocStatus.values()), reads);
         reads.clear();
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Outcome<Doc, DocStatus, DocTransition> outcome = docs.execute(doc, SUBMIT);
         assertEquals(List.of(OutcomeCode.APPLIED, List.of()), List.of(outcome.code(), outcome.automaticSteps()));
         assertEquals(REVIEW, doc.status());

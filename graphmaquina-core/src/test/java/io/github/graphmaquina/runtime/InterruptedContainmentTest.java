@@ -239,7 +239,7 @@ class InterruptedContainmentTest {
 
     @Test
     void aVisibleFlowValueWhoseToStringIsInterruptedKeepsTheInterruptOfTheCall() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         FlowKey<Object> note = FlowKey.visible(HIDDEN_NOTE.name(), Object.class);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
@@ -259,7 +259,7 @@ class InterruptedContainmentTest {
 
     @Test
     void anObserverThatIsInterruptedKeepsTheInterruptOfTheCall() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         MachineObserver blocking = new MachineObserver() {
             @Override
             public void onStarted(MachineCall call) {
@@ -279,7 +279,7 @@ class InterruptedContainmentTest {
 
     @Test
     void anObserversWarningBackendThatIsInterruptedKeepsTheInterruptOfTheCall() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         IllegalStateException down = new IllegalStateException(METRICS_DOWN);
         MachineObserver failing = new MachineObserver() {
             @Override
@@ -306,7 +306,7 @@ class InterruptedContainmentTest {
 
     @Test
     void aTrailClockThatIsInterruptedOnTheFailedEntryKeepsTheInterruptOfTheCall() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         int[] reads = {0};
         InstantSource clock = () -> {
             if (++reads[0] == 2) {
@@ -336,7 +336,7 @@ class InterruptedContainmentTest {
 
     @Test
     void aRoutedFailureWhoseMessageReadIsInterruptedTakesItsRouteAndKeepsTheInterrupt() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -353,7 +353,7 @@ class InterruptedContainmentTest {
 
     @Test
     void anActionThatIsInterruptedTakesTheRouteOfItsFailsOnAndKeepsTheInterrupt() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -390,7 +390,7 @@ class InterruptedContainmentTest {
                 }).failsOn(BlockingMessage.class).onFailure(DISCARD));
         for (Map.Entry<Class<? extends Throwable>, UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>>>
                 route : routes.entrySet()) {
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             CompletableFuture<ActionOutcome> pending = CompletableFuture.supplyAsync(ActionOutcome::ok,
                     CompletableFuture.delayedExecutor(200, TimeUnit.MILLISECONDS));
             StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(route.getValue(),
@@ -421,7 +421,7 @@ class InterruptedContainmentTest {
                         .asyncAction(CLEANUP_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.completedFuture(ActionOutcome.ok())));
         for (UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> recovery : recoveries) {
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(
                     (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                             (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -441,7 +441,7 @@ class InterruptedContainmentTest {
 
     @Test
     void anActionThatIsInterruptedWithNoRouteAbortsTheCallAndKeepsTheInterrupt() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -456,7 +456,7 @@ class InterruptedContainmentTest {
 
     @Test
     void anAsyncActionThatIsInterruptedBeforeItReturnsItsStageAbortsTheCallAndKeepsTheInterrupt() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -471,7 +471,7 @@ class InterruptedContainmentTest {
 
     @Test
     void aGuardThatIsInterruptedAbortsTheCallAndKeepsTheInterrupt() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -486,7 +486,7 @@ class InterruptedContainmentTest {
 
     @Test
     void anAsyncGuardThatIsInterruptedBeforeItReturnsItsStageAbortsTheCallAndKeepsTheInterrupt() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -502,7 +502,7 @@ class InterruptedContainmentTest {
     /** An interrupt that completes a stage is no interrupt of the calling thread, which the engine leaves as it is. */
     @Test
     void aStageThatCompletesWithAnInterruptLeavesTheCallingThreadUninterrupted() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> CompletableFuture.failedFuture(
@@ -522,7 +522,7 @@ class InterruptedContainmentTest {
 
     @Test
     void anOwnerLookupThatIsInterruptedAbortsItsReactionAndKeepsTheInterruptOfTheCall() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -584,31 +584,31 @@ class InterruptedContainmentTest {
                 .identity((Doc doc) -> {
                     block();
                     return doc.id();
-                }).build().execute(new Doc("1", DRAFT), SUBMIT));
+                }).build().execute(new Doc(1, DRAFT), SUBMIT));
     }
 
     private static String rootGetter() {
         return ended(() -> docMachine(docs(UnaryOperator.identity()), statusBlockingOnRead(1), Doc::setStatus).build()
-                .execute(new Doc("1", DRAFT), SUBMIT));
+                .execute(new Doc(1, DRAFT), SUBMIT));
     }
 
     /** The first read is the step's; the second is the commit's check. */
     private static String commitCheckGetter() {
         return ended(() -> docMachine(docs(UnaryOperator.identity()), statusBlockingOnRead(2), Doc::setStatus).build()
-                .execute(new Doc("1", DRAFT), SUBMIT));
+                .execute(new Doc(1, DRAFT), SUBMIT));
     }
 
     private static String setter() {
         return ended(() -> docMachine(docs(UnaryOperator.identity()), Doc::status, (Doc doc, DocStatus status) -> {
             block();
             doc.setStatus(status);
-        }).build().execute(new Doc("1", DRAFT), SUBMIT));
+        }).build().execute(new Doc(1, DRAFT), SUBMIT));
     }
 
     private static String hook() {
         return ended(() -> docMachine(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) ->
                 submit.afterCommit(NOTIFY_HOOK, (Doc doc) -> block())), Doc::status, Doc::setStatus).build()
-                .execute(new Doc("1", DRAFT), SUBMIT));
+                .execute(new Doc(1, DRAFT), SUBMIT));
     }
 
     /** The first read marks the hop of SUBMIT; the second dates the Failed entry. */
@@ -622,12 +622,12 @@ class InterruptedContainmentTest {
         };
         return ended(() -> docMachine(docs(UnaryOperator.identity()), Doc::status, Doc::setStatus)
                 .clock(clock).recordTrail()
-                .build().execute(new Doc("1", DRAFT), SUBMIT));
+                .build().execute(new Doc(1, DRAFT), SUBMIT));
     }
 
     /** SUBMIT's action cascades PUBLISH into a peer whose state read blocks, and lets the failure through. */
     private static String cascadedPeerGetter() {
-        Doc peer = new Doc("2", REVIEW);
+        Doc peer = new Doc(2, REVIEW);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -639,12 +639,12 @@ class InterruptedContainmentTest {
                 block();
             }
             return doc.status();
-        }, Doc::setStatus).build().execute(new Doc("1", DRAFT), SUBMIT));
+        }, Doc::setStatus).build().execute(new Doc(1, DRAFT), SUBMIT));
     }
 
     private static String reevaluatedGetter() {
         return ended(() -> docMachine(docs(UnaryOperator.identity()), statusBlockingOnRead(1), Doc::setStatus).build()
-                .reevaluate(new Doc("1", DRAFT)));
+                .reevaluate(new Doc(1, DRAFT)));
     }
 
     private static String watchCondition() {
@@ -660,13 +660,13 @@ class InterruptedContainmentTest {
                     }).execute(SUBMIT)
                 .endWatch()
                 .build();
-        return ended(() -> docMachine(graph, Doc::status, Doc::setStatus).build().reevaluate(new Doc("1", DRAFT)));
+        return ended(() -> docMachine(graph, Doc::status, Doc::setStatus).build().reevaluate(new Doc(1, DRAFT)));
     }
 
     /** HOLD of a deposit, whose binding check runs the lookups of the booking that holds it in DEPOSIT. */
     private static String deposited(MachineRegistry registry) {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         try (registry) {
             return ended(() -> registry.of(PAYMENTS).execute(deposit, PaymentTransition.HOLD));
         }
@@ -703,8 +703,8 @@ class InterruptedContainmentTest {
 
     /** BOOK of a booking, which enters DEPOSIT and starts the deposit it holds there. */
     private static String booked(MachineRegistry registry) {
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(
-                new Payment("d1", PaymentStatus.AUTHORIZING));
+        Booking booking = new Booking(1, BookingStatus.REQUESTED).attachDeposit(
+                new Payment(1, PaymentStatus.AUTHORIZING));
         try (registry) {
             return ended(() -> registry.of(BOOKINGS).execute(booking, BookingTransition.BOOK));
         }

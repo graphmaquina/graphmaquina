@@ -220,9 +220,9 @@ class SubmachineExitTest {
      */
     @Test
     void aChildThatEndsExitsItsParentInTheSameCommit() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment balance = new Payment("d2", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment balance = new Payment(2, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
         List<Optional<?>> inputs = new ArrayList<>();
         billing.paymentActions.behaviour = (TransitionContext<Payment, PaymentStatus, PaymentTransition> ctx) -> {
             inputs.add(ctx.input());
@@ -259,8 +259,8 @@ class SubmachineExitTest {
     /** A child whose failure route ends in a terminal state exits as well: its outcome stays the routed failure. */
     @Test
     void aChildWhoseFailureRouteEndsInATerminalStateExitsToo() {
-        Payment deposit = new Payment("d1", PaymentStatus.HELD);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.HELD);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         billing.paymentActions.behaviour = (TransitionContext<Payment, PaymentStatus, PaymentTransition> ctx) ->
                 ActionOutcome.failed(CARD_DECLINED);
         try (MachineRegistry registry = billing.registry()) {
@@ -280,9 +280,9 @@ class SubmachineExitTest {
      */
     @Test
     void anExitWithAHandledFailureTakesItsRouteAndCommits() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment balance = new Payment("d2", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment balance = new Payment(2, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) ->
                 ctx.transition() == BookingTransition.DEPOSIT_PAID
                         ? ActionOutcome.failed("the ledger refused the deposit")
@@ -308,10 +308,10 @@ class SubmachineExitTest {
      */
     @Test
     void anExitsGuardChecksAnEntityTheCallDoesNotHold() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment unrelated = new Payment("u1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit)
-                .attachBalance(new Payment("d2", PaymentStatus.AUTHORIZING));
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment unrelated = new Payment(11, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit)
+                .attachBalance(new Payment(2, PaymentStatus.AUTHORIZING));
         List<Object> seen = new ArrayList<>();
         try (MachineRegistry registry = billing.registry()) {
             billing.settled.verdict = (GuardContext<Booking, BookingStatus, BookingTransition> ctx) -> {
@@ -331,9 +331,9 @@ class SubmachineExitTest {
     /** A guard of the exit rejects: the call aborts in ACTION and nothing is written. */
     @Test
     void anExitThatAGuardRejectsAbortsTheCall() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit)
-                .attachBalance(new Payment("d2", PaymentStatus.AUTHORIZING));
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit)
+                .attachBalance(new Payment(2, PaymentStatus.AUTHORIZING));
         billing.settled.verdict = (GuardContext<Booking, BookingStatus, BookingTransition> ctx) ->
                 GuardResult.reject("the deposit is not settled");
         try (MachineRegistry registry = billing.registry()) {
@@ -357,9 +357,9 @@ class SubmachineExitTest {
      */
     @Test
     void anUnhandledFailureOfAnExitPoisonsTheCall() {
-        Payment balance = new Payment("d2", PaymentStatus.AUTHORIZING);
-        Booking owner = new Booking("b1", BookingStatus.BALANCE).attachBalance(balance);
-        Booking booking = new Booking("b2", BookingStatus.REQUESTED);
+        Payment balance = new Payment(2, PaymentStatus.AUTHORIZING);
+        Booking owner = new Booking(1, BookingStatus.BALANCE).attachBalance(balance);
+        Booking booking = new Booking(2, BookingStatus.REQUESTED);
         List<RuntimeException> caught = new ArrayList<>();
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             if (ctx.transition() == BookingTransition.BALANCE_PAID) {
@@ -392,8 +392,8 @@ class SubmachineExitTest {
     @Test
     void aChainOfThreeLevelsExitsEveryParent() {
         Billing risky = Billing.withRiskCheck();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         try (MachineRegistry registry = risky.registry()) {
             Outcome<Payment, RiskStatus, RiskTransition> outcome =
                     registry.of(RISKS).execute(deposit, RiskTransition.FLAG);
@@ -410,8 +410,8 @@ class SubmachineExitTest {
     @Test
     void everyExitCountsForTheCascadeDepth() {
         Billing risky = Billing.withRiskCheck();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         try (MachineRegistry registry = MachineRegistry.builder().maxCascadeDepth(1).add(risky.bookingMachine())
                 .add(risky.paymentMachine()).add(risky.riskMachine()).build()) {
             StateMachine<Payment, RiskStatus, RiskTransition> risks = registry.of(RISKS);
@@ -432,9 +432,9 @@ class SubmachineExitTest {
      */
     @Test
     void aParentThatEntersANodeWhoseChildEndedExitsAtTheEndOfItsStep() {
-        Payment deposit = new Payment("d1", PaymentStatus.VOIDED);
-        Payment balance = new Payment("d2", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit).attachBalance(balance);
+        Payment deposit = new Payment(1, PaymentStatus.VOIDED);
+        Payment balance = new Payment(2, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED).attachDeposit(deposit).attachBalance(balance);
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             if (ctx.transition() == BookingTransition.BOOK) {
                 ctx.cascade(PAYMENTS, deposit, PaymentTransition.CAPTURE);
@@ -462,10 +462,10 @@ class SubmachineExitTest {
      */
     @Test
     void aDirectExitRunsOneLevelBelowTheChildStepThatEndedTheChild() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking owner = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit)
-                .attachBalance(new Payment("d2", PaymentStatus.AUTHORIZING));
-        Booking booking = new Booking("b2", BookingStatus.REQUESTED);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking owner = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit)
+                .attachBalance(new Payment(2, PaymentStatus.AUTHORIZING));
+        Booking booking = new Booking(2, BookingStatus.REQUESTED);
         billing.bookingActions.behaviour = cancellingCaptures(deposit);
         try (MachineRegistry registry = MachineRegistry.builder().maxCascadeDepth(2).add(billing.bookingMachine())
                 .add(billing.paymentMachine()).build()) {
@@ -487,10 +487,10 @@ class SubmachineExitTest {
      */
     @Test
     void aDirectExitBelowACascadedChildExceedsTheCascadeDepth() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking owner = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit)
-                .attachBalance(new Payment("d2", PaymentStatus.AUTHORIZING));
-        Booking booking = new Booking("b2", BookingStatus.REQUESTED);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking owner = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit)
+                .attachBalance(new Payment(2, PaymentStatus.AUTHORIZING));
+        Booking booking = new Booking(2, BookingStatus.REQUESTED);
         billing.bookingActions.behaviour = cancellingCaptures(deposit);
         try (MachineRegistry registry = MachineRegistry.builder().maxCascadeDepth(1).add(billing.bookingMachine())
                 .add(billing.paymentMachine()).build()) {
@@ -515,9 +515,9 @@ class SubmachineExitTest {
      */
     @Test
     void aDeferredExitRunsOneLevelBelowTheStepThatEnteredTheNode() {
-        Payment deposit = new Payment("d1", PaymentStatus.VOIDED);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit)
-                .attachBalance(new Payment("d2", PaymentStatus.AUTHORIZING));
+        Payment deposit = new Payment(1, PaymentStatus.VOIDED);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED).attachDeposit(deposit)
+                .attachBalance(new Payment(2, PaymentStatus.AUTHORIZING));
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             if (ctx.transition() == BookingTransition.BOOK) {
                 ctx.cascade(PAYMENTS, deposit, PaymentTransition.CAPTURE);
@@ -577,10 +577,10 @@ class SubmachineExitTest {
      */
     @Test
     void collectingOverTwoChildrenOfOneParentRunsBothExits() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment balance = new Payment("d2", PaymentStatus.AUTHORIZING);
-        Booking owner = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
-        Booking booking = new Booking("b2", BookingStatus.REQUESTED);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment balance = new Payment(2, PaymentStatus.AUTHORIZING);
+        Booking owner = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
+        Booking booking = new Booking(2, BookingStatus.REQUESTED);
         List<List<Outcome<Payment, PaymentStatus, PaymentTransition>>> collected = new ArrayList<>();
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             if (ctx.entity() == booking) {
@@ -609,9 +609,9 @@ class SubmachineExitTest {
      */
     @Test
     void aFailingHookOfAnExitReportsTheExitAndTheStartsOfTheCall() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment balance = new Payment("d2", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment balance = new Payment(2, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
         IllegalStateException down = new IllegalStateException(AUDIT_DOWN);
         billing.afterHook = (Object entity, CommitContext<?, ?> context) -> {
             if (entity == booking) {
@@ -645,8 +645,8 @@ class SubmachineExitTest {
     /** A hand-written graph whose binding maps no exit to a terminal: reaching it aborts the call (spec D3). */
     @Test
     void aTerminalWithNoExitAbortsTheCall() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         try (MachineRegistry registry = handWritten(Optional.empty())) {
             StateMachine<Payment, PaymentStatus, PaymentTransition> payments = registry.of(PAYMENTS);
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
@@ -662,8 +662,8 @@ class SubmachineExitTest {
     /** A hand-written graph whose exit has no edge from the node: the exit is rejected and the call aborts. */
     @Test
     void anExitWithNoEdgeFromTheNodeAbortsTheCall() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         try (MachineRegistry registry = handWritten(Optional.of(BookingTransition.BALANCE_PAID))) {
             StateMachine<Payment, PaymentStatus, PaymentTransition> payments = registry.of(PAYMENTS);
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
@@ -683,9 +683,9 @@ class SubmachineExitTest {
      */
     @Test
     void anExitActionThatCascadesIntoItsEndedChildAbortsTheCall() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit)
-                .attachBalance(new Payment("d2", PaymentStatus.AUTHORIZING));
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit)
+                .attachBalance(new Payment(2, PaymentStatus.AUTHORIZING));
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             ctx.cascade(PAYMENTS, deposit, PaymentTransition.HOLD);
             return ActionOutcome.ok();

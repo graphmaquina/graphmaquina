@@ -292,9 +292,9 @@ class WatchTest {
 
     @Test
     void theLastPackedItemShipsTheOrder() {
-        Order order = new Order("o1", OrderStatus.PAID);
-        new Item("i1", ItemStatus.PACKED, Optional.of(order));
-        Item i2 = new Item("i2", ItemStatus.PACKING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.PAID);
+        new Item(1, ItemStatus.PACKED, Optional.of(order));
+        Item i2 = new Item(2, ItemStatus.PACKING, Optional.of(order));
         Outcome<Item, ItemStatus, ItemTransition> outcome = items.execute(i2, ItemTransition.PACK);
         assertInstanceOf(Outcome.Applied.class, outcome);
         Outcome.Applied<Item, ItemStatus, ItemTransition> applied =
@@ -312,9 +312,9 @@ class WatchTest {
 
     @Test
     void notAllPackedYieldsAnIgnoredReaction() {
-        Order order = new Order("o1", OrderStatus.PAID);
-        new Item("i1", ItemStatus.PENDING, Optional.of(order));
-        Item i2 = new Item("i2", ItemStatus.PACKING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.PAID);
+        new Item(1, ItemStatus.PENDING, Optional.of(order));
+        Item i2 = new Item(2, ItemStatus.PACKING, Optional.of(order));
         Outcome<Item, ItemStatus, ItemTransition> outcome = items.execute(i2, ItemTransition.PACK);
         assertInstanceOf(Outcome.Applied.class, outcome);
         Outcome.Applied<Item, ItemStatus, ItemTransition> applied =
@@ -327,14 +327,14 @@ class WatchTest {
 
     @Test
     void noOwnerOrOwnerOutsideTheWatchedStateMeansNoReaction() {
-        Item orphan = new Item("i1", ItemStatus.PACKING, Optional.empty());
+        Item orphan = new Item(1, ItemStatus.PACKING, Optional.empty());
         Outcome<Item, ItemStatus, ItemTransition> orphanOutcome = items.execute(orphan, ItemTransition.PACK);
         assertInstanceOf(Outcome.Applied.class, orphanOutcome);
         Outcome.Applied<Item, ItemStatus, ItemTransition> orphanApplied =
                 (Outcome.Applied<Item, ItemStatus, ItemTransition>) orphanOutcome;
         assertEquals(List.of(), orphanApplied.reactions());
-        Order fresh = new Order("o2", OrderStatus.NEW);
-        Item owned = new Item("i2", ItemStatus.PACKING, Optional.of(fresh));
+        Order fresh = new Order(2, OrderStatus.NEW);
+        Item owned = new Item(2, ItemStatus.PACKING, Optional.of(fresh));
         Outcome<Item, ItemStatus, ItemTransition> ownedOutcome = items.execute(owned, ItemTransition.PACK);
         assertInstanceOf(Outcome.Applied.class, ownedOutcome);
         Outcome.Applied<Item, ItemStatus, ItemTransition> ownedApplied =
@@ -344,9 +344,9 @@ class WatchTest {
 
     @Test
     void oneReactionPerOwnerEvenIfSeveralPeersMove() {
-        Order order = new Order("o1", OrderStatus.PAID);
-        Item i1 = new Item("i1", ItemStatus.PACKING, Optional.of(order));
-        new Item("i2", ItemStatus.PACKING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.PAID);
+        Item i1 = new Item(1, ItemStatus.PACKING, Optional.of(order));
+        new Item(2, ItemStatus.PACKING, Optional.of(order));
         packItem.behaviour = (TransitionContext<Item, ItemStatus, ItemTransition> ctx) -> {
             if (ctx.entity() == i1) {
                 ctx.cascade(ITEMS, ctx.entity().order().orElseThrow().items().get(1), ItemTransition.PACK);
@@ -366,8 +366,8 @@ class WatchTest {
         shipOrder.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
             throw new IllegalStateException("carrier is down");
         };
-        Order order = new Order("o1", OrderStatus.PAID);
-        Item i1 = new Item("i1", ItemStatus.PACKING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.PAID);
+        Item i1 = new Item(1, ItemStatus.PACKING, Optional.of(order));
         Outcome<Item, ItemStatus, ItemTransition> outcome = items.execute(i1, ItemTransition.PACK);
         assertInstanceOf(Outcome.Applied.class, outcome);
         Outcome.Applied<Item, ItemStatus, ItemTransition> applied =
@@ -380,8 +380,8 @@ class WatchTest {
 
     @Test
     void ownerThatCannotBeReadIsReportedAsAborted() {
-        Order order = new Order("o1", null);
-        Item i1 = new Item("i1", ItemStatus.PACKING, Optional.of(order));
+        Order order = new Order(1, null);
+        Item i1 = new Item(1, ItemStatus.PACKING, Optional.of(order));
         Outcome<Item, ItemStatus, ItemTransition> outcome = items.execute(i1, ItemTransition.PACK);
         assertInstanceOf(Outcome.Applied.class, outcome);
         Outcome.Applied<Item, ItemStatus, ItemTransition> applied =
@@ -395,12 +395,12 @@ class WatchTest {
 
     @Test
     void manualReevaluate() {
-        Order paid = new Order("o1", OrderStatus.PAID);
-        new Item("i1", ItemStatus.PACKED, Optional.of(paid));
+        Order paid = new Order(1, OrderStatus.PAID);
+        new Item(1, ItemStatus.PACKED, Optional.of(paid));
         Outcome<Order, OrderStatus, OrderTransition> firstOutcome = orders.reevaluate(paid);
         assertInstanceOf(Outcome.Applied.class, firstOutcome);
         assertEquals(OrderStatus.SHIPPED, paid.status());
-        Order fresh = new Order("o2", OrderStatus.NEW);
+        Order fresh = new Order(2, OrderStatus.NEW);
         Outcome<Order, OrderStatus, OrderTransition> secondOutcome = orders.reevaluate(fresh);
         assertInstanceOf(Outcome.Ignored.class, secondOutcome);
         Outcome.Ignored<Order, OrderStatus, OrderTransition> ignored =
@@ -415,8 +415,8 @@ class WatchTest {
             orders.reevaluate(ctx.entity().order().orElseThrow());
             return ActionOutcome.ok();
         };
-        Order order = new Order("o1", OrderStatus.PAID);
-        Item item = new Item("i1", ItemStatus.PACKING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.PAID);
+        Item item = new Item(1, ItemStatus.PACKING, Optional.of(order));
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> items.execute(item, ItemTransition.PACK));
         assertInstanceOf(ReentrantTransitionException.class, error.getCause());
@@ -620,7 +620,7 @@ class WatchTest {
                 .add(StateMachines.from(pingPong).state(Doc::status, Doc::setStatus).identity(Doc::id))
                 .maxWatchChain(2)
                 .build();
-        Doc doc = new Doc("d1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Outcome<Doc, DocStatus, DocTransition> rootOutcome = docs.of(DOCS).execute(doc, SUBMIT);
         assertInstanceOf(Outcome.Applied.class, rootOutcome);
         Outcome.Applied<Doc, DocStatus, DocTransition> root =
@@ -740,8 +740,8 @@ class WatchTest {
     /** The reaction commits in its own root: what it moves never joins the records of the root that triggered it. */
     @Test
     void aReactionCommitsInItsOwnRootAndNotInTheTriggeringSummary() {
-        Order order = new Order("o1", OrderStatus.PAID);
-        Item i1 = new Item("i1", ItemStatus.PACKING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.PAID);
+        Item i1 = new Item(1, ItemStatus.PACKING, Optional.of(order));
         Outcome<Item, ItemStatus, ItemTransition> outcome = items.execute(i1, ItemTransition.PACK);
         assertInstanceOf(Outcome.Applied.class, outcome);
         Outcome.Applied<Item, ItemStatus, ItemTransition> applied =

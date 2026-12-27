@@ -75,7 +75,7 @@ class RuntimeLogTraceNestedAbortTest {
 
     private static void assertTheNullsAreTraced() throws Exception {
         assertEquals(aroundTheCascade(
-                "FINER call=A depth=1 resolved Doc/DocStatus#p REVIEW -PUBLISH-> PUBLISHED kind=ACTION",
+                "FINER call=A depth=1 resolved Doc/DocStatus#3 REVIEW -PUBLISH-> PUBLISHED kind=ACTION",
                 "FINER call=A depth=1 action Publish start mode=sync",
                 "FINER call=A depth=1 action Publish" + ABORTED,
                 "FINER call=A depth=1 poison error=<the abort: the action Publish returned null>"),
@@ -83,7 +83,7 @@ class RuntimeLogTraceNestedAbortTest {
                         PUBLISH_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> null),
                         "returned null"));
         assertEquals(aroundTheCascade(
-                "FINER call=A depth=1 resolved Doc/DocStatus#p REVIEW -PUBLISH-> PUBLISHED kind=ACTION",
+                "FINER call=A depth=1 resolved Doc/DocStatus#3 REVIEW -PUBLISH-> PUBLISHED kind=ACTION",
                 "FINER call=A depth=1 action Publish start mode=async",
                 "FINER call=A depth=1 action Publish" + ABORTED,
                 "FINER call=A depth=1 poison error=<the abort: the action Publish returned a null stage>"),
@@ -94,7 +94,7 @@ class RuntimeLogTraceNestedAbortTest {
 
     private static void assertTheWaitsThatEndedAreTraced() throws Exception {
         List<String> waited = aroundTheCascade(
-                "FINER call=A depth=1 resolved Doc/DocStatus#p REVIEW -PUBLISH-> PUBLISHED kind=ACTION",
+                "FINER call=A depth=1 resolved Doc/DocStatus#3 REVIEW -PUBLISH-> PUBLISHED kind=ACTION",
                 "FINER call=A depth=1 action Publish start mode=async",
                 "FINER call=A depth=1 action Publish awaiting budget=<us>",
                 "FINER call=A depth=1 action Publish" + ABORTED,
@@ -129,7 +129,7 @@ class RuntimeLogTraceNestedAbortTest {
 
     private static void assertTheRecoveryActionThatReturnedNullIsTraced() throws Exception {
         assertEquals(aroundTheCascade(
-                "FINER call=A depth=1 resolved Doc/DocStatus#p REVIEW -PUBLISH-> PUBLISHED kind=ACTION",
+                "FINER call=A depth=1 resolved Doc/DocStatus#3 REVIEW -PUBLISH-> PUBLISHED kind=ACTION",
                 "FINER call=A depth=1 action Publish start mode=sync",
                 "FINER call=A depth=1 action Publish THREW error=" + GatewayException.class.getName()
                         + " elapsed=<us>",
@@ -152,7 +152,7 @@ class RuntimeLogTraceNestedAbortTest {
     @Test
     void aNestedAsyncGuardWhoseWaitEndsTracesItsPoisonWithoutAVerdict() throws Exception {
         List<String> guarded = aroundTheCascade(
-                "FINER call=A depth=1 resolved Doc/DocStatus#p REVIEW -PUBLISH-> PUBLISHED kind=MOVE",
+                "FINER call=A depth=1 resolved Doc/DocStatus#3 REVIEW -PUBLISH-> PUBLISHED kind=MOVE",
                 "FINER call=A depth=1 poison error=<the abort: %s>");
         assertEquals(guarded.stream().map((String line) -> line.formatted("waiting for the guard Ready timed out"))
                         .toList(),
@@ -197,10 +197,10 @@ class RuntimeLogTraceNestedAbortTest {
                             throw new StackOverflowError();
                         });
         List<String> gaveUp = aroundTheCascade(
-                "FINER call=A depth=1 resolved Doc/DocStatus#p REVIEW -PUBLISH-> PUBLISHED kind=ACTION",
+                "FINER call=A depth=1 resolved Doc/DocStatus#3 REVIEW -PUBLISH-> PUBLISHED kind=ACTION",
                 "FINER call=A depth=1 action Publish start mode=%s",
-                "FINER call=A depth=1 cascade Doc/DocStatus#q ARCHIVE",
-                "FINER call=A depth=2 resolved Doc/DocStatus#q PUBLISHED -ARCHIVE-> ARCHIVED kind=ACTION",
+                "FINER call=A depth=1 cascade Doc/DocStatus#2 ARCHIVE",
+                "FINER call=A depth=2 resolved Doc/DocStatus#2 PUBLISHED -ARCHIVE-> ARCHIVED kind=ACTION",
                 "FINER call=A depth=2 action Archive start mode=sync",
                 "FINER call=A depth=1 action Publish" + ABORTED);
         assertEquals(gaveUp.stream().map((String line) -> line.formatted("sync")).toList(),
@@ -225,7 +225,7 @@ class RuntimeLogTraceNestedAbortTest {
                 "FINE call=A start Doc/DocStatus SUBMIT",
                 "FINER call=A depth=0 resolved Doc/DocStatus#1 DRAFT -SUBMIT-> REVIEW kind=ACTION",
                 "FINER call=A depth=0 action Submit start mode=sync",
-                "FINER call=A depth=0 cascade Doc/DocStatus#p PUBLISH"));
+                "FINER call=A depth=0 cascade Doc/DocStatus#3 PUBLISH"));
         lines.addAll(List.of(cascadeLines));
         lines.add("FINER call=A depth=0 action Submit" + ABORTED);
         lines.add("FINE call=A failed phase=ACTION written=NONE entity=Doc/DocStatus#1 error=<the abort> elapsed=<us>");
@@ -235,7 +235,7 @@ class RuntimeLogTraceNestedAbortTest {
     /** Cascades ARCHIVE into a publication and catches the StackOverflowError that its action throws. */
     private static void caughtFromCascade(TransitionContext<Doc, DocStatus, DocTransition> ctx) {
         try {
-            ctx.cascade(DOCS, new Doc("q", PUBLISHED), ARCHIVE);
+            ctx.cascade(DOCS, new Doc(2, PUBLISHED), ARCHIVE);
         } catch (StackOverflowError caught) {
             // The action goes on, and gives up.
         }
@@ -279,7 +279,7 @@ class RuntimeLogTraceNestedAbortTest {
         graph = archive.apply(graph.transition(ARCHIVE, PUBLISHED, ARCHIVED)).endTransition()
                 .transition(SUBMIT, DRAFT, REVIEW)
                     .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                        ctx.cascade(DOCS, new Doc("p", REVIEW), PUBLISH);
+                        ctx.cascade(DOCS, new Doc(3, REVIEW), PUBLISH);
                         return ActionOutcome.ok();
                     })
                     .endTransition()
@@ -290,7 +290,7 @@ class RuntimeLogTraceNestedAbortTest {
         try (MachineRegistry registry = registry(graph.build(), asyncTimeout);
              LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             Supplier<TransitionAbortedException> call = () -> assertThrows(TransitionAbortedException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             TransitionAbortedException error = pool.isPresent()
                     ? CompletableFuture.supplyAsync(call, pool.get()).get(5, TimeUnit.SECONDS) : call.get();
             assertTrue(error.getMessage().contains(expected), error.getMessage());

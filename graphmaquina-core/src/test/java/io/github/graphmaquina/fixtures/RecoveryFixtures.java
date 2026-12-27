@@ -75,6 +75,11 @@ public final class RecoveryFixtures {
         public TicketState state = TicketState.READY;
         public int stateWrites;
         public final List<String> calls = new ArrayList<>();
+
+        /** Identified by its number, which the id writes after {@code T-}. */
+        public Ticket(int number) {
+            this("T-" + number);
+        }
     }
 
     public static final MachineKey<Ticket, TicketState, TicketChange> KEY =

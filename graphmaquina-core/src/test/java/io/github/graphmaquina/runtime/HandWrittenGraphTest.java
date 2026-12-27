@@ -73,7 +73,7 @@ class HandWrittenGraphTest {
                     }
                 }).of(DOCS);
         TransitionAbortedException unbound = assertThrows(TransitionAbortedException.class,
-                () -> docs.advance(new Doc("1", DocStatus.DRAFT)));
+                () -> docs.advance(new Doc(1, DocStatus.DRAFT)));
         assertInstanceOf(IllegalArgumentException.class, unbound.getCause());
         assertEquals("transition must belong to " + DocTransition.class.getName() + ": CLEAR",
                 unbound.getCause().getMessage());
@@ -87,7 +87,7 @@ class HandWrittenGraphTest {
                     }
                 });
         TransitionAbortedException bound = assertThrows(TransitionAbortedException.class,
-                () -> bookings.advance(new Booking("b1", BookingStatus.REQUESTED)));
+                () -> bookings.advance(new Booking(1, BookingStatus.REQUESTED)));
         assertInstanceOf(IllegalArgumentException.class, bound.getCause());
         assertEquals("transition must belong to " + BookingTransition.class.getName() + ": CLEAR",
                 bound.getCause().getMessage());
@@ -111,8 +111,8 @@ class HandWrittenGraphTest {
                                 : super.findTransition(from, transition);
                     }
                 });
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED)
-                .attachBalance(new Payment("p1", PaymentStatus.AUTHORIZING));
+        Booking booking = new Booking(1, BookingStatus.REQUESTED)
+                .attachBalance(new Payment(1, PaymentStatus.AUTHORIZING));
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
                 () -> bookings.execute(booking, BookingTransition.PAY_IN_FULL));
         assertInstanceOf(NoSuchElementException.class, abort.getCause());
@@ -136,7 +136,7 @@ class HandWrittenGraphTest {
                     }
                 }).of(DOCS);
         EligibilityCheckException failed = assertThrows(EligibilityCheckException.class,
-                () -> docs.eligibility(new Doc("1", DocStatus.DRAFT), DocTransition.SUBMIT));
+                () -> docs.eligibility(new Doc(1, DocStatus.DRAFT), DocTransition.SUBMIT));
         assertTrue(Thread.interrupted());
         assertSame(interrupted, failed.getCause());
     }
@@ -154,7 +154,7 @@ class HandWrittenGraphTest {
                     }
                 }).of(DOCS);
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> docs.execute(new Doc("1", DocStatus.DRAFT), DocTransition.SUBMIT));
+                () -> docs.execute(new Doc(1, DocStatus.DRAFT), DocTransition.SUBMIT));
         assertSame(unread, abort.getCause());
         assertEquals(Optional.of(DocStatus.DRAFT), abort.from());
     }

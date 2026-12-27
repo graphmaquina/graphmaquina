@@ -77,19 +77,19 @@ class GateEdgeTest {
     void aCheckOfAGateRunsItsGuardsAndPolicy() {
         StateMachine<Doc, DocStatus, DocTransition> machine = machine();
 
-        assertTrue(machine.eligibility(new Doc("1", REVIEW), RETOUCH).isEligible());
+        assertTrue(machine.eligibility(new Doc(1, REVIEW), RETOUCH).isEligible());
         Eligibility.Ineligible<Doc, DocStatus, DocTransition> refused =
                 machine.eligibility(locked, RETOUCH).asIneligible().orElseThrow();
         assertEquals(RejectionKind.GUARD, refused.kind());
         assertEquals("the doc is locked", refused.reason());
         Eligibility.Ineligible<Doc, DocStatus, DocTransition> draft =
-                machine.eligibility(new Doc("1", DRAFT), RETOUCH).asIneligible().orElseThrow();
+                machine.eligibility(new Doc(1, DRAFT), RETOUCH).asIneligible().orElseThrow();
         assertEquals(RejectionKind.NO_TRANSITION, draft.kind());
     }
 
     @Test
     void executeOfAGateIsNoTransition() {
-        Doc doc = new Doc("1", REVIEW);
+        Doc doc = new Doc(1, REVIEW);
 
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
                 machine().execute(doc, RETOUCH).asRejected().orElseThrow();
@@ -102,14 +102,14 @@ class GateEdgeTest {
     @Test
     void aChoiceCheckMayChooseAGate() {
         ChoiceEligibility<Doc, DocStatus, DocTransition> answer =
-                machine().chooseEligibility(new Doc("1", REVIEW), List.of(RETOUCH, PUBLISH));
+                machine().chooseEligibility(new Doc(1, REVIEW), List.of(RETOUCH, PUBLISH));
 
         assertEquals(RETOUCH, answer.chosen().orElseThrow());
     }
 
     @Test
     void aRuntimeChooseSkipsAGateAsNoTransition() {
-        Doc doc = new Doc("1", REVIEW);
+        Doc doc = new Doc(1, REVIEW);
 
         Outcome<Doc, DocStatus, DocTransition> outcome = machine().choose(doc, List.of(RETOUCH, PUBLISH));
 
@@ -120,7 +120,7 @@ class GateEdgeTest {
 
     @Test
     void aCascadeToAGateIsNoTransition() {
-        Doc peer = new Doc("2", REVIEW);
+        Doc peer = new Doc(2, REVIEW);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
                 .action(new ActionName("retouchPeer"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -136,7 +136,7 @@ class GateEdgeTest {
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(graph).of(DOCS);
 
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> machine.execute(new Doc(1, DRAFT), SUBMIT));
 
         assertTrue(abort.getMessage().contains("no such transition"), abort.getMessage());
     }
@@ -150,7 +150,7 @@ class GateEdgeTest {
                     doc.setStatus(status);
                 }).of(DOCS);
 
-        Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(new Doc("1", REVIEW), RETOUCH);
+        Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(new Doc(1, REVIEW), RETOUCH);
 
         assertEquals(OutcomeStatus.REJECTED, outcome.status());
         assertEquals(0, writes.get());

@@ -150,7 +150,7 @@ class AsyncTest {
                     sleep(50);
                     return ActionOutcome.ok();
                 }, virtual);
-        Order order = new Order("o1", OrderStatus.NEW);
+        Order order = new Order(1, OrderStatus.NEW);
         Outcome<Order, OrderStatus, OrderTransition> outcome =
                 registry(Duration.ofSeconds(5)).of(ORDERS).execute(order, OrderTransition.CHARGE);
         assertInstanceOf(Outcome.Applied.class, outcome);
@@ -166,8 +166,8 @@ class AsyncTest {
                 return ActionOutcome.ok();
             }, virtual);
         };
-        Order order = new Order("o1", OrderStatus.NEW);
-        Item item = new Item("i1", ItemStatus.PENDING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.NEW);
+        Item item = new Item(1, ItemStatus.PENDING, Optional.of(order));
         StateMachine<Order, OrderStatus, OrderTransition> orders = registry(Duration.ofSeconds(5)).of(ORDERS);
         Outcome<Order, OrderStatus, OrderTransition> outcome = assertTimeoutPreemptively(Duration.ofSeconds(10),
                 () -> orders.async().execute(order, OrderTransition.CHARGE).join());
@@ -180,7 +180,7 @@ class AsyncTest {
     void stageThatNeverCompletesAbortsAndIsLeftAlive() {
         CompletableFuture<ActionOutcome> never = new CompletableFuture<>();
         chargeCard.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> never;
-        Order order = new Order("o1", OrderStatus.NEW);
+        Order order = new Order(1, OrderStatus.NEW);
         StateMachine<Order, OrderStatus, OrderTransition> orders = registry(Duration.ofMillis(300)).of(ORDERS);
         long start = System.nanoTime();
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
@@ -200,7 +200,7 @@ class AsyncTest {
         chargeCard.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) ->
                 CompletableFuture.failedFuture(
                         new CompletionException(new ExecutionException(new IOException("gateway down"))));
-        Order order = new Order("o1", OrderStatus.NEW);
+        Order order = new Order(1, OrderStatus.NEW);
         Outcome<Order, OrderStatus, OrderTransition> outcome =
                 registry(Duration.ofSeconds(5)).of(ORDERS).execute(order, OrderTransition.CHARGE);
         assertInstanceOf(Outcome.Failed.class, outcome);
@@ -216,7 +216,7 @@ class AsyncTest {
         chargeCard.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
             throw new CompletionException(new IOException(DOWN));
         };
-        Order order = new Order("o1", OrderStatus.NEW);
+        Order order = new Order(1, OrderStatus.NEW);
         Outcome<Order, OrderStatus, OrderTransition> outcome =
                 registry(Duration.ofSeconds(5)).of(ORDERS).execute(order, OrderTransition.CHARGE);
         assertInstanceOf(Outcome.Failed.class, outcome);
@@ -234,7 +234,7 @@ class AsyncTest {
             cancelled.cancel(true);
             return cancelled;
         };
-        Order order = new Order("o1", OrderStatus.NEW);
+        Order order = new Order(1, OrderStatus.NEW);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> registry(Duration.ofSeconds(5)).of(ORDERS).execute(order, OrderTransition.CHARGE));
         assertInstanceOf(CancellationException.class, error.getCause());
@@ -249,7 +249,7 @@ class AsyncTest {
                     ctx.peer(ITEMS);
                     return outcome;
                 });
-        Order order = new Order("o1", OrderStatus.NEW);
+        Order order = new Order(1, OrderStatus.NEW);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> registry(Duration.ofSeconds(5)).of(ORDERS).execute(order, OrderTransition.CHARGE));
         assertInstanceOf(WrongThreadException.class, error.getCause());
@@ -262,7 +262,7 @@ class AsyncTest {
             captured.set(ctx);
             return new CompletableFuture<>();
         };
-        Order order = new Order("o1", OrderStatus.NEW);
+        Order order = new Order(1, OrderStatus.NEW);
         assertThrows(TransitionAbortedException.class,
                 () -> registry(Duration.ofMillis(200)).of(ORDERS).execute(order, OrderTransition.CHARGE));
         assertThrows(StaleContextException.class, () -> captured.get().peer(ITEMS));
@@ -275,7 +275,7 @@ class AsyncTest {
             seen.set(Thread.currentThread());
             return CompletableFuture.completedFuture(ActionOutcome.ok());
         };
-        Order order = new Order("o1", OrderStatus.NEW);
+        Order order = new Order(1, OrderStatus.NEW);
         Outcome<Order, OrderStatus, OrderTransition> outcome =
                 registry(Duration.ofSeconds(5)).of(ORDERS).async().execute(order, OrderTransition.CHARGE).join();
         assertInstanceOf(Outcome.Applied.class, outcome);
@@ -289,7 +289,7 @@ class AsyncTest {
         StateMachine<Order, OrderStatus, OrderTransition> orders = closed.of(ORDERS);
         closed.close();
         CompletableFuture<Outcome<Order, OrderStatus, OrderTransition>> future =
-                orders.async().execute(new Order("o1", OrderStatus.NEW), OrderTransition.CHARGE);
+                orders.async().execute(new Order(1, OrderStatus.NEW), OrderTransition.CHARGE);
         assertTrue(future.isCompletedExceptionally());
         CompletionException error = assertThrows(CompletionException.class, future::join);
         assertInstanceOf(RejectedExecutionException.class, error.getCause());
@@ -322,8 +322,8 @@ class AsyncTest {
         closer.setDaemon(true);
         try {
             List<CompletableFuture<? extends Outcome<?, ?, ?>>> calls = List.of(
-                    registry.of(ORDERS).async().execute(new Order("o1", OrderStatus.NEW), OrderTransition.CHARGE),
-                    registry.of(DOCS).async().execute(new Doc("d1", DRAFT), SUBMIT));
+                    registry.of(ORDERS).async().execute(new Order(1, OrderStatus.NEW), OrderTransition.CHARGE),
+                    registry.of(DOCS).async().execute(new Doc(11, DRAFT), SUBMIT));
             assertTrue(entered.await(10, TimeUnit.SECONDS), "the calls did not start");
             closer.start();
             awaitAndAssertCloseWaitingOnTheOrderCall(closer);
@@ -403,7 +403,7 @@ class AsyncTest {
      */
     @Test
     void aRootWithoutAnAsyncTimeoutSetsNoLimitOnWhatItCascades() throws Exception {
-        Order order = new Order("o1", OrderStatus.NEW);
+        Order order = new Order(1, OrderStatus.NEW);
         CompletableFuture<ActionOutcome> charge = new CompletableFuture<>();
         Thread caller = Thread.currentThread();
         AtomicBoolean ended = new AtomicBoolean();
@@ -422,7 +422,7 @@ class AsyncTest {
             return ActionOutcome.ok();
         };
         try (MachineRegistry registry = registry(Duration.ofSeconds(30))) {
-            Item item = new Item("i1", ItemStatus.PACKING, Optional.empty());
+            Item item = new Item(1, ItemStatus.PACKING, Optional.empty());
             Outcome<Item, ItemStatus, ItemTransition> outcome = registry.of(ITEMS).execute(item, ItemTransition.PACK);
             assertInstanceOf(Outcome.Applied.class, outcome);
         } finally {
@@ -451,7 +451,7 @@ class AsyncTest {
                 .build();
         StateMachine<Doc, DocStatus, DocTransition> docs = StateMachines.from(graph)
                 .state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofSeconds(2)).build();
-        Outcome<Doc, DocStatus, DocTransition> outcome = docs.execute(new Doc("1", DRAFT), SUBMIT);
+        Outcome<Doc, DocStatus, DocTransition> outcome = docs.execute(new Doc(1, DRAFT), SUBMIT);
         assertInstanceOf(Outcome.Rejected.class, outcome);
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
                 (Outcome.Rejected<Doc, DocStatus, DocTransition>) outcome;
@@ -472,7 +472,7 @@ class AsyncTest {
                 .state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofSeconds(30)).build();
         long start = System.nanoTime();
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                () -> docs.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> docs.execute(new Doc(1, DRAFT), SUBMIT));
         long elapsedMillis = (System.nanoTime() - start) / 1_000_000L;
         assertTrue(elapsedMillis < 5_000, "took " + elapsedMillis + " ms");
         assertInstanceOf(TimeoutException.class, error.getCause());
@@ -505,7 +505,7 @@ class AsyncTest {
                     .build();
             StateMachine<Doc, DocStatus, DocTransition> docs = StateMachines.from(graph)
                     .state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofSeconds(5)).build();
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             try (ExecutorService thread = Executors.newSingleThreadExecutor()) {
                 String end = thread.submit(() -> {
                     String how;
@@ -535,14 +535,14 @@ class AsyncTest {
         };
         try (MachineRegistry r = registry(Duration.ofMillis(200))) {
             assertThrows(TransitionAbortedException.class,
-                    () -> r.of(ORDERS).execute(new Order("a", OrderStatus.NEW), OrderTransition.CHARGE, value));
+                    () -> r.of(ORDERS).execute(new Order(2, OrderStatus.NEW), OrderTransition.CHARGE, value));
             assertSame(value, captured.get().input().orElseThrow());
             assertThrows(StaleContextException.class, () -> captured.get().peer(ITEMS));
             chargeCard.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
                 assertTrue(ctx.input().isEmpty());
                 return CompletableFuture.completedFuture(ActionOutcome.ok());
             };
-            r.of(ORDERS).execute(new Order("b", OrderStatus.NEW), OrderTransition.CHARGE);
+            r.of(ORDERS).execute(new Order(3, OrderStatus.NEW), OrderTransition.CHARGE);
         }
     }
 
@@ -552,7 +552,7 @@ class AsyncTest {
         StateMachine<Order, OrderStatus, OrderTransition> m = r.of(ORDERS);
         r.close();
         CompletableFuture<Outcome<Order, OrderStatus, OrderTransition>> future =
-                m.async().execute(new Order("a", OrderStatus.NEW), OrderTransition.CHARGE, new Object());
+                m.async().execute(new Order(2, OrderStatus.NEW), OrderTransition.CHARGE, new Object());
         assertInstanceOf(RejectedExecutionException.class,
                 assertThrows(CompletionException.class, future::join).getCause());
     }

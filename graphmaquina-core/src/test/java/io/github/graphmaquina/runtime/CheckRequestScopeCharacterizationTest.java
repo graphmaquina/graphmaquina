@@ -47,7 +47,7 @@ class CheckRequestScopeCharacterizationTest {
         StringBuilder log = new StringBuilder();
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         Doc peer = PEER.doc(DRAFT);
-        Doc refused = new Doc("3", DRAFT);
+        Doc refused = new Doc(3, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(DocGraphs.docs(
                 submit -> submit.guard(new GuardName("nested"),
                         (GuardContext<Doc, DocStatus, DocTransition> context) -> {
@@ -66,9 +66,9 @@ class CheckRequestScopeCharacterizationTest {
         self.set(machine);
         machine.eligibility(peer, DISCARD);
         String own = drain(log);
-        machine.execute(new Doc("1", DRAFT), SUBMIT);
+        machine.execute(new Doc(1, DRAFT), SUBMIT);
         String fromCall = drain(log);
-        machine.eligibility(new Doc("2", DRAFT), SUBMIT);
+        machine.eligibility(new Doc(2, DRAFT), SUBMIT);
         String fromCheck = drain(log);
         machine.chooseEligibility(refused, List.of(DISCARD, SUBMIT));
         String choice = drain(log);

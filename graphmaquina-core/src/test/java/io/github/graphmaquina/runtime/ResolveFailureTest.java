@@ -113,7 +113,7 @@ class ResolveFailureTest {
                     throw boom;
                 }))
                 .build()) {
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(DOCS).execute(doc, SUBMIT));
             assertSame(boom, thrown.getCause());
@@ -142,14 +142,14 @@ class ResolveFailureTest {
                 }, Doc::setStatus)
                 .build();
         TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
-                () -> throwing.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> throwing.execute(new Doc(1, DRAFT), SUBMIT));
         assertSame(boom, thrown.getCause());
         assertEquals(CallPhase.RESOLVE, thrown.phase());
         assertEquals(Optional.empty(), thrown.from());
         StateMachine<Doc, DocStatus, DocTransition> machine =
                 StateMachines.from(plain()).state(Doc::status, Doc::setStatus).build();
         TransitionAbortedException uninitialized = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("2", null), SUBMIT));
+                () -> machine.execute(new Doc(2, null), SUBMIT));
         assertInstanceOf(UninitializedStateException.class, uninitialized.getCause());
         assertEquals(CallPhase.RESOLVE, uninitialized.phase());
     }
@@ -160,7 +160,7 @@ class ResolveFailureTest {
         List<String> ends = new ArrayList<>();
         for (Lookup failing : Lookup.values()) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                    () -> watching(failing, boom).reevaluate(new Doc("1", PUBLISHED)));
+                    () -> watching(failing, boom).reevaluate(new Doc(1, PUBLISHED)));
             assertSame(boom, error.getCause());
             assertEquals(Optional.empty(), error.call().transition());
             ends.add(failing + ": " + error.phase() + ", from " + error.from() + ", " + error.statesWritten() + ", "
@@ -204,7 +204,7 @@ class ResolveFailureTest {
                 .build();
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(graph)
                 .state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofSeconds(5)).build();
-        Doc doc = new Doc("1", PUBLISHED);
+        Doc doc = new Doc(1, PUBLISHED);
         TransitionAbortedException error =
                 assertThrows(TransitionAbortedException.class, () -> machine.reevaluate(doc));
         assertEquals(CallPhase.RESOLVE, error.phase());
@@ -224,7 +224,7 @@ class ResolveFailureTest {
             }
             return doc.status();
         }, Doc::setStatus).build();
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         CommitFailedException error = assertThrows(CommitFailedException.class, () -> machine.execute(doc, SUBMIT));
         assertSame(boom, error.getCause());
         assertEquals(CallPhase.COMMIT, error.phase());
@@ -288,8 +288,8 @@ class ResolveFailureTest {
         IllegalStateException boom = new IllegalStateException(HASH_CODE_FAILED);
         AtomicBoolean armed = new AtomicBoolean();
         Doc root = ROOT.doc(DRAFT);
-        Doc a = new Doc("a", REVIEW);
-        Doc b = new Doc("b", REVIEW);
+        Doc a = new Doc(3, REVIEW);
+        Doc b = new Doc(4, REVIEW);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(threeEntities(a, b, armed)).state(Doc::status, Doc::setStatus)
                         .identity((Doc doc) -> new Key(doc.id(), armed, boom)))
@@ -314,8 +314,8 @@ class ResolveFailureTest {
         IllegalStateException boom = new IllegalStateException(ROW_LOCKED);
         AtomicBoolean armed = new AtomicBoolean();
         Doc root = ROOT.doc(DRAFT);
-        Doc a = new Doc("a", REVIEW);
-        Doc b = new Doc("b", REVIEW);
+        Doc a = new Doc(3, REVIEW);
+        Doc b = new Doc(4, REVIEW);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(threeEntities(a, b, armed)).state((Doc doc) -> {
                     if (armed.get()) {
@@ -358,6 +358,11 @@ class ResolveFailureTest {
         private Stage stage = Stage.OPEN;
         private Review review = Review.PENDING;
 
+        /** Identified by its number, which the id writes after {@code t}. */
+        Ticket(int number) {
+            this("t" + number);
+        }
+
         @Override
         public boolean equals(Object other) {
             throw new UnsupportedOperationException("a ticket is never compared");
@@ -385,8 +390,8 @@ class ResolveFailureTest {
         AtomicBoolean armed = new AtomicBoolean();
         MachineKey<Ticket, Stage, StageStep> stages = MachineKey.of(Ticket.class, Stage.class, StageStep.class);
         MachineKey<Ticket, Review, ReviewStep> reviews = MachineKey.of(Ticket.class, Review.class, ReviewStep.class);
-        Ticket root = new Ticket("t1");
-        Ticket peer = new Ticket("t2");
+        Ticket root = new Ticket(1);
+        Ticket peer = new Ticket(2);
         GraphDefinition<Ticket, Stage, StageStep> stageGraph = stageGraphWhoseRootCascadesToBothMachines(stages,
                 reviews, root, peer, armed);
         GraphDefinition<Ticket, Review, ReviewStep> reviewGraph = StateGraph.define(reviews).initial(Review.PENDING)

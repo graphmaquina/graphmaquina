@@ -141,7 +141,7 @@ class UnprintableFailureMessageTest {
                 UnaryOperator.identity(), UnaryOperator.identity());
         TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                 () -> StateMachines.from(graph).state(Doc::status, Doc::setStatus).build()
-                        .execute(new Doc("1", DRAFT), SUBMIT));
+                        .execute(new Doc(1, DRAFT), SUBMIT));
         assertEquals(CallPhase.ACTION, thrown.phase());
         assertDescribes(thrown, failure, "the action Submit threw ");
     }
@@ -155,7 +155,7 @@ class UnprintableFailureMessageTest {
                             throw failure;
                         }).failsOn(UnreadableMessage.class).onFailure(DISCARD),
                 UnaryOperator.identity(), UnaryOperator.identity());
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Outcome<Doc, DocStatus, DocTransition> outcome = StateMachines.from(graph).state(Doc::status, Doc::setStatus)
                 .build().execute(doc, SUBMIT);
         assertInstanceOf(Outcome.Failed.class, outcome);
@@ -176,7 +176,7 @@ class UnprintableFailureMessageTest {
                 UnaryOperator.identity(), UnaryOperator.identity());
         TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                 () -> StateMachines.from(graph).state(Doc::status, Doc::setStatus).build()
-                        .execute(new Doc("1", DRAFT), SUBMIT));
+                        .execute(new Doc(1, DRAFT), SUBMIT));
         assertEquals(CallPhase.GUARD, thrown.phase());
         assertDescribes(thrown, failure, "the guard Ready threw ");
     }
@@ -187,7 +187,7 @@ class UnprintableFailureMessageTest {
         TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                 () -> StateMachines.from(plainDocs()).state((Doc doc) -> {
                     throw failure;
-                }, Doc::setStatus).build().execute(new Doc("1", DRAFT), SUBMIT));
+                }, Doc::setStatus).build().execute(new Doc(1, DRAFT), SUBMIT));
         assertEquals(CallPhase.RESOLVE, thrown.phase());
         assertDescribes(thrown, failure, "reading the entity threw ");
     }
@@ -201,7 +201,7 @@ class UnprintableFailureMessageTest {
                     throw failure;
                 }, Doc::setStatus).identity(Doc::id)).build()) {
             TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
-                    () -> registry.of(DOCS).reevaluate(new Doc("1", DRAFT)));
+                    () -> registry.of(DOCS).reevaluate(new Doc(1, DRAFT)));
             assertEquals(CallPhase.RESOLVE, thrown.phase());
             assertDescribes(thrown, failure, "reading the entity threw ");
         }
@@ -327,7 +327,7 @@ class UnprintableFailureMessageTest {
 
     @Test
     void aTrailClockFailureWhoseMessageThrowsAnErrorEndsTheCallWithThatErrorForTheObservers() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         AssertionError fatal = new AssertionError(MESSAGE_READ_FAILED);
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         InstantSource clock = () -> {
@@ -347,8 +347,8 @@ class UnprintableFailureMessageTest {
     @Test
     void aChildOfWithAnUnreadableFailureAtTheEntryIsTheCauseOfItsAbort() {
         Billing billing = new Billing();
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED)
-                .attachDeposit(new Payment("d1", PaymentStatus.CAPTURED));
+        Booking booking = new Booking(1, BookingStatus.REQUESTED)
+                .attachDeposit(new Payment(1, PaymentStatus.CAPTURED));
         UnreadableMessage failure = new UnreadableMessage();
         billing.depositOf = (Booking entered) -> {
             throw failure;
@@ -363,8 +363,8 @@ class UnprintableFailureMessageTest {
     @Test
     void aParentOfWithAnUnreadableFailureIsTheCauseOfItsAbort() {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         UnreadableMessage failure = new UnreadableMessage();
         billing.bookingOf = (Payment payment) -> {
             throw failure;
@@ -379,8 +379,8 @@ class UnprintableFailureMessageTest {
     @Test
     void aChildOfWithAnUnreadableFailureDuringTheCheckIsTheCauseOfItsAbort() {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         UnreadableMessage failure = new UnreadableMessage();
         billing.depositOf = (Booking booking) -> {
             throw failure;
@@ -395,8 +395,8 @@ class UnprintableFailureMessageTest {
     @Test
     void aParentIdentityWithAnUnreadableFailureIsTheCauseOfItsAbort() {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         UnreadableMessage failure = new UnreadableMessage();
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(billing.bookings).state(Booking::status, Booking::setStatus)
@@ -413,8 +413,8 @@ class UnprintableFailureMessageTest {
     @Test
     void anUnreadableFailureToReadTheParentIsTheCauseOfItsAbort() {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         UnreadableMessage failure = new UnreadableMessage();
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(billing.bookings).state((Booking booking) -> {
@@ -430,8 +430,8 @@ class UnprintableFailureMessageTest {
     @Test
     void anUnreadableFailureToReadTheChildAtTheEntryIsTheCauseOfItsAbort() {
         Billing billing = new Billing();
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED)
-                .attachDeposit(new Payment("d1", PaymentStatus.AUTHORIZING));
+        Booking booking = new Booking(1, BookingStatus.REQUESTED)
+                .attachDeposit(new Payment(1, PaymentStatus.AUTHORIZING));
         UnreadableMessage failure = new UnreadableMessage();
         try (MachineRegistry registry = MachineRegistry.builder().add(billing.bookingMachine())
                 .add(StateMachines.from(billing.payments).state((Payment payment) -> {

@@ -200,7 +200,7 @@ class ForkJoinWaitTest {
      */
     @Test
     void anIndependentRootQueuedOnTheWaitingWorkerRunsOnceTheWaitIsOver() throws Exception {
-        Doc b = new Doc("b", REVIEW);
+        Doc b = new Doc(1, REVIEW);
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         AtomicReference<CompletableFuture<End>> second = new AtomicReference<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(
@@ -210,7 +210,7 @@ class ForkJoinWaitTest {
                     return soon();
                 }, Optional.empty());
         self.set(machine);
-        Doc a = new Doc("a", DRAFT);
+        Doc a = new Doc(2, DRAFT);
         String first;
         try (OneFreeWorker pool = new OneFreeWorker()) {
             first = endOf(pool.run(() -> end(() -> machine.execute(a, SUBMIT))), 3_000);
@@ -235,7 +235,7 @@ class ForkJoinWaitTest {
                     task.set(CompletableFuture.runAsync(() -> hold(held), ForkJoinPool.commonPool()));
                     return late();
                 }, Optional.of(Duration.ofMillis(100)));
-        Doc a = new Doc("a", DRAFT);
+        Doc a = new Doc(2, DRAFT);
         String end;
         try (OneFreeWorker pool = new OneFreeWorker()) {
             try {
@@ -271,7 +271,7 @@ class ForkJoinWaitTest {
                     }, ForkJoinPool.commonPool()));
                     return soon();
                 }, Optional.empty());
-        Doc a = new Doc("a", DRAFT);
+        Doc a = new Doc(2, DRAFT);
         String end;
         try (OneFreeWorker pool = new OneFreeWorker()) {
             end = endOf(pool.run(() -> end(() -> machine.execute(a, SUBMIT))), 3_000);
@@ -291,7 +291,7 @@ class ForkJoinWaitTest {
      */
     @Test
     void aWaitingWorkerLetsItsPoolStartASpareWorker() throws Exception {
-        Doc a = new Doc("a", DRAFT);
+        Doc a = new Doc(2, DRAFT);
         String end;
         try (ForkJoinPool pool = new ForkJoinPool(1)) {
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(
@@ -310,7 +310,7 @@ class ForkJoinWaitTest {
      */
     @Test
     void anInterruptedWaitOnAPoolThatCannotStartASpareWorkerAborts() throws Exception {
-        Doc a = new Doc("a", DRAFT);
+        Doc a = new Doc(2, DRAFT);
         String end;
         try (ForkJoinPool pool = capped()) {
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(
@@ -333,7 +333,7 @@ class ForkJoinWaitTest {
      */
     @Test
     void aWaitThatThePoolRefusesToLetBlockAborts() throws Exception {
-        Doc a = new Doc("a", DRAFT);
+        Doc a = new Doc(2, DRAFT);
         String end;
         try (ForkJoinPool pool = capped()) {
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(
@@ -351,7 +351,7 @@ class ForkJoinWaitTest {
      */
     @Test
     void aCheckWhoseWaitThePoolRefusesToLetBlockFails() throws Exception {
-        Doc a = new Doc("a", DRAFT);
+        Doc a = new Doc(2, DRAFT);
         EligibilityCheckException error;
         try (ForkJoinPool pool = capped()) {
             StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(DocGraphs.docs(
@@ -376,7 +376,7 @@ class ForkJoinWaitTest {
      */
     @Test
     void aSpentBudgetNeverAsksThePoolForASpareWorker() throws Exception {
-        Doc a = new Doc("a", DRAFT);
+        Doc a = new Doc(2, DRAFT);
         String end;
         try (ForkJoinPool pool = capped()) {
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(
@@ -404,7 +404,7 @@ class ForkJoinWaitTest {
             }
             return ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(owner);
         };
-        Doc a = new Doc("a", DRAFT);
+        Doc a = new Doc(2, DRAFT);
         String end;
         try (ForkJoinPool pool = new ForkJoinPool(1, slowSpares, null, false)) {
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(

@@ -90,6 +90,11 @@ class AutomaticChainTest {
         private final String id;
         private TaskStatus status = TaskStatus.OPEN;
 
+        /** Identified by its number, which the id writes after {@code t}. */
+        Task(int number) {
+            this("t" + number);
+        }
+
         void setStatus(TaskStatus status) { this.status = status; }
     }
 
@@ -150,7 +155,7 @@ class AutomaticChainTest {
 
     /** An account in {@code status} whose personal info is complete and whose address is complete or not. */
     private static Account account(AccountStatus status, boolean addressComplete) {
-        Account account = new Account("a1", status);
+        Account account = new Account(1, status);
         account.setInfoComplete(true);
         account.setAddressComplete(addressComplete);
         return account;
@@ -281,7 +286,7 @@ class AutomaticChainTest {
                 .transition(TaskTransition.ESCALATE, TaskStatus.BLOCKED, TaskStatus.ESCALATED).automatic()
                     .endTransition()
                 .build();
-        Task task = new Task("t1");
+        Task task = new Task(1);
         Outcome<Task, TaskStatus, TaskTransition> outcome = StateMachines.from(tasks)
                 .state(Task::status, Task::setStatus).identity(Task::id).build()
                 .execute(task, TaskTransition.FINISH);
@@ -324,8 +329,8 @@ class AutomaticChainTest {
     void aStateWithoutAutomaticEdgesComparesNoIdentity() {
         Calls calls = new Calls();
         StateMachine<Task, TaskStatus, TaskTransition> tasks = counted(calls);
-        Task first = new Task("t1");
-        Task second = new Task("t2");
+        Task first = new Task(1);
+        Task second = new Task(2);
         onFinish = (Task task) -> {
             if (task == first) {
                 tasks.execute(second, TaskTransition.FINISH);

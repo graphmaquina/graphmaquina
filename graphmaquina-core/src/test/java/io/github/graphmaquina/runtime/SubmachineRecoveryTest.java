@@ -79,6 +79,11 @@ class SubmachineRecoveryTest {
         private final String id;
         private JobState state;
 
+        /** Identified by its number, which the id writes after {@code j}. */
+        Job(int number, JobState state) {
+            this("j" + number, state);
+        }
+
         void setState(JobState state) { this.state = state; }
 
         @Override
@@ -95,6 +100,11 @@ class SubmachineRecoveryTest {
         @Getter(AccessLevel.PACKAGE)
         private SealState seal = SealState.DONE;
         private Optional<Job> job = Optional.empty();
+
+        /** Identified by its number, which the id writes after {@code b}. */
+        Batch(int number, BatchState state) {
+            this("b" + number, state);
+        }
 
         Batch(String id, BatchState state) {
             this.id = id;
@@ -188,7 +198,7 @@ class SubmachineRecoveryTest {
 
     /** A batch in WORKING that holds {@code job}, which parentOf finds. */
     private Batch holding(Job job) {
-        Batch batch = new Batch("b1", BatchState.WORKING);
+        Batch batch = new Batch(1, BatchState.WORKING);
         batch.job = Optional.of(job);
         batches.add(batch);
         return batch;
@@ -207,10 +217,10 @@ class SubmachineRecoveryTest {
         });
         lookups.put("Batch/BatchState entered WORKING with no Job/JobState", (Batch batch) -> Optional.empty());
         lookups.put("reading the sub-machine of Batch/BatchState.WORKING threw ",
-                (Batch batch) -> Optional.of(new Job("j1", null)));
+                (Batch batch) -> Optional.of(new Job(1, null)));
         for (Map.Entry<String, Function<Batch, Optional<Job>>> lookup : lookups.entrySet()) {
             jobOf = lookup.getValue();
-            Batch batch = new Batch("b1", BatchState.OPEN);
+            Batch batch = new Batch(1, BatchState.OPEN);
             try (MachineRegistry registry = registry(batchGraph, 10)) {
                 TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                         () -> registry.of(BATCHES).execute(batch, BatchChange.START), lookup.getKey());
@@ -229,9 +239,9 @@ class SubmachineRecoveryTest {
      */
     @Test
     void anExitBeyondTheDepthLimitAfterARecoveryKeepsTheOriginalFailureAsSuppressed() {
-        Job held = new Job("j1", JobState.WAITING);
+        Job held = new Job(1, JobState.WAITING);
         Batch batch = holding(held);
-        Job kicker = new Job("k1", JobState.WAITING);
+        Job kicker = new Job(11, JobState.WAITING);
         try (MachineRegistry registry = registry(batchGraph, 1)) {
             CascadeDepthExceededException error = assertThrows(CascadeDepthExceededException.class,
                     () -> registry.of(JOBS).execute(kicker, JobChange.KICK, held));
@@ -249,7 +259,7 @@ class SubmachineRecoveryTest {
      */
     @Test
     void aTerminalWithNoExitAfterARecoveryKeepsTheOriginalFailureAsSuppressed() {
-        Job held = new Job("j1", JobState.WAITING);
+        Job held = new Job(1, JobState.WAITING);
         Batch batch = holding(held);
         try (MachineRegistry registry = registry(new WithoutExits(batchGraph), 10)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
@@ -268,7 +278,7 @@ class SubmachineRecoveryTest {
      */
     @Test
     void aStartedTerminalWithNoExitAfterARecoveryKeepsTheOriginalFailureAsSuppressed() {
-        Batch batch = new Batch("b1", BatchState.OPEN);
+        Batch batch = new Batch(1, BatchState.OPEN);
         try (MachineRegistry registry = registry(new WithoutExits(batchGraph), 10)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(BATCHES).execute(batch, BatchChange.SEAL));

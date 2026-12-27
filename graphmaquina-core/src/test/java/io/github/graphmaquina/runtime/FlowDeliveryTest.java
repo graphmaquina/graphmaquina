@@ -134,7 +134,7 @@ class FlowDeliveryTest {
      */
     @Test
     void anAppliedOutcomeHandsOutTheFlowAsTheHooksLeftIt() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         List<String> lines = new ArrayList<>(List.of(RESERVED));
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
@@ -172,7 +172,7 @@ class FlowDeliveryTest {
     /** A failed outcome holds the recovery action's writes and none of the failed action's, which its route dropped. */
     @Test
     void aFailedOutcomeHandsOutTheRecoveryWritesAndNoneOfTheFailedAction() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -199,7 +199,7 @@ class FlowDeliveryTest {
      */
     @Test
     void aRejectedOutcomeHandsOutTheEmptyFlowWhateverItsGuardsRead() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         List<Object> read = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
@@ -233,7 +233,7 @@ class FlowDeliveryTest {
 
     @Test
     void anIgnoredOutcomeHandsOutTheEmptyFlow() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         try (MachineRegistry registry = registry(docs(UnaryOperator.identity()))) {
             Outcome<Doc, DocStatus, DocTransition> outcome = registry.of(DOCS).reevaluate(doc);
             assertInstanceOf(Outcome.Ignored.class, outcome);
@@ -249,8 +249,8 @@ class FlowDeliveryTest {
      */
     @Test
     void aCallThatWritesNothingHandsOutTheEmptyFlow() {
-        Doc doc = new Doc("1", DRAFT);
-        Doc failing = new Doc("2", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
+        Doc failing = new Doc(2, DRAFT);
         List<Object> read = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
@@ -295,8 +295,8 @@ class FlowDeliveryTest {
      */
     @Test
     void onlyTheFirstWriteCreatesTheFlow() {
-        Doc doc = new Doc("2", DRAFT);
-        Doc removing = new Doc("3", DRAFT);
+        Doc doc = new Doc(2, DRAFT);
+        Doc removing = new Doc(3, DRAFT);
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
@@ -325,7 +325,7 @@ class FlowDeliveryTest {
     /** A hook may create the flow after the commit, when no step did: the outcome hands out what the hook wrote. */
     @Test
     void aFlowThatOnlyAHookCreatedIsHandedOut() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .afterCommitWith(PERSIST_HOOK,
@@ -341,8 +341,8 @@ class FlowDeliveryTest {
     /** Spec R7.3: the outcome a cascade returns carries the empty flow; the flow belongs to the root call. */
     @Test
     void aCascadesOutcomeCarriesTheEmptyFlow() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
         AtomicReference<Optional<Outcome<Doc, DocStatus, DocTransition>>> cascaded =
                 new AtomicReference<>(Optional.empty());
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
@@ -373,7 +373,7 @@ class FlowDeliveryTest {
      */
     @Test
     void eachReactionHandsOutItsOwnFlow() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
@@ -413,7 +413,7 @@ class FlowDeliveryTest {
      */
     @Test
     void anAbortHandsOutTheValuesPresentWhenTheCallFailed() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -432,8 +432,8 @@ class FlowDeliveryTest {
      */
     @Test
     void aNestedAbortHandsOutTheWritesOfEveryStepUpToIt() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -465,7 +465,7 @@ class FlowDeliveryTest {
      */
     @Test
     void anUnhandledFailureHandsOutTheFlowWithoutTheWritesOfItsStep() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -476,7 +476,7 @@ class FlowDeliveryTest {
                 () -> machine.execute(doc, SUBMIT));
         assertEquals(frozen(doc), root.flow());
 
-        Doc declared = new Doc("4", DRAFT);
+        Doc declared = new Doc(4, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> throwing = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -488,8 +488,8 @@ class FlowDeliveryTest {
                 () -> throwing.execute(declared, SUBMIT));
         assertEquals(frozen(declared), thrown.flow());
 
-        Doc parent = new Doc("2", DRAFT);
-        Doc child = new Doc("3", DRAFT);
+        Doc parent = new Doc(2, DRAFT);
+        Doc child = new Doc(3, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -517,8 +517,8 @@ class FlowDeliveryTest {
      */
     @Test
     void anUnhandledFailureLacksTheWritesOfTheStepsItsStepCascadedTo() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
         List<String> ran = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
@@ -548,9 +548,9 @@ class FlowDeliveryTest {
      */
     @Test
     void aCollectAggregateHandsOutTheFlowWithoutTheWritesOfTheFailedElement() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc failing = new Doc("2", DRAFT);
-        Doc passing = new Doc("3", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc failing = new Doc(2, DRAFT);
+        Doc passing = new Doc(3, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -577,7 +577,7 @@ class FlowDeliveryTest {
      */
     @Test
     void aCommitFailureHandsOutTheFlowOfTheSteps() {
-        Doc moved = new Doc("1", DRAFT);
+        Doc moved = new Doc(1, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> conflicting = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -590,7 +590,7 @@ class FlowDeliveryTest {
         assertEquals(StatesWritten.NONE, conflict.statesWritten());
         assertEquals(frozen(moved, BATCH, BATCH_ID), conflict.flow());
 
-        Doc unwritable = new Doc("2", DRAFT);
+        Doc unwritable = new Doc(2, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> refusing = StateMachines.from(docs(
                         (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                                 .action(REVIEW_ACTION,
@@ -614,8 +614,8 @@ class FlowDeliveryTest {
      */
     @Test
     void anAfterCommitFailureHandsOutTheHooksWritesUpToTheFailingHook() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
         IllegalStateException boom = new IllegalStateException(PERSISTENCE_UNAVAILABLE);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommitWith(SECOND_HOOK,
@@ -647,7 +647,7 @@ class FlowDeliveryTest {
      */
     @Test
     void aFailureOfAnotherCallThatCrossesAnActionKeepsItsOwnFlow() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Doc otherDoc = OTHER.doc(DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> other = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
@@ -676,7 +676,7 @@ class FlowDeliveryTest {
      */
     @Test
     void aReevaluationThatFailsBeforeItRunsAnEdgeCarriesTheEmptyFlow() {
-        Doc unreadable = new Doc("1", DRAFT);
+        Doc unreadable = new Doc(1, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> blind = StateMachines.from(docs(UnaryOperator.identity()))
                 .state((Doc doc) -> {
                     throw new IllegalStateException(UNREADABLE);
@@ -689,7 +689,7 @@ class FlowDeliveryTest {
 
         GraphDefinition<Doc, DocStatus, DocTransition> broken = graphWhoseWatchConditionThrows();
         TransitionAbortedException watch = assertThrows(TransitionAbortedException.class,
-                () -> standalone(broken).reevaluate(new Doc("2", DRAFT)));
+                () -> standalone(broken).reevaluate(new Doc(2, DRAFT)));
         assertEquals(CallPhase.RESOLVE, watch.phase());
         assertSame(FlowView.empty(), watch.flow());
 
@@ -698,7 +698,7 @@ class FlowDeliveryTest {
                 .add(StateMachines.from(pingPong).state(Doc::status, Doc::setStatus).identity(Doc::id))
                 .maxWatchChain(1)
                 .build()) {
-            Outcome<Doc, DocStatus, DocTransition> root = registry.of(DOCS).execute(new Doc("3", DRAFT), SUBMIT);
+            Outcome<Doc, DocStatus, DocTransition> root = registry.of(DOCS).execute(new Doc(3, DRAFT), SUBMIT);
             Reaction.Done first = assertInstanceOf(Reaction.Done.class, root.reactions().get(0));
             Reaction.Aborted second = assertInstanceOf(Reaction.Aborted.class,
                     first.outcome().reactions().get(0));
@@ -751,7 +751,7 @@ class FlowDeliveryTest {
                             ctx.flow().put(BATCH, BATCH_ID);
                             throw fatal;
                         })));
-        assertSame(fatal, assertThrows(Fatal.class, () -> acting.execute(new Doc("1", DRAFT), SUBMIT)));
+        assertSame(fatal, assertThrows(Fatal.class, () -> acting.execute(new Doc(1, DRAFT), SUBMIT)));
         StateMachine<Doc, DocStatus, DocTransition> hooked = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .afterCommitWith(PERSIST_HOOK,
@@ -759,7 +759,7 @@ class FlowDeliveryTest {
                                     commit.flow().put(NOTE, NOTE_TEXT);
                                     throw fatal;
                                 })));
-        assertSame(fatal, assertThrows(Fatal.class, () -> hooked.execute(new Doc("2", DRAFT), SUBMIT)));
+        assertSame(fatal, assertThrows(Fatal.class, () -> hooked.execute(new Doc(2, DRAFT), SUBMIT)));
     }
 
     /**
@@ -780,8 +780,8 @@ class FlowDeliveryTest {
                 observed.add(((CallFailedException) failure.error()).flow());
             }
         };
-        Doc applied = new Doc("1", DRAFT);
-        Doc aborted = new Doc("2", DRAFT);
+        Doc applied = new Doc(1, DRAFT);
+        Doc aborted = new Doc(2, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -818,12 +818,12 @@ class FlowDeliveryTest {
                 new AtomicReference<>(Optional.empty());
         AtomicReference<Optional<FlowView>> guardView =
                 new AtomicReference<>(Optional.empty());
-        Doc applied = new Doc("1", DRAFT);
-        Doc aborted = new Doc("2", DRAFT);
+        Doc applied = new Doc(1, DRAFT);
+        Doc aborted = new Doc(2, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph =
                 graphWhoseStepsKeepTheirFlow(kept, guardView, aborted);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(graph);
-        Doc queued = new Doc("3", DRAFT);
+        Doc queued = new Doc(3, DRAFT);
         Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(applied, SUBMIT);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> machine.execute(aborted, SUBMIT));

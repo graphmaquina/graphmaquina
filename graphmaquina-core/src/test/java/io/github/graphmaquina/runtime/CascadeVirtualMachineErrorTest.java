@@ -282,7 +282,7 @@ class CascadeVirtualMachineErrorTest {
         List<CaughtInAll> ends = new ArrayList<>();
         for (CascadePolicy policy : CascadePolicy.values()) {
             publish.calls.clear();
-            List<Doc> peers = List.of(new Doc("p1", REVIEW), new Doc("p2", REVIEW), new Doc("p3", REVIEW));
+            List<Doc> peers = List.of(new Doc(1, REVIEW), new Doc(2, REVIEW), new Doc(3, REVIEW));
             publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                 if (ctx.entity() == peers.get(1)) {
                     throw overflow;
@@ -316,14 +316,14 @@ class CascadeVirtualMachineErrorTest {
      */
     @Test
     void anElementWhoseActionCaughtAVirtualMachineErrorStopsTheCollect() {
-        List<Doc> peers = List.of(new Doc("p1", REVIEW), new Doc("p2", REVIEW), new Doc("p3", REVIEW));
+        List<Doc> peers = List.of(new Doc(1, REVIEW), new Doc(2, REVIEW), new Doc(3, REVIEW));
         archive.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             throw new StackOverflowError();
         };
         publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             if (ctx.entity() == peers.get(1)) {
                 try {
-                    ctx.cascade(DOCS, new Doc("q", PUBLISHED), ARCHIVE);
+                    ctx.cascade(DOCS, new Doc(4, PUBLISHED), ARCHIVE);
                 } catch (StackOverflowError swallowed) {
                     // The element goes on.
                 }
@@ -344,7 +344,7 @@ class CascadeVirtualMachineErrorTest {
                 () -> machine().execute(ROOT.doc(DRAFT), SUBMIT));
         assertSame(abort, caught.get());
         assertEquals(lostStep(peers.get(1).id(), REVIEW, PUBLISH, PUBLISHED), stepOf(abort));
-        assertEquals(List.of("Doc#p1:REVIEW-PUBLISH>PUBLISHED@1", "Doc#p2:REVIEW-PUBLISH>PUBLISHED@1"),
+        assertEquals(List.of("Doc#1:REVIEW-PUBLISH>PUBLISHED@1", "Doc#2:REVIEW-PUBLISH>PUBLISHED@1"),
                 publish.calls);
         assertEquals(List.of(REVIEW, REVIEW, REVIEW), peers.stream().map(Doc::status).toList());
     }
@@ -360,7 +360,7 @@ class CascadeVirtualMachineErrorTest {
         };
         publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             try {
-                ctx.cascade(DOCS, new Doc("q", PUBLISHED), ARCHIVE);
+                ctx.cascade(DOCS, new Doc(4, PUBLISHED), ARCHIVE);
             } catch (StackOverflowError swallowed) {
                 throw new IllegalStateException(WENT_ON);
             }
@@ -389,7 +389,7 @@ class CascadeVirtualMachineErrorTest {
         };
         publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             try {
-                ctx.cascade(DOCS, new Doc("q", PUBLISHED), ARCHIVE);
+                ctx.cascade(DOCS, new Doc(4, PUBLISHED), ARCHIVE);
             } catch (StackOverflowError swallowed) {
                 // The action goes on, and gives up.
             }
@@ -419,7 +419,7 @@ class CascadeVirtualMachineErrorTest {
             throw new GatewayException(DOWN);
         };
         discard.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-            assertThrows(InternalError.class, () -> ctx.cascade(DOCS, new Doc("q", PUBLISHED), ARCHIVE));
+            assertThrows(InternalError.class, () -> ctx.cascade(DOCS, new Doc(4, PUBLISHED), ARCHIVE));
             throw new IllegalStateException(WENT_ON);
         };
         publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -510,7 +510,7 @@ class CascadeVirtualMachineErrorTest {
         AtomicReference<Throwable> first = new AtomicReference<>();
         publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             try {
-                ctx.cascade(DOCS, new Doc("q", PUBLISHED), ARCHIVE);
+                ctx.cascade(DOCS, new Doc(4, PUBLISHED), ARCHIVE);
             } catch (TransitionAbortedException aborted) {
                 first.set(aborted);
             }

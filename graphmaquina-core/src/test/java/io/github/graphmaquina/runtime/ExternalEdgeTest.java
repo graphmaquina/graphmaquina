@@ -50,7 +50,7 @@ class ExternalEdgeTest {
     @Test
     void executeOfAnExternalEdgeIsNoTransition() {
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(graph()).of(DOCS);
-        Doc doc = new Doc("1", PUBLISHED);
+        Doc doc = new Doc(1, PUBLISHED);
 
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
                 machine.execute(doc, ARCHIVE).asRejected().orElseThrow();
@@ -65,7 +65,7 @@ class ExternalEdgeTest {
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(graph()).of(DOCS);
 
         Eligibility.Ineligible<Doc, DocStatus, DocTransition> refused =
-                machine.eligibility(new Doc("1", PUBLISHED), ARCHIVE).asIneligible().orElseThrow();
+                machine.eligibility(new Doc(1, PUBLISHED), ARCHIVE).asIneligible().orElseThrow();
 
         assertEquals(RejectionKind.NO_TRANSITION, refused.kind());
         assertEquals(PUBLICATION_ARCHIVED, refused.reason());
@@ -76,7 +76,7 @@ class ExternalEdgeTest {
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(graph()).of(DOCS);
 
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
-                machine.execute(new Doc("1", ARCHIVED), SUBMIT).asRejected().orElseThrow();
+                machine.execute(new Doc(1, ARCHIVED), SUBMIT).asRejected().orElseThrow();
 
         assertEquals(ARCHIVED_IS_TERMINAL, rejected.reason());
     }

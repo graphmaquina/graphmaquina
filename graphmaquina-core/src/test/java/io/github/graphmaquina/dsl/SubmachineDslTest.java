@@ -183,7 +183,7 @@ class SubmachineDslTest {
         stage.exit(CheckStatus.CLEARED, CHARGE).exit(CheckStatus.FLAGGED, CANCEL);
         SubmachineSpec<Order, OrderStatus, OrderTransition, ?, ?, ?> spec = builder.build().submachine(NEW)
                 .orElseThrow();
-        Order order = new Order("1", NEW);
+        Order order = new Order(1, NEW);
         assertEquals(CHECKS, spec.childKey());
         assertEquals(Optional.of(order), spec.childOf().apply(order));
         assertSame(order, spec.childOf().apply(order).orElseThrow());

@@ -313,8 +313,8 @@ class SubmachineAsyncTest {
     void anExitWaitsUnderTheDeadlineOfTheChildWhoseCallEndsIt() {
         CompletableFuture<ActionOutcome> never = new CompletableFuture<>();
         settle.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> never;
-        Payment deposit = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         try (MachineRegistry registry = registry(HOUR, SHORT)) {
             StateMachine<Payment, PaymentStatus, PaymentTransition> machine = registry.of(PAYMENTS);
             TransitionAbortedException error = assertTimeoutPreemptively(GENEROUS,
@@ -345,8 +345,8 @@ class SubmachineAsyncTest {
             ctx.cascade(PAYMENTS, ctx.entity().deposit().orElseThrow(), PaymentTransition.CAPTURE);
             return ActionOutcome.ok();
         };
-        Payment deposit = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED).attachDeposit(deposit);
         try (MachineRegistry registry = registry(SHORT, HOUR)) {
             StateMachine<Booking, BookingStatus, BookingTransition> machine = registry.of(BOOKINGS);
             TransitionAbortedException error = assertTimeoutPreemptively(GENEROUS,
@@ -386,7 +386,7 @@ class SubmachineAsyncTest {
                 .build()) {
             Outcome<Payment, PaymentStatus, PaymentTransition> outcome =
                     call.apply(registry.of(PAYMENTS), deposit).get(GENEROUS.toSeconds(), TimeUnit.SECONDS);
-            assertEquals(List.of("Payment#p1:AUTHORIZING-CAPTURE>CAPTURED@0",
+            assertEquals(List.of("Payment#d1:AUTHORIZING-CAPTURE>CAPTURED@0",
                     "Booking#b1:DEPOSIT-DEPOSIT_PAID>BALANCE@1"), described(outcome.records()));
             assertEquals(BookingStatus.BALANCE, booking.status());
             return List.copyOf(trace);
@@ -402,8 +402,8 @@ class SubmachineAsyncTest {
      */
     @Test
     void asyncExecuteRunsTheWholeCallOnTheExecutorOfTheMachineItWasMadeOn() throws Exception {
-        Payment deposit = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         assertEquals(allOnPayments(deposit, booking), captureOnNamedThreads(deposit, booking,
                 (StateMachine<Payment, PaymentStatus, PaymentTransition> machine, Payment captured) ->
                         machine.async().execute(captured, PaymentTransition.CAPTURE)));
@@ -412,8 +412,8 @@ class SubmachineAsyncTest {
     /** {@code supplyAsync}, which a generated facade's {@code async(...)} goes through, does the same. */
     @Test
     void supplyAsyncRunsTheWholeCallOnTheExecutorOfTheMachineItWasMadeOn() throws Exception {
-        Payment deposit = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         assertEquals(allOnPayments(deposit, booking), captureOnNamedThreads(deposit, booking,
                 (StateMachine<Payment, PaymentStatus, PaymentTransition> machine, Payment captured) ->
                         machine.supplyAsync(() -> machine.execute(captured, PaymentTransition.CAPTURE))));
@@ -428,8 +428,8 @@ class SubmachineAsyncTest {
     void anAsynchronousCallChecksTheBindingWhenItStartsRunning() {
         List<Runnable> queued = new ArrayList<>();
         Executor held = queued::add;
-        Payment deposit = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(bookingMachine(bookings).asyncTimeout(HOUR))
                 .add(paymentMachine(payments).asyncTimeout(HOUR).asyncExecutor(held))
@@ -454,10 +454,10 @@ class SubmachineAsyncTest {
      */
     @Test
     void twoChildCallsCompletedInReverseOrderEachExitTheirOwnParent() throws Exception {
-        Payment first = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Booking firstBooking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(first);
-        Payment second = new Payment("p2", PaymentStatus.AUTHORIZING);
-        Booking secondBooking = new Booking("b2", BookingStatus.DEPOSIT).attachDeposit(second);
+        Payment first = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking firstBooking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(first);
+        Payment second = new Payment(2, PaymentStatus.AUTHORIZING);
+        Booking secondBooking = new Booking(2, BookingStatus.DEPOSIT).attachDeposit(second);
         Map<Payment, CompletableFuture<CompletableFuture<ActionOutcome>>> invoked = new ConcurrentHashMap<>(
                 Map.of(first, new CompletableFuture<>(), second, new CompletableFuture<>()));
         capture.park(invoked);
@@ -471,7 +471,7 @@ class SubmachineAsyncTest {
             CompletableFuture<ActionOutcome> secondStage = invoked.get(second).get(10, TimeUnit.SECONDS);
 
             secondStage.complete(ActionOutcome.ok());
-            assertEquals(List.of("Payment#p2:AUTHORIZING-CAPTURE>CAPTURED@0",
+            assertEquals(List.of("Payment#d2:AUTHORIZING-CAPTURE>CAPTURED@0",
                             "Booking#b2:DEPOSIT-DEPOSIT_PAID>BALANCE@1"),
                     described(secondCall.get(10, TimeUnit.SECONDS).records()));
             assertEquals(BookingStatus.BALANCE, secondBooking.status());
@@ -480,7 +480,7 @@ class SubmachineAsyncTest {
             assertEquals(BookingStatus.DEPOSIT, firstBooking.status());
 
             firstStage.complete(ActionOutcome.ok());
-            assertEquals(List.of("Payment#p1:AUTHORIZING-CAPTURE>CAPTURED@0",
+            assertEquals(List.of("Payment#d1:AUTHORIZING-CAPTURE>CAPTURED@0",
                             "Booking#b1:DEPOSIT-DEPOSIT_PAID>BALANCE@1"),
                     described(firstCall.get(10, TimeUnit.SECONDS).records()));
             assertEquals(BookingStatus.BALANCE, firstBooking.status());
@@ -494,8 +494,8 @@ class SubmachineAsyncTest {
      */
     @Test
     void aParentThatAnotherCallMovesWhileItsExitWaitsFailsTheCommitCheck() throws Exception {
-        Payment deposit = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         Map<Booking, CompletableFuture<CompletableFuture<ActionOutcome>>> invoked =
                 new ConcurrentHashMap<>(Map.of(booking, new CompletableFuture<>()));
         settle.park(invoked);
@@ -521,9 +521,9 @@ class SubmachineAsyncTest {
      */
     @Test
     void aParentThatAnotherCallMovesAndReassignsWhileItsChildWaitsFailsTheCommitCheck() throws Exception {
-        Payment deposit = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Payment replacement = new Payment("p2", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment replacement = new Payment(2, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         Map<Payment, CompletableFuture<CompletableFuture<ActionOutcome>>> invoked =
                 new ConcurrentHashMap<>(Map.of(deposit, new CompletableFuture<>()));
         capture.park(invoked);
@@ -561,8 +561,8 @@ class SubmachineAsyncTest {
      */
     @Test
     void aParentThatAnotherCallMovesWhileItsChildMovesToAStateThatIsNotTerminalGoesUnnoticed() throws Exception {
-        Payment deposit = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         Map<Payment, CompletableFuture<CompletableFuture<ActionOutcome>>> invoked =
                 new ConcurrentHashMap<>(Map.of(deposit, new CompletableFuture<>()));
         hold.park(invoked);

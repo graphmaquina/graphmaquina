@@ -46,7 +46,7 @@ class CommitPhaseTest {
 
     @Test
     void onceItsLastSetterReturnedTheCallReportsEveryStateWritten() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         List<Transaction> running = new ArrayList<>();
         List<CallFailure> inTheSetter = new ArrayList<>();
         OutOfMemoryError during = new OutOfMemoryError("while the setter runs");

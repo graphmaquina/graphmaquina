@@ -48,7 +48,7 @@ class TransactionClassifyTest {
     @Test
     void aTransactionRefusesAnAbsentRegistryAtConstruction() {
         assertThrows(NullPointerException.class, () -> new Transaction(null, new UnitOfWork(10, Long.MAX_VALUE),
-                DOCS, new Doc("1", DRAFT), Optional.of(SUBMIT), () -> {
+                DOCS, new Doc(1, DRAFT), Optional.of(SUBMIT), () -> {
                     throw new AssertionError("no call is needed");
                 }, Optional.empty(), CallLog.OFF));
     }
@@ -106,7 +106,7 @@ class TransactionClassifyTest {
 
     @Test
     void aFailureOfTheCallIsKeptAsItIs() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Transaction tx = transaction(doc);
         TransitionAbortedException own =
                 new TransitionAbortedException(tx.call(), CallPhase.ACTION, details(doc), "no");
@@ -115,7 +115,7 @@ class TransactionClassifyTest {
 
     @Test
     void anythingElseBecomesAnAbortOfTheCallInItsPhaseThatCarriesIt() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Transaction tx = transaction(doc);
         tx.enter(CallPhase.ACTION);
         IllegalStateException boom = new IllegalStateException(HASH_CODE_FAILED);
@@ -135,7 +135,7 @@ class TransactionClassifyTest {
      */
     @Test
     void aRootStepThatThrowsAfterSelectingAnEdgeAbortsNamingTheStateItReadAndThatEdge() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Transaction tx = transaction(doc);
         DefaultStateMachine<Doc, DocStatus, DocTransition> machine = machine(withoutTheRoute(graph()), Doc::status);
         NoSuchElementException thrown =
@@ -156,7 +156,7 @@ class TransactionClassifyTest {
      */
     @Test
     void aRootStepThatThrowsBeforeSelectingAnEdgeAbortsNamingTheStateItReadAndTheRequestedIdentifier() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Transaction tx = transaction(doc, PUBLISH);
         @SuppressWarnings({"unchecked", "rawtypes"})
         Function<Doc, DocStatus> broken = (Function) (Function<Doc, Object>) (Doc read) -> DayOfWeek.MONDAY;
@@ -173,9 +173,9 @@ class TransactionClassifyTest {
 
     @Test
     void aFailureOfAnotherCallIsWrappedLikeAnythingElse() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Transaction tx = transaction(doc);
-        Doc otherDoc = new Doc("2", DRAFT);
+        Doc otherDoc = new Doc(2, DRAFT);
         Transaction other = transaction(otherDoc);
         TransitionAbortedException foreign =
                 new TransitionAbortedException(other.call(), CallPhase.GUARD, details(otherDoc), "no");

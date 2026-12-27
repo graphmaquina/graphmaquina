@@ -46,7 +46,7 @@ class HookTrailReadsTest {
         List<Optional<String>> notes = new ArrayList<>();
         List<Doc> children = new ArrayList<>();
         for (int child = 0; child < CHILDREN; child++) {
-            children.add(new Doc("c" + child, DRAFT));
+            children.add(new Doc(child, DRAFT));
         }
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
@@ -68,12 +68,12 @@ class HookTrailReadsTest {
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) ->
                                         read.add(commit.flow().trail())));
         Outcome<Doc, DocStatus, DocTransition> outcome =
-                recording(graph, clock).build().execute(new Doc("p", DRAFT), DISCARD);
+                recording(graph, clock).build().execute(new Doc(CHILDREN, DRAFT), DISCARD);
         assertEquals(1 + CHILDREN, clock.reads());
         assertEquals(1 + 2 * CHILDREN, read.size());
         assertEveryReadIsTheCommittedTrail(outcome, read);
-        assertEquals(List.of(Optional.of("c0"), Optional.of("c1"), Optional.of("c2")), notes);
-        assertEquals(Optional.of("c2"), outcome.flow().get(HIDDEN_NOTE));
+        assertEquals(List.of(Optional.of("0"), Optional.of("1"), Optional.of("2")), notes);
+        assertEquals(Optional.of("2"), outcome.flow().get(HIDDEN_NOTE));
     }
 
     /** Each of {@code read} equals the outcome's trail, which holds one entry per hop at the clock's next read. */
@@ -105,7 +105,7 @@ class HookTrailReadsTest {
                                     read.add(commit.flow().trail());
                                 }));
         StateMachines.from(graph).state(Doc::status, Doc::setStatus).identity(Doc::id).build()
-                .execute(new Doc("1", DRAFT), SUBMIT);
+                .execute(new Doc(1, DRAFT), SUBMIT);
         assertEquals(List.of(List.of(), List.of()), read);
     }
 }

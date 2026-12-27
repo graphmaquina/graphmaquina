@@ -61,7 +61,7 @@ class FlowRollbackTest {
     /** The root's own failure route: the failed action's writes are gone, and the recovery action writes anew. */
     @Test
     void aFailureRouteDropsTheWritesOfTheFailedAction() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         List<Object> recovered = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
@@ -92,7 +92,7 @@ class FlowRollbackTest {
      */
     @Test
     void aRolledBackListKeepsWhatWasAddedToIt() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         List<String> lines = new ArrayList<>();
         List<Boolean> recovered = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
@@ -122,9 +122,9 @@ class FlowRollbackTest {
      */
     @Test
     void aCollectElementThatAbortsKeepsTheWriteItsParentMadeBefore() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc failing = new Doc("2", DRAFT);
-        Doc passing = new Doc("3", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc failing = new Doc(2, DRAFT);
+        Doc passing = new Doc(3, DRAFT);
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION,
@@ -158,8 +158,8 @@ class FlowRollbackTest {
      */
     @Test
     void aCascadedStepsRouteKeepsTheWriteItsParentMadeBefore() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
@@ -192,8 +192,8 @@ class FlowRollbackTest {
     /** The root's failure route also drops what the steps its failed action cascaded to wrote. */
     @Test
     void aFailureRouteDropsTheWritesOfTheCascadesItsActionRan() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
@@ -228,9 +228,9 @@ class FlowRollbackTest {
     @Test
     void theRouteOfASubmachineExitKeepsTheWriteOfTheStepThatEndedTheChild() {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment balance = new Payment("p2", PaymentStatus.CAPTURED);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment balance = new Payment(2, PaymentStatus.CAPTURED);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
         List<String> seen = new ArrayList<>();
         billing.paymentActions.behaviour = (TransitionContext<Payment, PaymentStatus, PaymentTransition> ctx) -> {
             ctx.flow().put(CHILD, "captured");
@@ -260,7 +260,7 @@ class FlowRollbackTest {
      */
     @Test
     void aFailureRouteDropsTheWritesOfAnAsyncAction() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         List<Object> recovered = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit

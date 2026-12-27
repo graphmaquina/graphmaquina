@@ -28,7 +28,7 @@ class UnhandledFailureCharacterizationTest {
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(DocGraphs.docs(
                 submit -> submit.action(SUBMIT_ACTION, context -> ActionOutcome.failed("the gateway said no"))))
                 .state(Doc::status, Doc::setStatus).build();
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         UnhandledFailureException error = assertThrows(UnhandledFailureException.class,
                 () -> machine.execute(doc, SUBMIT));
         assertEquals(Optional.of(SUBMIT_ACTION), error.action());

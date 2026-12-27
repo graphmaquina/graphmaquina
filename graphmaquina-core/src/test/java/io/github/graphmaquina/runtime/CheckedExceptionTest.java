@@ -189,7 +189,7 @@ class CheckedExceptionTest {
                             throw Sneaky.raise(upload);
                         })
                         .failsOn(IOException.class).onFailure(DISCARD)));
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Outcome.Failed<?, ?, ?> failed = assertInstanceOf(Outcome.Failed.class, machine.execute(doc, SUBMIT));
         assertSame(upload, failed.cause().orElseThrow());
         assertEquals("IOException: upload failed", failed.reason());
@@ -204,7 +204,7 @@ class CheckedExceptionTest {
                         .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw Sneaky.raise(upload);
                         })));
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> machine.execute(doc, SUBMIT));
         assertSame(upload, error.getCause());
@@ -222,7 +222,7 @@ class CheckedExceptionTest {
                             throw Sneaky.raise(upload);
                         })
                         .failsOn(IOException.class).onFailure(DISCARD)));
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Outcome.Failed<?, ?, ?> failed = assertInstanceOf(Outcome.Failed.class, machine.execute(doc, SUBMIT));
         assertSame(upload, failed.cause().orElseThrow());
         assertEquals(ARCHIVED, doc.status());
@@ -242,7 +242,7 @@ class CheckedExceptionTest {
                             throw Sneaky.raise(quota);
                         })));
         for (StateMachine<Doc, DocStatus, DocTransition> machine : List.of(sync, async)) {
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                     () -> machine.execute(doc, SUBMIT));
             assertSame(quota, error.getCause());
@@ -258,7 +258,7 @@ class CheckedExceptionTest {
                         .afterCommit(NOTIFY_HOOK, (Doc doc) -> {
                             throw Sneaky.raise(mail);
                         })));
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         AfterCommitException error = assertThrows(AfterCommitException.class, () -> machine.execute(doc, SUBMIT));
         assertSame(mail, error.getCause());
         assertEquals(NOTIFY_HOOK, error.hook());
@@ -281,7 +281,7 @@ class CheckedExceptionTest {
                     }
                 })
                 .build()) {
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             assertEquals(OutcomeStatus.APPLIED, registry.of(DOCS).execute(doc, SUBMIT).status());
             assertEquals(REVIEW, doc.status());
             List<LogRecord> logged = log.records();
@@ -302,7 +302,7 @@ class CheckedExceptionTest {
                     throw Sneaky.raise(flush);
                 })
                 .build();
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         CommitFailedException error = assertThrows(CommitFailedException.class, () -> machine.execute(doc, SUBMIT));
         assertSame(flush, error.getCause());
         assertEquals(List.of(), error.applied());
@@ -385,7 +385,7 @@ class CheckedExceptionTest {
     @Test
     void anErrorFromARootActionPropagatesUnchanged() {
         AssertionError broken = new AssertionError(INVARIANT_BROKEN);
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -397,7 +397,7 @@ class CheckedExceptionTest {
                         .failsOn(IllegalStateException.class).onFailure(DISCARD)));
         assertSame(broken, assertThrows(AssertionError.class, () -> machine.execute(doc, SUBMIT)));
         assertEquals(DRAFT, doc.status());
-        assertInstanceOf(Outcome.Applied.class, machine.execute(new Doc("2", DRAFT), SUBMIT));
+        assertInstanceOf(Outcome.Applied.class, machine.execute(new Doc(2, DRAFT), SUBMIT));
     }
 
     /**
@@ -407,7 +407,7 @@ class CheckedExceptionTest {
     @Test
     void anErrorFromAHookPropagatesUnchangedAfterTheCommit() throws Exception {
         AssertionError broken = new AssertionError("ledger invariant broken");
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .afterCommit(NOTIFY_HOOK, (Doc committed) -> {
@@ -416,7 +416,7 @@ class CheckedExceptionTest {
                             }
                         })));
         List<Object> ends = onOneThread(List.<Supplier<Outcome<Doc, DocStatus, DocTransition>>>of(
-                () -> machine.execute(doc, SUBMIT), () -> machine.execute(new Doc("2", DRAFT), SUBMIT)));
+                () -> machine.execute(doc, SUBMIT), () -> machine.execute(new Doc(2, DRAFT), SUBMIT)));
         assertSame(broken, ends.get(0));
         assertEquals(OutcomeStatus.APPLIED, ends.get(1));
         assertEquals(REVIEW, doc.status());
@@ -426,7 +426,7 @@ class CheckedExceptionTest {
     @Test
     void anErrorFromAnObserverPropagatesUnchangedAfterTheCommit() throws Exception {
         AssertionError broken = new AssertionError("audit invariant broken");
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(
                         docs(UnaryOperator.<TransitionBuilder<Doc, DocStatus, DocTransition>>identity()))
@@ -442,7 +442,7 @@ class CheckedExceptionTest {
                 .build()) {
             StateMachine<Doc, DocStatus, DocTransition> docs = registry.of(DOCS);
             List<Object> ends = onOneThread(List.<Supplier<Outcome<Doc, DocStatus, DocTransition>>>of(
-                    () -> docs.execute(doc, SUBMIT), () -> docs.execute(new Doc("2", DRAFT), SUBMIT)));
+                    () -> docs.execute(doc, SUBMIT), () -> docs.execute(new Doc(2, DRAFT), SUBMIT)));
             assertSame(broken, ends.get(0));
             assertEquals(OutcomeStatus.APPLIED, ends.get(1));
             assertEquals(REVIEW, doc.status());
@@ -575,7 +575,7 @@ class CheckedExceptionTest {
         List<PathEnd> ends = new ArrayList<>();
         List<PathEnd> expected = new ArrayList<>();
         for (Map.Entry<String, GraphDefinition<Doc, DocStatus, DocTransition>> path : paths.entrySet()) {
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             Object end;
             Optional<Throwable> cause = Optional.empty();
             try {
@@ -602,14 +602,14 @@ class CheckedExceptionTest {
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw ledger;
                         })));
-        Doc elsewhere = new Doc("2", DRAFT);
+        Doc elsewhere = new Doc(2, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             other.async().execute(elsewhere, SUBMIT).join();
                             return ActionOutcome.ok();
                         })));
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> machine.execute(doc, SUBMIT));
         assertSame(doc, error.details().entity());
@@ -686,7 +686,7 @@ class CheckedExceptionTest {
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw cycle;
                         })));
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         TransitionAbortedException error = assertTimeoutPreemptively(Duration.ofSeconds(10),
                 () -> assertThrows(TransitionAbortedException.class, () -> machine.execute(doc, SUBMIT)));
         assertSame(cycle, error.getCause());
@@ -704,7 +704,7 @@ class CheckedExceptionTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .asyncAction(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.failedFuture(broken))));
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> machine.execute(doc, SUBMIT));
         assertSame(broken, error.getCause());

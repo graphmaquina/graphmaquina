@@ -58,6 +58,11 @@ class AutomaticChainLimitTest {
         private final String id;
         private Rung rung;
 
+        /** Identified by its number, which the id writes after {@code c}. */
+        Climber(int number, Rung rung) {
+            this("c" + number, rung);
+        }
+
         Climber(String id, Rung rung) {
             this.id = id;
             this.rung = rung;
@@ -115,12 +120,12 @@ class AutomaticChainLimitTest {
     @Test
     void exactlyTheLimitDoesNotAbort() {
         StateMachine<Climber, Rung, Climb> ladder = ladder(3);
-        Climber reached = new Climber("c1", Rung.R8);
+        Climber reached = new Climber(1, Rung.R8);
         assertEquals(List.of("Done APPLIED CLIMB_10 R10", "Done APPLIED CLIMB_11 R11", "Done APPLIED CLIMB_12 R12"),
                 described(ladder.execute(reached, Climb.CLIMB_9).automaticSteps()));
         assertEquals(Rung.R12, reached.rung());
         closeTheTop();
-        Climber blocked = new Climber("c2", Rung.R7);
+        Climber blocked = new Climber(2, Rung.R7);
         assertEquals(List.of("Done APPLIED CLIMB_9 R9", "Done APPLIED CLIMB_10 R10", "Done APPLIED CLIMB_11 R11",
                 "Done NO_CANDIDATE_ADMITTED R11"), described(ladder.execute(blocked, Climb.CLIMB_8).automaticSteps()));
         assertEquals(Rung.R11, blocked.rung());
@@ -133,7 +138,7 @@ class AutomaticChainLimitTest {
      */
     @Test
     void limitPlusOneAbortsWithoutWriting() {
-        Climber climber = new Climber("c1", Rung.R7);
+        Climber climber = new Climber(1, Rung.R7);
         Outcome<Climber, Rung, Climb> outcome = ladder(3).execute(climber, Climb.CLIMB_8);
         assertEquals(List.of("Done APPLIED CLIMB_9 R9", "Done APPLIED CLIMB_10 R10", "Done APPLIED CLIMB_11 R11",
                 "Aborted AutomaticChainExceededException"), described(outcome.automaticSteps()));
@@ -156,7 +161,7 @@ class AutomaticChainLimitTest {
      */
     @Test
     void limitPlusOneOnACandidateWithoutGuardsAbortsInResolve() {
-        Climber climber = new Climber("c1", Rung.R6);
+        Climber climber = new Climber(1, Rung.R6);
         Outcome<Climber, Rung, Climb> outcome = ladder(3).execute(climber, Climb.CLIMB_7);
         assertEquals(List.of("Done APPLIED CLIMB_8 R8", "Done APPLIED CLIMB_9 R9", "Done APPLIED CLIMB_10 R10",
                 "Aborted AutomaticChainExceededException"), described(outcome.automaticSteps()));
@@ -171,7 +176,7 @@ class AutomaticChainLimitTest {
     /** The first attempt of an advance is at level 1, so its chain reaches the limit one attempt sooner. */
     @Test
     void theFirstAttemptOfAdvanceCounts() {
-        Climber climber = new Climber("c1", Rung.R8);
+        Climber climber = new Climber(1, Rung.R8);
         Outcome<Climber, Rung, Climb> outcome = ladder(3).advance(climber);
         assertEquals(Optional.of(Climb.CLIMB_9), outcome.requestedTransition());
         assertEquals(List.of("Done APPLIED CLIMB_10 R10", "Done APPLIED CLIMB_11 R11",
@@ -187,7 +192,7 @@ class AutomaticChainLimitTest {
             assertEquals("maxAutomaticChain must be greater than or equal to 1", refused.getMessage());
         }
         assertEquals(List.of("Done APPLIED CLIMB_12 R12"),
-                described(ladder(1).execute(new Climber("c1", Rung.R10), Climb.CLIMB_11).automaticSteps()));
+                described(ladder(1).execute(new Climber(1, Rung.R10), Climb.CLIMB_11).automaticSteps()));
     }
 
     /** A machine built without a registry allows ten attempts in a chain, as a registry does by default. */
@@ -195,7 +200,7 @@ class AutomaticChainLimitTest {
     void aStandaloneMachineUsesTen() {
         StateMachine<Climber, Rung, Climb> ladder =
                 StateMachines.from(ladder()).state(Climber::rung, Climber::setRung).identity(Climber::id).build();
-        Climber climber = new Climber("c1", Rung.R0);
+        Climber climber = new Climber(1, Rung.R0);
         Outcome<Climber, Rung, Climb> outcome = ladder.execute(climber, Climb.CLIMB_1);
         assertEquals(11, outcome.automaticSteps().size());
         assertEquals("Done APPLIED CLIMB_11 R11", described(outcome.automaticSteps()).get(9));
@@ -209,7 +214,7 @@ class AutomaticChainLimitTest {
      */
     @Test
     void anUnguardedCandidateAfterARefusedOneAbortsInResolve() {
-        Account account = new Account("a1", AccountStatus.INFO_SET);
+        Account account = new Account(1, AccountStatus.INFO_SET);
         account.setAddressComplete(true);
         Outcome<Account, AccountStatus, AccountTransition> outcome;
         try (MachineRegistry registry = MachineRegistry.builder().maxAutomaticChain(1)

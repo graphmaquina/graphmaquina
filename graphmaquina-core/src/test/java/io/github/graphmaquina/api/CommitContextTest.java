@@ -52,7 +52,7 @@ class CommitContextTest {
                 (Doc doc, CommitContext<DocStatus, DocTransition> commit) ->
                         commit.flow().put(HIDDEN_NOTE, doc.id() + ":" + commit.to()));
         CommitContext<DocStatus, DocTransition> context = submitted();
-        hook.run(new Doc("1", REVIEW), context);
+        hook.run(new Doc(1, REVIEW), context);
         assertEquals(Optional.of("1:REVIEW"), context.flow().get(HIDDEN_NOTE));
     }
 

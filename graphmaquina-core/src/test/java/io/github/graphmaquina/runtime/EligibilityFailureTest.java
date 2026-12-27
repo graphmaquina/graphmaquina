@@ -110,7 +110,7 @@ class EligibilityFailureTest {
 
     /** What checking SUBMIT for a doc in DRAFT on {@code machine} throws. */
     private static EligibilityCheckException failure(StateMachine<Doc, DocStatus, DocTransition> machine) {
-        return assertThrows(EligibilityCheckException.class, () -> machine.eligibility(new Doc("1", DRAFT), SUBMIT));
+        return assertThrows(EligibilityCheckException.class, () -> machine.eligibility(new Doc(1, DRAFT), SUBMIT));
     }
 
     /** A machine whose guard {@code boom} throws {@code thrown}. */
@@ -160,7 +160,7 @@ class EligibilityFailureTest {
     @Test
     void guardThatThrowsFailsTheCheck() {
         IllegalStateException boom = new IllegalStateException(BOOM);
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         EligibilityCheckException error = assertThrows(EligibilityCheckException.class,
                 () -> throwing(boom).eligibility(doc, SUBMIT));
         assertSame(boom, error.getCause());
@@ -343,7 +343,7 @@ class EligibilityFailureTest {
     void errorPropagatesAsItself() {
         AssertionError fatal = new AssertionError(INVARIANT_BROKEN);
         assertSame(fatal, assertThrows(AssertionError.class,
-                () -> throwingError(fatal).eligibility(new Doc("1", DRAFT), SUBMIT)));
+                () -> throwingError(fatal).eligibility(new Doc(1, DRAFT), SUBMIT)));
     }
 
     static Stream<Arguments> failingChecks() {
@@ -375,7 +375,7 @@ class EligibilityFailureTest {
     @MethodSource("failingChecks")
     void checkIsNeverACallFailure(StateMachine<Doc, DocStatus, DocTransition> machine,
                                   Class<? extends Throwable> expected) {
-        Throwable thrown = assertThrows(Throwable.class, () -> machine.eligibility(new Doc("1", DRAFT), SUBMIT));
+        Throwable thrown = assertThrows(Throwable.class, () -> machine.eligibility(new Doc(1, DRAFT), SUBMIT));
         assertInstanceOf(expected, thrown);
         assertEquals(List.of(), chainOf(thrown).stream()
                 .filter((Throwable each) -> each instanceof CallFailedException).toList());
@@ -405,13 +405,13 @@ class EligibilityFailureTest {
     void aCheckFromAGuardOnAnotherEntityRuns() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         List<Eligibility<Doc, DocStatus, DocTransition>> answers = new ArrayList<>();
-        Doc other = new Doc("2", DRAFT);
+        Doc other = new Doc(2, DRAFT);
         self.set(machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                 .guard(ASKS_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     answers.add(self.get().eligibility(other, DISCARD));
                     return GuardResult.pass();
                 })));
-        assertInstanceOf(Outcome.Applied.class, self.get().execute(new Doc("1", DRAFT), SUBMIT));
+        assertInstanceOf(Outcome.Applied.class, self.get().execute(new Doc(1, DRAFT), SUBMIT));
         assertEquals(List.of(new Eligibility.Eligible<>(other, DRAFT, DISCARD)), answers);
         assertEquals(DRAFT, other.status());
     }
@@ -420,14 +420,14 @@ class EligibilityFailureTest {
     void checkFromAnActionIsReentrant() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         List<ReentrantTransitionException> caught = new ArrayList<>();
-        Doc other = new Doc("2", DRAFT);
+        Doc other = new Doc(2, DRAFT);
         self.set(machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                 .action(ASKS_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     caught.add(assertThrows(ReentrantTransitionException.class,
                             () -> self.get().eligibility(other, DISCARD, "input")));
                     return ActionOutcome.ok();
                 })));
-        assertInstanceOf(Outcome.Applied.class, self.get().execute(new Doc("1", DRAFT), SUBMIT));
+        assertInstanceOf(Outcome.Applied.class, self.get().execute(new Doc(1, DRAFT), SUBMIT));
         assertEquals(1, caught.size());
         assertSame(other, caught.get(0).entity());
     }
@@ -436,7 +436,7 @@ class EligibilityFailureTest {
     void checkFromAnObserverIsReentrant() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         List<ReentrantTransitionException> caught = new ArrayList<>();
-        Doc other = new Doc("2", DRAFT);
+        Doc other = new Doc(2, DRAFT);
         MachineObserver asking = new MachineObserver() {
             @Override
             public void onStarted(MachineCall call) {
@@ -449,7 +449,7 @@ class EligibilityFailureTest {
                 .observer(asking)
                 .build()
                 .of(DOCS));
-        assertInstanceOf(Outcome.Applied.class, self.get().execute(new Doc("1", DRAFT), SUBMIT));
+        assertInstanceOf(Outcome.Applied.class, self.get().execute(new Doc(1, DRAFT), SUBMIT));
         assertEquals(1, caught.size());
         assertSame(other, caught.get(0).entity());
     }
@@ -477,7 +477,7 @@ class EligibilityFailureTest {
             BiFunction<StateMachine<Doc, DocStatus, DocTransition>, Doc, Object> nested) {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         AtomicReference<ReentrantTransitionException> caught = new AtomicReference<>();
-        Doc other = new Doc("2", DRAFT);
+        Doc other = new Doc(2, DRAFT);
         self.set(machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                 .guard(MOVES_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     caught.set(assertThrows(ReentrantTransitionException.class,
@@ -496,8 +496,8 @@ class EligibilityFailureTest {
     void guardThatChecksAnotherEntityDuringACheckRuns() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         List<Eligibility<Doc, DocStatus, DocTransition>> answers = new ArrayList<>();
-        Doc doc = new Doc("1", DRAFT);
-        Doc other = new Doc("2", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
+        Doc other = new Doc(2, DRAFT);
         self.set(machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                 .guard(ASKS_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     answers.add(self.get().eligibility(other, DISCARD));
@@ -514,7 +514,7 @@ class EligibilityFailureTest {
             BiFunction<StateMachine<Doc, DocStatus, DocTransition>, Doc, Object> nested) {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         AtomicReference<ReentrantTransitionException> caught = new AtomicReference<>();
-        Doc other = new Doc("2", DRAFT);
+        Doc other = new Doc(2, DRAFT);
         self.set(MachineRegistry.builder()
                 .add(StateMachines.from(DocGraphs.plain()).state((Doc doc) -> {
                     caught.set(assertThrows(ReentrantTransitionException.class,
@@ -535,7 +535,7 @@ class EligibilityFailureTest {
     void checkFromAWatchOwnerLookupIsReentrant() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         List<ReentrantTransitionException> caught = new ArrayList<>();
-        Doc other = new Doc("2", DRAFT);
+        Doc other = new Doc(2, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
@@ -551,7 +551,7 @@ class EligibilityFailureTest {
                     .endWatch()
                 .build();
         self.set(DocMachines.registry(graph).of(DOCS));
-        assertInstanceOf(Outcome.Applied.class, self.get().execute(new Doc("1", DRAFT), SUBMIT));
+        assertInstanceOf(Outcome.Applied.class, self.get().execute(new Doc(1, DRAFT), SUBMIT));
         assertEquals(1, caught.size());
         assertSame(other, caught.get(0).entity());
     }
@@ -563,7 +563,7 @@ class EligibilityFailureTest {
         StateMachine<Doc, DocStatus, DocTransition> m = machine(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(new GuardName("counts"),
                         guard));
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         assertEquals(NULL_ENTITY,
                 assertThrows(NullPointerException.class, () -> m.eligibility(null, SUBMIT)).getMessage());
         assertEquals(NULL_TRANSITION,

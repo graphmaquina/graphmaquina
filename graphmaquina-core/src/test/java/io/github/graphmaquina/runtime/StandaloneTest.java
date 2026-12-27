@@ -47,7 +47,7 @@ class StandaloneTest {
 
     @Test
     void aStandaloneMachineResolvesTheFacadeItDeclares() {
-        Doc peer = new Doc("2", REVIEW);
+        Doc peer = new Doc(2, REVIEW);
         AtomicReference<DocStatus> seen = new AtomicReference<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION,
@@ -61,7 +61,7 @@ class StandaloneTest {
                 .build();
         StateMachine<Doc, DocStatus, DocTransition> machine =
                 StateMachines.from(graph).state(Doc::status, Doc::setStatus).as(Facades.Docs.class).build();
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         assertInstanceOf(Outcome.Applied.class, machine.execute(doc, SUBMIT));
         assertEquals(PUBLISHED, seen.get());
         assertEquals(REVIEW, doc.status());

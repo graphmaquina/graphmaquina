@@ -596,7 +596,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
                             .timeout(Duration.ofMillis(100))
                             .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                     TimeoutException.class)));
-            Ticket ticket = new Ticket("t1");
+            Ticket ticket = new Ticket(1);
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                     () -> machine.execute(ticket, TicketChange.PUBLISH));
             assertInstanceOf(TimeoutException.class, error.getCause());
@@ -617,7 +617,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
                                     CompletableFuture.<ActionOutcome>failedFuture(clientTimeout))
                             .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                     TimeoutException.class)));
-            Ticket ticket = new Ticket("t1");
+            Ticket ticket = new Ticket(1);
             assertEquals("FAILURE_ROUTED SCHEDULE_RETRY to RETRY_PENDING, kind Unavailable, the thrown exception;"
                             + " ticket RETRY_PENDING after 1 write(s)",
                     routed(ticket, clientTimeout, machine.execute(ticket, TicketChange.PUBLISH)));
@@ -643,7 +643,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
                                     })
                             .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                     InterruptedException.class)));
-            Ticket ticket = new Ticket("t1");
+            Ticket ticket = new Ticket(1);
             CompletableFuture<Outcome<Ticket, TicketState, TicketChange>> call =
                     start(machine, ticket);
             ExecutionException failure = assertThrows(ExecutionException.class,
@@ -672,7 +672,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
                                     })
                             .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                     RejectedExecutionException.class)));
-            Ticket ticket = new Ticket("t1");
+            Ticket ticket = new Ticket(1);
             Throwable thrown;
             ForkJoinPool pool = capped();
             try {
@@ -802,7 +802,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
                     RecoveryFixtures.exampleAsyncGraph((TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
                             CompletableFuture.failedFuture(wrapper)));
             assertEquals("TransitionAbortedException caused by the expected cause; ticket READY after 0 write(s)",
-                    aborted(new Ticket("t1"), wrapper,
+                    aborted(new Ticket(1), wrapper,
                             (Ticket ticket, Request input) -> machine.execute(ticket, TicketChange.PUBLISH)));
         });
     }

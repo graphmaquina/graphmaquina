@@ -122,7 +122,7 @@ class CallFailureTest {
                         .guard(CAN_SUBMIT_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw boom;
                         })), Doc::setStatus);
-        Doc first = new Doc("1", DRAFT);
+        Doc first = new Doc(1, DRAFT);
         TransitionAbortedException guard = assertThrows(TransitionAbortedException.class,
                 () -> guarded.execute(first, SUBMIT));
         assertEquals(DOCS, guard.call().key());
@@ -140,7 +140,7 @@ class CallFailureTest {
                             throw boom;
                         })), Doc::setStatus);
         TransitionAbortedException action = assertThrows(TransitionAbortedException.class,
-                () -> acting.execute(new Doc("2", DRAFT), SUBMIT));
+                () -> acting.execute(new Doc(2, DRAFT), SUBMIT));
         assertEquals(CallPhase.ACTION, action.phase());
         assertEquals(StatesWritten.NONE, action.statesWritten());
         assertEquals(List.of(ActionEnd.threw(SUBMIT_ACTION)), ActionEnd.of(action.journal()));
@@ -156,7 +156,7 @@ class CallFailureTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .guard(CAN_SUBMIT_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> null)),
                 Doc::setStatus);
-        Doc first = new Doc("1", DRAFT);
+        Doc first = new Doc(1, DRAFT);
         TransitionAbortedException nullVerdict = assertThrows(TransitionAbortedException.class,
                 () -> returningNull.execute(first, SUBMIT));
         assertEquals(CallPhase.GUARD, nullVerdict.phase());
@@ -170,7 +170,7 @@ class CallFailureTest {
                                         (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                                         new CompletableFuture<GuardResult>())))
                 .state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofMillis(100)).build();
-        Doc second = new Doc("2", DRAFT);
+        Doc second = new Doc(2, DRAFT);
         TransitionAbortedException timedOut = assertThrows(TransitionAbortedException.class,
                 () -> neverAnswering.execute(second, SUBMIT));
         assertEquals(CallPhase.GUARD, timedOut.phase());
@@ -189,7 +189,7 @@ class CallFailureTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> null)),
                 Doc::setStatus);
-        Doc first = new Doc("1", DRAFT);
+        Doc first = new Doc(1, DRAFT);
         TransitionAbortedException nullOutcome = assertThrows(TransitionAbortedException.class,
                 () -> returningNull.execute(first, SUBMIT));
         assertEquals(CallPhase.ACTION, nullOutcome.phase());
@@ -205,7 +205,7 @@ class CallFailureTest {
                                         new CompletableFuture<ActionOutcome>())
                                 .timeout(Duration.ofMillis(100))))
                 .state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofSeconds(30)).build();
-        Doc second = new Doc("2", DRAFT);
+        Doc second = new Doc(2, DRAFT);
         TransitionAbortedException timedOut = assertThrows(TransitionAbortedException.class,
                 () -> neverFinishing.execute(second, SUBMIT));
         assertEquals(CallPhase.ACTION, timedOut.phase());
@@ -291,7 +291,7 @@ class CallFailureTest {
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(SEND_BACK)
                     .endWatch()
                 .build();
-        Doc doc = new Doc("d1", DRAFT);
+        Doc doc = new Doc(11, DRAFT);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(pingPong).state(Doc::status, Doc::setStatus).identity(Doc::id))
                 .maxWatchChain(1)
@@ -320,7 +320,7 @@ class CallFailureTest {
                         .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 ActionOutcome.failed(NO_CONTENT))), Doc::setStatus);
         UnhandledFailureException error = assertThrows(UnhandledFailureException.class,
-                () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> machine.execute(new Doc(1, DRAFT), SUBMIT));
         assertEquals(CallPhase.ACTION, error.phase());
         assertEquals(StatesWritten.NONE, error.statesWritten());
         assertEquals(List.of(ActionEnd.failed(SUBMIT_ACTION)), ActionEnd.of(error.journal()));
@@ -398,7 +398,7 @@ class CallFailureTest {
                             ctx.entity().setStatus(PUBLISHED);
                             return ActionOutcome.ok();
                         })), Doc::setStatus);
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         CommitFailedException error = assertThrows(CommitFailedException.class, () -> machine.execute(doc, SUBMIT));
         assertEquals(CallPhase.COMMIT, error.phase());
         assertEquals(StatesWritten.NONE, error.statesWritten());
@@ -417,7 +417,7 @@ class CallFailureTest {
                 (Doc doc, DocStatus status) -> {
                     throw boom;
                 });
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         CommitFailedException error = assertThrows(CommitFailedException.class, () -> machine.execute(doc, SUBMIT));
         assertEquals(StatesWritten.PARTIAL, error.statesWritten());
         assertEquals(List.of(), error.applied());
@@ -495,7 +495,7 @@ class CallFailureTest {
                 .observer(observer)
                 .build()) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             assertSame(started.get(0), error.call());
             assertSame(error, failures.get(0).error());
             assertEquals(error.phase(), failures.get(0).phase());
@@ -521,7 +521,7 @@ class CallFailureTest {
                     .endWatch()
                 .build();
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                () -> standalone(graph, Doc::setStatus).reevaluate(new Doc("1", PUBLISHED)));
+                () -> standalone(graph, Doc::setStatus).reevaluate(new Doc(1, PUBLISHED)));
         assertEquals(Optional.empty(), error.call().transition());
         assertEquals(CallRequest.REEVALUATE, error.call().request());
         assertEquals(CallOrigin.APPLICATION, error.call().origin());

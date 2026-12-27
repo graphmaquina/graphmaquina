@@ -112,7 +112,7 @@ class RawThrowableTest {
                     throw sneaky(RAW);
                 }, recorder)) {
             CommitFailedException error = assertThrows(CommitFailedException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             assertEquals(CallPhase.COMMIT, error.phase());
             assertEquals(StatesWritten.PARTIAL, error.statesWritten());
             assertSame(RAW, error.getCause());
@@ -137,7 +137,7 @@ class RawThrowableTest {
             return doc.status();
         }, Doc::setStatus, Doc::id, recorder)) {
             CommitFailedException error = assertThrows(CommitFailedException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             assertEquals(CallPhase.COMMIT, error.phase());
             assertEquals(StatesWritten.NONE, error.statesWritten());
             assertSame(RAW, error.getCause());
@@ -155,7 +155,7 @@ class RawThrowableTest {
                         }));
         try (MachineRegistry registry = registry(graph, Doc::setStatus, recorder)) {
             AfterCommitException error = assertThrows(AfterCommitException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             assertEquals(CallPhase.HOOK, error.phase());
             assertEquals(StatesWritten.ALL, error.statesWritten());
             assertSame(RAW, error.getCause());
@@ -221,7 +221,7 @@ class RawThrowableTest {
 
     @Test
     void aDirectReevaluateWhoseConditionThrowsItEndsInAResolveAbortCarryingIt() {
-        Doc doc = new Doc("d", PUBLISHED);
+        Doc doc = new Doc(2, PUBLISHED);
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = watching(doc,
                 (Doc moved) -> Optional.of(doc),
@@ -247,7 +247,7 @@ class RawThrowableTest {
         };
         try (LibraryLog log = LibraryLog.capture();
                 MachineRegistry registry = registry(docs(UnaryOperator.identity()), Doc::setStatus, observer)) {
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             assertInstanceOf(Outcome.Applied.class, registry.of(DOCS).execute(doc, SUBMIT));
             assertEquals(REVIEW, doc.status());
             List<LogRecord> records = log.records();
@@ -264,7 +264,7 @@ class RawThrowableTest {
                     throw sneaky(RAW);
                 }, recorder)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             assertEquals(CallPhase.RESOLVE, error.phase());
             assertSame(RAW, error.getCause());
             assertTrue(error.getMessage().endsWith(": reading the entity threw " + RAW), error.getMessage());
@@ -279,7 +279,7 @@ class RawThrowableTest {
             throw sneaky(RAW);
         }, Doc::setStatus, Doc::id, recorder)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             assertEquals(CallPhase.RESOLVE, error.phase());
             assertSame(RAW, error.getCause());
             assertTrue(error.getMessage().endsWith(": reading the entity threw " + RAW), error.getMessage());
@@ -294,7 +294,7 @@ class RawThrowableTest {
             throw sneaky(RAW);
         }, Doc::setStatus, Doc::id, recorder)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                    () -> registry.of(DOCS).reevaluate(new Doc("1", DRAFT)));
+                    () -> registry.of(DOCS).reevaluate(new Doc(1, DRAFT)));
             assertEquals(CallPhase.RESOLVE, error.phase());
             assertSame(RAW, error.getCause());
             assertTrue(error.getMessage().endsWith(": reading the entity threw " + RAW), error.getMessage());
@@ -313,7 +313,7 @@ class RawThrowableTest {
                         .failsOn(RawFailure.class).onFailure(DISCARD));
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         try (MachineRegistry registry = registry(graph, Doc::setStatus, recorder)) {
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             Outcome.Failed<?, ?, ?> failed = assertInstanceOf(Outcome.Failed.class,
                     registry.of(DOCS).execute(doc, SUBMIT));
             assertSame(FAILURE, failed.cause().orElseThrow());
@@ -332,7 +332,7 @@ class RawThrowableTest {
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         try (MachineRegistry registry = registry(graph, Doc::setStatus, recorder)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             assertEquals(CallPhase.ACTION, error.phase());
             assertSame(FAILURE, error.getCause());
             assertTrue(error.getMessage().contains(": the action Submit threw " + FAILURE), error.getMessage());
@@ -351,7 +351,7 @@ class RawThrowableTest {
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         try (MachineRegistry registry = registry(graph, Doc::setStatus, recorder)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             assertEquals(CallPhase.GUARD, error.phase());
             assertSame(RAW, error.getCause());
             assertTrue(error.getMessage().contains(": the guard CanSubmit threw " + RAW), error.getMessage());
@@ -369,7 +369,7 @@ class RawThrowableTest {
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         try (MachineRegistry registry = registry(graph, Doc::setStatus, recorder)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             assertEquals(CallPhase.ACTION, error.phase());
             assertSame(RAW, error.getCause());
             assertTrue(error.getMessage().contains(": the action Submit threw " + RAW), error.getMessage());
@@ -388,7 +388,7 @@ class RawThrowableTest {
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         try (MachineRegistry registry = registry(graph, Doc::setStatus, recorder)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             assertEquals(CallPhase.GUARD, error.phase());
             assertSame(RAW, error.getCause());
             assertTrue(error.getMessage().contains(": the guard CanSubmit threw " + RAW), error.getMessage());
@@ -418,7 +418,7 @@ class RawThrowableTest {
             }
             return doc.id();
         }, recorder)) {
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(DOCS).execute(doc, SUBMIT));
             assertEquals(CallPhase.ACTION, error.phase());

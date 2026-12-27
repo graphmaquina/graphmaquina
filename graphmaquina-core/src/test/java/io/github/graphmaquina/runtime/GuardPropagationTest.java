@@ -82,13 +82,13 @@ class GuardPropagationTest {
     @Test
     void anOperationRethrowsADeclaredType() {
         assertSame(DOWN, assertThrows(KycUnavailable.class,
-                () -> declaring().execute(new Doc("1", DRAFT), SUBMIT)));
+                () -> declaring().execute(new Doc(1, DRAFT), SUBMIT)));
     }
 
     @Test
     void aChoiceRethrowsADeclaredType() {
         assertSame(DOWN, assertThrows(KycUnavailable.class,
-                () -> declaring().choose(new Doc("1", DRAFT), List.of(SUBMIT, DISCARD))));
+                () -> declaring().choose(new Doc(1, DRAFT), List.of(SUBMIT, DISCARD))));
     }
 
     @Test
@@ -97,19 +97,19 @@ class GuardPropagationTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.automatic()
                         .guard(KYC_READY, THROWING, PROPAGATES))).of(DOCS);
 
-        assertSame(DOWN, assertThrows(KycUnavailable.class, () -> machine.advance(new Doc("1", DRAFT))));
+        assertSame(DOWN, assertThrows(KycUnavailable.class, () -> machine.advance(new Doc(1, DRAFT))));
     }
 
     @Test
     void aCheckRethrowsADeclaredType() {
         assertSame(DOWN, assertThrows(KycUnavailable.class,
-                () -> declaring().eligibility(new Doc("1", DRAFT), SUBMIT)));
+                () -> declaring().eligibility(new Doc(1, DRAFT), SUBMIT)));
     }
 
     @Test
     void aChoiceCheckRethrowsADeclaredType() {
         assertSame(DOWN, assertThrows(KycUnavailable.class,
-                () -> declaring().chooseEligibility(new Doc("1", DRAFT), List.of(SUBMIT, DISCARD))));
+                () -> declaring().chooseEligibility(new Doc(1, DRAFT), List.of(SUBMIT, DISCARD))));
     }
 
     @Test
@@ -121,7 +121,7 @@ class GuardPropagationTest {
                                 CompletableFuture.<GuardResult>failedFuture(offline),
                         List.of(IOException.class))), Duration.ofSeconds(10)).of(DOCS);
 
-        assertSame(offline, assertThrows(IOException.class, () -> machine.execute(new Doc("1", DRAFT), SUBMIT)));
+        assertSame(offline, assertThrows(IOException.class, () -> machine.execute(new Doc(1, DRAFT), SUBMIT)));
     }
 
     @Test
@@ -134,14 +134,14 @@ class GuardPropagationTest {
                         }, PROPAGATES))).of(DOCS);
 
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> machine.execute(new Doc(1, DRAFT), SUBMIT));
 
         assertSame(other, abort.guardFailure().orElseThrow());
     }
 
     @Test
     void aCascadedGuardStaysWrappedEvenWhenDeclared() {
-        Doc peer = new Doc("2", REVIEW);
+        Doc peer = new Doc(2, REVIEW);
         GraphBuilder<Doc, DocStatus, DocTransition> graph = docStates();
         GraphDefinition<Doc, DocStatus, DocTransition> definition = graph
                 .transition(SUBMIT, DRAFT, REVIEW)
@@ -157,7 +157,7 @@ class GuardPropagationTest {
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(definition).of(DOCS);
 
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> machine.execute(new Doc(1, DRAFT), SUBMIT));
 
         assertSame(DOWN, abort.guardFailure().orElseThrow());
     }
@@ -177,7 +177,7 @@ class GuardPropagationTest {
                 })
                 .build().of(DOCS);
 
-        assertThrows(KycUnavailable.class, () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
+        assertThrows(KycUnavailable.class, () -> machine.execute(new Doc(1, DRAFT), SUBMIT));
 
         assertEquals(1, heard.size());
         TransitionAbortedException abort = assertInstanceOf(TransitionAbortedException.class, heard.get(0).error());
@@ -194,7 +194,7 @@ class GuardPropagationTest {
                     writes.incrementAndGet();
                     doc.setStatus(status);
                 }).of(DOCS);
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
 
         assertThrows(KycUnavailable.class, () -> machine.execute(doc, SUBMIT));
 
@@ -213,7 +213,7 @@ class GuardPropagationTest {
                 .build();
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(definition).of(DOCS);
 
-        Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(new Doc("1", DRAFT), SUBMIT);
+        Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(new Doc(1, DRAFT), SUBMIT);
 
         assertEquals(OutcomeStatus.APPLIED, outcome.status());
         AutomaticStep.Aborted aborted = outcome.automaticAbort().orElseThrow();

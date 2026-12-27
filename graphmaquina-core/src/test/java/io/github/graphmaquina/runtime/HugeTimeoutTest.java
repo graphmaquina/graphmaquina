@@ -140,11 +140,11 @@ class HugeTimeoutTest {
                     (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> soon(), Optional.empty()), huge);
             StateMachine<Doc, DocStatus, DocTransition> other =
                     machine(docs(OK, DONE, Optional.empty()), Duration.ofSeconds(5));
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             try (ExecutorService thread = Executors.newSingleThreadExecutor()) {
                 ends.add(huge + ": " + end(thread, () -> forever.execute(doc, SUBMIT)).how() + ", "
                         + end(thread, () -> forever.execute(doc, PUBLISH)).within(150, 3_000) + ", "
-                        + end(thread, () -> other.execute(new Doc("2", DRAFT), SUBMIT)).how());
+                        + end(thread, () -> other.execute(new Doc(2, DRAFT), SUBMIT)).how());
             }
             expected.add(huge + ": APPLIED, APPLIED, APPLIED");
         }
@@ -159,7 +159,7 @@ class HugeTimeoutTest {
         for (Duration huge : HUGE) {
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(docs(OK,
                     (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> soon(), Optional.of(huge)), huge);
-            Doc doc = new Doc("1", REVIEW);
+            Doc doc = new Doc(1, REVIEW);
             try (ExecutorService thread = Executors.newSingleThreadExecutor()) {
                 ends.add(huge + ": " + end(thread, () -> machine.execute(doc, PUBLISH)).within(150, 3_000) + ", "
                         + doc.status());
@@ -185,7 +185,7 @@ class HugeTimeoutTest {
                         started.incrementAndGet();
                         return late();
                     }, Optional.of(huge)), Duration.ofMillis(300));
-            Doc doc = new Doc("1", REVIEW);
+            Doc doc = new Doc(1, REVIEW);
             try (ExecutorService thread = Executors.newSingleThreadExecutor()) {
                 ends.add(huge + ": " + end(thread, () -> machine.execute(doc, PUBLISH)).within(250, 3_000)
                         + ", started " + started.get() + ", " + doc.status());
@@ -205,7 +205,7 @@ class HugeTimeoutTest {
                     (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> late(),
                     Optional.of(Duration.ofMillis(200))),
                     huge);
-            Doc doc = new Doc("1", REVIEW);
+            Doc doc = new Doc(1, REVIEW);
             try (ExecutorService thread = Executors.newSingleThreadExecutor()) {
                 ends.add(huge + ": " + end(thread, () -> machine.execute(doc, PUBLISH)).within(150, 3_000) + ", "
                         + doc.status());
@@ -221,7 +221,7 @@ class HugeTimeoutTest {
         List<String> ends = new ArrayList<>();
         List<String> expected = new ArrayList<>();
         for (Duration huge : HUGE) {
-            Doc peer = new Doc("2", REVIEW);
+            Doc peer = new Doc(2, REVIEW);
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(docs(
                     (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ctx.cascade(DOCS, peer, PUBLISH);
@@ -229,7 +229,7 @@ class HugeTimeoutTest {
                     },
                     (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> late(), Optional.of(huge)),
                     Duration.ofMillis(300));
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             try (ExecutorService thread = Executors.newSingleThreadExecutor()) {
                 ends.add(huge + ": " + end(thread, () -> machine.execute(doc, SUBMIT)).within(250, 3_000) + ", "
                         + doc.status() + ", " + peer.status());

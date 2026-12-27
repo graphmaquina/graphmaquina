@@ -118,6 +118,11 @@ class UnprintableConstantTest {
         private Stage stage;
         private Seal seal = Seal.OPEN;
 
+        /** Identified by its number, which the id writes after {@code p}. */
+        Paper(int number, Stage stage) {
+            this("p" + number, stage);
+        }
+
         Paper(String id, Stage stage) {
             this.id = id;
             this.stage = stage;
@@ -305,7 +310,7 @@ class UnprintableConstantTest {
                     .exit(Seal.SEALED, Move.PUBLISH)
                     .endSubmachine()
                 .build();
-        Paper paper = new Paper("p1", Stage.REVIEW);
+        Paper paper = new Paper(1, Stage.REVIEW);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(papers).state(Paper::stage, Paper::setStage).identity(Paper::id))
                 .add(StateMachines.from(SEAL_GRAPH).state(Paper::seal, Paper::setSeal).identity(Paper::id))
@@ -328,7 +333,7 @@ class UnprintableConstantTest {
                     .exit(Seal.SEALED, Move.PUBLISH)
                     .endSubmachine()
                 .build();
-        Paper paper = new Paper("p1", Stage.REVIEW);
+        Paper paper = new Paper(1, Stage.REVIEW);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(papers).state(Paper::stage, Paper::setStage).identity(Paper::id))
                 .add(StateMachines.from(SEAL_GRAPH).state(Paper::seal, Paper::setSeal).identity(Paper::id))

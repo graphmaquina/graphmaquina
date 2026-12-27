@@ -61,8 +61,8 @@ class SubmachineExitReentryTest {
      */
     @Test
     void aParentThatLeavesTheNodeByItsOwnEdgeRunsNoExit() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             ctx.cascade(PAYMENTS, deposit, PaymentTransition.VOID);
             return ActionOutcome.ok();
@@ -80,8 +80,8 @@ class SubmachineExitReentryTest {
     /** The capture's own action cancels the booking: the booking is no longer in DEPOSIT, so no exit runs. */
     @Test
     void aChildWhoseActionMovedItsParentAwayRunsNoExit() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         billing.paymentActions.behaviour = (TransitionContext<Payment, PaymentStatus, PaymentTransition> ctx) -> {
             ctx.cascade(BOOKINGS, booking, BookingTransition.CANCEL);
             return ActionOutcome.ok();
@@ -102,10 +102,10 @@ class SubmachineExitReentryTest {
      */
     @Test
     void aChildReplacedDuringItsActionStillExitsItsParent() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment replacement = new Payment("d3", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit)
-                .attachBalance(new Payment("d2", PaymentStatus.AUTHORIZING));
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment replacement = new Payment(3, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit)
+                .attachBalance(new Payment(2, PaymentStatus.AUTHORIZING));
         billing.paymentActions.behaviour = (TransitionContext<Payment, PaymentStatus, PaymentTransition> ctx) -> {
             booking.attachDeposit(replacement);
             return ActionOutcome.ok();
@@ -128,10 +128,10 @@ class SubmachineExitReentryTest {
      */
     @Test
     void aChildWhoseParentReenteredTheNodeWithAnotherChildRunsNoExit() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment replacement = new Payment("d3", PaymentStatus.HELD);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit)
-                .attachBalance(new Payment("d2", PaymentStatus.AUTHORIZING));
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment replacement = new Payment(3, PaymentStatus.HELD);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit)
+                .attachBalance(new Payment(2, PaymentStatus.AUTHORIZING));
         billing.paymentActions.behaviour = (TransitionContext<Payment, PaymentStatus, PaymentTransition> ctx) -> {
             booking.attachDeposit(replacement);
             ctx.cascade(BOOKINGS, booking, BookingTransition.RESTART);
@@ -157,10 +157,10 @@ class SubmachineExitReentryTest {
      */
     @Test
     void theNewChildOfAReenteredNodeExitsItOnce() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment replacement = new Payment("d3", PaymentStatus.HELD);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit)
-                .attachBalance(new Payment("d2", PaymentStatus.AUTHORIZING));
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment replacement = new Payment(3, PaymentStatus.HELD);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit)
+                .attachBalance(new Payment(2, PaymentStatus.AUTHORIZING));
         billing.paymentActions.behaviour = (TransitionContext<Payment, PaymentStatus, PaymentTransition> ctx) -> {
             if (ctx.entity() == deposit) {
                 booking.attachDeposit(replacement);
@@ -188,10 +188,10 @@ class SubmachineExitReentryTest {
      */
     @Test
     void aChildStartedByTheLatestEntryOfItsNodeExitsIt() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment free = new Payment("f1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit)
-                .attachBalance(new Payment("d2", PaymentStatus.AUTHORIZING));
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment free = new Payment(11, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit)
+                .attachBalance(new Payment(2, PaymentStatus.AUTHORIZING));
         billing.paymentActions.behaviour = (TransitionContext<Payment, PaymentStatus, PaymentTransition> ctx) -> {
             if (ctx.entity() == free) {
                 ctx.cascade(BOOKINGS, booking, BookingTransition.RESTART);
@@ -202,7 +202,7 @@ class SubmachineExitReentryTest {
         try (MachineRegistry registry = billing.registry()) {
             Outcome<Payment, PaymentStatus, PaymentTransition> outcome =
                     registry.of(PAYMENTS).execute(free, PaymentTransition.CAPTURE);
-            assertEquals(List.of("Payment#f1:AUTHORIZING-CAPTURE>CAPTURED@0", "Booking#b1:DEPOSIT-RESTART>DEPOSIT@1",
+            assertEquals(List.of("Payment#d11:AUTHORIZING-CAPTURE>CAPTURED@0", "Booking#b1:DEPOSIT-RESTART>DEPOSIT@1",
                     "Payment#d1:AUTHORIZING-CAPTURE>CAPTURED@1", "Booking#b1:DEPOSIT-DEPOSIT_PAID>BALANCE@2"),
                     described(outcome.records()));
             assertEquals(BookingStatus.BALANCE, booking.status());
@@ -216,11 +216,11 @@ class SubmachineExitReentryTest {
      */
     @Test
     void aChildHeldAfterAnEarlierReentryOfItsNodeExitsIt() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment replacement = new Payment("d3", PaymentStatus.AUTHORIZING);
-        Payment free = new Payment("f1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit)
-                .attachBalance(new Payment("d2", PaymentStatus.AUTHORIZING));
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment replacement = new Payment(3, PaymentStatus.AUTHORIZING);
+        Payment free = new Payment(11, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit)
+                .attachBalance(new Payment(2, PaymentStatus.AUTHORIZING));
         billing.paymentActions.behaviour = (TransitionContext<Payment, PaymentStatus, PaymentTransition> ctx) -> {
             if (ctx.entity() == free) {
                 ctx.cascade(BOOKINGS, booking, BookingTransition.RESTART);
@@ -232,7 +232,7 @@ class SubmachineExitReentryTest {
         try (MachineRegistry registry = billing.registry()) {
             Outcome<Payment, PaymentStatus, PaymentTransition> outcome =
                     registry.of(PAYMENTS).execute(free, PaymentTransition.CAPTURE);
-            assertEquals(List.of("Payment#f1:AUTHORIZING-CAPTURE>CAPTURED@0", "Booking#b1:DEPOSIT-RESTART>DEPOSIT@1",
+            assertEquals(List.of("Payment#d11:AUTHORIZING-CAPTURE>CAPTURED@0", "Booking#b1:DEPOSIT-RESTART>DEPOSIT@1",
                     "Payment#d3:AUTHORIZING-CAPTURE>CAPTURED@1", "Booking#b1:DEPOSIT-DEPOSIT_PAID>BALANCE@2"),
                     described(outcome.records()));
             assertEquals(BookingStatus.BALANCE, booking.status());
@@ -248,12 +248,12 @@ class SubmachineExitReentryTest {
      */
     @Test
     void aReentryLoggingAStartEqualToAnEarlierOneStillCancelsTheExit() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment replacement = new Payment("d3", PaymentStatus.AUTHORIZING);
-        Payment first = new Payment("f1", PaymentStatus.AUTHORIZING);
-        Payment second = new Payment("f2", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit)
-                .attachBalance(new Payment("d2", PaymentStatus.AUTHORIZING));
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment replacement = new Payment(3, PaymentStatus.AUTHORIZING);
+        Payment first = new Payment(11, PaymentStatus.AUTHORIZING);
+        Payment second = new Payment(12, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit)
+                .attachBalance(new Payment(2, PaymentStatus.AUTHORIZING));
         billing.paymentActions.behaviour = (TransitionContext<Payment, PaymentStatus, PaymentTransition> ctx) -> {
             if (ctx.entity() == first) {
                 ctx.cascade(PAYMENTS, second, PaymentTransition.CAPTURE);
@@ -270,8 +270,8 @@ class SubmachineExitReentryTest {
         try (MachineRegistry registry = billing.registry()) {
             Outcome<Payment, PaymentStatus, PaymentTransition> outcome =
                     registry.of(PAYMENTS).execute(first, PaymentTransition.CAPTURE);
-            assertEquals(List.of("Payment#f1:AUTHORIZING-CAPTURE>CAPTURED@0",
-                    "Payment#f2:AUTHORIZING-CAPTURE>CAPTURED@1", "Booking#b1:DEPOSIT-RESTART>DEPOSIT@2",
+            assertEquals(List.of("Payment#d11:AUTHORIZING-CAPTURE>CAPTURED@0",
+                    "Payment#d12:AUTHORIZING-CAPTURE>CAPTURED@1", "Booking#b1:DEPOSIT-RESTART>DEPOSIT@2",
                     "Payment#d3:AUTHORIZING-CAPTURE>CAPTURED@1", "Booking#b1:DEPOSIT-RESTART>DEPOSIT@2"),
                     described(outcome.records()));
             assertEquals(BookingStatus.DEPOSIT, booking.status());
@@ -289,8 +289,8 @@ class SubmachineExitReentryTest {
      */
     @Test
     void aReentryWithTheSameChildDuringADeferredExitStillExitsTheParent() {
-        Stamp stamp = new Stamp("s1");
-        Token token = new Token("t1", stamp);
+        Stamp stamp = new Stamp(1);
+        Token token = new Token(1, stamp);
         Desk desk = new Desk(token);
         Office office = new Office(desk);
         Outcome<Desk, DeskState, DeskId> outcome = startTheDesk(desk, office,
@@ -315,8 +315,8 @@ class SubmachineExitReentryTest {
      */
     @Test
     void aReentryWithTheSameChildAtAnotherDepthStillExitsTheParent() {
-        Stamp stamp = new Stamp("s1");
-        Token token = new Token("t1", stamp);
+        Stamp stamp = new Stamp(1);
+        Token token = new Token(1, stamp);
         Desk desk = new Desk(token);
         Office office = new Office(desk);
         Relay relay = new Relay();
@@ -341,9 +341,9 @@ class SubmachineExitReentryTest {
      */
     @Test
     void aReentryWithAnotherChildThenTheSameOneStillExitsTheParent() {
-        Stamp stamp = new Stamp("s1");
-        Token token = new Token("t1", stamp);
-        Token other = new Token("t2", new Stamp("s2"));
+        Stamp stamp = new Stamp(1);
+        Token token = new Token(1, stamp);
+        Token other = new Token(2, new Stamp(2));
         Desk desk = new Desk(token);
         Office office = new Office(desk);
         Outcome<Desk, DeskState, DeskId> outcome = startTheDesk(desk, office,
@@ -493,8 +493,8 @@ class SubmachineExitReentryTest {
      */
     @Test
     void aDescendantExitThatReentersTheNodeWithAnotherChildCancelsTheDeferredExit() {
-        Member first = new Member("m1");
-        Member second = new Member("m2");
+        Member first = new Member(1);
+        Member second = new Member(2);
         Holding holding = new Holding(first);
         second.holding = Optional.of(holding);
         GraphDefinition<Member, MemberLeafState, MemberLeafId> leaves = StateGraph.define(MEMBER_LEAVES)
@@ -570,10 +570,10 @@ class SubmachineExitReentryTest {
      */
     @Test
     void aChildReplacedDuringTheEnteringStepStillExitsItsParent() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment replacement = new Payment("d2", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit)
-                .attachBalance(new Payment("d3", PaymentStatus.AUTHORIZING));
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment replacement = new Payment(2, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED).attachDeposit(deposit)
+                .attachBalance(new Payment(3, PaymentStatus.AUTHORIZING));
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             if (ctx.transition() == BookingTransition.BOOK) {
                 ctx.cascade(PAYMENTS, deposit, PaymentTransition.CAPTURE);
@@ -601,8 +601,8 @@ class SubmachineExitReentryTest {
      */
     @Test
     void reenteringTheNodeRestartsTheChildWithoutAnExit() {
-        Payment deposit = new Payment("d1", PaymentStatus.CAPTURED);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.CAPTURED);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         try (MachineRegistry registry = billing.registry()) {
             Outcome<Booking, BookingStatus, BookingTransition> outcome =
                     registry.of(BOOKINGS).execute(booking, BookingTransition.RESTART);
@@ -615,9 +615,9 @@ class SubmachineExitReentryTest {
     /** Reentry during capture restarts the deposit without completing its replacement activation. */
     @Test
     void aChildRestartedByItsParentDuringItsActionDoesNotExitTheParent() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit)
-                .attachBalance(new Payment("d2", PaymentStatus.AUTHORIZING));
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit)
+                .attachBalance(new Payment(2, PaymentStatus.AUTHORIZING));
         billing.paymentActions.behaviour = (TransitionContext<Payment, PaymentStatus, PaymentTransition> ctx) -> {
             ctx.cascade(BOOKINGS, booking, BookingTransition.RESTART);
             return ActionOutcome.ok();
@@ -700,6 +700,11 @@ class SubmachineExitReentryTest {
         private TokenState state = TokenState.CALLED;
         private int serves;
 
+        /** Identified by its number, which the id writes after {@code t}. */
+        Token(int number, Stamp stamp) {
+            this("t" + number, stamp);
+        }
+
         @Override
         public String toString() { return "Token"; }
     }
@@ -717,6 +722,11 @@ class SubmachineExitReentryTest {
     static final class Stamp {
         private final String name;
         private StampState state = StampState.STAMPED;
+
+        /** Identified by its number, which the id writes after {@code s}. */
+        Stamp(int number) {
+            this("s" + number);
+        }
 
         @Override
         public String toString() { return "Stamp"; }
@@ -768,6 +778,11 @@ class SubmachineExitReentryTest {
         private MemberState state = MemberState.READY;
         private MemberLeafState leaf = MemberLeafState.DONE;
         private Optional<Holding> holding = Optional.empty();
+
+        /** Identified by its number, which the id writes after {@code m}. */
+        Member(int number) {
+            this("m" + number);
+        }
 
         @Override
         public String toString() { return "Member#" + id; }

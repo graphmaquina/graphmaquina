@@ -123,7 +123,7 @@ class GuardMemoTest {
         StateMachine<Doc, DocStatus, DocTransition> machine =
                 guardedTwice(keeping(keys, first), keeping(keys, second));
 
-        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc("1", DRAFT), SUBMIT).status());
+        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc(1, DRAFT), SUBMIT).status());
         assertEquals(40, computed.get());
         assertEquals(40, second.size());
         for (int key = 0; key < 40; key++) {
@@ -148,7 +148,7 @@ class GuardMemoTest {
     void twoGuardsOfOneEdgeComputeOnce() {
         StateMachine<Doc, DocStatus, DocTransition> machine = guardedTwice(this::kycPasses, this::kycPasses);
 
-        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc("1", DRAFT), SUBMIT).status());
+        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc(1, DRAFT), SUBMIT).status());
         assertEquals(1, computed.get());
     }
 
@@ -156,7 +156,7 @@ class GuardMemoTest {
     void candidatesOfAChoiceComputeOnce() {
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(this::kycPasses, this::kycRejects);
 
-        assertEquals(SUBMIT, machine.choose(new Doc("1", DRAFT), List.of(DISCARD, SUBMIT))
+        assertEquals(SUBMIT, machine.choose(new Doc(1, DRAFT), List.of(DISCARD, SUBMIT))
                 .requestedTransition().orElseThrow());
         assertEquals(1, computed.get());
     }
@@ -165,7 +165,7 @@ class GuardMemoTest {
     void candidateChecksOfAChoiceCheckComputeOnce() {
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(this::kycPasses, this::kycRejects);
 
-        assertEquals(SUBMIT, machine.chooseEligibility(new Doc("1", DRAFT), List.of(DISCARD, SUBMIT))
+        assertEquals(SUBMIT, machine.chooseEligibility(new Doc(1, DRAFT), List.of(DISCARD, SUBMIT))
                 .chosen().orElseThrow());
         assertEquals(1, computed.get());
     }
@@ -173,7 +173,7 @@ class GuardMemoTest {
     @Test
     void aNestedCheckOfAnotherEntityKeepsItsOwnValue() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
-        Doc other = new Doc("9", DRAFT);
+        Doc other = new Doc(9, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> readsItsOwnValue(ctx) instanceof GuardResult.Pass
                         && self.get().eligibility(other, DISCARD).isEligible()
@@ -181,14 +181,14 @@ class GuardMemoTest {
                 this::readsItsOwnValue);
         self.set(machine);
 
-        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc("1", DRAFT), SUBMIT).status());
+        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc(1, DRAFT), SUBMIT).status());
         assertEquals(2, computed.get());
     }
 
     @Test
     void aCascadeOverACollectionKeepsAValuePerEntity() {
-        Doc two = new Doc("2", DRAFT);
-        Doc three = new Doc("3", DRAFT);
+        Doc two = new Doc(2, DRAFT);
+        Doc three = new Doc(3, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(
                 (GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
                         .transition(SUBMIT, DRAFT, REVIEW).guard(new GuardName("own"), this::readsItsOwnValue)
@@ -200,7 +200,7 @@ class GuardMemoTest {
                         .transition(DISCARD, DRAFT, ARCHIVED).guard(new GuardName("own"), this::readsItsOwnValue)
                             .endTransition());
 
-        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc("1", DRAFT), SUBMIT).status());
+        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc(1, DRAFT), SUBMIT).status());
         assertEquals(List.of(ARCHIVED, ARCHIVED), List.of(two.status(), three.status()));
         assertEquals(3, computed.get());
     }
@@ -209,8 +209,8 @@ class GuardMemoTest {
     void twoCallsComputeTwice() {
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(this::kycPasses, this::kycPasses);
 
-        machine.execute(new Doc("1", DRAFT), SUBMIT);
-        machine.execute(new Doc("2", DRAFT), SUBMIT);
+        machine.execute(new Doc(1, DRAFT), SUBMIT);
+        machine.execute(new Doc(2, DRAFT), SUBMIT);
 
         assertEquals(2, computed.get());
     }
@@ -223,7 +223,7 @@ class GuardMemoTest {
                 this::kycPasses);
 
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> machine.execute(new Doc(1, DRAFT), SUBMIT));
 
         assertTrue(abort.guardFailure().isEmpty());
         assertTrue(abort.getMessage().contains("the guard submit kept null for the memo key kyc"), abort.getMessage());
@@ -245,10 +245,10 @@ class GuardMemoTest {
                         .transition(DISCARD, DRAFT, ARCHIVED).endTransition());
 
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> wrapped.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> wrapped.execute(new Doc(1, DRAFT), SUBMIT));
 
         assertSame(down, abort.guardFailure().orElseThrow());
-        assertSame(down, assertThrows(KycUnavailable.class, () -> propagating.execute(new Doc("2", DRAFT), SUBMIT)));
+        assertSame(down, assertThrows(KycUnavailable.class, () -> propagating.execute(new Doc(2, DRAFT), SUBMIT)));
     }
 
     @Test
@@ -268,7 +268,7 @@ class GuardMemoTest {
                 },
                 this::kycPasses);
 
-        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc("1", DRAFT), SUBMIT).status());
+        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc(1, DRAFT), SUBMIT).status());
         assertInstanceOf(WrongThreadException.class, elsewhere.get());
         assertEquals(0, computed.get());
     }

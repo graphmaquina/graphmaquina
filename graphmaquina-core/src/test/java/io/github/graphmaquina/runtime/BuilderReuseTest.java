@@ -203,7 +203,7 @@ class BuilderReuseTest {
         assertTrue(noAccessors.getMessage().contains("state(getter, setter)"), noAccessors.getMessage());
         docs.state(Doc::status, Doc::setStatus);
         StateMachine<Doc, DocStatus, DocTransition> machine = docs.build();
-        assertInstanceOf(Outcome.Applied.class, machine.execute(new Doc("1", DocStatus.DRAFT), DocTransition.SUBMIT));
+        assertInstanceOf(Outcome.Applied.class, machine.execute(new Doc(1, DocStatus.DRAFT), DocTransition.SUBMIT));
 
         StateMachines.Builder<Order, OrderStatus, OrderTransition> orders =
                 StateMachines.from(OrderGraphs.orderWithoutWatch(

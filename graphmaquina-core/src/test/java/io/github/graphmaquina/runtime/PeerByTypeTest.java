@@ -96,13 +96,13 @@ class PeerByTypeTest {
     void cascadeAllAndPeerResolveTheMachineByFacadeType() {
         try (MachineRegistry registry = registry(true)) {
             StateMachine<Order, OrderStatus, OrderTransition> orders = registry.of(ORDERS);
-            Order order = new Order("o1", OrderStatus.NEW);
-            new Item("i1", ItemStatus.PENDING, Optional.of(order));
+            Order order = new Order(1, OrderStatus.NEW);
+            new Item(1, ItemStatus.PENDING, Optional.of(order));
             assertInstanceOf(Outcome.Applied.class, orders.execute(order, OrderTransition.CANCEL));
             assertEquals(ItemStatus.CANCELLED, order.items().get(0).status());
 
-            Order paid = new Order("o2", OrderStatus.PAID);
-            new Item("i2", ItemStatus.PENDING, Optional.of(paid));
+            Order paid = new Order(2, OrderStatus.PAID);
+            new Item(2, ItemStatus.PENDING, Optional.of(paid));
             Outcome<Order, OrderStatus, OrderTransition> rejected = orders.execute(paid, OrderTransition.SHIP);
             assertInstanceOf(Outcome.Rejected.class, rejected);
         }
@@ -111,8 +111,8 @@ class PeerByTypeTest {
     @Test
     void unregisteredFacadeTypeIsAnUnknownFacade() {
         try (MachineRegistry registry = registry(false)) {
-            Order order = new Order("o1", OrderStatus.NEW);
-            new Item("i1", ItemStatus.PENDING, Optional.of(order));
+            Order order = new Order(1, OrderStatus.NEW);
+            new Item(1, ItemStatus.PENDING, Optional.of(order));
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(ORDERS).execute(order, OrderTransition.CANCEL));
             assertInstanceOf(UnknownFacadeException.class, error.getCause());
@@ -138,8 +138,8 @@ class PeerByTypeTest {
                                 (TransitionContext<Item, ItemStatus, ItemTransition> ctx) -> ActionOutcome.ok()))
                         .state(Item::status, Item::setStatus).identity(Item::id).as(Facades.Items.class))
                 .build()) {
-            Order order = new Order("o1", OrderStatus.NEW);
-            Item item = new Item("i1", ItemStatus.PENDING, Optional.of(order));
+            Order order = new Order(1, OrderStatus.NEW);
+            Item item = new Item(1, ItemStatus.PENDING, Optional.of(order));
             assertInstanceOf(Outcome.Applied.class, registry.of(ORDERS).execute(order, OrderTransition.CANCEL));
             assertEquals(ItemStatus.CANCELLED, item.status());
         }
@@ -170,8 +170,8 @@ class PeerByTypeTest {
     @Test
     void aCascadeByFacadeReturnsTheOutcomeOfThePeer() {
         AtomicReference<Outcome<Item, ItemStatus, ItemTransition>> cascaded = new AtomicReference<>();
-        Order order = new Order("o1", OrderStatus.NEW);
-        Item item = new Item("i1", ItemStatus.PENDING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.NEW);
+        Item item = new Item(1, ItemStatus.PENDING, Optional.of(order));
         try (MachineRegistry registry = registry(
                 (GuardContext<Order, OrderStatus, OrderTransition> ctx) -> GuardResult.pass(),
                 (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
@@ -191,9 +191,9 @@ class PeerByTypeTest {
      */
     @Test
     void aPeerViewAnswersForItsMachineBothWays() {
-        Order order = new Order("o1", OrderStatus.PAID);
-        Item packed = new Item("i1", ItemStatus.PACKED, Optional.of(order));
-        Item packing = new Item("i2", ItemStatus.PACKING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.PAID);
+        Item packed = new Item(1, ItemStatus.PACKED, Optional.of(order));
+        Item packing = new Item(2, ItemStatus.PACKING, Optional.of(order));
         List<Object> seen = new ArrayList<>();
         try (MachineRegistry registry = registry(
                 (GuardContext<Order, OrderStatus, OrderTransition> ctx) -> {
@@ -250,8 +250,8 @@ class PeerByTypeTest {
                                         return ActionOutcome.ok();
                                     })).state(Item::status, Item::setStatus).identity(Item::id).as(Facades.Items.class))
                     .build()) {
-                Order order = new Order("o", OrderStatus.NEW);
-                Item item = new Item("i", ItemStatus.PACKING, Optional.of(order));
+                Order order = new Order(3, OrderStatus.NEW);
+                Item item = new Item(3, ItemStatus.PACKING, Optional.of(order));
                 assertInstanceOf(Outcome.Applied.class,
                         registry.of(ORDERS).execute(order, OrderTransition.CANCEL, value));
                 assertEquals(ItemStatus.PACKED, item.status());
@@ -307,7 +307,7 @@ class PeerByTypeTest {
      */
     @Test
     void aContextChecksItsThreadAndItsLifetimeBeforeItResolvesAFacade() {
-        Item item = new Item("i1", ItemStatus.PACKING, Optional.empty());
+        Item item = new Item(1, ItemStatus.PACKING, Optional.empty());
         AtomicReference<GuardContext<Doc, DocStatus, DocTransition>> guard = new AtomicReference<>();
         AtomicReference<TransitionContext<Doc, DocStatus, DocTransition>> action = new AtomicReference<>();
         List<String> offThread = new ArrayList<>();
@@ -326,7 +326,7 @@ class PeerByTypeTest {
                             Facades.Items.class, List.of(item), ItemTransition.PACK, CascadePolicy.FAIL_FAST)));
                     return ActionOutcome.ok();
                 });
-        Doc doc = new Doc("1", DocStatus.DRAFT);
+        Doc doc = new Doc(1, DocStatus.DRAFT);
         assertInstanceOf(Outcome.Applied.class, machine.execute(doc, DocTransition.SUBMIT));
         List<String> ends = new ArrayList<>(offThread);
         ends.add("stale guard peer: " + thrownBy(() -> guard.get().peer(Facades.Items.class)));
@@ -349,13 +349,13 @@ class PeerByTypeTest {
      */
     @Test
     void aPoisonedTransactionIsReportedBeforeAFacadeIsResolved() {
-        Item item = new Item("i1", ItemStatus.PACKING, Optional.empty());
+        Item item = new Item(1, ItemStatus.PACKING, Optional.empty());
         List<String> ends = new ArrayList<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = docs(
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass(),
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     try {
-                        ctx.cascade(DOCS, new Doc("2", DocStatus.DRAFT), DocTransition.PUBLISH);
+                        ctx.cascade(DOCS, new Doc(2, DocStatus.DRAFT), DocTransition.PUBLISH);
                     } catch (TransitionAbortedException rejected) {
                         ends.add("first cascade: " + rejected.getClass().getSimpleName());
                     }
@@ -365,7 +365,7 @@ class PeerByTypeTest {
                             () -> ctx.cascade(Facades.Items.class, item, ItemTransition.PACK)));
                     return ActionOutcome.ok();
                 });
-        Doc doc = new Doc("1", DocStatus.DRAFT);
+        Doc doc = new Doc(1, DocStatus.DRAFT);
         assertThrows(TransitionAbortedException.class, () -> machine.execute(doc, DocTransition.SUBMIT));
         assertEquals(List.of("first cascade: TransitionAbortedException",
                 "peer by facade: PoisonedUnitOfWorkException", "peer by key: PoisonedUnitOfWorkException",
@@ -388,7 +388,7 @@ class PeerByTypeTest {
                     }
                     return ActionOutcome.ok();
                 });
-        assertInstanceOf(Outcome.Applied.class, machine.execute(new Doc("1", DocStatus.DRAFT), DocTransition.SUBMIT));
+        assertInstanceOf(Outcome.Applied.class, machine.execute(new Doc(1, DocStatus.DRAFT), DocTransition.SUBMIT));
         assertEquals(List.of(NULL_ENTITY), messages);
     }
 
@@ -396,7 +396,7 @@ class PeerByTypeTest {
     void supplyAsyncRunsOffTheCallingThreadAndFailsAfterClose() throws InterruptedException, ExecutionException {
         MachineRegistry registry = registry(true);
         StateMachine<Order, OrderStatus, OrderTransition> orders = registry.of(ORDERS);
-        Order order = new Order("o1", OrderStatus.NEW);
+        Order order = new Order(1, OrderStatus.NEW);
         Thread caller = Thread.currentThread();
         Thread worker = orders.supplyAsync(Thread::currentThread).get();
         assertNotSame(caller, worker);

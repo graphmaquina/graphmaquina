@@ -106,9 +106,9 @@ class TrailFailureTest {
      */
     @Test
     void anUnhandledFailureLeavesTheEntriesOfItsStepOutOfTheTrail() {
-        Doc root = new Doc("1", DRAFT);
-        Doc parent = new Doc("2", DRAFT);
-        Doc child = new Doc("3", DRAFT);
+        Doc root = new Doc(1, DRAFT);
+        Doc parent = new Doc(2, DRAFT);
+        Doc child = new Doc(3, DRAFT);
         TickingClock clock = new TickingClock();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
@@ -143,9 +143,9 @@ class TrailFailureTest {
      */
     @Test
     void aCollectElementThatAbortsLeavesNoEntry() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc aborting = new Doc("2", DRAFT);
-        Doc applied = new Doc("3", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc aborting = new Doc(2, DRAFT);
+        Doc applied = new Doc(3, DRAFT);
         TickingClock clock = new TickingClock();
         List<CallFailure> failures = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
@@ -201,9 +201,9 @@ class TrailFailureTest {
      */
     @Test
     void aFailedCallKeepsWhatItTookThenItsFailure() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
-        Doc hooked = new Doc("3", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
+        Doc hooked = new Doc(3, DRAFT);
         IllegalStateException unavailable = new IllegalStateException("archive unavailable");
         IllegalStateException unreachable = new IllegalStateException(STORE_UNREACHABLE);
         TickingClock clock = new TickingClock();
@@ -247,8 +247,8 @@ class TrailFailureTest {
         billing.afterHook = (Object entity, CommitContext<?, ?> context) -> {
             throw new IllegalStateException("audit unreachable");
         };
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED)
-                .attachDeposit(new Payment("d1", PaymentStatus.AUTHORIZING));
+        Booking booking = new Booking(1, BookingStatus.REQUESTED)
+                .attachDeposit(new Payment(1, PaymentStatus.AUTHORIZING));
         AfterCommitException failure;
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(billing.bookingMachine().clock(new TickingClock()).recordTrail())
@@ -269,7 +269,7 @@ class TrailFailureTest {
      */
     @Test
     void aRejectedCallEndsWithItsRejection() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         TickingClock clock = new TickingClock();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
@@ -293,7 +293,7 @@ class TrailFailureTest {
      */
     @Test
     void aReevaluationThatFailsBeforeItRunsAnEdgeEndsWithFailed() {
-        Doc unreadable = new Doc("1", DRAFT);
+        Doc unreadable = new Doc(1, DRAFT);
         TickingClock clock = new TickingClock();
         List<CallFailure> failures = new ArrayList<>();
         TransitionAbortedException read;
@@ -321,7 +321,7 @@ class TrailFailureTest {
      */
     @Test
     void aReevaluationWhoseWatchThrowsEndsWithFailedBeforeTheObserversHear() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         TickingClock clock = new TickingClock();
         List<CallFailure> failures = new ArrayList<>();
         List<FlowView> heard = new ArrayList<>();
@@ -367,7 +367,7 @@ class TrailFailureTest {
      */
     @Test
     void aClockThatThrowsFailsTheCall() {
-        Doc rejected = new Doc("4", DRAFT);
+        Doc rejected = new Doc(4, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = graphRejecting(rejected);
         assertTheRootsOwnStepAbortsWithWhatTheClockThrew(graph);
         assertACascadedStepPoisonsTheCallThroughAnAbort(graph);
@@ -379,7 +379,7 @@ class TrailFailureTest {
 
     /** SUBMIT rejects {@code rejected} and passes the others; DISCARD cascades SUBMIT into the doc 2. */
     private static GraphDefinition<Doc, DocStatus, DocTransition> graphRejecting(Doc rejected) {
-        Doc child = new Doc("2", DRAFT);
+        Doc child = new Doc(2, DRAFT);
         return docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> ctx.entity() == rejected
@@ -409,7 +409,7 @@ class TrailFailureTest {
                 throw new IllegalStateException(CLOCK_STOPPED);
             }
         };
-        Doc root = new Doc("1", DRAFT);
+        Doc root = new Doc(1, DRAFT);
         TransitionAbortedException first = assertThrows(TransitionAbortedException.class,
                 () -> recording(graph, once).build().execute(root, SUBMIT));
         assertEquals(CallPhase.ACTION, first.phase());
@@ -426,7 +426,7 @@ class TrailFailureTest {
                 throw new IllegalStateException(CLOCK_STOPPED);
             }
         };
-        Doc parent = new Doc("3", DRAFT);
+        Doc parent = new Doc(3, DRAFT);
         TransitionAbortedException cascaded = assertThrows(TransitionAbortedException.class,
                 () -> recording(graph, stopping).build().execute(parent, DISCARD));
         assertEquals("clock stopped", cascaded.getCause().getMessage());
@@ -450,7 +450,7 @@ class TrailFailureTest {
     private static void assertAReevaluationWhoseFailureCannotBeMarkedFailsTheCall(
             GraphDefinition<Doc, DocStatus, DocTransition> graph) {
         TickingClock stopped = stopped();
-        Doc unreadable = new Doc("5", DRAFT);
+        Doc unreadable = new Doc(5, DRAFT);
         TransitionAbortedException read = assertThrows(TransitionAbortedException.class,
                 () -> StateMachines.from(graph)
                         .state((Doc doc) -> {
@@ -463,8 +463,8 @@ class TrailFailureTest {
 
     private static void assertAStartThatCannotBeMarkedFailsTheCall() {
         Billing billing = new Billing();
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED)
-                .attachDeposit(new Payment("d1", PaymentStatus.AUTHORIZING));
+        Booking booking = new Booking(1, BookingStatus.REQUESTED)
+                .attachDeposit(new Payment(1, PaymentStatus.AUTHORIZING));
         AtomicInteger starting = new AtomicInteger();
         TickingClock atTheStart = new TickingClock();
         atTheStart.onRead = () -> {
@@ -493,7 +493,7 @@ class TrailFailureTest {
             throw fatal;
         };
         assertSame(fatal, assertThrows(Fatal.class,
-                () -> recording(graph, broken).build().execute(new Doc("6", DRAFT), SUBMIT)));
+                () -> recording(graph, broken).build().execute(new Doc(6, DRAFT), SUBMIT)));
     }
 
     /**
@@ -520,7 +520,7 @@ class TrailFailureTest {
                             throw new IllegalStateException(STORE_UNREACHABLE);
                         }));
         List<CallFailure> failures = new ArrayList<>();
-        Doc hooked = new Doc("1", DRAFT);
+        Doc hooked = new Doc(1, DRAFT);
         try (MachineRegistry registry = MachineRegistry.builder().add(recording(graph, secondRead))
                 .observer(failures(failures)).build()) {
             assertSame(fatal, assertThrows(Fatal.class, () -> registry.of(DOCS).execute(hooked, SUBMIT)));
@@ -536,7 +536,7 @@ class TrailFailureTest {
                         }, Doc::setStatus)
                         .identity(Doc::id).clock(firstRead).recordTrail())
                 .observer(failures(failures)).build()) {
-            assertSame(fatal, assertThrows(Fatal.class, () -> registry.of(DOCS).reevaluate(new Doc("2", DRAFT))));
+            assertSame(fatal, assertThrows(Fatal.class, () -> registry.of(DOCS).reevaluate(new Doc(2, DRAFT))));
         }
         assertEquals(List.of(new CallFailure(CallPhase.RESOLVE, StatesWritten.NONE, fatal)), failures);
     }
@@ -549,7 +549,7 @@ class TrailFailureTest {
      */
     @Test
     void aClockThatThrowsTheCallsOwnFailureLeavesTheFailedEntryOut() {
-        Doc child = new Doc("2", DRAFT);
+        Doc child = new Doc(2, DRAFT);
         List<TransitionAbortedException> caught = new ArrayList<>();
         TickingClock rethrowing = new TickingClock();
         rethrowing.onRead = () -> {
@@ -569,7 +569,7 @@ class TrailFailureTest {
                             }
                             return ActionOutcome.ok();
                         }));
-        Doc parent = new Doc("1", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
         TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                 () -> recording(graph, rethrowing).build().execute(parent, DISCARD));
         assertSame(caught.get(0), thrown);
@@ -587,14 +587,14 @@ class TrailFailureTest {
     @Test
     void aClockThatAnswersNullFailsTheCallAsOneThatThrows() {
         InstantSource silent = () -> null;
-        Doc rejected = new Doc("2", DRAFT);
+        Doc rejected = new Doc(2, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> ctx.entity() == rejected
                                 ? GuardResult.reject(NOTHING_TO_REVIEW) : GuardResult.pass()));
         StateMachine<Doc, DocStatus, DocTransition> machine = recording(graph, silent).build();
 
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         TransitionAbortedException hop = assertThrows(TransitionAbortedException.class,
                 () -> machine.execute(doc, SUBMIT));
         assertEquals(DRAFT, doc.status());

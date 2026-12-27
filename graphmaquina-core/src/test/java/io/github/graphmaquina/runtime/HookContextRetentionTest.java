@@ -46,7 +46,7 @@ class HookContextRetentionTest {
 
     @Test
     void aHookHandleHoldsTheCallsUnitOfWorkOnlyUntilItIsInvalidated() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         FlowHandle.Hook handle = FlowHandle.hook(new UnitOfWork(1, Long.MAX_VALUE), doc, CallLog.OFF,
                 new HookName("Keep"),
                 new EntityRef(DOCS, doc.id(), doc));
@@ -80,7 +80,7 @@ class HookContextRetentionTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
-        StateMachines.from(graph).state(Doc::status, Doc::setStatus).build().execute(new Doc("1", DRAFT), SUBMIT);
+        StateMachines.from(graph).state(Doc::status, Doc::setStatus).build().execute(new Doc(1, DRAFT), SUBMIT);
         assertEquals(1, kept.size());
         assertThrows(StaleContextException.class, () -> kept.get(0).flow().get(LARGE));
         assertTrue(collected(written.get(0)), "the call's flow is still reachable through the kept CommitContext");

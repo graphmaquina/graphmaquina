@@ -122,7 +122,7 @@ class AutomaticEdgesReadFailureTest {
 
     /** An account in NEW whose personal info is complete, so PASSWORD_SET has a candidate that passes. */
     private static Account account() {
-        Account account = new Account("a1", NEW);
+        Account account = new Account(1, NEW);
         account.setInfoComplete(true);
         return account;
     }
@@ -194,7 +194,7 @@ class AutomaticEdgesReadFailureTest {
     void anAdvanceWhoseReadIsInterruptedLeavesTheThreadInterrupted() {
         InterruptedException interrupted = new InterruptedException("the read was interrupted");
         StateMachine<Account, AccountStatus, AccountTransition> accounts = machine(new ThrowingEdges(interrupted, 2));
-        Account account = new Account("a1", PASSWORD_SET);
+        Account account = new Account(1, PASSWORD_SET);
         TransitionAbortedException advance = assertThrows(TransitionAbortedException.class,
                 () -> accounts.advance(account));
         assertTrue(Thread.interrupted());

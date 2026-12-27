@@ -76,13 +76,13 @@ class CollectJournalTest {
      */
     @Test
     void eachCollectedAbortCarriesTheJournalAsItStoodWhenItsElementFailed() {
-        Order order = new Order("o1", OrderStatus.PAID);
-        Item a = new Item("a", ItemStatus.PACKING, Optional.empty());
-        Item b = new Item("b", ItemStatus.PACKING, Optional.empty());
-        Item c = new Item("c", ItemStatus.PACKING, Optional.empty());
-        Item d = new Item("d", ItemStatus.PACKING, Optional.empty());
-        Item nested = new Item("x", ItemStatus.PACKING, Optional.empty());
-        Item grandchild = new Item("g", ItemStatus.PACKING, Optional.empty());
+        Order order = new Order(1, OrderStatus.PAID);
+        Item a = new Item(1, ItemStatus.PACKING, Optional.empty());
+        Item b = new Item(2, ItemStatus.PACKING, Optional.empty());
+        Item c = new Item(3, ItemStatus.PACKING, Optional.empty());
+        Item d = new Item(4, ItemStatus.PACKING, Optional.empty());
+        Item nested = new Item(5, ItemStatus.PACKING, Optional.empty());
+        Item grandchild = new Item(6, ItemStatus.PACKING, Optional.empty());
         AtomicReference<CascadeException> caught = new AtomicReference<>();
         AtomicReference<List<JournalEntry>> readInside = new AtomicReference<>();
         shipOrder.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
@@ -166,10 +166,10 @@ class CollectJournalTest {
     @Test
     void collectOverManyFailingElementsKeepsTheirJournalsInLinearMemory() {
         int count = 30_000;
-        Order order = new Order("o1", OrderStatus.PAID);
+        Order order = new Order(1, OrderStatus.PAID);
         List<Item> items = new ArrayList<>();
         for (int index = 0; index < count; index++) {
-            items.add(new Item("i" + index, ItemStatus.PACKING, Optional.empty()));
+            items.add(new Item(index, ItemStatus.PACKING, Optional.empty()));
         }
         IllegalStateException down = new IllegalStateException("inventory service down");
         shipOrder.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {

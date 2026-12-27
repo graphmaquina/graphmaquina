@@ -87,6 +87,11 @@ class CascadeRecoveryTest {
         ListingState state = ListingState.DRAFT;
         int stateWrites;
         final List<CallbackName> calls = new ArrayList<>();
+
+        /** Identified by its number, which the id writes after {@code l}. */
+        Listing(int number) {
+            this("l" + number);
+        }
     }
 
     /** The names of the listing's actions, which each also logs on its listing. */
@@ -224,7 +229,7 @@ class CascadeRecoveryTest {
         });
         for (Map.Entry<String, Function<TransitionContext<Ticket, TicketState, TicketChange>, ActionOutcome>> failure
                 : failures.entrySet()) {
-            Listing listing = new Listing("l1");
+            Listing listing = new Listing(1);
             List<String> seen = new ArrayList<>();
             GraphDefinition<Ticket, TicketState, TicketChange> ticketGraph = tickets(
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> RecoveryFixtures.exampleRules(
@@ -243,7 +248,7 @@ class CascadeRecoveryTest {
                             }));
             try (MachineRegistry registry = registry(ticketGraph,
                     listings(logsOnListing(GO_LIVE_ACTION), logsOnListing(SUSPEND_ACTION)), 10)) {
-                Ticket ticket = new Ticket("t1");
+                Ticket ticket = new Ticket(1);
                 Outcome<Ticket, TicketState, TicketChange> outcome =
                         registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH);
                 String scenario = failure.getKey();
@@ -309,7 +314,7 @@ class CascadeRecoveryTest {
         List<End> ends = new ArrayList<>();
         for (Map.Entry<String, Function<TransitionContext<Ticket, TicketState, TicketChange>, ActionOutcome>> parent
                 : parents.entrySet()) {
-            Listing listing = new Listing("l1");
+            Listing listing = new Listing(1);
             List<String> seen = new ArrayList<>();
             GraphDefinition<Ticket, TicketState, TicketChange> ticketGraph =
                     ticketGraphWherePublishSeesThePeer(listing, seen, parent.getValue());
@@ -318,7 +323,7 @@ class CascadeRecoveryTest {
                             ActionOutcome.failed(PublicationFailures.Rejected.class, LISTING_REFUSED),
                     logsOnListing(SUSPEND_ACTION));
             try (MachineRegistry registry = registry(ticketGraph, listingGraph, 10)) {
-                Ticket ticket = new Ticket("t1");
+                Ticket ticket = new Ticket(1);
                 String end;
                 try {
                     Outcome<Ticket, TicketState, TicketChange> outcome =
@@ -364,7 +369,7 @@ class CascadeRecoveryTest {
         List<End> expected = new ArrayList<>();
         for (Map.Entry<String, Function<TransitionContext<Ticket, TicketState, TicketChange>, ActionOutcome>> then
                 : thenFails.entrySet()) {
-            Listing listing = new Listing("l1");
+            Listing listing = new Listing(1);
             AtomicReference<TransitionAbortedException> caught = new AtomicReference<>();
             GraphDefinition<Ticket, TicketState, TicketChange> ticketGraph = tickets(
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> RecoveryFixtures.exampleRules(
@@ -386,7 +391,7 @@ class CascadeRecoveryTest {
                     },
                     logsOnListing(SUSPEND_ACTION));
             try (MachineRegistry registry = registry(ticketGraph, listingGraph, 10)) {
-                Ticket ticket = new Ticket("t1");
+                Ticket ticket = new Ticket(1);
                 TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                         () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH));
                 ends.add(new End(then.getKey() + ": "
@@ -417,7 +422,7 @@ class CascadeRecoveryTest {
         List<End> expected = new ArrayList<>();
         for (Map.Entry<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> declaration
                 : declarations.entrySet()) {
-            Listing listing = new Listing("l1");
+            Listing listing = new Listing(1);
             AtomicReference<TransitionAbortedException> poison = new AtomicReference<>();
             CancellationException cancelled = new CancellationException("cancelled by the adapter");
             GraphDefinition<Ticket, TicketState, TicketChange> ticketGraph = tickets(
@@ -440,7 +445,7 @@ class CascadeRecoveryTest {
                     },
                     logsOnListing(SUSPEND_ACTION));
             try (MachineRegistry registry = registry(ticketGraph, listingGraph, 10)) {
-                Ticket ticket = new Ticket("t1");
+                Ticket ticket = new Ticket(1);
                 TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                         () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH));
                 assertInstanceOf(TransitionAbortedException.class, poison.get(), declaration.getKey());
@@ -512,7 +517,7 @@ class CascadeRecoveryTest {
         for (Map.Entry<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> ending
                 : endings.entrySet()) {
             caught.set(null);
-            Listing listing = new Listing("l1");
+            Listing listing = new Listing(1);
             listingRef.set(listing);
             GraphDefinition<Ticket, TicketState, TicketChange> ticketGraph = tickets(
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> RecoveryFixtures.exampleRules(
@@ -520,7 +525,7 @@ class CascadeRecoveryTest {
                     (TransitionBuilder<Ticket, TicketState, TicketChange> retry) ->
                             retry.action(RETRY_ACTION, logsOnTicket(RETRY_ACTION)));
             try (MachineRegistry registry = registry(ticketGraph, failingListings(), 10)) {
-                Ticket ticket = new Ticket("t1");
+                Ticket ticket = new Ticket(1);
                 TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                         () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH), ending.getKey());
                 ends.add(new End(ending.getKey() + ": the poison " + (error == caught.get()) + ", calls " + ticket.calls
@@ -539,7 +544,7 @@ class CascadeRecoveryTest {
      */
     @Test
     void aRecoveryActionThatReturnsNullOnAPoisonedUnitOfWorkEndsInThePoison() {
-        Listing listing = new Listing("l1");
+        Listing listing = new Listing(1);
         AtomicReference<TransitionAbortedException> caught = new AtomicReference<>();
         GraphDefinition<Ticket, TicketState, TicketChange> ticketGraph = tickets(unavailable(),
                 (TransitionBuilder<Ticket, TicketState, TicketChange> retry) -> retry
@@ -549,7 +554,7 @@ class CascadeRecoveryTest {
                             return null;
                         }));
         try (MachineRegistry registry = registry(ticketGraph, failingListings(), 10)) {
-            Ticket ticket = new Ticket("t1");
+            Ticket ticket = new Ticket(1);
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH));
             assertInstanceOf(TransitionAbortedException.class, caught.get());
@@ -570,7 +575,7 @@ class CascadeRecoveryTest {
                         (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> null),
                 (TransitionBuilder<Ticket, TicketState, TicketChange> retry) -> retry);
         try (MachineRegistry registry = registry(ticketGraph, failingListings(), 10)) {
-            Ticket ticket = new Ticket("t1");
+            Ticket ticket = new Ticket(1);
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH));
             assertTrue(error.getMessage().contains("the action publish returned null"), error.getMessage());
@@ -584,7 +589,7 @@ class CascadeRecoveryTest {
      */
     @Test
     void aNestedActionThatReturnsNullOnAPoisonedUnitOfWorkHandsTheRootThePoison() {
-        Listing listing = new Listing("l1");
+        Listing listing = new Listing(1);
         Ticket root = new Ticket(ROOT.id());
         Ticket peer = new Ticket(PEER.id());
         AtomicReference<TransitionAbortedException> deep = new AtomicReference<>();
@@ -624,10 +629,10 @@ class CascadeRecoveryTest {
      */
     @Test
     void collectGathersThePoisonTheNullReturningPeerEndsInAndRunsTheOtherPeer() {
-        Listing listing = new Listing("l1");
+        Listing listing = new Listing(1);
         Ticket root = new Ticket(ROOT.id());
-        Ticket p1 = new Ticket("p1");
-        Ticket p2 = new Ticket("p2");
+        Ticket p1 = new Ticket(11);
+        Ticket p2 = new Ticket(12);
         AtomicReference<TransitionAbortedException> caught = new AtomicReference<>();
         AtomicReference<CascadeException> aggregate = new AtomicReference<>();
         GraphDefinition<Ticket, TicketState, TicketChange> ticketGraph = tickets(
@@ -672,10 +677,10 @@ class CascadeRecoveryTest {
     void collectStopsWhenThePeerPoisonsThroughAnUnregisteredMachine() {
         MachineKey<Listing, TicketState, TicketChange> unregistered =
                 MachineKey.of(Listing.class, TicketState.class, TicketChange.class);
-        Listing listing = new Listing("l1");
+        Listing listing = new Listing(1);
         Ticket root = new Ticket(ROOT.id());
-        Ticket p1 = new Ticket("p1");
-        Ticket p2 = new Ticket("p2");
+        Ticket p1 = new Ticket(11);
+        Ticket p2 = new Ticket(12);
         AtomicReference<TransitionAbortedException> caught = new AtomicReference<>();
         AtomicReference<TransitionAbortedException> atRoot = new AtomicReference<>();
         GraphDefinition<Ticket, TicketState, TicketChange> ticketGraph = tickets(
@@ -732,7 +737,7 @@ class CascadeRecoveryTest {
         List<End> expected = new ArrayList<>();
         for (Map.Entry<String, Function<TransitionAbortedException, ActionOutcome>> recovery
                 : recoveries.entrySet()) {
-            Listing listing = new Listing("l1");
+            Listing listing = new Listing(1);
             AtomicReference<TransitionAbortedException> received = new AtomicReference<>();
             GraphDefinition<Ticket, TicketState, TicketChange> ticketGraph = tickets(unavailable(),
                     (TransitionBuilder<Ticket, TicketState, TicketChange> retry) -> retry
@@ -755,7 +760,7 @@ class CascadeRecoveryTest {
                     },
                     logsOnListing(SUSPEND_ACTION));
             try (MachineRegistry registry = registry(ticketGraph, listingGraph, 10)) {
-                Ticket ticket = new Ticket("t1");
+                Ticket ticket = new Ticket(1);
                 TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                         () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH));
                 ends.add(new End(recovery.getKey() + ": "
@@ -775,8 +780,8 @@ class CascadeRecoveryTest {
      */
     @Test
     void aRecoveryCascadeIsBoundedByTheDepthLimit() {
-        Listing listing = new Listing("l1");
-        Listing deeper = new Listing("l2");
+        Listing listing = new Listing(1);
+        Listing deeper = new Listing(2);
         GraphDefinition<Ticket, TicketState, TicketChange> ticketGraph = tickets(unavailable(),
                 (TransitionBuilder<Ticket, TicketState, TicketChange> retry) -> retry
                         .action(RETRY_ACTION, (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
@@ -794,7 +799,7 @@ class CascadeRecoveryTest {
                 },
                 logsOnListing(SUSPEND_ACTION));
         try (MachineRegistry registry = registry(ticketGraph, listingGraph, 1)) {
-            Ticket ticket = new Ticket("t1");
+            Ticket ticket = new Ticket(1);
             CascadeDepthExceededException error = assertThrows(CascadeDepthExceededException.class,
                     () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH));
             assertEquals(1, error.maxDepth());
@@ -872,7 +877,7 @@ class CascadeRecoveryTest {
             GraphDefinition<Listing, ListingState, ListingChange> listingGraph = listingGraphWhoseSuspendCascades(
                     failing, touched);
             try (MachineRegistry registry = registry(ticketGraph, listingGraph, 10)) {
-                Ticket ticket = new Ticket("t1");
+                Ticket ticket = new Ticket(1);
                 String scenario = response.label;
                 CascadeException error = assertThrows(CascadeException.class,
                         () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH), scenario);
@@ -923,7 +928,7 @@ class CascadeRecoveryTest {
                 },
                 logsOnListing(SUSPEND_ACTION));
         try (MachineRegistry registry = registry(ticketGraph, listingGraph, 10)) {
-            Ticket ticket = new Ticket("t1");
+            Ticket ticket = new Ticket(1);
             Outcome<Ticket, TicketState, TicketChange> outcome =
                     registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH);
             assertEquals(List.of("accepted APPLIED without kind", "refused FAILURE_ROUTED Rejected"), seen);
@@ -965,14 +970,14 @@ class CascadeRecoveryTest {
                                     }));
             try (MachineRegistry registry = registry(ticketGraph,
                     listings(logsOnListing(GO_LIVE_ACTION), logsOnListing(SUSPEND_ACTION)), 10)) {
-                Ticket ticket = new Ticket("t1");
+                Ticket ticket = new Ticket(1);
                 String scenario = response.label;
                 CascadeCycleException error = assertThrows(CascadeCycleException.class,
                         () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH), scenario);
                 assertSame(cycle.get(), error, scenario);
                 assertEquals(TicketChange.SCHEDULE_RETRY, error.inFlightTransition(), scenario);
                 assertEquals(TicketChange.PUBLISH, error.requestedTransition(), scenario);
-                assertEquals(Collections.nCopies(2, new CascadeStep(RecoveryFixtures.KEY, Optional.of("t1"))),
+                assertEquals(Collections.nCopies(2, new CascadeStep(RecoveryFixtures.KEY, Optional.of("T-1"))),
                         error.route(), scenario);
                 assertEquals(List.of(ActionEnd.failed(PUBLISH_ACTION), ActionEnd.threw(RETRY_ACTION)),
                         ActionEnd.of(error.journal()), scenario);

@@ -88,7 +88,7 @@ class FlowBagTest {
 
     @Test
     void anActionPutsReadsAndRemovesValues() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION,
@@ -116,8 +116,8 @@ class FlowBagTest {
     /** Review Focus 3: the flow belongs to the call, so a cascaded child's guard reads what its parent put. */
     @Test
     void aCascadedChildsGuardReadsWhatTheParentActionPut() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
         List<Optional<String>> read = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(new GuardName("Batched"),
@@ -143,8 +143,8 @@ class FlowBagTest {
     /** A guard also reads which keys the call holds and the hops it took so far, the parent's before its own. */
     @Test
     void aCascadedChildsGuardReadsTheKeysAndTheTrailSoFar() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
         List<Object> read = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(new GuardName("Batched"),
@@ -168,8 +168,8 @@ class FlowBagTest {
     /** A cascaded step's writes reach the action that cascaded, once the cascade returns. */
     @Test
     void aParentReadsWhatItsCascadedChildPut() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION,
@@ -194,7 +194,7 @@ class FlowBagTest {
 
     @Test
     void aNullKeyOrValueIsRefusedByName() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         List<String> refused = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
@@ -222,7 +222,7 @@ class FlowBagTest {
     /** D13: a value that is not an instance of the key's type is refused, as {@code Class.cast} refuses it. */
     @Test
     void aValueOfAnotherTypeIsRefusedWithClassCastException() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         @SuppressWarnings("unchecked")
         FlowKey<Object> loose = (FlowKey<Object>) (FlowKey<?>) BATCH;
         List<String> seen = new ArrayList<>();
@@ -257,7 +257,7 @@ class FlowBagTest {
                             return ActionOutcome.ok();
                         }));
         try (MachineRegistry registry = registry(graph)) {
-            assertEquals(OutcomeCode.APPLIED, registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT).code());
+            assertEquals(OutcomeCode.APPLIED, registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT).code());
         }
         assertSame(price, read.get(0).orElseThrow());
     }
@@ -281,14 +281,14 @@ class FlowBagTest {
                             return ActionOutcome.ok();
                         }));
         try (MachineRegistry registry = registry(graph)) {
-            registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
+            registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT);
         }
         assertEquals(List.of(Set.of(BATCH), Set.of(COUNT)), read);
     }
 
     @Test
     void theRootStepsGuardAndActionReachTheRootEntity() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
@@ -315,8 +315,8 @@ class FlowBagTest {
     /** A cascaded step reaches the entity of the root call through its flow; its own stays in ctx.entity(). */
     @Test
     void aCascadedStepReachesTheRootEntityAndKeepsItsOwnInItsContext() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
         List<Object> roots = new ArrayList<>();
         List<Object> owns = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
@@ -353,9 +353,9 @@ class FlowBagTest {
     @Test
     void theExitOfASubmachineReachesTheRootEntity() {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment balance = new Payment("p2", PaymentStatus.CAPTURED);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment balance = new Payment(2, PaymentStatus.CAPTURED);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
         List<Object> roots = new ArrayList<>();
         List<Object> owns = new ArrayList<>();
         List<String> refused = new ArrayList<>();
@@ -390,7 +390,7 @@ class FlowBagTest {
 
     @Test
     void theEntityOfAClassRefusesANullAPrimitiveAndAnotherClass() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         List<String> refused = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
@@ -423,7 +423,7 @@ class FlowBagTest {
      */
     @Test
     void aChangeMadeThroughTheFlowsEntityStaysWhenTheCallFails() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -443,7 +443,7 @@ class FlowBagTest {
      */
     @Test
     void everyOperationOfAnActionsFlowChecksItsThreadAndItsLifetime() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         AtomicReference<Optional<TransitionContext<Doc, DocStatus, DocTransition>>> context =
                 new AtomicReference<>(Optional.empty());
         AtomicReference<Optional<FlowContext>> captured =
@@ -483,7 +483,7 @@ class FlowBagTest {
     /** As for an action, with the guard context's own check, which names test(). */
     @Test
     void everyOperationOfAGuardsFlowChecksItsThreadAndItsLifetime() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         AtomicReference<Optional<GuardContext<Doc, DocStatus, DocTransition>>> context =
                 new AtomicReference<>(Optional.empty());
         AtomicReference<Optional<FlowView>> captured =
@@ -519,7 +519,7 @@ class FlowBagTest {
     /** A guard decides and does not mutate: its flow has no write, and no cast gives it one. */
     @Test
     void aGuardsFlowCannotWriteEvenWhenCast() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         AtomicReference<Optional<FlowView>> captured =
                 new AtomicReference<>(Optional.empty());
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
@@ -558,7 +558,7 @@ class FlowBagTest {
                             return ActionOutcome.ok();
                         }));
         try (MachineRegistry registry = registry(graph)) {
-            registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
+            registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT);
         }
         assertEquals(List.of(true, false, true, false), equalities);
     }
@@ -592,7 +592,7 @@ class FlowBagTest {
                             return ActionOutcome.ok();
                         }));
         try (MachineRegistry registry = registry(graph)) {
-            registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
+            registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT);
         }
         refused.add(describe(thrownBy(() -> guard.get().orElseThrow().get(null))));
         refused.add(describe(thrownBy(() -> action.get().orElseThrow().put(null, null))));
@@ -610,7 +610,7 @@ class FlowBagTest {
      */
     @Test
     void anAsyncActionThatWritesInACallbackOffItsThreadAbortsTheCall() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         String owner = Thread.currentThread().getName();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(FETCH_ACTION,
@@ -637,7 +637,7 @@ class FlowBagTest {
     /** Review Focus 2, routed: a type the edge declares accepts the WrongThreadException, and the route runs. */
     @Test
     void anAsyncActionThatWritesInACallbackOffItsThreadTakesTheRouteADeclaredTypeGives() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         List<Optional<String>> recovered = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
@@ -670,8 +670,8 @@ class FlowBagTest {
      */
     @Test
     void anAsyncActionWritesBeforeItReturnsItsStageAndACallbackOffItsThreadStoresNothing() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
         List<RuntimeException> refusals = new ArrayList<>();
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
@@ -716,8 +716,8 @@ class FlowBagTest {
      */
     @Test
     void eachWriteIsTracedAtTheDepthOfItsStep() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -765,7 +765,7 @@ class FlowBagTest {
     /** A call that does not log at TRACE builds no line for a write, and never prints a visible value. */
     @Test
     void aWriteBuildsNoLineWithoutTrace() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Counted counted = new Counted();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION,

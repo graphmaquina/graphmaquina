@@ -144,14 +144,14 @@ class AwaitRetentionTest {
     private static TransitionAbortedException aborted(StateMachine<Doc, DocStatus, DocTransition> machine,
                                                       String ended) {
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("d", DRAFT), SUBMIT));
+                () -> machine.execute(new Doc(1, DRAFT), SUBMIT));
         assertTrue(abort.getMessage().contains(ended), abort.getMessage());
         return abort;
     }
 
     /** Runs SUBMIT on a new draft, which must apply. */
     private static void applies(StateMachine<Doc, DocStatus, DocTransition> machine) {
-        Doc doc = new Doc("d", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         assertInstanceOf(Outcome.Applied.class, machine.execute(doc, SUBMIT));
         assertEquals(REVIEW, doc.status());
     }
@@ -244,7 +244,7 @@ class AwaitRetentionTest {
         CompletableFuture<ActionOutcome> own = new CompletableFuture<>();
         own.completeExceptionally(control);
         assertSame(control, assertThrows(TransitionAbortedException.class,
-                () -> acting(own).execute(new Doc("d", DRAFT), SUBMIT)).getCause());
+                () -> acting(own).execute(new Doc(1, DRAFT), SUBMIT)).getCause());
 
         CompletableFuture<ActionOutcome> shared = new CompletableFuture<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = acting(shared);
@@ -254,7 +254,7 @@ class AwaitRetentionTest {
         UnreadableFailure failure = new UnreadableFailure();
         shared.completeExceptionally(failure);
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("d", DRAFT), SUBMIT));
+                () -> machine.execute(new Doc(1, DRAFT), SUBMIT));
         assertSame(failure, abort.getCause());
         assertEquals(control.reads, failure.reads, "reads of the message through the shared bridge");
     }

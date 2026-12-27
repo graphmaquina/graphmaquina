@@ -82,9 +82,9 @@ class CascadeTest {
     @Test
     void cascadeMovesPeersAtomically() {
         cancelCascades(CascadePolicy.COLLECT);
-        Order order = new Order("o1", OrderStatus.NEW);
-        Item i1 = new Item("i1", ItemStatus.PENDING, Optional.of(order));
-        Item i2 = new Item("i2", ItemStatus.PENDING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.NEW);
+        Item i1 = new Item(1, ItemStatus.PENDING, Optional.of(order));
+        Item i2 = new Item(2, ItemStatus.PENDING, Optional.of(order));
         StateMachine<Order, OrderStatus, OrderTransition> orders = registry(10).of(ORDERS);
         Outcome<Order, OrderStatus, OrderTransition> outcome = orders.execute(order, OrderTransition.CANCEL);
         assertInstanceOf(Outcome.Applied.class, outcome);
@@ -109,8 +109,8 @@ class CascadeTest {
             ctx.cascadeAll(ITEMS, ctx.entity().items(), ItemTransition.CANCEL, CascadePolicy.FAIL_FAST);
             return ActionOutcome.failed("change of mind");
         };
-        Order order = new Order("o1", OrderStatus.NEW);
-        Item i1 = new Item("i1", ItemStatus.PENDING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.NEW);
+        Item i1 = new Item(1, ItemStatus.PENDING, Optional.of(order));
         StateMachine<Order, OrderStatus, OrderTransition> orders = registry(10).of(ORDERS);
         assertThrows(UnhandledFailureException.class, () -> orders.execute(order, OrderTransition.CANCEL));
         assertEquals(OrderStatus.NEW, order.status());
@@ -124,9 +124,9 @@ class CascadeTest {
     @Test
     void anAbsentEdgeInsideACascadeAbortsEverything() {
         cancelCascades(CascadePolicy.FAIL_FAST);
-        Order order = new Order("o1", OrderStatus.NEW);
-        Item packed = new Item("i1", ItemStatus.PACKED, Optional.of(order));
-        Item pending = new Item("i2", ItemStatus.PENDING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.NEW);
+        Item packed = new Item(1, ItemStatus.PACKED, Optional.of(order));
+        Item pending = new Item(2, ItemStatus.PENDING, Optional.of(order));
         StateMachine<Order, OrderStatus, OrderTransition> orders = registry(10).of(ORDERS);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> orders.execute(order, OrderTransition.CANCEL));
@@ -149,8 +149,8 @@ class CascadeTest {
             }
             return ActionOutcome.ok();
         };
-        Order order = new Order("o1", OrderStatus.NEW);
-        new Item("i1", ItemStatus.PACKED, Optional.of(order));
+        Order order = new Order(1, OrderStatus.NEW);
+        new Item(1, ItemStatus.PACKED, Optional.of(order));
         StateMachine<Order, OrderStatus, OrderTransition> orders = registry(10).of(ORDERS);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> orders.execute(order, OrderTransition.CANCEL));
@@ -161,10 +161,10 @@ class CascadeTest {
     @Test
     void collectTriesEveryElementAndAggregates() {
         cancelCascades(CascadePolicy.COLLECT);
-        Order order = new Order("o1", OrderStatus.NEW);
-        Item i1 = new Item("i1", ItemStatus.PENDING, Optional.of(order));
-        Item i2 = new Item("i2", ItemStatus.PACKED, Optional.of(order));
-        Item i3 = new Item("i3", ItemStatus.PENDING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.NEW);
+        Item i1 = new Item(1, ItemStatus.PENDING, Optional.of(order));
+        Item i2 = new Item(2, ItemStatus.PACKED, Optional.of(order));
+        Item i3 = new Item(3, ItemStatus.PENDING, Optional.of(order));
         StateMachine<Order, OrderStatus, OrderTransition> orders = registry(10).of(ORDERS);
         CascadeException error = assertThrows(CascadeException.class,
                 () -> orders.execute(order, OrderTransition.CANCEL));
@@ -178,9 +178,9 @@ class CascadeTest {
     @Test
     void failFastIsNotAggregated() {
         cancelCascades(CascadePolicy.FAIL_FAST);
-        Order order = new Order("o1", OrderStatus.NEW);
-        new Item("i1", ItemStatus.PACKED, Optional.of(order));
-        new Item("i2", ItemStatus.PENDING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.NEW);
+        new Item(1, ItemStatus.PACKED, Optional.of(order));
+        new Item(2, ItemStatus.PENDING, Optional.of(order));
         StateMachine<Order, OrderStatus, OrderTransition> orders = registry(10).of(ORDERS);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> orders.execute(order, OrderTransition.CANCEL));
@@ -202,8 +202,8 @@ class CascadeTest {
                 ctx.cascade(ORDERS, ctx.entity().order().orElseThrow(), nested);
                 return ActionOutcome.ok();
             };
-            Order order = new Order("o1", OrderStatus.PAID);
-            Item item = new Item("i1", ItemStatus.PACKING, Optional.of(order));
+            Order order = new Order(1, OrderStatus.PAID);
+            Item item = new Item(1, ItemStatus.PACKING, Optional.of(order));
             StateMachine<Order, OrderStatus, OrderTransition> orders = registry(10).of(ORDERS);
             CascadeCycleException error = assertThrows(CascadeCycleException.class,
                     () -> orders.execute(order, OrderTransition.SHIP));
@@ -218,9 +218,9 @@ class CascadeTest {
 
     @Test
     void depthIsBoundedByTheRootMachineSetting() {
-        Order order = new Order("o1", OrderStatus.PAID);
-        Item first = new Item("i1", ItemStatus.PACKING, Optional.of(order));
-        Item second = new Item("i2", ItemStatus.PACKING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.PAID);
+        Item first = new Item(1, ItemStatus.PACKING, Optional.of(order));
+        Item second = new Item(2, ItemStatus.PACKING, Optional.of(order));
         shipOrder.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
             ctx.cascade(ITEMS, ctx.entity().items().get(0), ItemTransition.PACK);
             return ActionOutcome.ok();
@@ -252,8 +252,8 @@ class CascadeTest {
             raw.set(owner.status());
             return ActionOutcome.ok();
         };
-        Order order = new Order("o1", OrderStatus.PAID);
-        new Item("i1", ItemStatus.PACKING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.PAID);
+        new Item(1, ItemStatus.PACKING, Optional.of(order));
         registry(10).of(ORDERS).execute(order, OrderTransition.SHIP);
         assertEquals(OrderStatus.SHIPPED, seen.get());
         assertEquals(OrderStatus.PAID, raw.get());
@@ -261,9 +261,9 @@ class CascadeTest {
 
     @Test
     void twoInstancesWithTheSameIdentityAreAmbiguous() {
-        Order first = new Order("o1", OrderStatus.PAID);
-        Order second = new Order("o1", OrderStatus.PAID);
-        Item item = new Item("i1", ItemStatus.PACKING, Optional.of(second));
+        Order first = new Order(1, OrderStatus.PAID);
+        Order second = new Order(1, OrderStatus.PAID);
+        Item item = new Item(1, ItemStatus.PACKING, Optional.of(second));
         first.add(item);
         shipOrder.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
             ctx.cascade(ITEMS, item, ItemTransition.PACK);
@@ -285,8 +285,8 @@ class CascadeTest {
     @Test
     void unknownPeerMachineIsAnError() {
         cancelCascades(CascadePolicy.FAIL_FAST);
-        Order order = new Order("o1", OrderStatus.NEW);
-        new Item("i1", ItemStatus.PENDING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.NEW);
+        new Item(1, ItemStatus.PENDING, Optional.of(order));
         MachineRegistry onlyOrders = MachineRegistry.builder()
                 .add(StateMachines.from(OrderGraphs.orderWithoutWatch(
                                 (TransitionContext<Order, OrderStatus, OrderTransition> ctx) ->
@@ -315,8 +315,8 @@ class CascadeTest {
             }
             return ActionOutcome.ok();
         };
-        Order order = new Order("o1", OrderStatus.NEW);
-        new Item("i1", ItemStatus.PACKED, Optional.of(order));
+        Order order = new Order(1, OrderStatus.NEW);
+        new Item(1, ItemStatus.PACKED, Optional.of(order));
         StateMachine<Order, OrderStatus, OrderTransition> orders = registry(10).of(ORDERS);
         assertThrows(TransitionAbortedException.class, () -> orders.execute(order, OrderTransition.CANCEL));
         PoisonedUnitOfWorkException poisoned = assertInstanceOf(PoisonedUnitOfWorkException.class, later.get());
@@ -326,8 +326,8 @@ class CascadeTest {
     @Test
     void cascadeDoesNotInheritRootInput() {
         Object input = new Object();
-        Order order = new Order("o", OrderStatus.PAID);
-        Item item = new Item("i", ItemStatus.PACKING, Optional.empty());
+        Order order = new Order(2, OrderStatus.PAID);
+        Item item = new Item(4, ItemStatus.PACKING, Optional.empty());
         packItem.behaviour = (TransitionContext<Item, ItemStatus, ItemTransition> ctx) -> {
             assertTrue(ctx.input().isEmpty());
             return ActionOutcome.ok();
@@ -347,9 +347,9 @@ class CascadeTest {
     @Test
     void cascadeAllDoesNotInheritRootInput() {
         for (CascadePolicy policy : CascadePolicy.values()) {
-            Order order = new Order("o", OrderStatus.PAID);
-            List<Item> children = List.of(new Item("a", ItemStatus.PACKING, Optional.empty()),
-                    new Item("b", ItemStatus.PACKING, Optional.empty()));
+            Order order = new Order(2, OrderStatus.PAID);
+            List<Item> children = List.of(new Item(5, ItemStatus.PACKING, Optional.empty()),
+                    new Item(6, ItemStatus.PACKING, Optional.empty()));
             packItem.behaviour = (TransitionContext<Item, ItemStatus, ItemTransition> ctx) -> {
                 assertTrue(ctx.input().isEmpty());
                 return ActionOutcome.ok();
@@ -372,11 +372,11 @@ class CascadeTest {
      */
     @Test
     void collectRestoresThePendingStateAnEarlierElementGaveAChild() {
-        Order order = new Order("o1", OrderStatus.PAID);
-        Item a = new Item("a", ItemStatus.PACKING, Optional.of(order));
-        Item b = new Item("b", ItemStatus.PACKING, Optional.of(order));
-        Item c = new Item("c", ItemStatus.PACKING, Optional.of(order));
-        Item shared = new Item("s", ItemStatus.PENDING, Optional.empty());
+        Order order = new Order(1, OrderStatus.PAID);
+        Item a = new Item(5, ItemStatus.PACKING, Optional.of(order));
+        Item b = new Item(6, ItemStatus.PACKING, Optional.of(order));
+        Item c = new Item(7, ItemStatus.PACKING, Optional.of(order));
+        Item shared = new Item(8, ItemStatus.PENDING, Optional.empty());
         AtomicReference<ItemStatus> seen = new AtomicReference<>();
         shipOrder.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
             ctx.cascadeAll(ITEMS, List.of(a, b, c), ItemTransition.PACK, CascadePolicy.COLLECT);

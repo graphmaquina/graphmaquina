@@ -32,7 +32,7 @@ class OutcomeListsCharacterizationTest {
     @Test
     void theRecordsOfAOneHopMoveAreAnImmutableListOfOne() {
         Outcome<Doc, DocStatus, DocTransition> outcome =
-                machine(DocGraphs.plain()).execute(new Doc("1", DRAFT), SUBMIT);
+                machine(DocGraphs.plain()).execute(new Doc(1, DRAFT), SUBMIT);
         List<TransitionRecord<?, ?, ?>> records = outcome.records();
         assertEquals(1, records.size());
         assertEquals("java.util.ImmutableCollections$List12", records.getClass().getName());
@@ -43,7 +43,7 @@ class OutcomeListsCharacterizationTest {
 
     @Test
     void theRecordsOfACascadeOfThreeHopsAreAnImmutableListOfThree() {
-        Doc peer = new Doc("2", REVIEW);
+        Doc peer = new Doc(2, REVIEW);
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(DocGraphs.docs(submit ->
                 submit.action(new ActionName("cascade"),
                 context -> {
@@ -51,7 +51,7 @@ class OutcomeListsCharacterizationTest {
                     context.cascade(Keys.DOCS, peer, ARCHIVE);
                     return ActionOutcome.ok();
                 })));
-        List<TransitionRecord<?, ?, ?>> records = machine.execute(new Doc("1", DRAFT), SUBMIT).records();
+        List<TransitionRecord<?, ?, ?>> records = machine.execute(new Doc(1, DRAFT), SUBMIT).records();
         assertEquals(3, records.size());
         assertEquals("java.util.ImmutableCollections$ListN", records.getClass().getName());
         assertThrows(NullPointerException.class, () -> records.contains(null));

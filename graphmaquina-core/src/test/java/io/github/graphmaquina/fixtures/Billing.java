@@ -84,6 +84,11 @@ public final class Billing {
         private Optional<Payment> balance = Optional.empty();
         private Optional<Payment> awaited = Optional.empty();
 
+        /** Identified by its number, which the id writes after {@code b}. */
+        public Booking(int number, BookingStatus status) {
+            this("b" + number, status);
+        }
+
         public Booking(String id, BookingStatus status) {
             this.id = id;
             this.status = status;
@@ -131,6 +136,11 @@ public final class Billing {
         private RiskStatus risk = RiskStatus.SCORING;
         private Optional<Booking> booking = Optional.empty();
         private Optional<Booking> awaitedBy = Optional.empty();
+
+        /** Identified by its number, which the id writes after {@code d}. */
+        public Payment(int number, PaymentStatus status) {
+            this("d" + number, status);
+        }
 
         public Payment(String id, PaymentStatus status) {
             this.id = id;

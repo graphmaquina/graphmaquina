@@ -109,6 +109,11 @@ class EligibilityLogTest {
         private final Optional<String> title;
         private TicketState state = TicketState.OPEN;
 
+        /** Identified by its number, which the id writes after {@code T-}. */
+        Ticket(int number, Optional<String> title) {
+            this("T-" + number, title);
+        }
+
         Ticket(String id, Optional<String> title) {
             this.id = id;
             this.title = title;
@@ -235,8 +240,8 @@ class EligibilityLogTest {
 
     /** The lines of one check of CAPTURE for the payment p1, whose booking b1 is in {@code parent}. */
     private static List<String> loggedPayment(Billing.BookingStatus parent) {
-        Payment payment = new Payment("p1", AUTHORIZING);
-        new Booking("b1", parent).attachDeposit(payment);
+        Payment payment = new Payment(1, AUTHORIZING);
+        new Booking(1, parent).attachDeposit(payment);
         try (MachineRegistry registry = new Billing().registry(); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             registry.of(PAYMENTS).eligibility(payment, CAPTURE);
             return lines(log);
@@ -247,10 +252,10 @@ class EligibilityLogTest {
     void traceLinesNameTheBindingOfASubMachine() {
         assertEquals(List.of(
                 "FINE check=A start Payment/PaymentStatus CAPTURE",
-                "FINER check=A depth=0 binding Payment/PaymentStatus#p1 parent=Booking/BookingStatus#b1 node=DEPOSIT",
-                "FINER check=A depth=0 resolved Payment/PaymentStatus#p1 AUTHORIZING -CAPTURE-> CAPTURED kind=ACTION",
+                "FINER check=A depth=0 binding Payment/PaymentStatus#d1 parent=Booking/BookingStatus#b1 node=DEPOSIT",
+                "FINER check=A depth=0 resolved Payment/PaymentStatus#d1 AUTHORIZING -CAPTURE-> CAPTURED kind=ACTION",
                 "FINE check=A end verdict=ELIGIBLE transition=CAPTURE state=AUTHORIZING"
-                        + " entity=Payment/PaymentStatus#p1 elapsed=<us>"),
+                        + " entity=Payment/PaymentStatus#d1 elapsed=<us>"),
                 loggedPayment(DEPOSIT));
     }
 
@@ -258,10 +263,10 @@ class EligibilityLogTest {
     void traceLinesNameWhyASubMachineIsDetached() {
         assertEquals(List.of(
                 "FINE check=A start Payment/PaymentStatus CAPTURE",
-                "FINER check=A depth=0 detached Payment/PaymentStatus#p1"
+                "FINER check=A depth=0 detached Payment/PaymentStatus#d1"
                         + " reason=\"no parent holds it in DEPOSIT or BALANCE\"",
                 "FINE check=A end verdict=INELIGIBLE transition=CAPTURE kind=DETACHED state=AUTHORIZING"
-                        + " entity=Payment/PaymentStatus#p1 reason=\"no parent holds it in DEPOSIT or BALANCE\""
+                        + " entity=Payment/PaymentStatus#d1 reason=\"no parent holds it in DEPOSIT or BALANCE\""
                         + " elapsed=<us>"),
                 loggedPayment(CANCELLED));
     }
@@ -388,9 +393,9 @@ class EligibilityLogTest {
     /** What the logs page shows: SUBMIT checked for T-1, which has a title, then for T-2, which has none. */
     private static List<String> loggedTickets(Level level) {
         try (MachineRegistry registry = tickets(); LibraryLog log = LibraryLog.runtime(level)) {
-            registry.of(TICKETS).eligibility(new Ticket("T-1", Optional.of("Fix the login page")),
+            registry.of(TICKETS).eligibility(new Ticket(1, Optional.of("Fix the login page")),
                     TicketTransition.SUBMIT);
-            registry.of(TICKETS).eligibility(new Ticket("T-2", Optional.empty()), TicketTransition.SUBMIT);
+            registry.of(TICKETS).eligibility(new Ticket(2, Optional.empty()), TicketTransition.SUBMIT);
             return lines(log);
         }
     }

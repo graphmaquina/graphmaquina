@@ -103,7 +103,7 @@ class GuardFailureAccessorTest {
 
     @Test
     void aCascadedGuardThatThrowsIsMarkedToo() {
-        Doc peer = new Doc("2", REVIEW);
+        Doc peer = new Doc(2, REVIEW);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT)
                 .terminal(ARCHIVED)
                 .statePolicy(DRAFT, DocReasons.DRAFT_SUBMITTED_OR_DISCARDED)

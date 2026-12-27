@@ -77,7 +77,7 @@ class ContextRetentionTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
-        StateMachines.from(graph).state(Doc::status, Doc::setStatus).build().execute(new Doc("1", DRAFT), SUBMIT);
+        StateMachines.from(graph).state(Doc::status, Doc::setStatus).build().execute(new Doc(1, DRAFT), SUBMIT);
         return new Kept(kept, written.get(0));
     }
 
@@ -110,7 +110,7 @@ class ContextRetentionTest {
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ctx.peer(DOCS));
         @SuppressWarnings("unchecked")
         PeerView<Doc, DocStatus, DocTransition> peers = (PeerView<Doc, DocStatus, DocTransition>) call.kept().get(1);
-        assertThrows(StaleContextException.class, () -> peers.stateOf(new Doc("2", DRAFT)));
+        assertThrows(StaleContextException.class, () -> peers.stateOf(new Doc(2, DRAFT)));
         assertTrue(collected(call.large()), "the call's flow is still reachable through the kept PeerView");
     }
 
@@ -129,7 +129,7 @@ class ContextRetentionTest {
         PeerView<Doc, DocStatus, DocTransition> peers = (PeerView<Doc, DocStatus, DocTransition>) fromGuard.get(2);
         assertThrows(StaleContextException.class, context::flow);
         assertThrows(StaleContextException.class, () -> flow.get(LARGE));
-        assertThrows(StaleContextException.class, () -> peers.stateOf(new Doc("2", DRAFT)));
+        assertThrows(StaleContextException.class, () -> peers.stateOf(new Doc(2, DRAFT)));
         assertTrue(collected(call.large()), "the call's flow is still reachable through the kept GuardContext");
     }
 }

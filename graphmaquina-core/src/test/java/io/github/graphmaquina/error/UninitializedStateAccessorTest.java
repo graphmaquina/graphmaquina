@@ -54,7 +54,7 @@ class UninitializedStateAccessorTest {
 
     @Test
     void aCascadedPeerWithoutStateGivesTheException() {
-        Doc peer = new Doc("2", null);
+        Doc peer = new Doc(2, null);
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(PUBLISH_PEER, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {

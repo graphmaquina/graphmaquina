@@ -834,7 +834,7 @@ class GraphvizExporterTest {
 
     /** Where PUBLISH sends a READY ticket of {@code graph}: the recovery, the failure kind and the state written. */
     private static List<Object> route(GraphDefinition<Ticket, TicketState, TicketChange> graph) {
-        Ticket ticket = new Ticket("t-1");
+        Ticket ticket = new Ticket(1);
         Outcome.Failed<Ticket, TicketState, TicketChange> failed = RecoveryFixtures.machine(graph)
                 .execute(ticket, TicketChange.PUBLISH).asFailed().orElseThrow();
         return List.of(failed.failureTransition(), failed.failureKind(), ticket.state);

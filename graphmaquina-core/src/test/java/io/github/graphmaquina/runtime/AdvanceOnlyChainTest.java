@@ -97,6 +97,11 @@ class AdvanceOnlyChainTest {
         private ReviewStatus review = ReviewStatus.PENDING;
         private final List<Account> accounts = new ArrayList<>();
 
+        /** Identified by its number, which the id writes after {@code d}. */
+        Desk(int number, Account... accounts) {
+            this("d" + number, accounts);
+        }
+
         Desk(String id, Account... accounts) {
             this.id = id;
             this.accounts.addAll(List.of(accounts));
@@ -173,7 +178,7 @@ class AdvanceOnlyChainTest {
 
     /** An account in {@code status} whose info and address are complete, so each automatic edge it meets passes. */
     private static Account account(AccountStatus status) {
-        Account account = new Account("a1", status);
+        Account account = new Account(1, status);
         account.setInfoComplete(true);
         account.setAddressComplete(true);
         return account;
@@ -221,7 +226,7 @@ class AdvanceOnlyChainTest {
     @Test
     void aCascadedPeerOfAnOnAdvanceMachineDoesNotChain() {
         Account account = account(NEW);
-        Desk desk = new Desk("d1");
+        Desk desk = new Desk(1);
         onInvite = (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> ctx.cascade(ACCOUNTS, account, SET_PASSWORD);
         try (MachineRegistry registry = registry(desks(AutomaticChain.AFTER_COMMIT),
                 onboardingOnAdvance(new AddressVerifier()))) {
@@ -240,7 +245,7 @@ class AdvanceOnlyChainTest {
     @Test
     void anAfterCommitMachineInTheSameRegistryStillChains() {
         Account account = account(NEW);
-        Desk desk = new Desk("d1");
+        Desk desk = new Desk(1);
         onInvite = (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> ctx.cascade(ACCOUNTS, account, SET_PASSWORD);
         try (MachineRegistry registry = registry(desks(AutomaticChain.ON_ADVANCE), onboarding(new AddressVerifier()))) {
             Outcome<Desk, DeskStatus, DeskMove> outcome = registry.of(DESKS).execute(desk, DeskMove.INVITE);
@@ -259,7 +264,7 @@ class AdvanceOnlyChainTest {
     @Test
     void aNestedCallThatMovesTheAdvancedEntityStopsItsChain() {
         Account account = account(PASSWORD_SET);
-        Desk desk = new Desk("d1", account);
+        Desk desk = new Desk(1, account);
         watcher = Optional.of(desk);
         onInvite = (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> ctx.cascade(ACCOUNTS, account, FLAG);
         try (MachineRegistry registry = registry(desks(AutomaticChain.AFTER_COMMIT),
@@ -311,9 +316,9 @@ class AdvanceOnlyChainTest {
      */
     @Test
     void anAdvancesAttemptThatCascadesToAnotherEntityOfItsMachineDoesNotChainIt() {
-        Desk desk = new Desk("d1");
+        Desk desk = new Desk(1);
         desk.setStatus(DeskStatus.INVITED);
-        Desk peer = new Desk("d2");
+        Desk peer = new Desk(2);
         onSettle = (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> ctx.cascade(DESKS, peer, DeskMove.INVITE);
         try (MachineRegistry registry = registry(desks(AutomaticChain.ON_ADVANCE), onboarding(new AddressVerifier()))) {
             Outcome<Desk, DeskStatus, DeskMove> outcome = registry.of(DESKS).advance(desk);
@@ -329,7 +334,7 @@ class AdvanceOnlyChainTest {
      */
     @Test
     void anAdvancesAttemptThatMovesItsEntityInAnotherOnAdvanceMachineDoesNotChainIt() {
-        Desk desk = new Desk("d1");
+        Desk desk = new Desk(1);
         desk.setStatus(DeskStatus.INVITED);
         onSettle = (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> ctx.cascade(REVIEWS, desk, ReviewMove.START);
         try (MachineRegistry registry = MachineRegistry.builder()
@@ -350,8 +355,8 @@ class AdvanceOnlyChainTest {
      */
     @Test
     void aChainStepThatMovesAnOnAdvancePeerDoesNotChainIt() {
-        Desk desk = new Desk("d1");
-        Desk peer = new Desk("d2");
+        Desk desk = new Desk(1);
+        Desk peer = new Desk(2);
         onSettle = (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> ctx.cascade(DESKS, peer, DeskMove.INVITE);
         try (MachineRegistry registry = registry(desks(AutomaticChain.ON_ADVANCE, true),
                 onboarding(new AddressVerifier()))) {

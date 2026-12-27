@@ -183,7 +183,7 @@ class ObserverTest {
     void everyCallStartsOnceAndEndsOnceOnTheCallingThread() {
         Recorder recorder = new Recorder();
         try (MachineRegistry registry = registry(plain(), Doc::setStatus, recorder)) {
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             registry.of(DOCS).execute(doc, SUBMIT);
             registry.of(DOCS).execute(doc, SUBMIT);
             registry.of(DOCS).reevaluate(doc);
@@ -214,7 +214,7 @@ class ObserverTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            self.get().of(DOCS).execute(new Doc("2", DRAFT), DISCARD);
+                            self.get().of(DOCS).execute(new Doc(2, DRAFT), DISCARD);
                             return ActionOutcome.ok();
                         }));
         Class<? extends Throwable> refused;
@@ -222,10 +222,10 @@ class ObserverTest {
             self.set(registry);
             StateMachine raw = registry.of(DOCS);
             assertThrows(NullPointerException.class, () -> registry.of(DOCS).execute(null, SUBMIT));
-            assertThrows(IllegalArgumentException.class, () -> raw.execute(new Doc("3", DRAFT), ItemTransition.PACK));
+            assertThrows(IllegalArgumentException.class, () -> raw.execute(new Doc(3, DRAFT), ItemTransition.PACK));
             assertEquals(List.of(), recorder.events);
             refused = assertThrows(RuntimeException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT)).getClass();
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT)).getClass();
         }
         assertEquals(2, recorder.events.size());
         assertEquals(SUBMIT_OF_A_DOC.started(), recorder.events.get(0));
@@ -236,8 +236,8 @@ class ObserverTest {
     void aWatchReactionIsACallNestedInTheCallThatTriggeredIt() {
         Recorder recorder = new Recorder();
         try (MachineRegistry registry = orders(recorder)) {
-            Order order = new Order("o1", OrderStatus.PAID);
-            Item item = new Item("i1", ItemStatus.PACKING, Optional.of(order));
+            Order order = new Order(1, OrderStatus.PAID);
+            Item item = new Item(1, ItemStatus.PACKING, Optional.of(order));
             registry.of(ITEMS).execute(item, ItemTransition.PACK);
         }
         AskedCall pack = AskedCall.execute(ITEMS, ItemTransition.PACK);
@@ -256,7 +256,7 @@ class ObserverTest {
     void onCompletedReceivesTheVeryOutcomeTheCallerReceives() {
         Recorder recorder = new Recorder();
         try (MachineRegistry registry = registry(plain(), Doc::setStatus, recorder)) {
-            Outcome<Doc, DocStatus, DocTransition> outcome = registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
+            Outcome<Doc, DocStatus, DocTransition> outcome = registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT);
             assertSame(outcome, recorder.delivered.get(1));
         }
     }
@@ -291,7 +291,7 @@ class ObserverTest {
             Recorder recorder = new Recorder();
             try (MachineRegistry registry = registry(scenario.graph(), scenario.setter(), recorder)) {
                 RuntimeException thrown = assertThrows(RuntimeException.class,
-                        () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                        () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
                 assertSame(thrown, recorder.delivered.get(1));
                 ends.add(recorder.events.get(1));
             }
@@ -324,7 +324,7 @@ class ObserverTest {
             Recorder recorder = new Recorder();
             try (MachineRegistry registry = registry(scenario.graph(), scenario.setter(), recorder)) {
                 assertSame(broken, assertThrows(AssertionError.class,
-                        () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT)));
+                        () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT)));
                 assertSame(broken, recorder.delivered.get(1));
                 ends.add(recorder.events.get(1));
             }
@@ -392,7 +392,7 @@ class ObserverTest {
                 .observer(recorder)
                 .build()) {
             Outcome.Applied<?, ?, ?> root = assertInstanceOf(Outcome.Applied.class,
-                    registry.of(DOCS).execute(new Doc("d1", DRAFT), SUBMIT));
+                    registry.of(DOCS).execute(new Doc(11, DRAFT), SUBMIT));
             Reaction.Done first = assertInstanceOf(Reaction.Done.class, root.reactions().get(0));
             Outcome.Applied<?, ?, ?> sentBack = assertInstanceOf(Outcome.Applied.class, first.outcome());
             Reaction.Aborted second = assertInstanceOf(Reaction.Aborted.class, sentBack.reactions().get(0));
@@ -461,7 +461,7 @@ class ObserverTest {
             }
         };
         Recorder after = new Recorder();
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         try (LibraryLog log = LibraryLog.capture();
              MachineRegistry registry = registry(plain(), Doc::setStatus, failing, after)) {
             assertEquals(OutcomeStatus.APPLIED, registry.of(DOCS).execute(doc, SUBMIT).status());
@@ -491,7 +491,7 @@ class ObserverTest {
         };
         try (LibraryLog log = LibraryLog.capture();
              MachineRegistry registry = registry(plain(), Doc::setStatus, observer)) {
-            registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
+            registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT);
             assertEquals(List.of(warning(observer, Heard.STARTED, notReady)), logged(log));
         }
         assertEquals(List.of(Heard.STARTED, Heard.COMPLETED), seen);
@@ -500,7 +500,7 @@ class ObserverTest {
     @Test
     void anErrorFromAnObserverPropagatesAfterTheCommitAndFreesTheThread() {
         AssertionError broken = new AssertionError(OBSERVER_INVARIANT);
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         MachineObserver observer = new MachineObserver() {
             @Override
             public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
@@ -512,13 +512,13 @@ class ObserverTest {
         try (MachineRegistry registry = registry(plain(), Doc::setStatus, observer)) {
             assertSame(broken, assertThrows(AssertionError.class, () -> registry.of(DOCS).execute(doc, SUBMIT)));
             assertEquals(REVIEW, doc.status());
-            assertEquals(OutcomeStatus.APPLIED, registry.of(DOCS).execute(new Doc("2", DRAFT), SUBMIT).status());
+            assertEquals(OutcomeStatus.APPLIED, registry.of(DOCS).execute(new Doc(2, DRAFT), SUBMIT).status());
         }
     }
 
     @Test
     void anObserverCannotStartATransition() {
-        Doc other = new Doc("2", DRAFT);
+        Doc other = new Doc(2, DRAFT);
         AtomicReference<MachineRegistry> self = new AtomicReference<>();
         List<ReentrantTransitionException> refusals = new ArrayList<>();
         MachineObserver observer = new MachineObserver() {
@@ -535,7 +535,7 @@ class ObserverTest {
         try (LibraryLog log = LibraryLog.capture();
              MachineRegistry registry = registry(plain(), Doc::setStatus, observer)) {
             self.set(registry);
-            assertEquals(OutcomeStatus.APPLIED, registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT).status());
+            assertEquals(OutcomeStatus.APPLIED, registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT).status());
             assertEquals(1, refusals.size());
             assertEquals(List.of(warning(observer, Heard.COMPLETED, refusals.get(0))), logged(log));
         }
@@ -549,7 +549,7 @@ class ObserverTest {
     void observersAreNotifiedInTheOrderTheyWereAdded() {
         List<Notice> seen = new ArrayList<>();
         try (MachineRegistry registry = registry(plain(), Doc::setStatus, observerAt(1, seen), observerAt(2, seen))) {
-            registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
+            registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT);
         }
         assertEquals(List.of(new Notice(1, Heard.STARTED), new Notice(2, Heard.STARTED),
                 new Notice(1, Heard.COMPLETED), new Notice(2, Heard.COMPLETED)), seen);
@@ -574,7 +574,7 @@ class ObserverTest {
         Recorder recorder = new Recorder();
         try (MachineRegistry registry = registry(plain(), Doc::setStatus, recorder)) {
             Outcome<Doc, DocStatus, DocTransition> outcome =
-                    registry.of(DOCS).async().execute(new Doc("1", DRAFT), SUBMIT).join();
+                    registry.of(DOCS).async().execute(new Doc(1, DRAFT), SUBMIT).join();
             synchronized (recorder) {
                 assertEquals(List.of(SUBMIT_OF_A_DOC.started(),
                         SUBMIT_OF_A_DOC.completed(OutcomeStatus.APPLIED)), recorder.events);
@@ -598,7 +598,7 @@ class ObserverTest {
                         }));
         Recorder recorder = new Recorder();
         try (MachineRegistry registry = registry(graph, Doc::setStatus, recorder)) {
-            registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
+            registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT);
         }
         assertTrue(recorder.elapsed.get(0).toNanos() >= inside[0],
                 recorder.elapsed.get(0) + " must cover the action's " + inside[0] + " ns");
@@ -611,7 +611,7 @@ class ObserverTest {
         long took;
         try (MachineRegistry registry = registry(plain(), Doc::setStatus, recorder)) {
             long start = System.nanoTime();
-            registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
+            registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT);
             took = System.nanoTime() - start;
         }
         long elapsed = recorder.elapsed.get(0).toNanos();
@@ -637,9 +637,9 @@ class ObserverTest {
         try (MachineRegistry registry = registry(graph, Doc::setStatus, recorder);
              ExecutorService pool = Executors.newFixedThreadPool(2)) {
             Future<Outcome<Doc, DocStatus, DocTransition>> first =
-                    pool.submit(() -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    pool.submit(() -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             Future<Outcome<Doc, DocStatus, DocTransition>> second =
-                    pool.submit(() -> registry.of(DOCS).execute(new Doc("2", DRAFT), SUBMIT));
+                    pool.submit(() -> registry.of(DOCS).execute(new Doc(2, DRAFT), SUBMIT));
             assertEquals(OutcomeStatus.APPLIED, first.get(10, TimeUnit.SECONDS).status());
             assertEquals(OutcomeStatus.APPLIED, second.get(10, TimeUnit.SECONDS).status());
         }
@@ -666,7 +666,7 @@ class ObserverTest {
     @Test
     void anAbortOfTheCallKeepsItsOwnPhase() {
         Recorder recorder = new Recorder();
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         AtomicReference<Throwable> thrown = new AtomicReference<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(new ActionName("Refuse"),

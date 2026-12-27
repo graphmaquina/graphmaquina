@@ -170,7 +170,7 @@ class CallInvariantTest {
                                 Function<Doc, DocStatus> getter, BiConsumer<Doc, DocStatus> setter,
                                 Function<Doc, Object> identity) {
         try (MachineRegistry registry = registry(graph, getter, setter, identity, recorder)) {
-            registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
+            registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT);
         }
     }
 
@@ -340,7 +340,7 @@ class CallInvariantTest {
         scenarios.put("cascade to an unknown machine", (Recorder recorder) -> execute(recorder, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.cascade(ITEMS, new Item("i1", ItemStatus.PACKING, Optional.empty()),
+                            ctx.cascade(ITEMS, new Item(1, ItemStatus.PACKING, Optional.empty()),
                                     ItemTransition.PACK);
                             return ActionOutcome.ok();
                         })), Doc::status, Doc::setStatus, Doc::id));
@@ -472,7 +472,7 @@ class CallInvariantTest {
                 }, UnaryOperator.<TransitionBuilder<Doc, DocStatus, DocTransition>>identity())));
         scenarios.put("ambiguous identity", (Recorder recorder) -> run(recorder, cascading(
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                    ctx.cascadeAll(DOCS, List.of(new Doc("2", REVIEW), new Doc("2", REVIEW)), PUBLISH,
+                    ctx.cascadeAll(DOCS, List.of(new Doc(2, REVIEW), new Doc(2, REVIEW)), PUBLISH,
                             CascadePolicy.FAIL_FAST);
                     return ActionOutcome.ok();
                 }, UnaryOperator.<TransitionBuilder<Doc, DocStatus, DocTransition>>identity())));
@@ -540,7 +540,7 @@ class CallInvariantTest {
                     .endWatch()
                 .build();
         try (MachineRegistry registry = registry(graph, Doc::status, Doc::setStatus, Doc::id, recorder)) {
-            registry.of(DOCS).reevaluate(new Doc("1", PUBLISHED));
+            registry.of(DOCS).reevaluate(new Doc(1, PUBLISHED));
         }
     }
 
@@ -549,12 +549,12 @@ class CallInvariantTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            self.get().of(DOCS).execute(new Doc("2", DRAFT), DISCARD);
+                            self.get().of(DOCS).execute(new Doc(2, DRAFT), DISCARD);
                             return ActionOutcome.ok();
                         }));
         try (MachineRegistry registry = registry(graph, Doc::status, Doc::setStatus, Doc::id, recorder)) {
             self.set(registry);
-            registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
+            registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT);
         }
     }
 
@@ -572,7 +572,7 @@ class CallInvariantTest {
         try (MachineRegistry registry = registry(plain(), (Doc doc) -> {
             throw boom;
         }, Doc::setStatus, Doc::id, recorder)) {
-            registry.of(DOCS).reevaluate(new Doc("1", PUBLISHED));
+            registry.of(DOCS).reevaluate(new Doc(1, PUBLISHED));
         }
     }
 
@@ -589,7 +589,7 @@ class CallInvariantTest {
                     .endWatch()
                 .build();
         try (MachineRegistry registry = registry(graph, Doc::status, Doc::setStatus, Doc::id, recorder)) {
-            registry.of(DOCS).reevaluate(new Doc("1", PUBLISHED));
+            registry.of(DOCS).reevaluate(new Doc(1, PUBLISHED));
         }
     }
 
@@ -607,7 +607,7 @@ class CallInvariantTest {
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(graph).state(Doc::status, Doc::setStatus).identity(Doc::id))
                 .observer(recorder).maxCascadeDepth(1).build()) {
-            registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
+            registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT);
         }
     }
 
@@ -621,7 +621,7 @@ class CallInvariantTest {
                                                 ActionOutcome.ok())));
         try (MachineRegistry registry = registry(graph, Doc::status, Doc::setStatus, Doc::id, recorder,
                 Duration.ofSeconds(5))) {
-            registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
+            registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT);
         }
     }
 
@@ -639,12 +639,12 @@ class CallInvariantTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            self.get().of(DOCS).execute(new Doc("2", DRAFT), DISCARD);
+                            self.get().of(DOCS).execute(new Doc(2, DRAFT), DISCARD);
                             return GuardResult.pass();
                         }));
         try (MachineRegistry registry = registry(graph, Doc::status, Doc::setStatus, Doc::id, recorder)) {
             self.set(registry);
-            registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
+            registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT);
         }
     }
 
@@ -657,14 +657,14 @@ class CallInvariantTest {
                 .watch(PUBLISHED, DOCS, (Doc doc) -> List.of(doc), (Doc moved) -> Optional.<Doc>empty())
                     .when(RULE, (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> {
-                        self.get().of(DOCS).execute(new Doc("2", DRAFT), SUBMIT);
+                        self.get().of(DOCS).execute(new Doc(2, DRAFT), SUBMIT);
                         return true;
                     }).execute(ARCHIVE)
                     .endWatch()
                 .build();
         try (MachineRegistry registry = registry(graph, Doc::status, Doc::setStatus, Doc::id, recorder)) {
             self.set(registry);
-            registry.of(DOCS).reevaluate(new Doc("1", PUBLISHED));
+            registry.of(DOCS).reevaluate(new Doc(1, PUBLISHED));
         }
     }
 
@@ -679,7 +679,7 @@ class CallInvariantTest {
                             throw boom;
                         })), Doc::status, Doc::setStatus, Doc::id, recorder)) {
             CompletionException wrapped = assertThrows(CompletionException.class,
-                    () -> registry.of(DOCS).async().execute(new Doc("1", DRAFT), SUBMIT).join());
+                    () -> registry.of(DOCS).async().execute(new Doc(1, DRAFT), SUBMIT).join());
             CallFailedException failure = assertInstanceOf(CallFailedException.class, wrapped.getCause());
             synchronized (recorder) {
                 assertEquals(1, recorder.failed.size());
@@ -711,7 +711,7 @@ class CallInvariantTest {
                                         .asyncAction(SUBMIT_ACTION,
                                                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> stage)))
                         .state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofSeconds(30)).build();
-                Doc doc = new Doc("1", DRAFT);
+                Doc doc = new Doc(1, DRAFT);
                 TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                         () -> machine.execute(doc, SUBMIT));
                 assertEquals(CallPhase.ACTION, error.phase());
@@ -734,7 +734,7 @@ class CallInvariantTest {
      */
     @Test
     void aReentrantCallFromAnAccessorArrivesAsTheCauseOfTheFailureOfTheCall() {
-        Doc other = new Doc("2", DRAFT);
+        Doc other = new Doc(2, DRAFT);
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         Runnable startsATransition = () -> self.get().execute(other, DISCARD);
         AtomicInteger reads = new AtomicInteger();
@@ -745,7 +745,7 @@ class CallInvariantTest {
                     machineWhoseAccessorStartsATransition(accessor, reads, startsATransition);
             self.set(machine);
             CallFailedException failure = assertThrows(CallFailedException.class,
-                    () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> machine.execute(new Doc(1, DRAFT), SUBMIT));
             ends.add(new AccessorEnd(accessor, failure.getClass(), failure.phase(), failure.statesWritten(),
                     failure.getCause().getClass()));
         }

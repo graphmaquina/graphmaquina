@@ -86,7 +86,7 @@ class HooksTest {
     void hookRunsAfterTheStateIsWritten() {
         StateMachine<Doc, DocStatus, DocTransition> docs = machine(docs(
                 (Doc doc) -> log.add("review:" + doc.status()), (Doc doc) -> { }, (Doc doc) -> { }));
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         assertInstanceOf(Outcome.Applied.class, docs.execute(doc, SUBMIT));
         assertEquals(List.of("review:REVIEW"), log);
     }
@@ -95,7 +95,7 @@ class HooksTest {
     void failureRouteRunsTheHookOfTheRecoveringEdgeNotTheOriginal() {
         StateMachine<Doc, DocStatus, DocTransition> docs = machine(docs(
                 (Doc doc) -> { }, (Doc doc) -> log.add("published"), (Doc doc) -> { }));
-        Doc doc = new Doc("1", REVIEW);
+        Doc doc = new Doc(1, REVIEW);
         assertInstanceOf(Outcome.Failed.class, docs.execute(doc, PUBLISH));
         assertEquals(DRAFT, doc.status());
         assertEquals(List.of("back:1"), log);
@@ -106,7 +106,7 @@ class HooksTest {
         IllegalStateException boom = new IllegalStateException(LEDGER_DOWN);
         StateMachine<Doc, DocStatus, DocTransition> docs = machine(docs(
                 (Doc doc) -> { throw boom; }, (Doc doc) -> { }, (Doc doc) -> { }));
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         AfterCommitException error = assertThrows(AfterCommitException.class, () -> docs.execute(doc, SUBMIT));
         assertSame(boom, error.getCause());
         assertEquals(new HookName("onReview"), error.hook());
@@ -126,7 +126,7 @@ class HooksTest {
         StateMachine<Doc, DocStatus, DocTransition> docs = machine(docs(
                 (Doc doc) -> holder.get(0).execute(doc, SEND_BACK), (Doc doc) -> { }, (Doc doc) -> { }));
         holder.add(docs);
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Outcome<Doc, DocStatus, DocTransition> outcome = docs.execute(doc, SUBMIT);
         assertInstanceOf(Outcome.Applied.class, outcome);
         assertEquals(REVIEW, ((Outcome.Applied<Doc, DocStatus, DocTransition>) outcome).to());
@@ -138,7 +138,7 @@ class HooksTest {
     void noHookRunsOnRejectedOrIgnored() {
         StateMachine<Doc, DocStatus, DocTransition> docs = machine(docs(
                 (Doc doc) -> log.add("review"), (Doc doc) -> log.add("published"), (Doc doc) -> log.add("archived")));
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         assertInstanceOf(Outcome.Rejected.class, docs.execute(doc, ARCHIVE));
         assertInstanceOf(Outcome.Ignored.class, docs.reevaluate(doc));
         assertTrue(log.isEmpty());
@@ -176,9 +176,9 @@ class HooksTest {
                 .add(StateMachines.from(orders).state(Order::status, Order::setStatus).identity(Order::id))
                 .add(StateMachines.from(items).state(Item::status, Item::setStatus).identity(Item::id))
                 .build()) {
-            Order order = new Order("o1", OrderStatus.NEW);
-            new Item("i1", ItemStatus.PENDING, Optional.of(order));
-            new Item("i2", ItemStatus.PENDING, Optional.of(order));
+            Order order = new Order(1, OrderStatus.NEW);
+            new Item(1, ItemStatus.PENDING, Optional.of(order));
+            new Item(2, ItemStatus.PENDING, Optional.of(order));
             assertInstanceOf(Outcome.Applied.class, registry.of(ORDERS).execute(order, OrderTransition.CANCEL));
             assertEquals(List.of("action", "order:o1", "item:i1", "item:i2"), log);
         }
@@ -203,7 +203,7 @@ class HooksTest {
                             throw new IllegalStateException(LEDGER_DOWN);
                         })));
         AfterCommitException error = assertThrows(AfterCommitException.class,
-                () -> docs.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> docs.execute(new Doc(1, DRAFT), SUBMIT));
         assertEquals(List.of(ActionEnd.threw(new ActionName("send")), ActionEnd.ok(new ActionName("undo"))),
                 ActionEnd.of(error.journal()));
     }

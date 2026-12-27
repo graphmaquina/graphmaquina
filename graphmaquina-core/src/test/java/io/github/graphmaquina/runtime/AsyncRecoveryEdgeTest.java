@@ -128,7 +128,7 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
                                     return retry;
                                 })
                         .timeout(recoveryTimeout)), rootBudget);
-        Ticket ticket = new Ticket("t1");
+        Ticket ticket = new Ticket(1);
         try {
             CompletableFuture<Outcome<Ticket, TicketState, TicketChange>> call =
                     start(machine, ticket);
@@ -162,7 +162,7 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
                     RecoveryFixtures.exampleAsyncGraph((TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
                             CompletableFuture.completedFuture(
                                     ActionOutcome.failed(PublicationFailures.Rejected.class, CONTENT_REFUSED))));
-            Ticket ticket = new Ticket("t1");
+            Ticket ticket = new Ticket(1);
             Outcome<Ticket, TicketState, TicketChange> outcome = viaFacade(machine, ticket);
             assertEquals("FAILURE_ROUTED RECORD_REJECTION to REJECTED_BY_PROVIDER, kind Rejected, no cause;"
                     + " ticket REJECTED_BY_PROVIDER after 1 write(s)", routed(ticket, null, outcome));
@@ -432,7 +432,7 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
                                     (Ticket ticket, CommitContext<TicketState, TicketChange> commit) ->
                                             ticket.calls.add("hook of " + commit.transition() + " sees " + ticket.state
                                                     + afterWrites(ticket.stateWrites)))));
-            Ticket ticket = new Ticket("t1");
+            Ticket ticket = new Ticket(1);
             CompletableFuture<Outcome<Ticket, TicketState, TicketChange>> call =
                     start(machine, ticket);
             stage.awaitPendingRegistration();

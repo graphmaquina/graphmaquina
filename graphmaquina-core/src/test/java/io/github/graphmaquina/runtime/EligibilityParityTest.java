@@ -206,8 +206,8 @@ class EligibilityParityTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource({"edgeCases", "guardCases", "standaloneCases"})
     void checkIsIneligibleExactlyWhereExecuteRejects(Case each) {
-        Eligibility<Doc, DocStatus, DocTransition> answer = each.ask(new Doc("1", each.state()));
-        Outcome<Doc, DocStatus, DocTransition> outcome = each.run(new Doc("1", each.state()));
+        Eligibility<Doc, DocStatus, DocTransition> answer = each.ask(new Doc(1, each.state()));
+        Outcome<Doc, DocStatus, DocTransition> outcome = each.run(new Doc(1, each.state()));
         assertEquals(each.expected(), Refusal.ofCheck(answer));
         assertEquals(each.expected(), Refusal.ofExecute(outcome));
         assertEquals(outcome.asRejected().isEmpty(), answer.isEligible());
@@ -254,10 +254,10 @@ class EligibilityParityTest {
     void guardOrderMatchesExecute(Optional<GuardName> rejecting, List<GuardName> expected) {
         List<GuardName> seen = new ArrayList<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = noters(seen, rejecting);
-        machine.eligibility(new Doc("1", DRAFT), SUBMIT);
+        machine.eligibility(new Doc(1, DRAFT), SUBMIT);
         List<GuardName> checked = List.copyOf(seen);
         seen.clear();
-        machine.execute(new Doc("2", DRAFT), SUBMIT);
+        machine.execute(new Doc(2, DRAFT), SUBMIT);
         assertEquals(expected, checked);
         assertEquals(expected, seen);
     }

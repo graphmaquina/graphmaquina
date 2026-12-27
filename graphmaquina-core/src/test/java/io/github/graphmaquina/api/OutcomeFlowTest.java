@@ -34,7 +34,7 @@ import org.junit.jupiter.api.Test;
  */
 class OutcomeFlowTest {
 
-    private static final Doc DOC = new Doc("1", DRAFT);
+    private static final Doc DOC = new Doc(1, DRAFT);
 
     /** A failure kind for the failed outcomes built here. */
     record Declined() implements FailureKind { }

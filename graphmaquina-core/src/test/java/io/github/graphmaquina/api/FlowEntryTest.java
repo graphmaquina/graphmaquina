@@ -38,7 +38,7 @@ class FlowEntryTest {
 
     @Test
     void everyEntryRefusesANullComponentByName() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         CallFailure failure = new CallFailure(CallPhase.ACTION, StatesWritten.NONE, new IllegalStateException("x"));
         Map<String, Executable> calls = new LinkedHashMap<>();
         calls.put("Hop.hop", () -> new FlowEntry.Hop(null, Optional.empty(), AT));
@@ -49,7 +49,7 @@ class FlowEntryTest {
         calls.put("Recovery.cause", () -> new FlowEntry.Recovery(SUBMIT, REASON, null, Optional.empty()));
         calls.put("Recovery.kind", () -> new FlowEntry.Recovery(SUBMIT, REASON, Optional.empty(), null));
         calls.put("Start.start", () -> new FlowEntry.Start(null, AT));
-        calls.put("Start.at", () -> new FlowEntry.Start(start(doc, new Doc("2", DRAFT)), null));
+        calls.put("Start.at", () -> new FlowEntry.Start(start(doc, new Doc(2, DRAFT)), null));
         calls.put("Rejected.key", () -> new FlowEntry.Rejected(null, doc, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION,
                 REASON, Optional.empty(), AT));
         calls.put("Rejected.entity", () -> new FlowEntry.Rejected(DOCS, null, DRAFT, SUBMIT,
@@ -77,7 +77,7 @@ class FlowEntryTest {
 
     @Test
     void entriesCompareByTheirComponents() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         FlowEntry.Recovery recovery = new FlowEntry.Recovery(SUBMIT, "no reviewer", Optional.empty(), Optional.empty());
         assertEquals(new FlowEntry.Hop(record(doc), Optional.of(recovery), AT),
                 new FlowEntry.Hop(record(doc), Optional.of(recovery), Instant.ofEpochSecond(1)));

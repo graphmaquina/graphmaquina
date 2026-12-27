@@ -141,7 +141,7 @@ class RuntimeLogDebugTest {
 
     @Test
     void anAppliedCallLogsItsStartItsHopAndItsEnd() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         try (MachineRegistry registry = registry(plain()); LibraryLog log = LibraryLog.runtime(Level.FINE)) {
             registry.of(DOCS).execute(doc, SUBMIT);
             assertEquals(List.of(
@@ -154,8 +154,8 @@ class RuntimeLogDebugTest {
 
     @Test
     void aRejectedCallLogsItsReason() {
-        Doc reviewed = new Doc("1", REVIEW);
-        Doc draft = new Doc("2", DRAFT);
+        Doc reviewed = new Doc(1, REVIEW);
+        Doc draft = new Doc(2, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> guarded = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(NO_REVIEWER)));
@@ -174,7 +174,7 @@ class RuntimeLogDebugTest {
 
     @Test
     void aRoutedFailureLogsTheRecoveryHopAndItsReason() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> refusing = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
@@ -193,7 +193,7 @@ class RuntimeLogDebugTest {
 
     @Test
     void anAbortBeforeTheCommitLogsItsPhaseAndItsError() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> broken = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -211,7 +211,7 @@ class RuntimeLogDebugTest {
 
     @Test
     void aCommitFailureLogsWhatTheSettersWrote() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         BiConsumer<Doc, DocStatus> failing = (Doc target, DocStatus status) -> {
             throw new IllegalStateException(ROW_LOCKED);
         };
@@ -227,7 +227,7 @@ class RuntimeLogDebugTest {
 
     @Test
     void aHookFailureLogsTheCommittedHopsFirst() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> notifying = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommit(NOTIFY_HOOK,
                         (Doc target) -> {
@@ -247,13 +247,13 @@ class RuntimeLogDebugTest {
     /** D17: an Error is not a failure of the call; the lines logged before it stay, and nothing follows them. */
     @Test
     void anErrorEndsTheLinesOfItsCallWithoutAFailedLine() {
-        Doc acting = new Doc("1", DRAFT);
+        Doc acting = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> fatalAction = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new Fatal(OUT_OF_REVIEWERS);
                         }));
-        Doc hooked = new Doc("2", DRAFT);
+        Doc hooked = new Doc(2, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> fatalHook = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommit(NOTIFY_HOOK,
                         (Doc target) -> {
@@ -272,8 +272,8 @@ class RuntimeLogDebugTest {
 
     @Test
     void aCascadeIsPartOfTheCallThatRunsIt() {
-        Order order = new Order("o1", OrderStatus.NEW);
-        new Item("i1", ItemStatus.PENDING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.NEW);
+        new Item(1, ItemStatus.PENDING, Optional.of(order));
         Probe<Order, OrderStatus, OrderTransition> cancel = new Probe<>();
         cancel.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
             ctx.cascade(ITEMS, ctx.entity().items().get(0), ItemTransition.CANCEL);
@@ -293,8 +293,8 @@ class RuntimeLogDebugTest {
 
     @Test
     void aSubmachineStartIsLoggedAfterTheHopThatEnteredItsNode() {
-        Payment deposit = new Payment("d1", PaymentStatus.CAPTURED);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.CAPTURED);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED).attachDeposit(deposit);
         try (MachineRegistry registry = new Billing().registry(); LibraryLog log = LibraryLog.runtime(Level.FINE)) {
             registry.of(BOOKINGS).execute(booking, BookingTransition.BOOK);
             assertEquals(List.of(
@@ -309,9 +309,9 @@ class RuntimeLogDebugTest {
 
     @Test
     void aWatchReactionNamesTheCallWhoseCommitTriggeredIt() {
-        Order order = new Order("o1", OrderStatus.PAID);
-        new Item("i1", ItemStatus.PACKED, Optional.of(order));
-        Item last = new Item("i2", ItemStatus.PACKING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.PAID);
+        new Item(1, ItemStatus.PACKED, Optional.of(order));
+        Item last = new Item(2, ItemStatus.PACKING, Optional.of(order));
         Probe<Order, OrderStatus, OrderTransition> ship = new Probe<>();
         try (MachineRegistry registry = OrderMachines.registry(ship, new Probe<>());
              LibraryLog log = LibraryLog.runtime(Level.FINE)) {
@@ -364,7 +364,7 @@ class RuntimeLogDebugTest {
                         .execute(SEND_BACK)
                     .endWatch()
                 .build();
-        Doc doc = new Doc("d1", DRAFT);
+        Doc doc = new Doc(11, DRAFT);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(pingPong).state(Doc::status, Doc::setStatus).identity(Doc::id))
                 .maxWatchChain(1)
@@ -376,21 +376,21 @@ class RuntimeLogDebugTest {
                     first.outcome().reactions().get(0));
             assertEquals(List.of(
                     "FINE call=A start Doc/DocStatus SUBMIT",
-                    "FINE call=A committed Doc/DocStatus#d1 DRAFT -SUBMIT-> REVIEW depth=0",
+                    "FINE call=A committed Doc/DocStatus#11 DRAFT -SUBMIT-> REVIEW depth=0",
                     "FINE call=B start Doc/DocStatus reevaluate trigger=A",
-                    "FINE call=B committed Doc/DocStatus#d1 REVIEW -SEND_BACK-> DRAFT depth=0",
+                    "FINE call=B committed Doc/DocStatus#11 REVIEW -SEND_BACK-> DRAFT depth=0",
                     "FINE call=C start Doc/DocStatus reevaluate trigger=B",
                     "FINE call=C failed phase=RESOLVE written=NONE error=" + refused.cause() + " elapsed=<us>",
-                    "FINE call=B end code=APPLIED state=DRAFT entity=Doc/DocStatus#d1 records=1 starts=0 reactions=1"
+                    "FINE call=B end code=APPLIED state=DRAFT entity=Doc/DocStatus#11 records=1 starts=0 reactions=1"
                             + " aborted=1 automatic=0 elapsed=<us>",
-                    "FINE call=A end code=APPLIED state=REVIEW entity=Doc/DocStatus#d1 records=1 starts=0 reactions=1"
+                    "FINE call=A end code=APPLIED state=REVIEW entity=Doc/DocStatus#11 records=1 starts=0 reactions=1"
                             + " aborted=0 automatic=0 elapsed=<us>"), lines(log));
         }
     }
 
     @Test
     void aReevaluationTheApplicationMakesNamesNoTrigger() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         try (MachineRegistry registry = registry(watching(
                 (Doc owner, Collection<? extends Doc> peers, PeerView<Doc, DocStatus, DocTransition> view) -> true));
              LibraryLog log = LibraryLog.runtime(Level.FINE)) {
@@ -406,8 +406,8 @@ class RuntimeLogDebugTest {
     /** No edge ran, so the engine registered no reference for the entity: the end line names none. */
     @Test
     void anIgnoredReevaluationEndsWithoutAnEntity() {
-        Doc unwatched = new Doc("1", REVIEW);
-        Doc unmatched = new Doc("2", DRAFT);
+        Doc unwatched = new Doc(1, REVIEW);
+        Doc unmatched = new Doc(2, DRAFT);
         try (MachineRegistry registry = registry(watching(
                 (Doc owner, Collection<? extends Doc> peers, PeerView<Doc, DocStatus, DocTransition> view) -> false));
              LibraryLog log = LibraryLog.runtime(Level.FINE)) {
@@ -429,7 +429,7 @@ class RuntimeLogDebugTest {
      */
     @Test
     void aReevaluationThatFailsBeforeItsStepBeginsLogsItsFailureWithoutAnEntity() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> broken = watching(
                 (Doc owner, Collection<? extends Doc> peers, PeerView<Doc, DocStatus, DocTransition> view) -> {
                     throw new IllegalStateException("the rule broke");
@@ -491,8 +491,8 @@ class RuntimeLogDebugTest {
                     .exit(ItemStatus.CANCELLED, OrderTransition.CANCEL)
                     .endSubmachine()
                 .build();
-        Order order = new Order("o1", OrderStatus.PAID);
-        Item item = new Item("i1", ItemStatus.PENDING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.PAID);
+        Item item = new Item(1, ItemStatus.PENDING, Optional.of(order));
         order.add(item);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(orders).state(Order::status, Order::setStatus).identity(Order::id))
@@ -513,7 +513,7 @@ class RuntimeLogDebugTest {
     /** A standalone machine without identity(...) tells entities apart by reference, and prints that reference. */
     @Test
     void aStandaloneMachineLogsToo() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine =
                 StateMachines.from(plain()).state(Doc::status, Doc::setStatus).build();
         String ref = "Doc/DocStatus#@" + Integer.toHexString(System.identityHashCode(doc));
@@ -530,7 +530,7 @@ class RuntimeLogDebugTest {
     /** D2: the submission logs nothing; the call logs on the executor's thread, which runs it. */
     @Test
     void anAsyncCallLogsOnTheThreadThatRunsIt() throws Exception {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         try (ExecutorService executor = Executors.newSingleThreadExecutor();
              MachineRegistry registry = MachineRegistry.builder()
                      .add(StateMachines.from(plain()).state(Doc::status, Doc::setStatus).identity(Doc::id)
@@ -553,7 +553,7 @@ class RuntimeLogDebugTest {
 
     @Test
     void anIdentityWhoseToStringThrowsPrintsAMarkerAndChangesNothing() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(plain()).state(Doc::status, Doc::setStatus)
                         .identity((Doc target) -> new BrokenId(target.id())))
@@ -575,9 +575,9 @@ class RuntimeLogDebugTest {
      */
     @Test
     void aReactionOfACallThatLoggedNothingNamesNoTrigger() {
-        Order order = new Order("o1", OrderStatus.PAID);
-        new Item("i1", ItemStatus.PACKED, Optional.of(order));
-        Item last = new Item("i2", ItemStatus.PACKING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.PAID);
+        new Item(1, ItemStatus.PACKED, Optional.of(order));
+        Item last = new Item(2, ItemStatus.PACKING, Optional.of(order));
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(OrderGraphs.order(
                                 (TransitionContext<Order, OrderStatus, OrderTransition> ctx) ->
@@ -604,8 +604,8 @@ class RuntimeLogDebugTest {
     @Test
     void withTheLoggerOffNothingIsPrinted() {
         AtomicInteger printed = new AtomicInteger();
-        Doc quiet = new Doc("1", DRAFT);
-        Doc logged = new Doc("2", DRAFT);
+        Doc quiet = new Doc(1, DRAFT);
+        Doc logged = new Doc(2, DRAFT);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(plain()).state(Doc::status, Doc::setStatus)
                         .identity((Doc target) -> new CountedId(target.id(), printed)))
@@ -625,7 +625,7 @@ class RuntimeLogDebugTest {
     /** D16: the levels are read when a call starts, so raising one during a call reaches the next call only. */
     @Test
     void aLevelRaisedDuringACallReachesTheNextCall() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> raising = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(new ActionName("Raise"),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -647,7 +647,7 @@ class RuntimeLogDebugTest {
     /** A request refused before it starts, as observers see it, logs nothing either. */
     @Test
     void aRequestRefusedBeforeItStartsLogsNothing() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         AtomicReference<Optional<StateMachine<Doc, DocStatus, DocTransition>>> machine =
                 new AtomicReference<>(Optional.empty());
         List<Class<?>> refused = new ArrayList<>();
@@ -687,7 +687,7 @@ class RuntimeLogDebugTest {
                         }));
         try (MachineRegistry registry = registry(reentrant); LibraryLog log = LibraryLog.runtime(Level.FINE)) {
             machine.set(Optional.of(registry.of(DOCS)));
-            machine.get().orElseThrow().execute(new Doc("1", DRAFT), SUBMIT);
+            machine.get().orElseThrow().execute(new Doc(1, DRAFT), SUBMIT);
             assertEquals(List.of(
                     "FINE call=A start Doc/DocStatus SUBMIT",
                     "FINE call=A committed Doc/DocStatus#1 DRAFT -SUBMIT-> REVIEW depth=0",
@@ -709,7 +709,7 @@ class RuntimeLogDebugTest {
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
         try (MachineRegistry registry = registry(chaining); LibraryLog log = LibraryLog.runtime(Level.INFO)) {
-            registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
+            registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT);
             assertEquals("FINE call=A start Doc/DocStatus advance", lines(log).get(0));
         }
     }
@@ -721,8 +721,8 @@ class RuntimeLogDebugTest {
      */
     @Test
     void theObserversHearOfACallBeforeItsFirstLineAndAfterItsLast() {
-        Doc applied = new Doc("1", DRAFT);
-        Doc failing = new Doc("2", DRAFT);
+        Doc applied = new Doc(1, DRAFT);
+        Doc failing = new Doc(2, DRAFT);
         BiConsumer<Doc, DocStatus> setter = (Doc target, DocStatus status) -> {
             if (target == failing) {
                 throw new IllegalStateException(ROW_LOCKED);

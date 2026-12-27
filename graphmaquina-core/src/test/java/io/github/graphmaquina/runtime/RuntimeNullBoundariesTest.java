@@ -51,9 +51,9 @@ class RuntimeNullBoundariesTest {
                 Arguments.of(NULL_ENTITY, (Executable) () ->
                         machine.execute(null, DocTransition.SUBMIT)),
                 Arguments.of(NULL_TRANSITION, (Executable) () ->
-                        machine.execute(new Doc("1", DocStatus.DRAFT), null)),
+                        machine.execute(new Doc(1, DocStatus.DRAFT), null)),
                 Arguments.of(NULL_INPUT, (Executable) () ->
-                        machine.execute(new Doc("1", DocStatus.DRAFT), DocTransition.SUBMIT, null)),
+                        machine.execute(new Doc(1, DocStatus.DRAFT), DocTransition.SUBMIT, null)),
                 Arguments.of("state is marked non-null but is null", (Executable) () -> machine.transitionsFrom(null)),
                 Arguments.of("builder", (Executable) () -> MachineRegistry.builder().add(null)),
                 Arguments.of("key is marked non-null but is null", (Executable) () ->
@@ -64,9 +64,9 @@ class RuntimeNullBoundariesTest {
                 Arguments.of(NULL_ENTITY, (Executable) () ->
                         machine.async().execute(null, DocTransition.SUBMIT)),
                 Arguments.of(NULL_TRANSITION, (Executable) () ->
-                        machine.async().execute(new Doc("1", DocStatus.DRAFT), null)),
+                        machine.async().execute(new Doc(1, DocStatus.DRAFT), null)),
                 Arguments.of(NULL_INPUT, (Executable) () ->
-                        machine.async().execute(new Doc("1", DocStatus.DRAFT), DocTransition.SUBMIT, null)),
+                        machine.async().execute(new Doc(1, DocStatus.DRAFT), DocTransition.SUBMIT, null)),
                 Arguments.of(NULL_ENTITY, (Executable) () ->
                         machine.async().reevaluate(null)),
                 Arguments.of(NULL_ENTITY, (Executable) () -> machine.advance(null)),

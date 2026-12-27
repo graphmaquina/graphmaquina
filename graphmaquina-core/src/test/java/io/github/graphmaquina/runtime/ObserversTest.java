@@ -139,7 +139,7 @@ class ObserversTest {
                 after.add(Heard.FAILED);
             }
         };
-        Doc entity = new Doc("1", DRAFT);
+        Doc entity = new Doc(1, DRAFT);
         MachineCall call = new MachineCall(DOCS, entity,
                 CallRequest.EXECUTE, Optional.of(SUBMIT), CallOrigin.APPLICATION);
         Observed observed = new Observers(List.of(new Failing(new IllegalStateException(OBSERVER_FAILED)), next),
@@ -159,7 +159,7 @@ class ObserversTest {
         MachineObserver next = new MachineObserver() {
             @Override public void onStarted(MachineCall call) { after.add(Heard.STARTED); }
         };
-        Doc entity = new Doc("1", DRAFT);
+        Doc entity = new Doc(1, DRAFT);
         MachineCall call = new MachineCall(DOCS, entity,
                 CallRequest.EXECUTE, Optional.of(SUBMIT), CallOrigin.APPLICATION);
         Observers observers = new Observers(List.of(new Failing(new IllegalStateException(OBSERVER_FAILED)), next),
@@ -198,7 +198,7 @@ class ObserversTest {
     /** The end events measure from the clock read the call hands in, which a call that logs shares with its log. */
     @Test
     void theEndEventsMeasureFromTheClockReadTheCallHandsIn() {
-        Doc entity = new Doc("1", DRAFT);
+        Doc entity = new Doc(1, DRAFT);
         List<Duration> elapsed = new ArrayList<>();
         MachineObserver observer = new MachineObserver() {
             @Override
@@ -217,7 +217,7 @@ class ObserversTest {
 
     @Test
     void theReentrancyMarkerIsSetDuringEachCallbackAndReleasedAfterIt() {
-        Doc entity = new Doc("1", DRAFT);
+        Doc entity = new Doc(1, DRAFT);
         List<Class<?>> during = new ArrayList<>();
         MachineObserver probe = new MachineObserver() {
             @Override
@@ -236,7 +236,7 @@ class ObserversTest {
     @Test
     void anErrorFromAnObserverPropagatesAndReleasesTheMarker() {
         AssertionError broken = new AssertionError(OBSERVER_INVARIANT);
-        Doc entity = new Doc("1", DRAFT);
+        Doc entity = new Doc(1, DRAFT);
         MachineObserver observer = new MachineObserver() {
             @Override
             public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {

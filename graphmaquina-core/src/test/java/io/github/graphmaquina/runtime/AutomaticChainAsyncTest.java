@@ -63,6 +63,11 @@ class AutomaticChainAsyncTest {
         private final String id;
         private Leg leg = Leg.S0;
 
+        /** Identified by its number, which the id writes after {@code r}. */
+        Runner(int number) {
+            this("r" + number);
+        }
+
         Runner(String id) {
             this.id = id;
         }
@@ -126,7 +131,7 @@ class AutomaticChainAsyncTest {
     @Test
     void eachAttemptGetsItsOwnDeadline() {
         stage = (int run) -> after(250);
-        Runner runner = new Runner("r1");
+        Runner runner = new Runner(1);
         long start = System.nanoTime();
         Outcome<Runner, Leg, Run> outcome = relay(Duration.ofMillis(600)).execute(runner, Run.RUN_1);
         long elapsedMillis = (System.nanoTime() - start) / 1_000_000L;
@@ -144,7 +149,7 @@ class AutomaticChainAsyncTest {
     void aTimedOutAttemptIsAbortedAndEarlierStepsStay() {
         CompletableFuture<ActionOutcome> never = new CompletableFuture<>();
         stage = (int run) -> run == 3 ? never : CompletableFuture.completedFuture(ActionOutcome.ok());
-        Runner runner = new Runner("r1");
+        Runner runner = new Runner(1);
         Outcome<Runner, Leg, Run> outcome = relay(Duration.ofMillis(300)).execute(runner, Run.RUN_1);
         assertEquals(List.of("Done APPLIED RUN_2 S2", "Aborted TransitionAbortedException"),
                 described(outcome.automaticSteps()));
@@ -170,7 +175,7 @@ class AutomaticChainAsyncTest {
         List<Outcome<Account, AccountStatus, AccountTransition>> hooked = new ArrayList<>();
         accounts = AccountGraphs.machine(AccountGraphs.onboarding(unverifiable,
                 (Account account) -> hooked.add(accounts.async().advance(account).join())));
-        Account account = new Account("a1", AccountStatus.NEW);
+        Account account = new Account(1, AccountStatus.NEW);
         account.setInfoComplete(true);
         account.setAddressComplete(true);
         Outcome<Account, AccountStatus, AccountTransition> outcome =

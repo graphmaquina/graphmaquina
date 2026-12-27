@@ -10,6 +10,6 @@ public final class DocSamples {
 
     /** A new doc in {@code status}, which is null for a doc whose state was never set. */
     public static Doc doc(DocStatus status) {
-        return new Doc("1", status);
+        return new Doc(1, status);
     }
 }

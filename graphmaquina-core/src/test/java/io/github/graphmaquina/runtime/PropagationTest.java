@@ -179,7 +179,7 @@ class PropagationTest {
         for (Map.Entry<OtherFailure, StateMachine<Doc, DocStatus, DocTransition>> other : failingCalls().entrySet()) {
             Map<Join, GraphDefinition<Doc, DocStatus, DocTransition>> joins = graphsJoining(other.getValue());
             for (Map.Entry<Join, GraphDefinition<Doc, DocStatus, DocTransition>> join : joins.entrySet()) {
-                Doc doc = new Doc("1", DRAFT);
+                Doc doc = new Doc(1, DRAFT);
                 TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                         () -> standalone(join.getValue()).execute(doc, SUBMIT));
                 CallFailedException cause = assertInstanceOf(CallFailedException.class, error.getCause());
@@ -220,7 +220,7 @@ class PropagationTest {
                             return ActionOutcome.ok();
                         })));
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> machine.execute(new Doc(1, DRAFT), SUBMIT));
         assertSame(seen.get(), error);
         assertEquals(CallPhase.ACTION, error.phase());
     }
@@ -241,7 +241,7 @@ class PropagationTest {
                             return ActionOutcome.ok();
                         })));
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> machine.execute(new Doc(1, DRAFT), SUBMIT));
         assertSame(own, error.getCause());
     }
 
@@ -261,7 +261,7 @@ class PropagationTest {
                             return ActionOutcome.ok();
                         })));
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> machine.execute(new Doc(1, DRAFT), SUBMIT));
         assertSame(failed.get(), error);
         assertFalse(error instanceof PoisonedUnitOfWorkException);
     }
@@ -274,7 +274,7 @@ class PropagationTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             try {
-                                ctx.cascade(ITEMS, new Item("i1", ItemStatus.PACKING, Optional.empty()),
+                                ctx.cascade(ITEMS, new Item(1, ItemStatus.PACKING, Optional.empty()),
                                         ItemTransition.PACK);
                             } catch (RuntimeException failure) {
                                 caught.set(failure);
@@ -282,7 +282,7 @@ class PropagationTest {
                             return ActionOutcome.ok();
                         })));
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> machine.execute(new Doc(1, DRAFT), SUBMIT));
         assertSame(caught.get(), error);
         assertInstanceOf(UnknownPeerMachineException.class, error.getCause());
         assertEquals(CallPhase.ACTION, error.phase());
@@ -292,9 +292,9 @@ class PropagationTest {
     /** COLLECT collects the aborts of the call; an ambiguous identity is not one, so it stops the cascade at once. */
     @Test
     void collectStopsAtOnceOnAFailureThatIsNotAnAbortOfTheCall() {
-        Doc first = new Doc("2", REVIEW);
-        Doc twin = new Doc("2", REVIEW);
-        Doc last = new Doc("3", REVIEW);
+        Doc first = new Doc(2, REVIEW);
+        Doc twin = new Doc(2, REVIEW);
+        Doc last = new Doc(3, REVIEW);
         List<String> published = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
@@ -315,7 +315,7 @@ class PropagationTest {
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(graph).state(Doc::status, Doc::setStatus).identity(Doc::id))
                 .build()) {
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(DOCS).execute(doc, SUBMIT));
             assertInstanceOf(AmbiguousIdentityException.class, error.getCause());
@@ -346,7 +346,7 @@ class PropagationTest {
                             }
                             return ActionOutcome.ok();
                         })));
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> single.execute(doc, SUBMIT));
         assertSame(caught.get(), error);
@@ -359,7 +359,7 @@ class PropagationTest {
         Doc last = LAST.doc(REVIEW);
         List<String> published = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> collecting = collectingGraph(unset, last, published);
-        Doc root = new Doc("2", DRAFT);
+        Doc root = new Doc(2, DRAFT);
         TransitionAbortedException collected = assertThrows(TransitionAbortedException.class,
                 () -> standalone(collecting).execute(root, SUBMIT));
         assertEquals(CallPhase.ACTION, collected.phase());
@@ -402,7 +402,7 @@ class PropagationTest {
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .afterCommit(NOTIFY_HOOK, (Doc doc) -> other.execute(elsewhere, SUBMIT))));
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         AfterCommitException error = assertThrows(AfterCommitException.class, () -> machine.execute(doc, SUBMIT));
         assertSame(doc, error.call().entity());
         TransitionAbortedException cause = assertInstanceOf(TransitionAbortedException.class, error.getCause());
@@ -439,7 +439,7 @@ class PropagationTest {
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                () -> standalone(graph).execute(new Doc("1", DRAFT), SUBMIT));
+                () -> standalone(graph).execute(new Doc(1, DRAFT), SUBMIT));
         assertSame(rethrown.get(), error);
         List<ActionStatus> discard = error.journal().stream()
                 .filter((ActionRecord record) -> record.action().equals(DISCARD_ACTION))
@@ -451,8 +451,8 @@ class PropagationTest {
     @Test
     void collectStopsAtOnceOnANestedFailureThatIsNotAnAbortOfTheCall() {
         Doc unset = UNSET.doc(null);
-        Doc first = new Doc("p1", REVIEW);
-        Doc second = new Doc("p2", REVIEW);
+        Doc first = new Doc(11, REVIEW);
+        Doc second = new Doc(12, REVIEW);
         List<String> ran = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
@@ -474,7 +474,7 @@ class PropagationTest {
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                () -> standalone(graph).execute(new Doc("1", DRAFT), SUBMIT));
+                () -> standalone(graph).execute(new Doc(1, DRAFT), SUBMIT));
         assertInstanceOf(UninitializedStateException.class, error.getCause());
         assertTrue(error.getMessage().contains("the cascade to Doc/DocStatus failed: "), error.getMessage());
         assertEquals(CallPhase.ACTION, error.phase());
@@ -486,8 +486,8 @@ class PropagationTest {
     /** The failure that poisoned the call is what ends it, even when a nested action replaced it with its own. */
     @Test
     void theFailureThatPoisonedTheCallEndsItEvenWhenANestedActionReplacedIt() {
-        Doc first = new Doc("p1", REVIEW);
-        Doc second = new Doc("p2", PUBLISHED);
+        Doc first = new Doc(11, REVIEW);
+        Doc second = new Doc(12, PUBLISHED);
         AtomicReference<RuntimeException> caught = new AtomicReference<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
@@ -515,7 +515,7 @@ class PropagationTest {
                     .endTransition()
                 .build();
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                () -> standalone(graph).execute(new Doc("1", DRAFT), SUBMIT));
+                () -> standalone(graph).execute(new Doc(1, DRAFT), SUBMIT));
         assertSame(caught.get(), error);
         assertInstanceOf(IllegalStateException.class, error.getCause());
     }
@@ -535,7 +535,7 @@ class PropagationTest {
                         })
                         .onFailure(DISCARD));
         machine.set(standalone(new ListingRuntimeException<>(dsl)));
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> machine.get().execute(doc, SUBMIT));
         assertEquals(CallPhase.ACTION, error.phase());

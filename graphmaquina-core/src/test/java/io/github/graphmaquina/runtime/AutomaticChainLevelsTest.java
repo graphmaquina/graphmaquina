@@ -97,6 +97,11 @@ class AutomaticChainLevelsTest {
         private Level level = Level.L0;
         private Optional<Relay> partner = Optional.empty();
 
+        /** Identified by its number, which the id writes after {@code r}. */
+        Relay(int number) {
+            this("r" + number);
+        }
+
         void setLevel(Level level) { this.level = level; }
     }
 
@@ -168,8 +173,8 @@ class AutomaticChainLevelsTest {
     record PingPong(Level first, Level second, Outcome<Relay, Level, Hop> outcome) { }
 
     private static PingPong pingPong(int maxAutomaticChain, int maxWatchChain) {
-        Relay first = new Relay("r1");
-        Relay second = new Relay("r2");
+        Relay first = new Relay(1);
+        Relay second = new Relay(2);
         first.partner = Optional.of(second);
         second.partner = Optional.of(first);
         Outcome<Relay, Level, Hop> outcome = relays(maxAutomaticChain, maxWatchChain).execute(first, Hop.ANSWER_0);
@@ -283,7 +288,7 @@ class AutomaticChainLevelsTest {
     @Test
     void eachAttemptHasItsOwnFlow() {
         TickingClock clock = new TickingClock();
-        Account account = new Account("a1", AccountStatus.NEW);
+        Account account = new Account(1, AccountStatus.NEW);
         account.setInfoComplete(true);
         account.setAddressComplete(true);
         StateMachine<Account, AccountStatus, AccountTransition> accounts = StateMachines

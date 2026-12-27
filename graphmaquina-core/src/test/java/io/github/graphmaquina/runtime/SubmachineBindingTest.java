@@ -87,6 +87,11 @@ class SubmachineBindingTest {
         private Optional<Payment> settlement = Optional.empty();
         private Optional<Booking> held = Optional.empty();
 
+        /** Identified by its number, which the id writes after {@code l}. */
+        Ledger(int number, LedgerStatus status) {
+            this("l" + number, status);
+        }
+
         Ledger(String id, LedgerStatus status) {
             this.id = id;
             this.status = status;
@@ -177,8 +182,8 @@ class SubmachineBindingTest {
 
     @Test
     void aChildWhoseParentIsInTheNodeSteps() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         try (MachineRegistry registry = billing.registry()) {
             Outcome<Payment, PaymentStatus, PaymentTransition> outcome =
                     registry.of(PAYMENTS).execute(deposit, PaymentTransition.HOLD);
@@ -192,8 +197,8 @@ class SubmachineBindingTest {
     /** One payment is both deposit and balance: the binding of the node the booking is in holds it. */
     @Test
     void theBindingOfTheNodeTheParentIsInIsTheActiveOne() {
-        Payment payment = new Payment("p1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.BALANCE).attachDeposit(payment).attachBalance(payment);
+        Payment payment = new Payment(11, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.BALANCE).attachDeposit(payment).attachBalance(payment);
         try (MachineRegistry registry = billing.registry()) {
             Outcome<Payment, PaymentStatus, PaymentTransition> outcome =
                     registry.of(PAYMENTS).execute(payment, PaymentTransition.HOLD);
@@ -209,8 +214,8 @@ class SubmachineBindingTest {
      */
     @Test
     void anExitIntoANodeBindingTheSameChildHoldsItInTheNodeItEnters() {
-        Payment payment = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(payment).attachBalance(payment);
+        Payment payment = new Payment(11, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(payment).attachBalance(payment);
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             ctx.cascade(PAYMENTS, payment, PaymentTransition.HOLD);
             return ActionOutcome.ok();
@@ -219,8 +224,8 @@ class SubmachineBindingTest {
             Outcome<Payment, PaymentStatus, PaymentTransition> outcome =
                     registry.of(PAYMENTS).execute(payment, PaymentTransition.CAPTURE);
             assertEquals(OutcomeCode.APPLIED, outcome.code());
-            assertEquals(List.of("Payment#p1:AUTHORIZING-CAPTURE>CAPTURED@0",
-                    "Booking#b1:DEPOSIT-DEPOSIT_PAID>BALANCE@1", "Payment#p1:AUTHORIZING-HOLD>HELD@2"),
+            assertEquals(List.of("Payment#d11:AUTHORIZING-CAPTURE>CAPTURED@0",
+                    "Booking#b1:DEPOSIT-DEPOSIT_PAID>BALANCE@1", "Payment#d11:AUTHORIZING-HOLD>HELD@2"),
                     described(outcome.records()));
             assertEquals(BookingStatus.BALANCE, booking.status());
             assertEquals(PaymentStatus.HELD, payment.status());
@@ -276,9 +281,9 @@ class SubmachineBindingTest {
      */
     @Test
     void aParentLeavingItsNodeAndAnotherParentInItsNodeAreAmbiguous() {
-        Payment payment = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(payment);
-        Ledger ledger = new Ledger("l1", LedgerStatus.SETTLING);
+        Payment payment = new Payment(11, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(payment);
+        Ledger ledger = new Ledger(1, LedgerStatus.SETTLING);
         ledger.settlement = Optional.of(payment);
         ledgers.add(ledger);
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
@@ -304,10 +309,10 @@ class SubmachineBindingTest {
      */
     @Test
     void aParentBetweenTwoNodesOfTheSameChildIsAmbiguousInTheNodeItEnters() {
-        Payment payment = new Payment("p1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(payment).attachBalance(payment);
+        Payment payment = new Payment(11, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(payment).attachBalance(payment);
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
-            Ledger ledger = new Ledger("l1", LedgerStatus.SETTLING);
+            Ledger ledger = new Ledger(1, LedgerStatus.SETTLING);
             ledger.settlement = Optional.of(payment);
             ledgers.add(ledger);
             ctx.cascade(PAYMENTS, payment, PaymentTransition.HOLD);
@@ -325,13 +330,13 @@ class SubmachineBindingTest {
     /** No binding finds a parent: the child is a free machine. */
     @Test
     void aFreeChildStepsAsAnyMachine() {
-        Payment payment = new Payment("p1", PaymentStatus.AUTHORIZING);
+        Payment payment = new Payment(11, PaymentStatus.AUTHORIZING);
         try (MachineRegistry registry = billing.registry()) {
             Outcome<Payment, PaymentStatus, PaymentTransition> outcome =
                     registry.of(PAYMENTS).execute(payment, PaymentTransition.CAPTURE);
             assertEquals(OutcomeCode.APPLIED, outcome.code());
             assertEquals(PaymentStatus.CAPTURED, payment.status());
-            assertEquals(List.of("Payment#p1:AUTHORIZING-CAPTURE>CAPTURED@0"), billing.paymentActions.calls);
+            assertEquals(List.of("Payment#d11:AUTHORIZING-CAPTURE>CAPTURED@0"), billing.paymentActions.calls);
         }
     }
 
@@ -341,8 +346,8 @@ class SubmachineBindingTest {
      */
     @Test
     void aChildWhoseParentIsElsewhereIsRejectedAsDetached() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED).attachDeposit(deposit);
         try (MachineRegistry registry = billing.registry()) {
             Outcome<Payment, PaymentStatus, PaymentTransition> outcome =
                     registry.of(PAYMENTS).execute(deposit, PaymentTransition.CAPTURE);
@@ -362,8 +367,8 @@ class SubmachineBindingTest {
     /** The check comes before the edge is looked up: a detached child is not told that the edge is missing. */
     @Test
     void aDetachedChildIsRefusedBeforeItsEdgeIsLookedUp() {
-        Payment deposit = new Payment("d1", PaymentStatus.CAPTURED);
-        new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.CAPTURED);
+        new Booking(1, BookingStatus.REQUESTED).attachDeposit(deposit);
         try (MachineRegistry registry = billing.registry()) {
             Outcome<Payment, PaymentStatus, PaymentTransition> outcome =
                     registry.of(PAYMENTS).execute(deposit, PaymentTransition.HOLD);
@@ -374,9 +379,9 @@ class SubmachineBindingTest {
     /** The booking is in DEPOSIT but its deposit is another payment, so it holds this one under no binding. */
     @Test
     void aParentWhoseChildOfAnswersAnotherChildDoesNotHoldIt() {
-        Payment stale = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment current = new Payment("d2", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(stale).attachDeposit(current);
+        Payment stale = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment current = new Payment(2, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(stale).attachDeposit(current);
         try (MachineRegistry registry = billing.registry()) {
             Outcome<Payment, PaymentStatus, PaymentTransition> outcome =
                     registry.of(PAYMENTS).execute(stale, PaymentTransition.HOLD);
@@ -389,8 +394,8 @@ class SubmachineBindingTest {
     /** During the action of an edge that leaves the node, the binding still holds: the action may move the child. */
     @Test
     void aParentLeavingTheNodeStillHoldsItsChild() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             ctx.cascade(PAYMENTS, deposit, PaymentTransition.HOLD);
             return ActionOutcome.ok();
@@ -412,9 +417,9 @@ class SubmachineBindingTest {
      */
     @Test
     void aDetachedChildInsideACascadeAbortsTheCall() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking owner = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit);
-        Booking booking = new Booking("b2", BookingStatus.REQUESTED);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking owner = new Booking(1, BookingStatus.REQUESTED).attachDeposit(deposit);
+        Booking booking = new Booking(2, BookingStatus.REQUESTED);
         List<RuntimeException> caught = new ArrayList<>();
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             try {
@@ -446,9 +451,9 @@ class SubmachineBindingTest {
      */
     @Test
     void aCascadeThatMovedTheParentOutOfTheNodeDetachesTheChild() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking owner = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
-        Booking booking = new Booking("b2", BookingStatus.REQUESTED);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking owner = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Booking booking = new Booking(2, BookingStatus.REQUESTED);
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             if (ctx.entity() == booking) {
                 ctx.cascade(BOOKINGS, owner, BookingTransition.CANCEL);
@@ -472,10 +477,10 @@ class SubmachineBindingTest {
     /** A binding's exits leave the node only when its sub-machine ends: requested from the node, they are refused. */
     @Test
     void anExitIsReservedFromItsNode() {
-        Booking deposit = new Booking("b1", BookingStatus.DEPOSIT)
-                .attachDeposit(new Payment("d1", PaymentStatus.AUTHORIZING));
-        Booking balance = new Booking("b2", BookingStatus.BALANCE)
-                .attachBalance(new Payment("d2", PaymentStatus.AUTHORIZING));
+        Booking deposit = new Booking(1, BookingStatus.DEPOSIT)
+                .attachDeposit(new Payment(1, PaymentStatus.AUTHORIZING));
+        Booking balance = new Booking(2, BookingStatus.BALANCE)
+                .attachBalance(new Payment(2, PaymentStatus.AUTHORIZING));
         try (MachineRegistry registry = billing.registry()) {
             Outcome<Booking, BookingStatus, BookingTransition> paid =
                     registry.of(BOOKINGS).execute(deposit, BookingTransition.DEPOSIT_PAID);
@@ -496,9 +501,9 @@ class SubmachineBindingTest {
 
     @Test
     void aReservedExitInsideACascadeAbortsTheCall() {
-        Booking owner = new Booking("b1", BookingStatus.DEPOSIT)
-                .attachDeposit(new Payment("d1", PaymentStatus.AUTHORIZING));
-        Booking booking = new Booking("b2", BookingStatus.REQUESTED);
+        Booking owner = new Booking(1, BookingStatus.DEPOSIT)
+                .attachDeposit(new Payment(1, PaymentStatus.AUTHORIZING));
+        Booking booking = new Booking(2, BookingStatus.REQUESTED);
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             ctx.cascade(BOOKINGS, owner, BookingTransition.DEPOSIT_PAID);
             return ActionOutcome.ok();
@@ -522,8 +527,8 @@ class SubmachineBindingTest {
     @Test
     void anExitIdentifierIsReservedOnlyFromItsNode() {
         Billing risky = Billing.withRiskCheck();
-        Payment authorizing = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Payment held = new Payment("p2", PaymentStatus.HELD);
+        Payment authorizing = new Payment(11, PaymentStatus.AUTHORIZING);
+        Payment held = new Payment(12, PaymentStatus.HELD);
         try (MachineRegistry registry = risky.registry()) {
             StateMachine<Payment, PaymentStatus, PaymentTransition> payments = registry.of(PAYMENTS);
             Outcome<Payment, PaymentStatus, PaymentTransition> hold =
@@ -541,9 +546,9 @@ class SubmachineBindingTest {
     /** The payment is the booking's deposit and the ledger's settlement, and both are in their bound nodes. */
     @Test
     void twoActiveParentsAreAmbiguous() {
-        Payment payment = new Payment("p1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(payment);
-        Ledger ledger = new Ledger("l1", LedgerStatus.SETTLING);
+        Payment payment = new Payment(11, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(payment);
+        Ledger ledger = new Ledger(1, LedgerStatus.SETTLING);
         ledger.settlement = Optional.of(payment);
         ledgers.add(ledger);
         try (MachineRegistry registry = registryWithLedgers()) {
@@ -565,8 +570,8 @@ class SubmachineBindingTest {
     /** parentOf breaks its contract when it returns null instead of an Optional. */
     @Test
     void aParentOfThatReturnsNullAborts() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         billing.bookingOf = (Payment payment) -> null;
         try (MachineRegistry registry = billing.registry()) {
             StateMachine<Payment, PaymentStatus, PaymentTransition> payments = registry.of(PAYMENTS);
@@ -584,7 +589,7 @@ class SubmachineBindingTest {
     /** What parentOf throws is the cause, unwrapped from CompletionException. */
     @Test
     void aParentOfThatThrowsAbortsWithWhatItThrew() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
         IllegalStateException failure = new IllegalStateException(LEDGER_DOWN);
         billing.bookingOf = (Payment payment) -> {
             throw new CompletionException(failure);
@@ -603,7 +608,7 @@ class SubmachineBindingTest {
 
     @Test
     void anErrorThatAParentOfThrowsPropagates() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
         AssertionError broken = new AssertionError(LOOKUP_BROKEN);
         billing.bookingOf = (Payment payment) -> {
             throw broken;
@@ -618,8 +623,8 @@ class SubmachineBindingTest {
 
     @Test
     void aChildOfThatReturnsNullDuringTheCheckAborts() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         billing.depositOf = (Booking booking) -> null;
         try (MachineRegistry registry = billing.registry()) {
             StateMachine<Payment, PaymentStatus, PaymentTransition> payments = registry.of(PAYMENTS);
@@ -633,8 +638,8 @@ class SubmachineBindingTest {
 
     @Test
     void aChildOfThatThrowsDuringTheCheckAborts() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         IllegalStateException failure = new IllegalStateException(LEDGER_DOWN);
         billing.depositOf = (Booking booking) -> {
             throw failure;
@@ -654,8 +659,8 @@ class SubmachineBindingTest {
     /** The lookups run inside the root, under its reentrancy marker: a transition they start is refused. */
     @Test
     void aLookupThatStartsATransitionAbortsTheCall() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         try (MachineRegistry registry = billing.registry()) {
             StateMachine<Payment, PaymentStatus, PaymentTransition> payments = registry.of(PAYMENTS);
             billing.bookingOf = (Payment payment) -> {
@@ -674,8 +679,8 @@ class SubmachineBindingTest {
     /** The parent's state is an input: a null one is refused, as a root's or a cascaded peer's is. */
     @Test
     void aParentWithAnUninitializedStateAborts() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", null).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, null).attachDeposit(deposit);
         try (MachineRegistry registry = billing.registry()) {
             StateMachine<Payment, PaymentStatus, PaymentTransition> payments = registry.of(PAYMENTS);
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
@@ -693,9 +698,9 @@ class SubmachineBindingTest {
      */
     @Test
     void aChildOfThatAnswersAnotherInstanceOfTheChildIsAmbiguous() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
-        Payment loaded = new Payment("d1", PaymentStatus.AUTHORIZING);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment loaded = new Payment(1, PaymentStatus.AUTHORIZING);
         billing.depositOf = (Booking booking) -> Optional.of(loaded);
         try (MachineRegistry registry = billing.registry()) {
             StateMachine<Payment, PaymentStatus, PaymentTransition> payments = registry.of(PAYMENTS);
@@ -716,9 +721,9 @@ class SubmachineBindingTest {
      */
     @Test
     void aParentOfThatAnswersAnotherInstanceOfAParentInTheCallIsAmbiguous() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
-        Booking copy = new Booking("b1", BookingStatus.DEPOSIT);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Booking copy = new Booking(1, BookingStatus.DEPOSIT);
         billing.bookingOf = (Payment payment) -> Optional.of(copy);
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             ctx.cascade(PAYMENTS, deposit, PaymentTransition.HOLD);
@@ -742,8 +747,8 @@ class SubmachineBindingTest {
      */
     @Test
     void aFailedCheckInsideACascadePoisonsTheTransaction() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED);
         IllegalStateException failure = new IllegalStateException(LEDGER_DOWN);
         billing.bookingOf = (Payment payment) -> {
             throw failure;
@@ -775,8 +780,8 @@ class SubmachineBindingTest {
     @Test
     void aFailedCheckOfAnExitStepAbortsInAction() {
         Billing risky = Billing.withRiskCheck();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         IllegalStateException failure = new IllegalStateException(LEDGER_DOWN);
         risky.bookingOf = (Payment payment) -> {
             throw failure;
@@ -801,8 +806,8 @@ class SubmachineBindingTest {
      * received that very failure, in ACTION, and that nothing was written.
      */
     private TransitionAbortedException collectThrough(MachineRegistry registry, Payment first) {
-        Payment free = new Payment("p2", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b2", BookingStatus.REQUESTED);
+        Payment free = new Payment(12, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(2, BookingStatus.REQUESTED);
         List<RuntimeException> caught = new ArrayList<>();
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             try {
@@ -833,8 +838,8 @@ class SubmachineBindingTest {
      */
     @Test
     void aParentWithAnUninitializedStateStopsCollectAtOnce() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", null).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, null).attachDeposit(deposit);
         try (LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             TransitionAbortedException error = collectThrough(billing.registry(), deposit);
             assertEquals(List.of(), billing.paymentActions.calls);
@@ -854,9 +859,9 @@ class SubmachineBindingTest {
      */
     @Test
     void aChildOfThatAnswersAnotherInstanceOfTheChildStopsCollectAtOnce() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
-        Payment loaded = new Payment("d1", PaymentStatus.AUTHORIZING);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment loaded = new Payment(1, PaymentStatus.AUTHORIZING);
         billing.depositOf = (Booking booking) -> Optional.of(loaded);
         TransitionAbortedException error = collectThrough(billing.registry(), deposit);
         assertEquals(List.of(), billing.paymentActions.calls);
@@ -873,8 +878,8 @@ class SubmachineBindingTest {
      */
     @Test
     void aParentWhoseGetterThrowsStopsCollectAtOnce() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking locked = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking locked = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         IllegalStateException failure = new IllegalStateException(BOOKING_ROW_LOCKED);
         MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(billing.bookings).state((Booking booking) -> {
@@ -898,8 +903,8 @@ class SubmachineBindingTest {
      */
     @Test
     void aParentOfThatThrowsInsideCollectIsCollected() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         IllegalStateException failure = new IllegalStateException(LEDGER_DOWN);
         billing.bookingOf = (Payment payment) -> {
             if (payment == deposit) {
@@ -908,7 +913,7 @@ class SubmachineBindingTest {
             return payment.booking();
         };
         CascadeException error = assertInstanceOf(CascadeException.class, collectThrough(billing.registry(), deposit));
-        assertEquals(List.of("Payment#p2:AUTHORIZING-CAPTURE>CAPTURED@1"), billing.paymentActions.calls);
+        assertEquals(List.of("Payment#d12:AUTHORIZING-CAPTURE>CAPTURED@1"), billing.paymentActions.calls);
         TransitionAbortedException collected = single(error.errors());
         assertSame(failure, collected.getCause());
     }
@@ -919,9 +924,9 @@ class SubmachineBindingTest {
      */
     @Test
     void reevaluatingADetachedChildIsRejectedAsDetached() {
-        Payment awaited = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED).awaits(awaited);
-        Ledger ledger = new Ledger("l1", LedgerStatus.OPEN);
+        Payment awaited = new Payment(11, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED).awaits(awaited);
+        Ledger ledger = new Ledger(1, LedgerStatus.OPEN);
         ledger.held = Optional.of(booking);
         ledgers.add(ledger);
         try (MachineRegistry registry = registryWithLedgers()) {

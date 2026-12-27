@@ -72,7 +72,7 @@ class RuntimeLogBackendFailureTest {
 
     @Test
     void aBackendThatThrowsARuntimeExceptionChangesNothing() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Handler failing = new Handler() {
             @Override
             public void publish(LogRecord record) {
@@ -100,7 +100,7 @@ class RuntimeLogBackendFailureTest {
 
     @Test
     void aBackendErrorPropagates() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Handler failing = new Handler() {
             @Override
             public void publish(LogRecord record) {
@@ -165,10 +165,10 @@ class RuntimeLogBackendFailureTest {
             runtime.addHandler(failing);
             try {
                 assertSame(broken, assertThrows(Fatal.class,
-                        () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT)));
-                assertSame(broken, assertThrows(Fatal.class, () -> registry.of(DOCS).reevaluate(new Doc("2", DRAFT))));
+                        () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT)));
+                assertSame(broken, assertThrows(Fatal.class, () -> registry.of(DOCS).reevaluate(new Doc(2, DRAFT))));
                 assertSame(broken, assertThrows(Fatal.class,
-                        () -> registry.of(DOCS).choose(new Doc("3", DRAFT), List.of(SUBMIT))));
+                        () -> registry.of(DOCS).choose(new Doc(3, DRAFT), List.of(SUBMIT))));
             } finally {
                 runtime.removeHandler(failing);
             }
@@ -197,32 +197,32 @@ class RuntimeLogBackendFailureTest {
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new IllegalStateException(REVIEWER_UNAVAILABLE);
                         }));
-        Doc committed = new Doc("1", DRAFT);
+        Doc committed = new Doc(1, DRAFT);
         assertEquals(List.of(failed(CallPhase.HOOK, StatesWritten.ALL)), terminalEvents(LogMark.COMMITTED,
                 readable(plain()), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
                         machine.execute(committed, SUBMIT)));
         assertEquals(REVIEW, committed.status());
-        Doc applied = new Doc("2", DRAFT);
+        Doc applied = new Doc(2, DRAFT);
         assertEquals(List.of(failed(CallPhase.REACTIONS, StatesWritten.ALL)), terminalEvents(LogMark.CALL_END,
                 readable(plain()), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
                         machine.execute(applied, SUBMIT)));
         assertEquals(REVIEW, applied.status());
         assertEquals(List.of(failed(CallPhase.GUARD, StatesWritten.NONE)), terminalEvents(LogMark.CALL_END,
                 readable(rejecting), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
-                        machine.execute(new Doc("3", DRAFT), SUBMIT)));
+                        machine.execute(new Doc(3, DRAFT), SUBMIT)));
         assertEquals(List.of(failed(CallPhase.RESOLVE, StatesWritten.NONE)), terminalEvents(LogMark.CALL_END,
                 readable(plain()), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
-                        machine.reevaluate(new Doc("4", DRAFT))));
+                        machine.reevaluate(new Doc(4, DRAFT))));
         assertEquals(List.of(failed(CallPhase.ACTION, StatesWritten.NONE)), terminalEvents(LogMark.CALL_FAILED,
                 readable(throwing), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
-                        machine.execute(new Doc("5", DRAFT), SUBMIT)));
+                        machine.execute(new Doc(5, DRAFT), SUBMIT)));
         assertEquals(List.of(failed(CallPhase.RESOLVE, StatesWritten.NONE)), terminalEvents(LogMark.CALL_FAILED,
                 StateMachines.from(plain())
                         .state((Doc doc) -> {
                             throw new IllegalStateException(UNREADABLE);
                         }, Doc::setStatus)
                         .identity(Doc::id),
-                (StateMachine<Doc, DocStatus, DocTransition> machine) -> machine.reevaluate(new Doc("6", DRAFT))));
+                (StateMachine<Doc, DocStatus, DocTransition> machine) -> machine.reevaluate(new Doc(6, DRAFT))));
     }
 
     /**
@@ -232,11 +232,11 @@ class RuntimeLogBackendFailureTest {
      */
     @Test
     void theEndLineOfACommittedCallFailsInTheLastPhaseItEntered() {
-        Doc plainDoc = new Doc("1", DRAFT);
+        Doc plainDoc = new Doc(1, DRAFT);
         assertEquals(List.of(failed(CallPhase.REACTIONS, StatesWritten.ALL)), terminalEvents(LogMark.CALL_END,
                 readable(plain()), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
                         machine.execute(plainDoc, SUBMIT)));
-        Doc automaticDoc = new Doc("2", DRAFT);
+        Doc automaticDoc = new Doc(2, DRAFT);
         assertEquals(List.of(failed(CallPhase.AUTOMATIC_STEPS, StatesWritten.ALL)), terminalEvents(LogMark.CALL_END,
                 readable(docs(TransitionBuilder::automatic)), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
                         machine.execute(automaticDoc, SUBMIT)));

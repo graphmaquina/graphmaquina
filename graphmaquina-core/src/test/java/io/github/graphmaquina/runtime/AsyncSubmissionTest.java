@@ -390,8 +390,8 @@ class AsyncSubmissionTest {
     /** A reevaluation submitted through async() runs the entity's watch, and its future holds that call's outcome. */
     @Test
     void aReevaluationSubmittedThroughAsyncRunsTheWatch() throws Exception {
-        Order order = new Order("o1", OrderStatus.PAID);
-        new Item("i1", ItemStatus.PACKED, Optional.of(order));
+        Order order = new Order(1, OrderStatus.PAID);
+        new Item(1, ItemStatus.PACKED, Optional.of(order));
         try (MachineRegistry registry = OrderMachines.registry(new Probe<>(), new Probe<>())) {
             Outcome<Order, OrderStatus, OrderTransition> outcome =
                     registry.of(Keys.ORDERS).async().reevaluate(order).get(10, TimeUnit.SECONDS);
@@ -423,7 +423,7 @@ class AsyncSubmissionTest {
                     },
                     (Doc doc) -> { })).state(Doc::status, Doc::setStatus).asyncExecutor(executor).build();
             CompletableFuture<Outcome<Doc, DocStatus, DocTransition>> executed =
-                    machine.async().execute(new Doc("a", DRAFT), SUBMIT);
+                    machine.async().execute(new Doc(1, DRAFT), SUBMIT);
             CompletableFuture<String> supplied = machine.supplyAsync(() -> {
                 throw failure;
             });
@@ -567,7 +567,7 @@ class AsyncSubmissionTest {
                     .build();
             String executed;
             try {
-                executed = machine.async().execute(new Doc("a", DRAFT), SUBMIT).get(10, TimeUnit.SECONDS).status()
+                executed = machine.async().execute(new Doc(1, DRAFT), SUBMIT).get(10, TimeUnit.SECONDS).status()
                         .name() + " " + where(actionRanOn.get() instanceof ForkJoinWorkerThread);
             } catch (TimeoutException e) {
                 executed = NO_END;

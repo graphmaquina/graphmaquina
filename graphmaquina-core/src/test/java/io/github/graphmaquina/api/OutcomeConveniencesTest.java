@@ -55,10 +55,10 @@ class OutcomeConveniencesTest {
     void isAppliedIsTrueOnlyForApplied() {
         StateMachine<Doc, DocStatus, DocTransition> machine = machine();
 
-        assertTrue(machine.execute(new Doc("1", DRAFT), SUBMIT).isApplied());
+        assertTrue(machine.execute(new Doc(1, DRAFT), SUBMIT).isApplied());
         assertFalse(machine.execute(new Doc(HELD, DRAFT), SUBMIT).isApplied());
-        assertFalse(machine.execute(new Doc("2", DRAFT), DISCARD).isApplied());
-        assertFalse(machine.reevaluate(new Doc("3", DRAFT)).isApplied());
+        assertFalse(machine.execute(new Doc(2, DRAFT), DISCARD).isApplied());
+        assertFalse(machine.reevaluate(new Doc(3, DRAFT)).isApplied());
     }
 
     @Test
@@ -66,8 +66,8 @@ class OutcomeConveniencesTest {
         StateMachine<Doc, DocStatus, DocTransition> machine = machine();
 
         assertEquals(OutcomeStatus.REJECTED, machine.execute(new Doc(HELD, DRAFT), SUBMIT).status());
-        assertEquals(OutcomeStatus.FAILED, machine.execute(new Doc("2", DRAFT), DISCARD).status());
-        assertEquals(OutcomeStatus.IGNORED, machine.reevaluate(new Doc("3", DRAFT)).status());
+        assertEquals(OutcomeStatus.FAILED, machine.execute(new Doc(2, DRAFT), DISCARD).status());
+        assertEquals(OutcomeStatus.IGNORED, machine.reevaluate(new Doc(3, DRAFT)).status());
     }
 
     @Test
@@ -81,7 +81,7 @@ class OutcomeConveniencesTest {
     @Test
     void refusedByGuardIsFalseForPolicyOnly() {
         ChoiceEligibility.NoneAdmitted<Doc, DocStatus, DocTransition> none = machine()
-                .chooseEligibility(new Doc("1", DRAFT), List.of(PUBLISH, ARCHIVE)).asNoneAdmitted().orElseThrow();
+                .chooseEligibility(new Doc(1, DRAFT), List.of(PUBLISH, ARCHIVE)).asNoneAdmitted().orElseThrow();
 
         assertFalse(none.refusedByGuard());
     }

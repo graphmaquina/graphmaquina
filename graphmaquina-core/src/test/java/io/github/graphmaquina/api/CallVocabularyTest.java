@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
 class CallVocabularyTest {
 
     private static Doc draft() {
-        return new Doc("1", DocStatus.DRAFT);
+        return new Doc(1, DocStatus.DRAFT);
     }
 
     private static MachineCall execute(Doc doc) {
