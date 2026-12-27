@@ -305,9 +305,9 @@ class GeneratedApiCompilationTest {
         assertEquals(List.of(vocabulary, actionsRefs, new TypeName("com.Acme.docs.DocRefs")),
                 emitted.stream().map(GeneratedSource::qualifiedName)
                         .filter((TypeName name) -> name.value().startsWith("com.")).toList());
-        for (TypeName type : List.of(vocabulary, actionsRefs)) {
-            assertTrue(content(emitted, type).startsWith("package com.Acme.docs;\n"), content(emitted, type));
-        }
+        assertTrue(content(emitted, vocabulary).startsWith("package com.Acme.docs;\n"), content(emitted, vocabulary));
+        assertTrue(content(emitted, actionsRefs).startsWith("package com.Acme.docs;\n"),
+                content(emitted, actionsRefs));
 
         List<Path> files = new ArrayList<>(SourceFiles.write(sources, UPPER_CASE_PACKAGE));
         files.addAll(SourceFiles.write(Folder.USAGE.in(directory), Map.of(new TypeName("use.AcmeUsage"), """

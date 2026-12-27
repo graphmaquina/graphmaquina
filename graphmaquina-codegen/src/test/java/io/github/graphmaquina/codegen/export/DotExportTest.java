@@ -224,17 +224,20 @@ class DotExportTest {
         assertFalse(Files.exists(diagrams()));
     }
 
+    /** The simple name of the companion of every top-level machine {@code Things}. */
+    private static final SimpleName THINGS_RUNTIME = new SimpleName("ThingsRuntime");
+
     /** The machines the tests publish, each with the companion its package declares for it. */
     @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
     private enum Published {
 
-        THINGS(new PackageName("p"), new TypeName("p.Things"), new SimpleName("ThingsRuntime")),
-        THINGS_OF_ANOTHER_PACKAGE(new PackageName("q"), new TypeName("q.Things"), new SimpleName("ThingsRuntime")),
+        THINGS(new PackageName("p"), new TypeName("p.Things"), THINGS_RUNTIME),
+        THINGS_OF_ANOTHER_PACKAGE(new PackageName("q"), new TypeName("q.Things"), THINGS_RUNTIME),
         BROKEN(new PackageName("q"), new TypeName("q.Broken"), new SimpleName("BrokenRuntime")),
         /** A machine declared by a type whose name folds to that of the package {@code p.outer}. */
         NESTED_THINGS(new PackageName("p"), new TypeName("p.Outer.Things"), new SimpleName("OuterThingsRuntime")),
         THINGS_OF_A_FOLDED_PACKAGE(new PackageName("p.outer"), new TypeName("p.outer.Things"),
-                new SimpleName("ThingsRuntime"));
+                THINGS_RUNTIME);
 
         private final PackageName packageName;
         private final TypeName facade;
@@ -274,7 +277,7 @@ class DotExportTest {
             return new GraphDescriptor(facade, packageName, new RenderedType(packageName + ".Thing"),
                     new TypeName(packageName + ".Status"), List.of(Fx.NEW, Fx.DONE),
                     new TypeName(packageName + ".Change"), List.of(new TransitionName("FINISH")), List.of(),
-                    new SourceLocation(SourcePath.of(SourceFiles.source(Folder.SRC.in(Path.of("")), facade)), 1, 1));
+                    new SourceLocation(new SourcePath("src/" + facade + ".java"), 1, 1));
         }
     }
 

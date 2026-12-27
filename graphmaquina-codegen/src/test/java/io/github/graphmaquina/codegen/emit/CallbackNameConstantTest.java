@@ -47,6 +47,7 @@ class CallbackNameConstantTest {
     private static final MemberName NAME = new MemberName("NAME");
     /** The constant of the guard, in a symbol of several roles. */
     private static final MemberName GUARD_NAME = new MemberName("GUARD_NAME");
+    private static final MemberName ACTION_NAME = new MemberName("ACTION_NAME");
     /** The guard of {@link #APPROVED}, and the symbol type exported for it. */
     private static final MemberName APPROVED_MEMBER = new MemberName("approved");
     private static final SimpleName APPROVED_SYMBOL = new SimpleName("Approved");
@@ -107,7 +108,7 @@ class CallbackNameConstantTest {
             """), APPROVED_SYMBOL);
 
         assertTrue(body.contains(constant(NameType.GUARD, GUARD_NAME, APPROVED_MEMBER)), body);
-        assertFalse(body.contains(new MemberName("ACTION_NAME").value()), body);
+        assertFalse(body.contains(ACTION_NAME.value()), body);
         assertFalse(body.contains(" NAME ="), body);
     }
 

@@ -402,11 +402,12 @@ class ExportDeclarationsTest {
         assertEquals(List.of(new TypeName("fx.OrderRefs.URL")),
                 symbols.stream().map(SymbolDescriptor::qualifiedName).toList());
         SymbolDescriptor url = symbols.get(0);
-        assertEquals(new MemberName("URL"), url.member());
+        MemberName urlName = new MemberName("URL");
+        assertEquals(urlName, url.member());
         assertEquals(Set.of(SymbolKind.PROPERTY), url.kinds());
         assertEquals(List.of(), url.candidates());
         assertEquals(
-                new PropertyDescriptor(Fx.ORDER, new MemberName("URL"), new MemberName("getURL"), true, url.origin()),
+                new PropertyDescriptor(Fx.ORDER, urlName, new MemberName("getURL"), true, url.origin()),
                 url.property().orElseThrow());
     }
 

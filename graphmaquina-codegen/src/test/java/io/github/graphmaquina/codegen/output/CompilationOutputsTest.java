@@ -143,9 +143,10 @@ class CompilationOutputsTest {
         assertFalse(Files.exists(OutputFile.PUBLISHED_INDEX.in(classesOutput)));
         assertFalse(Files.exists(OutputFile.PENDING_INDEX.in(classesOutput)));
         assertFalse(Files.exists(Folder.METADATA.in(classesOutput).getParent()));
-        for (RelativePath binary : retired) {
-            assertFalse(Files.exists(binary.under(classesOutput)), binary::value);
-        }
+        assertFalse(Files.exists(classesOutput.resolve("fx/OldGraph$Transition.class")));
+        assertFalse(Files.exists(classesOutput.resolve("fx/OldGraph$Transitions.class")));
+        assertFalse(Files.exists(classesOutput.resolve("fx/OldGraph$Policy.class")));
+        assertFalse(Files.exists(classesOutput.resolve("fx/OldGraph$Policies.class")));
         assertFalse(Files.exists(UnitFiles.COMPANION_SOURCE.under(processorSourcesOutput)));
         assertArrayEquals(manualBytes, Files.readAllBytes(manualClass));
         assertArrayEquals(manualBytes, Files.readAllBytes(userClass));

@@ -12,7 +12,8 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
 /**
- * The names that the fixtures of package {@code fx} share. These types exist only in the sources a test writes and in
+ * The names that the fixtures of package {@code fx} share: its types, their files, their states and transitions, and
+ * the compilations and the tool version that go with them. These types exist only in the sources a test writes and in
  * what is generated for them, so no class of the test JVM names them: each is written here once, as the name it is, so
  * that a state where a transition goes, or a misspelled type, does not compile.
  */

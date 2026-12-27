@@ -18,7 +18,6 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import javax.lang.model.element.TypeElement;
@@ -49,11 +48,13 @@ class TypeUsesTest {
 
     @Test
     void readsAPrimitiveWithoutItsAnnotations() throws IOException {
-        for (TypeKind kind : List.of(TypeKind.BOOLEAN, TypeKind.BYTE, TypeKind.SHORT, TypeKind.INT, TypeKind.LONG,
-                TypeKind.CHAR, TypeKind.FLOAT, TypeKind.DOUBLE)) {
-            String keyword = kind.name().toLowerCase(Locale.ROOT);
-            assertReads(keyword, new TypeUse.Primitive(kind), keyword);
-            assertReads("@p.Mark " + keyword, new TypeUse.Primitive(kind), keyword);
+        Map<TypeKind, String> primitives = Map.of(TypeKind.BOOLEAN, "boolean", TypeKind.BYTE, "byte",
+                TypeKind.SHORT, "short", TypeKind.INT, "int", TypeKind.LONG, "long", TypeKind.CHAR, "char",
+                TypeKind.FLOAT, "float", TypeKind.DOUBLE, "double");
+        for (Map.Entry<TypeKind, String> primitive : primitives.entrySet()) {
+            TypeUse.Primitive use = new TypeUse.Primitive(primitive.getKey());
+            assertReads(primitive.getValue(), use, primitive.getValue());
+            assertReads("@p.Mark " + primitive.getValue(), use, primitive.getValue());
         }
     }
 
