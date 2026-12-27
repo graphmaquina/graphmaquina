@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.name.TransitionName;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -50,11 +51,11 @@ class CompanionEncodingTest {
         Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(sources, LATIN_1));
 
         assertTrue(result.success(), result.describe());
-        List<String> identifiers = new ArrayList<>();
+        List<TransitionName> identifiers = new ArrayList<>();
         for (TransitionSpec<Object, ?, ?> transition : graph(result).transitions()) {
-            identifiers.add(transition.transition().name());
+            identifiers.add(TransitionName.of(transition.transition()));
         }
-        assertEquals(List.of("PUBLISH_\u03a9"), identifiers);
+        assertEquals(List.of(new TransitionName("PUBLISH_\u03a9")), identifiers);
     }
 
     /** No encoding represents an unpaired surrogate, not even UTF-8, so it is escaped in every build. */

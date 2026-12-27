@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import static io.github.graphmaquina.processor.FixtureSources.replaced;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -88,7 +89,7 @@ class CommitHookTest {
     void deliversTheContextAfterAnAsynchronousActionCommits() throws Exception {
         Map<TypeName, String> sources = fixture(HookParameters.CONTEXT,
                 "calls.add(context.to() + \":\" + context.kind() + \":\" + context.isTerminal());");
-        sources.put(FxTypes.DOC_ACTIONS, edit(sources.get(FxTypes.DOC_ACTIONS),
+        sources.put(FxTypes.DOC_ACTIONS, replaced(sources.get(FxTypes.DOC_ACTIONS),
                 "public ActionOutcome publish(TransitionContext<Doc, DocStatus, DocTransition> context) {"
                         + " return ActionOutcome.ok(); }",
                 "public java.util.concurrent.CompletionStage<ActionOutcome> publish("
@@ -120,7 +121,7 @@ class CommitHookTest {
     @Test
     void rejectsAnAmbiguousFamilyWithBothMarkedSignatures() {
         Map<TypeName, String> sources = fixture(HookParameters.CONTEXT, "");
-        sources.put(FxTypes.DOC_ACTIONS, edit(sources.get(FxTypes.DOC_ACTIONS), Fixtures.HOST_DECLARATION, """
+        sources.put(FxTypes.DOC_ACTIONS, replaced(sources.get(FxTypes.DOC_ACTIONS), Fixtures.HOST_DECLARATION, """
                 public final class DocActions {
                     @GraphHook public void notified(Doc doc) { }
                 """));
@@ -133,11 +134,11 @@ class CommitHookTest {
     void resolvesAnInheritedGenericHookAgainstItsConcreteHost() throws Exception {
         Map<TypeName, String> sources = fixture(HookParameters.CONTEXT, RECORDS_THE_DESTINATION);
         String base = sources.get(FxTypes.DOC_ACTIONS);
-        base = edit(base, Fixtures.HOST_DECLARATION,
+        base = replaced(base, Fixtures.HOST_DECLARATION,
                 "public class BaseActions<E, S extends Enum<S>, T extends Enum<T>> {");
-        base = edit(base, "TransitionContext<Doc, DocStatus, DocTransition>", "TransitionContext<E, S, T>");
-        base = edit(base, "Doc doc", "E doc");
-        base = edit(base, "CommitContext<DocStatus, DocTransition>", "CommitContext<S, T>");
+        base = replaced(base, "TransitionContext<Doc, DocStatus, DocTransition>", "TransitionContext<E, S, T>");
+        base = replaced(base, "Doc doc", "E doc");
+        base = replaced(base, "CommitContext<DocStatus, DocTransition>", "CommitContext<S, T>");
         sources.put(FxTypes.BASE_ACTIONS, base);
         sources.put(FxTypes.DOC_ACTIONS, """
                 package fx;
@@ -153,10 +154,10 @@ class CommitHookTest {
     void invokesAStaticHook() throws Exception {
         Map<TypeName, String> sources = fixture(HookParameters.CONTEXT, RECORDS_THE_DESTINATION);
         String host = sources.get(FxTypes.DOC_ACTIONS);
-        host = edit(host, "public final List", "public static final List");
-        host = edit(host, "public void notified", "public static void notified");
+        host = replaced(host, "public final List", "public static final List");
+        host = replaced(host, "public void notified", "public static void notified");
         sources.put(FxTypes.DOC_ACTIONS, host);
-        sources.put(PROBE_NAME, edit(sources.get(PROBE_NAME), "actions.calls", "DocActions.calls"));
+        sources.put(PROBE_NAME, replaced(sources.get(PROBE_NAME), "actions.calls", "DocActions.calls"));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
         assertEquals("[REVIEW, PUBLISHED]", result.run(PROBE_NAME));
@@ -189,22 +190,14 @@ class CommitHookTest {
     @Test
     void rejectsNonVoidAndExtraParametersAtExport() {
         Map<TypeName, String> nonVoid = fixture(HookParameters.CONTEXT, "return true;");
-        nonVoid.put(FxTypes.DOC_ACTIONS, edit(nonVoid.get(FxTypes.DOC_ACTIONS), "void notified", "boolean notified"));
+        nonVoid.put(FxTypes.DOC_ACTIONS,
+                replaced(nonVoid.get(FxTypes.DOC_ACTIONS), "void notified", "boolean notified"));
         Compilation.Result returned = Compilation.compileTyped(nonVoid);
         assertFalse(returned.success(), returned.describe());
         assertTrue(returned.hasError(DiagnosticCode.SG604), returned.describe());
         Compilation.Result extra = Compilation.compileTyped(fixture(HookParameters.CONTEXT_AND_ANOTHER, ""));
         assertFalse(extra.success(), extra.describe());
         assertTrue(extra.hasError(DiagnosticCode.SG604), extra.describe());
-    }
-
-    /**
-     * Rewrites a fixture source and fails when the text to replace is no longer there, instead of silently testing
-     * something else.
-     */
-    private static String edit(String source, String target, String replacement) {
-        assertTrue(source.contains(target), "fixture no longer contains: " + target);
-        return source.replace(target, replacement);
     }
 
     private static Map<TypeName, String> fixture(HookParameters parameters, String body) {

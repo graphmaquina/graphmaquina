@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.ModuleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -14,6 +15,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 /** A compilation that is a named module and reads, with {@code --add-reads}, the machines its class path publishes. */
 class ModularConsumerTest {
+
+    private static final ModuleName CONSUMER = new ModuleName("consumer");
 
     @TempDir
     Path directory;
@@ -28,11 +31,11 @@ class ModularConsumerTest {
         Path jar = PublishedJars.publish(producer(), directory.resolve(PublishedJars.PRODUCER),
                 UnaryOperator.identity());
         Map<TypeName, String> consumer = TypedFixtures.minimal();
-        consumer.put(new TypeName("module-info"), "module consumer { requires java.compiler; }\n");
+        consumer.put(new TypeName("module-info"), "module " + CONSUMER + " { requires java.compiler; }\n");
         consumer.put(new TypeName("shop.Own"), "package shop;\npublic final class Own { }\n");
 
         Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(consumer, List.of(jar)),
-                List.of("--add-reads", "consumer=ALL-UNNAMED"));
+                List.of("--add-reads", CONSUMER + "=ALL-UNNAMED"));
 
         assertTrue(result.success(), result.describe());
         assertTrue(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
