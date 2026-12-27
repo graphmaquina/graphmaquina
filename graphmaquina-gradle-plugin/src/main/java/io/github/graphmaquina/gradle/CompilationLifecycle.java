@@ -327,15 +327,19 @@ public final class CompilationLifecycle {
                 Optional<ProcessingArgument> processing) {
             Optional<ProcessingMode> mode = processing.flatMap(ProcessingArgument::mode);
             if (mode.equals(Optional.of(ProcessingMode.ONLY))) {
-                throw cannotRun(compilation, ProcessingMode.ONLY + ": javac would run the annotation processors and"
-                        + " write no class, so the completion step would find nothing to publish. Remove "
-                        + ProcessingMode.ONLY + " from the compiler arguments of " + compilation + ".");
+                throw cannotProcess(compilation, ProcessingMode.ONLY, "run the annotation processors and write no"
+                        + " class, so the completion step would find nothing to publish");
             }
             if (mode.equals(Optional.of(ProcessingMode.NONE))) {
-                throw cannotRun(compilation, ProcessingMode.NONE + ": javac would run no annotation processor, so the"
-                        + " StateGraph processor would write no index for the completion step to publish. Remove "
-                        + ProcessingMode.NONE + " from the compiler arguments of " + compilation + ".");
+                throw cannotProcess(compilation, ProcessingMode.NONE, "run no annotation processor, so the StateGraph"
+                        + " processor would write no index for the completion step to publish");
             }
+        }
+
+        /** The refusal of a compilation given {@code mode}, with which javac would do what {@code consequence} says. */
+        private static GradleException cannotProcess(Task compilation, ProcessingMode mode, String consequence) {
+            return cannotRun(compilation, mode + ": javac would " + consequence + ". Remove " + mode
+                    + " from the compiler arguments of " + compilation + ".");
         }
 
         /**
