@@ -39,6 +39,11 @@ final class GivenReasons {
     static final String ADAPTER_BUG = "adapter bug";
     static final String ENTRY_REFUSED = "the ledger refused the entry";
     static final String AUDIT_DOWN = "the audit is down";
+    static final String OBSERVER_FAILED = "observer failed";
+    static final String OBSERVER_INVARIANT = "observer invariant";
+    static final String WARNING_BACKEND_FAILED = "warning backend failed";
+    static final String SHIP_FAILED = "ship failed";
+    static final String COLLECTION_UNREADABLE = "the collection cannot be read";
 
     private GivenReasons() { }
 }

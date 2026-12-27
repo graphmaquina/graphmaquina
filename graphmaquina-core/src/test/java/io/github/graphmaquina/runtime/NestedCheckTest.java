@@ -106,6 +106,9 @@ class NestedCheckTest {
         public String toString() { return "Folder#" + id; }
     }
 
+    /** The policy of an open folder. */
+    private static final String OPEN_FOLDER = "an open folder files its doc";
+
     /**
      * The doc machine of a registry of its own, whose SUBMIT and DISCARD edges {@code submit} and {@code discard}
      * shape.
@@ -169,7 +172,7 @@ class NestedCheckTest {
         GraphDefinition<Doc, DocStatus, DocTransition> children = docs(submit);
         GraphBuilder<Folder, FolderStatus, FolderTransition> graph = StateGraph.define(FOLDERS)
                 .initial(FolderStatus.OPEN).terminal(FolderStatus.CLOSED)
-                .statePolicy(FolderStatus.OPEN, "an open folder files its doc")
+                .statePolicy(FolderStatus.OPEN, OPEN_FOLDER)
                 .statePolicy(FolderStatus.FILING, "a filing folder is abandoned, or closes once its doc is archived")
                 .transition(FolderTransition.FILE, FolderStatus.OPEN, FolderStatus.FILING).endTransition();
         graph = abandon.apply(graph.transition(FolderTransition.ABANDON, FolderStatus.FILING, FolderStatus.CLOSED))
@@ -747,7 +750,7 @@ class NestedCheckTest {
     private static GraphDefinition<Folder, FolderStatus, FolderTransition> keepingFolders(
             AtomicReference<PeerView<Doc, DocStatus, DocTransition>> kept) {
         return StateGraph.define(FOLDERS).initial(FolderStatus.OPEN).terminal(FolderStatus.CLOSED)
-                .statePolicy(FolderStatus.OPEN, "an open folder files its doc")
+                .statePolicy(FolderStatus.OPEN, OPEN_FOLDER)
                 .statePolicy(FolderStatus.FILING, "a filing folder closes")
                 .transition(FolderTransition.FILE, FolderStatus.OPEN, FolderStatus.FILING).endTransition()
                 .transition(FolderTransition.CLOSE, FolderStatus.FILING, FolderStatus.CLOSED).endTransition()

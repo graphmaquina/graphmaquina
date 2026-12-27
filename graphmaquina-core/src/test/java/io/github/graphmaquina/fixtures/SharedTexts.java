@@ -92,6 +92,9 @@ public final class SharedTexts {
     /** What the library says of a draft that the commit found published. */
     public static final String DRAFT_FOUND_PUBLISHED = "expected DRAFT but is PUBLISHED";
 
+    /** What the failure of the service that a guard asks says. */
+    public static final String KYC_UNAVAILABLE = "kyc unavailable";
+
     private SharedTexts() { }
 
     /** What the library prints for a value whose {@code toString()} throws a {@code thrown}. */

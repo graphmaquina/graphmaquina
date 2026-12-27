@@ -13,6 +13,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.KYC_UNAVAILABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -48,7 +49,7 @@ import org.junit.jupiter.api.Test;
  */
 class GuardFailureAccessorTest {
 
-    private static final RuntimeException KYC_DOWN = new IllegalStateException("kyc unavailable");
+    private static final RuntimeException KYC_DOWN = new IllegalStateException(KYC_UNAVAILABLE);
 
     private static StateMachine<Doc, DocStatus, DocTransition> machine(
             UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> submit) {

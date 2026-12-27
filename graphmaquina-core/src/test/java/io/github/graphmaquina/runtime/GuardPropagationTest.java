@@ -14,6 +14,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.KYC_UNAVAILABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -64,7 +65,7 @@ class GuardPropagationTest {
         }
     }
 
-    private static final KycUnavailable DOWN = new KycUnavailable("kyc unavailable");
+    private static final KycUnavailable DOWN = new KycUnavailable(KYC_UNAVAILABLE);
 
     private static final List<Class<? extends Throwable>> PROPAGATES = List.of(KycUnavailable.class);
 
