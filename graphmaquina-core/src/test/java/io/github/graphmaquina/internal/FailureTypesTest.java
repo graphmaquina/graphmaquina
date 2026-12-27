@@ -105,7 +105,7 @@ class FailureTypesTest {
         assertEquals("shop.Declined is not a failure kind; a failure kind is a named final class or record that"
                 + " implements FailureKind and is not an interface, an enum, a local or anonymous class, or a"
                 + " Throwable",
-                FailureTypes.describeInvalidKind("shop.Declined"));
+                FailureTypes.describeInvalidKind(new FailureKindName("shop.Declined")));
         assertEquals(open.getMessage(), FailureTypes.invalidKindMessage(OpenKind.class));
         assertThrows(NullPointerException.class, () -> FailureTypes.isValidKind(null));
         assertThrows(NullPointerException.class, () -> FailureTypes.invalidKindMessage(null));

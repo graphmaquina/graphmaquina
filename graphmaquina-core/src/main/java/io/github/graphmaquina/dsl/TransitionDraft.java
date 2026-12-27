@@ -13,9 +13,11 @@ import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.internal.DiagnosticMessages;
+import io.github.graphmaquina.internal.FailureKindName;
 import io.github.graphmaquina.internal.FailureTypes;
 import io.github.graphmaquina.internal.ListArgument;
 import io.github.graphmaquina.internal.Subject;
+import io.github.graphmaquina.internal.ThrowableName;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
@@ -548,19 +550,19 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
                 }
             } else if (repeatedKinds.add(kind)) {
                 problems.add(DiagnosticCode.SG304, fromIndex, idIndex,
-                        edge + ": " + FailureTypes.describeRepeatedKind(kind.getName()));
+                        edge + ": " + FailureTypes.describeRepeatedKind(FailureKindName.of(kind)));
                 valid = false;
             }
             for (Class<? extends Throwable> type : recovery.failsOn()) {
                 if (FailureTypes.isForbiddenThrowable(type)) {
                     problems.add(DiagnosticCode.SG302, fromIndex, idIndex, edge + ": "
-                            + FailureTypes.describeForbiddenRecovery(kind.getName(),
-                                    TransitionName.of(recovery.transition()), type.getName()));
+                            + FailureTypes.describeForbiddenRecovery(FailureKindName.of(kind),
+                                    TransitionName.of(recovery.transition()), ThrowableName.of(type)));
                     valid = false;
                 }
                 if ((!declared.add(type) || failsOnTypes.contains(type)) && repeatedTypes.add(type)) {
                     problems.add(DiagnosticCode.SG304, fromIndex, idIndex, edge + ": "
-                            + FailureTypes.describeRepeatedThrowable(type.getName()));
+                            + FailureTypes.describeRepeatedThrowable(ThrowableName.of(type)));
                     valid = false;
                 }
             }

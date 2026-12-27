@@ -13,8 +13,10 @@ import io.github.graphmaquina.codegen.source.MachineHeaders;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.dsl.MachineOutlineValidator;
 import io.github.graphmaquina.error.InvalidGraphException;
+import io.github.graphmaquina.internal.FailureKindName;
 import io.github.graphmaquina.internal.FailureTypes;
 import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.internal.ThrowableName;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
@@ -361,7 +363,7 @@ final class StructuralChecks {
         List<TypeMirror> repeatedKinds = new ArrayList<>();
         List<ThrowableOccurrence> occurrences = new ArrayList<>();
         for (RecoveryModel recovery : recoveries) {
-            String kind = binaryName(recovery.kind());
+            FailureKindName kind = new FailureKindName(binaryName(recovery.kind()));
             DiagnosticAnchor kindAnchor = DiagnosticAnchor.of(element, recovery.annotation(), recovery.kindValue());
             if (!contains(kinds, recovery.kind()) && !isFailureKind(recovery.kind())) {
                 kindAnchor.report(diagnostics, DiagnosticCode.SG303, FailureTypes.describeInvalidKind(kind));
@@ -374,7 +376,7 @@ final class StructuralChecks {
                         recovery.failsOnValues().get(at));
                 if (isForbiddenFailsOn(type)) {
                     anchor.report(diagnostics, DiagnosticCode.SG302, FailureTypes.describeForbiddenRecovery(kind,
-                            recovery.transition(), binaryName(type)));
+                            recovery.transition(), new ThrowableName(binaryName(type))));
                 }
                 occurrences.add(new ThrowableOccurrence(type, anchor, diagnostics.sourceStart(anchor)));
             }
@@ -395,7 +397,7 @@ final class StructuralChecks {
         List<TypeMirror> repeatedTypes = new ArrayList<>();
         for (ThrowableOccurrence occurrence : occurrences) {
             repeated(occurrence.type(), types, repeatedTypes, occurrence.anchor(),
-                    FailureTypes.describeRepeatedThrowable(binaryName(occurrence.type())));
+                    FailureTypes.describeRepeatedThrowable(new ThrowableName(binaryName(occurrence.type()))));
         }
     }
 
