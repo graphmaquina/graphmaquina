@@ -1,6 +1,8 @@
 package io.github.graphmaquina.maven;
 
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.maven.Coordinates.ArtifactId;
+import io.github.graphmaquina.maven.Coordinates.GroupId;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -18,7 +20,6 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 import static io.github.graphmaquina.maven.MavenFixture.EXPORTS;
-import static io.github.graphmaquina.maven.MavenFixture.requireProperty;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -38,11 +39,14 @@ class CrossModuleIntegrationTest {
      */
     private static final String BOTH_SCENARIOS = "CONFIRMED CAPTURED / PAID SHIPPED";
 
+    /** The program that runs both scenarios. */
+    private static final ClassName SCENARIO = new ClassName("app.Scenario");
+
     /** The packages of the producer, which no source of the consumer of its installed jar may lie in. */
     private static final List<String> PRODUCER_PACKAGES = List.of("pay", "stock");
 
     /** The file repository the Gradle build published every StateGraph artifact of this version to. */
-    private final Path fixtureRepository = Path.of(requireProperty("graphmaquina.fixtureRepository"));
+    private final Path fixtureRepository = BuildProperty.FIXTURE_REPOSITORY.path();
 
     @TempDir
     Path tempDirectory;
@@ -56,14 +60,13 @@ class CrossModuleIntegrationTest {
     void anInstalledProducerAndAnIndependentConsumerRunBothScenarios() throws IOException {
         installProducer();
         MavenFixture consumer = MavenFixture.consumer(tempDirectory, fixtureRepository);
-        consumer.writeSources(MavenFixture.crossModuleSources("consumer"));
+        consumer.writeSources(MavenFixture.crossModuleSources(CrossModuleSide.CONSUMER));
 
-        MavenResult result = consumer.run("package");
+        MavenResult result = consumer.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
         assertEquals(List.of(), producerSourcesIn(consumer.projectDirectory()));
-        String printed = consumer.runMain("app.Scenario",
-                List.of(MavenFixture.installedJar("fx.build", "fixture", "1.0.0")));
+        String printed = consumer.runMain(SCENARIO, List.of(installedProducer()));
         assertTrue(printsBothScenarios(printed), printed);
     }
 
@@ -77,10 +80,10 @@ class CrossModuleIntegrationTest {
         MavenFixture parent = MavenFixture.project(tempDirectory, fixtureRepository, Map.of());
         MavenFixture consumer = parent.reactor();
 
-        MavenResult result = parent.run("package");
+        MavenResult result = parent.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
-        String printed = consumer.runMain("app.Scenario",
+        String printed = consumer.runMain(SCENARIO,
                 List.of(parent.projectDirectory().resolve("producer/target/classes")));
         assertTrue(printsBothScenarios(printed), printed);
     }
@@ -94,14 +97,14 @@ class CrossModuleIntegrationTest {
     @Test
     void anInstalledProducerWithoutItsIndexIsRefusedNamingTheJar() throws IOException {
         installProducer();
-        Path installed = MavenFixture.installedJar("fx.build", "fixture", "1.0.0");
+        Path installed = installedProducer();
         byte[] original = Files.readAllBytes(installed);
         MavenResult result;
         try {
             Files.write(installed, withoutIndex(installed));
             MavenFixture consumer = MavenFixture.consumer(tempDirectory, fixtureRepository);
-            consumer.writeSources(MavenFixture.crossModuleSources("consumer"));
-            result = consumer.run("package");
+            consumer.writeSources(MavenFixture.crossModuleSources(CrossModuleSide.CONSUMER));
+            result = consumer.run(MavenPhase.PACKAGE);
         } finally {
             Files.write(installed, original);
         }
@@ -119,14 +122,14 @@ class CrossModuleIntegrationTest {
     @Test
     void anInstalledProducerOfAnotherToolVersionIsListedAsRefused() throws IOException {
         installProducer();
-        Path installed = MavenFixture.installedJar("fx.build", "fixture", "1.0.0");
+        Path installed = installedProducer();
         byte[] original = Files.readAllBytes(installed);
         MavenResult result;
         try {
             Files.write(installed, withToolVersion(installed, "0.0.1"));
             MavenFixture consumer = MavenFixture.consumer(tempDirectory, fixtureRepository);
-            consumer.writeSources(MavenFixture.crossModuleSources("consumer"));
-            result = consumer.run("graphmaquina:list-exports");
+            consumer.writeSources(MavenFixture.crossModuleSources(CrossModuleSide.CONSUMER));
+            result = consumer.run(StateGraphGoal.LIST_EXPORTS.byPrefix());
         } finally {
             Files.write(installed, original);
         }
@@ -143,10 +146,15 @@ class CrossModuleIntegrationTest {
      */
     private void installProducer() throws IOException {
         MavenFixture producer = MavenFixture.project(tempDirectory, fixtureRepository,
-                MavenFixture.crossModuleSources("producer"));
-        MavenResult result = producer.run("install");
+                MavenFixture.crossModuleSources(CrossModuleSide.PRODUCER));
+        MavenResult result = producer.run(MavenPhase.INSTALL);
         assertEquals(0, result.exitCode(), result.output());
         assertTrue(producer.jarContains(EXPORTS));
+    }
+
+    /** The jar {@link #installProducer} installed. */
+    private static Path installedProducer() {
+        return MavenFixture.installedJar(new Coordinates(new GroupId("fx.build"), new ArtifactId("fixture")), "1.0.0");
     }
 
     /** Whether {@code output} holds the line of both scenarios, as a whole line. */
@@ -178,7 +186,8 @@ class CrossModuleIntegrationTest {
                     String index = new String(read, StandardCharsets.UTF_8);
                     String versioned = index.replaceFirst("\"toolVersion\"\\s*:\\s*\"[^\"]*\"",
                             "\"toolVersion\": \"" + version + "\"");
-                    out.write(EXPORTS.equals(entry.getName()) ? versioned.getBytes(StandardCharsets.UTF_8) : read);
+                    out.write(EXPORTS.value().equals(entry.getName())
+                            ? versioned.getBytes(StandardCharsets.UTF_8) : read);
                 }
                 out.closeEntry();
             }
@@ -191,7 +200,8 @@ class CrossModuleIntegrationTest {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipFile source = new ZipFile(jar.toFile(), StandardCharsets.UTF_8);
                 ZipOutputStream out = new ZipOutputStream(bytes, StandardCharsets.UTF_8)) {
-            for (ZipEntry entry : source.stream().filter((ZipEntry kept) -> !EXPORTS.equals(kept.getName())).toList()) {
+            for (ZipEntry entry : source.stream()
+                    .filter((ZipEntry kept) -> !EXPORTS.value().equals(kept.getName())).toList()) {
                 out.putNextEntry(new ZipEntry(entry.getName()));
                 try (InputStream content = source.getInputStream(entry)) {
                     content.transferTo(out);

@@ -1,6 +1,8 @@
 package io.github.graphmaquina.maven;
 
 import com.google.gson.Gson;
+import io.github.graphmaquina.maven.Coordinates.ArtifactId;
+import io.github.graphmaquina.maven.Coordinates.GroupId;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
@@ -20,16 +22,14 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
+import java.util.stream.Stream;
 
 import static io.github.graphmaquina.maven.BuildAssertions.assertBuildPublishesTheSameIndex;
 import static io.github.graphmaquina.maven.BuildAssertions.assertNothingWasRetired;
 import static io.github.graphmaquina.maven.BuildAssertions.assertNothingWasRetiredOrPublished;
 import static io.github.graphmaquina.maven.BuildAssertions.assertRefusedBeforeAnythingIsRetired;
 import static io.github.graphmaquina.maven.MavenFixture.MAIN_EXPORTS;
-import static io.github.graphmaquina.maven.MavenFixture.arguments;
-import static io.github.graphmaquina.maven.MavenFixture.fakeJdk;
 import static io.github.graphmaquina.maven.MavenFixture.graphmaquinaVersion;
-import static io.github.graphmaquina.maven.MavenFixture.requireProperty;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -45,6 +45,13 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  */
 class MavenProcessorPathTest {
 
+    /** The artifact of the StateGraph annotation processor. */
+    private static final ArtifactId PROCESSOR_ARTIFACT = new ArtifactId("graphmaquina-processor");
+
+    /** The artifact of Lombok, which the processor path of the fixture POM holds too. */
+    private static final Coordinates LOMBOK =
+            new Coordinates(new GroupId("org.projectlombok"), new ArtifactId("lombok"));
+
     /** The two annotation processors Lombok registers, as a {@code -processor} list names them. */
     private static final List<String> LOMBOK_PROCESSORS = List.of(
             "lombok.launch.AnnotationProcessorHider$AnnotationProcessor",
@@ -52,6 +59,35 @@ class MavenProcessorPathTest {
 
     /** The StateGraph annotation processor, as a {@code -processor} list names it. */
     private static final String STATEGRAPH_PROCESSOR = "io.github.graphmaquina.processor.StateGraphProcessor";
+
+    /** The names of {@link #LOMBOK_PROCESSORS}, as one {@code -processor} list. */
+    private static final String LOMBOK_ONLY = String.join(",", LOMBOK_PROCESSORS);
+
+    /** The two of Lombok, then the one of StateGraph. */
+    private static final List<String> ALL_PROCESSORS =
+            Stream.concat(LOMBOK_PROCESSORS.stream(), Stream.of(STATEGRAPH_PROCESSOR)).toList();
+
+    /** The names of {@link #ALL_PROCESSORS}, as one {@code -processor} list. */
+    private static final String ALL_LISTED = String.join(",", ALL_PROCESSORS);
+
+    /** The StateGraph annotation processor on the processor path of the fixture POM, on lines of its own. */
+    private static final PomPlace STATEGRAPH_PATH = new PomPlace("""
+                            <path>
+                              <groupId>io.github.graphmaquina</groupId>
+                              <artifactId>graphmaquina-processor</artifactId>
+                              <version>${graphmaquina.version}</version>
+                            </path>
+                """);
+
+    /** The StateGraph annotation processor, as {@link #processorAsDependency} declares it a dependency. */
+    private static final String STATEGRAPH_DEPENDENCY = """
+                    <dependency>
+                      <groupId>io.github.graphmaquina</groupId>
+                      <artifactId>graphmaquina-processor</artifactId>
+                      <version>${graphmaquina.version}</version>
+                      <scope>provided</scope>
+                    </dependency>
+                """;
 
     /** The processor path of the fixture POM, as {@code it/basic/pom.xml} spells it, Lombok first. */
     private static final String PROCESSOR_PATHS = """
@@ -71,7 +107,7 @@ class MavenProcessorPathTest {
             """.strip();
 
     /** The file repository the Gradle build published every StateGraph artifact of this version to. */
-    private final Path fixtureRepository = Path.of(requireProperty("graphmaquina.fixtureRepository"));
+    private final Path fixtureRepository = BuildProperty.FIXTURE_REPOSITORY.path();
 
     @TempDir
     Path tempDirectory;
@@ -86,22 +122,16 @@ class MavenProcessorPathTest {
     void theAnnotationProcessorMustBeOnTheCompilerPath() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
 
-        MavenResult off = fixture.run("-Dmaven.compiler.proc=none", "package");
+        MavenResult off = fixture.run(MavenProperty.COMPILER_PROC.set("none"), MavenPhase.PACKAGE);
 
         assertNotEquals(0, off.exitCode(), off.output());
         assertTrue(off.output().contains("maven.compiler.proc=none switches annotation processing off"),
                 off.output());
         assertNothingWasRetiredOrPublished(fixture);
 
-        fixture.editPom("""
-                            <path>
-                              <groupId>io.github.graphmaquina</groupId>
-                              <artifactId>graphmaquina-processor</artifactId>
-                              <version>${graphmaquina.version}</version>
-                            </path>
-                """, "");
+        fixture.editPom(STATEGRAPH_PATH, "");
 
-        MavenResult missing = fixture.run("package");
+        MavenResult missing = fixture.run(MavenPhase.PACKAGE);
 
         assertNotEquals(0, missing.exitCode(), missing.output());
         assertTrue(missing.output().contains("io.github.graphmaquina:graphmaquina-processor is not on the"
@@ -117,17 +147,11 @@ class MavenProcessorPathTest {
     @Test
     void aMissingProcessorIsRefusedBeforeTheIndexIsRetired() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        fixture.editPom("""
-                            <path>
-                              <groupId>io.github.graphmaquina</groupId>
-                              <artifactId>graphmaquina-processor</artifactId>
-                              <version>${graphmaquina.version}</version>
-                            </path>
-                """, "");
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        fixture.editPom(STATEGRAPH_PATH, "");
 
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertNotEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains("and the preparation that follows would retire the index of the"
@@ -148,12 +172,11 @@ class MavenProcessorPathTest {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
         processorAsDependency(fixture, "<annotationProcessorPaths/>\n          <proc>full</proc>");
 
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
-        assertEquals(List.of("fx.Orders", "fx.ActionsRefs.Approve", "fx.OrderRefs.Id", "fx.OrderRefs.Status"),
-                fixture.localExports());
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
+        assertEquals(SharedDomain.EXPORTS, fixture.localExports());
     }
 
     /**
@@ -168,11 +191,11 @@ class MavenProcessorPathTest {
     void aProcessorOnlyOnTheClassPathIsRefusedWhereJavacWouldNotRunIt() throws IOException {
         assumeTrue(Runtime.version().feature() >= 23, "a javac below 23 runs a processor it finds on the class path");
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
         processorAsDependency(fixture, "");
 
-        MavenResult implicit = fixture.run("package");
+        MavenResult implicit = fixture.run(MavenPhase.PACKAGE);
 
         assertRefusedBeforeAnythingIsRetired(fixture, published, implicit,
                 "io.github.graphmaquina:graphmaquina-processor is only a dependency of this project, and the"
@@ -183,27 +206,25 @@ class MavenProcessorPathTest {
                 "Configure <proc>full</proc> for that execution, or declare the processor in"
                         + " <annotationProcessorPaths> of that execution");
 
-        fixture.editPom("<release>21</release>", "<release>21</release>\n          <proc>full</proc>");
+        fixture.addToPom(PomPlace.RELEASE, "\n          <proc>full</proc>");
 
-        MavenResult full = fixture.run("package");
+        MavenResult full = fixture.run(MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameIndex(fixture, full, published);
 
-        List<String> withStateGraph = new ArrayList<>(LOMBOK_PROCESSORS);
-        withStateGraph.add(STATEGRAPH_PROCESSOR);
-        String list = "<annotationProcessors>" + annotationProcessors(withStateGraph) + "</annotationProcessors>";
-        fixture.editPom("<proc>full</proc>", list);
+        String list = annotationProcessors(ALL_PROCESSORS);
+        fixture.editPom(new PomPlace("<proc>full</proc>"), list);
 
-        MavenResult listed = fixture.run("package");
+        MavenResult listed = fixture.run(MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameIndex(fixture, listed, published);
 
         // A processor path given as a compiler argument requests annotation processing too, and javac then finds the
         // processors on that path alone: Lombok, then the StateGraph processor with what it runs on.
-        fixture.editPom(list, "");
-        extraArguments(fixture, List.of(), List.of("-processorpath", processorPath(true)));
+        fixture.editPom(new PomPlace(list), "");
+        extraArguments(fixture, PomArgument.processorPath(processorPath(true)));
 
-        MavenResult path = fixture.run("package");
+        MavenResult path = fixture.run(MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameIndex(fixture, path, published);
     }
@@ -225,49 +246,48 @@ class MavenProcessorPathTest {
     @Test
     void aProcessorPathArgumentIsTheOnlyPlaceJavacLooksForTheProcessor() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
         PathArguments pathArguments = new PathArguments(fixture, published);
         String lombok = processorPath(false);
         String full = processorPath(true);
         processorAsDependency(fixture, "");
 
-        pathArguments.assertRefused(List.of("-processorpath", full, "-processorpath", lombok),
+        pathArguments.assertRefused(List.of(PomArgument.processorPath(full), PomArgument.processorPath(lombok)),
                 "the compiler argument -processorpath " + lombok + " of the default-compile execution of"
                         + " maven-compiler-plugin gives javac the processor path it takes, the only place it then"
                         + " looks for annotation processors, and that path reaches no"
                         + " io/github/graphmaquina/processor/StateGraphProcessor.class");
 
         dropProcessorDependency(fixture);
-        pathArguments.assertBuilds(List.of("-processorpath", lombok, "--processor-path", full));
+        pathArguments.assertBuilds(List.of(PomArgument.processorPath(lombok), PomArgument.longProcessorPath(full)));
 
         leaveLombokOnTheProcessorPaths(fixture);
-        pathArguments.assertBuilds(List.of("--processor-path=" + full));
+        pathArguments.assertBuilds(List.of(PomArgument.joinedProcessorPath(full)));
 
-        String repository = requireProperty("graphmaquina.mavenLocalRepository");
-        pathArguments.assertBuilds(List.of("--processor-path="
-                + full.replace(repository, "${settings.localRepository}")));
-        pathArguments.assertRefused(List.of("--processor-path="
-                + lombok.replace(repository, "${settings.localRepository}")),
+        String repository = BuildProperty.LOCAL_REPOSITORY.value();
+        pathArguments.assertBuilds(List.of(PomArgument.joinedProcessorPath(
+                full.replace(repository, "${settings.localRepository}"))));
+        pathArguments.assertRefused(List.of(PomArgument.joinedProcessorPath(
+                lombok.replace(repository, "${settings.localRepository}"))),
                 "the compiler argument --processor-path=" + lombok + " of the default-compile execution of"
                         + " maven-compiler-plugin gives javac the processor path it takes");
 
-        pathArguments.assertBuilds(List.of("-processorpath",
-                pathingJar(tempDirectory.resolve("pathing.jar"), full).toString()));
+        pathArguments.assertBuilds(List.of(PomArgument.processorPath(
+                pathingJar(tempDirectory.resolve("pathing.jar"), full).toString())));
 
-        Path processorJar = Path.of(repository).resolve("io/github/graphmaquina/graphmaquina-processor/"
-                + graphmaquinaVersion() + "/graphmaquina-processor-" + graphmaquinaVersion() + ".jar");
+        Path processorJar = graphmaquinaJar(PROCESSOR_ARTIFACT);
         Path versionedJar = multiReleaseJar(processorJar, tempDirectory.resolve("versioned processor.jar"), 21);
-        pathArguments.assertBuilds(List.of("-processorpath", full.replace(processorJar.toString(),
-                versionedJar.toString())));
+        pathArguments.assertBuilds(List.of(PomArgument.processorPath(
+                full.replace(processorJar.toString(), versionedJar.toString()))));
 
         // Maven evaluates an argument that is one expression naming an object it does not take for a String to
         // nothing, and leaves it out, so javac takes the argument after it as the processor path.
-        pathArguments.assertRefused(List.of("-processorpath", "${project.file}"),
+        pathArguments.assertRefused(List.of(PomArgument.processorPath("${project.file}")),
                 "the compiler argument -processorpath -Xlint:all,-serial of the default-compile execution of"
                         + " maven-compiler-plugin gives javac the processor path it takes");
 
-        pathArguments.assertRefused(List.of("--processor-module-path", full),
+        pathArguments.assertRefused(List.of(PomArgument.processorModulePath(full)),
                 "the compiler argument --processor-module-path " + full + " of the default-compile execution of"
                         + " maven-compiler-plugin makes javac look for annotation processors on a module path, which"
                         + " StateGraph does not support");
@@ -282,9 +302,9 @@ class MavenProcessorPathTest {
     @Test
     void aProcessorPathPropertySetAfterGenerateIsLeftUnchecked() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        fixture.editPom("<plugins>", "<plugins>" + """
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        fixture.addToPom(new PomPlace("<plugins>"), """
                       <plugin>
                         <groupId>org.codehaus.mojo</groupId>
                         <artifactId>build-helper-maven-plugin</artifactId>
@@ -304,9 +324,9 @@ class MavenProcessorPathTest {
                         </executions>
                       </plugin>
                 """.formatted(processorPath(true)).stripTrailing());
-        extraArguments(fixture, List.of(), List.of("-processorpath", "${late.processor.path}"));
+        extraArguments(fixture, PomArgument.processorPath("${late.processor.path}"));
 
-        MavenResult late = fixture.run("package");
+        MavenResult late = fixture.run(MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameIndex(fixture, late, published);
     }
@@ -320,19 +340,16 @@ class MavenProcessorPathTest {
     @Test
     void aForkedJavacReadsTheProcessorPathForTheReleaseOfItsOwnJdk() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        Path jdk21 = fakeJdk(tempDirectory, "jdk-21", "21");
-        fixture.editPom("<release>21</release>",
-                "<release>21</release><fork>true</fork><executable>" + jdk21.resolve("bin/javac") + "</executable>");
-        Path processorJar = Path.of(requireProperty("graphmaquina.mavenLocalRepository"))
-                .resolve("io/github/graphmaquina/graphmaquina-processor/" + graphmaquinaVersion()
-                        + "/graphmaquina-processor-" + graphmaquinaVersion() + ".jar");
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        JavaHome jdk21 = JavaHome.fakeJdk(tempDirectory.resolve("jdk-21"), "21");
+        fixture.addToPom(PomPlace.RELEASE, "<fork>true</fork><executable>" + jdk21.javac() + "</executable>");
+        Path processorJar = graphmaquinaJar(PROCESSOR_ARTIFACT);
         Path versionedJar = multiReleaseJar(processorJar, tempDirectory.resolve("processor for 22.jar"), 22);
-        extraArguments(fixture, List.of(), List.of("-processorpath",
+        extraArguments(fixture, PomArgument.processorPath(
                 processorPath(true).replace(processorJar.toString(), versionedJar.toString())));
 
-        MavenResult forked = fixture.run("-Dgraphmaquina.javaExecutable=" + jdk21.resolve("bin/java"), "package");
+        MavenResult forked = fixture.run(MavenProperty.JAVA_EXECUTABLE.set(jdk21.java()), MavenPhase.PACKAGE);
 
         assertNotEquals(0, forked.exitCode(), forked.output());
         assertTrue(forked.output().contains("of the default-compile execution of maven-compiler-plugin gives javac"
@@ -352,47 +369,42 @@ class MavenProcessorPathTest {
     @Test
     void aProcessorListWithoutTheStateGraphProcessorIsRefusedBeforeAnythingIsRetired() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        List<String> withStateGraph = new ArrayList<>(LOMBOK_PROCESSORS);
-        withStateGraph.add(STATEGRAPH_PROCESSOR);
-        String lombokOnly = String.join(",", LOMBOK_PROCESSORS);
-        fixture.editPom("<release>21</release>", "<release>21</release>\n          <annotationProcessors/>");
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        fixture.addToPom(PomPlace.RELEASE, "\n          <annotationProcessors/>");
 
-        MavenResult empty = fixture.run("package");
+        MavenResult empty = fixture.run(MavenPhase.PACKAGE);
 
         assertRefusedBeforeAnythingIsRetired(fixture, published, empty,
                 "the <annotationProcessors> of the default-compile execution of maven-compiler-plugin give javac the"
                         + " processor list '', whose name '' is not a valid qualified class name");
 
-        fixture.editPom("<annotationProcessors/>", "<annotationProcessors>" + annotationProcessors(LOMBOK_PROCESSORS)
-                + "</annotationProcessors>");
+        fixture.editPom(new PomPlace("<annotationProcessors/>"), annotationProcessors(LOMBOK_PROCESSORS));
 
-        MavenResult listed = fixture.run("package");
+        MavenResult listed = fixture.run(MavenPhase.PACKAGE);
 
         assertRefusedBeforeAnythingIsRetired(fixture, published, listed,
                 "the <annotationProcessors> of the default-compile execution of maven-compiler-plugin give javac the"
-                        + " processor list '" + lombokOnly + "', which leaves out " + STATEGRAPH_PROCESSOR);
+                        + " processor list '" + LOMBOK_ONLY + "', which leaves out " + STATEGRAPH_PROCESSOR);
 
-        fixture.editPom(annotationProcessors(LOMBOK_PROCESSORS), annotationProcessors(withStateGraph));
+        fixture.editPom(new PomPlace(annotationProcessors(LOMBOK_PROCESSORS)), annotationProcessors(ALL_PROCESSORS));
 
-        MavenResult named = fixture.run("package");
+        MavenResult named = fixture.run(MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameIndex(fixture, named, published);
 
-        fixture.editPom("graphmaquina/main/annotation-manifest.json</arg>",
-                "graphmaquina/main/annotation-manifest.json</arg>\n                <arg>-processor</arg>\n"
-                        + "                <arg>" + lombokOnly + "</arg>");
+        String lombokArgument = PomArgument.elements(PomArgument.processors(LOMBOK_ONLY));
+        fixture.addToPom(PomPlace.manifestArgument(SourceSet.MAIN), lombokArgument);
 
-        MavenResult argument = fixture.run("package");
+        MavenResult argument = fixture.run(MavenPhase.PACKAGE);
 
         assertRefusedBeforeAnythingIsRetired(fixture, published, argument,
                 "the compiler argument -processor of the default-compile execution of maven-compiler-plugin gives"
-                        + " javac the processor list '" + lombokOnly + "', which leaves out " + STATEGRAPH_PROCESSOR);
+                        + " javac the processor list '" + LOMBOK_ONLY + "', which leaves out " + STATEGRAPH_PROCESSOR);
 
-        fixture.editPom("<arg>" + lombokOnly + "</arg>", "<arg>" + String.join(",", withStateGraph) + "</arg>");
+        fixture.editPom(new PomPlace(lombokArgument), PomArgument.elements(PomArgument.processors(ALL_LISTED)));
 
-        MavenResult argumentNamed = fixture.run("package");
+        MavenResult argumentNamed = fixture.run(MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameIndex(fixture, argumentNamed, published);
     }
@@ -409,54 +421,48 @@ class MavenProcessorPathTest {
     @Test
     void aProcessorListIsReadTheWayJavacGetsIt() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        String lombokOnly = String.join(",", LOMBOK_PROCESSORS);
-        fixture.editPom("<release>21</release>", "<release>21</release>\n          <annotationProcessors>"
-                + lombokOnly + "," + STATEGRAPH_PROCESSOR + "</annotationProcessors>");
+        fixture.addToPom(PomPlace.RELEASE, "\n          " + annotationProcessors(ALL_LISTED));
 
-        MavenResult text = fixture.run("package");
+        MavenResult text = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, text.exitCode(), text.output());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        assertTrue(published.contains("fx.Orders"), published::toString);
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        assertTrue(published.contains(SharedDomain.ORDERS), published::toString);
 
-        fixture.editPom("," + STATEGRAPH_PROCESSOR + "</annotationProcessors>", "</annotationProcessors>");
+        fixture.editPom(new PomPlace(annotationProcessors(ALL_LISTED)), annotationProcessors(LOMBOK_ONLY));
 
-        MavenResult textWithout = fixture.run("package");
+        MavenResult textWithout = fixture.run(MavenPhase.PACKAGE);
 
         assertRefusedBeforeAnythingIsRetired(fixture, published, textWithout,
                 "the <annotationProcessors> of the default-compile execution of maven-compiler-plugin give javac the"
-                        + " processor list '" + lombokOnly + "', which leaves out " + STATEGRAPH_PROCESSOR);
+                        + " processor list '" + LOMBOK_ONLY + "', which leaves out " + STATEGRAPH_PROCESSOR);
 
-        fixture.editPom("<annotationProcessors>" + lombokOnly + "</annotationProcessors>",
-                "<annotationProcessors><annotationProcessor>" + lombokOnly + "," + STATEGRAPH_PROCESSOR
-                        + "</annotationProcessor></annotationProcessors>");
+        fixture.editPom(new PomPlace(annotationProcessors(LOMBOK_ONLY)), annotationProcessors(List.of(ALL_LISTED)));
 
-        MavenResult element = fixture.run("package");
+        MavenResult element = fixture.run(MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameIndex(fixture, element, published);
 
-        fixture.editPom("," + STATEGRAPH_PROCESSOR + "</annotationProcessor>", "</annotationProcessor>");
+        fixture.editPom(new PomPlace(annotationProcessors(List.of(ALL_LISTED))),
+                annotationProcessors(List.of(LOMBOK_ONLY)));
 
-        MavenResult elementWithout = fixture.run("package");
+        MavenResult elementWithout = fixture.run(MavenPhase.PACKAGE);
 
         assertRefusedBeforeAnythingIsRetired(fixture, published, elementWithout,
-                "give javac the processor list '" + lombokOnly + "', which leaves out " + STATEGRAPH_PROCESSOR);
+                "give javac the processor list '" + LOMBOK_ONLY + "', which leaves out " + STATEGRAPH_PROCESSOR);
 
-        String trailing = lombokOnly + "," + STATEGRAPH_PROCESSOR + ",";
-        fixture.editPom("<annotationProcessors><annotationProcessor>" + lombokOnly
-                + "</annotationProcessor></annotationProcessors>", "");
-        fixture.editPom("graphmaquina/main/annotation-manifest.json</arg>",
-                "graphmaquina/main/annotation-manifest.json</arg>\n                <arg>-processor</arg>\n"
-                        + "                <arg>" + trailing + "</arg>");
+        String trailing = PomArgument.elements(PomArgument.processors(ALL_LISTED + ","));
+        fixture.editPom(new PomPlace(annotationProcessors(List.of(LOMBOK_ONLY))), "");
+        fixture.addToPom(PomPlace.manifestArgument(SourceSet.MAIN), trailing);
 
-        MavenResult trailingComma = fixture.run("package");
+        MavenResult trailingComma = fixture.run(MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameIndex(fixture, trailingComma, published);
 
         String spaced = LOMBOK_PROCESSORS.get(0) + ", " + STATEGRAPH_PROCESSOR;
-        fixture.editPom("<arg>" + trailing + "</arg>", "<arg>" + spaced + "</arg>");
+        fixture.editPom(new PomPlace(trailing), PomArgument.elements(PomArgument.processors(spaced)));
 
-        MavenResult spaces = fixture.run("package");
+        MavenResult spaces = fixture.run(MavenPhase.PACKAGE);
 
         assertRefusedBeforeAnythingIsRetired(fixture, published, spaces,
                 "the compiler argument -processor of the default-compile execution of maven-compiler-plugin gives"
@@ -473,46 +479,48 @@ class MavenProcessorPathTest {
     @Test
     void theLastProcessingOptionAndTheLastProcessorListAreTheOnesJavacTakes() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        String manifest = "graphmaquina/main/annotation-manifest.json</arg>";
-        fixture.editPom(manifest,
-                manifest + "\n                <arg>-proc:none</arg>\n                <arg>-proc:full</arg>");
+        String fullLast = PomArgument.elements(PomArgument.PROC_NONE, PomArgument.PROC_FULL);
+        fixture.addToPom(PomPlace.manifestArgument(SourceSet.MAIN), fullLast);
 
-        MavenResult full = fixture.run("package");
+        MavenResult full = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, full.exitCode(), full.output());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        assertTrue(published.contains("fx.Orders"), published::toString);
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        assertTrue(published.contains(SharedDomain.ORDERS), published::toString);
 
-        fixture.editPom("<arg>-proc:none</arg>\n                <arg>-proc:full</arg>",
-                "<arg>-proc:full</arg>\n                <arg>-proc:none</arg>");
+        String noneLast = PomArgument.elements(PomArgument.PROC_FULL, PomArgument.PROC_NONE);
+        fixture.editPom(new PomPlace(fullLast), noneLast);
 
-        MavenResult none = fixture.run("package");
+        MavenResult none = fixture.run(MavenPhase.PACKAGE);
 
         assertNotEquals(0, none.exitCode(), none.output());
         assertTrue(none.output().contains("the compiler argument -proc:none switches annotation processing off for"
                 + " the default-compile execution of maven-compiler-plugin"), none.output());
         assertNothingWasRetired(fixture, published);
 
-        String lombokOnly = String.join(",", LOMBOK_PROCESSORS);
-        fixture.editPom("<arg>-proc:full</arg>\n                <arg>-proc:none</arg>",
-                "<arg>-processor</arg>\n                <arg>" + lombokOnly + "," + STATEGRAPH_PROCESSOR + "</arg>\n"
-                        + "                <arg>-processor</arg>\n                <arg>" + lombokOnly + "</arg>");
+        fixture.editPom(new PomPlace(noneLast), PomArgument.elements(PomArgument.processors(ALL_LISTED),
+                PomArgument.processors(LOMBOK_ONLY)));
 
-        MavenResult lists = fixture.run("package");
+        MavenResult lists = fixture.run(MavenPhase.PACKAGE);
 
         assertNotEquals(0, lists.exitCode(), lists.output());
-        assertTrue(lists.output().contains("gives javac the processor list '" + lombokOnly + "', which leaves out "
+        assertTrue(lists.output().contains("gives javac the processor list '" + LOMBOK_ONLY + "', which leaves out "
                 + STATEGRAPH_PROCESSOR), lists.output());
         assertNothingWasRetired(fixture, published);
     }
 
-    /** One {@code <annotationProcessor>} element per name, as {@code <annotationProcessors>} lists them. */
+    /** The {@code <annotationProcessors>} with one {@code <annotationProcessor>} element per text of {@code names}. */
     private static String annotationProcessors(List<String> names) {
         StringBuilder elements = new StringBuilder();
         for (String name : names) {
             elements.append("<annotationProcessor>").append(name).append("</annotationProcessor>");
         }
-        return elements.toString();
+        return annotationProcessors(elements.toString());
+    }
+
+    /** The {@code <annotationProcessors>} that holds {@code content}, elements or a list written as text. */
+    private static String annotationProcessors(String content) {
+        return "<annotationProcessors>" + content + "</annotationProcessors>";
     }
 
     /**
@@ -521,16 +529,9 @@ class MavenProcessorPathTest {
      * processors on the class path, Lombok first, when no processor path is left.
      */
     private static void processorAsDependency(MavenFixture fixture, String replacement) throws IOException {
-        fixture.editPom(PROCESSOR_PATHS, replacement);
-        fixture.editPom("  </dependencies>", """
-                    <dependency>
-                      <groupId>io.github.graphmaquina</groupId>
-                      <artifactId>graphmaquina-processor</artifactId>
-                      <version>${graphmaquina.version}</version>
-                      <scope>provided</scope>
-                    </dependency>
-                  </dependencies>
-                """.stripTrailing());
+        fixture.editPom(new PomPlace(PROCESSOR_PATHS), replacement);
+        PomPlace end = new PomPlace("  </dependencies>");
+        fixture.editPom(end, STATEGRAPH_DEPENDENCY + end);
     }
 
     /**
@@ -538,25 +539,12 @@ class MavenProcessorPathTest {
      * {@link #processorAsDependency} declared it.
      */
     private static void dropProcessorDependency(MavenFixture fixture) throws IOException {
-        fixture.editPom("""
-                    <dependency>
-                      <groupId>io.github.graphmaquina</groupId>
-                      <artifactId>graphmaquina-processor</artifactId>
-                      <version>${graphmaquina.version}</version>
-                      <scope>provided</scope>
-                    </dependency>
-                """, "");
+        fixture.editPom(new PomPlace(STATEGRAPH_DEPENDENCY), "");
     }
 
     /** Leaves Lombok alone on the {@code <annotationProcessorPaths>} of the fixture POM. */
     private static void leaveLombokOnTheProcessorPaths(MavenFixture fixture) throws IOException {
-        fixture.editPom("<release>21</release>", "<release>21</release>\n" + PROCESSOR_PATHS.replace("""
-                            <path>
-                              <groupId>io.github.graphmaquina</groupId>
-                              <artifactId>graphmaquina-processor</artifactId>
-                              <version>${graphmaquina.version}</version>
-                            </path>
-                """, ""));
+        fixture.addToPom(PomPlace.RELEASE, "\n" + PROCESSOR_PATHS.replace(STATEGRAPH_PATH.text(), ""));
     }
 
     /**
@@ -565,17 +553,21 @@ class MavenProcessorPathTest {
      * the processor before has resolved them all there.
      */
     private static String processorPath(boolean stateGraph) {
-        Path repository = Path.of(requireProperty("graphmaquina.mavenLocalRepository"));
         List<String> entries = new ArrayList<>();
-        entries.add(repository.resolve("org/projectlombok/lombok/1.18.48/lombok-1.18.48.jar").toString());
+        entries.add(MavenFixture.installedJar(LOMBOK, "1.18.48").toString());
         if (stateGraph) {
-            for (String artifact : List.of("graphmaquina-processor", "graphmaquina-codegen", "graphmaquina-core")) {
-                entries.add(repository.resolve("io/github/graphmaquina/" + artifact + '/' + graphmaquinaVersion()
-                        + '/' + artifact + '-' + graphmaquinaVersion() + ".jar").toString());
+            for (ArtifactId artifact : List.of(PROCESSOR_ARTIFACT, new ArtifactId("graphmaquina-codegen"),
+                    new ArtifactId("graphmaquina-core"))) {
+                entries.add(graphmaquinaJar(artifact).toString());
             }
             entries.add(jarOf(Gson.class).toString());
         }
         return String.join(File.pathSeparator, entries);
+    }
+
+    /** The jar of {@code artifact}, of the version these tests run, in the repository the fixture builds share. */
+    private static Path graphmaquinaJar(ArtifactId artifact) {
+        return MavenFixture.installedJar(new Coordinates(MavenFixture.GRAPHMAQUINA, artifact), graphmaquinaVersion());
     }
 
     /**
@@ -628,15 +620,10 @@ class MavenProcessorPathTest {
         return manifest;
     }
 
-    /**
-     * Replaces, in the compiler arguments of both compiler executions, the arguments {@code before} that follow the
-     * manifest argument with {@code after}.
-     */
-    private static void extraArguments(MavenFixture fixture, List<String> before, List<String> after)
-            throws IOException {
-        for (String sourceSet : List.of("main", "test")) {
-            String manifest = "graphmaquina/" + sourceSet + "/annotation-manifest.json</arg>";
-            fixture.editPom(manifest + arguments(before), manifest + arguments(after));
+    /** Writes {@code arguments} after the manifest argument in the compiler arguments of both compiler executions. */
+    private static void extraArguments(MavenFixture fixture, PomArgument... arguments) throws IOException {
+        for (SourceSet sourceSet : SourceSet.values()) {
+            fixture.addToPom(PomPlace.manifestArgument(sourceSet), PomArgument.elements(arguments));
         }
     }
 
@@ -657,24 +644,28 @@ class MavenProcessorPathTest {
     private static final class PathArguments {
 
         private final MavenFixture fixture;
-        private final List<String> published;
-        private List<String> current = List.of();
+        private final List<ClassName> published;
+        private String current = "";
 
         /** Gives javac {@code next} instead of the previous arguments and asserts that the build publishes. */
-        void assertBuilds(List<String> next) throws IOException {
+        void assertBuilds(List<PomArgument> next) throws IOException {
             replaceWith(next);
-            assertBuildPublishesTheSameIndex(fixture, fixture.run("package"), published);
+            assertBuildPublishesTheSameIndex(fixture, fixture.run(MavenPhase.PACKAGE), published);
         }
 
         /** Gives javac {@code next} instead of the previous arguments and asserts that the build is refused. */
-        void assertRefused(List<String> next, String message) throws IOException {
+        void assertRefused(List<PomArgument> next, String message) throws IOException {
             replaceWith(next);
-            assertRefusedBeforeAnythingIsRetired(fixture, published, fixture.run("package"), message);
+            assertRefusedBeforeAnythingIsRetired(fixture, published, fixture.run(MavenPhase.PACKAGE), message);
         }
 
-        private void replaceWith(List<String> next) throws IOException {
-            extraArguments(fixture, current, next);
-            current = next;
+        private void replaceWith(List<PomArgument> next) throws IOException {
+            String elements = PomArgument.elements(next.toArray(PomArgument[]::new));
+            for (SourceSet sourceSet : SourceSet.values()) {
+                String manifest = PomPlace.manifestArgument(sourceSet).text();
+                fixture.editPom(new PomPlace(manifest + current), manifest + elements);
+            }
+            current = elements;
         }
     }
 }

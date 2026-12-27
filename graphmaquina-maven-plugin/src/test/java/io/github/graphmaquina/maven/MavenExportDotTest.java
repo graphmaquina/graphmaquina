@@ -1,6 +1,7 @@
 package io.github.graphmaquina.maven;
 
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.ActionName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -10,7 +11,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 
-import static io.github.graphmaquina.maven.MavenFixture.requireProperty;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,10 +25,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MavenExportDotTest {
 
     /** Where {@code export-dot} writes the diagram of {@code fx.Orders}. */
-    private static final String ORDERS_DIAGRAM = "target/graphmaquina/main/dot/fx.Orders.dot";
+    private static final Path ORDERS_DIAGRAM = Path.of("target/graphmaquina/main/dot/fx.Orders.dot");
+
+    /** The program of {@link #REFERENCE_SOURCE}. */
+    private static final ClassName REFERENCE = new ClassName("fx.Reference");
 
     /** A program of the fixture that prints the reference rendering of {@code fx.Orders}. */
-    private static final String REFERENCE = """
+    private static final String REFERENCE_SOURCE = """
             package fx;
 
             import io.github.graphmaquina.export.GraphView;
@@ -46,7 +49,7 @@ class MavenExportDotTest {
             }
             """;
 
-    private final Path fixtureRepository = Path.of(requireProperty("graphmaquina.fixtureRepository"));
+    private final Path fixtureRepository = BuildProperty.FIXTURE_REPOSITORY.path();
 
     @TempDir
     Path tempDirectory;
@@ -54,41 +57,44 @@ class MavenExportDotTest {
     @Test
     void exportDotAloneCompilesTheProjectAndWritesTheDiagramOfEveryMachine() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.writeFile("src/main/java/fx/Reference.java", REFERENCE.getBytes(StandardCharsets.UTF_8));
+        fixture.writeFile(Path.of("src/main/java/fx/Reference.java"),
+                REFERENCE_SOURCE.getBytes(StandardCharsets.UTF_8));
 
-        MavenResult result = fixture.run("graphmaquina:export-dot");
+        MavenResult result = fixture.run(StateGraphGoal.EXPORT_DOT.byPrefix());
 
         assertEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains(":complete (sg-complete)"), result.output());
         Path diagram = fixture.projectDirectory().resolve(ORDERS_DIAGRAM);
         assertTrue(result.output().contains(diagram.toRealPath().toString()), result.output());
-        assertEquals(fixture.runMain("fx.Reference"), Files.readString(diagram, StandardCharsets.UTF_8));
-        assertTrue(fixture.exists("target/graphmaquina/main/export-request.json"), result.output());
+        assertEquals(fixture.runMain(REFERENCE), Files.readString(diagram, StandardCharsets.UTF_8));
+        assertTrue(fixture.exists(Path.of("target/graphmaquina/main/export-request.json")), result.output());
     }
 
     @Test
     void exportDotAfterCompileWritesTheSameDiagram() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.writeFile("src/main/java/fx/Reference.java", REFERENCE.getBytes(StandardCharsets.UTF_8));
+        fixture.writeFile(Path.of("src/main/java/fx/Reference.java"),
+                REFERENCE_SOURCE.getBytes(StandardCharsets.UTF_8));
 
-        MavenResult result = fixture.run("compile", "graphmaquina:export-dot");
+        MavenResult result = fixture.run(MavenPhase.COMPILE, StateGraphGoal.EXPORT_DOT.byPrefix());
 
         assertEquals(0, result.exitCode(), result.output());
-        assertEquals(fixture.runMain("fx.Reference"),
+        assertEquals(fixture.runMain(REFERENCE),
                 Files.readString(fixture.projectDirectory().resolve(ORDERS_DIAGRAM), StandardCharsets.UTF_8));
     }
 
     @Test
     void exportDotTestWritesTheDiagramsOfTheTestCompilation() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.writeTestSource("fx.Audits", MavenFixture.orders("Audits", "Approve", "approve"));
+        ClassName audits = new ClassName("fx.Audits");
+        fixture.writeTestSource(audits, MavenFixture.orders(audits, new ActionName("approve")));
 
-        MavenResult result = fixture.run("graphmaquina:export-dot-test");
+        MavenResult result = fixture.run(StateGraphGoal.EXPORT_DOT_TEST.byPrefix());
 
         assertEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains(":complete-test (sg-complete-test)"), result.output());
-        assertTrue(fixture.exists("target/graphmaquina/test/dot/fx.Audits.dot"), result.output());
-        assertFalse(fixture.exists("target/graphmaquina/test/dot/fx.Orders.dot"), result.output());
+        assertTrue(fixture.exists(Path.of("target/graphmaquina/test/dot/fx.Audits.dot")), result.output());
+        assertFalse(fixture.exists(Path.of("target/graphmaquina/test/dot/fx.Orders.dot")), result.output());
     }
 
     /**
@@ -101,7 +107,7 @@ class MavenExportDotTest {
         MavenFixture parent = MavenFixture.project(tempDirectory, fixtureRepository, Map.of());
         parent.reactor();
 
-        MavenResult result = parent.run("graphmaquina:export-dot");
+        MavenResult result = parent.run(StateGraphGoal.EXPORT_DOT.byPrefix());
 
         assertEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains("StateGraph skips fx.build:fixture:main: the project is packaged as pom"),
@@ -111,7 +117,7 @@ class MavenExportDotTest {
                 StandardCharsets.UTF_8);
         assertTrue(bookings.contains("subgraph cluster"), bookings);
         assertTrue(bookings.contains(": Payment/PaymentStatus</font>>;"), bookings);
-        assertTrue(parent.exists("producer/target/graphmaquina/main/dot/pay.Payments.dot"), result.output());
+        assertTrue(parent.exists(Path.of("producer/target/graphmaquina/main/dot/pay.Payments.dot")), result.output());
     }
 
     /**
@@ -123,14 +129,15 @@ class MavenExportDotTest {
         MavenFixture parent = MavenFixture.project(tempDirectory, fixtureRepository, Map.of());
         parent.reactor();
 
-        MavenResult result = parent.run("compile", "graphmaquina:list-exports");
+        MavenResult result = parent.run(MavenPhase.COMPILE, StateGraphGoal.LIST_EXPORTS.byPrefix());
 
         assertEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains("graphmaquina export index: "), result.output());
         assertTrue(result.output().contains("  machines: ") && result.output().contains("pay.Payments"),
                 result.output());
         assertFalse(result.output().contains("  refused by " + DiagnosticCode.SG602.name()), result.output());
-        assertTrue(parent.exists("consumer/target/graphmaquina/main/list-exports-request.json"), result.output());
+        assertTrue(parent.exists(Path.of("consumer/target/graphmaquina/main/list-exports-request.json")),
+                result.output());
     }
 
     /**
@@ -142,7 +149,7 @@ class MavenExportDotTest {
     void exportDotSkipsAModuleThatPublishesNoIndex() throws IOException {
         MavenFixture parent = MavenFixture.project(tempDirectory, fixtureRepository, Map.of());
         parent.reactor();
-        parent.editPom("<module>consumer</module>", "<module>consumer</module>\n    <module>plain</module>");
+        parent.addToPom(new PomPlace("<module>consumer</module>"), "\n    <module>plain</module>");
         Path plain = Files.createDirectories(parent.projectDirectory().resolve("plain/src/main/java/plain"));
         Files.writeString(parent.projectDirectory().resolve("plain/pom.xml"), """
                 <?xml version="1.0" encoding="UTF-8"?>
@@ -161,12 +168,12 @@ class MavenExportDotTest {
         Files.writeString(plain.resolve("Plain.java"),
                 "package plain;\n\n/** Plain. */\npublic final class Plain {\n}\n");
 
-        MavenResult result = parent.run(MavenFixture.goalPrefix() + "export-dot");
+        MavenResult result = parent.run(StateGraphGoal.EXPORT_DOT.byCoordinates());
 
         assertEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains("StateGraph skips fx.build:plain:main: the compilation publishes no"
                 + " StateGraph index at "), result.output());
-        assertTrue(parent.exists("consumer/target/graphmaquina/main/dot/book.Bookings.dot"), result.output());
-        assertFalse(parent.exists("plain/target/graphmaquina"), result.output());
+        assertTrue(parent.exists(Path.of("consumer/target/graphmaquina/main/dot/book.Bookings.dot")), result.output());
+        assertFalse(parent.exists(Path.of("plain/target/graphmaquina")), result.output());
     }
 }

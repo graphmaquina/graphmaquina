@@ -1,12 +1,11 @@
 package io.github.graphmaquina.maven;
 
-import org.junit.jupiter.api.Assumptions;
+import io.github.graphmaquina.name.ActionName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -19,12 +18,6 @@ import static io.github.graphmaquina.maven.BuildAssertions.assertNothingWasRetir
 import static io.github.graphmaquina.maven.BuildAssertions.assertRefusedBeforeAnythingIsRetired;
 import static io.github.graphmaquina.maven.MavenFixture.MAIN_EXPORTS;
 import static io.github.graphmaquina.maven.MavenFixture.TEST_EXPORTS;
-import static io.github.graphmaquina.maven.MavenFixture.arguments;
-import static io.github.graphmaquina.maven.MavenFixture.fakeJavaHome;
-import static io.github.graphmaquina.maven.MavenFixture.fakeJdk;
-import static io.github.graphmaquina.maven.MavenFixture.goalPrefix;
-import static io.github.graphmaquina.maven.MavenFixture.requireProperty;
-import static io.github.graphmaquina.maven.MavenFixture.testDomain;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -45,8 +38,21 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  */
 class MavenCompilerSettingsTest {
 
+    /** Forks the javac of the JVM running Maven, which is where the generator runs when nothing else is selected. */
+    private static final String FORKED_JAVAC =
+            "<fork>true</fork><executable>${java.home}/bin/javac</executable>";
+
+    /** Where the compiler arguments a test adds to the main compilation go. */
+    private static final PomPlace MAIN_MANIFEST = PomPlace.manifestArgument(SourceSet.MAIN);
+
+    /** The encoding {@link #accentedDomain} is kept in where a project is not kept in UTF-8. */
+    private static final EncodingName LATIN_1 = new EncodingName("ISO-8859-1");
+
+    /** The symbol generated for the action of {@link #accentedDomain}, its accents intact. */
+    private static final ClassName APPROVE_RESUME = new ClassName("fx.ActionsRefs.ApproveRésumé");
+
     /** The file repository the Gradle build published every StateGraph artifact of this version to. */
-    private final Path fixtureRepository = Path.of(requireProperty("graphmaquina.fixtureRepository"));
+    private final Path fixtureRepository = BuildProperty.FIXTURE_REPOSITORY.path();
 
     @TempDir
     Path tempDirectory;
@@ -59,16 +65,16 @@ class MavenCompilerSettingsTest {
     @Test
     void runsTheGeneratorUnderTheSelectedJavaExecutable() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        Path linked = Files.createSymbolicLink(tempDirectory.resolve("linked-jdk"),
-                Path.of(System.getProperty("java.home")));
-        String selected = linked.resolve("bin").resolve("java").toString();
+        Path linked = Files.createSymbolicLink(tempDirectory.resolve("linked-jdk"), JavaHome.running().directory());
+        Path selected = new JavaHome(linked).java();
 
-        MavenResult result = fixture.run("-X", "-Dgraphmaquina.javaExecutable=" + selected, "generate-sources");
+        MavenResult result = fixture.run(MavenOption.DEBUG, MavenProperty.JAVA_EXECUTABLE.set(selected),
+                MavenPhase.GENERATE_SOURCES);
 
         assertEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains("running the StateGraph generator: " + selected + " -cp"),
                 "the generator did not run under " + selected);
-        assertTrue(fixture.exists("target/graphmaquina/main/annotation-manifest.json"));
+        assertTrue(fixture.exists(GenerationFile.ANNOTATION_MANIFEST.in(SourceSet.MAIN)));
         // The link leads out of the temporary directory, which JUnit warns about when it deletes that directory.
         Files.delete(linked);
     }
@@ -82,28 +88,27 @@ class MavenCompilerSettingsTest {
     @Test
     void theCompilerArgumentsMapIsReadByKeyWithTheLastValueOfEachKey() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom("<arg>-Agraphmaquina.annotationManifest=${project.build.directory}/graphmaquina/main/"
-                + "annotation-manifest.json</arg>\n", "");
-        fixture.editPom("<id>default-compile</id>\n            <configuration>",
-                "<id>default-compile</id>\n            <configuration>\n"
-                        + "              <compilerArguments>\n"
+        fixture.editPom(new PomPlace("<arg>-Agraphmaquina.annotationManifest=${project.build.directory}/graphmaquina/"
+                + "main/annotation-manifest.json</arg>\n"), "");
+        fixture.addToPom(PomPlace.MAIN_COMPILATION,
+                "\n              <compilerArguments>\n"
                         + "                <Agraphmaquina.annotationManifest>${project.build.directory}/graphmaquina/"
                         + "elsewhere/annotation-manifest.json</Agraphmaquina.annotationManifest>\n"
                         + "                <Agraphmaquina.annotationManifest>${project.build.directory}/graphmaquina/"
                         + "main/annotation-manifest.json</Agraphmaquina.annotationManifest>\n"
                         + "              </compilerArguments>");
 
-        MavenResult last = fixture.run("compile");
+        MavenResult last = fixture.run(MavenPhase.COMPILE);
 
         assertEquals(0, last.exitCode(), last.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        assertTrue(published.contains("fx.Orders"), published::toString);
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        assertTrue(published.contains(SharedDomain.ORDERS), published::toString);
 
-        fixture.editPom("              </compilerArguments>",
+        fixture.editPom(new PomPlace("              </compilerArguments>"),
                 "                <proc:none/>\n                <proc:full/>\n              </compilerArguments>");
 
-        MavenResult sorted = fixture.run("compile");
+        MavenResult sorted = fixture.run(MavenPhase.COMPILE);
 
         assertNotEquals(0, sorted.exitCode(), sorted.output());
         assertTrue(sorted.output().contains("the compiler argument -proc:none switches annotation processing off"),
@@ -120,29 +125,27 @@ class MavenCompilerSettingsTest {
     @Test
     void propertyConfiguredCompilerSettingsAreCheckedToo() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom("<release>21</release>", "");
-        fixture.editPom("<lombok.version>1.18.48</lombok.version>",
-                "<lombok.version>1.18.48</lombok.version>\n"
-                        + "    <maven.compiler.release>17</maven.compiler.release>");
+        fixture.editPom(PomPlace.RELEASE, "");
+        fixture.addToPom(PomPlace.LOMBOK_VERSION, "\n    <maven.compiler.release>17</maven.compiler.release>");
 
-        MavenResult property = fixture.run("generate-sources");
+        MavenResult property = fixture.run(MavenPhase.GENERATE_SOURCES);
 
         assertNotEquals(0, property.exitCode(), property.output());
         assertTrue(property.output().contains("compiles with maven.compiler.release=17"), property.output());
 
         // Back to the supported configuration, then take the release away entirely.
         fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom("<release>21</release>", "");
+        fixture.editPom(PomPlace.RELEASE, "");
 
-        MavenResult absent = fixture.run("generate-sources");
+        MavenResult absent = fixture.run(MavenPhase.GENERATE_SOURCES);
 
         assertNotEquals(0, absent.exitCode(), absent.output());
         assertTrue(absent.output().contains("configures no release"), absent.output());
 
         fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
 
-        MavenResult forked = fixture.run("-Dmaven.compiler.fork=true",
-                "-Dmaven.compiler.executable=/nonexistent/javac", "generate-sources");
+        MavenResult forked = fixture.run(MavenProperty.COMPILER_FORK.set(true),
+                MavenProperty.COMPILER_EXECUTABLE.set("/nonexistent/javac"), MavenPhase.GENERATE_SOURCES);
 
         assertNotEquals(0, forked.exitCode(), forked.output());
         assertTrue(forked.output().contains("forks javac at /nonexistent/javac"), forked.output());
@@ -156,19 +159,17 @@ class MavenCompilerSettingsTest {
     @Test
     void aJvmSystemPropertyWinsOverTheProjectProperty() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom("<release>21</release>", "");
-        fixture.editPom("<lombok.version>1.18.48</lombok.version>",
-                "<lombok.version>1.18.48</lombok.version>\n"
-                        + "    <maven.compiler.release>17</maven.compiler.release>");
+        fixture.editPom(PomPlace.RELEASE, "");
+        fixture.addToPom(PomPlace.LOMBOK_VERSION, "\n    <maven.compiler.release>17</maven.compiler.release>");
         // A project sets a system property of the JVM running its build here, as MAVEN_OPTS does.
         Path options = Files.createDirectories(fixture.projectDirectory().resolve(".mvn")).resolve("jvm.config");
         Files.writeString(options, "-Dmaven.compiler.release=21\n", StandardCharsets.UTF_8);
 
-        MavenResult result = fixture.run("compile");
+        MavenResult result = fixture.run(MavenPhase.COMPILE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
-        assertTrue(fixture.exists("target/classes/fx/OrdersGraph.class"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
+        assertTrue(fixture.exists(SharedDomain.COMPILED_ORDERS_GRAPH));
     }
 
     /**
@@ -187,21 +188,21 @@ class MavenCompilerSettingsTest {
                             <arg>-Werror</arg>
                           </compilerArgs>
                 """;
-        fixture.editPom("""
+        fixture.editPom(new PomPlace("""
                           <execution>
                             <id>default-compile</id>
                             <configuration>
                 """ + mainArguments.indent(4) + """
                             </configuration>
                           </execution>
-                """, "");
-        fixture.editPom("<release>21</release>\n", "<release>21</release>\n" + mainArguments);
+                """), "");
+        fixture.addToPom(new PomPlace(PomPlace.RELEASE + "\n"), mainArguments);
 
-        MavenResult result = fixture.run("test-compile");
+        MavenResult result = fixture.run(MavenPhase.TEST_COMPILE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
-        assertTrue(fixture.inventoryIsSealed("test"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.TEST));
     }
 
     /**
@@ -215,32 +216,31 @@ class MavenCompilerSettingsTest {
     @Test
     void theCompilerArgumentsMapIsReadTheWayTheCompilerReadsIt() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        for (String sourceSet : List.of("main", "test")) {
-            fixture.editPom("<arg>-Agraphmaquina.annotationManifest=${project.build.directory}/graphmaquina/"
-                    + sourceSet + "/annotation-manifest.json</arg>\n", "");
+        for (SourceSet sourceSet : SourceSet.values()) {
+            fixture.editPom(new PomPlace("<arg>-Agraphmaquina.annotationManifest=${project.build.directory}/"
+                    + "graphmaquina/" + sourceSet + "/annotation-manifest.json</arg>\n"), "");
         }
-        fixture.editPom("<release>21</release>", "<release>21</release>\n"
+        fixture.addToPom(PomPlace.RELEASE, "\n"
                 + "          <compilerArguments>\n"
                 + "            <Agraphmaquina.annotationManifest>${project.build.directory}/graphmaquina/main/"
                 + "annotation-manifest.json</Agraphmaquina.annotationManifest>\n"
                 + "          </compilerArguments>");
-        fixture.editPom("<id>default-testCompile</id>\n            <configuration>",
-                "<id>default-testCompile</id>\n            <configuration>\n"
-                        + "              <testCompilerArguments>\n"
+        fixture.addToPom(PomPlace.TEST_COMPILATION,
+                "\n              <testCompilerArguments>\n"
                         + "                <Agraphmaquina.annotationManifest>${project.build.directory}/graphmaquina/"
                         + "test/annotation-manifest.json</Agraphmaquina.annotationManifest>\n"
                         + "              </testCompilerArguments>");
 
-        MavenResult mapped = fixture.run("test-compile");
+        MavenResult mapped = fixture.run(MavenPhase.TEST_COMPILE);
 
         assertEquals(0, mapped.exitCode(), mapped.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
-        assertTrue(fixture.inventoryIsSealed("test"));
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        assertTrue(published.contains("fx.Orders"), published::toString);
-        fixture.editPom("<compilerArguments>\n", "<compilerArguments>\n            <proc:none/>\n");
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.TEST));
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        assertTrue(published.contains(SharedDomain.ORDERS), published::toString);
+        fixture.addToPom(new PomPlace("<compilerArguments>\n"), "            <proc:none/>\n");
 
-        MavenResult off = fixture.run("test-compile");
+        MavenResult off = fixture.run(MavenPhase.TEST_COMPILE);
 
         assertNotEquals(0, off.exitCode(), off.output());
         assertTrue(off.output().contains("the compiler argument -proc:none switches annotation processing off for"
@@ -257,10 +257,10 @@ class MavenCompilerSettingsTest {
     @Test
     void aCompilationThatCanEndWithoutClassesIsRefusedBeforeAnythingIsRetired() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        Map<String, String> broken = MavenFixture.domainSources();
-        broken.put("fx.Broken", """
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        Map<ClassName, String> broken = MavenFixture.domainSources();
+        broken.put(new ClassName("fx.Broken"), """
                 package fx;
 
                 /** A declaration javac refuses, so the compilation of this fixture fails. */
@@ -271,7 +271,7 @@ class MavenCompilerSettingsTest {
                 """);
         fixture.writeSources(broken);
 
-        MavenResult failOnError = fixture.run("-Dmaven.compiler.failOnError=false", "package");
+        MavenResult failOnError = fixture.run(MavenProperty.COMPILER_FAIL_ON_ERROR.set(false), MavenPhase.PACKAGE);
 
         assertNotEquals(0, failOnError.exitCode(), failOnError.output());
         assertTrue(failOnError.output().contains("maven.compiler.failOnError=false lets the build continue past a"
@@ -279,17 +279,16 @@ class MavenCompilerSettingsTest {
                 failOnError.output());
         assertNothingWasRetired(fixture, published);
 
-        MavenResult procOnly = fixture.run("-Dmaven.compiler.proc=only", "compile");
+        MavenResult procOnly = fixture.run(MavenProperty.COMPILER_PROC.set("only"), MavenPhase.COMPILE);
 
         assertNotEquals(0, procOnly.exitCode(), procOnly.output());
         assertTrue(procOnly.output().contains("maven.compiler.proc=only makes the default-compile execution of"
                 + " maven-compiler-plugin run the annotation processors and compile nothing"), procOnly.output());
         assertNothingWasRetired(fixture, published);
 
-        fixture.editPom("graphmaquina/main/annotation-manifest.json</arg>",
-                "graphmaquina/main/annotation-manifest.json</arg>\n                <arg>-proc:only</arg>");
+        fixture.addToPom(MAIN_MANIFEST, PomArgument.elements(PomArgument.PROC_ONLY));
 
-        MavenResult argument = fixture.run("compile");
+        MavenResult argument = fixture.run(MavenPhase.COMPILE);
 
         assertNotEquals(0, argument.exitCode(), argument.output());
         assertTrue(argument.output().contains("the compiler argument -proc:only makes the default-compile"
@@ -310,12 +309,11 @@ class MavenCompilerSettingsTest {
     @Test
     void aDebugSettingThatLeavesOutTheSourceFileIsRefusedBeforeAnythingIsRetired() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        fixture.editPom("<release>21</release>",
-                "<release>21</release>\n          <debuglevel>lines,vars</debuglevel>");
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        fixture.addToPom(PomPlace.RELEASE, "\n          <debuglevel>lines,vars</debuglevel>");
 
-        MavenResult level = fixture.run("package");
+        MavenResult level = fixture.run(MavenPhase.PACKAGE);
 
         assertNotEquals(0, level.exitCode(), level.output());
         assertTrue(level.output().contains("<debuglevel>lines,vars</debuglevel> makes javac write the class files of"
@@ -323,18 +321,19 @@ class MavenCompilerSettingsTest {
                 level.output());
         assertNothingWasRetired(fixture, published);
 
-        fixture.editPom("<debuglevel>lines,vars</debuglevel>",
+        fixture.editPom(new PomPlace("<debuglevel>lines,vars</debuglevel>"),
                 "<debug>false</debug>\n          <debuglevel>lines,vars</debuglevel>");
 
-        MavenResult off = fixture.run("package");
+        MavenResult off = fixture.run(MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameIndex(fixture, off, published);
 
-        fixture.editPom("\n          <debug>false</debug>\n          <debuglevel>lines,vars</debuglevel>", "");
-        String manifest = "graphmaquina/main/annotation-manifest.json</arg>";
-        fixture.editPom(manifest, manifest + "\n                <arg>-g:none</arg>");
+        fixture.editPom(new PomPlace("\n          <debug>false</debug>\n          <debuglevel>lines,vars</debuglevel>"),
+                "");
+        String noDebug = PomArgument.elements(PomArgument.DEBUG_NONE);
+        fixture.addToPom(MAIN_MANIFEST, noDebug);
 
-        MavenResult none = fixture.run("package");
+        MavenResult none = fixture.run(MavenPhase.PACKAGE);
 
         assertNotEquals(0, none.exitCode(), none.output());
         assertTrue(none.output().contains("the compiler argument -g:none makes javac write the class files of the"
@@ -342,9 +341,9 @@ class MavenCompilerSettingsTest {
                 none.output());
         assertNothingWasRetired(fixture, published);
 
-        fixture.editPom("<arg>-g:none</arg>", "<arg>-g:source</arg>\n                <arg>-g:none</arg>");
+        fixture.editPom(new PomPlace(noDebug), PomArgument.elements(PomArgument.DEBUG_SOURCE, PomArgument.DEBUG_NONE));
 
-        MavenResult source = fixture.run("package");
+        MavenResult source = fixture.run(MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameIndex(fixture, source, published);
     }
@@ -360,12 +359,12 @@ class MavenCompilerSettingsTest {
     @Test
     void aCompilationOfStaleSourcesOnlyIsRefusedBeforeAnythingIsRetired() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        fixture.editPom("<useIncrementalCompilation>true</useIncrementalCompilation>",
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        fixture.editPom(new PomPlace("<useIncrementalCompilation>true</useIncrementalCompilation>"),
                 "<useIncrementalCompilation>false</useIncrementalCompilation>");
 
-        MavenResult configured = fixture.run("package");
+        MavenResult configured = fixture.run(MavenPhase.PACKAGE);
 
         assertNotEquals(0, configured.exitCode(), configured.output());
         assertTrue(fixture.exists(MAIN_EXPORTS), "the index of the previous build was retired:\n"
@@ -377,16 +376,17 @@ class MavenCompilerSettingsTest {
         assertTrue(configured.output().contains("Leave useIncrementalCompilation at its default, true."),
                 configured.output());
 
-        fixture.editPom("<useIncrementalCompilation>false</useIncrementalCompilation>", "");
+        fixture.editPom(new PomPlace("<useIncrementalCompilation>false</useIncrementalCompilation>"), "");
 
-        MavenResult property = fixture.run("-Dmaven.compiler.useIncrementalCompilation=false", "package");
+        MavenResult property = fixture.run(MavenProperty.COMPILER_USE_INCREMENTAL_COMPILATION.set(false),
+                MavenPhase.PACKAGE);
 
         assertNotEquals(0, property.exitCode(), property.output());
         assertTrue(property.output().contains("maven.compiler.useIncrementalCompilation=false makes the"
                 + " default-compile execution of maven-compiler-plugin compile only the sources"), property.output());
         assertNothingWasRetired(fixture, published);
 
-        MavenResult defaulted = fixture.run("package");
+        MavenResult defaulted = fixture.run(MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameIndex(fixture, defaulted, published);
     }
@@ -399,31 +399,29 @@ class MavenCompilerSettingsTest {
     void aCompilerThatDisagreesWithTheGeneratorFailsTheBuild() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
 
-        fixture.editPom("<release>21</release>", "<release>17</release>");
-        MavenResult release = fixture.run("generate-sources");
+        fixture.editPom(PomPlace.RELEASE, release(17));
+        MavenResult release = fixture.run(MavenPhase.GENERATE_SOURCES);
         assertNotEquals(0, release.exitCode(), release.output());
         assertTrue(release.output().contains("compiles with <release>17</release>"), release.output());
-        fixture.editPom("<release>17</release>", "<release>21</release>");
+        fixture.editPom(new PomPlace(release(17)), release(21));
 
         String forked = "<fork>true</fork><executable>/opt/other-jdk/bin/javac</executable>";
-        fixture.editPom("<release>21</release>", "<release>21</release>" + forked);
-        MavenResult forkedResult = fixture.run("generate-sources");
+        fixture.addToPom(PomPlace.RELEASE, forked);
+        MavenResult forkedResult = fixture.run(MavenPhase.GENERATE_SOURCES);
         assertNotEquals(0, forkedResult.exitCode(), forkedResult.output());
         assertTrue(forkedResult.output().contains("forks javac at /opt/other-jdk/bin/javac"),
                 forkedResult.output());
-        fixture.editPom(forked, "");
+        fixture.editPom(new PomPlace(forked), "");
 
-        fixture.editPom("<release>21</release>",
-                "<release>21</release><jdkToolchain><version>77</version></jdkToolchain>");
-        Path other = fakeJdk(tempDirectory, "jdk-77", null);
-        Path declared = toolchains("toolchains.xml", other);
-        Path none = toolchains("no-toolchains.xml", null);
-        MavenResult toolchain = fixture.run("-t", declared.toString(), "-gt", none.toString(), "generate-sources");
+        fixture.addToPom(PomPlace.RELEASE, "<jdkToolchain><version>77</version></jdkToolchain>");
+        Path declared = toolchainsDeclaring(JavaHome.fakeJdk(tempDirectory.resolve("jdk-77")));
+        MavenResult toolchain = fixture.run(MavenOption.userToolchains(declared),
+                MavenOption.installationToolchains(noToolchains()), MavenPhase.GENERATE_SOURCES);
         assertNotEquals(0, toolchain.exitCode(), toolchain.output());
         assertTrue(toolchain.output().contains("the jdk toolchain {version=77}, which selects "),
                 toolchain.output());
         assertTrue(toolchain.output().contains("jdk-77"), toolchain.output());
-        assertFalse(fixture.exists("target/graphmaquina/main/annotation-manifest.json"));
+        assertFalse(fixture.exists(GenerationFile.ANNOTATION_MANIFEST.in(SourceSet.MAIN)));
     }
 
     /**
@@ -433,15 +431,13 @@ class MavenCompilerSettingsTest {
     @Test
     void aCompilerForkedAtTheJdkOfTheGeneratorCompiles() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        // ${java.home} is the JVM running Maven, which is where the generator runs when nothing else is selected.
-        fixture.editPom("<release>21</release>",
-                "<release>21</release><fork>true</fork><executable>${java.home}/bin/javac</executable>");
+        fixture.addToPom(PomPlace.RELEASE, FORKED_JAVAC);
 
-        MavenResult result = fixture.run("compile");
+        MavenResult result = fixture.run(MavenPhase.COMPILE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
-        assertTrue(fixture.exists("target/classes/fx/OrdersGraph.class"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
+        assertTrue(fixture.exists(SharedDomain.COMPILED_ORDERS_GRAPH));
     }
 
     /**
@@ -451,17 +447,16 @@ class MavenCompilerSettingsTest {
     @Test
     void aGeneratorOnAnotherJdkThanJavacIsRefused() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        Path other = fakeJdk(tempDirectory, "other-jdk", null);
+        JavaHome other = JavaHome.fakeJdk(tempDirectory.resolve("other-jdk"));
 
-        MavenResult result = fixture.run("-Dgraphmaquina.javaExecutable=" + other.resolve("bin/java"),
-                "generate-sources");
+        MavenResult result = fixture.run(MavenProperty.JAVA_EXECUTABLE.set(other.java()), MavenPhase.GENERATE_SOURCES);
 
         assertNotEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains("the default-compile execution of maven-compiler-plugin compiles with"
                 + " the JDK running Maven"), result.output());
-        assertTrue(result.output().contains("while the StateGraph generator runs under " + other.resolve("bin/java")),
+        assertTrue(result.output().contains("while the StateGraph generator runs under " + other.java()),
                 result.output());
-        assertFalse(fixture.exists("target/graphmaquina/main/annotation-manifest.json"));
+        assertFalse(fixture.exists(GenerationFile.ANNOTATION_MANIFEST.in(SourceSet.MAIN)));
     }
 
     /**
@@ -472,14 +467,14 @@ class MavenCompilerSettingsTest {
     @Test
     void aJdkToolchainThatMatchesNoToolchainFallsBackLikeTheCompiler() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom("<release>21</release>",
-                "<release>21</release><jdkToolchain><version>21</version></jdkToolchain>");
-        Path none = toolchains("no-toolchains.xml", null);
+        fixture.addToPom(PomPlace.RELEASE, "<jdkToolchain><version>21</version></jdkToolchain>");
+        Path none = noToolchains();
 
-        MavenResult result = fixture.run("-t", none.toString(), "-gt", none.toString(), "compile");
+        MavenResult result = fixture.run(MavenOption.userToolchains(none), MavenOption.installationToolchains(none),
+                MavenPhase.COMPILE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
     }
 
     /**
@@ -491,18 +486,17 @@ class MavenCompilerSettingsTest {
     @Test
     void anEmptyJdkToolchainSelectsTheFirstJdkToolchainLikeTheCompiler() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom("<release>21</release>", "<release>21</release><jdkToolchain/>");
-        Path other = fakeJdk(tempDirectory, "jdk-77", null);
-        Path declared = toolchains("toolchains.xml", other);
-        Path none = toolchains("no-toolchains.xml", null);
+        fixture.addToPom(PomPlace.RELEASE, "<jdkToolchain/>");
+        JavaHome other = JavaHome.fakeJdk(tempDirectory.resolve("jdk-77"));
 
-        MavenResult result = fixture.run("-t", declared.toString(), "-gt", none.toString(), "generate-sources");
+        MavenResult result = fixture.run(MavenOption.userToolchains(toolchainsDeclaring(other)),
+                MavenOption.installationToolchains(noToolchains()), MavenPhase.GENERATE_SOURCES);
 
         assertNotEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains("the default-compile execution of maven-compiler-plugin compiles with the"
                 + " first jdk toolchain of this build, as its empty <jdkToolchain> selects, "
-                + other.resolve("bin/javac")), result.output());
-        assertFalse(fixture.exists("target/graphmaquina/main/annotation-manifest.json"));
+                + other.javac()), result.output());
+        assertFalse(fixture.exists(GenerationFile.ANNOTATION_MANIFEST.in(SourceSet.MAIN)));
     }
 
     /**
@@ -514,24 +508,23 @@ class MavenCompilerSettingsTest {
     @Test
     void theGeneratorIsStartedOnlyWithTheJavaOfAJdk21() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        Path runtime = fakeJavaHome(tempDirectory, "runtime", null, "java");
+        JavaHome runtime = JavaHome.fakeRuntime(tempDirectory.resolve("runtime"));
 
-        MavenResult result = fixture.run("-Dgraphmaquina.javaExecutable=" + runtime.resolve("bin/java"),
-                "generate-sources");
+        MavenResult result = fixture.run(MavenProperty.JAVA_EXECUTABLE.set(runtime.java()),
+                MavenPhase.GENERATE_SOURCES);
 
         assertNotEquals(0, result.exitCode(), result.output());
-        assertTrue(result.output().contains("the configured <javaExecutable>, " + runtime.resolve("bin/java")
+        assertTrue(result.output().contains("the configured <javaExecutable>, " + runtime.java()
                 + ", has no javac beside it, so it belongs to a runtime, not a JDK"), result.output());
 
-        Path older = fakeJdk(tempDirectory, "jdk-17", "17.0.2");
+        JavaHome older = JavaHome.fakeJdk(tempDirectory.resolve("jdk-17"), "17.0.2");
 
-        MavenResult old = fixture.run("-Dgraphmaquina.javaExecutable=" + older.resolve("bin/java"),
-                "generate-sources");
+        MavenResult old = fixture.run(MavenProperty.JAVA_EXECUTABLE.set(older.java()), MavenPhase.GENERATE_SOURCES);
 
         assertNotEquals(0, old.exitCode(), old.output());
         assertTrue(old.output().contains("the StateGraph generator needs Java 21 or later, but the configured"
-                + " <javaExecutable>, " + older.resolve("bin/java") + ", belongs to Java 17"), old.output());
-        assertFalse(fixture.exists("target/graphmaquina/main/annotation-manifest.json"));
+                + " <javaExecutable>, " + older.java() + ", belongs to Java 17"), old.output());
+        assertFalse(fixture.exists(GenerationFile.ANNOTATION_MANIFEST.in(SourceSet.MAIN)));
     }
 
     /**
@@ -541,16 +534,16 @@ class MavenCompilerSettingsTest {
     @Test
     void aCompilerThatReadsAnotherManifestFailsTheBuild() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom("graphmaquina/main/annotation-manifest.json",
+        fixture.editPom(new PomPlace("graphmaquina/main/annotation-manifest.json"),
                 "graphmaquina/elsewhere/annotation-manifest.json");
 
-        MavenResult result = fixture.run("generate-sources");
+        MavenResult result = fixture.run(MavenPhase.GENERATE_SOURCES);
 
         assertNotEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains("graphmaquina/elsewhere/annotation-manifest.json"), result.output());
         assertTrue(result.output().contains("Declare exactly this compiler argument for that execution:"
                 + " -Agraphmaquina.annotationManifest="), result.output());
-        assertFalse(fixture.exists("target/graphmaquina/main/annotation-manifest.json"));
+        assertFalse(fixture.exists(GenerationFile.ANNOTATION_MANIFEST.in(SourceSet.MAIN)));
     }
 
     /**
@@ -564,12 +557,12 @@ class MavenCompilerSettingsTest {
     void aRelativeManifestPathIsResolvedWhereJavacRuns() throws IOException {
         MavenFixture parent = MavenFixture.basic(tempDirectory, fixtureRepository);
         MavenFixture module = parent.module();
-        assertEquals(0, parent.run("package").exitCode());
-        List<String> published = module.localExportsOf(MAIN_EXPORTS);
-        parent.editPom("-Agraphmaquina.annotationManifest=${project.build.directory}/graphmaquina/main/",
+        assertEquals(0, parent.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> published = module.localExportsOf(MAIN_EXPORTS);
+        parent.editPom(new PomPlace("-Agraphmaquina.annotationManifest=${project.build.directory}/graphmaquina/main/"),
                 "-Agraphmaquina.annotationManifest=target/graphmaquina/main/");
 
-        MavenResult inside = parent.run("package");
+        MavenResult inside = parent.run(MavenPhase.PACKAGE);
 
         assertNotEquals(0, inside.exitCode(), inside.output());
         assertTrue(inside.output().contains("reads the annotation manifest"
@@ -578,11 +571,9 @@ class MavenCompilerSettingsTest {
                 .toRealPath().resolve("target/graphmaquina/main/annotation-manifest.json")), inside.output());
         assertNothingWasRetired(module, published);
 
-        // ${java.home} is the JVM running Maven, which is where the generator runs when nothing else is selected.
-        parent.editPom("<release>21</release>",
-                "<release>21</release><fork>true</fork><executable>${java.home}/bin/javac</executable>");
+        parent.addToPom(PomPlace.RELEASE, FORKED_JAVAC);
 
-        MavenResult forked = parent.run("package");
+        MavenResult forked = parent.run(MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameIndex(module, forked, published);
     }
@@ -599,56 +590,52 @@ class MavenCompilerSettingsTest {
     @Test
     void aCompilerThatWritesItsClassesElsewhereIsRefusedBeforeAnythingIsRetired() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        for (Map.Entry<String, String> source : testDomain().entrySet()) {
-            fixture.writeTestSource(source.getKey(), source.getValue());
-        }
-        assertEquals(0, fixture.run("package").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        List<String> testPublished = fixture.localExportsOf(TEST_EXPORTS);
-        String main = "<id>default-compile</id>\n            <configuration>";
+        fixture.writeTestDomain();
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        List<ClassName> testPublished = fixture.localExportsOf(TEST_EXPORTS);
         String elsewhere = "<outputDirectory>${project.build.directory}/elsewhere-classes</outputDirectory>";
-        fixture.editPom(main, main + "\n              " + elsewhere);
+        fixture.addToPom(PomPlace.MAIN_COMPILATION, "\n              " + elsewhere);
 
-        MavenResult moved = fixture.run("package");
+        MavenResult moved = fixture.run(MavenPhase.PACKAGE);
 
         assertRefusedBeforeAnythingIsRetired(fixture, published, moved,
                 "/elsewhere-classes</outputDirectory> makes the default-compile execution of maven-compiler-plugin"
                         + " write its classes to ");
 
-        fixture.editPom(elsewhere, "<multiReleaseOutput>true</multiReleaseOutput>");
+        fixture.editPom(new PomPlace(elsewhere), "<multiReleaseOutput>true</multiReleaseOutput>");
 
-        MavenResult versioned = fixture.run("package");
+        MavenResult versioned = fixture.run(MavenPhase.PACKAGE);
 
         assertRefusedBeforeAnythingIsRetired(fixture, published, versioned,
                 "<multiReleaseOutput>true</multiReleaseOutput> makes the default-compile execution of"
                         + " maven-compiler-plugin write its classes to ");
 
         String relative = "<outputDirectory>target/classes</outputDirectory>";
-        fixture.editPom("<multiReleaseOutput>true</multiReleaseOutput>", relative);
+        fixture.editPom(new PomPlace("<multiReleaseOutput>true</multiReleaseOutput>"), relative);
 
-        MavenResult same = fixture.run("package");
+        MavenResult same = fixture.run(MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameIndex(fixture, same, published);
 
-        fixture.editPom("\n              " + relative, "");
+        fixture.editPom(new PomPlace("\n              " + relative), "");
         Path classes = fixture.projectDirectory().resolve("target/property-classes");
 
-        MavenResult property = fixture.run("-Dmaven.compiler.outputDirectory=" + classes, "package");
+        MavenResult property = fixture.run(MavenProperty.COMPILER_OUTPUT_DIRECTORY.set(classes), MavenPhase.PACKAGE);
 
         assertRefusedBeforeAnythingIsRetired(fixture, published, property,
                 "maven.compiler.outputDirectory=" + classes + " makes the default-compile execution of"
                         + " maven-compiler-plugin write its classes to ");
 
-        String test = "<id>default-testCompile</id>\n            <configuration>";
-        fixture.editPom(test, test + "\n              "
+        fixture.addToPom(PomPlace.TEST_COMPILATION, "\n              "
                 + "<outputDirectory>${project.build.directory}/elsewhere-test-classes</outputDirectory>");
 
-        MavenResult tests = fixture.run("package");
+        MavenResult tests = fixture.run(MavenPhase.PACKAGE);
 
         assertNotEquals(0, tests.exitCode(), tests.output());
         assertTrue(tests.output().contains("/elsewhere-test-classes</outputDirectory> makes the default-testCompile"
                 + " execution of maven-compiler-plugin write its classes to "), tests.output());
-        assertTrue(fixture.inventoryIsSealed("test"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.TEST));
         assertEquals(testPublished, fixture.localExportsOf(TEST_EXPORTS));
     }
 
@@ -663,21 +650,20 @@ class MavenCompilerSettingsTest {
     @Test
     void anOutputDirectoryIsReadAsMavenEvaluatesIt() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        String main = "<id>default-compile</id>\n            <configuration>";
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
         String classes = "<outputDirectory>${session.executionRootDirectory}/target/classes</outputDirectory>";
-        fixture.editPom(main, main + "\n              " + classes);
+        fixture.addToPom(PomPlace.MAIN_COMPILATION, "\n              " + classes);
 
-        MavenResult same = fixture.run("package");
+        MavenResult same = fixture.run(MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameIndex(fixture, same, published);
 
         String elsewhere = "<outputDirectory>${session.executionRootDirectory}/target/elsewhere-classes"
                 + "</outputDirectory>";
-        fixture.editPom(classes, elsewhere);
+        fixture.editPom(new PomPlace(classes), elsewhere);
 
-        MavenResult moved = fixture.run("package");
+        MavenResult moved = fixture.run(MavenPhase.PACKAGE);
 
         assertNotEquals(0, moved.exitCode(), moved.output());
         Matcher refusal = Pattern.compile(Pattern.quote(elsewhere + " makes the default-compile execution of"
@@ -690,10 +676,10 @@ class MavenCompilerSettingsTest {
         assertEquals("elsewhere-classes", written.getFileName().toString(), moved.output());
         assertNothingWasRetired(fixture, published);
 
-        fixture.editPom("\n              " + elsewhere, "");
+        fixture.editPom(new PomPlace("\n              " + elsewhere), "");
 
-        MavenResult property = fixture.run(
-                "-Dmaven.compiler.outputDirectory=${session.executionRootDirectory}/target/classes", "package");
+        MavenResult property = fixture.run(MavenProperty.COMPILER_OUTPUT_DIRECTORY.set(
+                "${session.executionRootDirectory}/target/classes"), MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameIndex(fixture, property, published);
     }
@@ -711,45 +697,39 @@ class MavenCompilerSettingsTest {
     @Test
     void outputArgumentsThatMoveWhatJavacWritesAreRefusedBeforeAnythingIsRetired() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        String manifest = "graphmaquina/main/annotation-manifest.json</arg>";
-        String classes = arguments(List.of("-d", "${project.build.directory}/elsewhere-classes"));
-        fixture.editPom(manifest, manifest + classes);
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        String classes = PomArgument.elements(PomArgument.classOutput("${project.build.directory}/elsewhere-classes"));
+        fixture.addToPom(MAIN_MANIFEST, classes);
 
-        MavenResult moved = fixture.run("package");
+        MavenResult moved = fixture.run(MavenPhase.PACKAGE);
 
         assertRefusedBeforeAnythingIsRetired(fixture, published, moved,
                 "/elsewhere-classes of the default-compile execution of maven-compiler-plugin makes javac write its"
                         + " classes to ");
 
-        String sources = arguments(List.of("-s", "${project.build.directory}/elsewhere-sources"));
-        fixture.editPom(manifest + classes, manifest + sources);
+        String sources = PomArgument.elements(PomArgument.sourceOutput("${project.build.directory}/elsewhere-sources"));
+        fixture.editPom(new PomPlace(classes), sources);
 
-        MavenResult generated = fixture.run("package");
+        MavenResult generated = fixture.run(MavenPhase.PACKAGE);
 
         assertRefusedBeforeAnythingIsRetired(fixture, published, generated,
                 "/elsewhere-sources of the default-compile execution of maven-compiler-plugin makes the annotation"
                         + " processor write its sources to ");
 
-        String same = arguments(List.of("-d", "${project.build.outputDirectory}", "-s",
-                "${project.build.directory}/generated-sources/annotations"));
-        fixture.editPom(manifest + sources, manifest + same);
+        String same = PomArgument.elements(PomArgument.classOutput("${project.build.outputDirectory}"),
+                PomArgument.sourceOutput("${project.build.directory}/generated-sources/annotations"));
+        fixture.editPom(new PomPlace(sources), same);
 
-        MavenResult kept = fixture.run("package");
+        MavenResult kept = fixture.run(MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameIndex(fixture, kept, published);
 
         Path inner = Files.createDirectories(fixture.projectDirectory().resolve("target/inner"));
-        try {
-            Files.createSymbolicLink(fixture.projectDirectory().resolve("inner"), inner);
-        } catch (UnsupportedOperationException | FileSystemException unsupported) {
-            Assumptions.abort("symbolic links cannot be created here: " + unsupported);
-        }
-        String throughLink = arguments(List.of("-d", "inner/../classes"));
-        fixture.editPom(manifest + same, manifest + throughLink);
+        SymbolicLinks.createOrAbort(fixture.projectDirectory().resolve("inner"), inner);
+        fixture.editPom(new PomPlace(same), PomArgument.elements(PomArgument.classOutput("inner/../classes")));
 
-        MavenResult linked = fixture.run("package");
+        MavenResult linked = fixture.run(MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameIndex(fixture, linked, published);
     }
@@ -762,16 +742,16 @@ class MavenCompilerSettingsTest {
     @Test
     void passesTheSourceEncodingAndTheReleaseOfTheProjectToTheGenerator() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom("<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>",
+        fixture.editPom(PomPlace.SOURCE_ENCODING,
                 "<project.build.sourceEncoding>ISO-8859-1</project.build.sourceEncoding>");
         fixture.writeSources(accentedDomain(), StandardCharsets.ISO_8859_1);
 
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertEquals("21", fixture.requestValue("main", "release"));
-        assertEquals("ISO-8859-1", fixture.requestValue("main", "encoding"));
-        assertTrue(fixture.localExports().contains("fx.ActionsRefs.ApproveRésumé"), result.output());
+        assertEquals("21", fixture.requestValue(SourceSet.MAIN, RequestMember.RELEASE));
+        assertEquals("ISO-8859-1", fixture.requestValue(SourceSet.MAIN, RequestMember.ENCODING));
+        assertTrue(fixture.localExports().contains(APPROVE_RESUME), result.output());
     }
 
     /**
@@ -786,22 +766,21 @@ class MavenCompilerSettingsTest {
     @Test
     void passesTheEncodingAndTheTargetOfTheCompilerToTheGenerator() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom("<release>21</release>", "<source>21</source>\n"
+        fixture.editPom(PomPlace.RELEASE, "<source>21</source>\n"
                 + "          <target>21</target>\n"
                 + "          <encoding>ISO-8859-1</encoding>");
-        for (String sourceSet : List.of("main", "test")) {
-            String manifest = "graphmaquina/" + sourceSet + "/annotation-manifest.json</arg>\n";
-            fixture.editPom(manifest + "                <arg>-Xlint:all,-serial</arg>",
-                    manifest + "                <arg>-Xlint:all,-serial,-options</arg>");
+        for (SourceSet sourceSet : SourceSet.values()) {
+            fixture.addToPom(new PomPlace(PomPlace.manifestArgument(sourceSet)
+                    + "\n                <arg>-Xlint:all,-serial"), ",-options");
         }
         fixture.writeSources(accentedDomain(), StandardCharsets.ISO_8859_1);
 
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertEquals("21", fixture.requestValue("main", "release"));
-        assertEquals("ISO-8859-1", fixture.requestValue("main", "encoding"));
-        assertTrue(fixture.localExports().contains("fx.ActionsRefs.ApproveRésumé"), result.output());
+        assertEquals("21", fixture.requestValue(SourceSet.MAIN, RequestMember.RELEASE));
+        assertEquals("ISO-8859-1", fixture.requestValue(SourceSet.MAIN, RequestMember.ENCODING));
+        assertTrue(fixture.localExports().contains(APPROVE_RESUME), result.output());
     }
 
     /**
@@ -814,24 +793,22 @@ class MavenCompilerSettingsTest {
      */
     @Test
     void aJavacInsideMavenReadsTheConfiguredEncodingElseTheLastEncodingArgument() throws IOException {
-        MavenFixture argument = MavenFixture.basic(Files.createDirectories(tempDirectory.resolve("argument")),
-                fixtureRepository);
-        argument.editPom("<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>", "");
-        addMainCompilerArguments(argument, "<arg>-encoding</arg><arg>ISO-8859-1</arg>");
-        MavenFixture configured = MavenFixture.basic(Files.createDirectories(tempDirectory.resolve("configured")),
-                fixtureRepository);
-        configured.editPom("<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>",
+        MavenFixture argument = fixtureIn("argument");
+        argument.editPom(PomPlace.SOURCE_ENCODING, "");
+        argument.addToPom(MAIN_MANIFEST, encodingArgument(LATIN_1));
+        MavenFixture configured = fixtureIn("configured");
+        configured.editPom(PomPlace.SOURCE_ENCODING,
                 "<project.build.sourceEncoding>ISO-8859-1</project.build.sourceEncoding>");
-        addMainCompilerArguments(configured, "<arg>-encoding</arg><arg>latin1</arg>");
+        configured.addToPom(MAIN_MANIFEST, encodingArgument(new EncodingName("latin1")));
 
         for (MavenFixture fixture : List.of(argument, configured)) {
             fixture.writeSources(accentedDomain(), StandardCharsets.ISO_8859_1);
 
-            MavenResult result = fixture.run("package");
+            MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
             assertEquals(0, result.exitCode(), result.output());
-            assertEquals("ISO-8859-1", fixture.requestValue("main", "encoding"));
-            assertTrue(fixture.localExports().contains("fx.ActionsRefs.ApproveRésumé"), result.output());
+            assertEquals("ISO-8859-1", fixture.requestValue(SourceSet.MAIN, RequestMember.ENCODING));
+            assertTrue(fixture.localExports().contains(APPROVE_RESUME), result.output());
         }
     }
 
@@ -844,24 +821,21 @@ class MavenCompilerSettingsTest {
      */
     @Test
     void aForcedLegacyJavacReadsTheLastEncodingArgumentLikeAForkedOne() throws IOException {
-        MavenFixture configured = MavenFixture.basic(Files.createDirectories(tempDirectory.resolve("configured")),
-                fixtureRepository);
-        configured.editPom("<release>21</release>",
-                "<release>21</release><forceJavacCompilerUse>true</forceJavacCompilerUse>");
-        MavenFixture property = MavenFixture.basic(Files.createDirectories(tempDirectory.resolve("property")),
-                fixtureRepository);
+        MavenFixture configured = fixtureIn("configured");
+        configured.addToPom(PomPlace.RELEASE, "<forceJavacCompilerUse>true</forceJavacCompilerUse>");
+        MavenFixture property = fixtureIn("property");
 
         for (MavenFixture fixture : List.of(configured, property)) {
-            addMainCompilerArguments(fixture, "<arg>-encoding</arg><arg>ISO-8859-1</arg>");
+            fixture.addToPom(MAIN_MANIFEST, encodingArgument(LATIN_1));
             fixture.writeSources(accentedDomain(), StandardCharsets.ISO_8859_1);
 
             MavenResult result = fixture == configured
-                    ? fixture.run("package")
-                    : fixture.run("-Dmaven.compiler.forceLegacyJavacApi=true", "package");
+                    ? fixture.run(MavenPhase.PACKAGE)
+                    : fixture.run(MavenProperty.COMPILER_FORCE_LEGACY_JAVAC_API.set(true), MavenPhase.PACKAGE);
 
             assertEquals(0, result.exitCode(), result.output());
-            assertEquals("ISO-8859-1", fixture.requestValue("main", "encoding"));
-            assertTrue(fixture.localExports().contains("fx.ActionsRefs.ApproveRésumé"), result.output());
+            assertEquals("ISO-8859-1", fixture.requestValue(SourceSet.MAIN, RequestMember.ENCODING));
+            assertTrue(fixture.localExports().contains(APPROVE_RESUME), result.output());
         }
     }
 
@@ -879,11 +853,12 @@ class MavenCompilerSettingsTest {
             throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
         fixture.writeSources(accentedDomain(), StandardCharsets.UTF_8);
-        assertEquals(0, fixture.run("package").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        addMainCompilerArguments(fixture, "<arg>-encoding</arg><arg>UTF-16</arg>");
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        String utf16 = encodingArgument(new EncodingName("UTF-16"));
+        fixture.addToPom(MAIN_MANIFEST, utf16);
 
-        MavenResult refused = fixture.run("package");
+        MavenResult refused = fixture.run(MavenPhase.PACKAGE);
 
         assertNotEquals(0, refused.exitCode(), refused.output());
         assertTrue(refused.output().contains("project.build.sourceEncoding=UTF-8 and the compiler argument -encoding"
@@ -893,13 +868,13 @@ class MavenCompilerSettingsTest {
                 + " configure <encoding>UTF-16</encoding> for it."), refused.output());
         assertNothingWasRetired(fixture, published);
 
-        fixture.editPom("<arg>UTF-16</arg>", "<arg>utf8</arg>");
+        fixture.editPom(new PomPlace(utf16), encodingArgument(new EncodingName("utf8")));
 
-        MavenResult alias = fixture.run("package");
+        MavenResult alias = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, alias.exitCode(), alias.output());
-        assertEquals("UTF-8", fixture.requestValue("main", "encoding"));
-        assertTrue(fixture.localExports().contains("fx.ActionsRefs.ApproveRésumé"), alias.output());
+        assertEquals("UTF-8", fixture.requestValue(SourceSet.MAIN, RequestMember.ENCODING));
+        assertTrue(fixture.localExports().contains(APPROVE_RESUME), alias.output());
     }
 
     /**
@@ -912,16 +887,15 @@ class MavenCompilerSettingsTest {
     @Test
     void aForkedJavacReadsTheLastEncodingArgumentOverTheConfiguredEncoding() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom("<release>21</release>",
-                "<release>21</release><fork>true</fork><executable>${java.home}/bin/javac</executable>");
-        addMainCompilerArguments(fixture, "<arg>-encoding</arg><arg>ISO-8859-1</arg>");
+        fixture.addToPom(PomPlace.RELEASE, FORKED_JAVAC);
+        fixture.addToPom(MAIN_MANIFEST, encodingArgument(LATIN_1));
         fixture.writeSources(accentedDomain(), StandardCharsets.ISO_8859_1);
 
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertEquals("ISO-8859-1", fixture.requestValue("main", "encoding"));
-        assertTrue(fixture.localExports().contains("fx.ActionsRefs.ApproveRésumé"), result.output());
+        assertEquals("ISO-8859-1", fixture.requestValue(SourceSet.MAIN, RequestMember.ENCODING));
+        assertTrue(fixture.localExports().contains(APPROVE_RESUME), result.output());
     }
 
     /**
@@ -935,19 +909,13 @@ class MavenCompilerSettingsTest {
      */
     @Test
     void theGenerateTestGoalRefusesATestReleaseOrATestSourceBelowJava21() throws IOException {
-        String goal = goalPrefix();
-        MavenFixture released = MavenFixture.basic(Files.createDirectories(tempDirectory.resolve("released")),
-                fixtureRepository);
-        released.editPom("<release>21</release>", "<release>21</release>\n          <testRelease>17</testRelease>");
-        MavenFixture targeted = MavenFixture.basic(Files.createDirectories(tempDirectory.resolve("targeted")),
-                fixtureRepository);
-        targeted.editPom("<release>21</release>", "<source>21</source>\n"
-                + "          <target>21</target>\n"
-                + "          <testSource>17</testSource>\n"
-                + "          <testTarget>17</testTarget>");
+        MavenFixture released = fixtureWithTestRelease(21, 17);
+        MavenFixture targeted = fixtureWithTestTarget(21, 17);
 
-        MavenResult release = released.run(goal + "generate", goal + "generate-test");
-        MavenResult source = targeted.run(goal + "generate", goal + "generate-test");
+        MavenResult release = released.run(StateGraphGoal.GENERATE.byCoordinates(),
+                StateGraphGoal.GENERATE_TEST.byCoordinates());
+        MavenResult source = targeted.run(StateGraphGoal.GENERATE.byCoordinates(),
+                StateGraphGoal.GENERATE_TEST.byCoordinates());
 
         assertNotEquals(0, release.exitCode(), release.output());
         assertTrue(release.output().contains("the default-testCompile execution of maven-compiler-plugin compiles"
@@ -960,8 +928,8 @@ class MavenCompilerSettingsTest {
         assertTrue(source.output().contains("Configure <release>21</release> for that execution."),
                 source.output());
         for (MavenFixture fixture : List.of(released, targeted)) {
-            assertEquals("21", fixture.requestValue("main", "release"));
-            assertFalse(fixture.exists("target/graphmaquina/test/request.json"));
+            assertEquals("21", fixture.requestValue(SourceSet.MAIN, RequestMember.RELEASE));
+            assertFalse(fixture.exists(GenerationFile.REQUEST.in(SourceSet.TEST)));
         }
     }
 
@@ -975,25 +943,22 @@ class MavenCompilerSettingsTest {
      */
     @Test
     void aReleaseCompilerArgumentWinsOverTheConfiguredRelease() throws IOException {
-        String goal = goalPrefix() + "generate";
-        MavenFixture lowered = MavenFixture.basic(Files.createDirectories(tempDirectory.resolve("lowered")),
-                fixtureRepository);
-        addMainCompilerArguments(lowered, "<arg>--release</arg><arg>17</arg>");
-        MavenFixture raised = MavenFixture.basic(Files.createDirectories(tempDirectory.resolve("raised")),
-                fixtureRepository);
-        raised.editPom("<release>21</release>", "<release>17</release>");
-        addMainCompilerArguments(raised, "<arg>--release=21</arg>");
+        MavenFixture lowered = fixtureIn("lowered");
+        lowered.addToPom(MAIN_MANIFEST, "<arg>--release</arg><arg>17</arg>");
+        MavenFixture raised = fixtureIn("raised");
+        raised.editPom(PomPlace.RELEASE, release(17));
+        raised.addToPom(MAIN_MANIFEST, "<arg>--release=21</arg>");
 
-        MavenResult refused = lowered.run(goal);
-        MavenResult accepted = raised.run(goal);
+        MavenResult refused = lowered.run(StateGraphGoal.GENERATE.byCoordinates());
+        MavenResult accepted = raised.run(StateGraphGoal.GENERATE.byCoordinates());
 
         assertNotEquals(0, refused.exitCode(), refused.output());
         assertTrue(refused.output().contains("the default-compile execution of maven-compiler-plugin compiles with the"
                 + " compiler argument --release 17, but the vocabulary the StateGraph generator emits needs Java 21 or"
                 + " later. Give that argument a release of 21 or later, or remove it."), refused.output());
-        assertFalse(lowered.exists("target/graphmaquina/main/request.json"));
+        assertFalse(lowered.exists(GenerationFile.REQUEST.in(SourceSet.MAIN)));
         assertEquals(0, accepted.exitCode(), accepted.output());
-        assertEquals("21", raised.requestValue("main", "release"));
+        assertEquals("21", raised.requestValue(SourceSet.MAIN, RequestMember.RELEASE));
     }
 
     /**
@@ -1004,26 +969,14 @@ class MavenCompilerSettingsTest {
      */
     @Test
     void theGenerateTestGoalAcceptsATestReleaseOrTestTargetOfJava21OverAnOlderOne() throws IOException {
-        MavenFixture released = MavenFixture.basic(Files.createDirectories(tempDirectory.resolve("released")),
-                fixtureRepository);
-        released.editPom("<release>21</release>", "<release>17</release>\n          <testRelease>21</testRelease>");
-        MavenFixture targeted = MavenFixture.basic(Files.createDirectories(tempDirectory.resolve("targeted")),
-                fixtureRepository);
-        targeted.editPom("<release>21</release>", "<source>17</source>\n"
-                + "          <target>17</target>\n"
-                + "          <testSource>21</testSource>\n"
-                + "          <testTarget>21</testTarget>");
+        for (MavenFixture fixture : List.of(fixtureWithTestRelease(17, 21), fixtureWithTestTarget(17, 21))) {
+            fixture.writeTestDomain();
 
-        for (MavenFixture fixture : List.of(released, targeted)) {
-            for (Map.Entry<String, String> source : testDomain().entrySet()) {
-                fixture.writeTestSource(source.getKey(), source.getValue());
-            }
-
-            MavenResult result = fixture.run(goalPrefix() + "generate-test");
+            MavenResult result = fixture.run(StateGraphGoal.GENERATE_TEST.byCoordinates());
 
             assertEquals(0, result.exitCode(), result.output());
-            assertEquals("21", fixture.requestValue("test", "release"));
-            assertTrue(fixture.exists("target/generated-test-sources/graphmaquina/fxt/TicketsGraph.java"));
+            assertEquals("21", fixture.requestValue(SourceSet.TEST, RequestMember.RELEASE));
+            assertTrue(fixture.exists(Path.of("target/generated-test-sources/graphmaquina/fxt/TicketsGraph.java")));
         }
     }
 
@@ -1039,23 +992,13 @@ class MavenCompilerSettingsTest {
     @Test
     void theTestRequestCarriesTheReleaseOfTheTestCompilation() throws IOException {
         assumeTrue(Runtime.version().feature() >= 22, "a JDK 21 javac compiles at no release above 21");
-        String goal = goalPrefix();
-        MavenFixture released = MavenFixture.basic(Files.createDirectories(tempDirectory.resolve("released")),
-                fixtureRepository);
-        released.editPom("<release>21</release>", "<release>21</release>\n          <testRelease>22</testRelease>");
-        MavenFixture targeted = MavenFixture.basic(Files.createDirectories(tempDirectory.resolve("targeted")),
-                fixtureRepository);
-        targeted.editPom("<release>21</release>", "<source>21</source>\n"
-                + "          <target>21</target>\n"
-                + "          <testSource>22</testSource>\n"
-                + "          <testTarget>22</testTarget>");
-
-        for (MavenFixture fixture : List.of(released, targeted)) {
-            MavenResult result = fixture.run(goal + "generate", goal + "generate-test");
+        for (MavenFixture fixture : List.of(fixtureWithTestRelease(21, 22), fixtureWithTestTarget(21, 22))) {
+            MavenResult result = fixture.run(StateGraphGoal.GENERATE.byCoordinates(),
+                    StateGraphGoal.GENERATE_TEST.byCoordinates());
 
             assertEquals(0, result.exitCode(), result.output());
-            assertEquals("21", fixture.requestValue("main", "release"));
-            assertEquals("22", fixture.requestValue("test", "release"), result.output());
+            assertEquals("21", fixture.requestValue(SourceSet.MAIN, RequestMember.RELEASE));
+            assertEquals("22", fixture.requestValue(SourceSet.TEST, RequestMember.RELEASE), result.output());
         }
     }
 
@@ -1068,9 +1011,9 @@ class MavenCompilerSettingsTest {
     void theGeneratorReadsTheSourcesAtTheReleaseOfTheRequest() throws IOException {
         int unsupported = Runtime.version().feature() + 1;
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom("<release>21</release>", "<release>" + unsupported + "</release>");
+        fixture.editPom(PomPlace.RELEASE, release(unsupported));
 
-        MavenResult result = fixture.run(goalPrefix() + "generate");
+        MavenResult result = fixture.run(StateGraphGoal.GENERATE.byCoordinates());
 
         assertNotEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains("the StateGraph generator failed with status"), result.output());
@@ -1089,16 +1032,16 @@ class MavenCompilerSettingsTest {
         Files.writeString(home.resolve(".mavenrc"), "echo MAVENRC-WAS-READ\nJAVA_HOME='"
                 + tempDirectory.resolve("no-such-jdk") + "'\n", StandardCharsets.UTF_8);
 
-        MavenResult result = fixture.run(Map.of("HOME", home.toString()), "compile");
+        MavenResult result = fixture.run(Map.of(EnvironmentVariable.HOME, home.toString()), MavenPhase.COMPILE);
 
         assertEquals(0, result.exitCode(), result.output());
         assertFalse(result.output().contains("MAVENRC-WAS-READ"), result.output());
     }
 
     /** The domain with its action spelled with an accent, as a project kept in ISO-8859-1 may spell it. */
-    private static Map<String, String> accentedDomain() {
-        Map<String, String> sources = MavenFixture.domainSources();
-        sources.put("fx.Actions", """
+    private static Map<ClassName, String> accentedDomain() {
+        Map<ClassName, String> sources = MavenFixture.domainSources();
+        sources.put(SharedDomain.ACTIONS, """
                 package fx;
 
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -1114,29 +1057,65 @@ class MavenCompilerSettingsTest {
                     }
                 }
                 """);
-        sources.put("fx.Orders", MavenFixture.orders("Orders", "ApproveRésumé", "approveRésumé"));
+        sources.put(SharedDomain.ORDERS, MavenFixture.orders(SharedDomain.ORDERS, new ActionName("approveRésumé")));
         return sources;
     }
 
-    /** Adds {@code arguments}, as {@code <arg>} elements, to the compiler arguments of the main compilation. */
-    private static void addMainCompilerArguments(MavenFixture fixture, String arguments) throws IOException {
-        String manifest = "graphmaquina/main/annotation-manifest.json</arg>";
-        fixture.editPom(manifest, manifest + arguments);
+    /** The {@code <release>} that compiles at {@code version}. */
+    private static String release(int version) {
+        return "<release>" + version + "</release>";
+    }
+
+    /** The {@code -encoding} argument that names {@code encoding}, as {@code <arg>} elements on one line. */
+    private static String encodingArgument(EncodingName encoding) {
+        return "<arg>-encoding</arg><arg>" + encoding + "</arg>";
+    }
+
+    /** A project of its own in the directory {@code name} of the temporary one, for a test that builds several. */
+    private MavenFixture fixtureIn(String name) throws IOException {
+        return MavenFixture.basic(Files.createDirectories(tempDirectory.resolve(name)), fixtureRepository);
+    }
+
+    /** A project that compiles at {@code release}, and its tests at {@code testRelease}. */
+    private MavenFixture fixtureWithTestRelease(int release, int testRelease) throws IOException {
+        MavenFixture fixture = fixtureIn("released");
+        fixture.editPom(PomPlace.RELEASE,
+                release(release) + "\n          <testRelease>" + testRelease + "</testRelease>");
+        return fixture;
+    }
+
+    /** A project whose source and target are {@code release}, and those of its tests {@code testRelease}. */
+    private MavenFixture fixtureWithTestTarget(int release, int testRelease) throws IOException {
+        MavenFixture fixture = fixtureIn("targeted");
+        fixture.editPom(PomPlace.RELEASE, "<source>" + release + "</source>\n"
+                + "          <target>" + release + "</target>\n"
+                + "          <testSource>" + testRelease + "</testSource>\n"
+                + "          <testTarget>" + testRelease + "</testTarget>");
+        return fixture;
     }
 
     /**
-     * A toolchains file that declares one jdk toolchain of version {@code 77} at {@code jdk}, or none at all when
-     * {@code jdk} is {@code null}. A build given it for both the user and the installation level sees exactly
-     * these toolchains, whatever the machine running the tests declares.
+     * A toolchains file that declares {@code jdk} as the one jdk toolchain, of version {@code 77}. A build given it and
+     * {@link #noToolchains}, one for the user and the other for the installation level, sees exactly this toolchain,
+     * whatever the machine running the tests declares.
      */
-    private Path toolchains(String name, Path jdk) throws IOException {
-        String declared = jdk == null ? "" : """
+    private Path toolchainsDeclaring(JavaHome jdk) throws IOException {
+        return toolchains(Path.of("toolchains.xml"), """
                   <toolchain>
                     <type>jdk</type>
                     <provides><version>77</version></provides>
                     <configuration><jdkHome>%s</jdkHome></configuration>
                   </toolchain>
-                """.formatted(jdk);
+                """.formatted(jdk.directory()));
+    }
+
+    /** A toolchains file that declares none. */
+    private Path noToolchains() throws IOException {
+        return toolchains(Path.of("no-toolchains.xml"), "");
+    }
+
+    /** Writes the toolchains file {@code name} with the elements {@code declared}. */
+    private Path toolchains(Path name, String declared) throws IOException {
         Path file = tempDirectory.resolve(name);
         Files.writeString(file, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<toolchains>\n" + declared
                 + "</toolchains>\n", StandardCharsets.UTF_8);
