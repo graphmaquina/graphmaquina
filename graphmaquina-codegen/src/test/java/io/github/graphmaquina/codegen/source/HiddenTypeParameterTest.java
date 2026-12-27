@@ -42,15 +42,15 @@ class HiddenTypeParameterTest {
             Item              | class Box<Item> extends Items { HOOK }
             Item              | class Box { static class Item { } GENERIC }
             """)
-    void readsTheTypeJavacReads(String type, String host) {
+    void readsTheTypeJavacReads(RenderedType type, String hostSource) {
         List<SourceUnit> units = SourceDeclarations.parse(directory, SourceFiles.write(directory, Map.of(
                 new TypeName("fx.Items"), "package fx; public class Items { public static class Item { } }",
-                new TypeName("fx.Box"), "package fx; " + host.replace(Hook.HOOK.name(), Hook.HOOK.source)
+                new TypeName("fx.Box"), "package fx; " + hostSource.replace(Hook.HOOK.name(), Hook.HOOK.source)
                         .replace(Hook.GENERIC.name(), Hook.GENERIC.source))));
 
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             List<MemberDescriptor> hooks = ExportDeclarations.collect(index).getFirst().candidates();
-            assertEquals(List.of(List.of(new RenderedType(type))),
+            assertEquals(List.of(List.of(type)),
                     hooks.stream().map(MemberDescriptor::parameterTypes).toList());
         }
     }
