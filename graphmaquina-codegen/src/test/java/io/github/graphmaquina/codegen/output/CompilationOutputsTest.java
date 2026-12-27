@@ -298,17 +298,22 @@ class CompilationOutputsTest {
         assertTrue(Files.exists(kept));
     }
 
-    /** A list of paths, of an inventory or, the last one, of the manifest. */
-    private enum PathList { SOURCES, BINARIES, EXCLUDED_BINARIES, OWNED_SOURCES }
+    /** A list of paths, of an inventory or, the last one, of the manifest, by what a refusal calls its files. */
+    @RequiredArgsConstructor
+    private enum PathList {
+        SOURCES("source file"), BINARIES("class file"), EXCLUDED_BINARIES("class file"), OWNED_SOURCES("Java source");
 
-    /** An entry in a list of a file that holds another kind of file, and what the refusal calls that kind. */
+        private final String kindText;
+    }
+
+    /** A file, one of its lists, and an entry there that is not the kind of file the list holds. */
     static Stream<Arguments> misplacedEntries() {
         return Stream.of(
-                Arguments.of(OutputFile.OWNED_OUTPUTS, PathList.BINARIES, "fx", "class file"),
-                Arguments.of(OutputFile.OWNED_OUTPUTS, PathList.EXCLUDED_BINARIES, "a", "class file"),
-                Arguments.of(OutputFile.OWNED_OUTPUTS, PathList.SOURCES, "x", "source file"),
-                Arguments.of(OutputFile.PENDING_OWNED_OUTPUTS, PathList.BINARIES, "fx/.class", "class file"),
-                Arguments.of(OutputFile.ANNOTATION_MANIFEST, PathList.OWNED_SOURCES, "x", "Java source"));
+                Arguments.of(OutputFile.OWNED_OUTPUTS, PathList.BINARIES, "fx"),
+                Arguments.of(OutputFile.OWNED_OUTPUTS, PathList.EXCLUDED_BINARIES, "a"),
+                Arguments.of(OutputFile.OWNED_OUTPUTS, PathList.SOURCES, "x"),
+                Arguments.of(OutputFile.PENDING_OWNED_OUTPUTS, PathList.BINARIES, "fx/.class"),
+                Arguments.of(OutputFile.ANNOTATION_MANIFEST, PathList.OWNED_SOURCES, "x"));
     }
 
     /**
@@ -320,8 +325,8 @@ class CompilationOutputsTest {
      */
     @ParameterizedTest
     @MethodSource("misplacedEntries")
-    void refusesAnEntryThatIsNotTheKindOfFileItsListHolds(OutputFile file, PathList list, String entry,
-                                                          String kindText) throws IOException {
+    void refusesAnEntryThatIsNotTheKindOfFileItsListHolds(OutputFile file, PathList list, String entry)
+            throws IOException {
         writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
         Path manifest = OutputFile.ANNOTATION_MANIFEST.in(workDirectory);
         Path pending = OutputFile.PENDING_OWNED_OUTPUTS.in(workDirectory);
@@ -334,13 +339,13 @@ class CompilationOutputsTest {
         CodegenException refusal = assertInstanceOf(CodegenException.class, failure);
         if (file == OutputFile.ANNOTATION_MANIFEST) {
             assertEquals(DiagnosticCode.SG602, refusal.code());
-            assertEquals("inventory path '" + entry + "' names no " + kindText + " in " + manifest,
+            assertEquals("inventory path '" + entry + "' names no " + list.kindText + " in " + manifest,
                     refusal.getMessage());
         } else {
             assertEquals(DiagnosticCode.SG603, refusal.code());
             Path root = list == PathList.SOURCES ? processorSourcesOutput : classesOutput;
-            assertEquals("the inventory " + file + " claims '" + entry + "', which is not a " + kindText + " under "
-                    + root.toAbsolutePath().normalize(), refusal.getMessage());
+            assertEquals("the inventory " + file + " claims '" + entry + "', which is not a " + list.kindText
+                    + " under " + root.toAbsolutePath().normalize(), refusal.getMessage());
         }
     }
 
