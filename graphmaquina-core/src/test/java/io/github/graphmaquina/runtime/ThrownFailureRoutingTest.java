@@ -1,5 +1,6 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.RecoveryFixtures.PUBLISH_ACTION;
 import static io.github.graphmaquina.runtime.GivenReasons.INVARIANT_BROKEN;
 import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
 import static io.github.graphmaquina.runtime.GivenReasons.OTHER_CALL_FAILED;
@@ -8,7 +9,6 @@ import static io.github.graphmaquina.runtime.Publications.CONNECTION_RESET;
 import static io.github.graphmaquina.runtime.Publications.CONTENT_REFUSED;
 import static io.github.graphmaquina.runtime.Publications.GARBLED_BODY;
 import static io.github.graphmaquina.runtime.Publications.PROVIDER_DOWN;
-import static io.github.graphmaquina.runtime.Publications.PUBLISH_ACTION;
 import static io.github.graphmaquina.runtime.Publications.READ_TIMED_OUT;
 import static io.github.graphmaquina.runtime.Publications.kindOf;
 import static io.github.graphmaquina.runtime.Publications.overIllegalState;

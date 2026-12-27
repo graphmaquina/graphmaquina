@@ -4,10 +4,9 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.dsl.GraphBuilder;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
-import io.github.graphmaquina.fixtures.RecoveryFixtures.PublicationFailures;
 import io.github.graphmaquina.fixtures.RecoveryFixtures;
+import io.github.graphmaquina.fixtures.RecoveryFixtures.PublicationFailures;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.Ticket;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketChange;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketState;
@@ -26,7 +25,6 @@ import java.util.stream.Stream;
  */
 final class Publications {
 
-    static final ActionName PUBLISH_ACTION = new ActionName("publish");
     static final ActionName RETRY_ACTION = new ActionName("schedule retry");
     static final ActionName REJECTION_ACTION = new ActionName("record rejection");
     static final ActionName INTEGRATION_FAILED_ACTION = new ActionName("mark integration failed");
@@ -76,17 +74,6 @@ final class Publications {
         return failed.failureKind().map(Class::getSimpleName).orElse("none");
     }
 
-    /** The states of the publication graph, each with its policy, and no edge yet. */
-    static GraphBuilder<Ticket, TicketState, TicketChange> states() {
-        return StateGraph.define(RecoveryFixtures.KEY)
-                .initial(TicketState.READY).terminal(TicketState.PUBLISHED).terminal(TicketState.CLOSED)
-                .allowsCycle(TicketState.READY)
-                .statePolicy(TicketState.READY, "publish the ticket")
-                .statePolicy(TicketState.RETRY_PENDING, "retry the publication explicitly")
-                .statePolicy(TicketState.REJECTED_BY_PROVIDER, "close the rejected ticket")
-                .statePolicy(TicketState.INTEGRATION_FAILED, "close after manual review");
-    }
-
     /**
      * The publication graph of {@link RecoveryFixtures#graph} with an action on every recovery edge: PUBLISH is
      * configured by {@code publish} and SCHEDULE_RETRY by {@code retry}, while RECORD_REJECTION and
@@ -97,8 +84,8 @@ final class Publications {
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> retry,
             Function<ActionName, TransitionAction<Ticket, TicketState, TicketChange>> recording) {
         GraphBuilder<Ticket, TicketState, TicketChange> published =
-                publish.apply(states().transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED))
-                        .endTransition();
+                publish.apply(RecoveryFixtures.states().transition(TicketChange.PUBLISH, TicketState.READY,
+                        TicketState.PUBLISHED)).endTransition();
         return retry.apply(published.transition(TicketChange.SCHEDULE_RETRY, TicketState.READY,
                         TicketState.RETRY_PENDING))
                 .endTransition()

@@ -1,8 +1,8 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.RecoveryFixtures.PUBLISH_ACTION;
 import static io.github.graphmaquina.runtime.Publications.CONTENT_REFUSED;
 import static io.github.graphmaquina.runtime.Publications.PROVIDER_BUSY;
-import static io.github.graphmaquina.runtime.Publications.PUBLISH_ACTION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -195,7 +195,7 @@ class ReturnedFailureRoutingTest {
     void oneFailureKindTakesTheRecoveryOfEachEdgeAndMachineThatDeclaresIt() {
         TransitionAction<Ticket, TicketState, TicketChange> unavailable =
                 returning(ActionOutcome.failed(PublicationFailures.Unavailable.class, PROVIDER_BUSY));
-        GraphDefinition<Ticket, TicketState, TicketChange> twoEdges = Publications.states()
+        GraphDefinition<Ticket, TicketState, TicketChange> twoEdges = RecoveryFixtures.states()
                 .transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED)
                         .action(PUBLISH_ACTION.value(), unavailable)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY)

@@ -103,13 +103,7 @@ class RecoveryDslTest {
     private static GraphDefinition<Ticket, TicketState, TicketChange> twoOrigins(
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> fromReady,
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> fromRetryPending) {
-        GraphBuilder<Ticket, TicketState, TicketChange> builder = StateGraph.define(RecoveryFixtures.KEY)
-                .initial(TicketState.READY).terminal(TicketState.PUBLISHED).terminal(TicketState.CLOSED)
-                .allowsCycle(TicketState.READY)
-                .statePolicy(TicketState.READY, "publish the ticket")
-                .statePolicy(TicketState.RETRY_PENDING, "retry the publication explicitly")
-                .statePolicy(TicketState.REJECTED_BY_PROVIDER, "close the rejected ticket")
-                .statePolicy(TicketState.INTEGRATION_FAILED, "close after manual review");
+        GraphBuilder<Ticket, TicketState, TicketChange> builder = RecoveryFixtures.states();
         fromReady.apply(builder.transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED))
                 .endTransition();
         fromRetryPending.apply(builder.transition(TicketChange.PUBLISH, TicketState.RETRY_PENDING,
