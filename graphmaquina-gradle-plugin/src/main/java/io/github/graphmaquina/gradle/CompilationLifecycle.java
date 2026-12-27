@@ -80,35 +80,6 @@ public final class CompilationLifecycle {
     }
 
     /**
-     * The statement of a Kotlin DSL build script that adds the directory the generation task {@code generation} writes
-     * into back to the java sources of a source set, from inside that source set's block. The class it names is fully
-     * qualified, and the rest comes from the build script and that block, so it can be pasted into the block as it
-     * is.
-     */
-    static String kotlinGeneratedSourcesLine(TaskName generation) {
-        return "java.source(objects.sourceDirectorySet(\"graphmaquina\", \"StateGraph source\")"
-                + ".srcDir(tasks.named(\"" + generation + "\","
-                + " io.github.graphmaquina.gradle.GenerateGraphApi::class.java).flatMap { it.sourcesOutput }))";
-    }
-
-    /** The same statement in the Groovy DSL. */
-    static String groovyGeneratedSourcesLine(TaskName generation) {
-        return "java.source(objects.sourceDirectorySet('graphmaquina', 'StateGraph source')"
-                + ".srcDir(tasks.named('" + generation + "',"
-                + " io.github.graphmaquina.gradle.GenerateGraphApi).flatMap { it.sourcesOutput }))";
-    }
-
-    /**
-     * What a user pastes inside the block of the source set: {@code kotlinText} in a Kotlin DSL build script,
-     * {@code groovyText} in a Groovy DSL one.
-     */
-    static String describeSourceSetBlock(String kotlinText, String groovyText) {
-        return "inside the source set's block:" + System.lineSeparator()
-                + "    Kotlin DSL: " + kotlinText + System.lineSeparator()
-                + "    Groovy DSL: " + groovyText;
-    }
-
-    /**
      * What both steps share: the launcher and classpath the generator runs under, and the request it reads.
      *
      * <p>Instances are created through {@code ObjectFactory.newInstance}, which implements the property getters
@@ -600,8 +571,6 @@ public final class CompilationLifecycle {
          * neither line undoes it: that setting has to be removed from the task.
          */
         private static String notCompiled(Task compilation, File generated, File directory, TaskName generation) {
-            String kotlin = kotlinGeneratedSourcesLine(generation);
-            String groovy = groovyGeneratedSourcesLine(generation);
             return compilation + " does not compile " + generated + ", which " + generation + " generated into "
                     + directory + ". The StateGraph plugin adds that directory to the java sources of the source"
                     + " set as a source directory set of its own, which the include and exclude patterns of the"
@@ -609,7 +578,8 @@ public final class CompilationLifecycle {
                     + " java.setSrcDirs(...) or java.srcDirs = [...] drops it, and so does a source or a pattern set"
                     + " on " + compilation + " itself. Add directories with java.srcDir(...) instead of replacing"
                     + " them, or add the generated directory again after the replacement, "
-                    + describeSourceSetBlock(kotlin, groovy) + System.lineSeparator()
+                    + BuildScriptLanguage.describeSourceSetBlock((BuildScriptLanguage language) ->
+                            language.generatedSourcesStatement(generation)) + System.lineSeparator()
                     + "Neither line undoes a source or a pattern set on " + compilation + " itself, which filters"
                     + " the generated directory whatever the source set holds: when that is what leaves the file"
                     + " out, remove that setting from " + compilation + ".";
@@ -622,7 +592,7 @@ public final class CompilationLifecycle {
             }
             try (Stream<Path> walk = Files.walk(directory.toPath())) {
                 return walk.filter(Files::isRegularFile)
-                        .filter((Path file) -> file.getFileName().toString().endsWith(OriginalSources.JAVA_SUFFIX))
+                        .filter((Path file) -> OriginalSources.isJavaSource(file.toFile()))
                         .sorted()
                         .map(Path::toFile)
                         .toList();
