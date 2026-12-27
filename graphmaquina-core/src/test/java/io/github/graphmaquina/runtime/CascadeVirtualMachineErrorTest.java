@@ -1,5 +1,10 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocParts.ARCHIVE_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.DISCARD_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.PUBLISH_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -9,6 +14,13 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
+import static io.github.graphmaquina.runtime.GivenReasons.DOWN;
+import static io.github.graphmaquina.runtime.Role.FIRST;
+import static io.github.graphmaquina.runtime.Role.PEER;
+import static io.github.graphmaquina.runtime.Role.ROOT;
+import static io.github.graphmaquina.runtime.Role.SECOND;
+import static io.github.graphmaquina.runtime.ThrownNames.returned;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -17,12 +29,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.AsyncTransitionAction;
 import io.github.graphmaquina.api.CallFailure;
+import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.CascadePolicy;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineCall;
+import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.MachineObserver;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StateMachine;
+import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.CallFailedException;
@@ -38,21 +53,18 @@ import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GatewayException;
 import io.github.graphmaquina.fixtures.Probe;
 import java.io.IOException;
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.net.URISyntaxException;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.spi.ToolProvider;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -69,6 +81,15 @@ import org.junit.jupiter.api.Test;
  */
 class CascadeVirtualMachineErrorTest {
 
+    /** What an InternalError of these tests says. */
+    private static final String JVM_BROKEN = "jvm";
+
+    /** What an OutOfMemoryError of these tests says. */
+    private static final String HEAP_FULL = "heap";
+
+    /** What an action says that caught the Error of its cascade and then throws another failure. */
+    private static final String WENT_ON = "went on";
+
     private static final String LOST = "the action caught an Error that ended one of its cascades: the call cannot"
             + " commit";
 
@@ -76,31 +97,27 @@ class CascadeVirtualMachineErrorTest {
     final Probe<Doc, DocStatus, DocTransition> publish = new Probe<>();
     final Probe<Doc, DocStatus, DocTransition> archive = new Probe<>();
     final Probe<Doc, DocStatus, DocTransition> discard = new Probe<>();
-    final List<String> failures = new ArrayList<>();
-    final AtomicReference<Throwable> observed = new AtomicReference<>();
+    final List<CallFailure> failures = new ArrayList<>();
 
     /**
      * SUBMIT runs {@code submit} from DRAFT; PUBLISH runs {@code publish} from REVIEW and ARCHIVE runs {@code archive}
      * from PUBLISHED, which the tests cascade into. DISCARD is SUBMIT's failure route for a GatewayException, and runs
-     * {@code discard}. An observer records the phase and states written of every failure, and the failure itself.
+     * {@code discard}. An observer records every failure it hears of in {@code failures}.
      */
     private StateMachine<Doc, DocStatus, DocTransition> machine() {
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
-                .transition(SUBMIT, DRAFT, REVIEW).action("Submit", submit)
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
+                .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION, submit)
                     .failsOn(GatewayException.class).onFailure(DISCARD).endTransition()
-                .transition(PUBLISH, REVIEW, PUBLISHED).action("Publish", publish).endTransition()
-                .transition(ARCHIVE, PUBLISHED, ARCHIVED).action("Archive", archive).endTransition()
-                .transition(DISCARD, DRAFT, ARCHIVED).action("Discard", discard).endTransition()
+                .transition(PUBLISH, REVIEW, PUBLISHED).action(PUBLISH_ACTION, publish).endTransition()
+                .transition(ARCHIVE, PUBLISHED, ARCHIVED).action(ARCHIVE_ACTION, archive).endTransition()
+                .transition(DISCARD, DRAFT, ARCHIVED).action(DISCARD_ACTION, discard).endTransition()
                 .build();
         return MachineRegistry.builder()
                 .add(StateMachines.from(graph).state(Doc::status, Doc::setStatus).identity(Doc::id))
                 .observer(new MachineObserver() {
                     @Override
                     public void onFailed(MachineCall call, CallFailure failure, Duration elapsed) {
-                        failures.add(failure.phase() + " " + failure.statesWritten());
-                        observed.set(failure.error());
+                        failures.add(failure);
                     }
                 })
                 .build()
@@ -108,15 +125,30 @@ class CascadeVirtualMachineErrorTest {
     }
 
     private static List<Error> virtualMachineErrors() {
-        return List.of(new StackOverflowError(), new OutOfMemoryError("heap"), new InternalError("jvm"));
+        return List.of(new StackOverflowError(), new OutOfMemoryError(HEAP_FULL), new InternalError(JVM_BROKEN));
     }
 
-    /** {@code key FROM -ID-> TO} of the step an abort names, then its cause, then whether its message is LOST's. */
-    private static String described(TransitionAbortedException abort) {
-        return abort.key() + " " + abort.from().orElseThrow().name() + " -" + abort.transition().orElseThrow().name()
-                + "-> " + abort.to().orElseThrow().name() + " of " + abort.entity() + ", cause " + abort.getCause()
-                + (abort.getMessage().contains(LOST) ? ", lost cascade" : ", " + abort.getMessage());
+    /** The step an abort names, the id of the doc it moved, and the abort's cause and message. */
+    private record AbortedStep(MachineKey<?, ?, ?> key, Enum<?> from, Enum<?> transition, Enum<?> to, String docId,
+            Optional<Throwable> cause, String message) { }
+
+    /** The step that {@code abort} names, with LOST in place of a message that contains it. */
+    private static AbortedStep stepOf(TransitionAbortedException abort) {
+        return new AbortedStep(abort.key(), abort.from().orElseThrow(), abort.transition().orElseThrow(),
+                abort.to().orElseThrow(), ((Doc) abort.entity()).id(), Optional.ofNullable(abort.getCause()),
+                abort.getMessage().contains(LOST) ? LOST : abort.getMessage());
     }
+
+    /** The step of the doc {@code docId} as an Error of its cascade that the action caught aborts it: no cause. */
+    private static AbortedStep lostStep(String docId, DocStatus from, DocTransition transition, DocStatus to) {
+        return new AbortedStep(DOCS, from, transition, to, docId, Optional.empty(), LOST);
+    }
+
+    /** How a call ended whose action caught {@code fatal}: the step it aborted, and the state its doc is left in. */
+    private record CaughtError(Class<? extends Error> fatal, AbortedStep step, DocStatus left) { }
+
+    /** How a cascadeAll ended that lost an Error: the step it aborted, how many elements ran, and their states. */
+    private record CaughtInAll(CascadePolicy policy, AbortedStep step, int ran, List<DocStatus> left) { }
 
     /**
      * The peer's action throws the Error; the root's action catches it from its cascade and returns ok. The action
@@ -125,7 +157,7 @@ class CascadeVirtualMachineErrorTest {
      */
     @Test
     void anActionThatCatchesAVirtualMachineErrorOfItsCascadeAbortsOnItsOwnStep() {
-        List<String> ends = new ArrayList<>();
+        List<CaughtError> ends = new ArrayList<>();
         for (Error fatal : virtualMachineErrors()) {
             publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                 throw fatal;
@@ -133,28 +165,25 @@ class CascadeVirtualMachineErrorTest {
             AtomicReference<Throwable> caught = new AtomicReference<>();
             submit.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                 try {
-                    ctx.cascade(DOCS, new Doc("peer", REVIEW), PUBLISH);
+                    ctx.cascade(DOCS, PEER.doc(REVIEW), PUBLISH);
                 } catch (Error swallowed) {
                     caught.set(swallowed);
                 }
                 return ActionOutcome.ok();
             };
             failures.clear();
-            Doc doc = new Doc("root", DRAFT);
+            Doc doc = ROOT.doc(DRAFT);
             TransitionAbortedException abort =
                     assertThrows(TransitionAbortedException.class, () -> machine().execute(doc, SUBMIT));
             assertSame(fatal, caught.get());
-            assertSame(abort, observed.get());
-            ends.add(fatal.getClass().getSimpleName() + ": " + described(abort) + ", " + doc.status() + ", "
-                    + failures);
+            assertEquals(List.of(new CallFailure(CallPhase.ACTION, StatesWritten.NONE, abort)), failures);
+            ends.add(new CaughtError(fatal.getClass(), stepOf(abort), doc.status()));
         }
+        AbortedStep submitted = lostStep(ROOT.id(), DRAFT, SUBMIT, REVIEW);
         assertEquals(List.of(
-                "StackOverflowError: Doc/DocStatus DRAFT -SUBMIT-> REVIEW of Doc#root, cause null, lost cascade, DRAFT,"
-                        + " [ACTION NONE]",
-                "OutOfMemoryError: Doc/DocStatus DRAFT -SUBMIT-> REVIEW of Doc#root, cause null, lost cascade, DRAFT,"
-                        + " [ACTION NONE]",
-                "InternalError: Doc/DocStatus DRAFT -SUBMIT-> REVIEW of Doc#root, cause null, lost cascade, DRAFT,"
-                        + " [ACTION NONE]"), ends);
+                new CaughtError(StackOverflowError.class, submitted, DRAFT),
+                new CaughtError(OutOfMemoryError.class, submitted, DRAFT),
+                new CaughtError(InternalError.class, submitted, DRAFT)), ends);
     }
 
     /** An action that lets the Error through ends the call in that very Error, which the observers hear of. */
@@ -165,14 +194,14 @@ class CascadeVirtualMachineErrorTest {
             throw overflow;
         };
         submit.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-            ctx.cascade(DOCS, new Doc("peer", REVIEW), PUBLISH);
+            ctx.cascade(DOCS, PEER.doc(REVIEW), PUBLISH);
             return ActionOutcome.ok();
         };
-        Doc doc = new Doc("root", DRAFT);
+        Doc doc = ROOT.doc(DRAFT);
         StackOverflowError thrown = assertThrows(StackOverflowError.class, () -> machine().execute(doc, SUBMIT));
         assertSame(overflow, thrown);
-        assertSame(overflow, observed.get());
-        assertEquals(List.of("ACTION NONE"), failures);
+        assertSame(overflow, failures.getFirst().error());
+        assertEquals(List.of(new CallFailure(CallPhase.ACTION, StatesWritten.NONE, overflow)), failures);
         assertEquals(DRAFT, doc.status());
     }
 
@@ -182,17 +211,18 @@ class CascadeVirtualMachineErrorTest {
      */
     @Test
     void aPeerReadOrACascadeAfterTheCaughtErrorIsRefusedWithTheAbortOfTheStep() {
+        Doc first = FIRST.doc(REVIEW);
         publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-            if (ctx.entity().id().equals("first")) {
-                throw new OutOfMemoryError("heap");
+            if (ctx.entity() == first) {
+                throw new OutOfMemoryError(HEAP_FULL);
             }
             return ActionOutcome.ok();
         };
         List<PoisonedUnitOfWorkException> refused = new ArrayList<>();
-        Doc second = new Doc("second", REVIEW);
+        Doc second = SECOND.doc(REVIEW);
         submit.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             try {
-                ctx.cascade(DOCS, new Doc("first", REVIEW), PUBLISH);
+                ctx.cascade(DOCS, first, PUBLISH);
             } catch (OutOfMemoryError swallowed) {
                 // The action goes on.
             }
@@ -209,8 +239,8 @@ class CascadeVirtualMachineErrorTest {
             return ActionOutcome.ok();
         };
         TransitionAbortedException abort =
-                assertThrows(TransitionAbortedException.class, () -> machine().execute(new Doc("root", DRAFT), SUBMIT));
-        assertEquals("Doc/DocStatus DRAFT -SUBMIT-> REVIEW of Doc#root, cause null, lost cascade", described(abort));
+                assertThrows(TransitionAbortedException.class, () -> machine().execute(ROOT.doc(DRAFT), SUBMIT));
+        assertEquals(lostStep(ROOT.id(), DRAFT, SUBMIT, REVIEW), stepOf(abort));
         assertEquals(2, refused.size());
         assertSame(abort, refused.get(0).original());
         assertSame(abort, refused.get(1).original());
@@ -222,24 +252,23 @@ class CascadeVirtualMachineErrorTest {
     @Test
     void aRecoveryActionThatCatchesAVirtualMachineErrorOfItsCascadeAbortsOnItsStep() {
         submit.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-            throw new GatewayException("down");
+            throw new GatewayException(DOWN);
         };
         publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             throw new StackOverflowError();
         };
         discard.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             try {
-                ctx.cascade(DOCS, new Doc("peer", REVIEW), PUBLISH);
+                ctx.cascade(DOCS, PEER.doc(REVIEW), PUBLISH);
             } catch (StackOverflowError swallowed) {
                 // The recovery goes on.
             }
             return ActionOutcome.ok();
         };
-        Doc doc = new Doc("root", DRAFT);
+        Doc doc = ROOT.doc(DRAFT);
         TransitionAbortedException abort =
                 assertThrows(TransitionAbortedException.class, () -> machine().execute(doc, SUBMIT));
-        assertEquals("Doc/DocStatus DRAFT -DISCARD-> ARCHIVED of Doc#root, cause null, lost cascade",
-                described(abort));
+        assertEquals(lostStep(ROOT.id(), DRAFT, DISCARD, ARCHIVED), stepOf(abort));
         assertEquals(DRAFT, doc.status());
     }
 
@@ -250,16 +279,16 @@ class CascadeVirtualMachineErrorTest {
     @Test
     void cascadeAllLetsAVirtualMachineErrorThroughAtOnceWhateverItsPolicy() {
         StackOverflowError overflow = new StackOverflowError();
-        publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-            if (ctx.entity().id().equals("p2")) {
-                throw overflow;
-            }
-            return ActionOutcome.ok();
-        };
-        List<String> ends = new ArrayList<>();
+        List<CaughtInAll> ends = new ArrayList<>();
         for (CascadePolicy policy : CascadePolicy.values()) {
             publish.calls.clear();
-            List<Doc> peers = List.of(new Doc("p1", REVIEW), new Doc("p2", REVIEW), new Doc("p3", REVIEW));
+            List<Doc> peers = List.of(new Doc(1, REVIEW), new Doc(2, REVIEW), new Doc(3, REVIEW));
+            publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                if (ctx.entity() == peers.get(1)) {
+                    throw overflow;
+                }
+                return ActionOutcome.ok();
+            };
             AtomicReference<Throwable> caught = new AtomicReference<>();
             submit.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                 try {
@@ -270,16 +299,15 @@ class CascadeVirtualMachineErrorTest {
                 return ActionOutcome.ok();
             };
             TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                    () -> machine().execute(new Doc("root", DRAFT), SUBMIT));
+                    () -> machine().execute(ROOT.doc(DRAFT), SUBMIT));
             assertSame(overflow, caught.get());
-            ends.add(policy + ": " + described(abort) + ", ran " + publish.calls.size() + ", "
-                    + peers.stream().map(Doc::status).toList());
+            ends.add(new CaughtInAll(policy, stepOf(abort), publish.calls.size(),
+                    peers.stream().map(Doc::status).toList()));
         }
+        AbortedStep submitted = lostStep(ROOT.id(), DRAFT, SUBMIT, REVIEW);
         assertEquals(List.of(
-                "FAIL_FAST: Doc/DocStatus DRAFT -SUBMIT-> REVIEW of Doc#root, cause null, lost cascade, ran 2,"
-                        + " [REVIEW, REVIEW, REVIEW]",
-                "COLLECT: Doc/DocStatus DRAFT -SUBMIT-> REVIEW of Doc#root, cause null, lost cascade, ran 2,"
-                        + " [REVIEW, REVIEW, REVIEW]"), ends);
+                new CaughtInAll(CascadePolicy.FAIL_FAST, submitted, 2, List.of(REVIEW, REVIEW, REVIEW)),
+                new CaughtInAll(CascadePolicy.COLLECT, submitted, 2, List.of(REVIEW, REVIEW, REVIEW))), ends);
     }
 
     /**
@@ -288,20 +316,20 @@ class CascadeVirtualMachineErrorTest {
      */
     @Test
     void anElementWhoseActionCaughtAVirtualMachineErrorStopsTheCollect() {
+        List<Doc> peers = List.of(new Doc(1, REVIEW), new Doc(2, REVIEW), new Doc(3, REVIEW));
         archive.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             throw new StackOverflowError();
         };
         publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-            if (ctx.entity().id().equals("p2")) {
+            if (ctx.entity() == peers.get(1)) {
                 try {
-                    ctx.cascade(DOCS, new Doc("q", PUBLISHED), ARCHIVE);
+                    ctx.cascade(DOCS, new Doc(4, PUBLISHED), ARCHIVE);
                 } catch (StackOverflowError swallowed) {
                     // The element goes on.
                 }
             }
             return ActionOutcome.ok();
         };
-        List<Doc> peers = List.of(new Doc("p1", REVIEW), new Doc("p2", REVIEW), new Doc("p3", REVIEW));
         AtomicReference<Throwable> caught = new AtomicReference<>();
         submit.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             try {
@@ -313,11 +341,10 @@ class CascadeVirtualMachineErrorTest {
             return ActionOutcome.ok();
         };
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> machine().execute(new Doc("root", DRAFT), SUBMIT));
+                () -> machine().execute(ROOT.doc(DRAFT), SUBMIT));
         assertSame(abort, caught.get());
-        assertEquals("Doc/DocStatus REVIEW -PUBLISH-> PUBLISHED of Doc#p2, cause null, lost cascade",
-                described(abort));
-        assertEquals(List.of("Doc#p1:REVIEW-PUBLISH>PUBLISHED@1", "Doc#p2:REVIEW-PUBLISH>PUBLISHED@1"),
+        assertEquals(lostStep(peers.get(1).id(), REVIEW, PUBLISH, PUBLISHED), stepOf(abort));
+        assertEquals(List.of("Doc#1:REVIEW-PUBLISH>PUBLISHED@1", "Doc#2:REVIEW-PUBLISH>PUBLISHED@1"),
                 publish.calls);
         assertEquals(List.of(REVIEW, REVIEW, REVIEW), peers.stream().map(Doc::status).toList());
     }
@@ -333,21 +360,20 @@ class CascadeVirtualMachineErrorTest {
         };
         publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             try {
-                ctx.cascade(DOCS, new Doc("q", PUBLISHED), ARCHIVE);
+                ctx.cascade(DOCS, new Doc(4, PUBLISHED), ARCHIVE);
             } catch (StackOverflowError swallowed) {
-                throw new IllegalStateException("went on");
+                throw new IllegalStateException(WENT_ON);
             }
             return ActionOutcome.ok();
         };
         submit.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-            ctx.cascade(DOCS, new Doc("peer", REVIEW), PUBLISH);
+            ctx.cascade(DOCS, PEER.doc(REVIEW), PUBLISH);
             return ActionOutcome.ok();
         };
-        Doc doc = new Doc("root", DRAFT);
+        Doc doc = ROOT.doc(DRAFT);
         TransitionAbortedException abort =
                 assertThrows(TransitionAbortedException.class, () -> machine().execute(doc, SUBMIT));
-        assertEquals("Doc/DocStatus REVIEW -PUBLISH-> PUBLISHED of Doc#peer, cause null, lost cascade",
-                described(abort));
+        assertEquals(lostStep(PEER.id(), REVIEW, PUBLISH, PUBLISHED), stepOf(abort));
         assertEquals(DRAFT, doc.status());
     }
 
@@ -363,21 +389,20 @@ class CascadeVirtualMachineErrorTest {
         };
         publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             try {
-                ctx.cascade(DOCS, new Doc("q", PUBLISHED), ARCHIVE);
+                ctx.cascade(DOCS, new Doc(4, PUBLISHED), ARCHIVE);
             } catch (StackOverflowError swallowed) {
                 // The action goes on, and gives up.
             }
             return null;
         };
         submit.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-            ctx.cascade(DOCS, new Doc("peer", REVIEW), PUBLISH);
+            ctx.cascade(DOCS, PEER.doc(REVIEW), PUBLISH);
             return ActionOutcome.ok();
         };
-        Doc doc = new Doc("root", DRAFT);
+        Doc doc = ROOT.doc(DRAFT);
         TransitionAbortedException abort =
                 assertThrows(TransitionAbortedException.class, () -> machine().execute(doc, SUBMIT));
-        assertEquals("Doc/DocStatus REVIEW -PUBLISH-> PUBLISHED of Doc#peer, cause null, lost cascade",
-                described(abort));
+        assertEquals(lostStep(PEER.id(), REVIEW, PUBLISH, PUBLISHED), stepOf(abort));
         assertEquals(DRAFT, doc.status());
     }
 
@@ -388,42 +413,40 @@ class CascadeVirtualMachineErrorTest {
     @Test
     void aNestedRecoveryActionThatCatchesTheErrorAndThrowsAnotherFailureEndsInTheAbortOfItsStep() {
         archive.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-            throw new InternalError("jvm");
+            throw new InternalError(JVM_BROKEN);
         };
         submit.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-            throw new GatewayException("down");
+            throw new GatewayException(DOWN);
         };
         discard.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-            assertThrows(InternalError.class, () -> ctx.cascade(DOCS, new Doc("q", PUBLISHED), ARCHIVE));
-            throw new IllegalStateException("went on");
+            assertThrows(InternalError.class, () -> ctx.cascade(DOCS, new Doc(4, PUBLISHED), ARCHIVE));
+            throw new IllegalStateException(WENT_ON);
         };
         publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-            ctx.cascade(DOCS, new Doc("peer", DRAFT), SUBMIT);
+            ctx.cascade(DOCS, PEER.doc(DRAFT), SUBMIT);
             return ActionOutcome.ok();
         };
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> machine().execute(new Doc("root", REVIEW), PUBLISH));
-        assertEquals("Doc/DocStatus DRAFT -DISCARD-> ARCHIVED of Doc#peer, cause null, lost cascade",
-                described(abort));
+                () -> machine().execute(ROOT.doc(REVIEW), PUBLISH));
+        assertEquals(lostStep(PEER.id(), DRAFT, DISCARD, ARCHIVED), stepOf(abort));
     }
 
     /** A root's recovery action that catches the Error of its cascade and returns null ends in the same abort. */
     @Test
     void aRecoveryActionThatCatchesTheErrorAndReturnsNullEndsInTheAbortOfItsStep() {
         publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-            throw new InternalError("jvm");
+            throw new InternalError(JVM_BROKEN);
         };
         submit.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-            throw new GatewayException("down");
+            throw new GatewayException(DOWN);
         };
         discard.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-            assertThrows(InternalError.class, () -> ctx.cascade(DOCS, new Doc("peer", REVIEW), PUBLISH));
+            assertThrows(InternalError.class, () -> ctx.cascade(DOCS, PEER.doc(REVIEW), PUBLISH));
             return null;
         };
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> machine().execute(new Doc("root", DRAFT), SUBMIT));
-        assertEquals("Doc/DocStatus DRAFT -DISCARD-> ARCHIVED of Doc#root, cause null, lost cascade",
-                described(abort));
+                () -> machine().execute(ROOT.doc(DRAFT), SUBMIT));
+        assertEquals(lostStep(ROOT.id(), DRAFT, DISCARD, ARCHIVED), stepOf(abort));
     }
 
     /** What SUBMIT throws when its action and its recovery action DISCARD are these asynchronous ones. */
@@ -431,15 +454,15 @@ class CascadeVirtualMachineErrorTest {
                                                AsyncTransitionAction<Doc, DocStatus, DocTransition> discarding) {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS)
                 .initial(DRAFT).terminal(ARCHIVED).terminal(PUBLISHED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x")
-                .transition(SUBMIT, DRAFT, REVIEW).asyncAction("Submit", submitting)
+                .statePolicy(DRAFT, WHY).statePolicy(REVIEW, WHY)
+                .transition(SUBMIT, DRAFT, REVIEW).asyncAction(SUBMIT_ACTION, submitting)
                     .failsOn(GatewayException.class).onFailure(DISCARD).endTransition()
-                .transition(PUBLISH, REVIEW, PUBLISHED).action("Publish", publish).endTransition()
-                .transition(DISCARD, DRAFT, ARCHIVED).asyncAction("Discard", discarding).endTransition()
+                .transition(PUBLISH, REVIEW, PUBLISHED).action(PUBLISH_ACTION, publish).endTransition()
+                .transition(DISCARD, DRAFT, ARCHIVED).asyncAction(DISCARD_ACTION, discarding).endTransition()
                 .build();
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(graph)
                 .state(Doc::status, Doc::setStatus).identity(Doc::id).asyncTimeout(Duration.ofSeconds(30)).build();
-        return assertThrows(TransitionAbortedException.class, () -> machine.execute(new Doc("root", DRAFT), SUBMIT));
+        return assertThrows(TransitionAbortedException.class, () -> machine.execute(ROOT.doc(DRAFT), SUBMIT));
     }
 
     /** A stage written by hand whose handle throws {@code failure}. */
@@ -459,22 +482,20 @@ class CascadeVirtualMachineErrorTest {
     @Test
     void anActionThatCatchesTheErrorAndReturnsAStageThatRefusesHandleEndsInTheAbortOfItsStep() {
         publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-            throw new InternalError("jvm");
+            throw new InternalError(JVM_BROKEN);
         };
         AsyncTransitionAction<Doc, DocStatus, DocTransition> failing =
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
-                        CompletableFuture.failedFuture(new GatewayException("down"));
+                        CompletableFuture.failedFuture(new GatewayException(DOWN));
         TransitionAbortedException foreign = abortOf((TransitionContext<Doc, DocStatus, DocTransition> ctx) -> null,
                 failing);
         AsyncTransitionAction<Doc, DocStatus, DocTransition> losing =
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                    assertThrows(InternalError.class, () -> ctx.cascade(DOCS, new Doc("peer", REVIEW), PUBLISH));
+                    assertThrows(InternalError.class, () -> ctx.cascade(DOCS, PEER.doc(REVIEW), PUBLISH));
                     return throwingFromHandle(foreign);
                 };
-        assertEquals("Doc/DocStatus DRAFT -SUBMIT-> REVIEW of Doc#root, cause null, lost cascade",
-                described(abortOf(losing, failing)));
-        assertEquals("Doc/DocStatus DRAFT -DISCARD-> ARCHIVED of Doc#root, cause null, lost cascade",
-                described(abortOf(failing, losing)));
+        assertEquals(lostStep(ROOT.id(), DRAFT, SUBMIT, REVIEW), stepOf(abortOf(losing, failing)));
+        assertEquals(lostStep(ROOT.id(), DRAFT, DISCARD, ARCHIVED), stepOf(abortOf(failing, losing)));
     }
 
     /**
@@ -489,7 +510,7 @@ class CascadeVirtualMachineErrorTest {
         AtomicReference<Throwable> first = new AtomicReference<>();
         publish.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             try {
-                ctx.cascade(DOCS, new Doc("q", PUBLISHED), ARCHIVE);
+                ctx.cascade(DOCS, new Doc(4, PUBLISHED), ARCHIVE);
             } catch (TransitionAbortedException aborted) {
                 first.set(aborted);
             }
@@ -497,14 +518,14 @@ class CascadeVirtualMachineErrorTest {
         };
         submit.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             try {
-                ctx.cascade(DOCS, new Doc("peer", REVIEW), PUBLISH);
+                ctx.cascade(DOCS, PEER.doc(REVIEW), PUBLISH);
             } catch (StackOverflowError swallowed) {
                 // The root goes on.
             }
             return ActionOutcome.ok();
         };
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> machine().execute(new Doc("root", DRAFT), SUBMIT));
+                () -> machine().execute(ROOT.doc(DRAFT), SUBMIT));
         assertSame(first.get(), abort);
         assertTrue(abort.getCause() instanceof IllegalStateException, String.valueOf(abort.getCause()));
     }
@@ -520,7 +541,7 @@ class CascadeVirtualMachineErrorTest {
      */
     @Test
     void whateverACascadeAllRunsOnceItAcceptedItsIdentifierRunsUnderACatchThatCondemnsTheCall() throws Exception {
-        MethodCode code = MethodCode.of(Transaction.class, "cascadeEach");
+        MethodCode code = MethodCode.of(Transaction.class, MethodName.CASCADE_EACH);
         List<String> outside = new ArrayList<>();
         boolean accepted = false;
         for (Instruction instruction : code.instructions()) {
@@ -539,7 +560,7 @@ class CascadeVirtualMachineErrorTest {
      */
     @Test
     void theCatchThatPoisonsTheCallForAnUnknownFacadeCondemnsItFirst() throws Exception {
-        MethodCode code = MethodCode.of(Transaction.class, "cascadeKeyFor");
+        MethodCode code = MethodCode.of(Transaction.class, MethodName.CASCADE_KEY_FOR);
         List<String> handlers = code.handlers().stream().map((Handler handler) -> handler.type()
                 + (code.condemnsFirst(handler) ? " condemns the call first" : " records the poison first")).toList();
         assertEquals(List.of("Class io/github/graphmaquina/error/StateMachineException condemns the call first"),
@@ -599,7 +620,7 @@ class CascadeVirtualMachineErrorTest {
             Outcome<Cell, CellStatus, CellTransition> outcome, Throwable thrown, long done) {
         return "padding " + padding + ": " + caughtOnceStarted + " caught the Error of a"
                 + " cascade that read the next cell's identity, yet the root " + (outcome != null
-                ? "returned " + outcome.code() : "threw " + thrown) + " and " + done + " cells are DONE";
+                ? returned(outcome) : "threw " + thrown) + " and " + done + " cells are DONE";
     }
 
     private static List<String> firstThree(List<String> violations) {
@@ -609,15 +630,17 @@ class CascadeVirtualMachineErrorTest {
     /** An instruction of a method: its offset, and its mnemonic followed by the member or class it names, if any. */
     private record Instruction(int offset, String text) {
 
-        /** Whether it calls a method or allocates, where a StackOverflowError or an OutOfMemoryError can strike. */
+        /** {@link Javap#callsOrAllocates}. */
         boolean callsOrAllocates() {
-            String mnemonic = text.split(" ", 2)[0];
-            return mnemonic.startsWith("invoke") || mnemonic.equals("new") || mnemonic.endsWith("newarray");
+            return Javap.callsOrAllocates(text);
         }
     }
 
     /** A row of an exception table: the offsets it covers, {@code to} excluded, its handler's, and what it catches. */
     private record Handler(int from, int to, int target, String type) {
+
+        /** What javap prints as the type of a finally and of a catch of Throwable. */
+        private static final Set<String> ANY_THROWABLE = Set.of("any", "Class java/lang/Throwable");
 
         /** Whether the row covers {@code offset}. */
         boolean covers(int offset) {
@@ -626,19 +649,18 @@ class CascadeVirtualMachineErrorTest {
 
         /** Whether the row catches any throwable. */
         boolean catchesAnyThrowable() {
-            return type.equals("any") || type.equals("Class java/lang/Throwable");
+            return ANY_THROWABLE.contains(type);
         }
     }
 
     /** The code of a method of the compiled main classes as {@code javap -c} prints it, and its exception table. */
     private record MethodCode(List<Instruction> instructions, List<Handler> handlers) {
 
-        private static final Pattern INSTRUCTION = Pattern.compile("\\s+(\\d+): ([a-z][a-z0-9_]*)\\s*(.*)");
         private static final Pattern HANDLER = Pattern.compile("\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s+(.+)");
 
         /** The code of the only method of {@code type} named {@code name}. */
-        static MethodCode of(Class<?> type, String name) throws IOException, URISyntaxException {
-            List<String> lines = javapListing(type);
+        static MethodCode of(Class<?> type, MethodName name) throws IOException, URISyntaxException {
+            List<String> lines = Javap.code(type);
             List<Integer> declarations = new ArrayList<>();
             for (int index = 0; index < lines.size(); index++) {
                 String line = lines.get(index);
@@ -646,24 +668,13 @@ class CascadeVirtualMachineErrorTest {
                     declarations.add(index);
                 }
             }
-            assertEquals(1, declarations.size(), "methods named " + name + " in " + type.getName());
+            assertEquals(1, declarations.size(), "methods named " + name.value() + " in " + type.getName());
             return parse(lines, declarations.get(0) + 1);
         }
 
-        /** The lines {@code javap -c -p} prints for the compiled {@code type}. */
-        private static List<String> javapListing(Class<?> type) throws URISyntaxException {
-            Path classes = Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());
-            StringWriter out = new StringWriter();
-            StringWriter err = new StringWriter();
-            int code = ToolProvider.findFirst("javap").orElseThrow().run(new PrintWriter(out), new PrintWriter(err),
-                    "-c", "-p", "-cp", classes.toString(), type.getName());
-            assertEquals(0, code, "javap " + type.getName() + ": " + err);
-            return out.toString().lines().toList();
-        }
-
         /** Whether {@code line} declares the method {@code name}, as the listing indents a member. */
-        private static boolean declaresMethod(String line, String name) {
-            return line.startsWith("  ") && !line.startsWith("   ") && line.contains(" " + name + "(")
+        private static boolean declaresMethod(String line, MethodName name) {
+            return line.startsWith("  ") && !line.startsWith("   ") && line.contains(" " + name.declaration())
                     && line.endsWith(");");
         }
 
@@ -683,7 +694,7 @@ class CascadeVirtualMachineErrorTest {
         /** Adds the instruction or the exception table row that {@code line} holds, if it holds one. */
         private static void addRow(String line, boolean table, List<Instruction> instructions,
                 List<Handler> handlers) {
-            Matcher instruction = INSTRUCTION.matcher(line);
+            Matcher instruction = Javap.INSTRUCTION.matcher(line);
             Matcher handler = HANDLER.matcher(line);
             if (!table && instruction.matches()) {
                 instructions.add(new Instruction(Integer.parseInt(instruction.group(1)),

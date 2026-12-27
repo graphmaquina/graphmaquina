@@ -1,5 +1,10 @@
 package io.github.graphmaquina.internal;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.BROKEN_TO_STRING;
+import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
+import static io.github.graphmaquina.fixtures.SharedTexts.UNREACHED;
+import static io.github.graphmaquina.fixtures.SharedTexts.VALUE;
+import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -13,6 +18,7 @@ import org.junit.jupiter.api.Test;
  * identity after its machine key: printing never fails for it.
  */
 class TextsTest {
+
 
     /** A value that prints whatever its supplier answers or throws. */
     private record Printed(Supplier<String> text) {
@@ -29,7 +35,7 @@ class TextsTest {
 
     @Test
     void aValuePrintsAsItsToString() {
-        assertEquals("disk full", Texts.show(new Printed(() -> "disk full")));
+        assertEquals(VALUE, Texts.show(new Printed(() -> VALUE)));
     }
 
     @Test
@@ -45,18 +51,18 @@ class TextsTest {
 
     @Test
     void aToStringThatThrowsPrintsTheClassOfWhatItThrew() {
-        assertEquals("<toString threw java.lang.IllegalStateException>", Texts.show(new Printed(() -> {
-            throw new IllegalStateException("unprintable");
+        assertEquals(toStringThrew(IllegalStateException.class), Texts.show(new Printed(() -> {
+            throw new IllegalStateException(UNPRINTABLE);
         })));
-        assertEquals("<toString threw java.io.IOException>", Texts.show(new Printed(() -> {
-            TextsTest.<RuntimeException>sneaky(new IOException("unprintable"));
-            return "never";
+        assertEquals(toStringThrew(IOException.class), Texts.show(new Printed(() -> {
+            TextsTest.<RuntimeException>sneaky(new IOException(UNPRINTABLE));
+            return UNREACHED;
         })));
     }
 
     @Test
     void anErrorFromToStringPropagates() {
-        AssertionError fatal = new AssertionError("broken toString");
+        AssertionError fatal = new AssertionError(BROKEN_TO_STRING);
         assertSame(fatal, assertThrows(AssertionError.class, () -> Texts.show(new Printed(() -> {
             throw fatal;
         }))));
@@ -80,18 +86,18 @@ class TextsTest {
 
     @Test
     void anIdentityWhoseToStringThrowsPrintsTheClassOfWhatItThrew() {
-        assertEquals("<toString threw java.lang.IllegalStateException>", Texts.showIdentity(new Printed(() -> {
-            throw new IllegalStateException("unprintable");
+        assertEquals(toStringThrew(IllegalStateException.class), Texts.showIdentity(new Printed(() -> {
+            throw new IllegalStateException(UNPRINTABLE);
         })));
-        assertEquals("<toString threw java.io.IOException>", Texts.showIdentity(new Printed(() -> {
-            TextsTest.<RuntimeException>sneaky(new IOException("unprintable"));
-            return "never";
+        assertEquals(toStringThrew(IOException.class), Texts.showIdentity(new Printed(() -> {
+            TextsTest.<RuntimeException>sneaky(new IOException(UNPRINTABLE));
+            return UNREACHED;
         })));
     }
 
     @Test
     void anErrorFromAnIdentitysToStringPropagates() {
-        AssertionError fatal = new AssertionError("broken toString");
+        AssertionError fatal = new AssertionError(BROKEN_TO_STRING);
         assertSame(fatal, assertThrows(AssertionError.class, () -> Texts.showIdentity(new Printed(() -> {
             throw fatal;
         }))));

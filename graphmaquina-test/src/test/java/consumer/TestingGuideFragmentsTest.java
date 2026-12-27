@@ -2,25 +2,15 @@ package consumer;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
-import javax.tools.Diagnostic;
-import javax.tools.DiagnosticCollector;
-import javax.tools.JavaCompiler;
-import javax.tools.JavaFileObject;
-import javax.tools.StandardJavaFileManager;
-import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.CleanupMode;
@@ -42,6 +32,10 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code publishedArtifactTest} sets.
  */
 class TestingGuideFragmentsTest {
+
+    /** The class that {@link #HEADER} declares, and the last line its {@code main} prints. */
+    private static final ClassName SAMPLES_CLASS = new ClassName("TestingFragments");
+    private static final String SAMPLES_MARKER = "testing guide ok";
 
     private static final String RECOVERY = "## Failure kinds and recovery rules";
 
@@ -79,6 +73,7 @@ class TestingGuideFragmentsTest {
             import io.github.graphmaquina.dsl.TransitionBuilder;
             import io.github.graphmaquina.error.AmbiguousParentException;
             import io.github.graphmaquina.name.ActionName;
+            import io.github.graphmaquina.name.GuardName;
             import io.github.graphmaquina.name.HookName;
             import io.github.graphmaquina.runtime.MachineRegistry;
             import io.github.graphmaquina.runtime.StateMachines;
@@ -164,14 +159,14 @@ class TestingGuideFragmentsTest {
                 static GraphDefinition<Publication, PublicationState, PublicationChange> graph(
                         TransitionAction<Publication, PublicationState, PublicationChange> action) {
                     return declare((TransitionBuilder<Publication, PublicationState, PublicationChange> publish) ->
-                            publish.action("publish", action));
+                            publish.action(new ActionName("publish"), action));
                 }
 
                 /** Builds the same publication graph with an asynchronous action. */
                 static GraphDefinition<Publication, PublicationState, PublicationChange> asyncGraph(
                         AsyncTransitionAction<Publication, PublicationState, PublicationChange> action) {
                     return declare((TransitionBuilder<Publication, PublicationState, PublicationChange> publish) ->
-                            publish.asyncAction("publish", action));
+                            publish.asyncAction(new ActionName("publish"), action));
                 }
 
                 /** The publication graph of the guide's recovery section, PUBLISH given its action by withAction. */
@@ -319,7 +314,7 @@ class TestingGuideFragmentsTest {
                 static GraphDefinition<Order, OrderState, OrderChange> asyncOrders(
                         AsyncTransitionAction<Order, OrderState, OrderChange> action) {
                     return orders((TransitionBuilder<Order, OrderState, OrderChange> pay) ->
-                            pay.asyncAction("pay", action));
+                            pay.asyncAction(new ActionName("pay"), action));
                 }
 
                 /** The order graph whose PAYING holds the order's own charge instead of its payment. */
@@ -464,7 +459,7 @@ class TestingGuideFragmentsTest {
                     asyncExit();
                     sameEntity();
                     flowAndTrail();
-                    System.out.println("TESTING_GUIDE_OK");
+                    System.out.println("testing guide ok");
                 }
 
             """;
@@ -475,8 +470,8 @@ class TestingGuideFragmentsTest {
     void theSamplesOfTheTestingGuideRunAgainstThePublishedJars(
             @TempDir(cleanup = CleanupMode.ON_SUCCESS) Path workDir)
             throws IOException, InterruptedException {
-        List<String> page = MarkdownPage.read(Path.of(property("docsPath")), "testing-advanced.md");
-        String jars = publishedJar("graphmaquina-core") + File.pathSeparator + publishedJar("graphmaquina-test");
+        List<String> page = GuidePage.TESTING_ADVANCED.lines();
+        ClassPath jars = ClassPath.of(publishedJar(PublishedModule.CORE), publishedJar(PublishedModule.TEST));
 
         assertBlockCount(page, RECOVERY, 4);
         assertBlockCount(page, SUBMACHINES, 7);
@@ -487,12 +482,12 @@ class TestingGuideFragmentsTest {
         appendSubmachineSamples(source, page);
         appendFlowSample(source, page);
 
-        Path classes = Files.createDirectories(workDir.resolve("classes"));
-        List<String> diagnostics = compile(workDir, source.toString(), jars, classes);
+        Javac.Compilation compilation = Javac.compile(SAMPLES_CLASS.write(workDir, source), jars);
+        List<String> diagnostics = compilation.report();
         assertTrue(diagnostics.isEmpty(), "the testing guide's samples must compile against the published "
                 + "jars:\n" + String.join("\n", diagnostics) + "\n--- generated TestingFragments.java ---\n" + source);
 
-        runSamples(workDir, jars, classes, source);
+        runSamples(workDir, jars.after(compilation.classes()), source);
     }
 
     /** Appends the samples of the failure kinds and recovery rules section, wrapped in one method per run. */
@@ -542,11 +537,10 @@ class TestingGuideFragmentsTest {
     }
 
     /** Runs the compiled samples in a separate JVM and expects them to reach their marker before they end. */
-    private static void runSamples(Path workDir, String jars, Path classes, StringBuilder source)
+    private static void runSamples(Path workDir, ClassPath classPath, StringBuilder source)
             throws IOException, InterruptedException {
         Path transcript = workDir.resolve("samples-output.txt");
-        Process process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-classpath", classes + File.pathSeparator + jars, "TestingFragments")
+        Process process = ChildProcesses.jvm(classPath, SAMPLES_CLASS)
                 .redirectErrorStream(true)
                 .redirectOutput(transcript.toFile())
                 .start();
@@ -570,14 +564,12 @@ class TestingGuideFragmentsTest {
         String output = Files.readString(transcript, UTF_8);
         assertEquals(0, process.exitValue(), "the testing guide's samples failed: " + output
                 + "\n--- generated TestingFragments.java ---\n" + source);
-        assertTrue(output.contains("TESTING_GUIDE_OK"), "the samples did not reach their last line: " + output);
+        assertTrue(output.contains(SAMPLES_MARKER), "the samples did not reach their last line: " + output);
     }
 
     /** Fails unless the section under {@code heading} holds exactly {@code expected} java blocks. */
     private static void assertBlockCount(List<String> page, String heading, int expected) {
-        int actual = javaBlocksAfter(page, heading).size();
-        assertEquals(expected, actual, "the testing guide's section '" + heading + "' has " + actual
-                + " java blocks; this test covers exactly " + expected + ": update the test to match the section");
+        MarkdownPage.assertJavaBlocks(page, heading, expected, MarkdownPage.Title.TESTING_GUIDE);
     }
 
     /**
@@ -585,57 +577,13 @@ class TestingGuideFragmentsTest {
      * Headings are matched outside code fences only. Fails when the block is missing or blank.
      */
     private static String blockAfter(List<String> page, String heading, int n) {
-        List<MarkdownPage.Block> blocks = javaBlocksAfter(page, heading);
-        String block = n <= blocks.size() ? blocks.get(n - 1).content() : "";
-        assertFalse(block.isBlank(), "no non-blank java block number " + n + " after the heading '"
-                + heading + "' of the testing guide");
-        return block;
-    }
-
-    /**
-     * Returns the java blocks after {@code heading} and before the next heading of its level or higher. Headings are
-     * matched outside code fences only.
-     */
-    private static List<MarkdownPage.Block> javaBlocksAfter(List<String> page, String heading) {
-        return MarkdownPage.sectionBlocks(page, heading, "java");
-    }
-
-    /** Compiles the samples with the published jars as their entire class path; returns what javac reported. */
-    private static List<String> compile(Path workDir, String content, String jars, Path classes) throws IOException {
-        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-        assertNotNull(compiler, "this test needs a JDK compiler, not a JRE");
-        Path source = Files.writeString(workDir.resolve("TestingFragments.java"), content);
-        DiagnosticCollector<JavaFileObject> collector = new DiagnosticCollector<>();
-        try (StandardJavaFileManager manager = compiler.getStandardFileManager(collector, null, UTF_8)) {
-            Iterable<? extends JavaFileObject> units = manager.getJavaFileObjectsFromPaths(List.of(source));
-            List<String> options = List.of("--release", "21", "-proc:none", "-Xlint:all,-serial", "-Werror",
-                    "-classpath", jars, "-d", classes.toString());
-            boolean succeeded = compiler.getTask(null, manager, collector, options, null, units).call();
-            List<String> reported = new ArrayList<>();
-            for (Diagnostic<? extends JavaFileObject> diagnostic : collector.getDiagnostics()) {
-                reported.add(diagnostic.getKind() + " at line " + diagnostic.getLineNumber() + ": "
-                        + diagnostic.getMessage(null));
-            }
-            if (reported.isEmpty() && !succeeded) {
-                reported.add("javac produced no classes and no diagnostic");
-            }
-            return reported;
-        }
+        return MarkdownPage.javaBlock(page, heading, n, MarkdownPage.Title.TESTING_GUIDE);
     }
 
     /** Resolves one staged jar without allowing project classes onto the sample class path. */
-    private static Path publishedJar(String module) {
-        String version = property("artifactVersion");
-        Path jar = Path.of(property("artifactRepository"), "io/github/graphmaquina/" + module, version,
-                module + "-" + version + ".jar");
-        assertTrue(Files.isRegularFile(jar), "the published " + module + " jar is missing: " + jar);
+    private static Path publishedJar(PublishedModule module) {
+        Path jar = module.file(Artifact.JAR);
+        assertTrue(Files.isRegularFile(jar), "the published " + module.artifactId() + " jar is missing: " + jar);
         return jar;
-    }
-
-    /** Reads a property supplied by the published-artifact Gradle task. */
-    private static String property(String name) {
-        String value = System.getProperty(name);
-        assertNotNull(value, "run this test through :graphmaquina-test:publishedArtifactTest; missing " + name);
-        return value;
     }
 }

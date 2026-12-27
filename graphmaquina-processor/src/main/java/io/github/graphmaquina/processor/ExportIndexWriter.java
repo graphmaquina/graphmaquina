@@ -7,6 +7,7 @@ import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.FileKind;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
@@ -112,15 +113,15 @@ final class ExportIndexWriter {
             }
             return true;
         } catch (IOException | CodegenException failure) {
-            diagnostics.error(DiagnosticCode.SG599, Refusals.WRITE_FAILED_PREFIX + GenerationFiles.PENDING_INDEX + ": "
-                    + failure.getMessage());
+            diagnostics.error(DiagnosticCode.SG599,
+                    Refusals.describeWriteFailure(GenerationFiles.PENDING_INDEX, failure));
             return false;
         }
     }
 
     /** The bytes of {@code index}, written by the codec to a file of this run and read back. */
     private static byte[] encode(ExportIndex index) throws IOException {
-        Path staged = Files.createTempFile("graphmaquina-pending-exports", ".json");
+        Path staged = Files.createTempFile("graphmaquina-pending-exports", FileKind.JSON_DOCUMENT.toString());
         try {
             ManifestCodec.writeExports(staged, index);
             return Files.readAllBytes(staged);
@@ -142,8 +143,7 @@ final class ExportIndexWriter {
             }
             ManifestCodec.writeProcessorInventory(inventory, List.copyOf(generatedQualifiedNames));
         } catch (IOException failure) {
-            diagnostics.error(DiagnosticCode.SG599, "could not write the processor inventory " + inventory + ": "
-                    + failure.getMessage());
+            diagnostics.error(DiagnosticCode.SG599, Refusals.describeWriteFailure(inventory, failure));
         }
     }
 }

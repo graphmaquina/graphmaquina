@@ -6,19 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import java.io.File;
 import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import javax.annotation.processing.ProcessingEnvironment;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,6 +27,9 @@ import org.junit.jupiter.params.provider.ValueSource;
  * runs javac on stale generated sources compiles.
  */
 class UnheldExportTest {
+
+    private static final TypeName LABELLED_NAME = new TypeName("fx.Labelled");
+    private static final TypeName ENTITY = new TypeName("fx.Entity");
 
     /** An entity type with one marked getter, whose marker, access and kind the edits change. */
     private static final String LABELLED = """
@@ -48,9 +48,9 @@ class UnheldExportTest {
      */
     @ParameterizedTest
     @ValueSource(strings = {"BaseActionsRefs", "SubActionsRefs"})
-    void aDeclarationTwoExportsReachIsReportedOnceAndHoldsForNeither(String references) {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.BaseActions", """
+    void aDeclarationTwoExportsReachIsReportedOnceAndHoldsForNeither(SimpleName references) {
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.BASE_ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.TransitionContext;
@@ -59,20 +59,20 @@ class UnheldExportTest {
                     public String publish(TransitionContext<Doc, DocStatus, DocTransition> context) { return ""; }
                 }
                 """);
-        sources.put("fx.SubActions", """
+        sources.put(new TypeName("fx.SubActions"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphBindings;
                 @GraphBindings
                 public final class SubActions extends BaseActions { }
                 """);
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("DocActionsRefs", references));
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("DocActionsRefs", references.value()));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertEquals(List.of("ERROR BaseActions.java:5:5 [" + DiagnosticCode.SG604 + "] fx.BaseActions.publish does not"
                 + " have the signature of an action: expected ActionOutcome or CompletionStage<ActionOutcome> from one"
                 + " TransitionContext"), result.located());
-        assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
     }
 
     /**
@@ -95,9 +95,9 @@ class UnheldExportTest {
                 public class Host extends Hooks { }
                 """;
 
-        Compilation.Result result = edited(Map.of("fx.Hooks", hooks, "fx.Host", host),
-                Map.of("fx.Hooks", hooks.replace("class Hooks", "interface Hooks"),
-                        "fx.Host", host.replace("extends", "implements")));
+        Compilation.Result result = edited(Map.of(FxTypes.HOOKS, hooks, FxTypes.HOST, host),
+                Map.of(FxTypes.HOOKS, (String source) -> source.replace("class Hooks", "interface Hooks"),
+                        FxTypes.HOST, (String source) -> source.replace("extends", "implements")));
 
         assertEquals(List.of("ERROR Hooks.java:4:5 [" + DiagnosticCode.SG604 + "] fx.HostRefs.Announced exports"
                 + " fx.Hooks.announced through fx.Host, which does not inherit it: neither a class nor an interface"
@@ -111,8 +111,10 @@ class UnheldExportTest {
         String exports = "ERROR Labelled.java:3:14 [" + DiagnosticCode.SG604 + "] fx.LabelledRefs.Label exports the"
                 + " property label of fx.Labelled, which no longer declares ";
 
-        Compilation.Result getterGone = edited(Map.of("fx.Labelled", LABELLED), Map.of("fx.Labelled", field));
-        Compilation.Result fieldGone = edited(Map.of("fx.Labelled", field), Map.of("fx.Labelled", LABELLED));
+        Compilation.Result getterGone = edited(Map.of(LABELLED_NAME, LABELLED),
+                Map.of(LABELLED_NAME, (String source) -> field));
+        Compilation.Result fieldGone = edited(Map.of(LABELLED_NAME, field),
+                Map.of(LABELLED_NAME, (String source) -> LABELLED));
 
         assertAll(() -> assertEquals(List.of(exports + "a getter label"), getterGone.located()),
                 () -> assertEquals(List.of(exports + "a field label"), fieldGone.located()));
@@ -130,8 +132,10 @@ class UnheldExportTest {
         String message = " [" + DiagnosticCode.SG604 + "] fx.Labelled.label exports the property label, so it must be a"
                 + " public instance method: generated code calls it on the entity";
 
-        Compilation.Result atMarker = edited(Map.of("fx.Labelled", LABELLED), Map.of("fx.Labelled", closed));
-        Compilation.Result atGetter = edited(Map.of("fx.Labelled", LABELLED), Map.of("fx.Labelled", unmarked));
+        Compilation.Result atMarker = edited(Map.of(LABELLED_NAME, LABELLED),
+                Map.of(LABELLED_NAME, (String source) -> closed));
+        Compilation.Result atGetter = edited(Map.of(LABELLED_NAME, LABELLED),
+                Map.of(LABELLED_NAME, (String source) -> unmarked));
 
         assertAll(() -> assertEquals(List.of("ERROR Labelled.java:4:5" + message), atMarker.located()),
                 () -> assertEquals(List.of("ERROR Labelled.java:3:22" + message), atGetter.located()));
@@ -144,28 +148,28 @@ class UnheldExportTest {
      */
     @Test
     void anExportWhoseHostOrDeclaringTypeIsGoneDoesNotHold() throws IOException {
-        Map<String, String> generated = new LinkedHashMap<>();
-        generated.put("fx.Hooks", """
+        Map<TypeName, String> generated = new LinkedHashMap<>();
+        generated.put(FxTypes.HOOKS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public class Hooks {
                     @GraphHook public void announced(String entity) { }
                 }
                 """);
-        generated.put("fx.Named", """
+        generated.put(FxTypes.NAMED, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public class Named {
                     @GraphProperty public String id() { return "x"; }
                 }
                 """);
-        generated.put("fx.Host", bindings("Host extends Hooks"));
-        generated.put("fx.Entity", bindings("Entity extends Named"));
+        generated.put(FxTypes.HOST, bindings("Host extends Hooks"));
+        generated.put(ENTITY, bindings("Entity extends Named"));
         CompileManifest manifest = ManifestCodec.readCompile(
                 Compilation.prepare(generated).generation().annotationManifest());
         Set<TypeName> invalid = new LinkedHashSet<>();
 
-        Compilation.Result result = Probe.process(Map.of("fx.Host", bindings("Host"), "fx.Entity", bindings("Entity")),
+        Compilation.Result result = Probe.process(Map.of(FxTypes.HOST, bindings("Host"), ENTITY, bindings("Entity")),
                 List.of((ProcessingEnvironment environment) -> {
                     Signatures signatures = new Signatures(environment.getElementUtils(), environment.getTypeUtils());
                     invalid.addAll(new ExportValidator(signatures, new EffectiveMethods(signatures),
@@ -196,22 +200,15 @@ class UnheldExportTest {
     }
 
     /**
-     * Generates for the minimal machine and {@code hosts}, and compiles with {@code edits} in place of the hosts of
-     * their names.
+     * Generates for the minimal machine and {@code hosts}, and compiles with each of {@code edits} made to the source
+     * of the host of its name.
      */
-    private static Compilation.Result edited(Map<String, String> hosts, Map<String, String> edits) {
-        Map<String, String> sources = TypedFixtures.minimal();
+    private static Compilation.Result edited(Map<TypeName, String> hosts,
+            Map<TypeName, UnaryOperator<String>> edits) {
+        Map<TypeName, String> sources = TypedFixtures.minimal();
         sources.putAll(hosts);
         Compilation.Prepared prepared = Compilation.prepare(sources);
-        for (Map.Entry<String, String> edit : edits.entrySet()) {
-            Path original = prepared.request().sources().get(0)
-                    .resolve(edit.getKey().replace('.', File.separatorChar) + ".java");
-            try {
-                Files.writeString(original, edit.getValue(), StandardCharsets.UTF_8);
-            } catch (IOException failure) {
-                throw new UncheckedIOException(failure);
-            }
-        }
+        edits.forEach((TypeName type, UnaryOperator<String> edit) -> ManifestEdits.original(prepared, type, edit));
         return Compilation.compilePrepared(prepared);
     }
 }

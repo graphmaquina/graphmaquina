@@ -14,6 +14,12 @@ import io.github.graphmaquina.codegen.GenerationResult;
 import io.github.graphmaquina.codegen.StateGraphCodegen;
 import io.github.graphmaquina.codegen.ToolVersion;
 import io.github.graphmaquina.codegen.emit.ApiEmitter;
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.FxSources;
+import io.github.graphmaquina.codegen.fixture.OtherPackages;
+import io.github.graphmaquina.codegen.fixture.OutputFile;
+import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestAssembler;
@@ -21,15 +27,14 @@ import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.manifest.OwnedOutputs;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
-import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.RelativePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
+import io.github.graphmaquina.codegen.source.ProducerJars;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.codegen.source.SymbolicLinks;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -54,51 +59,33 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 class GenerationOutputTest {
 
+    /** Why a test that looks a file up in another case than its own does not run on every volume. */
+    private static final String FINDS_ANOTHER_CASE =
+            "only a case-insensitive volume finds a file under another case";
+    /** Why a test that gives two files names that differ only in case does not run on every volume. */
+    private static final String TELLS_CASES_APART = "only a case-sensitive volume tells both names apart";
+
     @TempDir
     Path directory;
 
-    private static final Map<String, String> ORIGINALS = originals();
-
-    private static Map<String, String> originals() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", """
-            package fx;
-            public enum DocStatus { DRAFT, PUBLISHED }
-            """);
-        sources.put("fx.DocTransition", """
-            package fx;
-            public enum DocTransition { SUBMIT, PUBLISH, ARCHIVE }
-            """);
-        sources.put("fx.Doc", """
+    private static final Map<TypeName, String> ORIGINALS = Map.of(
+            Fx.DOC_STATUS, FxSources.DOC_STATUS,
+            Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION,
+            Fx.DOC, """
             package fx;
             import io.github.graphmaquina.annotation.GraphProperty;
             public class Doc {
                 @GraphProperty
                 private DocStatus status;
             }
-            """);
-        sources.put("fx.Docs", """
-            package fx;
-            import io.github.graphmaquina.annotation.GenerateGraphApi;
-            import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
-            public interface Docs extends Machine<Doc, DocStatus, DocTransition> {}
-            """);
-        sources.put("fx.DocActions", """
-            package fx;
-            import io.github.graphmaquina.annotation.GraphAction;
-            public class DocActions {
-                @GraphAction
-                public Doc publish(Doc doc) { return doc; }
-            }
-            """);
-        return Map.copyOf(sources);
-    }
+            """,
+            Fx.DOCS, FxSources.DOCS,
+            Fx.DOC_ACTIONS, FxSources.DOC_ACTIONS);
 
     /**
      * Two hosts whose references containers, {@code OuterInnerRefs} and {@code OuterinnerRefs}, differ only in case.
      */
-    private static final Map<String, String> CASE_TWINS_OF_TYPES = Map.of("fx.Outer", """
+    private static final Map<TypeName, String> CASE_TWINS_OF_TYPES = Map.of(Fx.OUTER, """
             package fx;
             import io.github.graphmaquina.annotation.GraphAction;
             public class Outer {
@@ -107,7 +94,7 @@ class GenerationOutputTest {
                     public Doc one(Doc doc) { return doc; }
                 }
             }
-            """, "fx.Outerinner", """
+            """, new TypeName("fx.Outerinner"), """
             package fx;
             import io.github.graphmaquina.annotation.GraphAction;
             public class Outerinner {
@@ -117,7 +104,7 @@ class GenerationOutputTest {
             """);
 
     /** A host whose two members, {@code approveId} and {@code approveID}, differ only in case. */
-    private static final Map<String, String> CASE_TWINS_OF_SYMBOLS = Map.of("fx.Reviews", """
+    private static final Map<TypeName, String> CASE_TWINS_OF_SYMBOLS = Map.of(new TypeName("fx.Reviews"), """
             package fx;
             import io.github.graphmaquina.annotation.GraphAction;
             public class Reviews {
@@ -131,25 +118,25 @@ class GenerationOutputTest {
         SourceFiles.write(sources(), ORIGINALS);
         GenerationResult result = StateGraphCodegen.generate(request());
 
-        assertEquals(directory.resolve("work").resolve("annotation-manifest.json").toAbsolutePath(),
+        assertEquals(manifestFile().toAbsolutePath(),
                 result.annotationManifest());
         assertEquals(List.of("fx/DocActionsRefs.java", "fx/DocRefs.java", "fx/DocsGraph.java"),
-                result.generatedSources().stream().map(file -> output().relativize(file).toString())
-                        .filter(name -> name.startsWith("fx")).sorted().toList());
+                result.generatedSources().stream().map(file -> output().relativize(file))
+                        .filter(file -> file.startsWith(Fx.DIRECTORY)).map(Path::toString).sorted().toList());
 
         CompileManifest manifest = ManifestCodec.readCompile(result.annotationManifest());
         assertEquals(2, manifest.schemaVersion());
         assertEquals(ToolVersion.current(), manifest.toolVersion());
-        assertEquals(new CompilationId("io.github.graphmaquina:test:main"), manifest.local().compilationId());
+        assertEquals(Requests.COMPILATION, manifest.local().compilationId());
         assertEquals(List.of(), manifest.dependencies());
-        assertEquals(directory.resolve("work").resolve("processor-inventory.json").toAbsolutePath(),
+        assertEquals(OutputFile.PROCESSOR_INVENTORY.in(Folder.WORK.in(directory)).toAbsolutePath(),
                 manifest.processorInventory());
-        assertTrue(manifest.ownedSources().contains(new RelativePath("fx/DocsGraph.java")),
+        assertTrue(manifest.ownedSources().contains(Fx.DOCS_GRAPH_SOURCE),
                 manifest.ownedSources().toString());
         assertTrue(manifest.ownedSources().stream().anyMatch(owned ->
                 owned.value().startsWith("io/github/graphmaquina/generated/bootstrap/GraphCompilation")),
                 manifest.ownedSources().toString());
-        assertTrue(manifest.local().annotationTypes().contains(new TypeName("fx.DocsGraph.Transitions")),
+        assertTrue(manifest.local().annotationTypes().contains(Fx.TRANSITIONS),
                 manifest.local().annotationTypes().toString());
         assertEquals(published(), manifest.ownedSources().stream().sorted().toList());
     }
@@ -158,7 +145,7 @@ class GenerationOutputTest {
     void rewritesTheSameBytesWhenNothingChanged() throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
         StateGraphCodegen.generate(request());
-        Map<String, String> first = contents();
+        Map<RelativePath, String> first = contents();
 
         StateGraphCodegen.generate(request());
 
@@ -169,27 +156,27 @@ class GenerationOutputTest {
     void retiresTheSourcesOfADeletedReferenceAndKeepsWhatItDoesNotOwn() throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
         StateGraphCodegen.generate(request());
-        assertTrue(Files.isRegularFile(output().resolve("fx/DocActionsRefs.java")));
-        Path manual = output().resolve("fx/Handwritten.java");
+        assertTrue(Files.isRegularFile(generated(Fx.DOC_ACTIONS_REFS)));
+        Path manual = generated(UnitFiles.HANDWRITTEN);
         Files.writeString(manual, "package fx;\npublic final class Handwritten {}\n", StandardCharsets.UTF_8);
         String manualBefore = Files.readString(manual, StandardCharsets.UTF_8);
-        Path original = sources().resolve("fx/Docs.java");
+        Path original = original(Fx.DOCS);
         String originalBefore = Files.readString(original, StandardCharsets.UTF_8);
 
-        Files.delete(sources().resolve("fx/DocActions.java"));
+        Files.delete(original(Fx.DOC_ACTIONS));
         StateGraphCodegen.generate(request());
 
-        assertFalse(Files.exists(output().resolve("fx/DocActionsRefs.java")));
-        assertTrue(Files.isRegularFile(output().resolve("fx/DocsGraph.java")));
+        assertFalse(Files.exists(generated(Fx.DOC_ACTIONS_REFS)));
+        assertTrue(Files.isRegularFile(generated(Fx.DOCS_GRAPH)));
         assertEquals(manualBefore, Files.readString(manual, StandardCharsets.UTF_8));
         assertEquals(originalBefore, Files.readString(original, StandardCharsets.UTF_8));
-        assertFalse(ManifestCodec.readCompile(request().workDirectory().resolve("annotation-manifest.json"))
+        assertFalse(ManifestCodec.readCompile(OutputFile.ANNOTATION_MANIFEST.in(request().workDirectory()))
                 .ownedSources().contains(new RelativePath("fx/DocActionsRefs.java")));
     }
 
     @Test
     void replacesPriorSpellingSourcesAndBytecodeUsingOnlyTheirInventories() throws IOException {
-        SourceFiles.write(sources(), Map.of("fx.Outer", """
+        SourceFiles.write(sources(), Map.of(Fx.OUTER, """
             package fx;
             import io.github.graphmaquina.annotation.GraphProperty;
             public class Outer {
@@ -198,34 +185,35 @@ class GenerationOutputTest {
             """));
         GenerationResult initial = StateGraphCodegen.generate(request());
         CompileManifest current = ManifestCodec.readCompile(initial.annotationManifest());
-        String carrier = current.ownedSources().stream().map(RelativePath::value)
-                .filter(path -> path.contains("GraphCompilation")).findFirst().orElseThrow();
-        String oldCarrier = carrier.replace("GraphCompilation", "GraphCompilation_");
-        String oldCarrierType = oldCarrier.substring(oldCarrier.lastIndexOf('/') + 1).replace(".java", "");
+        RelativePath carrier = current.ownedSources().stream()
+                .filter((RelativePath path) -> path.value().contains(UnitFiles.CARRIER_PREFIX))
+                .findFirst().orElseThrow();
+        TypeName oldCarrier = new TypeName(carrier.type().value()
+                .replace(UnitFiles.CARRIER_PREFIX, UnitFiles.CARRIER_PREFIX + "_"));
         for (Path generated : initial.generatedSources()) {
             Files.delete(generated);
         }
-        assertThePriorSpellingSourcesCompile(oldCarrierType);
+        assertThePriorSpellingSourcesCompile(oldCarrier);
         writeTheInventoriesOfThePriorSpelling(initial, current, oldCarrier);
-        Path manualSource = output().resolve("fx/Outer_InnerRefsManual.java");
-        Path manualClass = request().classesOutput().resolve("fx/Outer_InnerRefsManual.class");
+        Path manualSource = generated(UnitFiles.PRIOR_MANUAL);
+        Path manualClass = SourceFiles.classFile(request().classesOutput(), UnitFiles.PRIOR_MANUAL);
         String manualBefore = Files.readString(manualSource);
         byte[] classBefore = Files.readAllBytes(manualClass);
-        String originalBefore = Files.readString(sources().resolve("fx/Outer.java"));
+        String originalBefore = Files.readString(original(Fx.OUTER));
 
         StateGraphCodegen.generate(request());
         CompilationOutputs.prepare(request());
 
-        assertTrue(Files.isRegularFile(output().resolve("fx/OuterInnerRefs.java")));
-        assertTrue(Files.isRegularFile(output().resolve(carrier)));
-        assertFalse(Files.exists(output().resolve("fx/Outer_InnerRefs.java")));
-        assertFalse(Files.exists(output().resolve(oldCarrier)));
-        assertFalse(Files.exists(request().classesOutput().resolve("fx/Outer_InnerRefs.class")));
-        assertFalse(Files.exists(request().classesOutput().resolve("fx/Outer_InnerRefs$__id.class")));
-        assertFalse(Files.exists(request().classesOutput().resolve(oldCarrier.replace(".java", ".class"))));
+        assertTrue(Files.isRegularFile(generated(new TypeName("fx.OuterInnerRefs"))));
+        assertTrue(Files.isRegularFile(carrier.under(output())));
+        assertFalse(Files.exists(generated(UnitFiles.PRIOR_REFS)));
+        assertFalse(Files.exists(generated(oldCarrier)));
+        assertFalse(Files.exists(UnitFiles.PRIOR_REFS_CLASS.under(request().classesOutput())));
+        assertFalse(Files.exists(UnitFiles.PRIOR_SYMBOL_CLASS.under(request().classesOutput())));
+        assertFalse(Files.exists(SourceFiles.classFile(request().classesOutput(), oldCarrier)));
         assertEquals(manualBefore, Files.readString(manualSource));
         org.junit.jupiter.api.Assertions.assertArrayEquals(classBefore, Files.readAllBytes(manualClass));
-        assertEquals(originalBefore, Files.readString(sources().resolve("fx/Outer.java")));
+        assertEquals(originalBefore, Files.readString(original(Fx.OUTER)));
     }
 
     /**
@@ -236,50 +224,50 @@ class GenerationOutputTest {
     @Test
     void refusesAGeneratedTypeAnOriginalSourceAlreadyDeclares() throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
-        SourceFiles.write(sources(), Map.of("fx.DocsGraph", "package fx;\npublic final class DocsGraph {}\n"));
+        SourceFiles.write(sources(), Map.of(Fx.DOCS_GRAPH, FxSources.DOCS_GRAPH));
 
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("the generated type fx.DocsGraph would stand at fx/DocsGraph.java below the generated source"
-                + " root, where the original source " + sources().resolve("fx/DocsGraph.java")
+                + " root, where the original source " + original(Fx.DOCS_GRAPH)
                 + " stands below its own", failure.getMessage());
-        assertFalse(Files.exists(directory.resolve("work").resolve("annotation-manifest.json")));
+        assertFalse(Files.exists(manifestFile()));
     }
 
     @Test
     void deletesTheManifestWhenTheRunFails() throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
         StateGraphCodegen.generate(request());
-        assertTrue(Files.isRegularFile(directory.resolve("work").resolve("annotation-manifest.json")));
+        assertTrue(Files.isRegularFile(manifestFile()));
 
-        SourceFiles.write(sources(), Map.of("fx.DocsGraph", "package fx;\npublic final class DocsGraph {}\n"));
+        SourceFiles.write(sources(), Map.of(Fx.DOCS_GRAPH, FxSources.DOCS_GRAPH));
         assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
-        assertFalse(Files.exists(directory.resolve("work").resolve("annotation-manifest.json")));
+        assertFalse(Files.exists(manifestFile()));
     }
 
     @Test
     void retiresDeletedReferencesAfterRepeatedFailedGenerations() throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
         StateGraphCodegen.generate(request());
-        Path manual = output().resolve("fx/Handwritten.java");
+        Path manual = generated(UnitFiles.HANDWRITTEN);
         String handwritten = "package fx; public final class Handwritten {}\n";
         Files.writeString(manual, handwritten);
 
-        SourceFiles.write(sources(), Map.of("fx.DocsGraph", "package fx; public final class DocsGraph {}"));
+        SourceFiles.write(sources(), Map.of(Fx.DOCS_GRAPH, FxSources.DOCS_GRAPH));
         for (int attempt = 0; attempt < 2; attempt++) {
             CodegenException failure = assertThrows(CodegenException.class,
                     () -> StateGraphCodegen.generate(request()));
             assertEquals(DiagnosticCode.SG603, failure.code());
-            assertFalse(Files.exists(request().workDirectory().resolve("annotation-manifest.json")));
+            assertFalse(Files.exists(OutputFile.ANNOTATION_MANIFEST.in(request().workDirectory())));
         }
-        Files.delete(sources().resolve("fx/DocsGraph.java"));
-        Files.delete(sources().resolve("fx/DocActions.java"));
+        Files.delete(original(Fx.DOCS_GRAPH));
+        Files.delete(original(Fx.DOC_ACTIONS));
         GenerationResult result = StateGraphCodegen.generate(request());
 
-        assertFalse(Files.exists(output().resolve("fx/DocActionsRefs.java")));
+        assertFalse(Files.exists(generated(Fx.DOC_ACTIONS_REFS)));
         assertEquals(handwritten, Files.readString(manual));
         assertEquals(published().stream()
                         .filter(name -> !name.equals(new RelativePath("fx/Handwritten.java"))).toList(),
@@ -298,8 +286,8 @@ class GenerationOutputTest {
         GenerationResult first = StateGraphCodegen.generate(request());
         byte[] manifest = Files.readAllBytes(first.annotationManifest());
         Path obstacle = Files.createDirectories(
-                first.annotationManifest().resolveSibling("annotation-manifest.pending.json.tmp"));
-        Files.delete(sources().resolve("fx/DocActions.java"));
+                OutputFile.UNFINISHED_ANNOTATION_MANIFEST.in(first.annotationManifest().getParent()));
+        Files.delete(original(Fx.DOC_ACTIONS));
 
         IOException failure = assertThrows(IOException.class, () -> StateGraphCodegen.generate(request()));
 
@@ -308,7 +296,7 @@ class GenerationOutputTest {
         assertArrayEquals(manifest, Files.readAllBytes(first.annotationManifest()));
         Files.delete(obstacle);
         GenerationResult next = StateGraphCodegen.generate(request());
-        assertFalse(Files.exists(output().resolve("fx/DocActionsRefs.java")));
+        assertFalse(Files.exists(generated(Fx.DOC_ACTIONS_REFS)));
         assertEquals(published(),
                 ManifestCodec.readCompile(next.annotationManifest()).ownedSources().stream().sorted().toList());
     }
@@ -324,13 +312,13 @@ class GenerationOutputTest {
         Path work = Files.createDirectories(request().workDirectory());
         Path obstacle = Files.createDirectory(work.resolve("annotation-manifest.json.tmp"));
         assertThrows(IOException.class, () -> StateGraphCodegen.generate(request()));
-        assertTrue(Files.isRegularFile(output().resolve("fx/DocsGraph.java")));
+        assertTrue(Files.isRegularFile(generated(Fx.DOCS_GRAPH)));
         Files.delete(obstacle);
 
         StateGraphCodegen.generate(request());
 
         try (Stream<Path> left = Files.list(work)) {
-            assertEquals(List.of(work.resolve("annotation-manifest.json")), left.toList());
+            assertEquals(List.of(OutputFile.ANNOTATION_MANIFEST.in(work)), left.toList());
         }
     }
 
@@ -339,11 +327,11 @@ class GenerationOutputTest {
     void emptiesTheStagingDirectoryBeforeItStagesASource() throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
         Path staging = Files.createDirectories(request().workDirectory().resolve("generated-staging"));
-        Files.writeString(staging.resolve("fx"), "stands where the directory of a package goes\n");
+        Files.writeString(staging.resolve(Fx.DIRECTORY), "stands where the directory of a package goes\n");
 
         StateGraphCodegen.generate(request());
 
-        assertTrue(Files.isRegularFile(output().resolve("fx/DocsGraph.java")));
+        assertTrue(Files.isRegularFile(generated(Fx.DOCS_GRAPH)));
     }
 
     /**
@@ -354,7 +342,7 @@ class GenerationOutputTest {
     void reportsATemporaryManifestItCannotRemoveWithTheFailureThatLeftIt() throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
         Path work = Files.createDirectories(request().workDirectory());
-        Path temporary = Files.writeString(work.resolve("annotation-manifest.pending.json.tmp"), "");
+        Path temporary = Files.writeString(OutputFile.UNFINISHED_ANNOTATION_MANIFEST.in(work), "");
         assumeTrue(work.toFile().setWritable(false) && !Files.isWritable(work), "nothing keeps this account out");
         try {
             IOException failure = assertThrows(IOException.class, () -> StateGraphCodegen.generate(request()));
@@ -370,7 +358,7 @@ class GenerationOutputTest {
     @Test
     void refusesToOverwriteAnUnownedFileInTheGeneratedSourceDirectory() throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
-        Path manual = output().resolve("fx/DocActionsRefs.java");
+        Path manual = generated(Fx.DOC_ACTIONS_REFS);
         Files.createDirectories(manual.getParent());
         String handwritten = "package fx; public final class DocActionsRefs {}\n";
         Files.writeString(manual, handwritten);
@@ -394,7 +382,7 @@ class GenerationOutputTest {
     void saysThatNothingRecordsTheGeneratedSourcesOnceTheWorkDirectoryIsDeleted() throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
         StateGraphCodegen.generate(request());
-        Map<String, String> generated = texts();
+        Map<RelativePath, String> generated = texts();
         deleteTree(request().workDirectory());
 
         for (int attempt = 0; attempt < 2; attempt++) {
@@ -403,18 +391,18 @@ class GenerationOutputTest {
 
             assertEquals(DiagnosticCode.SG603, failure.code());
             assertEquals("the generated type fx.DocsGraph would overwrite the unowned file "
-                    + output().resolve("fx/DocsGraph.java") + ": nothing in the work directory "
+                    + generated(Fx.DOCS_GRAPH) + ": nothing in the work directory "
                     + request().workDirectory() + " records a file a previous generation wrote, as when that directory"
                     + " was deleted; if one wrote this file, run clean, or delete the generated sources, then build"
                     + " again", failure.getMessage());
             assertEquals(generated, texts());
         }
-        ManifestCodec.writeOwned(request().workDirectory().resolve("owned-outputs.json"),
+        ManifestCodec.writeOwned(OutputFile.OWNED_OUTPUTS.in(request().workDirectory()),
                 new OwnedOutputs(2, List.of(), List.of(), List.of(), List.of()));
         CodegenException recorded = assertThrows(CodegenException.class,
                 () -> StateGraphCodegen.generate(request()));
         assertEquals("the generated type fx.DocsGraph would overwrite the unowned file "
-                + output().resolve("fx/DocsGraph.java"), recorded.getMessage());
+                + generated(Fx.DOCS_GRAPH), recorded.getMessage());
 
         deleteTree(output());
         deleteTree(request().workDirectory());
@@ -427,15 +415,10 @@ class GenerationOutputTest {
         SourceFiles.write(sources(), ORIGINALS);
         Path work = directory.resolve("dependency");
         Path jar = SourceFiles.compileToJar(work,
-                Map.of("fx.DocsGraph", "package fx; public final class DocsGraph {}"),
+                Map.of(Fx.DOCS_GRAPH, FxSources.DOCS_GRAPH),
                 directory.resolve("dependency.jar"));
-        for (Path dependency : List.of(jar, work.resolve("jar-classes"))) {
-            GenerationRequest original = request();
-            List<Path> classpath = new ArrayList<>(original.classpath());
-            classpath.add(dependency);
-            GenerationRequest withDependency = new GenerationRequest(original.projectDirectory(), original.sources(),
-                    classpath, original.sourcesOutput(), original.processorSourcesOutput(), original.classesOutput(),
-                    original.workDirectory(), original.compilationId());
+        for (Path dependency : List.of(jar, SourceFiles.jarClasses(work))) {
+            GenerationRequest withDependency = withClasspathEntry(dependency);
             CodegenException failure = assertThrows(CodegenException.class,
                     () -> StateGraphCodegen.generate(withDependency));
             assertEquals(DiagnosticCode.SG603, failure.code());
@@ -452,7 +435,7 @@ class GenerationOutputTest {
     void keepsAPreviousManifestItCannotReadSoTheRefusalRepeats() throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
         StateGraphCodegen.generate(request());
-        Path manifest = directory.resolve("work").resolve("annotation-manifest.json");
+        Path manifest = manifestFile();
         String unreadable = Files.readString(manifest).replaceFirst("\"schemaVersion\": 2", "\"schemaVersion\": 99");
         Files.writeString(manifest, unreadable);
 
@@ -474,8 +457,8 @@ class GenerationOutputTest {
         SourceFiles.write(sources(), ORIGINALS);
         GenerationResult first = StateGraphCodegen.generate(request());
         byte[] previous = Files.readAllBytes(first.annotationManifest());
-        Path snapshot = Files.createLink(directory.resolve("snapshot.json"), first.annotationManifest());
-        Files.delete(sources().resolve("fx/DocActions.java"));
+        Path snapshot = Files.createLink(directory.resolve(UnitFiles.SNAPSHOT), first.annotationManifest());
+        Files.delete(original(Fx.DOC_ACTIONS));
 
         GenerationResult second = StateGraphCodegen.generate(request());
 
@@ -489,12 +472,13 @@ class GenerationOutputTest {
      */
     @Test
     void replacesItsOwnVocabularyWhenAMachineIsRenamedOnlyInCase() throws IOException {
-        assumeTrue(caseInsensitive(directory), "only a case-insensitive volume finds a file under another case");
-        SourceFiles.write(sources(), withMachine("HtmlDocs"));
+        assumeTrue(caseInsensitive(directory), FINDS_ANOTHER_CASE);
+        TypeName lowerCase = new TypeName("fx.HtmlDocs");
+        SourceFiles.write(sources(), withMachine(lowerCase));
         StateGraphCodegen.generate(request());
         assertEquals(List.of("HtmlDocsGraph.java"), vocabularies());
-        Files.delete(sources().resolve("fx/HtmlDocs.java"));
-        SourceFiles.write(sources(), withMachine("HTMLDocs"));
+        Files.delete(original(lowerCase));
+        SourceFiles.write(sources(), withMachine(new TypeName("fx.HTMLDocs")));
 
         GenerationResult result = StateGraphCodegen.generate(request());
 
@@ -510,19 +494,19 @@ class GenerationOutputTest {
      */
     @Test
     void refusesToReplaceALinkPlacedInTheGeneratedSourceDirectory() throws IOException {
-        Map<String, String> withoutActions = new LinkedHashMap<>(ORIGINALS);
-        withoutActions.remove("fx.DocActions");
+        Map<TypeName, String> withoutActions = new LinkedHashMap<>(ORIGINALS);
+        withoutActions.remove(Fx.DOC_ACTIONS);
         SourceFiles.write(sources(), withoutActions);
         StateGraphCodegen.generate(request());
-        Path link = SymbolicLinks.create(output().resolve("fx/DocActionsRefs.java"),
-                output().resolve("fx/DocsGraph.java"));
+        Path link = SymbolicLinks.create(generated(Fx.DOC_ACTIONS_REFS),
+                generated(Fx.DOCS_GRAPH));
         SourceFiles.write(sources(), ORIGINALS);
 
         CodegenException failure = assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertTrue(Files.isSymbolicLink(link));
-        assertTrue(Files.isRegularFile(output().resolve("fx/DocsGraph.java")));
+        assertTrue(Files.isRegularFile(generated(Fx.DOCS_GRAPH)));
     }
 
     /**
@@ -539,14 +523,14 @@ class GenerationOutputTest {
         ManifestCodec.writeCompile(first.annotationManifest(), new CompileManifest(manifest.schemaVersion(),
                 manifest.toolVersion(), manifest.local(), manifest.dependencies(), manifest.processorInventory(),
                 owned));
-        Path outside = Files.createDirectories(directory.resolve("outside/deep/er"));
-        Path victim = Files.writeString(outside.resolve("x.java"), "// not generated\n", StandardCharsets.UTF_8);
-        SymbolicLinks.create(output().resolve("link"), outside);
+        Path outside = Files.createDirectories(Folder.DEEP_OUTSIDE.in(directory));
+        Path victim = Files.writeString(outside.resolve("x.java"), UnitFiles.NOT_GENERATED, StandardCharsets.UTF_8);
+        SymbolicLinks.create(output().resolve(SymbolicLinks.LINK), outside);
 
         StateGraphCodegen.generate(request());
 
         assertTrue(Files.isRegularFile(victim));
-        assertTrue(Files.isRegularFile(output().resolve("fx/DocsGraph.java")));
+        assertTrue(Files.isRegularFile(generated(Fx.DOCS_GRAPH)));
     }
 
     /**
@@ -559,16 +543,16 @@ class GenerationOutputTest {
         SourceFiles.write(sources(), ORIGINALS);
         StateGraphCodegen.generate(request());
         Path outside = Files.createDirectories(directory.resolve("outside/fx"));
-        Path victim = Files.writeString(outside.resolve("DocsGraph.java"), "// not generated\n",
+        Path victim = Files.writeString(outside.resolve("DocsGraph.java"), UnitFiles.NOT_GENERATED,
                 StandardCharsets.UTF_8);
-        Files.move(output().resolve("fx"), directory.resolve("moved"));
-        SymbolicLinks.create(output().resolve("fx"), outside);
+        Files.move(output().resolve(Fx.DIRECTORY), directory.resolve("moved"));
+        SymbolicLinks.create(output().resolve(Fx.DIRECTORY), outside);
 
         CodegenException failure = assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertTrue(failure.getMessage().contains("symbolic link"), failure.getMessage());
-        assertEquals("// not generated\n", Files.readString(victim, StandardCharsets.UTF_8));
+        assertEquals(UnitFiles.NOT_GENERATED, Files.readString(victim, StandardCharsets.UTF_8));
         assertFalse(Files.exists(outside.resolve("DocRefs.java")));
     }
 
@@ -579,9 +563,9 @@ class GenerationOutputTest {
      */
     @ParameterizedTest
     @ValueSource(strings = {"fx", "io"})
-    void refusesToWriteASourceThroughASymbolicLinkThatLeadsOutOfTheOutput(String linked) throws IOException {
+    void refusesToWriteASourceThroughASymbolicLinkThatLeadsOutOfTheOutput(Path linked) throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
-        Path outside = Files.createDirectories(directory.resolve("outside"));
+        Path outside = Files.createDirectories(Folder.OUTSIDE.in(directory));
         SymbolicLinks.create(Files.createDirectories(output()).resolve(linked), outside);
 
         CodegenException failure = assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
@@ -597,25 +581,21 @@ class GenerationOutputTest {
     @Test
     void refusesAGeneratedTypeAnOriginalSourceDeclaresInAFileOfAnotherName() throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
-        SourceFiles.write(sources(), Map.of("fx.Helpers", """
-            package fx;
-            public class Helpers {}
-            final class DocRefs {}
-            """));
+        SourceFiles.write(sources(), Map.of(Fx.HELPERS, FxSources.HELPERS_DECLARING_DOC_REFS));
 
         CodegenException failure = assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
         assertEquals(DiagnosticCode.SG603, failure.code());
-        assertTrue(failure.getMessage().contains("fx.DocRefs"), failure.getMessage());
+        assertTrue(failure.getMessage().contains(Fx.DOC_REFS.value()), failure.getMessage());
         assertTrue(failure.getMessage().contains("Helpers.java"), failure.getMessage());
-        assertFalse(Files.exists(directory.resolve("work").resolve("annotation-manifest.json")));
+        assertFalse(Files.exists(manifestFile()));
     }
 
     /** A Unicode escape spells the same name to javac, so it hides no collision either. */
     @Test
     void refusesAGeneratedTypeAnOriginalSourceSpellsWithAUnicodeEscape() throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
-        SourceFiles.write(sources(), Map.of("fx.Helpers", """
+        SourceFiles.write(sources(), Map.of(Fx.HELPERS, """
             package fx;
             public class Helpers {}
             final class \\u0044ocRefs {}
@@ -624,14 +604,14 @@ class GenerationOutputTest {
         CodegenException failure = assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
         assertEquals(DiagnosticCode.SG603, failure.code());
-        assertTrue(failure.getMessage().contains("fx.DocRefs"), failure.getMessage());
+        assertTrue(failure.getMessage().contains(Fx.DOC_REFS.value()), failure.getMessage());
     }
 
     /** Only a top-level declaration collides: a member type that shares the simple name is another type. */
     @Test
     void acceptsAMemberTypeThatSharesTheSimpleNameOfAGeneratedType() throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
-        SourceFiles.write(sources(), Map.of("fx.Helpers", """
+        SourceFiles.write(sources(), Map.of(Fx.HELPERS, """
             package fx;
             public class Helpers {
                 static final class DocRefs {}
@@ -640,7 +620,7 @@ class GenerationOutputTest {
 
         StateGraphCodegen.generate(request());
 
-        assertTrue(Files.isRegularFile(output().resolve("fx/DocRefs.java")));
+        assertTrue(Files.isRegularFile(generated(Fx.DOC_REFS)));
     }
 
     /**
@@ -651,31 +631,27 @@ class GenerationOutputTest {
     @Test
     void publishesWhenASymbolicLinkLoopsBackIntoTheSourceDirectory() throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
-        SymbolicLinks.create(sources().resolve("fx/again"), sources());
+        SymbolicLinks.createLoop(sources());
 
         GenerationResult result = StateGraphCodegen.generate(request());
 
-        assertTrue(Files.isRegularFile(output().resolve("fx/DocsGraph.java")));
+        assertTrue(Files.isRegularFile(generated(Fx.DOCS_GRAPH)));
         assertTrue(Files.isRegularFile(result.annotationManifest()));
     }
 
     /** A generated type declared by a source reached through a linked source root is refused all the same. */
     @Test
     void refusesAGeneratedTypeDeclaredUnderASourceRootThatIsASymbolicLink() throws IOException {
-        Path shared = directory.resolve("shared");
+        Path shared = Folder.SHARED.in(directory);
         SourceFiles.write(shared, ORIGINALS);
-        SourceFiles.write(shared, Map.of("fx.Helpers", """
-            package fx;
-            public class Helpers {}
-            final class DocRefs {}
-            """));
+        SourceFiles.write(shared, Map.of(Fx.HELPERS, FxSources.HELPERS_DECLARING_DOC_REFS));
         Files.createDirectories(sources().getParent());
         SymbolicLinks.create(sources(), shared);
 
         CodegenException failure = assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
         assertEquals(DiagnosticCode.SG603, failure.code());
-        assertTrue(failure.getMessage().contains("fx.DocRefs"), failure.getMessage());
+        assertTrue(failure.getMessage().contains(Fx.DOC_REFS.value()), failure.getMessage());
         assertTrue(failure.getMessage().contains("Helpers.java"), failure.getMessage());
     }
 
@@ -689,14 +665,12 @@ class GenerationOutputTest {
     @ValueSource(booleans = {true, false})
     void acceptsASourceThatSharesTheFileNameOfAGeneratedSourceInAnotherPackage(boolean listed) throws IOException {
         List<Path> files = new ArrayList<>(SourceFiles.write(sources(), ORIGINALS));
-        files.addAll(SourceFiles.write(sources(), Map.of("legacy.fx.DocsGraph", """
-            package legacy.fx;
-            public final class DocsGraph {}
-            """)));
+        files.addAll(SourceFiles.write(sources(),
+                Map.of(OtherPackages.LEGACY_DOCS_GRAPH, FxSources.LEGACY_DOCS_GRAPH)));
 
         StateGraphCodegen.generate(listed ? withSources(files) : request());
 
-        assertTrue(Files.isRegularFile(output().resolve("fx/DocsGraph.java")));
+        assertTrue(Files.isRegularFile(generated(Fx.DOCS_GRAPH)));
     }
 
     /**
@@ -706,15 +680,15 @@ class GenerationOutputTest {
      * volume answers, so that source is refused whatever it declares: that type, or another one.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"Docsgraph", "Unrelated"})
-    void refusesAnOriginalSourceNamedLikeAGeneratedSourceInAnotherCaseOnACaseInsensitiveVolume(String declared)
+    @ValueSource(strings = {"fx.Docsgraph", "fx.Unrelated"})
+    void refusesAnOriginalSourceNamedLikeAGeneratedSourceInAnotherCaseOnACaseInsensitiveVolume(TypeName declared)
             throws IOException {
-        assumeTrue(caseInsensitive(directory), "only a case-insensitive volume finds a file under another case");
+        assumeTrue(caseInsensitive(directory), FINDS_ANOTHER_CASE);
         SourceFiles.write(sources(), ORIGINALS);
-        Path original = SourceFiles.write(sources(), Map.of("fx.Docsgraph", """
+        Path original = SourceFiles.write(sources(), Map.of(UnitFiles.DOCS_GRAPH_IN_ANOTHER_CASE, """
             package fx;
             final class %s {}
-            """.formatted(declared))).get(0);
+            """.formatted(declared.simpleName()))).get(0);
 
         CodegenException failure = assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
@@ -731,21 +705,21 @@ class GenerationOutputTest {
     @Test
     void acceptsAListedSourceOfAPackageThatDiffersInCaseUnderTheFileNameOfAGeneratedSource() throws IOException {
         List<Path> listed = new ArrayList<>(SourceFiles.write(sources(), ORIGINALS));
-        listed.addAll(SourceFiles.write(directory.resolve("other"), Map.of("fX.DocsGraph", """
+        listed.addAll(SourceFiles.write(directory.resolve("other"), Map.of(new TypeName("fX.DocsGraph"), """
             package fX;
             final class Unrelated {}
             """)));
 
         StateGraphCodegen.generate(withSources(listed));
 
-        assertTrue(Files.isRegularFile(output().resolve("fx/DocsGraph.java")));
+        assertTrue(Files.isRegularFile(generated(Fx.DOCS_GRAPH)));
     }
 
     /** A listed source that stands exactly where a generated source goes is refused, as one of a directory is. */
     @Test
     void refusesAListedSourceThatStandsWhereAGeneratedSourceGoes() throws IOException {
         List<Path> listed = new ArrayList<>(SourceFiles.write(sources(), ORIGINALS));
-        listed.addAll(SourceFiles.write(sources(), Map.of("fx.DocsGraph", """
+        listed.addAll(SourceFiles.write(sources(), Map.of(Fx.DOCS_GRAPH, """
             package fx;
             final class Unrelated {}
             """)));
@@ -754,7 +728,7 @@ class GenerationOutputTest {
                 assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(withSources(listed)));
 
         assertEquals(DiagnosticCode.SG603, failure.code());
-        assertTrue(failure.getMessage().contains("where the original source " + sources().resolve("fx/DocsGraph.java")
+        assertTrue(failure.getMessage().contains("where the original source " + original(Fx.DOCS_GRAPH)
                 + " stands below its own"), failure.getMessage());
     }
 
@@ -765,12 +739,10 @@ class GenerationOutputTest {
      */
     @Test
     void refusesAListedSourceNamedLikeAGeneratedSourceInAnotherCaseOnACaseInsensitiveVolume() throws IOException {
-        assumeTrue(caseInsensitive(directory), "only a case-insensitive volume finds a file under another case");
+        assumeTrue(caseInsensitive(directory), FINDS_ANOTHER_CASE);
         List<Path> listed = new ArrayList<>(SourceFiles.write(sources(), ORIGINALS));
-        Path original = SourceFiles.write(sources(), Map.of("fx.Docsgraph", """
-            package fx;
-            final class Docsgraph {}
-            """)).get(0);
+        Path original = SourceFiles.write(sources(), Map.of(
+                UnitFiles.DOCS_GRAPH_IN_ANOTHER_CASE, UnitFiles.DOCS_GRAPH_IN_ANOTHER_CASE_TEXT)).get(0);
         listed.add(original);
 
         CodegenException failure =
@@ -792,7 +764,7 @@ class GenerationOutputTest {
     void refusesATypeNamedLikeAGeneratedTypeInAnotherCaseOnACaseInsensitiveClassOutput() throws IOException {
         assumeTrue(caseInsensitive(directory), "only a case-insensitive volume writes two class files as one");
         SourceFiles.write(sources(), ORIGINALS);
-        SourceFiles.write(sources(), Map.of("fx.Helpers", """
+        SourceFiles.write(sources(), Map.of(Fx.HELPERS, """
             package fx;
             public class Helpers {}
             final class Docsgraph {}
@@ -803,7 +775,7 @@ class GenerationOutputTest {
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertTrue(failure.getMessage().contains("the generated type fx.DocsGraph differs only in case from"
                 + " fx.Docsgraph, which the original source sources/fx/Helpers.java declares"), failure.getMessage());
-        assertFalse(Files.exists(directory.resolve("work").resolve("annotation-manifest.json")));
+        assertFalse(Files.exists(manifestFile()));
     }
 
     /**
@@ -812,12 +784,11 @@ class GenerationOutputTest {
      */
     @Test
     void acceptsNamesThatDifferFromGeneratedOnesOnlyInCaseOnACaseSensitiveVolume() throws IOException {
-        assumeFalse(caseInsensitive(directory), "only a case-sensitive volume tells both names apart");
+        assumeFalse(caseInsensitive(directory), TELLS_CASES_APART);
         List<Path> listed = new ArrayList<>(SourceFiles.write(sources(), ORIGINALS));
-        listed.addAll(SourceFiles.write(sources(), Map.of("fx.Docsgraph", """
-            package fx;
-            final class Docsgraph {}
-            """, "fx.Helpers", """
+        listed.addAll(SourceFiles.write(sources(), Map.of(
+            UnitFiles.DOCS_GRAPH_IN_ANOTHER_CASE, UnitFiles.DOCS_GRAPH_IN_ANOTHER_CASE_TEXT,
+            Fx.HELPERS, """
             package fx;
             public class Helpers {}
             final class Docrefs {}
@@ -825,8 +796,8 @@ class GenerationOutputTest {
 
         StateGraphCodegen.generate(withSources(listed));
 
-        assertTrue(Files.isRegularFile(output().resolve("fx/DocsGraph.java")));
-        assertTrue(Files.isRegularFile(output().resolve("fx/DocRefs.java")));
+        assertTrue(Files.isRegularFile(generated(Fx.DOCS_GRAPH)));
+        assertTrue(Files.isRegularFile(generated(Fx.DOC_REFS)));
     }
 
     /**
@@ -846,10 +817,10 @@ class GenerationOutputTest {
 
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("the generated types fx.OuterInnerRefs and fx.OuterinnerRefs differ only in case, and the volume"
-                + " of the generated sources " + directory.resolve("generated") + " does not tell their files apart",
+                + " of the generated sources " + Folder.GENERATED.in(directory) + " does not tell their files apart",
                 failure.getMessage());
-        assertFalse(Files.exists(output().resolve("fx")));
-        assertFalse(Files.exists(directory.resolve("work").resolve("annotation-manifest.json")));
+        assertFalse(Files.exists(output().resolve(Fx.DIRECTORY)));
+        assertFalse(Files.exists(manifestFile()));
     }
 
     /**
@@ -871,9 +842,9 @@ class GenerationOutputTest {
         assertEquals("the generated symbols fx.ReviewsRefs.ApproveID, of fx.Reviews#approveID at"
                 + " sources/fx/Reviews.java:5, and fx.ReviewsRefs.ApproveId, of fx.Reviews#approveId at"
                 + " sources/fx/Reviews.java:4, differ only in case, and the volume of the class output "
-                + directory.resolve("classes") + " does not tell their class files apart", failure.getMessage());
+                + Folder.CLASSES.in(directory) + " does not tell their class files apart", failure.getMessage());
         assertEquals(4, failure.location().orElseThrow().line(), failure.getMessage());
-        assertFalse(Files.exists(output().resolve("fx")));
+        assertFalse(Files.exists(output().resolve(Fx.DIRECTORY)));
     }
 
     /**
@@ -882,16 +853,16 @@ class GenerationOutputTest {
      */
     @Test
     void acceptsGeneratedNamesThatDifferOnlyInCaseOnACaseSensitiveVolume() throws IOException {
-        assumeFalse(caseInsensitive(directory), "only a case-sensitive volume tells both names apart");
+        assumeFalse(caseInsensitive(directory), TELLS_CASES_APART);
         SourceFiles.write(sources(), ORIGINALS);
         SourceFiles.write(sources(), CASE_TWINS_OF_TYPES);
         SourceFiles.write(sources(), CASE_TWINS_OF_SYMBOLS);
 
         StateGraphCodegen.generate(request());
 
-        assertTrue(Files.isRegularFile(output().resolve("fx/OuterInnerRefs.java")));
-        assertTrue(Files.isRegularFile(output().resolve("fx/OuterinnerRefs.java")));
-        String container = Files.readString(output().resolve("fx/ReviewsRefs.java"), StandardCharsets.UTF_8);
+        assertTrue(Files.isRegularFile(generated(new TypeName("fx.OuterInnerRefs"))));
+        assertTrue(Files.isRegularFile(generated(new TypeName("fx.OuterinnerRefs"))));
+        String container = Files.readString(generated(new TypeName("fx.ReviewsRefs")), StandardCharsets.UTF_8);
         assertTrue(container.contains("public static final class ApproveId "), container);
         assertTrue(container.contains("public static final class ApproveID "), container);
     }
@@ -906,13 +877,13 @@ class GenerationOutputTest {
         GenerationRequest request = request();
         GenerationModel model = Bootstrap.inspect(request);
         List<GeneratedSource> emitted = ApiEmitter.emit(model, request.compilationId());
-        ExportIndex dependency = new ExportIndex(2, ToolVersion.current(), new CompilationId("other:lib:main"),
+        ExportIndex dependency = new ExportIndex(2, ToolVersion.current(), OtherPackages.LIBRARY,
                 new GenerationModel(List.of(), List.of()), List.of(new TypeName("lib.Orders\ud800.Transition")));
         CompileManifest manifest = ManifestAssembler.assemble(request, model, List.of(), emitted, List.of(dependency));
 
         assertThrows(IOException.class, () -> GenerationOutput.publish(request, emitted, manifest));
 
-        try (Stream<Path> files = Files.list(directory.resolve("work"))) {
+        try (Stream<Path> files = Files.list(Folder.WORK.in(directory))) {
             assertEquals(List.of(), files.map((Path file) -> file.getFileName().toString())
                     .filter((String name) -> name.endsWith(".tmp")).toList());
         }
@@ -932,7 +903,7 @@ class GenerationOutputTest {
         GenerationModel model = Bootstrap.inspect(request);
         List<GeneratedSource> emitted = ApiEmitter.emit(model, request.compilationId());
         CompileManifest manifest = ManifestAssembler.assemble(request, model, List.of(), emitted, List.of());
-        SourceFiles.write(sources(), Map.of("fx.Unresolved", """
+        SourceFiles.write(sources(), Map.of(new TypeName("fx.Unresolved"), """
             package fx;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             import io.github.graphmaquina.api.Machine;
@@ -943,13 +914,9 @@ class GenerationOutputTest {
 
         GenerationResult result = GenerationOutput.publish(request, emitted, manifest);
 
-        assertTrue(Files.isRegularFile(output().resolve("fx/DocsGraph.java")));
+        assertTrue(Files.isRegularFile(generated(Fx.DOCS_GRAPH)));
         assertTrue(Files.isRegularFile(result.annotationManifest()));
-        SourceFiles.write(sources(), Map.of("fx.Helpers", """
-            package fx;
-            public class Helpers {}
-            final class DocRefs {}
-            """));
+        SourceFiles.write(sources(), Map.of(Fx.HELPERS, FxSources.HELPERS_DECLARING_DOC_REFS));
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> GenerationOutput.publish(request, emitted, manifest));
         assertEquals(DiagnosticCode.SG603, failure.code());
@@ -966,11 +933,9 @@ class GenerationOutputTest {
     void ignoresTheIndexItsOwnClassOutputPublishedInAPreviousRun(boolean writtenByThisVersion) throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
         GenerationRequest request = withClasspathEntry(request().classesOutput());
-        Path published = Files.createDirectories(request.classesOutput().resolve("META-INF/graphmaquina"))
-                .resolve("exports.json");
-        ManifestCodec.writeExports(published, new ExportIndex(2,
-                writtenByThisVersion ? ToolVersion.current() : new ToolVersion("0.0.1-OTHER"), request.compilationId(),
-                new GenerationModel(List.of(), List.of()), List.of(new TypeName("fx.DocsGraph.Definition"))));
+        ProducerJars.published(request.classesOutput(), OutputFile.PUBLISHED_INDEX, new ExportIndex(2,
+                writtenByThisVersion ? ToolVersion.current() : Fx.OTHER_TOOL, request.compilationId(),
+                new GenerationModel(List.of(), List.of()), List.of(Fx.DEFINITION)));
 
         GenerationResult result = StateGraphCodegen.generate(request);
 
@@ -996,32 +961,32 @@ class GenerationOutputTest {
 
     /**
      * Writes the sources of the prior spelling of the outputs for {@code fx.Outer}, among them a manual one and the
-     * prior carrier of the type {@code oldCarrierType}, and asserts that they compile.
+     * prior carrier {@code oldCarrier}, and asserts that they compile.
      */
-    private void assertThePriorSpellingSourcesCompile(String oldCarrierType) {
+    private void assertThePriorSpellingSourcesCompile(TypeName oldCarrier) {
         List<Path> oldFiles = SourceFiles.write(output(), Map.of(
-            "fx.Outer_InnerRefs", """
+            UnitFiles.PRIOR_REFS, """
                 package fx;
                 public final class Outer_InnerRefs { public static final class __id {} }
                 """,
-            "io.github.graphmaquina.generated.bootstrap." + oldCarrierType,
-            "package io.github.graphmaquina.generated.bootstrap; public final class " + oldCarrierType + " {}",
-            "fx.Outer_InnerRefsManual", "package fx; public final class Outer_InnerRefsManual {}"));
+            oldCarrier,
+            "package io.github.graphmaquina.generated.bootstrap; public final class " + oldCarrier.simpleName() + " {}",
+            UnitFiles.PRIOR_MANUAL, "package fx; public final class Outer_InnerRefsManual {}"));
         SourceFiles.Compilation compiled = SourceFiles.compileStrict(oldFiles, request().classesOutput());
         assertTrue(compiled.success(), () -> String.valueOf(compiled.messages()));
     }
 
     /** Records the sources and class files of the prior spelling in the manifest and the owned inventory. */
     private void writeTheInventoriesOfThePriorSpelling(GenerationResult initial, CompileManifest current,
-            String oldCarrier) throws IOException {
+            TypeName oldCarrier) throws IOException {
+        List<RelativePath> sources = List.of(UnitFiles.PRIOR_REFS_SOURCE,
+            RelativePath.of(SourceFiles.source(Path.of(""), oldCarrier)));
         ManifestCodec.writeCompile(initial.annotationManifest(), new CompileManifest(current.schemaVersion(),
-            new ToolVersion("2.0.0-test"), current.local(), current.dependencies(), current.processorInventory(),
-            List.of(new RelativePath("fx/Outer_InnerRefs.java"), new RelativePath(oldCarrier))));
-        ManifestCodec.writeOwned(request().workDirectory().resolve("owned-outputs.json"), new OwnedOutputs(2,
-            List.of(new RelativePath("fx/Outer_InnerRefs.java"), new RelativePath(oldCarrier)),
-            List.of(new RelativePath("fx/Outer_InnerRefs.class"), new RelativePath("fx/Outer_InnerRefs$__id.class")),
-            List.of(),
-            List.of(new RelativePath(oldCarrier.replace(".java", ".class")))));
+            Fx.TOOL, current.local(), current.dependencies(), current.processorInventory(),
+            sources));
+        ManifestCodec.writeOwned(OutputFile.OWNED_OUTPUTS.in(request().workDirectory()), new OwnedOutputs(2,
+            sources, List.of(UnitFiles.PRIOR_REFS_CLASS, UnitFiles.PRIOR_SYMBOL_CLASS), List.of(),
+            List.of(RelativePath.of(SourceFiles.classFile(Path.of(""), oldCarrier)))));
     }
 
     /** The request of {@link #request()} with {@code sources} as its sources instead. */
@@ -1043,27 +1008,38 @@ class GenerationOutputTest {
     }
 
     private GenerationRequest request() {
-        return new GenerationRequest(directory, List.of(sources()), SourceFiles.classpath(),
-                directory.resolve("generated"), directory.resolve("processor-generated"),
-                directory.resolve("classes"), directory.resolve("work"),
-                new CompilationId("io.github.graphmaquina:test:main"));
+        return Requests.of(directory, sources(), Requests.COMPILATION);
     }
 
     private Path sources() {
-        return directory.resolve("sources");
+        return Folder.SOURCES.in(directory);
     }
 
-    /** The originals of {@link #ORIGINALS} with their machine declared as {@code fx.<facade>} instead. */
-    private static Map<String, String> withMachine(String facade) {
-        Map<String, String> sources = new LinkedHashMap<>(ORIGINALS);
-        sources.remove("fx.Docs");
-        sources.put("fx." + facade, ORIGINALS.get("fx.Docs").replace("interface Docs ", "interface " + facade + " "));
+    /** The file of the source root named after {@code type}. */
+    private Path original(TypeName type) {
+        return SourceFiles.source(sources(), type);
+    }
+
+    /** The file of the generated source output named after {@code type}. */
+    private Path generated(TypeName type) {
+        return SourceFiles.source(output(), type);
+    }
+
+    private Path manifestFile() {
+        return OutputFile.ANNOTATION_MANIFEST.in(Folder.WORK.in(directory));
+    }
+
+    /** The originals of {@link #ORIGINALS} with their machine declared as {@code facade} instead. */
+    private static Map<TypeName, String> withMachine(TypeName facade) {
+        Map<TypeName, String> sources = new LinkedHashMap<>(ORIGINALS);
+        sources.put(facade, sources.remove(Fx.DOCS)
+                .replace("interface Docs ", "interface " + facade.simpleName() + " "));
         return sources;
     }
 
     /** The vocabularies in the generated {@code fx} directory, under the names the volume itself reports. */
     private List<String> vocabularies() throws IOException {
-        try (Stream<Path> files = Files.list(output().resolve("fx"))) {
+        try (Stream<Path> files = Files.list(output().resolve(Fx.DIRECTORY))) {
             return files.map((Path file) -> file.getFileName().toString())
                     .filter((String name) -> name.endsWith("Graph.java")).sorted().toList();
         }
@@ -1080,7 +1056,7 @@ class GenerationOutputTest {
     }
 
     private Path output() {
-        return directory.resolve("generated").toAbsolutePath();
+        return Folder.GENERATED.in(directory).toAbsolutePath();
     }
 
     /** Every published file, relative to the generated source root, with forward slashes. */
@@ -1093,10 +1069,10 @@ class GenerationOutputTest {
     }
 
     /** Every published file with its text. */
-    private Map<String, String> texts() throws IOException {
-        Map<String, String> texts = new TreeMap<>();
+    private Map<RelativePath, String> texts() throws IOException {
+        Map<RelativePath, String> texts = new TreeMap<>();
         for (RelativePath name : published()) {
-            texts.put(name.value(), Files.readString(name.under(output()), StandardCharsets.UTF_8));
+            texts.put(name, Files.readString(name.under(output()), StandardCharsets.UTF_8));
         }
         return texts;
     }
@@ -1111,17 +1087,9 @@ class GenerationOutputTest {
     }
 
     /** Every published file with its text, and the manifest, so two runs can be compared as a whole. */
-    private Map<String, String> contents() throws IOException {
-        Map<String, String> contents = new TreeMap<>();
-        for (RelativePath name : published()) {
-            try {
-                contents.put(name.value(), Files.readString(name.under(output()), StandardCharsets.UTF_8));
-            } catch (IOException failure) {
-                throw new UncheckedIOException(failure);
-            }
-        }
-        contents.put("annotation-manifest.json", Files.readString(
-                directory.resolve("work").resolve("annotation-manifest.json"), StandardCharsets.UTF_8));
+    private Map<RelativePath, String> contents() throws IOException {
+        Map<RelativePath, String> contents = texts();
+        contents.put(OutputFile.ANNOTATION_MANIFEST.path(), Files.readString(manifestFile(), StandardCharsets.UTF_8));
         return contents;
     }
 }

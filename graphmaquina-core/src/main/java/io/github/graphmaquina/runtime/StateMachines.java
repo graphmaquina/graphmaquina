@@ -6,8 +6,9 @@ import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.WatchSpec;
-import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.internal.StateMember;
+import io.github.graphmaquina.internal.Subject;
 import java.time.Duration;
 import java.time.InstantSource;
 import java.util.ArrayList;
@@ -189,7 +190,7 @@ public final class StateMachines {
             Objects.requireNonNull(facade, "facade");
             if (this.facade.isPresent()) {
                 throw new IllegalStateException(
-                        "the machine " + key() + " already declares as(" + this.facade.get().getSimpleName() + ")");
+                        Subject.of(key()) + " already declares as(" + this.facade.get().getSimpleName() + ")");
             }
             this.facade = Optional.of(facade);
             return this;
@@ -224,11 +225,10 @@ public final class StateMachines {
         void validate() {
             requireUnused();
             if (getter.isEmpty() || setter.isEmpty()) {
-                throw new IllegalStateException("the machine " + key() + " does not declare state(getter, setter)");
+                throw new IllegalStateException(Subject.of(key()) + " does not declare state(getter, setter)");
             }
             if (definition.hasAsync() && asyncTimeout.isEmpty()) {
-                throw new IllegalStateException("the machine " + key()
-                        + " has asynchronous transitions" + Messages.MISSING_TIMEOUT_SUFFIX);
+                throw new IllegalStateException(describeMissingTimeout(Optional.empty()));
             }
             MachineKey<E, S, T> key = definition.key();
             boolean onAdvanceOnly = automaticChainOf(definition) == AutomaticChain.ON_ADVANCE;
@@ -241,6 +241,16 @@ public final class StateMachines {
             read = Optional.of(new Read<>(key, onAdvanceOnly, bindsSubmachines, watches));
         }
 
+        /**
+         * Refuses this builder for lack of an asyncTimeout, which its machine needs: for its own asynchronous edges or,
+         * when there is one, for the edge {@code implicit}.
+         */
+        String describeMissingTimeout(Optional<ImplicitAsyncEdges.ImplicitEdge<?, ?, ?>> implicit) {
+            return Subject.of(key()) + (implicit.isPresent()
+                    ? " can run the asynchronous edge " + implicit.get().describe() + " implicitly"
+                    : " has asynchronous transitions") + " and does not declare asyncTimeout(...)";
+        }
+
         /** The key that {@link #validate} read, which the registry uses once its build consumed a builder. */
         MachineKey<E, S, T> validatedKey() { return read.orElseThrow().key(); }
 
@@ -251,9 +261,8 @@ public final class StateMachines {
         void checkWatchPeers(Set<MachineKey<?, ?, ?>> keys) {
             for (WatchSpec<E, S, T, ?, ?, ?> watch : read.orElseThrow().watches()) {
                 if (!keys.contains(watch.peer())) {
-                    throw new IllegalStateException("the watch of "
-                            + EdgeTexts.describeState(validatedKey(), watch.state())
-                            + " points to " + watch.peer() + Messages.UNREGISTERED_SUFFIX);
+                    throw new IllegalStateException(Subject.of(StateMember.WATCH, validatedKey(), watch.state())
+                            + " points to " + Messages.describeUnregistered(watch.peer()));
                 }
             }
         }
@@ -266,8 +275,7 @@ public final class StateMachines {
         private static AutomaticChain automaticChainOf(GraphDefinition<?, ?, ?> definition) {
             AutomaticChain chain = definition.automaticChain();
             if (chain == null) {
-                throw new NullPointerException("automaticChain() of the definition of " + definition.key()
-                        + Messages.NULL_RESULT_SUFFIX);
+                throw new NullPointerException(Subject.automaticChainOf(definition.key()).describeNull());
             }
             return chain;
         }

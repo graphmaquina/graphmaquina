@@ -1,5 +1,7 @@
 package io.github.graphmaquina.fray;
 
+import static io.github.graphmaquina.fray.Ticket.ACTION;
+import static io.github.graphmaquina.fray.Ticket.GUARD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -43,7 +45,8 @@ class ControlledAsyncFrayTest {
     @FrayTest(ignoreTimedBlock = false, systemTimeDelegateType = SystemTimeDelegateType.MOCK)
     void concurrentInvocationsAreAnsweredOnTheirOwn() {
         StateMachine<Ticket, State, Move> machine = Ticket.machine((TransitionBuilder<Ticket, State, Move> edge) ->
-                edge.asyncGuard("Allowed", guard).asyncAction("Finish", action)).asyncExecutor(threads).build();
+                edge.asyncGuard(GUARD, guard).asyncAction(ACTION, action))
+                .asyncExecutor(threads).build();
         Ticket other = new Ticket();
         CompletableFuture<Outcome<Ticket, State, Move>> call = machine.async().execute(ticket, Move.FINISH);
         CompletableFuture<Outcome<Ticket, State, Move>> otherCall = machine.async().execute(other, Move.FINISH);
@@ -99,7 +102,7 @@ class ControlledAsyncFrayTest {
     @FrayTest
     void closingTheGuardReleasesOrRefusesTheCall() throws InterruptedException {
         StateMachine<Ticket, State, Move> machine = Ticket.machine((TransitionBuilder<Ticket, State, Move> edge) ->
-                edge.asyncGuard("Allowed", guard).action("Finish",
+                edge.asyncGuard(GUARD, guard).action(ACTION,
                         (TransitionContext<Ticket, State, Move> context) -> ActionOutcome.ok())).build();
         threads.execute(() -> {
             Throwable cause = assertThrows(TransitionAbortedException.class,
@@ -123,7 +126,7 @@ class ControlledAsyncFrayTest {
     }
 
     private StateMachine<Ticket, State, Move> controlledAction() {
-        return Ticket.machine((TransitionBuilder<Ticket, State, Move> edge) -> edge.asyncAction("Finish", action))
+        return Ticket.machine((TransitionBuilder<Ticket, State, Move> edge) -> edge.asyncAction(ACTION, action))
                 .asyncExecutor(threads).build();
     }
 

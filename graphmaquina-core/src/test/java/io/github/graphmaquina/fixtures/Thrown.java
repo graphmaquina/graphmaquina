@@ -6,6 +6,9 @@ import java.util.concurrent.atomic.AtomicReference;
 /** What a call throws, here or on a thread of its own, and as the text that a test compares with a literal. */
 public final class Thrown {
 
+    /** What stands for the class of what was thrown where nothing was. */
+    public static final String NOTHING = "nothing";
+
     private Thrown() { }
 
     /** What {@code call} throws, or empty when it returns. */
@@ -32,9 +35,9 @@ public final class Thrown {
         return thrown.get();
     }
 
-    /** {@code Class: message} of what was thrown, or "nothing". */
+    /** {@code Class: message} of what was thrown, or {@link #NOTHING}. */
     public static String describe(Optional<RuntimeException> thrown) {
         return thrown.map((RuntimeException error) -> error.getClass().getSimpleName() + ": " + error.getMessage())
-                .orElse("nothing");
+                .orElse(NOTHING);
     }
 }

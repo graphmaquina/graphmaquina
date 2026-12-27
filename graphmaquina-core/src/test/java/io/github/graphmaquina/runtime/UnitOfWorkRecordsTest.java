@@ -1,5 +1,7 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.runtime.Role.CHILD;
+import static io.github.graphmaquina.runtime.Role.SECOND;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -32,6 +34,11 @@ class UnitOfWorkRecordsTest {
 
     /** Transition identifiers of the second machine. */
     enum OtherTransition { RUN }
+
+    /** The entity of the second machine, which its role identifies. */
+    record OtherEntity(Role role) { }
+
+    private static final ActionName AUDIT_ACTION = new ActionName("audit");
 
     /** Builds a move whose entity identity and cascade depth can be checked in the snapshot. */
     private static LogEntry.Hop move(Object entity, int depth) {
@@ -75,15 +82,15 @@ class UnitOfWorkRecordsTest {
         Object first = new Object();
         LogEntry firstEntry = move(first, 2);
         work.append(firstEntry);
-        MachineKey<String, OtherState, OtherTransition> key =
-                MachineKey.of(String.class, OtherState.class, OtherTransition.class);
-        String second = new String("second");
-        ActionRef<String, OtherState, OtherTransition> action = new ActionRef.Sync<>(new ActionName("audit"),
-                (TransitionContext<String, OtherState, OtherTransition> context) -> ActionOutcome.ok());
-        TransitionSpec<String, OtherState, OtherTransition> spec = new TransitionSpec<>(
+        MachineKey<OtherEntity, OtherState, OtherTransition> key =
+                MachineKey.of(OtherEntity.class, OtherState.class, OtherTransition.class);
+        OtherEntity second = new OtherEntity(SECOND);
+        ActionRef<OtherEntity, OtherState, OtherTransition> action = new ActionRef.Sync<>(AUDIT_ACTION,
+                (TransitionContext<OtherEntity, OtherState, OtherTransition> context) -> ActionOutcome.ok());
+        TransitionSpec<OtherEntity, OtherState, OtherTransition> spec = new TransitionSpec<>(
                 OtherState.BEFORE, OtherTransition.RUN, OtherState.AFTER, Optional.of(action), List.of(),
                 Optional.empty(), List.of(), Optional.empty(), Optional.empty());
-        work.append(new LogEntry.Hop(new EntityRef(key, "id", second), spec, 7, false));
+        work.append(new LogEntry.Hop(new EntityRef(key, second.role(), second), spec, 7, false));
 
         List<TransitionRecord<?, ?, ?>> records = work.records();
         assertEquals(2, records.size());
@@ -96,7 +103,7 @@ class UnitOfWorkRecordsTest {
         assertEquals(OtherTransition.RUN, record.transition());
         assertEquals(OtherState.AFTER, record.to());
         assertEquals(TransitionKind.ACTION, record.kind());
-        assertEquals(Optional.of(new ActionName("audit")), record.action());
+        assertEquals(Optional.of(AUDIT_ACTION), record.action());
         assertEquals(7, record.depth());
     }
 
@@ -131,7 +138,8 @@ class UnitOfWorkRecordsTest {
     /** Snapshot conversion continues to validate both entity and enum types against their owning key. */
     @Test
     void malformedEntriesStillFailAtTheTypedBoundary() {
-        MachineKey<String, State, Transition> key = MachineKey.of(String.class, State.class, Transition.class);
+        MachineKey<OtherEntity, State, Transition> key =
+                MachineKey.of(OtherEntity.class, State.class, Transition.class);
         LogEntry.Hop validEnums = move(new Object(), 0);
         UnitOfWork wrongEntity = new UnitOfWork(100, Long.MAX_VALUE);
         wrongEntity.append(new LogEntry.Hop(new EntityRef(key, 1, new Object()), validEnums.spec(), 0, false));
@@ -155,11 +163,11 @@ class UnitOfWorkRecordsTest {
         Object parent = new Object();
         LogEntry.Hop entered = move(parent, 0);
         work.append(entered);
-        MachineKey<String, OtherState, OtherTransition> childKey =
-                MachineKey.of(String.class, OtherState.class, OtherTransition.class);
-        String child = new String("child");
-        work.appendStart(new LogEntry.Start(new EntityRef(childKey, "c", child), OtherState.AFTER, OtherState.BEFORE,
-                entered.ref(), State.B, 0));
+        MachineKey<OtherEntity, OtherState, OtherTransition> childKey =
+                MachineKey.of(OtherEntity.class, OtherState.class, OtherTransition.class);
+        OtherEntity child = new OtherEntity(CHILD);
+        work.appendStart(new LogEntry.Start(new EntityRef(childKey, child.role(), child), OtherState.AFTER,
+                OtherState.BEFORE, entered.ref(), State.B, 0));
         Object cascaded = new Object();
         work.append(move(cascaded, 1));
         List<TransitionRecord<?, ?, ?>> records = work.records();
@@ -187,9 +195,10 @@ class UnitOfWorkRecordsTest {
         LogEntry.Hop entered = move(new Object(), 0);
         work.append(entered);
         int position = work.savepoint();
-        MachineKey<String, OtherState, OtherTransition> childKey =
-                MachineKey.of(String.class, OtherState.class, OtherTransition.class);
-        LogEntry.Start start = new LogEntry.Start(new EntityRef(childKey, "c", "child"), OtherState.AFTER,
+        MachineKey<OtherEntity, OtherState, OtherTransition> childKey =
+                MachineKey.of(OtherEntity.class, OtherState.class, OtherTransition.class);
+        OtherEntity child = new OtherEntity(CHILD);
+        LogEntry.Start start = new LogEntry.Start(new EntityRef(childKey, child.role(), child), OtherState.AFTER,
                 OtherState.BEFORE, entered.ref(), State.B, 0);
         work.appendStart(start);
         assertEquals(Optional.of(start), work.lastStartUnderSince(entered.ref(), position));

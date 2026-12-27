@@ -202,7 +202,7 @@ GraphDefinition<Publication, PublicationState, PublicationChange> graph = StateG
         .statePolicy(PublicationState.INTEGRATION_FAILED, "close after manual review")
         .transition(PublicationChange.PUBLISH, PublicationState.READY, PublicationState.PUBLISHED)
             .action(
-                "publish",
+                new ActionName("publish"),
                 (TransitionContext<Publication, PublicationState, PublicationChange> ctx) ->
                     adapter.publish(ctx.entity()))
             // one rule per failure kind; its exception type selects it too

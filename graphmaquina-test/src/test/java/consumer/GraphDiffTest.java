@@ -1,5 +1,22 @@
 package consumer;
 
+import static consumer.SnapshotChanges.FALSE;
+import static consumer.SnapshotChanges.HEADER;
+import static consumer.SnapshotChanges.TRUE;
+import static consumer.SnapshotChanges.added;
+import static consumer.SnapshotChanges.change;
+import static consumer.SnapshotChanges.diff;
+import static consumer.SnapshotChanges.path;
+import static consumer.SnapshotChanges.removed;
+import static consumer.SnapshotChanges.render;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.AUDIT_HOOK;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.CLOSE_ACTION;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.FIRST_GUARD;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.NOTIFY_HOOK;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.READY_CONDITION;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.SECOND_GUARD;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.STALLED_CONDITION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -7,8 +24,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.GraphDefinition;
-import io.github.graphmaquina.export.GraphView;
-import io.github.graphmaquina.export.GraphvizExporter;
+import io.github.graphmaquina.api.TransitionKind;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.test.fixtures.Policy;
+import io.github.graphmaquina.test.fixtures.SnapshotGraphs.Flow;
 import io.github.graphmaquina.test.fixtures.SnapshotGraphs;
 import io.github.graphmaquina.test.fixtures.SnapshotGraphs.Gate;
 import io.github.graphmaquina.test.fixtures.SnapshotGraphs.Id;
@@ -17,6 +36,7 @@ import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.snapshot.GraphDiff;
 import io.github.graphmaquina.test.snapshot.GraphSnapshot;
 import io.github.graphmaquina.test.snapshot.SnapshotPath;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -32,16 +52,19 @@ import org.junit.jupiter.api.Test;
 class GraphDiffTest {
 
     private static final String EDGE = "/transitions/NEW/PREPARE";
+    private static final ActionName START_ACTION = new ActionName("start");
+    private static final Duration SHORT = Duration.ofSeconds(1);
+    private static final Duration LONG = Duration.ofSeconds(30);
 
     // --- the premise of this task: differences the visual projection cannot show --------------------
 
     @Test
     void snapshotDiffIdentifiesTimeoutProperty() {
-        GraphSnapshot before = GraphSnapshot.capture(TestDomain.graph(Duration.ofSeconds(1)));
-        GraphSnapshot after = GraphSnapshot.capture(TestDomain.graph(Duration.ofSeconds(30)));
+        GraphSnapshot before = GraphSnapshot.capture(TestDomain.graph(SHORT));
+        GraphSnapshot after = GraphSnapshot.capture(TestDomain.graph(LONG));
         GraphDiff diff = GraphDiff.compare(before, after);
-        assertEquals(List.of(new GraphDiff.Change(new SnapshotPath("/transitions/NEW/PREPARE/timeout"),
-                Optional.of("PT1S"), Optional.of("PT30S"))), diff.changes());
+        assertEquals(List.of(new GraphDiff.Change(path(EDGE + "/timeout"),
+                Optional.of(SHORT.toString()), Optional.of(LONG.toString()))), diff.changes());
         assertEquals(before.fieldTexts(), GraphSnapshot.parse(before.serialize()).fieldTexts());
     }
 
@@ -53,18 +76,18 @@ class GraphDiffTest {
     @Test
     void aGuardATimeoutAHookAndAFailureClassDifferWhileTheDiagramIsIdentical() {
         assertInvisibleToTheDiagram(SnapshotGraphs.variant().build(),
-                SnapshotGraphs.variant().timeout(Duration.ofSeconds(30)).build(),
-                List.of(change(EDGE + "/timeout", "PT1S", "PT30S")));
+                SnapshotGraphs.variant().timeout(LONG).build(),
+                List.of(change(path(EDGE + "/timeout"), SHORT.toString()).to(LONG.toString())));
         assertInvisibleToTheDiagram(SnapshotGraphs.variant().build(),
-                SnapshotGraphs.variant().hookName("notify").build(),
-                List.of(change(EDGE + "/afterCommit", "audit", "notify")));
+                SnapshotGraphs.variant().hookName(NOTIFY_HOOK).build(),
+                List.of(change(path(EDGE + "/afterCommit"), AUDIT_HOOK.value()).to(NOTIFY_HOOK.value())));
         assertInvisibleToTheDiagram(SnapshotGraphs.variant().build(),
                 SnapshotGraphs.variant().failsOn(IllegalStateException.class).build(),
-                List.of(change(EDGE + "/failsOn/0",
-                        "java.io.IOException", "java.lang.IllegalStateException")));
+                List.of(change(path(EDGE + "/failsOn/0"),
+                        IOException.class.getName()).to(IllegalStateException.class.getName())));
         assertInvisibleToTheDiagram(SnapshotGraphs.variant().build(),
                 SnapshotGraphs.variant().asyncSecondGuard(true).build(),
-                List.of(change(EDGE + "/guards/1/async", "false", "true")));
+                List.of(change(path(EDGE + "/guards/1/async"), FALSE).to(TRUE)));
     }
 
     /**
@@ -78,18 +101,18 @@ class GraphDiffTest {
                 GraphSnapshot.capture(SnapshotGraphs.identityGraph(Gate.REOPEN)));
         assertFalse(diff.isEmpty(), "a changed identifier must be a difference");
         assertEquals(List.of(
-                        removed("/transitions/OPEN/CLOSE/action/async", "false"),
-                        removed("/transitions/OPEN/CLOSE/action/name", "close"),
-                        removed("/transitions/OPEN/CLOSE/failsOn/count", "0"),
-                        removed("/transitions/OPEN/CLOSE/guards/count", "0"),
-                        removed("/transitions/OPEN/CLOSE/kind", "ACTION"),
-                        removed("/transitions/OPEN/CLOSE/to", "CLOSED"),
-                        added("/transitions/OPEN/REOPEN/action/async", "false"),
-                        added("/transitions/OPEN/REOPEN/action/name", "close"),
-                        added("/transitions/OPEN/REOPEN/failsOn/count", "0"),
-                        added("/transitions/OPEN/REOPEN/guards/count", "0"),
-                        added("/transitions/OPEN/REOPEN/kind", "ACTION"),
-                        added("/transitions/OPEN/REOPEN/to", "CLOSED")),
+                        removed(path("/transitions/OPEN/CLOSE/action/async"), FALSE),
+                        removed(path("/transitions/OPEN/CLOSE/action/name"), CLOSE_ACTION.value()),
+                        removed(path("/transitions/OPEN/CLOSE/failsOn/count"), "0"),
+                        removed(path("/transitions/OPEN/CLOSE/guards/count"), "0"),
+                        removed(path("/transitions/OPEN/CLOSE/kind"), TransitionKind.ACTION.name()),
+                        removed(path("/transitions/OPEN/CLOSE/to"), Flow.CLOSED.name()),
+                        added(path("/transitions/OPEN/REOPEN/action/async"), FALSE),
+                        added(path("/transitions/OPEN/REOPEN/action/name"), CLOSE_ACTION.value()),
+                        added(path("/transitions/OPEN/REOPEN/failsOn/count"), "0"),
+                        added(path("/transitions/OPEN/REOPEN/guards/count"), "0"),
+                        added(path("/transitions/OPEN/REOPEN/kind"), TransitionKind.ACTION.name()),
+                        added(path("/transitions/OPEN/REOPEN/to"), Flow.CLOSED.name())),
                 diff.changes());
     }
 
@@ -97,66 +120,67 @@ class GraphDiffTest {
 
     @Test
     void theNameOfAnActionIsOneChange() {
-        assertEquals(List.of(change(EDGE + "/action/name", "prepare", "start")),
+        assertEquals(List.of(change(path(EDGE + "/action/name"), PREPARE_ACTION.value()).to(START_ACTION.value())),
                 diff(SnapshotGraphs.variant().build(),
-                        SnapshotGraphs.variant().actionName("start").build()));
+                        SnapshotGraphs.variant().actionName(START_ACTION).build()));
     }
 
     @Test
     void theModeOfAGuardIsOneChange() {
-        assertEquals(List.of(change(EDGE + "/guards/1/async", "false", "true")),
+        assertEquals(List.of(change(path(EDGE + "/guards/1/async"), FALSE).to(TRUE)),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().asyncSecondGuard(true).build()));
     }
 
     @Test
     void theOrderOfTheGuardsIsVisible() {
-        assertEquals(List.of(change(EDGE + "/guards/0/name", "first", "second"),
-                        change(EDGE + "/guards/1/name", "second", "first")),
+        assertEquals(List.of(change(path(EDGE + "/guards/0/name"), FIRST_GUARD.value()).to(SECOND_GUARD.value()),
+                        change(path(EDGE + "/guards/1/name"), SECOND_GUARD.value()).to(FIRST_GUARD.value())),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().reversedGuards(true).build()));
     }
 
     @Test
     void theRecoveryIdentifierIsOneChange() {
-        assertEquals(List.of(change(EDGE + "/onFailure", "RECOVER", "FINISH")),
+        assertEquals(List.of(change(path(EDGE + "/onFailure"), Id.RECOVER.name()).to(Id.FINISH.name())),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().onFailure(Id.FINISH).build()));
     }
 
     @Test
     void theExceptionClassThatTriggersTheRouteIsOneChange() {
-        assertEquals(List.of(change(EDGE + "/failsOn/0",
-                        "java.io.IOException", "java.lang.IllegalStateException")),
+        assertEquals(List.of(change(path(EDGE + "/failsOn/0"),
+                        IOException.class.getName()).to(IllegalStateException.class.getName())),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().failsOn(IllegalStateException.class).build()));
     }
 
     @Test
     void theAfterCommitHookIsOneChange() {
-        assertEquals(List.of(change(EDGE + "/afterCommit", "audit", "notify")),
+        assertEquals(List.of(change(path(EDGE + "/afterCommit"), AUDIT_HOOK.value()).to(NOTIFY_HOOK.value())),
                 diff(SnapshotGraphs.variant().build(),
-                        SnapshotGraphs.variant().hookName("notify").build()));
+                        SnapshotGraphs.variant().hookName(NOTIFY_HOOK).build()));
     }
 
     @Test
     void theDefaultReasonOfAStateIsOneChange() {
-        assertEquals(List.of(change("/policies/READY/otherwise", "only prepare", "no way back")),
+        assertEquals(List.of(change(path("/policies/READY/otherwise"), Policy.ONLY_PREPARE.text()).to("no way back")),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().policyReason("no way back").build()));
     }
 
     @Test
     void theReasonDeclaredForOneIdentifierIsOneChange() {
-        assertEquals(List.of(change("/policies/READY/rejects/PREPARE",
-                        "prepare belongs to NEW", "already prepared")),
+        assertEquals(List.of(change(path("/policies/READY/rejects/PREPARE"),
+                        Policy.PREPARE_BELONGS_TO_NEW.text()).to("already prepared")),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().rejectReason("already prepared").build()));
     }
 
     @Test
     void aPeerWithTheSameSimpleNameIsStillADifferentPeer() {
-        assertEquals(List.of(change("/watches/READY/peer/entity", "java.util.Date", "java.sql.Date")),
+        assertEquals(List.of(change(path("/watches/READY/peer/entity"), java.util.Date.class.getName())
+                .to(java.sql.Date.class.getName())),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().sqlPeer(true).build()));
     }
@@ -164,10 +188,12 @@ class GraphDiffTest {
     @Test
     void theOrderOfTheWatchRulesIsVisible() {
         assertEquals(List.of(
-                        change("/watches/READY/rules/0/condition", "ready", "stalled"),
-                        change("/watches/READY/rules/0/transition", "FINISH", "ABANDON"),
-                        change("/watches/READY/rules/1/condition", "stalled", "ready"),
-                        change("/watches/READY/rules/1/transition", "ABANDON", "FINISH")),
+                        change(path("/watches/READY/rules/0/condition"), READY_CONDITION.value())
+                                .to(STALLED_CONDITION.value()),
+                        change(path("/watches/READY/rules/0/transition"), Id.FINISH.name()).to(Id.ABANDON.name()),
+                        change(path("/watches/READY/rules/1/condition"), STALLED_CONDITION.value())
+                                .to(READY_CONDITION.value()),
+                        change(path("/watches/READY/rules/1/transition"), Id.ABANDON.name()).to(Id.FINISH.name())),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().reversedRules(true).build()));
     }
@@ -175,36 +201,36 @@ class GraphDiffTest {
     @Test
     void removingAWatchRemovesEveryFieldOfIt() {
         assertEquals(List.of(
-                        removed("/watches/READY/peer/entity", "java.util.Date"),
-                        removed("/watches/READY/peer/states",
-                                "io.github.graphmaquina.test.fixtures.TestDomain$State"),
-                        removed("/watches/READY/peer/transitions",
-                                "io.github.graphmaquina.test.fixtures.TestDomain$Id"),
-                        removed("/watches/READY/rules/0/condition", "ready"),
-                        removed("/watches/READY/rules/0/transition", "FINISH"),
-                        removed("/watches/READY/rules/1/condition", "stalled"),
-                        removed("/watches/READY/rules/1/transition", "ABANDON"),
-                        removed("/watches/READY/rules/count", "2")),
+                        removed(path("/watches/READY/peer/entity"), java.util.Date.class.getName()),
+                        removed(path("/watches/READY/peer/states"),
+                                TestDomain.State.class.getName()),
+                        removed(path("/watches/READY/peer/transitions"),
+                                TestDomain.Id.class.getName()),
+                        removed(path("/watches/READY/rules/0/condition"), READY_CONDITION.value()),
+                        removed(path("/watches/READY/rules/0/transition"), Id.FINISH.name()),
+                        removed(path("/watches/READY/rules/1/condition"), STALLED_CONDITION.value()),
+                        removed(path("/watches/READY/rules/1/transition"), Id.ABANDON.name()),
+                        removed(path("/watches/READY/rules/count"), "2")),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().watched(false).build()));
     }
 
     @Test
     void theInitialStateIsOneChange() {
-        assertEquals(List.of(change("/initial", "A", "B")),
+        assertEquals(List.of(change(path("/initial"), Step.A.name()).to(Step.B.name())),
                 diff(SnapshotGraphs.cycleGraph(Step.A), SnapshotGraphs.cycleGraph(Step.B)));
     }
 
     @Test
     void terminalityChangesWithTheExitItRemoves() {
         assertEquals(List.of(
-                        change("/policies/B/otherwise",
-                                "terminal state B accepts no transitions", "b does not go back"),
-                        removed("/terminals/B", "true"),
-                        added("/transitions/B/SKIP/failsOn/count", "0"),
-                        added("/transitions/B/SKIP/guards/count", "0"),
-                        added("/transitions/B/SKIP/kind", "MOVE"),
-                        added("/transitions/B/SKIP/to", "C")),
+                        change(path("/policies/B/otherwise"),
+                                "terminal state B accepts no transitions").to(Policy.NO_WAY_BACK.text()),
+                        removed(path("/terminals/B"), TRUE),
+                        added(path("/transitions/B/SKIP/failsOn/count"), "0"),
+                        added(path("/transitions/B/SKIP/guards/count"), "0"),
+                        added(path("/transitions/B/SKIP/kind"), TransitionKind.MOVE.name()),
+                        added(path("/transitions/B/SKIP/to"), Step.C.name())),
                 diff(SnapshotGraphs.branchGraph(true), SnapshotGraphs.branchGraph(false)));
     }
 
@@ -222,8 +248,8 @@ class GraphDiffTest {
     @Test
     void anAbsentFieldIsNotAnEmptyOne() {
         GraphDiff diff = GraphDiff.compare(
-                GraphSnapshot.parse("graphmaquina-snapshot-v1\n/a\t\n/b\tkept\n"),
-                GraphSnapshot.parse("graphmaquina-snapshot-v1\n/b\tkept\n"));
+                GraphSnapshot.parse(HEADER + "/a\t\n/b\tkept\n"),
+                GraphSnapshot.parse(HEADER + "/b\tkept\n"));
         assertFalse(diff.isEmpty());
         assertEquals(List.of(new GraphDiff.Change(new SnapshotPath("/a"), Optional.of(""), Optional.empty())),
                 diff.changes());
@@ -233,8 +259,8 @@ class GraphDiffTest {
     @Test
     void renderNamesEveryChangeWithItsEscapedValues() {
         GraphDiff diff = GraphDiff.compare(
-                GraphSnapshot.parse("graphmaquina-snapshot-v1\n/one\tplain\n"),
-                GraphSnapshot.parse("graphmaquina-snapshot-v1\n/one\ttwo\\tlines\\nhere\n/two\t\n"));
+                GraphSnapshot.parse(HEADER + "/one\tplain\n"),
+                GraphSnapshot.parse(HEADER + "/one\ttwo\\tlines\\nhere\n/two\t\n"));
         assertEquals("/one: expected \"plain\" but was \"two\\tlines\\nhere\"\n"
                 + "/two: expected <absent> but was \"\"\n", diff.render());
     }
@@ -246,11 +272,11 @@ class GraphDiffTest {
     @Test
     void renderEscapesTheQuotesOfAValueSoDifferentChangesNeverReadTheSame() {
         GraphDiff first = GraphDiff.compare(
-                GraphSnapshot.parse("graphmaquina-snapshot-v1\n/p\ta\" but was \"b\n"),
-                GraphSnapshot.parse("graphmaquina-snapshot-v1\n/p\tc\n"));
+                GraphSnapshot.parse(HEADER + "/p\ta\" but was \"b\n"),
+                GraphSnapshot.parse(HEADER + "/p\tc\n"));
         GraphDiff second = GraphDiff.compare(
-                GraphSnapshot.parse("graphmaquina-snapshot-v1\n/p\ta\n"),
-                GraphSnapshot.parse("graphmaquina-snapshot-v1\n/p\tb\" but was \"c\n"));
+                GraphSnapshot.parse(HEADER + "/p\ta\n"),
+                GraphSnapshot.parse(HEADER + "/p\tb\" but was \"c\n"));
         assertEquals("/p: expected \"a\\\" but was \\\"b\" but was \"c\"\n", first.render());
         assertEquals("/p: expected \"a\" but was \"b\\\" but was \\\"c\"\n", second.render());
         assertNotEquals(first.render(), second.render());
@@ -260,8 +286,8 @@ class GraphDiffTest {
     @Test
     void renderKeepsABackslashBeforeAQuoteApartFromTheQuoteAlone() {
         GraphDiff diff = GraphDiff.compare(
-                GraphSnapshot.parse("graphmaquina-snapshot-v1\n/p\tx\\\\\"y\n"),
-                GraphSnapshot.parse("graphmaquina-snapshot-v1\n/p\tx\"y\n"));
+                GraphSnapshot.parse(HEADER + "/p\tx\\\\\"y\n"),
+                GraphSnapshot.parse(HEADER + "/p\tx\"y\n"));
         assertEquals("/p: expected \"x\\\\\\\"y\" but was \"x\\\"y\"\n", diff.render());
     }
 
@@ -278,39 +304,17 @@ class GraphDiffTest {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.minimalGraph());
         assertThrows(NullPointerException.class, () -> GraphDiff.compare(null, snapshot));
         assertThrows(NullPointerException.class, () -> GraphDiff.compare(snapshot, null));
-        assertThrows(NullPointerException.class,
-                () -> new GraphDiff.Change(null, Optional.of("a"), Optional.of("b")));
-        assertThrows(NullPointerException.class,
-                () -> new GraphDiff.Change(new SnapshotPath("/a"), null, Optional.of("b")));
-        assertThrows(NullPointerException.class,
-                () -> new GraphDiff.Change(new SnapshotPath("/a"), Optional.of("a"), null));
+        SnapshotPath changed = new SnapshotPath("/a");
+        Optional<String> before = Optional.of("a");
+        Optional<String> after = Optional.of("b");
+        assertThrows(NullPointerException.class, () -> new GraphDiff.Change(null, before, after));
+        assertThrows(NullPointerException.class, () -> new GraphDiff.Change(changed, null, after));
+        assertThrows(NullPointerException.class, () -> new GraphDiff.Change(changed, before, null));
     }
 
     private static void assertInvisibleToTheDiagram(GraphDefinition<?, ?, ?> before,
             GraphDefinition<?, ?, ?> after, List<GraphDiff.Change> expected) {
         assertEquals(render(before), render(after), "this change must not be visible in the diagram");
         assertEquals(expected, diff(before, after));
-    }
-
-    private static <E, S extends Enum<S>, T extends Enum<T>> String render(
-            GraphDefinition<E, S, T> definition) {
-        return GraphvizExporter.render(GraphView.of(definition));
-    }
-
-    private static List<GraphDiff.Change> diff(
-            GraphDefinition<?, ?, ?> before, GraphDefinition<?, ?, ?> after) {
-        return GraphDiff.compare(GraphSnapshot.capture(before), GraphSnapshot.capture(after)).changes();
-    }
-
-    private static GraphDiff.Change change(String path, String expected, String actual) {
-        return new GraphDiff.Change(new SnapshotPath(path), Optional.of(expected), Optional.of(actual));
-    }
-
-    private static GraphDiff.Change removed(String path, String expected) {
-        return new GraphDiff.Change(new SnapshotPath(path), Optional.of(expected), Optional.empty());
-    }
-
-    private static GraphDiff.Change added(String path, String actual) {
-        return new GraphDiff.Change(new SnapshotPath(path), Optional.empty(), Optional.of(actual));
     }
 }

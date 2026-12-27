@@ -12,6 +12,7 @@ import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.fixtures.SharedTexts;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -68,7 +69,7 @@ class FindTransitionTest {
         assertEquals("state must belong to " + DocStatus.class.getName() + ": START", state.getMessage());
         IllegalArgumentException transition = assertThrows(IllegalArgumentException.class,
                 () -> raw.findTransition(DocStatus.DRAFT, HubStep.GO1));
-        assertEquals("transition must belong to " + DocTransition.class.getName() + ": GO1",
+        assertEquals(SharedTexts.FOREIGN_TRANSITION + DocTransition.class.getName() + ": GO1",
                 transition.getMessage());
         IllegalArgumentException stateFirst = assertThrows(IllegalArgumentException.class,
                 () -> raw.findTransition(Hub.START, HubStep.GO1));

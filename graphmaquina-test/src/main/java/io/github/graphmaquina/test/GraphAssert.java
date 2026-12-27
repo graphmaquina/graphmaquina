@@ -6,10 +6,11 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.LabelStyle;
+import io.github.graphmaquina.test.internal.RootView;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import lombok.AccessLevel;
@@ -245,7 +246,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
     private ViewContext context() {
         if (actual == null) {
-            return new ViewContext("graph");
+            return RootView.GRAPH.context();
         }
         MachineKey<E, S, T> key = actual.key();
         return new ViewContext(key.entity().getName() + "/" + key.states().getName());
@@ -292,7 +293,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
         @Override
         public String toString() {
-            return name().toLowerCase(Locale.ROOT);
+            return LabelStyle.WORDS.label(this);
         }
     }
 }

@@ -1,13 +1,24 @@
 package io.github.graphmaquina.processor;
 
+import static io.github.graphmaquina.processor.SmallMachine.BOUND;
+import static io.github.graphmaquina.processor.SmallMachine.DONE;
+import static io.github.graphmaquina.processor.SmallMachine.FINISH;
+import static io.github.graphmaquina.processor.SmallMachine.OPEN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -19,6 +30,73 @@ import org.junit.jupiter.api.Test;
  * {@code recordTrail}, it lists the exits and the starts a call runs in that call's trail.
  */
 class SubmachineGenerationTest {
+
+    /** What a call answers when a descendant it starts takes longer than the timeout it was given. */
+    private static final String LATE_DESCENDANT =
+            "ACTION NONE TimeoutException OPEN WAIT DONE OPEN 0 false false 1";
+
+    private static final TypeName BILLING_RUNTIME = new TypeName("fx.BillingRuntime");
+    private static final TypeName BOOKING_LOOKUPS_NAME = new TypeName("fx.BookingLookups");
+    private static final TypeName ORDERS_NAME = new TypeName("fx.Orders");
+    private static final TypeName BILLING_NAME = new TypeName("fx.Billing");
+    private static final TypeName LEAF_FACADE = new TypeName("fx.Leaf");
+
+    /** The names of the two enums of a machine, alone in its package or after the name of its facade. */
+    private static final SimpleName STATE_ENUM = new SimpleName("State");
+    private static final SimpleName ID_ENUM = new SimpleName("Id");
+
+    /** The line of the deposit lookup that finds the booking of a payment. */
+    private static final String DEPOSIT_FOUND = "        return Optional.ofNullable(DEPOSITS.get(payment.id()));";
+
+    /** The calls on {@code BillingRuntime} that give a scenario its set, which may read its {@code ledger}. */
+    @RequiredArgsConstructor
+    private enum BuilderCall {
+        LEDGER_ALONE("builder(ledger)"),
+        FIXED_CLOCK_AND_TRAIL("builder(ledger).clock(java.time.InstantSource.fixed(java.time.Instant.parse(\""
+                + Fixtures.NOON + "\"))).recordTrail()"),
+        ASYNC_TIMEOUT("builder(Duration.ofSeconds(5), new BookingActions(), ledger)"
+                + ".asyncTimeout(Payments.class, Duration.ofSeconds(2))");
+
+        private final String source;
+    }
+
+    /** The machines of {@link #initialDescendants}, each with its states and its identifiers. */
+    @RequiredArgsConstructor
+    private enum Descendant {
+        ROOT(new SimpleName("Root"), List.of(OPEN, BOUND, DONE),
+                List.of(new TransitionName("ENTER"), new TransitionName("ACCEPT"), FINISH)),
+        MID(new SimpleName("Mid"), List.of(new StateName("WAIT"), DONE), List.of(FINISH)),
+        LEAF(new SimpleName("Leaf"), List.of(OPEN, DONE), List.of(FINISH)),
+        STARTER(new SimpleName("Starter"), List.of(OPEN, DONE), List.of(FINISH));
+
+        private final SimpleName facade;
+        private final List<StateName> states;
+        private final List<TransitionName> ids;
+    }
+
+    /** The calls that start the descendants of {@link #initialDescendants}, each through the machine that has it. */
+    @RequiredArgsConstructor
+    private enum Entry {
+        OWN(Descendant.ROOT, new MemberName("root"), new MemberName("enter")),
+        IMPLICIT(Descendant.STARTER, new MemberName("starter"), new MemberName("finish"));
+
+        private final Descendant caller;
+        private final MemberName accessor;
+        private final MemberName operation;
+    }
+
+    /** The parents of {@link #qualifiedParents}, each with the field of the child that names it. */
+    @RequiredArgsConstructor
+    private enum QualifiedParent {
+        FIRST(new PackageName("fx.a"), new MemberName("first"), ""),
+        SECOND(new PackageName("fx.b"), new MemberName("second"), ", action = fx.ActionsRefs.Finish.class");
+
+        private final PackageName home;
+        private final MemberName field;
+
+        /** What the edge of the parent's exit declares besides its ends: nothing, or its asynchronous action. */
+        private final String exitAction;
+    }
 
     /** The entity {@code Payment} of the billing fixture. */
     private static final String PAYMENT = """
@@ -254,8 +332,8 @@ class SubmachineGenerationTest {
         Compilation.Result result = Compilation.compileTyped(billing());
 
         assertTrue(result.success(), result.describe());
-        String bookings = result.generated("fx.BookingsRuntime");
-        String comment = "\n" + " ".repeat(5) + "* ";
+        String bookings = result.generated(FxTypes.BOOKINGS_RUNTIME);
+        String comment = GeneratedLayout.commentLine(5);
         assertTrue(bookings.contains("/**" + comment + "The definition, built from the annotations of {@link Bookings}."
                 + " One parameter per machine it binds" + comment + "as a sub-machine, which takes its definition, then"
                 + " one per class with instance members.\n" + " ".repeat(5) + "*" + comment + "@param paymentsGraph the"
@@ -274,13 +352,13 @@ class SubmachineGenerationTest {
                 + chain + ".endSubmachine();\n"), bookings);
         assertTrue(bookings.contains(".submachine(BookingStatus.BALANCE, paymentsGraph, (Booking booking) ->"
                 + " booking.balance(), (Payment payment) -> ledger.balanceOf(payment))"), bookings);
-        String orders = result.generated("fx.OrdersRuntime");
+        String orders = result.generated(new TypeName("fx.OrdersRuntime"));
         assertTrue(orders.contains("graph(GraphDefinition<Order, ReviewStatus, ReviewTransition> reviewsGraph,"
                 + " GraphDefinition<Payment, PaymentStatus, PaymentTransition> paymentsGraph)"), orders);
         assertTrue(orders.contains(".submachine(OrderStatus.REVIEW, reviewsGraph)\n"), orders);
         assertTrue(orders.contains(".submachine(OrderStatus.PAYING, paymentsGraph, (Order order) -> order.payment(),"
                 + " (Payment payment) -> payment.order())"), orders);
-        assertTrue(result.generated("fx.PaymentsRuntime").contains(
+        assertTrue(result.generated(FxTypes.PAYMENTS_RUNTIME).contains(
                 "public static GraphDefinition<Payment, PaymentStatus, PaymentTransition> graph()"), orders);
     }
 
@@ -290,9 +368,9 @@ class SubmachineGenerationTest {
         Compilation.Result result = Compilation.compileTyped(billing());
 
         assertTrue(result.success(), result.describe());
-        String set = result.generated("fx.BillingRuntime");
+        String set = result.generated(BILLING_RUNTIME);
         assertTrue(set.contains("public static Builder builder(Ledger ledger)"), set);
-        String constructor = "\n" + " ".repeat(12);
+        String constructor = GeneratedLayout.codeLine(12);
         assertTrue(set.contains(constructor + "GraphDefinition<Payment, PaymentStatus, PaymentTransition> paymentsGraph"
                 + " = PaymentsRuntime.graph();" + constructor + "GraphDefinition<Order, ReviewStatus, ReviewTransition>"
                 + " reviewsGraph = ReviewsRuntime.graph();" + constructor + "this.bookingsBuilder ="
@@ -303,7 +381,7 @@ class SubmachineGenerationTest {
         assertTrue(set.contains("this.reviewsBuilder = StateMachines.from(reviewsGraph)"), set);
         assertEquals(1, set.split("PaymentsRuntime\\.graph\\(", -1).length - 1, set);
         assertFalse(set.contains("asyncTimeout"), set);
-        String comment = "\n" + " ".repeat(9) + "* ";
+        String comment = GeneratedLayout.commentLine(9);
         assertTrue(set.contains(comment + "Bounds how deep a cascade may go, the root being at depth 0. The exit of"
                 + " a sub-machine counts at its" + comment + "own depth: one level below the step that ended the child"
                 + " or, when the child stood in a terminal" + comment + "state while its parent was still running the"
@@ -323,7 +401,7 @@ class SubmachineGenerationTest {
                         + " starts BALANCE:PENDING"
                         + " | balance APPLIED PENDING-CAPTURE->CAPTURED BALANCE-BALANCE_PAID->CONFIRMED starts"
                         + " | CONFIRMED",
-                run(billing(), "builder(ledger)", """
+                run(billing(), """
                         Payment deposit = new Payment("deposit");
                         Payment balance = new Payment("balance");
                         Booking booking = new Booking("booking", deposit, balance);
@@ -347,7 +425,7 @@ class SubmachineGenerationTest {
                         + " | approve APPLIED PENDING-APPROVE->APPROVED REVIEW-ACCEPT->PAYING starts PAYING:PENDING"
                         + " | capture APPLIED PENDING-CAPTURE->CAPTURED PAYING-SETTLE->SETTLED starts"
                         + " | SETTLED APPROVED CAPTURED",
-                run(billing(), "builder(ledger)", """
+                run(billing(), """
                         Payment payment = new Payment("payment");
                         Order order = new Order("order", payment);
                         Outcome<Order, OrderStatus, OrderTransition> submitted = billing.orders().submit(order);
@@ -367,11 +445,9 @@ class SubmachineGenerationTest {
      */
     @Test
     void aSetThatRecordsItsTrailListsTheExitAndTheStartACaptureRuns() throws Exception {
-        String noon = "2026-10-10T12:00:00Z";
-        assertEquals("PENDING-CAPTURE->CAPTURED@" + noon + " DEPOSIT-DEPOSIT_PAID->BALANCE@" + noon
-                        + " BALANCE:PENDING@" + noon,
-                run(billing(), "builder(ledger).clock(java.time.InstantSource.fixed(java.time.Instant.parse(\""
-                        + noon + "\"))).recordTrail()", """
+        assertEquals("PENDING-CAPTURE->CAPTURED@" + Fixtures.NOON + " DEPOSIT-DEPOSIT_PAID->BALANCE@" + Fixtures.NOON
+                        + " BALANCE:PENDING@" + Fixtures.NOON,
+                run(billing(), BuilderCall.FIXED_CLOCK_AND_TRAIL, """
                         Payment deposit = new Payment("deposit");
                         Booking booking = new Booking("booking", deposit, new Payment("balance"));
                         BookingLookups.register(booking);
@@ -398,7 +474,7 @@ class SubmachineGenerationTest {
     @Test
     void aPaymentWhoseBookingLeftTheBoundStateIsDetached() throws Exception {
         assertEquals("REJECTED DETACHED no parent holds it in DEPOSIT | CANCELLED PENDING",
-                run(billing(), "builder(ledger)", """
+                run(billing(), """
                         Payment deposit = new Payment("deposit");
                         Booking booking = new Booking("booking", deposit, new Payment("balance"));
                         BookingLookups.register(booking);
@@ -421,13 +497,13 @@ class SubmachineGenerationTest {
      */
     @Test
     void theSetTimesOutTheMachinesThatCanRunAnAsynchronousExit() throws Exception {
-        Map<String, String> sources = asynchronous();
+        Map<TypeName, String> sources = asynchronous();
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
-        String set = result.generated("fx.BillingRuntime");
+        String set = result.generated(BILLING_RUNTIME);
         assertTrue(set.contains("public static Builder builder(Duration asyncTimeout, BookingActions bookingActions,"
                 + " Ledger ledger)"), set);
-        String comment = "\n" + " ".repeat(9) + "* ";
+        String comment = GeneratedLayout.commentLine(9);
         assertTrue(set.contains(comment + "Overrides the shared timeout for one asynchronous machine: one whose own"
                 + " graph has an asynchronous" + comment + "edge, or whose calls can run one implicitly, such as the"
                 + " exit of a sub-machine.\n"), set);
@@ -439,8 +515,7 @@ class SubmachineGenerationTest {
         assertEquals("PENDING-CAPTURE->CAPTURED DEPOSIT-DEPOSIT_PAID->BALANCE | BALANCE"
                         + " | Reviews is not an asynchronous machine of Billing"
                         + " | Orders is not an asynchronous machine of Billing",
-                run(sources, "builder(Duration.ofSeconds(5), new BookingActions(), ledger)"
-                                + ".asyncTimeout(Payments.class, Duration.ofSeconds(2))", """
+                run(sources, BuilderCall.ASYNC_TIMEOUT, """
                         Payment deposit = new Payment("deposit");
                         Booking booking = new Booking("booking", deposit, new Payment("balance"));
                         BookingLookups.register(booking);
@@ -470,23 +545,22 @@ class SubmachineGenerationTest {
      */
     @Test
     void aChildReaderOrALookupThatDeclaresACheckedExceptionAbortsTheCallCarryingIt() throws Exception {
-        Map<String, String> sources = billing();
-        sources.put("fx.Order", sources.get("fx.Order").replace(
+        Map<TypeName, String> sources = billing();
+        sources.put(FxTypes.ORDER, sources.get(FxTypes.ORDER).replace(
                 "    @GraphProperty public Optional<Payment> payment() { return Optional.of(payment); }",
                 "    public static final java.io.IOException FAILURE ="
                         + " new java.io.IOException(\"the store is down\");\n"
                         + "    @GraphProperty public Optional<Payment> payment() throws java.io.IOException {"
                         + " throw FAILURE; }"));
-        sources.put("fx.BookingLookups", sources.get("fx.BookingLookups").replace(
-                "    @GraphLookup public static Optional<Booking> depositOf(Payment payment) {\n"
-                        + "        return Optional.ofNullable(DEPOSITS.get(payment.id()));",
+        sources.put(BOOKING_LOOKUPS_NAME, sources.get(BOOKING_LOOKUPS_NAME).replace(
+                "    @GraphLookup public static Optional<Booking> depositOf(Payment payment) {\n" + DEPOSIT_FOUND,
                 "    public static final java.io.IOException FAILURE ="
                         + " new java.io.IOException(\"the lookup is down\");\n"
                         + "    @GraphLookup public static Optional<Booking> depositOf(Payment payment)"
                         + " throws java.io.IOException {\n        throw FAILURE;"));
 
         assertEquals("approve aborted by it, REVIEW PENDING | capture aborted by it, PENDING",
-                run(sources, "builder(ledger)", """
+                run(sources, """
                         Payment payment = new Payment("payment");
                         Order order = new Order("order", payment);
                         billing.orders().submit(order);
@@ -516,14 +590,13 @@ class SubmachineGenerationTest {
      */
     @Test
     void aLookupThatReturnsNullAbortsTheCallNamingTheBinding() throws Exception {
-        Map<String, String> sources = billing();
-        sources.put("fx.BookingLookups", sources.get("fx.BookingLookups").replace(
-                "        return Optional.ofNullable(DEPOSITS.get(payment.id()));",
-                "        return null;"));
+        Map<TypeName, String> sources = billing();
+        sources.put(BOOKING_LOOKUPS_NAME, sources.get(BOOKING_LOOKUPS_NAME).replace(
+                DEPOSIT_FOUND, "        return null;"));
 
         assertEquals("transition aborted in Payment/PaymentStatus PENDING -CAPTURE-> ?: the parentOf of"
                         + " Booking/BookingStatus.DEPOSIT returned null | PENDING",
-                run(sources, "builder(ledger)", """
+                run(sources, """
                         Payment payment = new Payment("payment");
                         try {
                             billing.payments().capture(payment);
@@ -537,16 +610,15 @@ class SubmachineGenerationTest {
     /** A graph method of the facade with the parameters of the companion's own is refused as SG504. */
     @Test
     void sg504AGraphMethodWithTheDefinitionsTheCompanionTakes() {
-        Map<String, String> sources = billing();
-        sources.put("fx.Bookings", sources.get("fx.Bookings").replace(
-                "    Outcome<Booking, BookingStatus, BookingTransition> book(Booking booking);\n",
-                "    Outcome<Booking, BookingStatus, BookingTransition> book(Booking booking);\n"
+        Map<TypeName, String> sources = billing();
+        sources.put(FxTypes.BOOKINGS, sources.get(FxTypes.BOOKINGS).replace(
+                FacadeTexts.BOOK_LINE, FacadeTexts.BOOK_LINE
                         + "    default String graph(io.github.graphmaquina.api.GraphDefinition<Payment, PaymentStatus,"
                         + " PaymentTransition> payments, Ledger ledger) { return \"bookings\"; }\n"
                         + "    default String graph(Ledger ledger) { return \"overload\"; }\n"));
-        sources.put("fx.Orders", sources.get("fx.Orders").replace(
-                "    Outcome<Order, OrderStatus, OrderTransition> submit(Order order);\n",
-                "    Outcome<Order, OrderStatus, OrderTransition> submit(Order order);\n"
+        String submit = "    Outcome<Order, OrderStatus, OrderTransition> submit(Order order);\n";
+        sources.put(ORDERS_NAME, sources.get(ORDERS_NAME).replace(
+                submit, submit
                         + "    default String graph(io.github.graphmaquina.api.GraphDefinition<?, ?, ?> reviews,"
                         + " io.github.graphmaquina.api.GraphDefinition<?, ?, ?> payments) { return \"orders\"; }\n"));
 
@@ -567,9 +639,9 @@ class SubmachineGenerationTest {
     /** A lookup on an instance host is a dependency of the set's builder, so its signature takes that host. */
     @Test
     void sg510ABuilderMethodWithTheLookupHostTheCompanionTakes() {
-        Map<String, String> sources = billing();
-        sources.put("fx.Billing", sources.get("fx.Billing").replace("    Reviews reviews();\n",
-                "    Reviews reviews();\n    default String builder(Ledger ledger) { return \"billing\"; }\n"));
+        Map<TypeName, String> sources = billing();
+        sources.put(BILLING_NAME, sources.get(BILLING_NAME).replace(FacadeTexts.REVIEWS_ACCESSOR,
+                FacadeTexts.REVIEWS_ACCESSOR + "    default String builder(Ledger ledger) { return \"billing\"; }\n"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -582,22 +654,20 @@ class SubmachineGenerationTest {
     /** A caller's own entry starts a terminal-initial grandchild and must bound its asynchronous exit. */
     @Test
     void anOwnEntryInstallsAndOverridesTheInitialDescendantsTimeout() throws Exception {
-        assertEquals("ACTION NONE TimeoutException OPEN WAIT DONE OPEN 0 false false 1",
-                runInitialDescendants(false, true));
+        assertEquals(LATE_DESCENDANT, runInitialDescendants(Entry.OWN));
     }
 
     /** An implicit parent exit that enters another binding must also bound its terminal-initial descendants. */
     @Test
     void anImplicitEnteredBindingInstallsAndOverridesTheInitialDescendantsTimeout() throws Exception {
-        assertEquals("ACTION NONE TimeoutException OPEN WAIT DONE OPEN 0 false false 1",
-                runInitialDescendants(true, true));
+        assertEquals(LATE_DESCENDANT, runInitialDescendants(Entry.IMPLICIT));
     }
 
     /** Unrelated asynchronous child work behind a nonterminal initial state does not make the root asynchronous. */
     @Test
     void aNonterminalInitialDescendantDoesNotInstallAnUnrelatedTimeout() throws Exception {
-        Map<String, String> sources = initialDescendants(false);
-        sources.put("fx.Scenario", descendantScenario("""
+        Map<TypeName, String> sources = initialDescendants(false);
+        sources.put(FxTypes.SCENARIO, descendantScenario("""
                     try {
                         FlowsRuntime.builder(Duration.ofSeconds(5), actions)
                                 .asyncTimeout(Root.class, Duration.ofMillis(30));
@@ -619,17 +689,14 @@ class SubmachineGenerationTest {
     /** Qualified facade identity keeps equal display labels from hiding the second parent's asynchronous exit. */
     @Test
     void equalSimpleParentLabelsKeepTheirDistinctQualifiedAsynchronousExits() throws Exception {
-        Map<String, String> sources = qualifiedParents();
+        Map<TypeName, String> sources = qualifiedParents();
         assertEquals("true APPLIED DONE DONE 1", execute(sources));
     }
 
-    /** Runs the generated root or starter through a finite root timeout, with a bounded outer wait. */
-    private static Object runInitialDescendants(boolean implicit, boolean terminal) throws Exception {
-        Map<String, String> sources = initialDescendants(terminal);
-        String caller = implicit ? "Starter" : "Root";
-        String accessor = implicit ? "starter" : "root";
-        String operation = implicit ? "finish" : "enter";
-        sources.put("fx.Scenario", descendantScenario("""
+    /** Runs {@code entry}, whose descendants end at once, through a finite root timeout, with a bounded outer wait. */
+    private static Object runInitialDescendants(Entry entry) throws Exception {
+        Map<TypeName, String> sources = initialDescendants(true);
+        sources.put(FxTypes.SCENARIO, descendantScenario("""
                     try (Flows defaults = FlowsRuntime.builder(Duration.ofSeconds(5), actions).build()) {
                         defaults.root().definition();
                     }
@@ -650,15 +717,15 @@ class SubmachineGenerationTest {
                             actions.pending.complete(ActionOutcome.ok());
                         }
                     }
-                    """.formatted(caller, accessor, accessor, operation)));
+                    """.formatted(entry.caller.facade, entry.accessor, entry.accessor, entry.operation)));
         return execute(sources);
     }
 
     /** Compiles and executes a fixture whose scenario uses bounded waits for every unfinished operation. */
-    private static Object execute(Map<String, String> sources) throws Exception {
+    private static Object execute(Map<TypeName, String> sources) throws Exception {
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
-        return result.load("fx.Scenario").getMethod("run").invoke(null);
+        return result.run(FxTypes.SCENARIO);
     }
 
     /** Source of the bounded initial-descendant scenario, with a fresh unresolved action stage. */
@@ -681,13 +748,13 @@ class SubmachineGenerationTest {
     }
 
     /** A synchronous root and starter that can reach the intermediate child's asynchronous initial-descendant exit. */
-    private static Map<String, String> initialDescendants(boolean terminal) {
-        Map<String, String> sources = new LinkedHashMap<>();
+    private static Map<TypeName, String> initialDescendants(boolean terminal) {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         putDescendantEnums(sources);
         putDescendantEntityAndHost(sources);
         putDescendantParents(sources);
         putFiniteDescendants(sources, terminal);
-        sources.put("fx.Flows", """
+        sources.put(FxTypes.FLOWS, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
@@ -704,21 +771,18 @@ class SubmachineGenerationTest {
     }
 
     /** The states and the identifiers of the four machines of {@link #initialDescendants}. */
-    private static void putDescendantEnums(Map<String, String> sources) {
-        for (String machine : List.of("Root", "Mid", "Leaf", "Starter")) {
-            String states = machine.equals("Root") ? "OPEN, BOUND, DONE"
-                    : machine.equals("Mid") ? "WAIT, DONE" : "OPEN, DONE";
-            String ids = machine.equals("Root") ? "ENTER, ACCEPT, FINISH" : "FINISH";
-            sources.put("fx." + machine + "State", "package fx;\n/** States of the descendant fixture. */\n"
-                    + "public enum " + machine + "State { " + states + " }\n");
-            sources.put("fx." + machine + "Id", "package fx;\n/** Identifiers of the descendant fixture. */\n"
-                    + "public enum " + machine + "Id { " + ids + " }\n");
+    private static void putDescendantEnums(Map<TypeName, String> sources) {
+        for (Descendant machine : Descendant.values()) {
+            TypeName states = Fixtures.FX.type(new SimpleName(machine.facade.value() + STATE_ENUM));
+            sources.put(states, EnumSources.states(states, machine.states));
+            TypeName ids = Fixtures.FX.type(new SimpleName(machine.facade.value() + ID_ENUM));
+            sources.put(ids, EnumSources.transitions(ids, machine.ids));
         }
     }
 
     /** The entity the four machines share, and the host whose action stays unresolved. */
-    private static void putDescendantEntityAndHost(Map<String, String> sources) {
-        sources.put("fx.Flow", """
+    private static void putDescendantEntityAndHost(Map<TypeName, String> sources) {
+        sources.put(FxTypes.FLOW, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 /** Shared entity with independently writable states for the descendant fixture. */
@@ -739,7 +803,7 @@ class SubmachineGenerationTest {
                     public void starter(StarterState state) { starter = state; writes++; }
                 }
                 """);
-        sources.put("fx.Actions", """
+        sources.put(FxTypes.ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.*;
@@ -758,8 +822,8 @@ class SubmachineGenerationTest {
     }
 
     /** The root, which starts the intermediate child, and the intermediate child, which starts the leaf. */
-    private static void putDescendantParents(Map<String, String> sources) {
-        sources.put("fx.Root", """
+    private static void putDescendantParents(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fx.Root"), """
                 package fx;
                 import io.github.graphmaquina.annotation.*;
                 import io.github.graphmaquina.api.*;
@@ -783,7 +847,7 @@ class SubmachineGenerationTest {
                     Outcome<Flow, RootState, RootId> enter(Flow entity);
                 }
                 """);
-        sources.put("fx.Mid", """
+        sources.put(new TypeName("fx.Mid"), """
                 package fx;
                 import io.github.graphmaquina.annotation.*;
                 import io.github.graphmaquina.api.*;
@@ -803,10 +867,10 @@ class SubmachineGenerationTest {
     }
 
     /** The leaf and the starter, children that finish at once; with {@code terminal} the leaf begins finished. */
-    private static void putFiniteDescendants(Map<String, String> sources, boolean terminal) {
-        for (String machine : List.of("Leaf", "Starter")) {
-            String initial = machine.equals("Leaf") && terminal ? "DONE" : "OPEN";
-            sources.put("fx." + machine, """
+    private static void putFiniteDescendants(Map<TypeName, String> sources, boolean terminal) {
+        for (Descendant machine : List.of(Descendant.LEAF, Descendant.STARTER)) {
+            StateName initial = machine == Descendant.LEAF && terminal ? DONE : OPEN;
+            sources.put(Fixtures.FX.type(machine.facade), """
                     package fx;
                     import io.github.graphmaquina.annotation.*;
                     import io.github.graphmaquina.api.*;
@@ -821,13 +885,13 @@ class SubmachineGenerationTest {
                         @%1$sGraph.Transition(id = FINISH, from = OPEN, to = DONE)
                         Outcome<Flow, %1$sState, %1$sId> finish(Flow entity);
                     }
-                    """.formatted(machine, initial));
+                    """.formatted(machine.facade, initial));
         }
         if (terminal) {
-            sources.put("fx.LeafState", "package fx;\n/** Terminal-initial leaf state. */\n"
+            sources.put(new TypeName("fx.LeafState"), "package fx;\n/** Terminal-initial leaf state. */\n"
                     + "public enum LeafState { DONE }\n");
-            sources.put("fx.Flow", sources.get("fx.Flow").replace("LeafState.OPEN", "LeafState.DONE"));
-            sources.put("fx.Leaf", sources.get("fx.Leaf")
+            sources.put(FxTypes.FLOW, sources.get(FxTypes.FLOW).replace("LeafState.OPEN", "LeafState.DONE"));
+            sources.put(LEAF_FACADE, sources.get(LEAF_FACADE)
                     .replace("@LeafGraph.StatePolicy(state = OPEN, otherwise = \"finish\")\n", "")
                     .replace("    @LeafGraph.Transition(id = FINISH, from = OPEN, to = DONE)\n"
                             + "    Outcome<Flow, LeafState, LeafId> finish(Flow entity);\n", ""));
@@ -835,14 +899,14 @@ class SubmachineGenerationTest {
     }
 
     /** Two distinct qualified parents have equal simple entity/state/id names but distinct exit semantics. */
-    private static Map<String, String> qualifiedParents() {
-        Map<String, String> sources = new LinkedHashMap<>();
+    private static Map<TypeName, String> qualifiedParents() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         putSharedChild(sources);
-        for (String pkg : List.of("a", "b")) {
-            putParentDomain(sources, pkg);
-            putParentMachine(sources, pkg);
+        for (QualifiedParent parent : QualifiedParent.values()) {
+            putParentDomain(sources, parent);
+            putParentMachine(sources, parent);
         }
-        sources.put("fx.Actions", """
+        sources.put(FxTypes.ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.*;
@@ -857,7 +921,7 @@ class SubmachineGenerationTest {
                     }
                 }
                 """);
-        sources.put("fx.Flows", """
+        sources.put(FxTypes.FLOWS, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
@@ -874,10 +938,12 @@ class SubmachineGenerationTest {
     }
 
     /** The synchronous child both qualified parents share, and its entity. */
-    private static void putSharedChild(Map<String, String> sources) {
-        sources.put("fx.ChildState", "package fx;\n/** Child states. */\npublic enum ChildState { OPEN, DONE }\n");
-        sources.put("fx.ChildId", "package fx;\n/** Child identifiers. */\npublic enum ChildId { FINISH }\n");
-        sources.put("fx.Child", """
+    private static void putSharedChild(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fx.ChildState"),
+                "package fx;\n/** Child states. */\npublic enum ChildState { OPEN, DONE }\n");
+        sources.put(new TypeName("fx.ChildId"),
+                "package fx;\n/** Child identifiers. */\npublic enum ChildId { FINISH }\n");
+        sources.put(new TypeName("fx.Child"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 import java.util.Optional;
@@ -891,7 +957,7 @@ class SubmachineGenerationTest {
                     public void state(ChildState value) { state = value; }
                 }
                 """);
-        sources.put("fx.Children", """
+        sources.put(new TypeName("fx.Children"), """
                 package fx;
                 import io.github.graphmaquina.annotation.*;
                 import io.github.graphmaquina.api.*;
@@ -909,14 +975,14 @@ class SubmachineGenerationTest {
                 """);
     }
 
-    /** The states, the identifiers, the entity and the lookup of the parent in package {@code fx.<pkg>}. */
-    private static void putParentDomain(Map<String, String> sources, String pkg) {
-        sources.put("fx." + pkg + ".State", "package fx." + pkg
-                + ";\n/** Parent states with equal simple names. */\npublic enum State { BOUND, DONE }\n");
-        sources.put("fx." + pkg + ".Id", "package fx." + pkg
-                + ";\n/** Parent identifiers with equal simple names. */\npublic enum Id { FINISH }\n");
-        sources.put("fx." + pkg + ".Entity", """
-                package fx.%s;
+    /** The states, the identifiers, the entity and the lookup of {@code parent}, in its package. */
+    private static void putParentDomain(Map<TypeName, String> sources, QualifiedParent parent) {
+        sources.put(parent.home.type(STATE_ENUM), Fixtures.declaring(parent.home)
+                + "/** Parent states with equal simple names. */\npublic enum State { BOUND, DONE }\n");
+        sources.put(parent.home.type(ID_ENUM), Fixtures.declaring(parent.home)
+                + "/** Parent identifiers with equal simple names. */\npublic enum Id { FINISH }\n");
+        sources.put(parent.home.type(new SimpleName("Entity")), """
+                package %s;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 import java.util.Optional;
                 /** Parent entity with the same simple name in each package. */
@@ -929,27 +995,27 @@ class SubmachineGenerationTest {
                     public void state(State value) { state = value; }
                     @GraphProperty public Optional<fx.Child> child() { return Optional.of(child); }
                 }
-                """.formatted(pkg));
-        sources.put("fx." + pkg + ".Lookups", """
-                package fx.%s;
+                """.formatted(parent.home));
+        sources.put(parent.home.type(new SimpleName("Lookups")), """
+                package %s;
                 import io.github.graphmaquina.annotation.GraphLookup;
                 import java.util.Optional;
                 /** Qualified inverse lookup for one parent's binding. */
                 public final class Lookups {
                     @GraphLookup public static Optional<Entity> parent(fx.Child child) { return child.%s; }
                 }
-                """.formatted(pkg, pkg.equals("a") ? "first" : "second"));
+                """.formatted(parent.home, parent.field));
     }
 
-    /** The machine of the parent in package {@code fx.<pkg>}, the second of which runs an asynchronous exit. */
-    private static void putParentMachine(Map<String, String> sources, String pkg) {
-        sources.put("fx." + pkg + ".Parents", """
-                package fx.%s;
+    /** The machine of {@code parent}, in its package; the second parent runs an asynchronous exit. */
+    private static void putParentMachine(Map<TypeName, String> sources, QualifiedParent parent) {
+        sources.put(parent.home.type(new SimpleName("Parents")), """
+                package %s;
                 import fx.Children;
                 import io.github.graphmaquina.annotation.*;
                 import io.github.graphmaquina.api.*;
-                import static fx.%s.State.*;
-                import static fx.%s.Id.*;
+                import static %s.State.*;
+                import static %s.Id.*;
                 /** Qualified parent whose shared label must not define semantic edge identity. */
                 @GenerateGraphApi
                 @GraphPeers(Children.class)
@@ -961,12 +1027,12 @@ class SubmachineGenerationTest {
                     parentLookup = LookupsRefs.Parent.class,
                     exits = @ParentsChildren.Exit(on = fx.ChildState.DONE, transition = FINISH))
                 public interface Parents extends Machine<Entity, State, Id> { }
-                """.formatted(pkg, pkg, pkg, pkg.equals("b") ? ", action = fx.ActionsRefs.Finish.class" : ""));
+                """.formatted(parent.home, parent.home, parent.home, parent.exitAction));
     }
 
     /** The scenario that runs the second parent's asynchronous exit through its synchronous child. */
-    private static void putQualifiedScenario(Map<String, String> sources) {
-        sources.put("fx.Scenario", """
+    private static void putQualifiedScenario(Map<TypeName, String> sources) {
+        sources.put(FxTypes.SCENARIO, """
                 package fx;
                 import io.github.graphmaquina.api.*;
                 import java.time.Duration;
@@ -993,12 +1059,17 @@ class SubmachineGenerationTest {
                 """);
     }
 
+    /** The same scenario over the set built with nothing but the ledger. */
+    private static Object run(Map<TypeName, String> sources, String body) throws Exception {
+        return run(sources, BuilderCall.LEDGER_ALONE, body);
+    }
+
     /**
-     * Compiles {@code sources} with a scenario whose {@code run()} builds the set with the call {@code builder} on
-     * {@code BillingRuntime}, which may read a new {@code ledger}, runs {@code body} and returns what it returns.
+     * Compiles {@code sources} with a scenario whose {@code run()} builds the set with {@code builder} over a new
+     * {@code ledger}, runs {@code body} and returns what it returns.
      */
-    private static Object run(Map<String, String> sources, String builder, String body) throws Exception {
-        sources.put("fx.Scenario", """
+    private static Object run(Map<TypeName, String> sources, BuilderCall builder, String body) throws Exception {
+        sources.put(FxTypes.SCENARIO, """
                 package fx;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
@@ -1034,19 +1105,19 @@ class SubmachineGenerationTest {
                         return text.toString();
                     }
                 }
-                """.formatted(builder, body.indent(12).stripTrailing()));
+                """.formatted(builder.source, body.indent(12).stripTrailing()));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
-        return result.load("fx.Scenario").getMethod("run").invoke(null);
+        return result.run(FxTypes.SCENARIO);
     }
 
     /**
      * {@link #billing()} whose exit {@code DEPOSIT_PAID} runs an asynchronous action of {@code BookingActions}, an
      * instance host.
      */
-    private static Map<String, String> asynchronous() {
-        Map<String, String> sources = billing();
-        sources.put("fx.BookingActions", """
+    private static Map<TypeName, String> asynchronous() {
+        Map<TypeName, String> sources = billing();
+        sources.put(new TypeName("fx.BookingActions"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -1061,7 +1132,7 @@ class SubmachineGenerationTest {
                     }
                 }
                 """);
-        sources.put("fx.Bookings", sources.get("fx.Bookings").replace(
+        sources.put(FxTypes.BOOKINGS, sources.get(FxTypes.BOOKINGS).replace(
                 "@BookingsGraph.Transition(id = DEPOSIT_PAID, from = DEPOSIT, to = BALANCE)",
                 "@BookingsGraph.Transition(id = DEPOSIT_PAID, from = DEPOSIT, to = BALANCE,"
                         + " action = BookingActionsRefs.Confirm.class)"));
@@ -1072,34 +1143,36 @@ class SubmachineGenerationTest {
      * Four machines in package {@code fx} and the set {@code Billing} that holds them, the children declared after
      * their parents.
      */
-    static Map<String, String> billing() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.PaymentStatus", "package fx;\n/** PaymentStatus of the billing fixture. */\n"
+    static Map<TypeName, String> billing() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(new TypeName("fx.PaymentStatus"), "package fx;\n/** PaymentStatus of the billing fixture. */\n"
                 + "public enum PaymentStatus { PENDING, CAPTURED, DECLINED }\n");
-        sources.put("fx.PaymentTransition", "package fx;\n/** PaymentTransition of the billing fixture. */\n"
+        sources.put(new TypeName("fx.PaymentTransition"),
+                "package fx;\n/** PaymentTransition of the billing fixture. */\n"
                 + "public enum PaymentTransition { CAPTURE, DECLINE }\n");
-        sources.put("fx.BookingStatus", "package fx;\n/** BookingStatus of the billing fixture. */\n"
+        sources.put(FxTypes.BOOKING_STATUS, "package fx;\n/** BookingStatus of the billing fixture. */\n"
                 + "public enum BookingStatus { REQUESTED, DEPOSIT, BALANCE, CONFIRMED, CANCELLED }\n");
-        sources.put("fx.BookingTransition", "package fx;\n/** BookingTransition of the billing fixture. */\n"
+        sources.put(FxTypes.BOOKING_TRANSITION,
+                "package fx;\n/** BookingTransition of the billing fixture. */\n"
                 + "public enum BookingTransition { BOOK, DEPOSIT_PAID, BALANCE_PAID, DECLINE, CANCEL }\n");
-        sources.put("fx.OrderStatus", "package fx;\n/** OrderStatus of the billing fixture. */\n"
+        sources.put(new TypeName("fx.OrderStatus"), "package fx;\n/** OrderStatus of the billing fixture. */\n"
                 + "public enum OrderStatus { NEW, REVIEW, PAYING, SETTLED, UNPAID }\n");
-        sources.put("fx.OrderTransition", "package fx;\n/** OrderTransition of the billing fixture. */\n"
+        sources.put(new TypeName("fx.OrderTransition"), "package fx;\n/** OrderTransition of the billing fixture. */\n"
                 + "public enum OrderTransition { SUBMIT, ACCEPT, SETTLE, FAIL }\n");
-        sources.put("fx.ReviewStatus", "package fx;\n/** ReviewStatus of the billing fixture. */\n"
+        sources.put(FxTypes.REVIEW_STATUS, "package fx;\n/** ReviewStatus of the billing fixture. */\n"
                 + "public enum ReviewStatus { PENDING, APPROVED }\n");
-        sources.put("fx.ReviewTransition", "package fx;\n/** ReviewTransition of the billing fixture. */\n"
+        sources.put(FxTypes.REVIEW_TRANSITION, "package fx;\n/** ReviewTransition of the billing fixture. */\n"
                 + "public enum ReviewTransition { APPROVE }\n");
-        sources.put("fx.Payment", PAYMENT);
-        sources.put("fx.Booking", BOOKING);
-        sources.put("fx.Order", ORDER);
-        sources.put("fx.BookingLookups", BOOKING_LOOKUPS);
-        sources.put("fx.Ledger", LEDGER);
-        sources.put("fx.Payments", PAYMENTS);
-        sources.put("fx.Bookings", BOOKINGS);
-        sources.put("fx.Reviews", REVIEWS);
-        sources.put("fx.Orders", ORDERS);
-        sources.put("fx.Billing", BILLING);
+        sources.put(FxTypes.PAYMENT, PAYMENT);
+        sources.put(new TypeName("fx.Booking"), BOOKING);
+        sources.put(FxTypes.ORDER, ORDER);
+        sources.put(BOOKING_LOOKUPS_NAME, BOOKING_LOOKUPS);
+        sources.put(FxTypes.LEDGER, LEDGER);
+        sources.put(FxTypes.PAYMENTS, PAYMENTS);
+        sources.put(FxTypes.BOOKINGS, BOOKINGS);
+        sources.put(FxTypes.REVIEWS, REVIEWS);
+        sources.put(ORDERS_NAME, ORDERS);
+        sources.put(BILLING_NAME, BILLING);
         return sources;
     }
 }

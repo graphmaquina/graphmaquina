@@ -21,6 +21,18 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
+import static io.github.graphmaquina.gradle.CrossModuleProject.CONSUMER;
+import static io.github.graphmaquina.gradle.CrossModuleProject.FIXED;
+import static io.github.graphmaquina.gradle.CrossModuleProject.PRODUCER;
+import static io.github.graphmaquina.gradle.CrossModuleProject.UNUSED;
+import static io.github.graphmaquina.gradle.FixtureTask.COMPILE_JAVA;
+import static io.github.graphmaquina.gradle.FixtureTask.EXPORT_DOT;
+import static io.github.graphmaquina.gradle.FixtureTask.GENERATE;
+import static io.github.graphmaquina.gradle.FixtureTask.LIST_EXPORTS;
+import static io.github.graphmaquina.gradle.FixtureTask.RUN_SCENARIO;
+import static io.github.graphmaquina.gradle.GradleOption.REFRESH_DEPENDENCIES;
+import static io.github.graphmaquina.gradle.GradleOption.STACKTRACE;
+import static io.github.graphmaquina.gradle.PluginFixture.BUILD_SCRIPT;
 import static io.github.graphmaquina.gradle.PluginFixture.EXPORTS;
 import static io.github.graphmaquina.gradle.PluginFixture.FIXTURE_REPOSITORY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -42,14 +54,15 @@ class CrossModuleFunctionalTest {
      */
     private static final String BOTH_SCENARIOS = "CONFIRMED CAPTURED / PAID SHIPPED";
 
-    /** Where the consumer of a jar keeps the producer's jar: under {@code lib}, which every fixture depends on. */
-    private static final String PRODUCER_JAR = "lib/producer.jar";
-
     /** The packages of the producer, which no source root of the consumer of its jar may hold. */
     private static final List<String> PRODUCER_PACKAGES = List.of("pay", "stock");
 
-    /** The enums of the payments, which {@link #splitDomain} moves out of the producer into {@code domain}. */
-    private static final List<String> PAYMENT_ENUMS = List.of("pay/PaymentStatus.java", "pay/PaymentTransition.java");
+    /**
+     * The enums of the payments, which {@link #splitDomain} moves out of the producer into {@code domain}, each at
+     * the same place in both.
+     */
+    private static final List<Path> PAYMENT_ENUMS = List.of(Path.of("src/main/java/pay/PaymentStatus.java"),
+            Path.of("src/main/java/pay/PaymentTransition.java"));
 
     /** The build script of {@code domain}: a library of plain enums, compiled as every fixture compiles. */
     private static final String DOMAIN_BUILD = """
@@ -84,6 +97,9 @@ class CrossModuleFunctionalTest {
             }
             """;
 
+    /** Where a project keeps {@link #NOTE}. */
+    private static final Path NOTE_SOURCE = Path.of("src/main/java/other/Note.java");
+
     @TempDir
     Path tempDirectory;
 
@@ -96,10 +112,10 @@ class CrossModuleFunctionalTest {
         PluginFixture consumer = consumerOf(Files.readAllBytes(builtProducerJar()));
         consumer.addRunScenario();
 
-        BuildResult result = consumer.run("runScenario", "--stacktrace");
+        BuildResult result = consumer.run(RUN_SCENARIO, STACKTRACE);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":generateStateGraphApi").getOutcome());
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE.path()).getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(printsBothScenarios(result), result::getOutput);
         assertEquals(List.of(), producerPackagesIn(consumer.mainSourceRoots()));
     }
@@ -114,12 +130,12 @@ class CrossModuleFunctionalTest {
     void aMultiProjectBuildRunsBothScenarios() throws IOException {
         PluginFixture build = PluginFixture.multiProject(tempDirectory, FIXTURE_REPOSITORY);
 
-        BuildResult result = build.run(":consumer:runScenario", "--refresh-dependencies", "--stacktrace");
+        BuildResult result = build.run(RUN_SCENARIO.in(CONSUMER), REFRESH_DEPENDENCIES, STACKTRACE);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":producer:generateStateGraphApi").getOutcome());
-        assertEquals(TaskOutcome.SUCCESS, result.task(":producer:jar").getOutcome());
-        assertEquals(TaskOutcome.SUCCESS, result.task(":consumer:generateStateGraphApi").getOutcome());
-        assertEquals(TaskOutcome.SUCCESS, result.task(":consumer:compileJava").getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE.in(PRODUCER).path()).getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(FixtureTask.JAR.in(PRODUCER).path()).getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE.in(CONSUMER).path()).getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.in(CONSUMER).path()).getOutcome());
         assertTrue(printsBothScenarios(result), result::getOutput);
     }
 
@@ -131,10 +147,10 @@ class CrossModuleFunctionalTest {
     void theConsumersExportDrawsTheChildOfTheProducer() throws IOException {
         PluginFixture build = PluginFixture.multiProject(tempDirectory, FIXTURE_REPOSITORY);
 
-        BuildResult result = build.run(":consumer:exportStateGraphDot", ":producer:exportStateGraphDot",
-                "--refresh-dependencies", "--stacktrace");
+        BuildResult result = build.run(EXPORT_DOT.in(CONSUMER), EXPORT_DOT.in(PRODUCER), REFRESH_DEPENDENCIES,
+                STACKTRACE);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":consumer:exportStateGraphDot").getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(EXPORT_DOT.in(CONSUMER).path()).getOutcome());
         Path diagram = build.projectDirectory().resolve("consumer/build/graphmaquina/main/dot/book.Bookings.dot");
         String bookings = Files.readString(diagram, StandardCharsets.UTF_8);
         assertTrue(bookings.contains("subgraph cluster"), bookings);
@@ -151,13 +167,15 @@ class CrossModuleFunctionalTest {
     void theConsumerListsTheExportIndexOfItsProducer() throws IOException {
         PluginFixture build = PluginFixture.multiProject(tempDirectory, FIXTURE_REPOSITORY);
 
-        BuildResult result = build.run(":consumer:listStateGraphExports", "--refresh-dependencies", "--stacktrace");
+        BuildResult result = build.run(LIST_EXPORTS.in(CONSUMER), REFRESH_DEPENDENCIES, STACKTRACE);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":consumer:listStateGraphExports").getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(LIST_EXPORTS.in(CONSUMER).path()).getOutcome());
         assertTrue(result.getOutput().contains("graphmaquina export index: "), result::getOutput);
         assertTrue(result.getOutput().contains("  machines: ") && result.getOutput().contains("pay.Payments"),
                 result::getOutput);
         assertTrue(!result.getOutput().contains("  refused by " + DiagnosticCode.SG602.name()), result::getOutput);
+        assertTrue(build.exists(Path.of("consumer/build/graphmaquina/main/list-exports-request.json")),
+                result::getOutput);
     }
 
     /**
@@ -170,12 +188,12 @@ class CrossModuleFunctionalTest {
     void aMultiProjectBuildWithALibraryProducerRunsBothScenarios() throws IOException {
         PluginFixture build = PluginFixture.multiProjectWithLibraryProducer(tempDirectory, FIXTURE_REPOSITORY);
 
-        BuildResult result = build.run(":consumer:runScenario", "--refresh-dependencies", "--stacktrace");
+        BuildResult result = build.run(RUN_SCENARIO.in(CONSUMER), REFRESH_DEPENDENCIES, STACKTRACE);
 
-        Path producer = build.projectDirectory().resolve("producer").toRealPath();
-        assertEquals(TaskOutcome.SUCCESS, result.task(":producer:compileJava").getOutcome());
-        assertEquals(TaskOutcome.SUCCESS, result.task(":consumer:generateStateGraphApi").getOutcome());
-        assertEquals(TaskOutcome.SUCCESS, result.task(":consumer:compileJava").getOutcome());
+        Path producer = build.projectDirectory().resolve(PRODUCER.directory()).toRealPath();
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.in(PRODUCER).path()).getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE.in(CONSUMER).path()).getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.in(CONSUMER).path()).getOutcome());
         assertTrue(printsBothScenarios(result), result::getOutput);
         assertEquals(List.of(producer.resolve("build/classes/java/main").toString()),
                 consumerClasspathUnder(build, producer));
@@ -195,19 +213,20 @@ class CrossModuleFunctionalTest {
         PluginFixture build = PluginFixture.multiProjectWithLibraryProducer(tempDirectory, FIXTURE_REPOSITORY);
         splitDomain(build);
 
-        BuildResult result = build.runFailing(":unused:compileJava", ":consumer:compileJava", ":fixed:compileJava",
-                "--continue", "--refresh-dependencies", "--stacktrace");
+        BuildResult result = build.runFailing(COMPILE_JAVA.in(UNUSED), COMPILE_JAVA.in(CONSUMER),
+                COMPILE_JAVA.in(FIXED), GradleOption.CONTINUE, REFRESH_DEPENDENCIES, STACKTRACE);
 
-        Path classes = build.projectDirectory().resolve("producer").toRealPath().resolve("build/classes/java/main");
-        assertEquals(TaskOutcome.SUCCESS, result.task(":fixed:compileJava").getOutcome());
-        assertEquals(TaskOutcome.FAILED, result.task(":unused:compileJava").getOutcome());
+        Path classes = build.projectDirectory().resolve(PRODUCER.directory()).toRealPath()
+                .resolve("build/classes/java/main");
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.in(FIXED).path()).getOutcome());
+        assertEquals(TaskOutcome.FAILED, result.task(COMPILE_JAVA.in(UNUSED).path()).getOutcome());
         assertTrue(result.getOutput().contains("[" + DiagnosticCode.SG602 + "] the annotation manifest "),
                 result::getOutput);
         assertTrue(result.getOutput().contains(" describes the machine pay.Payments over the state enum"
                 + " pay.PaymentStatus, which that machine passes to Machine but this compilation's classpath does not"
                 + " declare: add the dependency that declares that type to this compilation's classpath"),
                 result::getOutput);
-        assertEquals(TaskOutcome.FAILED, result.task(":consumer:generateStateGraphApi").getOutcome());
+        assertEquals(TaskOutcome.FAILED, result.task(GENERATE.in(CONSUMER).path()).getOutcome());
         assertTrue(result.getOutput().contains("[" + DiagnosticCode.SG602 + "] the peer machine pay.Payments declared"
                 + " by book.Bookings comes from " + classes + ", but the state type pay.PaymentStatus that it passes"
                 + " to Machine is missing from this classpath"), result::getOutput);
@@ -222,12 +241,12 @@ class CrossModuleFunctionalTest {
     void aProducerJarWithoutItsIndexIsRefusedNamingTheJar() throws IOException {
         PluginFixture consumer = consumerOf(withoutIndex(builtProducerJar()));
 
-        BuildResult result = consumer.runFailing("classes", "--stacktrace");
+        BuildResult result = consumer.runFailing(FixtureTask.CLASSES, STACKTRACE);
 
-        assertEquals(TaskOutcome.FAILED, result.task(":generateStateGraphApi").getOutcome());
+        assertEquals(TaskOutcome.FAILED, result.task(GENERATE.path()).getOutcome());
         assertTrue(result.getOutput().contains("[" + DiagnosticCode.SG602 + "]"), result::getOutput);
-        assertTrue(result.getOutput().contains(consumer.projectDirectory().resolve(PRODUCER_JAR).toRealPath()
-                + ", which carries no export index"), result::getOutput);
+        Path producerJar = consumer.projectDirectory().resolve(PluginFixture.PRODUCER_JAR).toRealPath();
+        assertTrue(result.getOutput().contains(producerJar + ", which carries no export index"), result::getOutput);
     }
 
     /**
@@ -237,34 +256,36 @@ class CrossModuleFunctionalTest {
      */
     @Test
     void anIndexOfAnotherToolVersionIsListedAsRefusedWithoutGenerating() throws IOException {
-        PluginFixture consumer = consumerOf(withToolVersion(builtProducerJar(), "0.0.1"));
+        PluginFixture consumer = consumerOf(withToolVersion(builtProducerJar(), new PluginVersion("0.0.1")));
 
-        BuildResult result = consumer.run("listStateGraphExports", "--stacktrace");
+        BuildResult result = consumer.run(LIST_EXPORTS, STACKTRACE);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":listStateGraphExports").getOutcome());
-        assertEquals(null, result.task(":generateStateGraphApi"), result::getOutput);
+        assertEquals(TaskOutcome.SUCCESS, result.task(LIST_EXPORTS.path()).getOutcome());
+        assertEquals(null, result.task(GENERATE.path()), result::getOutput);
         assertTrue(result.getOutput().contains("  refused by " + DiagnosticCode.SG602.name()
                 + ": written by tool version 0.0.1; this tool is "), result::getOutput);
     }
 
     /** Builds the producer's jar with its own build, which publishes the export index inside it. */
     private Path builtProducerJar() throws IOException {
-        PluginFixture producer = PluginFixture.project(Files.createDirectories(tempDirectory.resolve("producer")),
-                FIXTURE_REPOSITORY, PluginFixture.crossModuleSources("producer"));
-        producer.run("jar", "--stacktrace");
+        Path directory = Files.createDirectories(tempDirectory.resolve(PRODUCER.directory()));
+        PluginFixture producer = PluginFixture.project(directory, FIXTURE_REPOSITORY,
+                PluginFixture.crossModuleSources(PRODUCER));
+        producer.run(FixtureTask.JAR, STACKTRACE);
         assertTrue(producer.jarContains(EXPORTS));
-        return producer.projectDirectory().resolve("build/libs/fixture-1.0.0.jar");
+        return producer.jar();
     }
 
     /**
-     * The consumer's own sources, with {@code producerJar} as {@value #PRODUCER_JAR}, under another group than the
-     * producer's, so the two compilations keep two identities.
+     * The consumer's own sources, with {@code producerJar} as {@link PluginFixture#PRODUCER_JAR}, under another group
+     * than the producer's, so the two compilations keep two identities.
      */
     private PluginFixture consumerOf(byte[] producerJar) throws IOException {
-        PluginFixture consumer = PluginFixture.project(Files.createDirectories(tempDirectory.resolve("consumer")),
-                FIXTURE_REPOSITORY, PluginFixture.crossModuleSources("consumer"));
-        consumer.replaceInBuildScript("group = \"fx.build\"", "group = \"cx.build\"");
-        consumer.writeFile(PRODUCER_JAR, producerJar);
+        Path directory = Files.createDirectories(tempDirectory.resolve(CONSUMER.directory()));
+        PluginFixture consumer = PluginFixture.project(directory, FIXTURE_REPOSITORY,
+                PluginFixture.crossModuleSources(CONSUMER));
+        consumer.moveToTheGroupOfAConsumer();
+        consumer.writeFile(PluginFixture.PRODUCER_JAR, producerJar);
         return consumer;
     }
 
@@ -276,25 +297,25 @@ class CrossModuleFunctionalTest {
      */
     private static void splitDomain(PluginFixture build) throws IOException {
         Path root = build.projectDirectory();
-        Path settings = root.resolve("settings.gradle.kts");
+        Path settings = root.resolve(PluginFixture.SETTINGS_SCRIPT);
         String included = "include(\"producer\", \"consumer\")";
         String content = Files.readString(settings, StandardCharsets.UTF_8);
         assertTrue(content.contains(included), content);
         Files.writeString(settings, content.replace(included,
                 "include(\"producer\", \"consumer\", \"domain\", \"unused\", \"fixed\")"), StandardCharsets.UTF_8);
-        build.writeFile("domain/build.gradle.kts", DOMAIN_BUILD);
-        for (String source : PAYMENT_ENUMS) {
-            Path target = Files.createDirectories(root.resolve("domain/src/main/java/pay")).resolve(Path.of(source)
-                    .getFileName());
-            Files.move(root.resolve("producer/src/main/java").resolve(source), target);
+        build.writeFile(CrossModuleProject.DOMAIN.file(BUILD_SCRIPT), DOMAIN_BUILD);
+        for (Path source : PAYMENT_ENUMS) {
+            Path target = root.resolve(CrossModuleProject.DOMAIN.file(source));
+            Files.createDirectories(target.getParent());
+            Files.move(root.resolve(PRODUCER.file(source)), target);
         }
-        Files.writeString(root.resolve("producer/build.gradle.kts"), DEPENDS_ON_DOMAIN, StandardCharsets.UTF_8,
+        Files.writeString(root.resolve(PRODUCER.file(BUILD_SCRIPT)), DEPENDS_ON_DOMAIN, StandardCharsets.UTF_8,
                 StandardOpenOption.APPEND);
-        String consumer = Files.readString(root.resolve("consumer/build.gradle.kts"), StandardCharsets.UTF_8);
-        build.writeFile("unused/build.gradle.kts", consumer);
-        build.writeFile("unused/src/main/java/other/Note.java", NOTE);
-        build.writeFile("fixed/build.gradle.kts", consumer + DEPENDS_ON_DOMAIN);
-        build.writeFile("fixed/src/main/java/other/Note.java", NOTE);
+        String consumer = Files.readString(root.resolve(CONSUMER.file(BUILD_SCRIPT)), StandardCharsets.UTF_8);
+        build.writeFile(UNUSED.file(BUILD_SCRIPT), consumer);
+        build.writeFile(UNUSED.file(NOTE_SOURCE), NOTE);
+        build.writeFile(FIXED.file(BUILD_SCRIPT), consumer + DEPENDS_ON_DOMAIN);
+        build.writeFile(FIXED.file(NOTE_SOURCE), NOTE);
     }
 
     /**
@@ -305,7 +326,7 @@ class CrossModuleFunctionalTest {
         Path request = build.projectDirectory().resolve("consumer/build/graphmaquina/main/request.json");
         JsonObject parsed = JsonParser.parseString(Files.readString(request, StandardCharsets.UTF_8))
                 .getAsJsonObject();
-        return parsed.getAsJsonArray("classpath").asList().stream()
+        return parsed.getAsJsonArray(RequestField.CLASSPATH.key()).asList().stream()
                 .map(JsonElement::getAsString)
                 .filter((String entry) -> Path.of(entry).startsWith(root))
                 .toList();
@@ -324,9 +345,8 @@ class CrossModuleFunctionalTest {
                 .toList();
     }
 
-    /** The entries of {@code jar}, in its order, all but the export index. */
     /** The bytes of {@code jar} with the tool version of its export index replaced by {@code version}. */
-    private static byte[] withToolVersion(Path jar, String version) throws IOException {
+    private static byte[] withToolVersion(Path jar, PluginVersion version) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipFile source = new ZipFile(jar.toFile(), StandardCharsets.UTF_8);
                 ZipOutputStream out = new ZipOutputStream(bytes, StandardCharsets.UTF_8)) {
@@ -337,7 +357,7 @@ class CrossModuleFunctionalTest {
                     String index = new String(read, StandardCharsets.UTF_8);
                     String versioned = index.replaceFirst("\"toolVersion\"\\s*:\\s*\"[^\"]*\"",
                             "\"toolVersion\": \"" + version + "\"");
-                    out.write(EXPORTS.equals(entry.getName()) ? versioned.getBytes(StandardCharsets.UTF_8) : read);
+                    out.write(isIndex(entry) ? versioned.getBytes(StandardCharsets.UTF_8) : read);
                 }
                 out.closeEntry();
             }
@@ -345,11 +365,12 @@ class CrossModuleFunctionalTest {
         return bytes.toByteArray();
     }
 
+    /** The bytes of {@code jar} without its export index, the other entries in their order. */
     private static byte[] withoutIndex(Path jar) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipFile source = new ZipFile(jar.toFile(), StandardCharsets.UTF_8);
                 ZipOutputStream out = new ZipOutputStream(bytes, StandardCharsets.UTF_8)) {
-            for (ZipEntry entry : source.stream().filter((ZipEntry kept) -> !EXPORTS.equals(kept.getName())).toList()) {
+            for (ZipEntry entry : source.stream().filter((ZipEntry kept) -> !isIndex(kept)).toList()) {
                 out.putNextEntry(new ZipEntry(entry.getName()));
                 try (InputStream content = source.getInputStream(entry)) {
                     content.transferTo(out);
@@ -358,5 +379,9 @@ class CrossModuleFunctionalTest {
             }
         }
         return bytes.toByteArray();
+    }
+
+    private static boolean isIndex(ZipEntry entry) {
+        return EXPORTS.name().equals(entry.getName());
     }
 }

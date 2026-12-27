@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
-import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -63,7 +62,7 @@ class PublicationFailureTest {
         Compilation.Result result = Compilation.compileWithoutLifecycle(prepared, List.of());
 
         assertAll(() -> assertTrue(result.success(), result.describe()),
-                () -> assertEquals(List.of(new TypeName("fx.DocsRuntime")),
+                () -> assertEquals(List.of(FxTypes.DOCS_RUNTIME),
                 ManifestCodec.readProcessorInventory(elsewhere)));
     }
 

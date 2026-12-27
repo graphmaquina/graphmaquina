@@ -1,7 +1,7 @@
 package io.github.graphmaquina.test.snapshot;
 
+import io.github.graphmaquina.test.internal.Argument;
 import java.nio.file.Path;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import lombok.AccessLevel;
@@ -65,7 +65,7 @@ public final class GoldenOptions {
 
     /** Reads through {@code loader} and never writes. */
     public static GoldenOptions readOnly(ClassLoader loader) {
-        return new GoldenOptions(Objects.requireNonNull(loader, "loader"), null, false, GoldenOptions::report);
+        return new GoldenOptions(Argument.LOADER.require(loader), null, false, GoldenOptions::report);
     }
 
     /**
@@ -74,9 +74,9 @@ public final class GoldenOptions {
      * {@link #loader()}; update mode never reads through it.
      */
     public static GoldenOptions updating(ClassLoader loader, Path sourceRoot, Consumer<Path> reporter) {
-        return new GoldenOptions(Objects.requireNonNull(loader, "loader"),
-                root(Objects.requireNonNull(sourceRoot, "sourceRoot")), true,
-                Objects.requireNonNull(reporter, "reporter"));
+        return new GoldenOptions(Argument.LOADER.require(loader),
+                root(Argument.SOURCE_ROOT.require(sourceRoot)), true,
+                Argument.REPORTER.require(reporter));
     }
 
     /**

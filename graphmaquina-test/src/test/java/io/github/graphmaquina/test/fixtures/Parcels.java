@@ -9,6 +9,8 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.runtime.StateMachines;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -37,7 +39,7 @@ public final class Parcels {
     @AllArgsConstructor
     public static final class Parcel {
 
-        private final String id;
+        private final EntityId id;
         @Getter
         private Spot spot;
 
@@ -60,11 +62,17 @@ public final class Parcels {
     /** Put by the action of {@code SHIP}, first. */
     public static final FlowKey<String> TRACKING = FlowKey.of("tracking", String.class);
 
+    /** The value of {@link #TRACKING}. */
+    public static final String TRACKING_NUMBER = "T-1";
+
     /** Put by the action of {@code SHIP}, second. */
     public static final FlowKey<Integer> WEIGHT = FlowKey.of("weight", Integer.class);
 
     /** Put by the action of {@code HOLD} before it throws. */
     public static final FlowKey<String> NOTE = FlowKey.of("note", String.class);
+
+    /** The value of {@link #NOTE}. */
+    public static final String HELD_BY = "customs";
 
     public static final GraphDefinition<Parcel, Spot, Move> GRAPH = StateGraph.define(PARCELS)
             .initial(Spot.PACKED)
@@ -72,18 +80,19 @@ public final class Parcels {
             .statePolicy(Spot.PACKED, "ship the parcel first")
             .statePolicy(Spot.SHIPPED, "deliver or hold the parcel")
             .transition(Move.SHIP, Spot.PACKED, Spot.SHIPPED)
-                .action("label", (TransitionContext<Parcel, Spot, Move> ctx) -> {
-                    ctx.flow().put(TRACKING, "T-1");
+                .action(new ActionName("label"), (TransitionContext<Parcel, Spot, Move> ctx) -> {
+                    ctx.flow().put(TRACKING, TRACKING_NUMBER);
                     ctx.flow().put(WEIGHT, 3);
                     return ActionOutcome.ok();
                 })
                 .endTransition()
             .transition(Move.DELIVER, Spot.SHIPPED, Spot.DELIVERED)
-                .guard("signed", (GuardContext<Parcel, Spot, Move> ctx) -> GuardResult.reject("nobody signed"))
+                .guard(new GuardName("signed"),
+                        (GuardContext<Parcel, Spot, Move> ctx) -> GuardResult.reject("nobody signed"))
                 .endTransition()
             .transition(Move.HOLD, Spot.SHIPPED, Spot.HELD)
-                .action("inspect", (TransitionContext<Parcel, Spot, Move> ctx) -> {
-                    ctx.flow().put(NOTE, "customs");
+                .action(new ActionName("inspect"), (TransitionContext<Parcel, Spot, Move> ctx) -> {
+                    ctx.flow().put(NOTE, HELD_BY);
                     throw new IllegalStateException("customs closed");
                 })
                 .endTransition()

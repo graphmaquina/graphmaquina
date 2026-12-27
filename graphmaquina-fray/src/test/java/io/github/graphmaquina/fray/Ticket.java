@@ -4,6 +4,9 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.StateMachines;
 import java.util.function.UnaryOperator;
 import lombok.Getter;
@@ -22,6 +25,11 @@ final class Ticket {
     enum Move { FINISH }
 
     static final MachineKey<Ticket, State, Move> KEY = MachineKey.of(Ticket.class, State.class, Move.class);
+
+    /** The names the tests give the callbacks of the edge. */
+    static final ActionName ACTION = new ActionName("Finish");
+    static final GuardName GUARD = new GuardName("Allowed");
+    static final HookName HOOK = new HookName("Notify");
 
     private volatile State state = State.OPEN;
 

@@ -80,35 +80,6 @@ public final class CompilationLifecycle {
     }
 
     /**
-     * The statement of a Kotlin DSL build script that adds the directory the generation task {@code generation} writes
-     * into back to the java sources of a source set, from inside that source set's block. The class it names is fully
-     * qualified, and the rest comes from the build script and that block, so it can be pasted into the block as it
-     * is.
-     */
-    static String kotlinGeneratedSourcesLine(TaskName generation) {
-        return "java.source(objects.sourceDirectorySet(\"graphmaquina\", \"StateGraph source\")"
-                + ".srcDir(tasks.named(\"" + generation + "\","
-                + " io.github.graphmaquina.gradle.GenerateGraphApi::class.java).flatMap { it.sourcesOutput }))";
-    }
-
-    /** The same statement in the Groovy DSL. */
-    static String groovyGeneratedSourcesLine(TaskName generation) {
-        return "java.source(objects.sourceDirectorySet('graphmaquina', 'StateGraph source')"
-                + ".srcDir(tasks.named('" + generation + "',"
-                + " io.github.graphmaquina.gradle.GenerateGraphApi).flatMap { it.sourcesOutput }))";
-    }
-
-    /**
-     * What a user pastes inside the block of the source set: {@code kotlinText} in a Kotlin DSL build script,
-     * {@code groovyText} in a Groovy DSL one.
-     */
-    static String describeSourceSetBlock(String kotlinText, String groovyText) {
-        return "inside the source set's block:" + System.lineSeparator()
-                + "    Kotlin DSL: " + kotlinText + System.lineSeparator()
-                + "    Groovy DSL: " + groovyText;
-    }
-
-    /**
      * What both steps share: the launcher and classpath the generator runs under, and the request it reads.
      *
      * <p>Instances are created through {@code ObjectFactory.newInstance}, which implements the property getters
@@ -342,10 +313,9 @@ public final class CompilationLifecycle {
         /** Refuses a compilation that sets {@code options.failOnError = false}. */
         private static void requireFailOnError(Task compilation, CompileOptions options) {
             if (!options.isFailOnError()) {
-                throw new GradleException("the StateGraph compilation of " + compilation + " cannot run with"
-                        + " options.failOnError = false: javac could reject its sources while the task still"
-                        + " succeeds, and the completion step would then publish classes javac never wrote."
-                        + " Remove options.failOnError = false from " + compilation + ".");
+                throw cannotRun(compilation, "options.failOnError = false: javac could reject its sources while"
+                        + " the task still succeeds, and the completion step would then publish classes javac never"
+                        + " wrote. Remove options.failOnError = false from " + compilation + ".");
             }
         }
 
@@ -355,18 +325,21 @@ public final class CompilationLifecycle {
          */
         private static void requireClassesAndProcessors(Task compilation,
                 Optional<ProcessingArgument> processing) {
-            if (processing.equals(Optional.of(ProcessingArgument.ONLY))) {
-                throw new GradleException("the StateGraph compilation of " + compilation + " cannot run with"
-                        + " -proc:only: javac would run the annotation processors and write no class, so the"
-                        + " completion step would find nothing to publish. Remove -proc:only from the compiler"
-                        + " arguments of " + compilation + ".");
+            Optional<ProcessingMode> mode = processing.flatMap(ProcessingArgument::mode);
+            if (mode.equals(Optional.of(ProcessingMode.ONLY))) {
+                throw cannotProcess(compilation, ProcessingMode.ONLY, "run the annotation processors and write no"
+                        + " class, so the completion step would find nothing to publish");
             }
-            if (processing.equals(Optional.of(ProcessingArgument.NONE))) {
-                throw new GradleException("the StateGraph compilation of " + compilation + " cannot run with"
-                        + " -proc:none: javac would run no annotation processor, so the StateGraph processor would"
-                        + " write no index for the completion step to publish. Remove -proc:none from the compiler"
-                        + " arguments of " + compilation + ".");
+            if (mode.equals(Optional.of(ProcessingMode.NONE))) {
+                throw cannotProcess(compilation, ProcessingMode.NONE, "run no annotation processor, so the StateGraph"
+                        + " processor would write no index for the completion step to publish");
             }
+        }
+
+        /** The refusal of a compilation given {@code mode}, with which javac would do what {@code consequence} says. */
+        private static GradleException cannotProcess(Task compilation, ProcessingMode mode, String consequence) {
+            return cannotRun(compilation, mode + ": javac would " + consequence + ". Remove " + mode
+                    + " from the compiler arguments of " + compilation + ".");
         }
 
         /**
@@ -378,13 +351,13 @@ public final class CompilationLifecycle {
             FileCollection processorPath = options.getAnnotationProcessorPath();
             boolean noProcessorPath = processorPath == null || processorPath.isEmpty();
             if (noProcessorPath && processing.isEmpty()) {
-                throw new GradleException(emptyProcessorPath(compilation, "Gradle then gives javac -proc:none"));
+                throw emptyProcessorPath(compilation, "Gradle then gives javac " + ProcessingMode.NONE);
             }
             if (noProcessorPath && !CompilerSettings.commandLine(options)) {
-                throw new GradleException(emptyProcessorPath(compilation, "Gradle's Java compiler, in process or in"
+                throw emptyProcessorPath(compilation, "Gradle's Java compiler, in process or in"
                         + " its compiler daemon, runs only the annotation processors of"
                         + " options.annotationProcessorPath, whatever the compiler argument "
-                        + processing.orElseThrow() + " asks"));
+                        + processing.orElseThrow() + " asks");
             }
         }
 
@@ -396,11 +369,11 @@ public final class CompilationLifecycle {
             int option = arguments.lastIndexOf(JavacOption.PROCESSOR.toString());
             if (option >= 0 && option + 1 < arguments.size()) {
                 String list = arguments.get(option + 1);
+                String given = JavacOption.PROCESSOR + " '" + list + "', ";
                 List<ClassName> names = new ArrayList<>();
                 for (String name : list.split(",", -1)) {
                     if (!SourceVersion.isName(name)) {
-                        throw new GradleException("the StateGraph compilation of " + compilation + " cannot run"
-                                + " with -processor '" + list + "', whose name '" + name + "' is not a valid"
+                        throw cannotRun(compilation, given + "whose name '" + name + "' is not a valid"
                                 + " qualified class name. Gradle's Java compiler, in process or in its compiler"
                                 + " daemon, splits that list on every comma, keeping empty names, and takes each name"
                                 + " exactly as written, spaces included, so it would fail to load a processor of that"
@@ -410,8 +383,7 @@ public final class CompilationLifecycle {
                     names.add(new ClassName(name));
                 }
                 if (!names.contains(PROCESSOR)) {
-                    throw new GradleException("the StateGraph compilation of " + compilation + " cannot run with"
-                            + " -processor '" + list + "', which leaves out " + PROCESSOR + ": javac would run only"
+                    throw cannotRun(compilation, given + "which leaves out " + PROCESSOR + ": javac would run only"
                             + " the annotation processors that list names, so the StateGraph processor would write no"
                             + " index for the completion step to publish. Add " + PROCESSOR + " to that list, after"
                             + " the processors of Lombok when the project uses Lombok, or remove -processor and its"
@@ -431,9 +403,9 @@ public final class CompilationLifecycle {
             if (declaredEncoding.isPresent() && lastEncoding.isPresent() && !CompilerSettings.commandLine(options)
                     && declaredEncoding.get().supported() && lastEncoding.get().supported()
                     && !declaredEncoding.get().sameCharset(lastEncoding.get())) {
-                throw new GradleException("the StateGraph compilation of " + compilation + " cannot run with"
-                        + " options.encoding = \"" + declaredEncoding.get() + "\" and the compiler argument -encoding "
-                        + lastEncoding.get() + ": Gradle's Java compiler, in process or in its compiler daemon, reads"
+                throw cannotRun(compilation, GenerationSetting.ENCODING + " = \"" + declaredEncoding.get()
+                        + "\" and the compiler argument " + JavacOption.ENCODING + " " + lastEncoding.get()
+                        + ": Gradle's Java compiler, in process or in its compiler daemon, reads"
                         + " the sources in options.encoding, while javac writes the sources an annotation processor"
                         + " generates in the last -encoding it is given, so the sources annotation processors write,"
                         + " the StateGraph processor's among them, would be read back in another charset than they were"
@@ -462,9 +434,9 @@ public final class CompilationLifecycle {
                     origin = "the language version of the compilation's toolchain, which the generation reads when"
                             + " options.release and options.compilerArgs give none";
                 }
-                throw new GradleException(changedByProviders(compilation, "make javac compile at release "
+                throw changedByProviders(compilation, "make javac compile at release "
                         + release.orElseThrow() + " instead of release " + generationRelease.orElseThrow() + ", "
-                        + origin, JavacOption.RELEASE, "options.release"));
+                        + origin, GenerationSetting.RELEASE);
             }
         }
 
@@ -477,13 +449,13 @@ public final class CompilationLifecycle {
             Optional<EncodingName> encoding = CompilerSettings.encoding(compilation, arguments);
             Optional<EncodingName> generationEncoding = CompilerSettings.generationEncoding(compilation);
             if (!CompilerSettings.sameEncoding(generationEncoding, encoding)) {
-                throw new GradleException(changedByProviders(compilation, "make javac read the sources in "
+                throw changedByProviders(compilation, "make javac read the sources in "
                         + encoding.orElseThrow() + " instead of " + generationEncoding
                                 .map((EncodingName given) -> given + ", the one options.encoding and"
                                         + " options.compilerArgs give and the generation reads")
                                 .orElse(EncodingName.GENERATOR_DEFAULT + ", which the generator reads when"
                                         + " options.encoding and options.compilerArgs name no encoding"),
-                        JavacOption.ENCODING, "options.encoding"));
+                        GenerationSetting.ENCODING);
             }
         }
 
@@ -491,9 +463,9 @@ public final class CompilationLifecycle {
         private static void requireSourceFile(Task compilation, CompileOptions options, List<String> arguments) {
             List<String> debugSettings = sourceFileDroppedBy(options, arguments);
             if (!debugSettings.isEmpty()) {
-                throw new GradleException("the StateGraph compilation of " + compilation + " cannot run with "
-                        + String.join(" and ", debugSettings) + ": javac then leaves the SourceFile attribute out of"
-                        + " every class file, and the completion step links each class file to the source that"
+                throw cannotRun(compilation, String.join(" and ", debugSettings)
+                        + ": javac then leaves the SourceFile attribute out of every class file, and the"
+                        + " completion step links each class file to the source that"
                         + " declared it through that attribute, so it would find no class of this compilation to"
                         + " publish. Remove "
                         + (debugSettings.size() == 1 ? "that setting" : "those settings") + " from " + compilation
@@ -531,31 +503,32 @@ public final class CompilationLifecycle {
             }
         }
 
-        /**
-         * Why {@code compilation} cannot run with an empty or null processor path, for {@code reason}, and the way
-         * out.
-         */
-        private static String emptyProcessorPath(Task compilation, String reason) {
-            return "the StateGraph compilation of " + compilation + " cannot run with an"
-                    + " options.annotationProcessorPath that is empty or null: " + reason + ", so javac would run no"
-                    + " annotation processor, and the"
-                    + " StateGraph processor would write no index for the completion step to publish. Remove the"
+        /** The refusal of {@code compilation}, which cannot run with what {@code reason} names and explains. */
+        private static GradleException cannotRun(Task compilation, String reason) {
+            return new GradleException("the StateGraph compilation of " + compilation + " cannot run with " + reason);
+        }
+
+        /** The refusal of an empty or null processor path, for {@code reason}, and the way out. */
+        private static GradleException emptyProcessorPath(Task compilation, String reason) {
+            return cannotRun(compilation, "an options.annotationProcessorPath that is empty or null: " + reason
+                    + ", so javac would run no annotation processor, and the StateGraph processor would write no"
+                    + " index for the completion step to publish. Remove the"
                     + " setting that empties options.annotationProcessorPath from " + compilation + ", so that it holds"
-                    + " the annotation processor path of the source set again.";
+                    + " the annotation processor path of the source set again.");
         }
 
         /**
-         * Why {@code compilation} cannot run with the compiler arguments its argument providers give, which
-         * change what javac takes as {@code consequence} says, and how to give {@code option} instead, through
-         * {@code options.compilerArgs} or the property {@code propertyLabel}.
+         * The refusal of the compiler arguments the argument providers of {@code compilation} give, which change what
+         * javac takes as {@code consequence} says, and how to give {@code setting} instead, through
+         * {@code options.compilerArgs} or its property.
          */
-        private static String changedByProviders(Task compilation, String consequence, JavacOption option,
-                String propertyLabel) {
-            return "the StateGraph compilation of " + compilation + " cannot run with the compiler arguments its"
-                    + " argument providers give: they " + consequence + ". The generation never runs the argument"
-                    + " providers of a compilation, which may need files other tasks write before the compilation"
-                    + " runs. Give " + option + " in options.compilerArgs, or set " + propertyLabel + ", instead of"
-                    + " giving it in an argument provider.";
+        private static GradleException changedByProviders(Task compilation, String consequence,
+                GenerationSetting setting) {
+            return cannotRun(compilation, "the compiler arguments its argument providers give: they " + consequence
+                    + ". The generation never runs the argument providers of a compilation, which may need files other"
+                    + " tasks write before the compilation runs. Give " + setting.option() + " in options.compilerArgs,"
+                    + " or set " + setting + ", instead of"
+                    + " giving it in an argument provider.");
         }
 
         /**
@@ -580,14 +553,14 @@ public final class CompilationLifecycle {
                 given.add(Optional.of(Set.of()));
                 settings.add("options.debug = false");
             } else if (level != null) {
-                given.add(DebugItem.namedBy(level.trim()));
+                given.add(new DebugList(level.trim()).items());
                 settings.add("options.debugOptions.debugLevel = \"" + level + "\"");
             }
             for (String argument : arguments) {
-                if (argument.startsWith(DebugItem.OPTION_PREFIX)) {
-                    given.add(DebugItem.namedBy(argument.substring(DebugItem.OPTION_PREFIX.length())));
+                JoinedJavacOption.DEBUG.valueText(argument).map(DebugList::new).ifPresent((DebugList list) -> {
+                    given.add(list.items());
                     settings.add("the compiler argument " + argument);
-                }
+                });
             }
             boolean dropped = given.stream().allMatch((Optional<Set<DebugItem>> items) ->
                     items.isPresent() && !items.get().contains(DebugItem.SOURCE));
@@ -602,8 +575,6 @@ public final class CompilationLifecycle {
          * neither line undoes it: that setting has to be removed from the task.
          */
         private static String notCompiled(Task compilation, File generated, File directory, TaskName generation) {
-            String kotlin = kotlinGeneratedSourcesLine(generation);
-            String groovy = groovyGeneratedSourcesLine(generation);
             return compilation + " does not compile " + generated + ", which " + generation + " generated into "
                     + directory + ". The StateGraph plugin adds that directory to the java sources of the source"
                     + " set as a source directory set of its own, which the include and exclude patterns of the"
@@ -611,7 +582,8 @@ public final class CompilationLifecycle {
                     + " java.setSrcDirs(...) or java.srcDirs = [...] drops it, and so does a source or a pattern set"
                     + " on " + compilation + " itself. Add directories with java.srcDir(...) instead of replacing"
                     + " them, or add the generated directory again after the replacement, "
-                    + describeSourceSetBlock(kotlin, groovy) + System.lineSeparator()
+                    + BuildScriptLanguage.describeSourceSetBlock((BuildScriptLanguage language) ->
+                            language.generatedSourcesStatement(generation)) + System.lineSeparator()
                     + "Neither line undoes a source or a pattern set on " + compilation + " itself, which filters"
                     + " the generated directory whatever the source set holds: when that is what leaves the file"
                     + " out, remove that setting from " + compilation + ".";
@@ -624,7 +596,7 @@ public final class CompilationLifecycle {
             }
             try (Stream<Path> walk = Files.walk(directory.toPath())) {
                 return walk.filter(Files::isRegularFile)
-                        .filter((Path file) -> file.getFileName().toString().endsWith(OriginalSources.JAVA_SUFFIX))
+                        .filter((Path file) -> OriginalSources.isJavaSource(file.toFile()))
                         .sorted()
                         .map(Path::toFile)
                         .toList();

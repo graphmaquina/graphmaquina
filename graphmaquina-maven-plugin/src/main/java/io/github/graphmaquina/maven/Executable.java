@@ -11,6 +11,11 @@ import lombok.NonNull;
  */
 record Executable(@NonNull String value) {
 
+    /** This executable as Windows names its file, with the extension {@code .exe}. */
+    Executable onWindows() {
+        return new Executable(value + ".exe");
+    }
+
     @Override
     public String toString() {
         return value;

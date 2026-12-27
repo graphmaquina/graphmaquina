@@ -10,6 +10,8 @@ import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import java.io.IOException;
 import java.time.Duration;
 
@@ -19,6 +21,11 @@ import java.time.Duration;
  * leaves that watch out, and the item graph declares no watch.
  */
 public final class OrderGraphs {
+
+    public static final ActionName SHIP_ORDER = new ActionName("ShipOrder");
+    public static final ActionName CANCEL_ORDER = new ActionName("CancelOrder");
+    public static final ActionName PACK_ITEM = new ActionName("PackItem");
+    private static final GuardName RETRY_BUDGET_LEFT = new GuardName("RetryBudgetLeft");
 
     private OrderGraphs() { }
 
@@ -60,19 +67,20 @@ public final class OrderGraphs {
                 .statePolicy(OrderStatus.PAID, "money was charged: requires a refund")
                 .statePolicy(OrderStatus.PAYMENT_DECLINED, "go back to NEW to retry the charge")
                 .transition(OrderTransition.CHARGE, OrderStatus.NEW, OrderStatus.PAID)
-                    .asyncAction("ChargeCard", chargeCard).timeout(Duration.ofSeconds(5))
-                    .guard("RetryBudgetLeft", retryBudgetLeft)
+                    .asyncAction(new ActionName("ChargeCard"), chargeCard).timeout(Duration.ofSeconds(5))
+                    .guard(RETRY_BUDGET_LEFT, retryBudgetLeft)
                     .onFailure(OrderTransition.DECLINE).failsOn(IOException.class)
                     .endTransition()
                 .transition(OrderTransition.DECLINE, OrderStatus.NEW, OrderStatus.PAYMENT_DECLINED).endTransition()
                 .transition(OrderTransition.CANCEL, OrderStatus.NEW, OrderStatus.CANCELLED)
-                    .action("CancelOrder", cancelOrder).endTransition()
+                    .action(CANCEL_ORDER, cancelOrder).endTransition()
                 .transition(OrderTransition.SHIP, OrderStatus.PAID, OrderStatus.SHIPPED)
-                    .action("ShipOrder", shipOrder).guard("AllItemsPacked", allItemsPacked).endTransition()
+                    .action(SHIP_ORDER, shipOrder)
+                    .guard(new GuardName("AllItemsPacked"), allItemsPacked).endTransition()
                 .transition(OrderTransition.RETRY, OrderStatus.PAYMENT_DECLINED, OrderStatus.NEW)
-                    .guard("RetryBudgetLeft", retryBudgetLeft).endTransition()
+                    .guard(RETRY_BUDGET_LEFT, retryBudgetLeft).endTransition()
                 .transition(OrderTransition.CANCEL, OrderStatus.PAYMENT_DECLINED, OrderStatus.CANCELLED)
-                    .action("CancelOrder", cancelOrder).endTransition();
+                    .action(CANCEL_ORDER, cancelOrder).endTransition();
     }
 
     public static GraphDefinition<Item, ItemStatus, ItemTransition> item(
@@ -82,11 +90,11 @@ public final class OrderGraphs {
                 .terminal(ItemStatus.PACKED)
                 .terminal(ItemStatus.CANCELLED)
                 .statePolicy(ItemStatus.PENDING, "an item is packed by going through PACKING")
-                .statePolicy(ItemStatus.PACKING, "cannot go back to pending")
+                .statePolicy(ItemStatus.PACKING, OrderReasons.NOT_BACK_TO_PENDING)
                 .transition(ItemTransition.START_PACKING, ItemStatus.PENDING, ItemStatus.PACKING).endTransition()
                 .transition(ItemTransition.CANCEL, ItemStatus.PENDING, ItemStatus.CANCELLED).endTransition()
                 .transition(ItemTransition.PACK, ItemStatus.PACKING, ItemStatus.PACKED)
-                    .action("PackItem", packItem).endTransition()
+                    .action(PACK_ITEM, packItem).endTransition()
                 .transition(ItemTransition.CANCEL, ItemStatus.PACKING, ItemStatus.CANCELLED).endTransition()
                 .build();
     }

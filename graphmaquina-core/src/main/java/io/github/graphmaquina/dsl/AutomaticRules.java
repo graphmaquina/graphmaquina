@@ -2,6 +2,8 @@ package io.github.graphmaquina.dsl;
 
 import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.internal.StateMember;
+import io.github.graphmaquina.internal.Subject;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
@@ -59,8 +61,8 @@ final class AutomaticRules {
             }
         }
         problems.add(DiagnosticCode.SG110,
-                "automaticChain is ON_ADVANCE but the graph declares no automatic edge: declare one, or drop the "
-                        + "setting");
+                "automaticChain is " + AutomaticChain.ON_ADVANCE
+                        + " but the graph declares no automatic edge: declare one, or drop the setting");
     }
 
     /** The edges leaving {@code state} that are automatic, in the order of the outline. */
@@ -83,17 +85,21 @@ final class AutomaticRules {
             List<AutomaticOrderOutline> declared, OutlineIndex index, Problems problems) {
         int node = index.stateIndex(state);
         if (declared.size() > 1) {
-            problems.add(DiagnosticCode.SG108, node, -1, "state " + state + " declares " + declared.size()
+            problems.add(DiagnosticCode.SG108, node, -1, describe(state) + " declares " + declared.size()
                     + " automaticOrders, but a state has at most one");
         } else if (declared.isEmpty() && automatic.size() > 1) {
-            problems.add(DiagnosticCode.SG108, node, -1, "state " + state + " has " + automatic.size()
+            problems.add(DiagnosticCode.SG108, node, -1, describe(state) + " has " + automatic.size()
                     + " automatic transitions, " + automatic.get(0).transition() + " and "
                     + automatic.get(1).transition() + ", and declares no automaticOrder");
         } else if (declared.size() == 1 && automatic.size() < 2) {
             problems.add(DiagnosticCode.SG108, node, -1,
-                    "state " + state + " declares an automaticOrder but has fewer than two automatic transitions");
+                    describe(state) + " declares an automaticOrder but has fewer than two automatic transitions");
         }
         return declared.size() == 1 && automatic.size() > 1;
+    }
+
+    private static String describe(StateName state) {
+        return "state " + state;
     }
 
     /**
@@ -112,7 +118,8 @@ final class AutomaticRules {
         boolean exact = true;
         for (TransitionName named : order.transitions()) {
             if (!automaticIds.contains(named) && exact) {
-                problems.add(DiagnosticCode.SG108, node, -1, "the automaticOrder of " + state + " names " + named
+                problems.add(DiagnosticCode.SG108, node, -1,
+                        Subject.of(StateMember.AUTOMATIC_ORDER, state) + " names " + named
                         + ", which is not an automatic transition from " + state);
                 exact = false;
             }
@@ -123,7 +130,7 @@ final class AutomaticRules {
         exact &= reportMissing(state, automaticIds, seen, node, problems);
         if (repeated.isPresent()) {
             problems.add(DiagnosticCode.SG108, node, -1,
-                    "the automaticOrder of " + state + " names " + repeated.get() + " twice");
+                    Subject.of(StateMember.AUTOMATIC_ORDER, state) + " names " + repeated.get() + " twice");
         }
         return exact && repeated.isEmpty();
     }
@@ -134,7 +141,7 @@ final class AutomaticRules {
         for (TransitionName automatic : automaticIds) {
             if (!named.contains(automatic)) {
                 problems.add(DiagnosticCode.SG108, node, -1,
-                        "the automaticOrder of " + state + " does not name " + automatic);
+                        Subject.of(StateMember.AUTOMATIC_ORDER, state) + " does not name " + automatic);
                 return false;
             }
         }
@@ -155,7 +162,8 @@ final class AutomaticRules {
         for (int i = 0; i < names.size() - 1; i++) {
             if (!byId.get(names.get(i)).guarded()) {
                 problems.add(DiagnosticCode.SG109, index.stateIndex(state), index.transitionIndex(names.get(i)),
-                        "in the automaticOrder of " + state + ", " + names.get(i) + " has no guard and comes before "
+                        "in " + Subject.of(StateMember.AUTOMATIC_ORDER, state) + ", " + names.get(i)
+                                + " has no guard and comes before "
                                 + names.get(i + 1) + ", which could never be chosen");
                 return;
             }

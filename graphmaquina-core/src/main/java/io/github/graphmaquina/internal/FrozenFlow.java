@@ -82,7 +82,7 @@ public final class FrozenFlow implements FlowView {
     @Override
     public <E> Optional<E> entity(@NonNull Class<E> type) {
         if (type.isPrimitive()) {
-            throw new IllegalArgumentException("entity type" + Messages.PRIMITIVE_TYPE_SUFFIX);
+            throw new IllegalArgumentException(TypeArgument.ENTITY_TYPE.describePrimitive());
         }
         return entity.map(type::cast);
     }

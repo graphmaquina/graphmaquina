@@ -3,6 +3,11 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
+import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
+import static io.github.graphmaquina.runtime.GivenReasons.OBSERVER_FAILED;
+import static io.github.graphmaquina.runtime.GivenReasons.OBSERVER_INVARIANT;
+import static io.github.graphmaquina.runtime.GivenReasons.WARNING_BACKEND_FAILED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -124,40 +129,40 @@ class ObserversTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void aNonfatalWarningBackendFailureStillNotifiesTheOtherObservers(boolean checking) {
-        List<String> after = new ArrayList<>();
+        List<Heard> after = new ArrayList<>();
         MachineObserver next = new MachineObserver() {
-            @Override public void onStarted(MachineCall call) { after.add("started"); }
+            @Override public void onStarted(MachineCall call) { after.add(Heard.STARTED); }
             @Override public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
-                after.add("completed");
+                after.add(Heard.COMPLETED);
             }
             @Override public void onFailed(MachineCall call, CallFailure failure, Duration elapsed) {
-                after.add("failed");
+                after.add(Heard.FAILED);
             }
         };
-        Doc entity = new Doc("1", DRAFT);
+        Doc entity = new Doc(1, DRAFT);
         MachineCall call = new MachineCall(DOCS, entity,
                 CallRequest.EXECUTE, Optional.of(SUBMIT), CallOrigin.APPLICATION);
-        Observed observed = new Observers(List.of(new Failing(new IllegalStateException("observer failed")), next),
-                new BrokenLogger(checking, new IllegalStateException("warning backend failed")))
+        Observed observed = new Observers(List.of(new Failing(new IllegalStateException(OBSERVER_FAILED)), next),
+                new BrokenLogger(checking, new IllegalStateException(WARNING_BACKEND_FAILED)))
                 .started(call, System.nanoTime());
         observed.completed(ignored(entity));
-        observed.failed(new CallFailure(CallPhase.ACTION, StatesWritten.NONE, new IllegalArgumentException("x")));
-        assertEquals(List.of("started", "completed", "failed"), after);
+        observed.failed(new CallFailure(CallPhase.ACTION, StatesWritten.NONE, new IllegalArgumentException(BOOM)));
+        assertEquals(List.of(Heard.STARTED, Heard.COMPLETED, Heard.FAILED), after);
         Reentrancy.check(DOCS, entity);
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void aFatalWarningBackendFailurePropagatesAndReleasesTheMarker(boolean checking) {
-        AssertionError fatal = new AssertionError("warning backend failed");
-        List<String> after = new ArrayList<>();
+        AssertionError fatal = new AssertionError(WARNING_BACKEND_FAILED);
+        List<Heard> after = new ArrayList<>();
         MachineObserver next = new MachineObserver() {
-            @Override public void onStarted(MachineCall call) { after.add("started"); }
+            @Override public void onStarted(MachineCall call) { after.add(Heard.STARTED); }
         };
-        Doc entity = new Doc("1", DRAFT);
+        Doc entity = new Doc(1, DRAFT);
         MachineCall call = new MachineCall(DOCS, entity,
                 CallRequest.EXECUTE, Optional.of(SUBMIT), CallOrigin.APPLICATION);
-        Observers observers = new Observers(List.of(new Failing(new IllegalStateException("observer failed")), next),
+        Observers observers = new Observers(List.of(new Failing(new IllegalStateException(OBSERVER_FAILED)), next),
                 new BrokenLogger(checking, fatal));
         assertSame(fatal, assertThrows(AssertionError.class, () -> observers.started(call, System.nanoTime())));
         assertEquals(List.of(), after);
@@ -166,13 +171,13 @@ class ObserversTest {
 
     @Test
     void anObserverExceptionIsLoggedAsAWarningThatNamesTheObserverTheCallbackAndTheCall() {
-        IllegalStateException boom = new IllegalStateException("metrics down");
+        IllegalStateException boom = new IllegalStateException(METRICS_DOWN);
         RecordingLogger logger = new RecordingLogger();
-        List<String> after = new ArrayList<>();
+        List<Heard> after = new ArrayList<>();
         MachineObserver next = new MachineObserver() {
             @Override
             public void onFailed(MachineCall call, CallFailure failure, Duration elapsed) {
-                after.add("notified");
+                after.add(Heard.FAILED);
             }
         };
         Doc entity = new Doc("secret", DRAFT);
@@ -180,20 +185,17 @@ class ObserversTest {
                 CallRequest.EXECUTE, Optional.of(SUBMIT), CallOrigin.APPLICATION);
         Observed observed = new Observers(List.of(new Failing(boom), next), logger).started(call, System.nanoTime());
         observed.completed(ignored(entity));
-        observed.failed(new CallFailure(CallPhase.ACTION, StatesWritten.NONE, new IllegalArgumentException("x")));
-        String prefix = "WARNING: the observer " + Failing.class.getName() + " threw in ";
-        assertEquals(List.of(
-                prefix + "onStarted for Doc/DocStatus SUBMIT | " + boom,
-                prefix + "onCompleted for Doc/DocStatus SUBMIT | " + boom,
-                prefix + "onFailed for Doc/DocStatus SUBMIT | " + boom), logger.records);
-        assertFalse(logger.records.toString().contains("secret"));
-        assertEquals(List.of("notified"), after);
+        observed.failed(new CallFailure(CallPhase.ACTION, StatesWritten.NONE, new IllegalArgumentException(BOOM)));
+        assertEquals(List.of(Heard.STARTED.warning(Failing.class, boom), Heard.COMPLETED.warning(Failing.class, boom),
+                Heard.FAILED.warning(Failing.class, boom)), logger.records);
+        assertFalse(logger.records.toString().contains(entity.id()));
+        assertEquals(List.of(Heard.FAILED), after);
     }
 
     /** The end events measure from the clock read the call hands in, which a call that logs shares with its log. */
     @Test
     void theEndEventsMeasureFromTheClockReadTheCallHandsIn() {
-        Doc entity = new Doc("1", DRAFT);
+        Doc entity = new Doc(1, DRAFT);
         List<Duration> elapsed = new ArrayList<>();
         MachineObserver observer = new MachineObserver() {
             @Override
@@ -212,7 +214,7 @@ class ObserversTest {
 
     @Test
     void theReentrancyMarkerIsSetDuringEachCallbackAndReleasedAfterIt() {
-        Doc entity = new Doc("1", DRAFT);
+        Doc entity = new Doc(1, DRAFT);
         List<Class<?>> during = new ArrayList<>();
         MachineObserver probe = new MachineObserver() {
             @Override
@@ -230,8 +232,8 @@ class ObserversTest {
 
     @Test
     void anErrorFromAnObserverPropagatesAndReleasesTheMarker() {
-        AssertionError broken = new AssertionError("observer invariant");
-        Doc entity = new Doc("1", DRAFT);
+        AssertionError broken = new AssertionError(OBSERVER_INVARIANT);
+        Doc entity = new Doc(1, DRAFT);
         MachineObserver observer = new MachineObserver() {
             @Override
             public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {

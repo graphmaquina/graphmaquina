@@ -3,9 +3,14 @@ package io.github.graphmaquina.codegen;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.FxSources;
+import io.github.graphmaquina.codegen.fixture.OtherPackages;
+import io.github.graphmaquina.codegen.fixture.OutputFile;
+import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.model.GenerationModel;
-import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.source.ProducerJars;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -34,17 +39,11 @@ class StateGraphCodegenTest {
      */
     @Test
     void aDependencyIndexErrorComesBeforeAnEmissionError() throws IOException {
-        Path root = project.resolve("sources");
-        SourceFiles.write(root, Map.of("fx._1machine", """
-            package fx;
-            import io.github.graphmaquina.annotation.GenerateGraphApi;
-            import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
-            public interface _1machine extends Machine<String, Thread.State, java.time.DayOfWeek> {}
-            """));
-        Path jar = ProducerJars.archived(project.resolve("libs/other.jar"), GenerationFiles.PUBLISHED_INDEX.value(),
-                new ExportIndex(GenerationFiles.SCHEMA_VERSION, new ToolVersion("0.0.0-other"),
-                new CompilationId("other:lib:main"), new GenerationModel(List.of(), List.of()), List.of()));
+        Path root = Folder.SOURCES.in(project);
+        SourceFiles.write(root, Map.of(Fx.UNNAMEABLE, FxSources.UNNAMEABLE));
+        Path jar = ProducerJars.archived(project.resolve("libs/other.jar"), OutputFile.PUBLISHED_INDEX,
+                new ExportIndex(GenerationFiles.SCHEMA_VERSION, Fx.OTHER_TOOL,
+                OtherPackages.LIBRARY, new GenerationModel(List.of(), List.of()), List.of()));
         CodegenException control = assertThrows(CodegenException.class,
                 () -> StateGraphCodegen.generate(request(root, List.of())));
         assertEquals(DiagnosticCode.SG603, control.code());
@@ -62,8 +61,6 @@ class StateGraphCodegenTest {
     private GenerationRequest request(Path root, List<Path> extra) {
         List<Path> classpath = new ArrayList<>(SourceFiles.classpath());
         classpath.addAll(extra);
-        return new GenerationRequest(project, List.of(root), classpath, project.resolve("generated"),
-                project.resolve("processor-generated"), project.resolve("classes"), project.resolve("work"),
-                new CompilationId("fx:test:main"));
+        return Requests.of(project, List.of(root), classpath, Fx.COMPILATION);
     }
 }

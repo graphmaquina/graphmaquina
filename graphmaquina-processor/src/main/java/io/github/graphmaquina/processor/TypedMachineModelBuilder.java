@@ -104,7 +104,7 @@ final class TypedMachineModelBuilder {
         this.checks = new TypedChecks(vocabulary, signatures, diagnostics);
         this.choices = new TypedChoices(checks, signatures, diagnostics);
         this.policies = new TypedPolicies(annotations, diagnostics);
-        this.own = new OwnVocabulary(vocabulary, pairs, annotations, diagnostics);
+        this.own = new OwnVocabulary(vocabulary, pairs, diagnostics);
         this.operations = new TypedOperations(own, structure, transitions, checks, choices, automaticChecks,
                 diagnostics);
     }
@@ -157,12 +157,9 @@ final class TypedMachineModelBuilder {
         if (resolved.isEmpty()) {
             // An invalid declaration is SG502; a declaration whose E, S and T do not resolve is SG601.
             if (type.getKind() != ElementKind.INTERFACE) {
-                header.report(diagnostics, DiagnosticCode.SG502,
-                        type.getSimpleName() + Refusals.MACHINE_INTERFACE_RULE);
+                header.report(diagnostics, DiagnosticCode.SG502, Refusals.describeNoMachine(type));
             } else {
-                header.report(diagnostics, DiagnosticCode.SG601,
-                        type.getSimpleName() + " does not resolve Machine<E, S, T>"
-                        + " to" + Refusals.MACHINE_TYPES_RULE);
+                header.report(diagnostics, DiagnosticCode.SG601, Refusals.describeUnresolvedTypes(type));
             }
             return Optional.empty();
         }
@@ -265,8 +262,9 @@ final class TypedMachineModelBuilder {
         for (TransitionModel transition : all) {
             for (StateName from : transition.from()) {
                 if (!seen.add(new EdgeKey(from, transition.transitionId()))) {
-                    diagnostics.error(DiagnosticCode.SG102, "the transition " + transition.transitionId() + " leaves "
-                            + from + " twice", type);
+                    diagnostics.error(DiagnosticCode.SG102,
+                            Refusals.describeTransition(transition.transitionId()) + " leaves " + from + " twice",
+                            type);
                 }
             }
         }

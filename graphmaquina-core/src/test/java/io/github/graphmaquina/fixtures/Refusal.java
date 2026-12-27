@@ -21,9 +21,8 @@ public record Refusal(Enum<?> from, Enum<?> transition, RejectionKind kind, Stri
     }
 
     /** The refusal of {@code transition} from {@code from} by the guard {@code guard}. */
-    public static Optional<Refusal> byGuard(Enum<?> from, Enum<?> transition, String guard, String reason) {
-        return Optional.of(new Refusal(from, transition, RejectionKind.GUARD, reason,
-                Optional.of(new GuardName(guard))));
+    public static Optional<Refusal> byGuard(Enum<?> from, Enum<?> transition, GuardName guard, String reason) {
+        return Optional.of(new Refusal(from, transition, RejectionKind.GUARD, reason, Optional.of(guard)));
     }
 
     /** The refusal {@code answer} reports, empty for an eligible answer. */

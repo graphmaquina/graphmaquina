@@ -1,5 +1,8 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocParts.ARCHIVE_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.PUBLISH_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -11,6 +14,9 @@ import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
+import static io.github.graphmaquina.fixtures.OrderReasons.PACKING_FIRST;
+import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
+import static io.github.graphmaquina.runtime.GivenReasons.PERSISTENCE_UNAVAILABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -22,15 +28,19 @@ import io.github.graphmaquina.api.CommitContext;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StateMachine;
+import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.AfterCommitException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Item;
 import io.github.graphmaquina.fixtures.ItemStatus;
 import io.github.graphmaquina.fixtures.ItemTransition;
+import io.github.graphmaquina.fixtures.OrderReasons;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -47,32 +57,48 @@ import org.junit.jupiter.api.Test;
  */
 class CommitContextHooksTest {
 
+    private static final ActionName PACK_ACTION = new ActionName("pack");
+    private static final ActionName CLOSE_ACTION = new ActionName("close");
+    private static final HookName COMMITTED_HOOK = new HookName("committed");
+    private static final HookName CLOSED_HOOK = new HookName("closed");
+    private static final HookName PLAIN_HOOK = new HookName("plain");
+    private static final HookName CONTEXTUAL_HOOK = new HookName("contextual");
+
+    /** A hop as its hook sees it: what the context says of it, and the state the entity is in when the hook runs. */
+    private record SeenHop<S, T>(S from, T transition, S to, TransitionKind kind, boolean terminal, S state) {
+
+        static <S extends Enum<S>, T extends Enum<T>> SeenHop<S, T> of(CommitContext<S, T> context, S state) {
+            return new SeenHop<>(context.from(), context.transition(), context.to(), context.kind(),
+                    context.isTerminal(), state);
+        }
+    }
+
     @Test
     void snapshotsTerminalDeclarationsMadeAfterTheHookAndBeforeBuild() {
-        List<String> seen = new ArrayList<>();
+        List<SeenHop<DocStatus, DocTransition>> seen = new ArrayList<>();
         GraphBuilder<Doc, DocStatus, DocTransition> builder = StateGraph.define(DOCS).initial(DRAFT)
                 .statePolicy(DRAFT, "a draft moves forward");
         builder.transition(SUBMIT, DRAFT, REVIEW)
-                .afterCommitWith("review", (doc, context) -> seen.add(context.to() + ":" + context.isTerminal()))
+                .afterCommitWith(new HookName("review"),
+                        (doc, context) -> seen.add(SeenHop.of(context, doc.status())))
                 .endTransition()
                 .transition(PUBLISH, DRAFT, PUBLISHED).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition();
         builder.terminal(REVIEW).terminal(PUBLISHED).terminal(ARCHIVED);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = builder.build();
-        machine(graph).execute(new Doc("1", DRAFT), SUBMIT);
-        assertEquals(List.of("REVIEW:true"), seen);
+        machine(graph).execute(new Doc(1, DRAFT), SUBMIT);
+        assertEquals(List.of(new SeenHop<>(DRAFT, SUBMIT, REVIEW, TransitionKind.MOVE, true, REVIEW)), seen);
         assertTrue(graph.terminals().contains(REVIEW));
     }
 
     @Test
     void failureRouteReceivesItsOwnContextAndIgnoredOrRejectedCallsRunNoHook() {
-        List<String> seen = new ArrayList<>();
+        List<SeenHop<DocStatus, DocTransition>> seen = new ArrayList<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(graph((doc, context) ->
-                seen.add(context.from() + ":" + context.transition() + ":" + context.to() + ":" + context.kind()
-                        + ":" + context.isTerminal() + ":" + doc.status()), true));
-        Doc doc = new Doc("1", REVIEW);
+                seen.add(SeenHop.of(context, doc.status())), true));
+        Doc doc = new Doc(1, REVIEW);
         assertInstanceOf(Outcome.Failed.class, machine.execute(doc, PUBLISH));
-        assertEquals(List.of("REVIEW:SEND_BACK:ARCHIVED:MOVE:true:ARCHIVED"), seen);
+        assertEquals(List.of(new SeenHop<>(REVIEW, SEND_BACK, ARCHIVED, TransitionKind.MOVE, true, ARCHIVED)), seen);
         assertInstanceOf(Outcome.Ignored.class, machine.reevaluate(doc));
         assertInstanceOf(Outcome.Rejected.class, machine.execute(doc, SUBMIT));
         assertEquals(1, seen.size());
@@ -80,22 +106,21 @@ class CommitContextHooksTest {
 
     @Test
     void asyncActionDeliversItsContextAfterCommit() {
-        List<String> seen = new ArrayList<>();
+        List<SeenHop<DocStatus, DocTransition>> seen = new ArrayList<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(graph((doc, context) ->
-                seen.add(context.from() + ":" + context.transition() + ":" + context.to() + ":" + context.kind()
-                        + ":" + context.isTerminal() + ":" + doc.status()), false));
-        assertInstanceOf(Outcome.Applied.class, machine.async().execute(new Doc("1", REVIEW), PUBLISH).join());
-        assertEquals(List.of("REVIEW:PUBLISH:PUBLISHED:ACTION:false:PUBLISHED"), seen);
+                seen.add(SeenHop.of(context, doc.status())), false));
+        assertInstanceOf(Outcome.Applied.class, machine.async().execute(new Doc(1, REVIEW), PUBLISH).join());
+        assertEquals(List.of(new SeenHop<>(REVIEW, PUBLISH, PUBLISHED, TransitionKind.ACTION, false, PUBLISHED)), seen);
     }
 
     @Test
     void contextualHookFailureKeepsCommittedStateAndExceptionDetails() {
-        IllegalStateException boom = new IllegalStateException("persistence unavailable");
+        IllegalStateException boom = new IllegalStateException(PERSISTENCE_UNAVAILABLE);
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(graph((doc, context) -> { throw boom; }, false));
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         AfterCommitException error = assertThrows(AfterCommitException.class, () -> machine.execute(doc, SUBMIT));
         assertSame(boom, error.getCause());
-        assertEquals(new HookName("committed"), error.hook());
+        assertEquals(COMMITTED_HOOK, error.hook());
         assertEquals(DRAFT, error.hop().from());
         assertEquals(REVIEW, error.hop().to());
         assertEquals(SUBMIT, error.hop().transition());
@@ -105,81 +130,70 @@ class CommitContextHooksTest {
     @Test
     void plainAndContextualHooksCountAsOneHookPerEdge() {
         assertThrows(IllegalStateException.class, () -> StateGraph.define(DOCS)
-                .transition(SUBMIT, DRAFT, REVIEW).afterCommit("plain", doc -> { })
-                .afterCommitWith("contextual", (doc, context) -> { }));
+                .transition(SUBMIT, DRAFT, REVIEW).afterCommit(PLAIN_HOOK, doc -> { })
+                .afterCommitWith(CONTEXTUAL_HOOK, (doc, context) -> { }));
         assertThrows(IllegalStateException.class, () -> StateGraph.define(DOCS)
-                .transition(SUBMIT, DRAFT, REVIEW).afterCommitWith("contextual", (doc, context) -> { })
-                .afterCommit("plain", doc -> { }));
+                .transition(SUBMIT, DRAFT, REVIEW).afterCommitWith(CONTEXTUAL_HOOK, (doc, context) -> { })
+                .afterCommit(PLAIN_HOOK, doc -> { }));
     }
 
     @Test
     void cascadedHopsKeepTheirOwnContextEvenWhenTheEntityAlreadyHasItsFinalState() {
-        List<String> seen = new ArrayList<>();
-        BiConsumer<Item, CommitContext<ItemStatus, ItemTransition>> hook = (item, context) -> seen.add(
-                context.from() + ":" + context.transition() + ":" + context.to() + ":" + context.isTerminal()
-                        + ":" + item.status());
-        GraphDefinition<Item, ItemStatus, ItemTransition> items = StateGraph.define(ITEMS)
-                .initial(ItemStatus.PENDING).terminal(ItemStatus.PACKED).terminal(ItemStatus.CANCELLED)
-                .statePolicy(ItemStatus.PENDING, "an item starts packing first")
-                .statePolicy(ItemStatus.PACKING, "cannot go back to pending")
-                .transition(ItemTransition.START_PACKING, ItemStatus.PENDING, ItemStatus.PACKING)
-                    .afterCommitWith("packing", hook).endTransition()
-                .transition(ItemTransition.CANCEL, ItemStatus.PENDING, ItemStatus.CANCELLED).endTransition()
-                .transition(ItemTransition.PACK, ItemStatus.PACKING, ItemStatus.PACKED)
-                    .afterCommitWith("packed", hook).endTransition()
-                .build();
-        Item item = new Item("1", ItemStatus.PENDING, Optional.empty());
-        GraphDefinition<Doc, DocStatus, DocTransition> docs = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "in review it is published")
-                .statePolicy(PUBLISHED, "published only archives")
-                .transition(SUBMIT, DRAFT, REVIEW).action("pack", context -> {
+        List<SeenHop<?, ?>> seen = new ArrayList<>();
+        BiConsumer<Item, CommitContext<ItemStatus, ItemTransition>> hook =
+                (item, context) -> seen.add(SeenHop.of(context, item.status()));
+        GraphDefinition<Item, ItemStatus, ItemTransition> items = items(hook);
+        Item item = new Item(1, ItemStatus.PENDING, Optional.empty());
+        GraphDefinition<Doc, DocStatus, DocTransition> docs = docStates()
+                .transition(SUBMIT, DRAFT, REVIEW).action(PACK_ACTION, context -> {
                     context.cascade(ITEMS, item, ItemTransition.START_PACKING);
                     context.cascade(ITEMS, item, ItemTransition.PACK);
                     return ActionOutcome.ok();
-                }).afterCommitWith("root", (doc, context) -> seen.add("root:" + context.isTerminal())).endTransition()
+                }).afterCommitWith(new HookName("root"),
+                        (doc, context) -> seen.add(SeenHop.of(context, doc.status()))).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(docs).state(Doc::status, Doc::setStatus).identity(Doc::id))
                 .add(StateMachines.from(items).state(Item::status, Item::setStatus).identity(Item::id)).build()) {
-            assertInstanceOf(Outcome.Applied.class, registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
-            assertEquals(List.of("root:false", "PENDING:START_PACKING:PACKING:false:PACKED",
-                    "PACKING:PACK:PACKED:true:PACKED"), seen);
+            assertInstanceOf(Outcome.Applied.class, registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
+            assertEquals(List.of(new SeenHop<>(DRAFT, SUBMIT, REVIEW, TransitionKind.ACTION, false, REVIEW),
+                    new SeenHop<>(ItemStatus.PENDING, ItemTransition.START_PACKING, ItemStatus.PACKING,
+                            TransitionKind.MOVE, false, ItemStatus.PACKED),
+                    new SeenHop<>(ItemStatus.PACKING, ItemTransition.PACK, ItemStatus.PACKED,
+                            TransitionKind.MOVE, true, ItemStatus.PACKED)), seen);
         }
     }
 
     @Test
     void actionEdgesReportTerminalDestinationsOnDirectHopsAndFailureRoutes() {
-        List<String> seen = new ArrayList<>();
-        BiConsumer<Doc, CommitContext<DocStatus, DocTransition>> hook = (doc, context) -> seen.add(
-                context.from() + ":" + context.transition() + ":" + context.to() + ":" + context.kind()
-                        + ":" + context.isTerminal());
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "in review it is published or discarded")
-                .statePolicy(PUBLISHED, "published only archives")
+        List<SeenHop<DocStatus, DocTransition>> seen = new ArrayList<>();
+        BiConsumer<Doc, CommitContext<DocStatus, DocTransition>> hook =
+                (doc, context) -> seen.add(SeenHop.of(context, doc.status()));
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
-                .transition(PUBLISH, REVIEW, PUBLISHED).action("publish", context -> ActionOutcome.failed("not ready"))
+                .transition(PUBLISH, REVIEW, PUBLISHED)
+                    .action(PUBLISH_ACTION, context -> ActionOutcome.failed(NOT_READY))
                     .onFailure(DISCARD).endTransition()
-                .transition(DISCARD, REVIEW, ARCHIVED).action("close", context -> ActionOutcome.ok())
-                    .afterCommitWith("closed", hook).endTransition()
-                .transition(ARCHIVE, PUBLISHED, ARCHIVED).action("archive", context -> ActionOutcome.ok())
-                    .afterCommitWith("archived", hook).endTransition()
+                .transition(DISCARD, REVIEW, ARCHIVED).action(CLOSE_ACTION, context -> ActionOutcome.ok())
+                    .afterCommitWith(CLOSED_HOOK, hook).endTransition()
+                .transition(ARCHIVE, PUBLISHED, ARCHIVED).action(ARCHIVE_ACTION, context -> ActionOutcome.ok())
+                    .afterCommitWith(new HookName("archived"), hook).endTransition()
                 .build();
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(graph);
-        assertInstanceOf(Outcome.Failed.class, machine.execute(new Doc("1", REVIEW), PUBLISH));
-        assertInstanceOf(Outcome.Applied.class, machine.execute(new Doc("2", PUBLISHED), ARCHIVE));
-        assertEquals(List.of("REVIEW:DISCARD:ARCHIVED:ACTION:true", "PUBLISHED:ARCHIVE:ARCHIVED:ACTION:true"), seen);
+        assertInstanceOf(Outcome.Failed.class, machine.execute(new Doc(1, REVIEW), PUBLISH));
+        assertInstanceOf(Outcome.Applied.class, machine.execute(new Doc(2, PUBLISHED), ARCHIVE));
+        assertEquals(List.of(new SeenHop<>(REVIEW, DISCARD, ARCHIVED, TransitionKind.ACTION, true, ARCHIVED),
+                new SeenHop<>(PUBLISHED, ARCHIVE, ARCHIVED, TransitionKind.ACTION, true, ARCHIVED)), seen);
     }
 
     @Test
     void blankHookNamesFailWhenDeclaredRatherThanAtBuild() {
         assertThrows(IllegalArgumentException.class, () -> StateGraph.define(DOCS)
-                .transition(SUBMIT, DRAFT, REVIEW).afterCommit(" ", doc -> { }));
+                .transition(SUBMIT, DRAFT, REVIEW).afterCommit(new HookName(" "), doc -> { }));
         assertThrows(IllegalArgumentException.class, () -> StateGraph.define(DOCS)
-                .transition(SUBMIT, DRAFT, REVIEW).afterCommitWith(" ", (doc, context) -> { }));
+                .transition(SUBMIT, DRAFT, REVIEW).afterCommitWith(new HookName(" "), (doc, context) -> { }));
     }
 
     /**
@@ -188,35 +202,24 @@ class CommitContextHooksTest {
      */
     @Test
     void aFailureRouteDiscardsTheCascadedHopsAndTheirHooks() {
-        List<String> seen = new ArrayList<>();
+        List<Object> seen = new ArrayList<>();
         BiConsumer<Item, CommitContext<ItemStatus, ItemTransition>> itemHook =
-                (item, context) -> seen.add("item:" + context.transition());
-        GraphDefinition<Item, ItemStatus, ItemTransition> items = StateGraph.define(ITEMS)
-                .initial(ItemStatus.PENDING).terminal(ItemStatus.PACKED).terminal(ItemStatus.CANCELLED)
-                .statePolicy(ItemStatus.PENDING, "an item starts packing first")
-                .statePolicy(ItemStatus.PACKING, "cannot go back to pending")
-                .transition(ItemTransition.START_PACKING, ItemStatus.PENDING, ItemStatus.PACKING)
-                    .afterCommitWith("packing", itemHook).endTransition()
-                .transition(ItemTransition.CANCEL, ItemStatus.PENDING, ItemStatus.CANCELLED).endTransition()
-                .transition(ItemTransition.PACK, ItemStatus.PACKING, ItemStatus.PACKED)
-                    .afterCommitWith("packed", itemHook).endTransition()
-                .build();
-        Item item = new Item("1", ItemStatus.PENDING, Optional.empty());
-        GraphDefinition<Doc, DocStatus, DocTransition> docs = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "in review it is published")
-                .statePolicy(PUBLISHED, "published only archives")
-                .transition(SUBMIT, DRAFT, REVIEW).action("pack", context -> {
+                (item, context) -> seen.add(SeenHop.of(context, item.status()));
+        GraphDefinition<Item, ItemStatus, ItemTransition> items = items(itemHook);
+        Item item = new Item(1, ItemStatus.PENDING, Optional.empty());
+        GraphDefinition<Doc, DocStatus, DocTransition> docs = docStates()
+                .transition(SUBMIT, DRAFT, REVIEW).action(PACK_ACTION, context -> {
                     context.cascade(ITEMS, item, ItemTransition.START_PACKING);
                     context.cascade(ITEMS, item, ItemTransition.PACK);
                     return ActionOutcome.failed("nothing to pack");
-                }).afterCommitWith("submitted", (doc, context) -> seen.add("submitted"))
+                }).afterCommitWith(CallbackNames.SUBMITTED,
+                        (doc, context) -> seen.add(SeenHop.of(context, doc.status())))
                     .onFailure(DISCARD).endTransition()
-                .transition(DISCARD, DRAFT, ARCHIVED).action("close", context -> {
-                    seen.add("peer:" + context.peer(ITEMS).stateOf(item));
+                .transition(DISCARD, DRAFT, ARCHIVED).action(CLOSE_ACTION, context -> {
+                    seen.add(context.peer(ITEMS).stateOf(item));
                     return ActionOutcome.ok();
-                }).afterCommitWith("closed",
-                        (doc, context) -> seen.add("closed:" + context.from() + ":" + context.to()))
+                }).afterCommitWith(CLOSED_HOOK,
+                        (doc, context) -> seen.add(SeenHop.of(context, doc.status())))
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
@@ -224,31 +227,44 @@ class CommitContextHooksTest {
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(docs).state(Doc::status, Doc::setStatus).identity(Doc::id))
                 .add(StateMachines.from(items).state(Item::status, Item::setStatus).identity(Item::id)).build()) {
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             Outcome<Doc, DocStatus, DocTransition> outcome = registry.of(DOCS).execute(doc, SUBMIT);
             assertInstanceOf(Outcome.Failed.class, outcome);
             Outcome.Failed<Doc, DocStatus, DocTransition> failed =
                     (Outcome.Failed<Doc, DocStatus, DocTransition>) outcome;
-            assertEquals(List.of("peer:PENDING", "closed:DRAFT:ARCHIVED"), seen);
+            assertEquals(List.of(ItemStatus.PENDING,
+                    new SeenHop<>(DRAFT, DISCARD, ARCHIVED, TransitionKind.ACTION, true, ARCHIVED)), seen);
             assertEquals(ItemStatus.PENDING, item.status());
             assertEquals(ARCHIVED, doc.status());
             assertEquals(List.of(DISCARD), failed.records().stream().map(record -> record.transition()).toList());
         }
     }
 
+    /** The item machine: PENDING -START_PACKING-> PACKING -PACK-> PACKED, each hop with {@code hook}. */
+    private static GraphDefinition<Item, ItemStatus, ItemTransition> items(
+            BiConsumer<Item, CommitContext<ItemStatus, ItemTransition>> hook) {
+        return StateGraph.define(ITEMS)
+                .initial(ItemStatus.PENDING).terminal(ItemStatus.PACKED).terminal(ItemStatus.CANCELLED)
+                .statePolicy(ItemStatus.PENDING, PACKING_FIRST)
+                .statePolicy(ItemStatus.PACKING, OrderReasons.NOT_BACK_TO_PENDING)
+                .transition(ItemTransition.START_PACKING, ItemStatus.PENDING, ItemStatus.PACKING)
+                    .afterCommitWith(new HookName("packing"), hook).endTransition()
+                .transition(ItemTransition.CANCEL, ItemStatus.PENDING, ItemStatus.CANCELLED).endTransition()
+                .transition(ItemTransition.PACK, ItemStatus.PACKING, ItemStatus.PACKED)
+                    .afterCommitWith(new HookName("packed"), hook).endTransition()
+                .build();
+    }
+
     private static GraphDefinition<Doc, DocStatus, DocTransition> graph(
             BiConsumer<Doc, CommitContext<DocStatus, DocTransition>> hook, boolean fail) {
-        return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "in review it is published or sent back")
-                .statePolicy(PUBLISHED, "published only archives")
-                .transition(SUBMIT, DRAFT, REVIEW).afterCommitWith("committed", hook).endTransition()
-                .transition(PUBLISH, REVIEW, PUBLISHED).asyncAction("publish", context ->
+        return docStates()
+                .transition(SUBMIT, DRAFT, REVIEW).afterCommitWith(COMMITTED_HOOK, hook).endTransition()
+                .transition(PUBLISH, REVIEW, PUBLISHED).asyncAction(PUBLISH_ACTION, context ->
                         CompletableFuture.completedFuture(
-                                fail ? ActionOutcome.failed("not ready") : ActionOutcome.ok()))
-                    .afterCommitWith("committed", hook).onFailure(SEND_BACK).endTransition()
-                .transition(SEND_BACK, REVIEW, ARCHIVED).afterCommitWith("committed", hook).endTransition()
-                .transition(ARCHIVE, PUBLISHED, ARCHIVED).afterCommitWith("committed", hook).endTransition()
+                                fail ? ActionOutcome.failed(NOT_READY) : ActionOutcome.ok()))
+                    .afterCommitWith(COMMITTED_HOOK, hook).onFailure(SEND_BACK).endTransition()
+                .transition(SEND_BACK, REVIEW, ARCHIVED).afterCommitWith(COMMITTED_HOOK, hook).endTransition()
+                .transition(ARCHIVE, PUBLISHED, ARCHIVED).afterCommitWith(COMMITTED_HOOK, hook).endTransition()
                 .build();
     }
 

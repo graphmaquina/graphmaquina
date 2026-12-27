@@ -6,9 +6,9 @@ import io.github.graphmaquina.api.Eligibility;
 import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.error.EligibilityCheckException;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.Interrupts;
 import io.github.graphmaquina.internal.Messages;
-import io.github.graphmaquina.internal.Texts;
 import java.util.Optional;
 
 /**
@@ -169,23 +169,18 @@ final class Checks {
             from = abort.from().or(tx::readState);
             cause = Optional.ofNullable(abort.getCause());
             guardFailure = abort.guardFailure();
-            reason = tx.abortReason().orElseGet(() -> stopped(abort));
+            reason = tx.abortReason().orElseGet(() -> Messages.describeStopped(abort));
         } else {
             Interrupts.keep(failure);
             from = tx.readState();
             cause = Optional.of(failure);
-            reason = stopped(failure);
+            reason = Messages.describeStopped(failure);
         }
         String named = tx.ref().map((EntityRef ref) -> ref.toString()).orElse(machine.key().toString());
         String message = "eligibility of " + transition.name() + " for " + named + " "
-                + from.map((Enum<?> state) -> state.name()).orElse(Messages.UNKNOWN_TEXT)
+                + EdgeTexts.describeState(from)
                 + " could not be decided: " + reason;
         return new EligibilityCheckException(machine.key(), entity, transition, from, tx.guardInFlight(), message,
                 cause, guardFailure);
-    }
-
-    /** The reason of a failure that is no abort of the check: {@code the engine could not go on: <error>}. */
-    private static String stopped(Throwable error) {
-        return Messages.ENGINE_STOPPED_PREFIX + Texts.show(error);
     }
 }

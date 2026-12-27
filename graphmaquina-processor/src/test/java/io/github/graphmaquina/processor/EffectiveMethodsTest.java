@@ -2,6 +2,9 @@ package io.github.graphmaquina.processor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.graphmaquina.annotation.internal.SymbolKind;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.processor.model.Binding;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -24,10 +27,10 @@ class EffectiveMethodsTest {
      */
     @Test
     void aSupertypeALaterRoundBringsGivesTheHostItsMethodsAndRoles() {
-        List<Map<String, String>> listed = new ArrayList<>();
+        List<Map<MemberName, SymbolKind>> listed = new ArrayList<>();
         EffectiveMethods[] kept = new EffectiveMethods[1];
 
-        Compilation.Result result = Probe.process(Map.of("fx.Host", """
+        Compilation.Result result = Probe.process(Map.of(FxTypes.HOST, """
                 package fx;
                 public final class Host extends Contract {
                     @Override public void archived(String entity) { }
@@ -36,7 +39,7 @@ class EffectiveMethodsTest {
                     kept[0] = new EffectiveMethods(new Signatures(environment.getElementUtils(),
                             environment.getTypeUtils()));
                     listed.add(roles(kept[0], environment));
-                    generate(environment, "fx.Contract", """
+                    generate(environment, new TypeName("fx.Contract"), """
                             package fx;
                             import io.github.graphmaquina.annotation.GraphHook;
                             public class Contract {
@@ -49,15 +52,16 @@ class EffectiveMethodsTest {
                     listed.add(roles(kept[0], environment));
                 }));
 
-        assertEquals(List.of(Map.of(), Map.of("archived", "HOOK", "notified", "HOOK")), listed, result.describe());
+        assertEquals(List.of(Map.of(), Map.of(new MemberName("archived"), SymbolKind.HOOK,
+                new MemberName("notified"), SymbolKind.HOOK)), listed, result.describe());
     }
 
     /** Only an action or a guard may answer later: a result of any other role is never awaited, whatever its type. */
     @Test
     void onlyAnActionOrAGuardThatReturnsAStageIsAsynchronous() {
-        Map<String, Boolean> async = new TreeMap<>();
+        Map<MemberName, Boolean> async = new TreeMap<>();
 
-        Compilation.Result result = Probe.process(Map.of("fx.Host", """
+        Compilation.Result result = Probe.process(Map.of(FxTypes.HOST, """
                 package fx;
                 import io.github.graphmaquina.annotation.*;
                 import java.util.concurrent.CompletableFuture;
@@ -75,29 +79,36 @@ class EffectiveMethodsTest {
                     EffectiveMethods effective = new EffectiveMethods(new Signatures(environment.getElementUtils(),
                             environment.getTypeUtils()));
                     for (Binding binding : effective.of(host(environment))) {
-                        async.put(binding.method().getSimpleName().toString(), binding.async());
+                        async.put(name(binding), binding.async());
                     }
                 }));
 
-        assertEquals(Map.of("actionLater", true, "actionNow", false, "guardLater", true, "guardNow", false,
-                "hook", false, "condition", false, "lookup", false), async, result.describe());
+        assertEquals(Map.of(new MemberName("actionLater"), true, new MemberName("actionNow"), false,
+                new MemberName("guardLater"), true, new MemberName("guardNow"), false, new MemberName("hook"), false,
+                new MemberName("condition"), false, new MemberName("lookup"), false), async, result.describe());
     }
 
     /** The role of each method of {@code fx.Host} that carries one, by name. */
-    private static Map<String, String> roles(EffectiveMethods effective, ProcessingEnvironment environment) {
-        Map<String, String> roles = new TreeMap<>();
+    private static Map<MemberName, SymbolKind> roles(EffectiveMethods effective,
+            ProcessingEnvironment environment) {
+        Map<MemberName, SymbolKind> roles = new TreeMap<>();
         for (Binding binding : effective.of(host(environment))) {
-            roles.put(binding.method().getSimpleName().toString(), binding.role().name());
+            roles.put(name(binding), binding.role());
         }
         return roles;
     }
 
-    private static DeclaredType host(ProcessingEnvironment environment) {
-        return (DeclaredType) environment.getElementUtils().getTypeElement("fx.Host").asType();
+    /** The name of the method {@code binding} binds. */
+    private static MemberName name(Binding binding) {
+        return new MemberName(binding.method().getSimpleName().toString());
     }
 
-    private static void generate(ProcessingEnvironment environment, String name, String source) {
-        try (Writer writer = environment.getFiler().createSourceFile(name).openWriter()) {
+    private static DeclaredType host(ProcessingEnvironment environment) {
+        return (DeclaredType) environment.getElementUtils().getTypeElement(FxTypes.HOST.value()).asType();
+    }
+
+    private static void generate(ProcessingEnvironment environment, TypeName type, String source) {
+        try (Writer writer = environment.getFiler().createSourceFile(type.value()).openWriter()) {
             writer.write(source);
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);

@@ -6,6 +6,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Fixed corpora of graphs for {@link GraphCharacterizationTest}, drawn from fixed seeds. Node {@code id} of a graph
@@ -24,8 +25,22 @@ final class GraphCorpus {
         N make(int id, String tag, StringBuilder log);
     }
 
+    /** What an instance of a node was made for, which a letter of its tag tells. */
+    @RequiredArgsConstructor
+    private enum Purpose {
+
+        DECLARED('d'), REPEATED('r'), ENDPOINT('e');
+
+        private final char letter;
+
+        /** How the tag of an instance of node {@code id} made for this starts. */
+        private String tag(int id) {
+            return text(id) + "#" + letter;
+        }
+    }
+
     /** A fresh string on every call, never the interned literal. */
-    static final Nodes<String> STRINGS = (id, tag, log) -> new String("n" + id);
+    static final Nodes<String> STRINGS = (id, tag, log) -> new String(text(id));
 
     /** Outside the cache of {@code Long.valueOf}, so every call boxes a fresh instance. */
     static final Nodes<Long> LONGS = (id, tag, log) -> Long.valueOf(1_000L + id);
@@ -37,6 +52,11 @@ final class GraphCorpus {
     private static final int[][] ORDERS = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
 
     private GraphCorpus() { }
+
+    /** The text of the string node {@code id}. */
+    static String text(int id) {
+        return "n" + id;
+    }
 
     /** Every graph over three string nodes, under each declaration order, with shared and with fresh endpoints. */
     static List<GraphCase<String>> threeNodeStrings() {
@@ -85,7 +105,7 @@ final class GraphCorpus {
         }
         Collections.shuffle(declared, random);
         if (random.nextInt(4) == 0) {
-            declared.add(random.nextInt(declared.size() + 1), builder.fresh(random.nextInt(size), "r"));
+            declared.add(random.nextInt(declared.size() + 1), builder.fresh(random.nextInt(size), Purpose.REPEATED));
         }
         return builder.build(declared, randomEdges(random, size, builder));
     }
@@ -148,16 +168,16 @@ final class GraphCorpus {
     /** Graphs over strings in which some edge endpoints are {@link ImpostorNode}s equal to a string node. */
     static List<GraphCase<Object>> impostors(long seed, int count) {
         Random random = new Random(seed);
-        Nodes<Object> nodes = (id, tag, log) -> random.nextInt(3) == 0 ? new ImpostorNode("n" + id, tag, log)
-                : new String("n" + id);
+        Nodes<Object> nodes = (id, tag, log) -> random.nextInt(3) == 0 ? new ImpostorNode(id, tag, log)
+                : new String(text(id));
         List<GraphCase<Object>> cases = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             int size = 1 + random.nextInt(6);
             Builder<Object> builder = new Builder<>(nodes, size);
             List<Object> declared = new ArrayList<>();
             for (int id = 0; id < size; id++) {
-                declared.add(new String("n" + id));
-                builder.tags.put(declared.get(id), "n" + id + "#d");
+                declared.add(new String(text(id)));
+                builder.tags.put(declared.get(id), Purpose.DECLARED.tag(id));
                 builder.canonical.set(id, declared.get(id));
             }
             cases.add(builder.build(declared, randomEdges(random, size, builder)));
@@ -176,7 +196,7 @@ final class GraphCorpus {
         private Builder(Nodes<N> nodes, int size) {
             this.nodes = nodes;
             for (int id = 0; id < size; id++) {
-                canonical.add(fresh(id, "d"));
+                canonical.add(fresh(id, Purpose.DECLARED));
             }
         }
 
@@ -184,8 +204,8 @@ final class GraphCorpus {
             return canonical.get(id);
         }
 
-        private N fresh(int id, String kind) {
-            String tag = "n" + id + "#" + kind + tags.size();
+        private N fresh(int id, Purpose purpose) {
+            String tag = purpose.tag(id) + tags.size();
             N node = nodes.make(id, tag, log);
             tags.putIfAbsent(node, tag);
             return node;
@@ -196,7 +216,7 @@ final class GraphCorpus {
         }
 
         private GraphEdge<N> freshEdge(int from, int to) {
-            return new GraphEdge<>(fresh(from, "e"), fresh(to, "e"));
+            return new GraphEdge<>(fresh(from, Purpose.ENDPOINT), fresh(to, Purpose.ENDPOINT));
         }
 
         private GraphCase<N> build(List<N> declared, List<GraphEdge<N>> edges) {

@@ -1,5 +1,6 @@
 package io.github.graphmaquina.maven;
 
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -32,7 +33,8 @@ class GeneratorWalkTest {
 
     @Test
     void aDirectoryBothReadOrNeitherReadsIsNoDifference(@TempDir Path directory) throws IOException {
-        for (String name : List.of("fx", "cvs", "#", "%", ".gitkeep", "CVS", "SCCS", ".svn", ".git", ".hg", ".bzr")) {
+        for (String name : Stream.concat(Stream.of("fx", "cvs", "#", "%", ".gitkeep"),
+                PlexusScanner.VERSION_CONTROL.stream()).toList()) {
             assertFalse(GeneratorWalk.differs(rootWithASourceIn(directory, name), NO_PATTERNS), name);
         }
         assertFalse(GeneratorWalk.differs(directory.resolve("absent"), NO_PATTERNS));

@@ -20,6 +20,9 @@ class LineDiffTest {
 
     private static final String OMITTED = "more diff lines omitted";
 
+    /** A text that holds, as a line of its own, what a diff says of a missing final line feed. */
+    private static final String LITERAL_MARKER = "a\n\\ No newline at end of file\n";
+
     // --- the premise of this task: one change prints a window, not the document ----------------------
 
     @Test
@@ -27,8 +30,8 @@ class LineDiffTest {
         StringBuilder expected = new StringBuilder();
         StringBuilder actual = new StringBuilder();
         for (int line = 1; line <= 50; line++) {
-            expected.append("l").append(line).append('\n');
-            actual.append(line == 25 ? "changed" : "l" + line).append('\n');
+            expected.append(text(line)).append('\n');
+            actual.append(line == 25 ? "changed" : text(line)).append('\n');
         }
         assertEquals("""
                 @@ -22,7 +22,7 @@
@@ -86,8 +89,8 @@ class LineDiffTest {
         StringBuilder expected = new StringBuilder();
         StringBuilder actual = new StringBuilder();
         for (int line = 1; line <= 20; line++) {
-            expected.append("l").append(line).append('\n');
-            actual.append(line == 2 || line == 18 ? "x" + line : "l" + line).append('\n');
+            expected.append(text(line)).append('\n');
+            actual.append(line == 2 || line == 18 ? "x" + line : text(line)).append('\n');
         }
         assertEquals("""
                 @@ -1,5 +1,5 @@
@@ -156,23 +159,17 @@ class LineDiffTest {
 
     @Test
     void aLiteralMarkerLineDoesNotHideAnExpectedMissingFinalLineFeed() {
-        String literal = "a\n\\ No newline at end of file\n";
-
-        assertFalse(LineDiff.render(literal, "a").isEmpty());
+        assertFalse(LineDiff.render(LITERAL_MARKER, "a").isEmpty());
     }
 
     @Test
     void aLiteralMarkerLineDoesNotHideAnActualMissingFinalLineFeed() {
-        String literal = "a\n\\ No newline at end of file\n";
-
-        assertFalse(LineDiff.render("a", literal).isEmpty());
+        assertFalse(LineDiff.render("a", LITERAL_MARKER).isEmpty());
     }
 
     @Test
     void identicalLiteralMarkerLinesRenderNothing() {
-        String literal = "a\n\\ No newline at end of file\n";
-
-        assertEquals("", LineDiff.render(literal, literal));
+        assertEquals("", LineDiff.render(LITERAL_MARKER, LITERAL_MARKER));
     }
 
     @Test
@@ -209,8 +206,9 @@ class LineDiffTest {
         StringBuilder expected = new StringBuilder();
         StringBuilder actual = new StringBuilder();
         for (int line = 0; line < 1200; line++) {
-            expected.append("L").append(line).append('\n');
-            actual.append(line % 2 == 0 ? "X" + line : "L" + line).append('\n');
+            String kept = "L" + line;
+            expected.append(kept).append('\n');
+            actual.append(line % 2 == 0 ? "X" + line : kept).append('\n');
         }
         String diff = LineDiff.render(expected.toString(), actual.toString());
         List<String> lines = new ArrayList<>(List.of(diff.split("\n", -1)));
@@ -222,13 +220,19 @@ class LineDiffTest {
         assertTrue(lines.subList(1, 200).stream().allMatch(line -> line.startsWith("-")), diff);
     }
 
+    /** The line {@code number} of a text, without its end. */
+    private static String text(int number) {
+        return "l" + number;
+    }
+
     // --- arguments ----------------------------------------------------------------------------------
 
     @Test
     void nullTextsAreArgumentErrors() {
+        String text = "a\n";
         assertEquals("expected", assertThrows(NullPointerException.class,
-                () -> LineDiff.render(null, "a\n")).getMessage());
+                () -> LineDiff.render(null, text)).getMessage());
         assertEquals("actual", assertThrows(NullPointerException.class,
-                () -> LineDiff.render("a\n", null)).getMessage());
+                () -> LineDiff.render(text, null)).getMessage());
     }
 }

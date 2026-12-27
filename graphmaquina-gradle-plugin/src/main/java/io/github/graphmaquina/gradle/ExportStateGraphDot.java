@@ -53,11 +53,9 @@ public abstract class ExportStateGraphDot extends DefaultTask {
      */
     static void register(Project project, SourceSet sourceSet, TaskProvider<JavaCompile> compile,
             TaskProvider<GenerateGraphApi> generate) {
-        project.getTasks().register(sourceSet.getTaskName("export", "StateGraphDot"), ExportStateGraphDot.class,
+        project.getTasks().register(SourceSetTask.EXPORT.in(sourceSet).toString(), ExportStateGraphDot.class,
                 task -> {
-            task.setGroup(StateGraphPlugin.TASK_GROUP_LABEL);
-            task.setDescription("Writes the Graphviz DOT of every StateGraph machine of the '" + sourceSet.getName()
-                    + "' source set.");
+            SourceSetTask.EXPORT.describe(task, sourceSet);
             task.getParticipates().convention(generate.flatMap(GenerateGraphApi::getParticipates));
             task.onlyIf(ProcessorDeclarations.participationReason(sourceSet), new Participation());
             task.getRuntimeClasspath().convention(sourceSet.getRuntimeClasspath());

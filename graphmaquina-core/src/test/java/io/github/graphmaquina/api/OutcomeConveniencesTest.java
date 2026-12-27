@@ -1,5 +1,7 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.DocParts.READY_GUARD;
+import static io.github.graphmaquina.fixtures.DocReasons.DOC_HELD;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -14,11 +16,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.Doc;
+import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocMachines;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.ActionName;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -28,18 +31,17 @@ import org.junit.jupiter.api.Test;
  */
 class OutcomeConveniencesTest {
 
+    /** The id of the doc that the guard of SUBMIT refuses. */
+    private static final String HELD = "held";
+
     private static StateMachine<Doc, DocStatus, DocTransition> machine() {
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT)
-                .terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = DocGraphs.docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                .guard("ready", (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
-                        "held".equals(ctx.entity().id()) ? GuardResult.reject("the doc is held") : GuardResult.pass())
+                .guard(READY_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                        HELD.equals(ctx.entity().id()) ? GuardResult.reject(DOC_HELD) : GuardResult.pass())
                 .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED)
-                .action("fail", (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                .action(new ActionName("fail"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                         ActionOutcome.failed("the archive is closed"))
                 .onFailure(SEND_BACK)
                 .endTransition()
@@ -54,25 +56,25 @@ class OutcomeConveniencesTest {
     void isAppliedIsTrueOnlyForApplied() {
         StateMachine<Doc, DocStatus, DocTransition> machine = machine();
 
-        assertTrue(machine.execute(new Doc("1", DRAFT), SUBMIT).isApplied());
-        assertFalse(machine.execute(new Doc("held", DRAFT), SUBMIT).isApplied());
-        assertFalse(machine.execute(new Doc("2", DRAFT), DISCARD).isApplied());
-        assertFalse(machine.reevaluate(new Doc("3", DRAFT)).isApplied());
+        assertTrue(machine.execute(new Doc(1, DRAFT), SUBMIT).isApplied());
+        assertFalse(machine.execute(new Doc(HELD, DRAFT), SUBMIT).isApplied());
+        assertFalse(machine.execute(new Doc(2, DRAFT), DISCARD).isApplied());
+        assertFalse(machine.reevaluate(new Doc(3, DRAFT)).isApplied());
     }
 
     @Test
     void theFourStatusesAreTheOnesTheVariantsGive() {
         StateMachine<Doc, DocStatus, DocTransition> machine = machine();
 
-        assertEquals(OutcomeStatus.REJECTED, machine.execute(new Doc("held", DRAFT), SUBMIT).status());
-        assertEquals(OutcomeStatus.FAILED, machine.execute(new Doc("2", DRAFT), DISCARD).status());
-        assertEquals(OutcomeStatus.IGNORED, machine.reevaluate(new Doc("3", DRAFT)).status());
+        assertEquals(OutcomeStatus.REJECTED, machine.execute(new Doc(HELD, DRAFT), SUBMIT).status());
+        assertEquals(OutcomeStatus.FAILED, machine.execute(new Doc(2, DRAFT), DISCARD).status());
+        assertEquals(OutcomeStatus.IGNORED, machine.reevaluate(new Doc(3, DRAFT)).status());
     }
 
     @Test
     void refusedByGuardSeesAGuardRejection() {
         ChoiceEligibility.NoneAdmitted<Doc, DocStatus, DocTransition> none = machine()
-                .chooseEligibility(new Doc("held", DRAFT), List.of(PUBLISH, SUBMIT)).asNoneAdmitted().orElseThrow();
+                .chooseEligibility(new Doc(HELD, DRAFT), List.of(PUBLISH, SUBMIT)).asNoneAdmitted().orElseThrow();
 
         assertTrue(none.refusedByGuard());
     }
@@ -80,7 +82,7 @@ class OutcomeConveniencesTest {
     @Test
     void refusedByGuardIsFalseForPolicyOnly() {
         ChoiceEligibility.NoneAdmitted<Doc, DocStatus, DocTransition> none = machine()
-                .chooseEligibility(new Doc("1", DRAFT), List.of(PUBLISH, ARCHIVE)).asNoneAdmitted().orElseThrow();
+                .chooseEligibility(new Doc(1, DRAFT), List.of(PUBLISH, ARCHIVE)).asNoneAdmitted().orElseThrow();
 
         assertFalse(none.refusedByGuard());
     }

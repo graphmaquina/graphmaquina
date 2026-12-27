@@ -6,19 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.ToolVersion;
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.OutputFile;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
-import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.name.CompilationId;
-import io.github.graphmaquina.codegen.name.PackageName;
-import io.github.graphmaquina.codegen.name.RenderedType;
-import io.github.graphmaquina.codegen.name.SourcePath;
-import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.ProducerJars;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import io.github.graphmaquina.name.StateName;
-import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -37,31 +34,32 @@ class DependencyExportsTest {
     @TempDir
     Path directory;
 
+    private static final CompilationId ALPHA = new CompilationId("io.github.graphmaquina:alpha:main");
+    private static final CompilationId BETA = new CompilationId("io.github.graphmaquina:beta:main");
+    private static final CompilationId A = new CompilationId("io.github.graphmaquina:a:main");
+    private static final CompilationId B = new CompilationId("io.github.graphmaquina:b:main");
     private static final GenerationModel EMPTY = new GenerationModel(List.of(), List.of());
 
     @Test
     void readsThePublishedIndexOfADirectoryAndOfAnArchiveInCompilationOrder() throws IOException {
-        Path classes = ProducerJars.published(directory.resolve("classes"), "exports.json",
-                index(ToolVersion.current(), "io.github.graphmaquina:beta:main"));
-        Path archive = ProducerJars.archived(directory.resolve("alpha.jar"), "META-INF/graphmaquina/exports.json",
-                index(ToolVersion.current(), "io.github.graphmaquina:alpha:main"));
+        Path classes = ProducerJars.published(Folder.CLASSES.in(directory), OutputFile.PUBLISHED_INDEX,
+                index(ToolVersion.current(), BETA));
+        Path archive = archiveOfAlpha();
 
         List<PublishedIndex> indexes = DependencyExports.read(List.of(classes, archive,
-                directory.resolve("absent"), directory.resolve("classes/META-INF/graphmaquina/exports.json")));
+                directory.resolve("absent"), index()));
 
-        assertEquals(List.of(new CompilationId("io.github.graphmaquina:alpha:main"),
-                new CompilationId("io.github.graphmaquina:beta:main")),
+        assertEquals(List.of(ALPHA, BETA),
                 indexes.stream().map((PublishedIndex published) -> published.index().compilationId()).toList());
-        assertEquals(List.of(new TypeName("fx.OrdersGraph.Transition")), indexes.get(0).index().annotationTypes());
+        assertEquals(List.of(Fx.ORDERS_TRANSITION), indexes.get(0).index().annotationTypes());
     }
 
     /** The entry is the one the classpath named, made absolute and normalized: it is what a message can point at. */
     @Test
     void keepsTheEntryOfEachIndex() throws IOException {
-        Path classes = ProducerJars.published(directory.resolve("classes"), "exports.json",
-                index(ToolVersion.current(), "io.github.graphmaquina:beta:main"));
-        Path archive = ProducerJars.archived(directory.resolve("alpha.jar"), "META-INF/graphmaquina/exports.json",
-                index(ToolVersion.current(), "io.github.graphmaquina:alpha:main"));
+        Path classes = ProducerJars.published(Folder.CLASSES.in(directory), OutputFile.PUBLISHED_INDEX,
+                index(ToolVersion.current(), BETA));
+        Path archive = archiveOfAlpha();
 
         List<PublishedIndex> indexes =
                 DependencyExports.read(List.of(directory.resolve("other/../classes"), archive));
@@ -72,10 +70,10 @@ class DependencyExportsTest {
 
     @Test
     void refusesAMachineTwoEntriesDescribe() throws IOException {
-        Path first = ProducerJars.archived(directory.resolve("a/docs.jar"), "META-INF/graphmaquina/exports.json",
-                describing("io.github.graphmaquina:a:main", "fx.Docs"));
-        Path second = ProducerJars.archived(directory.resolve("b/docs.jar"), "META-INF/graphmaquina/exports.json",
-                describing("io.github.graphmaquina:b:main", "fx.Docs"));
+        Path first = ProducerJars.archived(directory.resolve(ProducerJars.FIRST_DOCS_JAR), OutputFile.PUBLISHED_INDEX,
+                ProducerJars.describing(ToolVersion.current(), A, Fx.DOCS, List.of()));
+        Path second = ProducerJars.archived(directory.resolve(ProducerJars.SECOND_DOCS_JAR), OutputFile.PUBLISHED_INDEX,
+                ProducerJars.describing(ToolVersion.current(), B, Fx.DOCS, List.of()));
 
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> DependencyExports.read(List.of(first, second)));
@@ -91,10 +89,10 @@ class DependencyExportsTest {
 
     @Test
     void acceptsTwoEntriesThatDescribeDifferentMachines() throws IOException {
-        Path docs = ProducerJars.archived(directory.resolve("a/docs.jar"), "META-INF/graphmaquina/exports.json",
-                describing("io.github.graphmaquina:a:main", "fx.Docs"));
-        Path orders = ProducerJars.archived(directory.resolve("b/orders.jar"), "META-INF/graphmaquina/exports.json",
-                describing("io.github.graphmaquina:b:main", "fx.Orders"));
+        Path docs = ProducerJars.archived(directory.resolve(ProducerJars.FIRST_DOCS_JAR), OutputFile.PUBLISHED_INDEX,
+                ProducerJars.describing(ToolVersion.current(), A, Fx.DOCS, List.of()));
+        Path orders = ProducerJars.archived(directory.resolve("b/orders.jar"), OutputFile.PUBLISHED_INDEX,
+                ProducerJars.describing(ToolVersion.current(), B, Fx.ORDERS, List.of()));
 
         assertEquals(List.of(docs, orders),
                 DependencyExports.read(List.of(orders, docs)).stream().map(PublishedIndex::entry).toList());
@@ -103,13 +101,13 @@ class DependencyExportsTest {
     /** Two entries disagreeing is the fault, not one index that lists a machine twice: that is no copy of anything. */
     @Test
     void doesNotBlameTwoEntriesForAMachineOneIndexListsTwice() throws IOException {
-        ExportIndex once = describing("io.github.graphmaquina:a:main", "fx.Docs");
+        ExportIndex once = ProducerJars.describing(ToolVersion.current(), A, Fx.DOCS, List.of());
         GraphDescriptor graph = once.model().graphs().get(0);
         ExportIndex twice = new ExportIndex(2, ToolVersion.current(),
-                new CompilationId("io.github.graphmaquina:a:main"),
+                A,
                 new GenerationModel(List.of(graph, graph), List.of()), once.annotationTypes());
         Path archive =
-                ProducerJars.archived(directory.resolve("docs.jar"), "META-INF/graphmaquina/exports.json", twice);
+                ProducerJars.archived(directory.resolve(ProducerJars.DOCS_JAR), OutputFile.PUBLISHED_INDEX, twice);
 
         assertEquals(List.of(archive),
                 DependencyExports.read(List.of(archive)).stream().map(PublishedIndex::entry).toList());
@@ -118,8 +116,8 @@ class DependencyExportsTest {
     /** An entry that a classpath lists twice, spelled in two ways, is one dependency and not two copies of it. */
     @Test
     void readsAnEntryListedTwiceOnce() throws IOException {
-        Path archive = ProducerJars.archived(directory.resolve("docs.jar"), "META-INF/graphmaquina/exports.json",
-                describing("io.github.graphmaquina:a:main", "fx.Docs"));
+        Path archive = ProducerJars.archived(directory.resolve(ProducerJars.DOCS_JAR), OutputFile.PUBLISHED_INDEX,
+                ProducerJars.describing(ToolVersion.current(), A, Fx.DOCS, List.of()));
 
         List<PublishedIndex> indexes =
                 DependencyExports.read(List.of(archive, archive, directory.resolve("other/../docs.jar")));
@@ -129,16 +127,16 @@ class DependencyExportsTest {
 
     @Test
     void ignoresTheIndexAProcessorHasNotPromotedYet() throws IOException {
-        Path classes = ProducerJars.published(directory.resolve("classes"), "pending-exports.json",
-                index(ToolVersion.current(), "io.github.graphmaquina:pending:main"));
+        Path classes = ProducerJars.published(Folder.CLASSES.in(directory), OutputFile.PENDING_INDEX,
+                index(ToolVersion.current(), new CompilationId("io.github.graphmaquina:pending:main")));
 
         assertEquals(List.of(), DependencyExports.read(List.of(classes)));
     }
 
     @Test
     void refusesAnIndexWrittenByAnotherToolVersion() throws IOException {
-        Path classes = ProducerJars.published(directory.resolve("classes"), "exports.json",
-                index(new ToolVersion("0.0.1-OTHER"), "io.github.graphmaquina:old:main"));
+        Path classes = ProducerJars.published(Folder.CLASSES.in(directory), OutputFile.PUBLISHED_INDEX,
+                index(new ToolVersion("0.0.1-OTHER"), new CompilationId("io.github.graphmaquina:old:main")));
 
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> DependencyExports.read(List.of(classes)));
@@ -150,33 +148,29 @@ class DependencyExportsTest {
 
     @Test
     void refusesAnIndexOfAnotherSchema() throws IOException {
-        Path classes = Files.createDirectories(directory.resolve("classes/META-INF/graphmaquina"));
-        Files.writeString(classes.resolve("exports.json"),
-                "{\"schemaVersion\": 99, \"toolVersion\": \"" + ToolVersion.current()
-                    + "\", \"compilationId\": \"x\", \"model\": {\"graphs\": [], \"symbols\": []},"
-                    + " \"annotationTypes\": []}\n", StandardCharsets.UTF_8);
+        writeIndex("{\"schemaVersion\": 99, \"toolVersion\": \"" + ToolVersion.current()
+                + "\", \"compilationId\": \"x\", \"model\": {\"graphs\": [], \"symbols\": []},"
+                + " \"annotationTypes\": []}\n", StandardCharsets.UTF_8);
 
         CodegenException failure = assertThrows(CodegenException.class,
-                () -> DependencyExports.read(List.of(directory.resolve("classes"))));
+                () -> DependencyExports.read(List.of(Folder.CLASSES.in(directory))));
 
         assertEquals(DiagnosticCode.SG602, failure.code());
-        assertTrue(failure.getMessage().contains(directory.resolve("classes").toString()),
+        assertTrue(failure.getMessage().contains(Folder.CLASSES.in(directory).toString()),
                 failure.getMessage());
     }
 
     /** A truncated index is reported against the classpath entry that carries it, which is what a user can fix. */
     @Test
     void namesTheEntryWhoseIndexIsNotWellFormedJson() throws IOException {
-        Path metadata = Files.createDirectories(directory.resolve("classes/META-INF/graphmaquina"));
-        Files.writeString(metadata.resolve("exports.json"),
-                "{\"schemaVersion\": 2, \"toolVersion\": \"" + ToolVersion.current(), StandardCharsets.UTF_8);
+        writeIndex(ProducerJars.TRUNCATED_INDEX, StandardCharsets.UTF_8);
 
         CodegenException failure = assertThrows(CodegenException.class,
-                () -> DependencyExports.read(List.of(directory.resolve("classes"))));
+                () -> DependencyExports.read(List.of(Folder.CLASSES.in(directory))));
 
         assertEquals(DiagnosticCode.SG602, failure.code());
         assertTrue(failure.getMessage().startsWith("the StateGraph export index published by "
-                + directory.resolve("classes") + " cannot be read: malformed JSON in "), failure.getMessage());
+                + Folder.CLASSES.in(directory) + " cannot be read: malformed JSON in "), failure.getMessage());
     }
 
     /**
@@ -185,18 +179,15 @@ class DependencyExportsTest {
      */
     @Test
     void namesTheEntryWhoseIndexHoldsAnUnpairedSurrogate() throws IOException {
-        Path metadata = Files.createDirectories(directory.resolve("classes/META-INF/graphmaquina"));
-        Files.writeString(metadata.resolve("exports.json"), "{\"schemaVersion\": 2, \"toolVersion\": \""
-                + ToolVersion.current() + "\", \"compilationId\": \"other:lib:main\", \"model\": {\"graphs\": [],"
-                + " \"symbols\": []}, \"annotationTypes\": [\"lib.Orders\\ud800.Transition\"]}",
+        writeIndex(ProducerJars.UNPAIRED_SURROGATE_INDEX,
                 StandardCharsets.US_ASCII);
 
         CodegenException failure = assertThrows(CodegenException.class,
-                () -> DependencyExports.read(List.of(directory.resolve("classes"))));
+                () -> DependencyExports.read(List.of(Folder.CLASSES.in(directory))));
 
         assertEquals(DiagnosticCode.SG602, failure.code());
-        assertEquals("the StateGraph export index published by " + directory.resolve("classes") + " cannot be read:"
-                + " malformed JSON in " + metadata.resolve("exports.json") + ": an unpaired surrogate \\ud800 at path"
+        assertEquals("the StateGraph export index published by " + Folder.CLASSES.in(directory) + " cannot be read:"
+                + " malformed JSON in " + index() + ": an unpaired surrogate \\ud800 at path"
                 + " $.annotationTypes[0]", failure.getMessage());
     }
 
@@ -210,19 +201,25 @@ class DependencyExportsTest {
         assertTrue(failure.getMessage().contains(archive.toString()), failure.getMessage());
     }
 
-    /** An index of {@code compilationId} that describes the machine {@code facade}. */
-    private static ExportIndex describing(String compilationId, String facade) {
-        String name = facade.substring(facade.lastIndexOf('.') + 1);
-        GraphDescriptor graph = new GraphDescriptor(new TypeName(facade), new PackageName("fx"),
-                new RenderedType("fx.Document"), new TypeName("fx." + name + "Status"), List.of(new StateName("DRAFT")),
-                new TypeName("fx." + name + "Event"), List.of(new TransitionName("PUBLISH")), List.of(),
-                new SourceLocation(new SourcePath("src/fx/" + name + ".java"), 1, 1));
-        return new ExportIndex(2, ToolVersion.current(), new CompilationId(compilationId),
-                new GenerationModel(List.of(graph), List.of()), List.of(new TypeName(facade + "Graph.Transition")));
+    /** A jar that publishes an index of {@link #ALPHA}. */
+    private Path archiveOfAlpha() throws IOException {
+        return ProducerJars.archived(directory.resolve("alpha.jar"), OutputFile.PUBLISHED_INDEX,
+                index(ToolVersion.current(), ALPHA));
     }
 
-    private static ExportIndex index(ToolVersion toolVersion, String compilationId) {
-        return new ExportIndex(2, toolVersion, new CompilationId(compilationId), EMPTY,
-                List.of(new TypeName("fx.OrdersGraph.Transition")));
+    /** The published index of the class output of the tests. */
+    private Path index() {
+        return OutputFile.PUBLISHED_INDEX.in(Folder.CLASSES.in(directory));
+    }
+
+    /** Writes {@code text} as {@link #index()}, though it is no index the tool would write. */
+    private void writeIndex(String text, Charset encoding) throws IOException {
+        Files.createDirectories(index().getParent());
+        Files.writeString(index(), text, encoding);
+    }
+
+    private static ExportIndex index(ToolVersion toolVersion, CompilationId compilation) {
+        return new ExportIndex(2, toolVersion, compilation, EMPTY,
+                List.of(Fx.ORDERS_TRANSITION));
     }
 }

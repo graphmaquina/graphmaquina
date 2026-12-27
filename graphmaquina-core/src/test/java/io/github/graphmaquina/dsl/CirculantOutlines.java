@@ -1,11 +1,13 @@
 package io.github.graphmaquina.dsl;
 
-import io.github.graphmaquina.api.TransitionKind;
+import io.github.graphmaquina.name.MachineName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 /**
  * The large circulant outlines of the validator tests: {@code vertices} states in a ring, each leaving through
@@ -23,35 +25,28 @@ final class CirculantOutlines {
      * {@code allowed}, none otherwise.
      */
     static MachineOutline of(int vertices, int degree, boolean allowed) {
-        List<String> states = stateNames(vertices);
-        List<String> catalog = stepNames(degree);
+        List<StateName> states = IntStream.range(0, vertices).mapToObj(CirculantOutlines::state).toList();
+        List<TransitionName> catalog = IntStream.rangeClosed(1, degree).mapToObj(CirculantOutlines::step).toList();
         List<TransitionOutline> transitions = new ArrayList<>();
         List<PolicyOutline> policies = new ArrayList<>();
         for (int from = 0; from < vertices; from++) {
             for (int offset = 1; offset <= degree; offset++) {
-                transitions.add(NamedOutlines.edge("s" + from, "step" + offset, "s" + ((from + offset) % vertices),
-                        TransitionKind.MOVE, Optional.empty()));
+                transitions.add(OutlineParts.move(state(from), step(offset), state((from + offset) % vertices)));
             }
-            policies.add(NamedOutlines.policy("s" + from, "no edge with that identifier leaves s" + from, Map.of()));
+            policies.add(new PolicyOutline(state(from), "no edge with that identifier leaves s" + from, Map.of()));
         }
-        Set<String> cycleAllowed = allowed ? Set.copyOf(states) : Set.of();
-        return NamedOutlines.machine("circulant", states, catalog, "s0", Set.of(), cycleAllowed, transitions, policies,
-                List.of());
+        Set<StateName> cycleAllowed = allowed ? Set.copyOf(states) : Set.of();
+        return new MachineOutline(new MachineName("circulant"), states, catalog, state(0), Set.of(), cycleAllowed,
+                transitions, policies, List.of());
     }
 
-    private static List<String> stateNames(int vertices) {
-        List<String> states = new ArrayList<>();
-        for (int i = 0; i < vertices; i++) {
-            states.add("s" + i);
-        }
-        return states;
+    /** The state {@code s<index>}. */
+    static StateName state(int index) {
+        return new StateName("s" + index);
     }
 
-    private static List<String> stepNames(int degree) {
-        List<String> catalog = new ArrayList<>();
-        for (int offset = 1; offset <= degree; offset++) {
-            catalog.add("step" + offset);
-        }
-        return catalog;
+    /** The identifier {@code step<offset>}, which leads {@code offset} states ahead. */
+    private static TransitionName step(int offset) {
+        return new TransitionName("step" + offset);
     }
 }

@@ -30,17 +30,20 @@ import java.util.TreeSet;
  */
 final class PlexusScanner {
 
+    /** Directories of version control that {@link #DEFAULTEXCLUDES} leaves out, which the tests put in a tree. */
+    static final List<String> VERSION_CONTROL = List.of("CVS", "SCCS", ".svn", ".git", ".hg", ".bzr");
+
     /** {@code SelectorUtils.REGEX_HANDLER_PREFIX}. */
-    private static final String REGEX_HANDLER_PREFIX = "%regex[";
+    static final String REGEX_HANDLER_PREFIX = "%regex[";
 
     /** {@code SelectorUtils.ANT_HANDLER_PREFIX}. */
-    private static final String ANT_HANDLER_PREFIX = "%ant[";
+    static final String ANT_HANDLER_PREFIX = "%ant[";
 
     /** {@code SelectorUtils.PATTERN_HANDLER_SUFFIX}. */
     private static final String PATTERN_HANDLER_SUFFIX = "]";
 
     /** {@code AbstractScanner.DEFAULTEXCLUDES}, in its order. */
-    private static final List<String> DEFAULTEXCLUDES = List.of("**/*~", "**/#*#", "**/.#*", "**/%*%", "**/._*",
+    static final List<String> DEFAULTEXCLUDES = List.of("**/*~", "**/#*#", "**/.#*", "**/%*%", "**/._*",
             "**/CVS", "**/CVS/**", "**/.cvsignore", "**/RCS", "**/RCS/**", "**/SCCS", "**/SCCS/**", "**/vssver.scc",
             "**/project.pj", "**/.svn", "**/.svn/**", "**/.arch-ids", "**/.arch-ids/**", "**/.bzr", "**/.bzr/**",
             "**/.MySCMServerInfo", "**/.DS_Store", "**/.metadata", "**/.metadata/**", "**/.hg", "**/.hg/**",

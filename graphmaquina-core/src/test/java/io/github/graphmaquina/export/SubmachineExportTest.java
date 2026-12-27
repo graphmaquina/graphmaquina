@@ -5,22 +5,33 @@ import static io.github.graphmaquina.export.GraphvizExporterTest.DASHED;
 import static io.github.graphmaquina.export.GraphvizExporterTest.INITIAL;
 import static io.github.graphmaquina.export.GraphvizExporterTest.NOTE;
 import static io.github.graphmaquina.export.GraphvizExporterTest.TERMINAL;
+import static io.github.graphmaquina.export.NamedViews.CHILD;
+import static io.github.graphmaquina.export.NamedViews.DONE;
+import static io.github.graphmaquina.export.NamedViews.GRAPH;
+import static io.github.graphmaquina.export.NamedViews.NEXT;
+import static io.github.graphmaquina.export.NamedViews.move;
+import static io.github.graphmaquina.fixtures.LetterEdges.GO;
+import static io.github.graphmaquina.fixtures.Letters.A;
+import static io.github.graphmaquina.fixtures.Letters.B;
+import static io.github.graphmaquina.fixtures.Letters.C;
+import static io.github.graphmaquina.fixtures.Letters.Z;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.fixtures.Billing;
+import io.github.graphmaquina.fixtures.Billing.BookingStatus;
+import io.github.graphmaquina.fixtures.Billing.BookingTransition;
+import io.github.graphmaquina.fixtures.Billing.PaymentStatus;
+import io.github.graphmaquina.fixtures.Billing.PaymentTransition;
+import io.github.graphmaquina.fixtures.Billing.RiskStatus;
 import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -33,16 +44,9 @@ import org.junit.jupiter.api.Test;
  */
 class SubmachineExportTest {
 
-    private static String golden(String name) throws IOException {
-        try (InputStream in = SubmachineExportTest.class.getResourceAsStream("/golden/" + name)) {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        }
-    }
-
-    private static TransitionView move(String from, String transition, String to) {
-        return NamedViews.edge(from, transition, to, TransitionKind.MOVE, Optional.empty(), List.of(), false,
-                Optional.empty(), Optional.empty());
-    }
+    /** The states of the child that this test builds by hand. */
+    private static final StateName X = new StateName("X");
+    private static final StateName Y = new StateName("Y");
 
     /**
      * The payment graph with its risk check: AUTHORIZING, its initial state, is a cluster. The initial arrow points
@@ -51,7 +55,7 @@ class SubmachineExportTest {
      */
     @Test
     void oneBoundNodeMatchesGolden() throws IOException {
-        assertEquals(golden("submachine-one-node.dot"),
+        assertEquals(Golden.SUBMACHINE_ONE_NODE.read(),
                 GraphvizExporter.render(GraphView.of(Billing.withRiskCheck().payments)));
     }
 
@@ -62,7 +66,7 @@ class SubmachineExportTest {
      */
     @Test
     void twoNodesBoundToTheSameChildMatchGolden() throws IOException {
-        assertEquals(golden("submachine-shared-child.dot"),
+        assertEquals(Golden.SUBMACHINE_SHARED_CHILD.read(),
                 GraphvizExporter.render(GraphView.of(new Billing().bookings)));
     }
 
@@ -73,7 +77,7 @@ class SubmachineExportTest {
      */
     @Test
     void twoLevelsOfNestingMatchGolden() throws IOException {
-        assertEquals(golden("submachine-nested.dot"),
+        assertEquals(Golden.SUBMACHINE_NESTED.read(),
                 GraphvizExporter.render(GraphView.of(Billing.withRiskCheck().bookings)));
     }
 
@@ -85,51 +89,55 @@ class SubmachineExportTest {
     void theViewHoldsEachBindingWithTheViewOfItsChild() {
         Billing billing = Billing.withRiskCheck();
         GraphView view = GraphView.of(billing.bookings);
-        assertEquals(NamedViews.states(List.of("DEPOSIT", "BALANCE")),
+        assertEquals(List.of(StateName.of(BookingStatus.DEPOSIT), StateName.of(BookingStatus.BALANCE)),
                 view.submachines().stream().map(SubmachineView::state).toList());
         SubmachineView deposit = view.submachines().get(0);
         assertEquals(GraphView.of(billing.payments), deposit.child());
-        assertEquals(NamedViews.states(List.of("CAPTURED", "DECLINED", "VOIDED")),
-                List.copyOf(deposit.exits().keySet()));
-        assertEquals(NamedViews.exits(Map.of("CAPTURED", "DEPOSIT_PAID", "DECLINED", "PAYMENT_FAILED", "VOIDED",
-                "PAYMENT_FAILED")), deposit.exits());
+        StateName captured = StateName.of(PaymentStatus.CAPTURED);
+        StateName declined = StateName.of(PaymentStatus.DECLINED);
+        StateName voided = StateName.of(PaymentStatus.VOIDED);
+        TransitionName paymentFailed = TransitionName.of(BookingTransition.PAYMENT_FAILED);
+        assertEquals(List.of(captured, declined, voided), List.copyOf(deposit.exits().keySet()));
+        assertEquals(Map.of(captured, TransitionName.of(BookingTransition.DEPOSIT_PAID), declined, paymentFailed,
+                voided, paymentFailed), deposit.exits());
         SubmachineView risk = deposit.child().submachines().get(0);
-        assertEquals(new StateName("AUTHORIZING"), risk.state());
+        assertEquals(StateName.of(PaymentStatus.AUTHORIZING), risk.state());
         assertEquals(new MachineName("Payment/RiskStatus"), risk.child().name());
-        assertEquals(NamedViews.exits(Map.of("CLEARED", "HOLD", "FLAGGED", "DECLINE")), risk.exits());
+        assertEquals(Map.of(StateName.of(RiskStatus.CLEARED), TransitionName.of(PaymentTransition.HOLD),
+                StateName.of(RiskStatus.FLAGGED), TransitionName.of(PaymentTransition.DECLINE)), risk.exits());
         assertEquals(List.of(), risk.child().submachines());
     }
 
     /** A view built without sub-machines, by the constructor that leaves them out, has none. */
     @Test
     void theConstructorWithoutSubmachinesLeavesThemOut() {
-        GraphView view = NamedViews.graph("X", "A", Set.of("B"), List.of("A", "B"), List.of(move("A", "GO", "B")),
-                List.of(), List.of());
+        GraphView view = new GraphView(GRAPH, A, Set.of(B), List.of(A, B), List.of(move(A, GO, B)), List.of(),
+                List.of());
         assertEquals(List.of(), view.submachines());
     }
 
     /** A sub-machine view copies its exits in their order, keeps them unmodifiable, and refuses null names. */
     @Test
     void aSubmachineViewCopiesItsExitsAndRefusesNulls() {
-        GraphView child = NamedViews.graph("C", "X", Set.of("Y", "Z"), List.of("X", "Y", "Z"), List.of(), List.of(),
-                List.of());
-        StateName unmapped = new StateName("X");
+        GraphView child = new GraphView(new MachineName("C"), X, Set.of(Y, Z), List.of(X, Y, Z), List.of(),
+                List.of(), List.of());
+        TransitionName early = new TransitionName("EARLY");
         TransitionName never = new TransitionName("NEVER");
         Map<StateName, TransitionName> exits = new LinkedHashMap<>();
-        exits.put(new StateName("Z"), new TransitionName("LATE"));
-        exits.put(new StateName("Y"), new TransitionName("EARLY"));
-        SubmachineView view = new SubmachineView(new StateName("A"), child, exits);
-        exits.put(unmapped, never);
-        assertEquals(NamedViews.states(List.of("Z", "Y")), List.copyOf(view.exits().keySet()));
-        assertThrows(UnsupportedOperationException.class, () -> view.exits().put(unmapped, never));
-        Map<String, String> nullTerminal = new HashMap<>();
-        nullTerminal.put(null, "EARLY");
+        exits.put(Z, new TransitionName("LATE"));
+        exits.put(Y, early);
+        SubmachineView view = new SubmachineView(A, child, exits);
+        exits.put(X, never);
+        assertEquals(List.of(Z, Y), List.copyOf(view.exits().keySet()));
+        assertThrows(UnsupportedOperationException.class, () -> view.exits().put(X, never));
+        Map<StateName, TransitionName> nullTerminal = new HashMap<>();
+        nullTerminal.put(null, early);
         assertEquals("terminal", assertThrows(NullPointerException.class,
-                () -> NamedViews.submachine("A", child, nullTerminal)).getMessage());
-        Map<String, String> nullExit = new HashMap<>();
-        nullExit.put("Y", null);
+                () -> new SubmachineView(A, child, nullTerminal)).getMessage());
+        Map<StateName, TransitionName> nullExit = new HashMap<>();
+        nullExit.put(Y, null);
         assertEquals("exit", assertThrows(NullPointerException.class,
-                () -> NamedViews.submachine("A", child, nullExit)).getMessage());
+                () -> new SubmachineView(A, child, nullExit)).getMessage());
     }
 
     /**
@@ -140,15 +148,17 @@ class SubmachineExportTest {
      */
     @Test
     void anchorsWatchesAndArrowsWithinOneClusterFollowTheirRules() {
-        GraphView child = NamedViews.graph("Child/ChildStatus", "X", Set.of("Y"), List.of("X", "Y"),
-                List.of(move("X", "GO", "Y")), List.of(), List.of());
-        GraphView view = NamedViews.graph("Parent/ParentStatus", "A", Set.of("C"), List.of("A", "B", "C"),
-                List.of(move("A", "AGAIN", "A"), move("A", "NEXT", "B"), move("B", "DONE", "C")),
-                List.of(NamedViews.policy("A", "a waits for its child", Map.of())),
-                List.of(NamedViews.watch("A", GraphvizExporterTest.Peer.class, List.of())),
-                List.of(NamedViews.submachine("A", child, Map.of("Y", "AGAIN")),
-                        NamedViews.submachine("B", child, Map.of("Y", "DONE"))));
-        assertEquals(GraphvizExporterTest.defaults("Parent/ParentStatus")
+        MachineName parent = new MachineName("Parent/ParentStatus");
+        TransitionName again = new TransitionName("AGAIN");
+        GraphView child = new GraphView(CHILD, X, Set.of(Y), List.of(X, Y), List.of(move(X, GO, Y)), List.of(),
+                List.of());
+        GraphView view = new GraphView(parent, A, Set.of(C), List.of(A, B, C),
+                List.of(move(A, again, A), move(A, NEXT, B), move(B, DONE, C)),
+                List.of(new PolicyView(A, "a waits for its child", Map.of())),
+                List.of(new WatchView(A, GraphvizExporterTest.Peer.class, List.of())),
+                List.of(new SubmachineView(A, child, Map.of(Y, again)),
+                        new SubmachineView(B, child, Map.of(Y, DONE))));
+        assertEquals(GraphvizExporterTest.defaults(parent)
                 + "    compound=true;\n"
                 + "    " + INITIAL + "\n"
                 + "    n2 [label=\"C\"" + TERMINAL + "];\n"

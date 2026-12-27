@@ -13,9 +13,6 @@ import java.nio.file.Path;
  */
 record SettingValue(@NonNull String value) {
 
-    /** What every expression Maven evaluates starts with. */
-    private static final String EXPRESSION_PREFIX = "${";
-
     /** Whether Maven reads this value as {@code true} for a {@code boolean} parameter. */
     boolean isTrue() {
         return Boolean.parseBoolean(value);
@@ -23,7 +20,7 @@ record SettingValue(@NonNull String value) {
 
     /** Whether this value holds an expression, such as {@code ${project.basedir}}. */
     boolean holdsExpression() {
-        return value.contains(EXPRESSION_PREFIX);
+        return value.contains("${");
     }
 
     /** The path this value names, where the setting names a file or a directory. */

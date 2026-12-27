@@ -17,8 +17,6 @@ import lombok.NonNull;
  */
 public record CascadeStep(@NonNull MachineKey<?, ?, ?> key, @NonNull Optional<String> identityText) {
 
-    private static final String ROUTE_SEPARATOR = " → ";
-
     /** {@code key#identity}, or the machine key alone when there is no identity. */
     @Override
     public String toString() {
@@ -27,6 +25,6 @@ public record CascadeStep(@NonNull MachineKey<?, ?, ?> key, @NonNull Optional<St
 
     /** The steps of {@code route} in order, as the messages of the aborts print them. */
     static String joinRoute(List<CascadeStep> route) {
-        return route.stream().map(CascadeStep::toString).collect(Collectors.joining(ROUTE_SEPARATOR));
+        return route.stream().map(CascadeStep::toString).collect(Collectors.joining(" → "));
     }
 }

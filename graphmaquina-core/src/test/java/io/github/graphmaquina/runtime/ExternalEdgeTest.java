@@ -1,5 +1,7 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocReasons.PUBLICATION_ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -8,6 +10,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.ARCHIVED_IS_TERMINAL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -16,7 +19,6 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.StateMachine;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocMachines;
 import io.github.graphmaquina.fixtures.DocStatus;
@@ -30,13 +32,8 @@ import org.junit.jupiter.api.Test;
  */
 class ExternalEdgeTest {
 
-    private static final String PUBLISHED_POLICY = "the archive retires a publication";
-
     private static GraphDefinition<Doc, DocStatus, DocTransition> graph() {
-        return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, PUBLISHED_POLICY)
+        return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).external().endTransition()
@@ -53,13 +50,13 @@ class ExternalEdgeTest {
     @Test
     void executeOfAnExternalEdgeIsNoTransition() {
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(graph()).of(DOCS);
-        Doc doc = new Doc("1", PUBLISHED);
+        Doc doc = new Doc(1, PUBLISHED);
 
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
                 machine.execute(doc, ARCHIVE).asRejected().orElseThrow();
 
         assertEquals(RejectionKind.NO_TRANSITION, rejected.kind());
-        assertEquals(PUBLISHED_POLICY, rejected.reason());
+        assertEquals(PUBLICATION_ARCHIVED, rejected.reason());
         assertEquals(PUBLISHED, doc.status());
     }
 
@@ -68,10 +65,10 @@ class ExternalEdgeTest {
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(graph()).of(DOCS);
 
         Eligibility.Ineligible<Doc, DocStatus, DocTransition> refused =
-                machine.eligibility(new Doc("1", PUBLISHED), ARCHIVE).asIneligible().orElseThrow();
+                machine.eligibility(new Doc(1, PUBLISHED), ARCHIVE).asIneligible().orElseThrow();
 
         assertEquals(RejectionKind.NO_TRANSITION, refused.kind());
-        assertEquals(PUBLISHED_POLICY, refused.reason());
+        assertEquals(PUBLICATION_ARCHIVED, refused.reason());
     }
 
     @Test
@@ -79,8 +76,8 @@ class ExternalEdgeTest {
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(graph()).of(DOCS);
 
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
-                machine.execute(new Doc("1", ARCHIVED), SUBMIT).asRejected().orElseThrow();
+                machine.execute(new Doc(1, ARCHIVED), SUBMIT).asRejected().orElseThrow();
 
-        assertEquals("terminal state ARCHIVED accepts no transitions", rejected.reason());
+        assertEquals(ARCHIVED_IS_TERMINAL, rejected.reason());
     }
 }

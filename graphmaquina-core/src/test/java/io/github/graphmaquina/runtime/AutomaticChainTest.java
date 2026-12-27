@@ -15,6 +15,7 @@ import static io.github.graphmaquina.fixtures.AccountTransition.TOUCH;
 import static io.github.graphmaquina.fixtures.Keys.ACCOUNTS;
 import static io.github.graphmaquina.fixtures.LogLines.lines;
 import static io.github.graphmaquina.fixtures.StepTexts.described;
+import static io.github.graphmaquina.runtime.GivenReasons.ADDRESS_UNVERIFIABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -28,6 +29,7 @@ import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
+import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
@@ -36,7 +38,9 @@ import io.github.graphmaquina.fixtures.AccountGraphs.AddressFailures;
 import io.github.graphmaquina.fixtures.AccountGraphs.AddressVerifier;
 import io.github.graphmaquina.fixtures.AccountStatus;
 import io.github.graphmaquina.fixtures.AccountTransition;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.name.HookName;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -53,6 +57,9 @@ import org.junit.jupiter.api.Test;
  * call lists those attempts in {@code automaticSteps()}. The onboarding of the account fixture shows each stop.
  */
 class AutomaticChainTest {
+
+    private static final String OPEN_TASK_POLICY = "an open task is finished";
+    private static final String BLOCKED_TASK_POLICY = "a blocked task is escalated";
 
     /** States of a parcel: once labelled, it awaits its receipt, then it is released and shipped. */
     enum ParcelStatus { PACKED, LABELLED, AWAITING, RELEASED, SHIPPED }
@@ -77,11 +84,15 @@ class AutomaticChainTest {
 
     /** A task: an id and its status. */
     @Getter(AccessLevel.PACKAGE)
-    @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Task {
 
         private final String id;
         private TaskStatus status = TaskStatus.OPEN;
+
+        /** Identified by its number, which the id writes after {@code t}. */
+        Task(int number) {
+            this.id = "t" + number;
+        }
 
         void setStatus(TaskStatus status) { this.status = status; }
     }
@@ -143,7 +154,7 @@ class AutomaticChainTest {
 
     /** An account in {@code status} whose personal info is complete and whose address is complete or not. */
     private static Account account(AccountStatus status, boolean addressComplete) {
-        Account account = new Account("a1", status);
+        Account account = new Account(1, status);
         account.setInfoComplete(true);
         account.setAddressComplete(addressComplete);
         return account;
@@ -215,7 +226,7 @@ class AutomaticChainTest {
     @Test
     void aRoutedFailureCommitStartsNoChainForThatEntity() {
         verifier.behaviour = (Account target) ->
-                ActionOutcome.failed(AddressFailures.Unverifiable.class, "address cannot be verified");
+                ActionOutcome.failed(AddressFailures.Unverifiable.class, ADDRESS_UNVERIFIABLE);
         Account account = account(NEW, true);
         Outcome<Account, AccountStatus, AccountTransition> outcome = accounts.execute(account, SET_PASSWORD);
         assertEquals(List.of("Done APPLIED COMPLETE_INFO INFO_SET", "Done FAILURE_ROUTED COMPLETE_ADDRESS FLAGGED"),
@@ -228,7 +239,7 @@ class AutomaticChainTest {
     void aContinuingRouteChainsFromTheRecoveryState() {
         AddressVerifier unverifiable = new AddressVerifier();
         unverifiable.behaviour = (Account target) ->
-                ActionOutcome.failed(AddressFailures.Unverifiable.class, "address cannot be verified");
+                ActionOutcome.failed(AddressFailures.Unverifiable.class, ADDRESS_UNVERIFIABLE);
         Account account = account(NEW, true);
         Outcome<Account, AccountStatus, AccountTransition> outcome =
                 machine(onboardingContinuing(unverifiable)).execute(account, SET_PASSWORD);
@@ -245,7 +256,7 @@ class AutomaticChainTest {
     void anApplicationCallFailedByAContinuingRouteChainsFromTheRecoveryState() {
         AddressVerifier unverifiable = new AddressVerifier();
         unverifiable.behaviour = (Account target) ->
-                ActionOutcome.failed(AddressFailures.Unverifiable.class, "address cannot be verified");
+                ActionOutcome.failed(AddressFailures.Unverifiable.class, ADDRESS_UNVERIFIABLE);
         Account account = account(INFO_SET, true);
         Outcome<Account, AccountStatus, AccountTransition> outcome =
                 machine(onboardingContinuing(unverifiable)).advance(account);
@@ -263,10 +274,10 @@ class AutomaticChainTest {
     void aManualEdgeFailedByAContinuingRouteChainsFromTheRecoveryState() {
         GraphDefinition<Task, TaskStatus, TaskTransition> tasks = StateGraph.define(TASKS)
                 .initial(TaskStatus.OPEN).terminal(TaskStatus.DONE).terminal(TaskStatus.ESCALATED)
-                .statePolicy(TaskStatus.OPEN, "an open task is finished")
-                .statePolicy(TaskStatus.BLOCKED, "a blocked task is escalated")
+                .statePolicy(TaskStatus.OPEN, OPEN_TASK_POLICY)
+                .statePolicy(TaskStatus.BLOCKED, BLOCKED_TASK_POLICY)
                 .transition(TaskTransition.FINISH, TaskStatus.OPEN, TaskStatus.DONE)
-                    .action("finish", (TransitionContext<Task, TaskStatus, TaskTransition> ctx) ->
+                    .action(CallbackNames.FINISH, (TransitionContext<Task, TaskStatus, TaskTransition> ctx) ->
                             ActionOutcome.failed("the task is blocked"))
                     .onFailureAndContinue(TaskTransition.BLOCK)
                     .endTransition()
@@ -274,7 +285,7 @@ class AutomaticChainTest {
                 .transition(TaskTransition.ESCALATE, TaskStatus.BLOCKED, TaskStatus.ESCALATED).automatic()
                     .endTransition()
                 .build();
-        Task task = new Task("t1");
+        Task task = new Task(1);
         Outcome<Task, TaskStatus, TaskTransition> outcome = StateMachines.from(tasks)
                 .state(Task::status, Task::setStatus).identity(Task::id).build()
                 .execute(task, TaskTransition.FINISH);
@@ -291,10 +302,10 @@ class AutomaticChainTest {
     private StateMachine<Task, TaskStatus, TaskTransition> counted(Calls calls) {
         GraphDefinition<Task, TaskStatus, TaskTransition> tasks = StateGraph.define(TASKS)
                 .initial(TaskStatus.OPEN).terminal(TaskStatus.DONE).terminal(TaskStatus.ESCALATED)
-                .statePolicy(TaskStatus.OPEN, "an open task is finished")
-                .statePolicy(TaskStatus.BLOCKED, "a blocked task is escalated")
+                .statePolicy(TaskStatus.OPEN, OPEN_TASK_POLICY)
+                .statePolicy(TaskStatus.BLOCKED, BLOCKED_TASK_POLICY)
                 .transition(TaskTransition.FINISH, TaskStatus.OPEN, TaskStatus.DONE)
-                    .afterCommit("finished", (Task task) -> onFinish.accept(task)).endTransition()
+                    .afterCommit(new HookName("finished"), (Task task) -> onFinish.accept(task)).endTransition()
                 .transition(TaskTransition.BLOCK, TaskStatus.OPEN, TaskStatus.BLOCKED).endTransition()
                 .transition(TaskTransition.ESCALATE, TaskStatus.BLOCKED, TaskStatus.ESCALATED).automatic()
                     .endTransition()
@@ -317,8 +328,8 @@ class AutomaticChainTest {
     void aStateWithoutAutomaticEdgesComparesNoIdentity() {
         Calls calls = new Calls();
         StateMachine<Task, TaskStatus, TaskTransition> tasks = counted(calls);
-        Task first = new Task("t1");
-        Task second = new Task("t2");
+        Task first = new Task(1);
+        Task second = new Task(2);
         onFinish = (Task task) -> {
             if (task == first) {
                 tasks.execute(second, TaskTransition.FINISH);
@@ -380,12 +391,12 @@ class AutomaticChainTest {
         try (MachineRegistry registry = observed(verifier, recorder)) {
             registry.of(ACCOUNTS).execute(account(NEW, false), SET_PASSWORD);
         }
-        assertEquals(List.of("started Account/AccountStatus SET_PASSWORD",
-                "started Account/AccountStatus advance (automatic step)",
-                "completed Account/AccountStatus advance (automatic step) APPLIED",
-                "started Account/AccountStatus advance (automatic step)",
-                "completed Account/AccountStatus advance (automatic step) IGNORED",
-                "completed Account/AccountStatus SET_PASSWORD APPLIED"), recorder.events);
+        AskedCall password = AskedCall.execute(ACCOUNTS, SET_PASSWORD);
+        AskedCall step = AskedCall.automaticStep(ACCOUNTS);
+        assertEquals(List.of(password.started(),
+                step.started(), step.completed(OutcomeStatus.APPLIED),
+                step.started(), step.completed(OutcomeStatus.IGNORED),
+                password.completed(OutcomeStatus.APPLIED)), recorder.events);
         MachineCall attempt = recorder.calls.get(1);
         assertEquals(List.of(CallRequest.ADVANCE, CallOrigin.AUTOMATIC_STEP, Optional.empty()),
                 List.of(attempt.request(), attempt.origin(), attempt.transition()));

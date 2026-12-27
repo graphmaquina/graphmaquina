@@ -1,24 +1,19 @@
 package io.github.graphmaquina.maven;
 
-import lombok.RequiredArgsConstructor;
-
 import java.util.Optional;
 import java.util.stream.Stream;
 
 /** What javac does with the annotation processors, as {@code -proc:} and {@code <proc>} tell it. */
-@RequiredArgsConstructor
 enum ProcessingMode {
 
     /** Compiles without running any. */
-    NONE("none"),
+    NONE,
 
     /** Runs them and compiles nothing. */
-    ONLY("only"),
+    ONLY,
 
     /** Runs them and compiles. */
-    FULL("full");
-
-    private final String spelling;
+    FULL;
 
     /**
      * The mode {@code setting} names, in capitals or not, so that a mode is refused before anything is retired however
@@ -29,7 +24,13 @@ enum ProcessingMode {
      */
     static Optional<ProcessingMode> of(SettingValue setting) {
         return Stream.of(values())
-            .filter((ProcessingMode mode) -> mode.spelling.equalsIgnoreCase(setting.value()))
+            .filter((ProcessingMode mode) -> mode.toString().equalsIgnoreCase(setting.value()))
             .findFirst();
+    }
+
+    /** The mode as javac spells it. */
+    @Override
+    public String toString() {
+        return Spelling.kebabCase(this).toString();
     }
 }

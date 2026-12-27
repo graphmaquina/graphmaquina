@@ -1,16 +1,23 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.CallbackNames.REVIEWED;
+import static io.github.graphmaquina.fixtures.SharedTexts.BLANK_REASON;
+import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_ENTITY;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_KIND;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_TRANSITION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.name.GuardName;
+import java.util.EnumSet;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Contracts of the eligibility result: the invariants of the ineligible variant, which repeat those of a rejection,
@@ -24,47 +31,54 @@ class EligibilityTest {
     /** The transition identifiers of the fixture machine. */
     enum T { GO }
 
-    private static final String ENTITY = "e";
+
+    /** The reason of every rejection. */
+    private static final String NEEDS_REVIEW = "needs review";
 
     @Test
     void ineligibleRefusesABlankReason() {
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                 () -> new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, " ", RejectionKind.NO_TRANSITION,
                         Optional.empty()));
-        assertEquals("reason must not be blank", refused.getMessage());
+        assertEquals(BLANK_REASON, refused.getMessage());
     }
 
     @Test
     void aGuardRejectionNamesItsGuard() {
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                () -> new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, "needs review", RejectionKind.GUARD,
+                () -> new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, NEEDS_REVIEW, RejectionKind.GUARD,
                         Optional.empty()));
         assertEquals("a GUARD rejection names the guard that rejected", refused.getMessage());
     }
 
+    /** Every kind of rejection but the one that names a guard. */
+    static Set<RejectionKind> kindsWithoutAGuard() {
+        return EnumSet.complementOf(EnumSet.of(RejectionKind.GUARD));
+    }
+
     @ParameterizedTest
-    @EnumSource(value = RejectionKind.class, names = "GUARD", mode = EnumSource.Mode.EXCLUDE)
+    @MethodSource("kindsWithoutAGuard")
     void onlyAGuardRejectionCarriesAGuard(RejectionKind kind) {
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                () -> new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, "needs review", kind,
-                        Optional.of(new GuardName("reviewed"))));
+                () -> new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, NEEDS_REVIEW, kind,
+                        Optional.of(REVIEWED)));
         assertEquals("a " + kind + " rejection carries no guard", refused.getMessage());
     }
 
     @Test
     void aGuardRejectionKeepsTheGuardThatRejected() {
         Eligibility.Ineligible<String, S, T> ineligible =
-                new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, "needs review", RejectionKind.GUARD,
-                        Optional.of(new GuardName("reviewed")));
+                new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, NEEDS_REVIEW, RejectionKind.GUARD,
+                        Optional.of(REVIEWED));
         assertEquals(RejectionKind.GUARD, ineligible.kind());
-        assertEquals(Optional.of(new GuardName("reviewed")), ineligible.guard());
+        assertEquals(Optional.of(REVIEWED), ineligible.guard());
     }
 
     @ParameterizedTest
-    @EnumSource(value = RejectionKind.class, names = "GUARD", mode = EnumSource.Mode.EXCLUDE)
+    @MethodSource("kindsWithoutAGuard")
     void everyOtherKindIsIneligibleWithoutAGuard(RejectionKind kind) {
         Eligibility.Ineligible<String, S, T> ineligible =
-                new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, "needs review", kind, Optional.empty());
+                new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, NEEDS_REVIEW, kind, Optional.empty());
         assertEquals(kind, ineligible.kind());
         assertEquals(Optional.empty(), ineligible.guard());
     }
@@ -80,7 +94,7 @@ class EligibilityTest {
     @Test
     void ineligibleExplainsItsReason() {
         Eligibility.Ineligible<String, S, T> ineligible = ineligible();
-        assertEquals(Optional.of("needs review"), ineligible.explanation());
+        assertEquals(Optional.of(NEEDS_REVIEW), ineligible.explanation());
         assertFalse(ineligible.isEligible());
         assertSame(ineligible, ineligible.asIneligible().orElseThrow());
     }
@@ -106,38 +120,38 @@ class EligibilityTest {
 
     @Test
     void eligibleRefusesNullComponents() {
-        assertEquals("entity is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(NULL_ENTITY, assertThrows(NullPointerException.class,
                 () -> new Eligibility.Eligible<String, S, T>(null, S.OPEN, T.GO)).getMessage());
         assertEquals("from is marked non-null but is null", assertThrows(NullPointerException.class,
                 () -> new Eligibility.Eligible<String, S, T>(ENTITY, null, T.GO)).getMessage());
-        assertEquals("transition is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(NULL_TRANSITION, assertThrows(NullPointerException.class,
                 () -> new Eligibility.Eligible<String, S, T>(ENTITY, S.OPEN, null)).getMessage());
     }
 
     @Test
     void ineligibleRefusesNullComponents() {
-        assertEquals("entity is marked non-null but is null", assertThrows(NullPointerException.class,
-                () -> new Eligibility.Ineligible<String, S, T>(null, S.OPEN, T.GO, "needs review",
+        assertEquals(NULL_ENTITY, assertThrows(NullPointerException.class,
+                () -> new Eligibility.Ineligible<String, S, T>(null, S.OPEN, T.GO, NEEDS_REVIEW,
                         RejectionKind.NO_TRANSITION, Optional.empty())).getMessage());
         assertEquals("from is marked non-null but is null", assertThrows(NullPointerException.class,
-                () -> new Eligibility.Ineligible<String, S, T>(ENTITY, null, T.GO, "needs review",
+                () -> new Eligibility.Ineligible<String, S, T>(ENTITY, null, T.GO, NEEDS_REVIEW,
                         RejectionKind.NO_TRANSITION, Optional.empty())).getMessage());
-        assertEquals("transition is marked non-null but is null", assertThrows(NullPointerException.class,
-                () -> new Eligibility.Ineligible<String, S, T>(ENTITY, S.OPEN, null, "needs review",
+        assertEquals(NULL_TRANSITION, assertThrows(NullPointerException.class,
+                () -> new Eligibility.Ineligible<String, S, T>(ENTITY, S.OPEN, null, NEEDS_REVIEW,
                         RejectionKind.NO_TRANSITION, Optional.empty())).getMessage());
         assertEquals("reason is marked non-null but is null", assertThrows(NullPointerException.class,
                 () -> new Eligibility.Ineligible<String, S, T>(ENTITY, S.OPEN, T.GO, null,
                         RejectionKind.NO_TRANSITION, Optional.empty())).getMessage());
-        assertEquals("kind is marked non-null but is null", assertThrows(NullPointerException.class,
-                () -> new Eligibility.Ineligible<String, S, T>(ENTITY, S.OPEN, T.GO, "needs review", null,
+        assertEquals(NULL_KIND, assertThrows(NullPointerException.class,
+                () -> new Eligibility.Ineligible<String, S, T>(ENTITY, S.OPEN, T.GO, NEEDS_REVIEW, null,
                         Optional.empty())).getMessage());
         assertEquals("guard is marked non-null but is null", assertThrows(NullPointerException.class,
-                () -> new Eligibility.Ineligible<String, S, T>(ENTITY, S.OPEN, T.GO, "needs review",
+                () -> new Eligibility.Ineligible<String, S, T>(ENTITY, S.OPEN, T.GO, NEEDS_REVIEW,
                         RejectionKind.NO_TRANSITION, null)).getMessage());
     }
 
     private static Eligibility.Ineligible<String, S, T> ineligible() {
-        return new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, "needs review", RejectionKind.NO_TRANSITION,
+        return new Eligibility.Ineligible<>(ENTITY, S.OPEN, T.GO, NEEDS_REVIEW, RejectionKind.NO_TRANSITION,
                 Optional.empty());
     }
 }

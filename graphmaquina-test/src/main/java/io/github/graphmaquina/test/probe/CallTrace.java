@@ -3,8 +3,8 @@ package io.github.graphmaquina.test.probe;
 import io.github.graphmaquina.name.CallbackName;
 import io.github.graphmaquina.test.FixedProperty;
 import io.github.graphmaquina.test.GraphAssertionError;
-import io.github.graphmaquina.test.ViewContext;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.RootView;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.NonNull;
@@ -54,7 +54,7 @@ public final class CallTrace {
         List<CallbackName> expected = List.of(names);
         List<CallbackName> actual = events().stream().map(TraceEvent::name).toList();
         if (!expected.equals(actual)) {
-            Checks.fail(new ViewContext("call trace"), FixedProperty.NAMES, expected, actual);
+            Checks.fail(RootView.CALL_TRACE.context(), FixedProperty.NAMES, expected, actual);
         }
         return this;
     }

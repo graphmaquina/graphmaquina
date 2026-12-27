@@ -17,20 +17,11 @@ import lombok.NonNull;
  */
 public final class FailureTypes {
 
-    /** The shared suffix of the message that refuses a type as a failure kind. */
-    public static final String INVALID_KIND_SUFFIX = " is not a failure kind; a failure kind is a named final class"
-            + " or record that implements FailureKind and is not an interface, an enum, a local or anonymous class,"
-            + " or a Throwable";
-
     /** Which throwable types may be declared as expected failures, and why the others may not. */
     public static final String FORBIDDEN_THROWABLE_RULE = "only throwable types foreign to the library, and never"
             + " Throwable, Exception, RuntimeException, an Error or a CancellationException, which are never domain"
             + " failures, nor CompletionException or ExecutionException, which are unwrapped before matching:"
             + " declare the type of their cause";
-
-    /** What refuses, after its name, a throwable type that one edge declares twice as an expected failure. */
-    public static final String REPEATED_THROWABLE_SUFFIX = " is declared more than once across recover and failsOn; a"
-            + " throwable type selects a single route";
 
     private FailureTypes() { }
 
@@ -52,24 +43,36 @@ public final class FailureTypes {
 
     /** SG302: the guard propagates the type {@code typeText} names, which is forbidden. */
     public static String describeForbiddenPropagation(@NonNull GuardName guard, @NonNull String typeText) {
-        return "the guard " + guard + " propagates " + typeText + ", which it may not; " + FORBIDDEN_THROWABLE_RULE;
+        return Subject.of(guard) + " propagates " + typeText + ", which it may not; " + FORBIDDEN_THROWABLE_RULE;
     }
 
-    /** SG302: the recovery rule lists the type {@code typeText} names, which is forbidden. */
-    public static String describeForbiddenRecovery(@NonNull String kindText, @NonNull TransitionName transition,
-                                                   @NonNull String typeText) {
-        return describeRecovery(kindText, transition) + " does not allow " + typeText + "; "
+    /** SG302: the recovery rule lists the type {@code throwable} names, which is forbidden. */
+    public static String describeForbiddenRecovery(@NonNull FailureKindName kind, @NonNull TransitionName transition,
+                                                   @NonNull ThrowableName throwable) {
+        return describeRecovery(kind, transition) + " does not allow " + throwable + "; "
                 + FORBIDDEN_THROWABLE_RULE;
     }
 
     /** {@code recover(<kind>, <ID>)}, which names a recovery rule as the DSL declares it. */
-    public static String describeRecovery(@NonNull String kindText, @NonNull TransitionName transition) {
-        return "recover(" + kindText + ", " + transition + ")";
+    public static String describeRecovery(@NonNull FailureKindName kind, @NonNull TransitionName transition) {
+        return "recover(" + kind + ", " + transition + ")";
     }
 
-    /** SG304: two recovery rules of one edge declare the failure kind {@code kindText} names. */
-    public static String describeRepeatedKind(@NonNull String kindText) {
-        return "failure kind " + kindText + " is declared by more than one recover";
+    /** SG303: the type {@code kind} names is not a failure kind. */
+    public static String describeInvalidKind(@NonNull FailureKindName kind) {
+        return kind + " is not a failure kind; a failure kind is a named final class or record that implements"
+                + " FailureKind and is not an interface, an enum, a local or anonymous class, or a Throwable";
+    }
+
+    /** SG304: two recovery rules of one edge declare the failure kind {@code kind} names. */
+    public static String describeRepeatedKind(@NonNull FailureKindName kind) {
+        return "failure kind " + kind + " is declared by more than one recover";
+    }
+
+    /** SG304: one edge declares the throwable type {@code throwable} names twice as an expected failure. */
+    public static String describeRepeatedThrowable(@NonNull ThrowableName throwable) {
+        return throwable + " is declared more than once across recover and failsOn; a throwable type selects a single"
+                + " route";
     }
 
     /**
@@ -96,7 +99,7 @@ public final class FailureTypes {
      * @return the message
      */
     public static String invalidKindMessage(Class<?> type) {
-        return type.getName() + INVALID_KIND_SUFFIX;
+        return describeInvalidKind(new FailureKindName(type.getName()));
     }
 
     /**

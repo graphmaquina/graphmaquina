@@ -1,10 +1,13 @@
 package io.github.graphmaquina.processor;
 
+import static io.github.graphmaquina.processor.FixtureSources.replaced;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import java.lang.reflect.InvocationTargetException;
@@ -35,16 +38,18 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class CrossModuleCompositionTest {
 
+    private static final TypeName DESK = new TypeName("desk.Desk");
+    private static final TypeName STORE = new TypeName("app.Store");
+    private static final TypeName STORE_RUNTIME = new TypeName("app.StoreRuntime");
+    private static final TypeName BOOKINGS = new TypeName("book.Bookings");
+
     /**
      * What {@code app.Scenario.run()} reports: the booking and its deposit once the deposit is captured, then the order
      * after its first item is packed and after its last.
      */
     private static final String BOTH_SCENARIOS = "CONFIRMED CAPTURED / PAID SHIPPED";
 
-    private static final String SCENARIO = "app.Scenario";
-
-    /** The third module: a set of the bookings of one jar and the payments of another, and its scenario. */
-    private static final String THIRD_MODULE = "/cross-module-third";
+    private static final TypeName SCENARIO = new TypeName("app.Scenario");
 
     /** The exit of the booking's binding that a declined deposit takes. */
     private static final String DECLINED_EXIT =
@@ -92,7 +97,7 @@ class CrossModuleCompositionTest {
 
     @Test
     void bothScenariosRunAcrossJars() throws Exception {
-        Path jar = published(CrossModuleSources.producer(), "producer.jar");
+        Path jar = producerJar();
 
         assertEquals(BOTH_SCENARIOS, run(compiled(CrossModuleSources.consumer(), List.of(jar)), List.of(jar),
                 SCENARIO));
@@ -113,14 +118,14 @@ class CrossModuleCompositionTest {
     void aThirdModuleSetHoldsAParentAndAChildFromTwoJars() throws Exception {
         List<Path> jars = bookAndPayJars();
 
-        assertEquals("CONFIRMED CAPTURED", run(compiled(FixtureSources.resource(THIRD_MODULE), jars), jars,
-                "desk.DeskScenario"));
+        assertEquals("CONFIRMED CAPTURED", run(compiled(SourceTree.THIRD_MODULE.sources(), jars), jars,
+                new TypeName("desk.DeskScenario")));
     }
 
     @Test
     void aThirdModuleSetWithoutTheChildIsRefused() throws Exception {
-        String set = FixtureSources.resource(THIRD_MODULE).get("desk.Desk");
-        Map<String, String> sources = Map.of("desk.Desk", replaced(set, "\n\n    Payments payments();\n", "\n"));
+        String set = SourceTree.THIRD_MODULE.sources().get(DESK);
+        Map<TypeName, String> sources = Map.of(DESK, replaced(set, "\n\n    Payments payments();\n", "\n"));
 
         Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(sources, bookAndPayJars()));
 
@@ -130,10 +135,10 @@ class CrossModuleCompositionTest {
     /** The consumer's set without the producer's items, which its orders watch; the scenario is left out. */
     @Test
     void aSetWithoutThePeersOfAWatchIsRefused() throws Exception {
-        Path jar = published(CrossModuleSources.producer(), "producer.jar");
-        Map<String, String> sources = CrossModuleSources.consumer();
+        Path jar = producerJar();
+        Map<TypeName, String> sources = CrossModuleSources.consumer();
         sources.remove(SCENARIO);
-        sources.put("app.Store", replaced(sources.get("app.Store"), "\n    Items items();\n", "\n"));
+        sources.put(STORE, replaced(sources.get(STORE), "\n    Items items();\n", "\n"));
 
         Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(sources, List.of(jar)));
 
@@ -150,12 +155,12 @@ class CrossModuleCompositionTest {
      */
     @Test
     void aChildJarWithOtherTerminalsIsRefusedWhenTheSetIsBuilt() throws Exception {
-        Path compiledAgainst = published(CrossModuleSources.producer(), "producer.jar");
-        Path rebuilt = published(withVoidedPayments(CrossModuleSources.producer()), "rebuilt.jar");
+        Path compiledAgainst = producerJar();
+        Path rebuilt = rebuiltProducerJar();
         Path consumer = compiled(CrossModuleSources.consumer(), List.of(compiledAgainst));
 
         try (URLClassLoader loader = loader(consumer, List.of(rebuilt))) {
-            assertEquals(4, loader.loadClass("pay.PaymentStatus").getEnumConstants().length);
+            assertEquals(4, loader.loadClass(PayTypes.PAYMENT_STATUS.value()).getEnumConstants().length);
             InvocationTargetException failure =
                     assertThrows(InvocationTargetException.class, () -> invoke(loader, SCENARIO));
             InvalidGraphException refused = assertInstanceOf(InvalidGraphException.class, failure.getCause());
@@ -163,16 +168,17 @@ class CrossModuleCompositionTest {
                     .map((InvalidGraphException.Problem problem) -> "[" + problem.code() + "] " + problem.message())
                     .toList());
             assertTrue(Arrays.stream(refused.getStackTrace()).anyMatch((StackTraceElement frame) ->
-                    frame.getClassName().equals("app.StoreRuntime") && frame.getMethodName().equals("builder")));
+                    frame.getClassName().equals(STORE_RUNTIME.value())
+                            && frame.getMethodName().equals(CompanionMembers.BUILDER.value())));
         }
     }
 
     /** The exits of the consumer's binding are checked against the terminal states the child's jar declares. */
     @Test
     void exitsAreCheckedAgainstTheTerminalsOfTheChildJar() throws Exception {
-        Path jar = published(CrossModuleSources.producer(), "producer.jar");
-        Map<String, String> sources = CrossModuleSources.consumer();
-        sources.put("book.Bookings", replaced(sources.get("book.Bookings"), DECLINED_EXIT,
+        Path jar = producerJar();
+        Map<TypeName, String> sources = CrossModuleSources.consumer();
+        sources.put(BOOKINGS, replaced(sources.get(BOOKINGS), DECLINED_EXIT,
                 DECLINED_EXIT.replace("DECLINED,", "PENDING,")));
 
         Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(sources, List.of(jar)));
@@ -186,7 +192,7 @@ class CrossModuleCompositionTest {
      */
     @Test
     void aConsumerRebuiltAgainstAChildWithAnotherTerminalNeedsItsExit() throws Exception {
-        Path rebuilt = published(withVoidedPayments(CrossModuleSources.producer()), "rebuilt.jar");
+        Path rebuilt = rebuiltProducerJar();
 
         Compilation.Result result =
                 Compilation.compilePrepared(Compilation.prepare(CrossModuleSources.consumer(), List.of(rebuilt)));
@@ -201,8 +207,8 @@ class CrossModuleCompositionTest {
      */
     @Test
     void anExitWithoutAnEdgeFromTheBoundStateIsReportedAsWithinOneCompilation() throws Exception {
-        Map<String, String> sources = CrossModuleSources.consumer();
-        sources.put("book.Bookings", replaced(sources.get("book.Bookings"),
+        Map<TypeName, String> sources = CrossModuleSources.consumer();
+        sources.put(BOOKINGS, replaced(sources.get(BOOKINGS),
                 "@BookingsGraph.Transition(id = DEPOSIT_DECLINED, from = DEPOSIT, to = CANCELLED)",
                 "@BookingsGraph.Transition(id = DEPOSIT_DECLINED, from = REQUESTED, to = CANCELLED)"));
 
@@ -215,8 +221,8 @@ class CrossModuleCompositionTest {
      */
     @Test
     void aSubMachineOnATerminalStateIsReportedAsWithinOneCompilation() throws Exception {
-        Map<String, String> sources = CrossModuleSources.consumer();
-        sources.put("book.Bookings", replaced(sources.get("book.Bookings"), "    state = DEPOSIT,\n    child",
+        Map<TypeName, String> sources = CrossModuleSources.consumer();
+        sources.put(BOOKINGS, replaced(sources.get(BOOKINGS), "    state = DEPOSIT,\n    child",
                 "    state = CONFIRMED,\n    child"));
 
         assertReportedAsWithinOneCompilation(sources, BINDING_ON_A_TERMINAL);
@@ -231,10 +237,9 @@ class CrossModuleCompositionTest {
     @Test
     void anOperationOnAnExitOfTheChildIsReportedAsWithinOneCompilation() throws Exception {
         String edge = "@BookingsGraph.Transition(id = DEPOSIT_PAID, from = DEPOSIT, to = CONFIRMED)";
-        String operation = "    Outcome<Booking, BookingStatus, BookingTransition> book(Booking booking);\n";
-        Map<String, String> sources = CrossModuleSources.consumer();
-        String bookings = replaced(sources.get("book.Bookings"), edge + "\n", "");
-        sources.put("book.Bookings", replaced(bookings, operation, operation + "\n    " + edge
+        Map<TypeName, String> sources = CrossModuleSources.consumer();
+        String bookings = replaced(sources.get(BOOKINGS), edge + "\n", "");
+        sources.put(BOOKINGS, replaced(bookings, FacadeTexts.BOOK_LINE, FacadeTexts.BOOK_LINE + "\n    " + edge
                 + "\n    Outcome<Booking, BookingStatus, BookingTransition> confirm(Booking booking);\n"));
 
         assertReportedAsWithinOneCompilation(sources, EXIT_AS_AN_OPERATION);
@@ -246,8 +251,9 @@ class CrossModuleCompositionTest {
      */
     @Test
     void aWatchRuleWithoutAnEdgeFromTheWatchedStateIsReportedAsWithinOneCompilation() throws Exception {
-        Map<String, String> sources = CrossModuleSources.consumer();
-        sources.put("shop.Orders", replaced(sources.get("shop.Orders"), "allIn = ItemStatus.PACKED, transition = SHIP",
+        Map<TypeName, String> sources = CrossModuleSources.consumer();
+        sources.put(ShopTypes.ORDERS, replaced(sources.get(ShopTypes.ORDERS),
+                "allIn = ItemStatus.PACKED, transition = SHIP",
                 "allIn = ItemStatus.PACKED, transition = PAY"));
 
         assertReportedAsWithinOneCompilation(sources, RULE_WITHOUT_AN_EDGE);
@@ -261,28 +267,31 @@ class CrossModuleCompositionTest {
      */
     @Test
     void aWatchFindsItsOwnerThroughAPropertyOfADomainBothModulesShare() throws Exception {
-        Map<String, String> producer = new LinkedHashMap<>();
-        Map<String, String> consumer = new LinkedHashMap<>();
-        List<String> domain = List.of("shop.Item", "shop.Items", "shop.ItemStatus", "shop.ItemTransition",
-                "shop.Order", "shop.OrderStatus");
-        FixtureSources.resource("/watch-owner").forEach((String name, String source) ->
-                (domain.contains(name) ? producer : consumer).put(name, source));
-        consumer.put("shop.Orders", replaced(consumer.get("shop.Orders"),
-                "ownerLookup = OrderLookupsRefs.OrderOf.class,", "owner = ItemRefs.Order.class,"));
-        consumer.put("shop.Scenario", replaced(consumer.get("shop.Scenario"), "/* hosts */", ""));
-        Path jar = published(producer, "shop.jar");
+        Map<TypeName, String> producer = new LinkedHashMap<>();
+        Map<TypeName, String> consumer = new LinkedHashMap<>();
+        List<TypeName> domain = List.of(new TypeName("shop.Item"), new TypeName("shop.Items"),
+                new TypeName("shop.ItemStatus"), new TypeName("shop.ItemTransition"), ShopTypes.ORDER,
+                ShopTypes.ORDER_STATUS);
+        FixtureSources.watchOwner().forEach((TypeName type, String source) ->
+                (domain.contains(type) ? producer : consumer).put(type, source));
+        consumer.put(ShopTypes.ORDERS, replaced(consumer.get(ShopTypes.ORDERS),
+                FixtureSources.OWNER_LOOKUP, FixtureSources.OWNER));
+        consumer.put(ShopTypes.SCENARIO, replaced(consumer.get(ShopTypes.SCENARIO),
+                FixtureSources.HOSTS, ""));
+        Path jar = published(producer, Path.of("shop.jar"));
 
-        assertEquals("PAID SHIPPED", run(compiled(consumer, List.of(jar)), List.of(jar), "shop.Scenario"));
+        assertEquals(FixtureSources.SHIPPED_WITH_THE_SECOND,
+                run(compiled(consumer, List.of(jar)), List.of(jar), ShopTypes.SCENARIO));
     }
 
     /**
      * Asserts that the build reports {@code expected} for {@code sources}, consumer sources compiled against the
      * producer's jar, and the same when they are compiled with the producer's sources in one compilation.
      */
-    private void assertReportedAsWithinOneCompilation(Map<String, String> sources, List<String> expected)
+    private void assertReportedAsWithinOneCompilation(Map<TypeName, String> sources, List<String> expected)
             throws Exception {
-        Path jar = published(CrossModuleSources.producer(), "producer.jar");
-        Map<String, String> together = new LinkedHashMap<>(CrossModuleSources.producer());
+        Path jar = producerJar();
+        Map<TypeName, String> together = new LinkedHashMap<>(CrossModuleSources.producer());
         together.putAll(sources);
 
         Compilation.Result acrossJars = Compilation.compilePrepared(Compilation.prepare(sources, List.of(jar)));
@@ -294,8 +303,8 @@ class CrossModuleCompositionTest {
 
     /** The producer's jar of the payments alone, then the consumer's jar of the bookings, compiled against it. */
     private List<Path> bookAndPayJars() throws Exception {
-        Path pay = published(only(CrossModuleSources.producer(), "pay."), "pay.jar");
-        Path book = PublishedJars.publish(only(CrossModuleSources.consumer(), "book."), List.of(pay),
+        Path pay = published(only(CrossModuleSources.producer(), new PackageName("pay")), Path.of("pay.jar"));
+        Path book = PublishedJars.publish(only(CrossModuleSources.consumer(), new PackageName("book")), List.of(pay),
                 directory.resolve("book.jar"), UnaryOperator.identity());
         return List.of(pay, book);
     }
@@ -304,38 +313,51 @@ class CrossModuleCompositionTest {
      * The producer rebuilt with one more terminal state of the payments, {@code VOIDED}, which a payment reaches from
      * {@code PENDING}.
      */
-    private static Map<String, String> withVoidedPayments(Map<String, String> producer) {
-        Map<String, String> rebuilt = new LinkedHashMap<>(producer);
-        rebuilt.put("pay.PaymentStatus", replaced(producer.get("pay.PaymentStatus"), "    DECLINED\n",
+    private static Map<TypeName, String> withVoidedPayments(Map<TypeName, String> producer) {
+        Map<TypeName, String> rebuilt = new LinkedHashMap<>(producer);
+        rebuilt.put(PayTypes.PAYMENT_STATUS, replaced(producer.get(PayTypes.PAYMENT_STATUS), "    DECLINED\n",
                 "    DECLINED,\n    VOIDED\n"));
-        rebuilt.put("pay.PaymentTransition", replaced(producer.get("pay.PaymentTransition"), "    DECLINE\n",
+        rebuilt.put(PayTypes.PAYMENT_TRANSITION, replaced(producer.get(PayTypes.PAYMENT_TRANSITION), "    DECLINE\n",
                 "    DECLINE,\n    VOID\n"));
-        String payments = replaced(producer.get("pay.Payments"), "terminals = {CAPTURED, DECLINED},",
+        String payments = replaced(producer.get(PayTypes.PAYMENTS), "terminals = {CAPTURED, DECLINED},",
                 "terminals = {CAPTURED, DECLINED, PaymentStatus.VOIDED},");
-        rebuilt.put("pay.Payments", replaced(payments, "public interface Payments",
+        rebuilt.put(PayTypes.PAYMENTS, replaced(payments, "public interface Payments",
                 "@PaymentsGraph.Transition(id = PaymentTransition.VOID, from = PENDING, to = PaymentStatus.VOIDED)\n"
                 + "public interface Payments"));
         return rebuilt;
     }
 
-    /** The sources of {@code sources} whose qualified name starts with {@code prefix}. */
-    private static Map<String, String> only(Map<String, String> sources, String prefix) {
-        Map<String, String> kept = new LinkedHashMap<>();
-        sources.forEach((String name, String source) -> {
-            if (name.startsWith(prefix)) {
-                kept.put(name, source);
+    /** The sources of {@code sources} whose type is of the package {@code home}. */
+    private static Map<TypeName, String> only(Map<TypeName, String> sources, PackageName home) {
+        Map<TypeName, String> kept = new LinkedHashMap<>();
+        sources.forEach((TypeName type, String source) -> {
+            if (type.topLevelPackage().equals(home)) {
+                kept.put(type, source);
             }
         });
         return kept;
     }
 
-    /** {@code sources} compiled on their own into {@code name}, a jar that carries the index they published. */
-    private Path published(Map<String, String> sources, String name) throws Exception {
-        return PublishedJars.publish(sources, directory.resolve(name), UnaryOperator.identity());
+    /** The producer's jar. */
+    private Path producerJar() throws Exception {
+        return published(CrossModuleSources.producer(), PublishedJars.PRODUCER);
+    }
+
+    /** The jar of the producer rebuilt as {@link #withVoidedPayments} says. */
+    private Path rebuiltProducerJar() throws Exception {
+        return published(withVoidedPayments(CrossModuleSources.producer()), Path.of("rebuilt.jar"));
+    }
+
+    /**
+     * {@code sources} compiled on their own into {@code jar}, under the test's directory, which carries the index they
+     * published.
+     */
+    private Path published(Map<TypeName, String> sources, Path jar) throws Exception {
+        return PublishedJars.publish(sources, directory.resolve(jar), UnaryOperator.identity());
     }
 
     /** The class output of {@code sources} compiled over {@code classpath} through the whole lifecycle. */
-    private static Path compiled(Map<String, String> sources, List<Path> classpath) {
+    private static Path compiled(Map<TypeName, String> sources, List<Path> classpath) {
         Compilation.Prepared prepared = Compilation.prepare(sources, classpath);
         Compilation.Result result = Compilation.compilePrepared(prepared);
         assertTrue(result.success(), result.describe());
@@ -343,7 +365,7 @@ class CrossModuleCompositionTest {
     }
 
     /** What {@code type}'s {@code run()} returns, with {@code classes} and {@code runtime} loaded together. */
-    private static Object run(Path classes, List<Path> runtime, String type) throws Exception {
+    private static Object run(Path classes, List<Path> runtime, TypeName type) throws Exception {
         try (URLClassLoader loader = loader(classes, runtime)) {
             return invoke(loader, type);
         }
@@ -359,13 +381,8 @@ class CrossModuleCompositionTest {
         return new URLClassLoader(urls.toArray(URL[]::new), CrossModuleCompositionTest.class.getClassLoader());
     }
 
-    private static Object invoke(ClassLoader loader, String type) throws Exception {
-        return loader.loadClass(type).getMethod("run").invoke(null);
+    private static Object invoke(ClassLoader loader, TypeName type) throws Exception {
+        return Compilation.run(loader.loadClass(type.value()));
     }
 
-    /** {@code text} with {@code target}, which it must contain, replaced by {@code replacement}. */
-    private static String replaced(String text, String target, String replacement) {
-        assertTrue(text.contains(target), () -> "the fixture no longer contains " + target);
-        return text.replace(target, replacement);
-    }
 }

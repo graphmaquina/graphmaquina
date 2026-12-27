@@ -4,13 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.codegen.GenerationRequest;
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.OtherPackages;
+import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
-import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
+import io.github.graphmaquina.codegen.source.SourceFiles.JavacCode;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -20,6 +23,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -34,41 +39,41 @@ class SubmachineVocabularyTest {
     @TempDir
     Path directory;
 
-    private static final Map<String, String> ORIGINALS = originals();
+    private static final Map<TypeName, String> ORIGINALS = originals();
 
-    private static Map<String, String> originals() {
-        Map<String, String> sources = new LinkedHashMap<>();
+    private static Map<TypeName, String> originals() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         putOrderAndPaymentEnums(sources);
         putOrderAndPaymentEntities(sources);
         putLookupsAndMachines(sources);
         return Map.copyOf(sources);
     }
 
-    private static void putOrderAndPaymentEnums(Map<String, String> sources) {
-        sources.put("fx.OrderStatus", """
+    private static void putOrderAndPaymentEnums(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fx.OrderStatus"), """
             package fx;
             /** Fixture type for the sub-machine vocabulary compilation. */
             public enum OrderStatus { PLACED, PAYING, PAID, CANCELLED }
             """);
-        sources.put("fx.OrderTransition", """
+        sources.put(Fx.ORDER_TRANSITION, """
             package fx;
             /** Fixture type for the sub-machine vocabulary compilation. */
             public enum OrderTransition { PAY, PAID, PAYMENT_DECLINED, CANCEL }
             """);
-        sources.put("fx.PaymentStatus", """
+        sources.put(new TypeName("fx.PaymentStatus"), """
             package fx;
             /** Fixture type for the sub-machine vocabulary compilation. */
             public enum PaymentStatus { AUTHORIZING, CAPTURED, DECLINED }
             """);
-        sources.put("fx.PaymentTransition", """
+        sources.put(new TypeName("fx.PaymentTransition"), """
             package fx;
             /** Fixture type for the sub-machine vocabulary compilation. */
             public enum PaymentTransition { CAPTURE, DECLINE }
             """);
     }
 
-    private static void putOrderAndPaymentEntities(Map<String, String> sources) {
-        sources.put("fx.Order", """
+    private static void putOrderAndPaymentEntities(Map<TypeName, String> sources) {
+        sources.put(Fx.ORDER, """
             package fx;
             import io.github.graphmaquina.annotation.GraphProperty;
             import java.util.Optional;
@@ -82,7 +87,7 @@ class SubmachineVocabularyTest {
                 public Optional<Payment> payment() { return payment; }
             }
             """);
-        sources.put("fx.Payment", """
+        sources.put(Fx.PAYMENT, """
             package fx;
             import io.github.graphmaquina.annotation.GraphProperty;
             import java.util.Optional;
@@ -95,8 +100,8 @@ class SubmachineVocabularyTest {
             """);
     }
 
-    private static void putLookupsAndMachines(Map<String, String> sources) {
-        sources.put("fx.OrderLookups", """
+    private static void putLookupsAndMachines(Map<TypeName, String> sources) {
+        sources.put(Fx.ORDER_LOOKUPS, """
             package fx;
             import io.github.graphmaquina.annotation.GraphLookup;
             import java.util.Optional;
@@ -106,7 +111,7 @@ class SubmachineVocabularyTest {
                 public static Optional<Order> orderPaying(Payment payment) { return Optional.empty(); }
             }
             """);
-        sources.put("fx.Orders", """
+        sources.put(Fx.ORDERS, """
             package fx;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             import io.github.graphmaquina.annotation.GraphPeers;
@@ -116,7 +121,7 @@ class SubmachineVocabularyTest {
             @GraphPeers(Payments.class)
             public interface Orders extends Machine<Order, OrderStatus, OrderTransition> {}
             """);
-        sources.put("fx.Payments", """
+        sources.put(new TypeName("fx.Payments"), """
             package fx;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             import io.github.graphmaquina.api.Machine;
@@ -185,7 +190,7 @@ class SubmachineVocabularyTest {
      * Repeats {@code Submachine} on one type, as two bound states would, and fills every optional element in one
      * declaration or the other.
      */
-    private static final Map<String, String> USAGE = Map.of("use.SubmachineUsage", """
+    private static final Map<TypeName, String> USAGE = Map.of(new TypeName("use.SubmachineUsage"), """
         package use;
         /** Fixture type for the sub-machine vocabulary compilation. */
         @fx.OrdersPayments.Submachine(state = fx.OrderStatus.PAYING,
@@ -205,9 +210,9 @@ class SubmachineVocabularyTest {
 
     @Test
     void emitsTheSubmachineAnnotationsOfThePairAndTheyCompile() {
-        List<GeneratedSource> emitted = ApiEmitter.emit(model(), new CompilationId("io.github.graphmaquina:test:main"));
+        List<GeneratedSource> emitted = ApiEmitter.emit(model(), Requests.COMPILATION);
 
-        String pair = content(emitted, "fx.OrdersPayments");
+        String pair = content(emitted, new TypeName("fx.OrdersPayments"));
         assertTrue(pair.endsWith(SUBMACHINE_ANNOTATIONS), pair);
         assertTrue(pair.indexOf("public @interface When {") < pair.indexOf("public @interface Submachine {"), pair);
 
@@ -222,37 +227,59 @@ class SubmachineVocabularyTest {
      */
     @Test
     void leavesAConstantOfTheWrongSideToJavac() {
-        List<GeneratedSource> emitted = ApiEmitter.emit(model(), new CompilationId("io.github.graphmaquina:test:main"));
-        String declaration = """
+        List<GeneratedSource> emitted = ApiEmitter.emit(model(), Requests.COMPILATION);
+        SourceFiles.Compilation correct =
+                compile(emitted, usage(Constant.PAYING, Constant.CAPTURED, Constant.PAID));
+        assertTrue(correct.success(), () -> String.valueOf(correct.messages()));
+
+        for (Map<TypeName, String> wrong : List.of(
+                usage(Constant.AUTHORIZING, Constant.CAPTURED, Constant.PAID),
+                usage(Constant.PAYING, Constant.PAID_STATUS, Constant.PAID),
+                usage(Constant.PAYING, Constant.CAPTURED, Constant.CAPTURE))) {
+            SourceFiles.Compilation compilation = compile(emitted, wrong);
+            assertFalse(compilation.success(), wrong::toString);
+            assertTrue(compilation.codes().stream().allMatch(JavacCode::isError),
+                    () -> String.valueOf(compilation.codes()));
+        }
+    }
+
+    /** The constants the declarations of a sub-machine are tried with, each as a source names it. */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+    private enum Constant {
+
+        /** A state of the parent. */
+        PAYING("fx.OrderStatus.PAYING"),
+        /** Another state of the parent. */
+        PAID_STATUS("fx.OrderStatus.PAID"),
+        /** An identifier of the parent. */
+        PAID("fx.OrderTransition.PAID"),
+        /** A state of the child. */
+        AUTHORIZING("fx.PaymentStatus.AUTHORIZING"),
+        /** Another state of the child. */
+        CAPTURED("fx.PaymentStatus.CAPTURED"),
+        /** An identifier of the child. */
+        CAPTURE("fx.PaymentTransition.CAPTURE");
+
+        private final String text;
+    }
+
+    /** A sub-machine of {@code state} whose one exit takes {@code transition} when the child is {@code on}. */
+    private static Map<TypeName, String> usage(Constant state, Constant on, Constant transition) {
+        return Map.of(OtherPackages.TYPED_USAGE, """
             package use;
             /** Fixture type for the sub-machine vocabulary compilation. */
             @fx.OrdersPayments.Submachine(state = %s,
                     exits = @fx.OrdersPayments.Exit(on = %s, transition = %s))
             public interface TypedUsage {}
-            """;
-
-        SourceFiles.Compilation correct = compile(emitted, Map.of("use.TypedUsage", declaration.formatted(
-                "fx.OrderStatus.PAYING", "fx.PaymentStatus.CAPTURED", "fx.OrderTransition.PAID")));
-        assertTrue(correct.success(), () -> String.valueOf(correct.messages()));
-
-        for (List<String> wrong : List.of(
-                List.of("fx.PaymentStatus.AUTHORIZING", "fx.PaymentStatus.CAPTURED", "fx.OrderTransition.PAID"),
-                List.of("fx.OrderStatus.PAYING", "fx.OrderStatus.PAID", "fx.OrderTransition.PAID"),
-                List.of("fx.OrderStatus.PAYING", "fx.PaymentStatus.CAPTURED", "fx.PaymentTransition.CAPTURE"))) {
-            SourceFiles.Compilation compilation = compile(emitted, Map.of("use.TypedUsage",
-                    declaration.formatted(wrong.get(0), wrong.get(1), wrong.get(2))));
-            assertFalse(compilation.success(), wrong::toString);
-            assertTrue(compilation.codes().stream().allMatch((String code) -> code.startsWith("compiler.err.")),
-                    () -> String.valueOf(compilation.codes()));
-        }
+            """.formatted(state.text, on.text, transition.text));
     }
 
     /** An exit has no target of its own: it is written inside the {@code exits} of a {@code Submachine} only. */
     @Test
     void refusesAnExitWrittenOutsideASubmachine() {
-        List<GeneratedSource> emitted = ApiEmitter.emit(model(), new CompilationId("io.github.graphmaquina:test:main"));
+        List<GeneratedSource> emitted = ApiEmitter.emit(model(), Requests.COMPILATION);
 
-        SourceFiles.Compilation compilation = compile(emitted, Map.of("use.LooseExit", """
+        SourceFiles.Compilation compilation = compile(emitted, Map.of(new TypeName("use.LooseExit"), """
             package use;
             /** Fixture type for the sub-machine vocabulary compilation. */
             @fx.OrdersPayments.Exit(on = fx.PaymentStatus.CAPTURED, transition = fx.OrderTransition.PAID)
@@ -260,28 +287,26 @@ class SubmachineVocabularyTest {
             """));
 
         assertFalse(compilation.success(), () -> String.valueOf(compilation.messages()));
-        assertEquals(List.of("compiler.err.annotation.type.not.applicable"), compilation.codes());
+        assertEquals(List.of(JavacCode.ANNOTATION_NOT_APPLICABLE), compilation.codes());
     }
 
     private GenerationModel model() {
-        Path sources = directory.resolve("sources");
+        Path sources = Folder.SOURCES.in(directory);
         SourceFiles.write(sources, ORIGINALS);
-        return Bootstrap.inspect(new GenerationRequest(directory, List.of(sources), SourceFiles.classpath(),
-                directory.resolve("generated"), directory.resolve("processor-generated"), directory.resolve("classes"),
-                directory.resolve("work"), new CompilationId("io.github.graphmaquina:test:main")));
+        return Bootstrap.inspect(Requests.of(directory, sources, Requests.COMPILATION));
     }
 
-    private SourceFiles.Compilation compile(List<GeneratedSource> emitted, Map<String, String> usage) {
-        List<Path> files = new ArrayList<>(SourceFiles.write(directory.resolve("sources"), ORIGINALS));
-        files.addAll(SourceFiles.write(directory.resolve("usage"), usage));
-        files.addAll(write(directory.resolve("generated"), emitted));
-        return SourceFiles.compileStrict(files, directory.resolve("classes"));
+    private SourceFiles.Compilation compile(List<GeneratedSource> emitted, Map<TypeName, String> usage) {
+        List<Path> files = new ArrayList<>(SourceFiles.write(Folder.SOURCES.in(directory), ORIGINALS));
+        files.addAll(SourceFiles.write(Folder.USAGE.in(directory), usage));
+        files.addAll(write(Folder.GENERATED.in(directory), emitted));
+        return SourceFiles.compileStrict(files, Folder.CLASSES.in(directory));
     }
 
     private static List<Path> write(Path root, List<GeneratedSource> emitted) {
         List<Path> written = new ArrayList<>();
         for (GeneratedSource source : emitted) {
-            Path file = root.resolve(source.qualifiedName().value().replace('.', '/') + ".java");
+            Path file = SourceFiles.source(root, source.qualifiedName());
             try {
                 Files.createDirectories(file.getParent());
                 Files.writeString(file, source.content(), StandardCharsets.UTF_8);
@@ -293,9 +318,8 @@ class SubmachineVocabularyTest {
         return written;
     }
 
-    private static String content(List<GeneratedSource> emitted, String qualifiedName) {
-        return emitted.stream()
-                .filter((GeneratedSource source) -> source.qualifiedName().equals(new TypeName(qualifiedName)))
-                .findFirst().orElseThrow().content();
+    private static String content(List<GeneratedSource> emitted, TypeName type) {
+        return emitted.stream().filter((GeneratedSource source) -> source.qualifiedName().equals(type)).findFirst()
+                .orElseThrow().content();
     }
 }

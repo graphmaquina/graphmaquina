@@ -8,15 +8,15 @@ import java.util.List;
 import java.util.Optional;
 
 /** Draft of one guard declared on an edge, before its name is resolved, with the types it propagates. */
-record GuardDraft<E, S extends Enum<S>, T extends Enum<T>>(Optional<String> label,
+record GuardDraft<E, S extends Enum<S>, T extends Enum<T>>(Optional<GuardName> declaredName,
                                                             Optional<TransitionGuard<E, S, T>> sync,
                                                             Optional<AsyncTransitionGuard<E, S, T>> async,
                                                             List<Class<? extends Throwable>> propagates) {
 
     /** A draft of a guard that propagates nothing. */
-    GuardDraft(Optional<String> label, Optional<TransitionGuard<E, S, T>> sync,
+    GuardDraft(Optional<GuardName> declaredName, Optional<TransitionGuard<E, S, T>> sync,
                Optional<AsyncTransitionGuard<E, S, T>> async) {
-        this(label, sync, async, List.of());
+        this(declaredName, sync, async, List.of());
     }
 
     Object instance() {

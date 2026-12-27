@@ -1,5 +1,6 @@
 package io.github.graphmaquina.dsl;
 
+import static io.github.graphmaquina.fixtures.CallbackNames.SLOW;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -11,6 +12,8 @@ import static io.github.graphmaquina.fixtures.DocTransition.RETOUCH;
 import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.NO;
+import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -19,7 +22,6 @@ import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.AsyncTransitionAction;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
-import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionGuard;
@@ -27,11 +29,14 @@ import io.github.graphmaquina.api.WatchCondition;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.error.StateMachineException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
+import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
@@ -43,12 +48,14 @@ import org.junit.jupiter.api.Test;
 
 /**
  * What {@code build()} reports for the declarations of one graph, one code at a time: duplicates (SG102), blank
- * reasons (SG103), guards declared twice or under one name and names that are missing or blank (SG105 to SG107), the
+ * reasons (SG103), guards declared twice or under one name and names that are missing (SG105 and SG106), the
  * initial state (SG201), forbidden failsOn types (SG302), watches (SG403, SG404), edge declarations that need an
  * action, that are repeated or that are never closed (SG507), non-positive timeouts (SG511), and the order the problems
  * come in.
  */
 class DraftProblemsTest {
+
+    private static final GuardName APPROVED = new GuardName("approved");
 
     /** A synchronous action that always succeeds. */
     static final class Publish implements TransitionAction<Doc, DocStatus, DocTransition> {
@@ -75,9 +82,9 @@ class DraftProblemsTest {
 
     private static GraphBuilder<Doc, DocStatus, DocTransition> head() {
         return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED).allowsCycle(REVIEW)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "in review it is published or sent back")
-                .statePolicy(PUBLISHED, "published only archives");
+                .statePolicy(DRAFT, DocReasons.DRAFT_SUBMITTED)
+                .statePolicy(REVIEW, DocReasons.IN_REVIEW)
+                .statePolicy(PUBLISHED, DocReasons.PUBLISHED_ONLY_ARCHIVES);
     }
 
     private static InvalidGraphException failing(GraphBuilder<Doc, DocStatus, DocTransition> builder) {
@@ -92,12 +99,12 @@ class DraftProblemsTest {
         assertEquals(List.of(DiagnosticCode.SG102), duplicateKey.codes());
         assertTrue(duplicateKey.problems().get(0).message().contains("duplicate transition DRAFT/SUBMIT"));
 
-        InvalidGraphException duplicatePolicy = failing(tail(head().statePolicy(DRAFT, "again")
+        InvalidGraphException duplicatePolicy = failing(tail(head().statePolicy(DRAFT, WHY)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()));
         assertEquals(List.of(DiagnosticCode.SG102), duplicatePolicy.codes());
 
         InvalidGraphException duplicateRejection = failing(tail(head()
-                .reject(DRAFT, PUBLISH, "not yet").reject(DRAFT, PUBLISH, "still not")
+                .reject(DRAFT, PUBLISH, DocReasons.NOT_YET).reject(DRAFT, PUBLISH, "still not")
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()));
         assertEquals(List.of(DiagnosticCode.SG102), duplicateRejection.codes());
     }
@@ -108,8 +115,8 @@ class DraftProblemsTest {
                 failing(tail(StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
                 .allowsCycle(REVIEW)
                 .statePolicy(DRAFT, " ")
-                .statePolicy(REVIEW, "in review it is published or sent back")
-                .statePolicy(PUBLISHED, "published only archives")
+                .statePolicy(REVIEW, DocReasons.IN_REVIEW)
+                .statePolicy(PUBLISHED, DocReasons.PUBLISHED_ONLY_ARCHIVES)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition())).codes());
 
         assertEquals(List.of(DiagnosticCode.SG103), failing(tail(head().reject(DRAFT, PUBLISH, "  ")
@@ -131,8 +138,9 @@ class DraftProblemsTest {
     void sg105TwoGuardsOfOneName() {
         InvalidGraphException named = failing(tail(head()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .guard("approved", new Approved())
-                    .guard("approved", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject("no"))
+                    .guard(APPROVED, new Approved())
+                    .guard(APPROVED,
+                            (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(NO))
                     .endTransition()));
         assertEquals(List.of(DiagnosticCode.SG105), named.codes());
         assertEquals("DRAFT -SUBMIT-> REVIEW declares two guards named approved", named.problems().get(0).message());
@@ -152,27 +160,11 @@ class DraftProblemsTest {
     }
 
     @Test
-    void sg107BlankExplicitName() {
-        assertEquals(List.of(DiagnosticCode.SG107), failing(tail(head()
-                .transition(SUBMIT, DRAFT, REVIEW).guard(" ", new Approved()).endTransition())).codes());
-    }
-
-    @Test
-    void sg107ABlankConditionName() {
-        InvalidGraphException error = failing(watchOnDraft(watchable())
-                .when(" ", (Doc doc, Collection<? extends Doc> peers,
-                        PeerView<Doc, DocStatus, DocTransition> view) -> true)
-                .execute(SUBMIT).endWatch());
-        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG107,
-                "a condition of the watch of DRAFT has a blank name")), error.problems());
-    }
-
-    @Test
     void sg201InitialMissingOrDoubled() {
         InvalidGraphException missing = failing(tail(StateGraph.define(DOCS).terminal(ARCHIVED).allowsCycle(REVIEW)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "in review it is published or sent back")
-                .statePolicy(PUBLISHED, "published only archives")
+                .statePolicy(DRAFT, DocReasons.DRAFT_SUBMITTED)
+                .statePolicy(REVIEW, DocReasons.IN_REVIEW)
+                .statePolicy(PUBLISHED, DocReasons.PUBLISHED_ONLY_ARCHIVES)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()));
         assertEquals(List.of(DiagnosticCode.SG201), missing.codes());
         assertEquals(List.of(DiagnosticCode.SG201), failing(tail(head().initial(REVIEW)
@@ -249,7 +241,7 @@ class DraftProblemsTest {
                         submit.action(new Publish()).failsOn(RuntimeException.class)));
         assertEquals(List.of(DiagnosticCode.SG302), besideAPlainSubmit(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) ->
-                        submit.guard("approved", approved, List.of(RuntimeException.class))));
+                        submit.guard(APPROVED, approved, List.of(RuntimeException.class))));
         assertEquals(List.of(DiagnosticCode.SG105), besideAPlainSubmit(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(approved).guard(approved)));
     }
@@ -335,7 +327,7 @@ class DraftProblemsTest {
                 .endTransition())).codes());
         assertEquals(List.of(DiagnosticCode.SG511), failing(tail(head()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .asyncAction("slow", (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                    .asyncAction(SLOW, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                             java.util.concurrent.CompletableFuture.completedFuture(ActionOutcome.ok()))
                     .timeout(Duration.ZERO).endTransition())).codes());
     }
@@ -347,18 +339,20 @@ class DraftProblemsTest {
     @Test
     void sg507TwoActionsOnOneEdge() {
         InvalidGraphException sync = failing(tail(head()
-                .transition(SUBMIT, DRAFT, REVIEW).action("charge", new Publish()).action(new Publish())
+                .transition(SUBMIT, DRAFT, REVIEW).action(CallbackNames.SUBMIT, new Publish()).action(new Publish())
                 .endTransition()));
         assertEquals(List.of(DiagnosticCode.SG507), sync.codes());
         assertEquals("DRAFT -SUBMIT-> REVIEW declares 2 actions, but an edge runs at most one",
                 sync.problems().get(0).message());
 
         assertEquals(List.of(DiagnosticCode.SG507), failing(tail(head()
-                .transition(SUBMIT, DRAFT, REVIEW).asyncAction("slow", slow()).asyncAction("slower", slow())
+                .transition(SUBMIT, DRAFT, REVIEW).asyncAction(SLOW, slow())
+                    .asyncAction(new ActionName("slower"), slow())
                 .endTransition())).codes());
 
         InvalidGraphException mixed = failing(tail(head()
-                .transition(SUBMIT, DRAFT, REVIEW).action(new Publish()).asyncAction("slow", slow()).endTransition()));
+                .transition(SUBMIT, DRAFT, REVIEW).action(new Publish()).asyncAction(SLOW, slow())
+                .endTransition()));
         assertEquals(List.of(DiagnosticCode.SG507), mixed.codes());
         assertEquals("DRAFT -SUBMIT-> REVIEW declares both a synchronous and an asynchronous action",
                 mixed.problems().get(0).message());
@@ -379,7 +373,7 @@ class DraftProblemsTest {
     @Test
     void sg507TwoTimeouts() {
         InvalidGraphException timeouts = failing(tail(head()
-                .transition(SUBMIT, DRAFT, REVIEW).asyncAction("slow", slow())
+                .transition(SUBMIT, DRAFT, REVIEW).asyncAction(SLOW, slow())
                 .timeout(Duration.ofSeconds(1)).timeout(Duration.ofSeconds(9)).endTransition()));
         assertEquals(List.of(DiagnosticCode.SG507), timeouts.codes());
         assertEquals("DRAFT -SUBMIT-> REVIEW declares 2 timeouts, but an edge has at most one",
@@ -413,8 +407,10 @@ class DraftProblemsTest {
     void problemsAreSortedByCodeThenByOriginAndIdentifier() {
         Approved approved = new Approved();
         InvalidGraphException error = failing(tail(head()
-                .transition(SUBMIT, DRAFT, REVIEW).guard(" ", new Approved()).endTransition()
+                .transition(SUBMIT, DRAFT, REVIEW)
+                    .guard((GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
+                    .endTransition()
                 .transition(RETOUCH, DRAFT, ARCHIVED).guard(approved).guard(approved).endTransition()));
-        assertEquals(List.of(DiagnosticCode.SG105, DiagnosticCode.SG107), error.codes());
+        assertEquals(List.of(DiagnosticCode.SG105, DiagnosticCode.SG106), error.codes());
     }
 }

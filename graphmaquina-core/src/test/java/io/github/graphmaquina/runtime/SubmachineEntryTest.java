@@ -3,8 +3,13 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
 import static io.github.graphmaquina.fixtures.Billing.RISKS;
+import static io.github.graphmaquina.fixtures.DocParts.AUDIT_HOOK;
 import static io.github.graphmaquina.fixtures.RecordTexts.describe;
 import static io.github.graphmaquina.fixtures.RecordTexts.described;
+import static io.github.graphmaquina.runtime.GivenReasons.AUDIT_DOWN;
+import static io.github.graphmaquina.runtime.GivenReasons.CARD_DECLINED;
+import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
+import static io.github.graphmaquina.runtime.GivenReasons.LOOKUP_BROKEN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -12,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.CallPhase;
+import io.github.graphmaquina.api.CommitContext;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.Reaction;
@@ -34,7 +40,6 @@ import io.github.graphmaquina.fixtures.Billing.Payment;
 import io.github.graphmaquina.fixtures.Billing.PaymentStatus;
 import io.github.graphmaquina.fixtures.Billing.PaymentTransition;
 import io.github.graphmaquina.fixtures.Billing.RiskStatus;
-import io.github.graphmaquina.name.HookName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -66,8 +71,8 @@ class SubmachineEntryTest {
 
     @Test
     void enteringABoundNodeStartsTheChildFromWhereItWas() {
-        Payment deposit = new Payment("d1", PaymentStatus.CAPTURED);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.CAPTURED);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED).attachDeposit(deposit);
         try (MachineRegistry registry = billing.registry()) {
             Outcome<Booking, BookingStatus, BookingTransition> outcome =
                     registry.of(BOOKINGS).execute(booking, BookingTransition.BOOK);
@@ -90,10 +95,10 @@ class SubmachineEntryTest {
     /** The payment the start moved is watched: the booking that awaits it is re-evaluated after the commit. */
     @Test
     void aStartFromAnotherStateMovesTheChildAndDispatchesItsWatches() {
-        Payment deposit = new Payment("d1", PaymentStatus.CAPTURED);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit);
-        Booking follower = new Booking("b2", BookingStatus.REQUESTED)
-                .attachDeposit(new Payment("d2", PaymentStatus.VOIDED)).awaits(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.CAPTURED);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED).attachDeposit(deposit);
+        Booking follower = new Booking(2, BookingStatus.REQUESTED)
+                .attachDeposit(new Payment(2, PaymentStatus.VOIDED)).awaits(deposit);
         try (MachineRegistry registry = billing.registry()) {
             Outcome<Booking, BookingStatus, BookingTransition> outcome =
                     registry.of(BOOKINGS).execute(booking, BookingTransition.BOOK);
@@ -107,10 +112,10 @@ class SubmachineEntryTest {
     /** A child already at its initial state does not move, so nothing watching it is dispatched. */
     @Test
     void aStartFromTheChildsOwnInitialStateMovesNothing() {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit);
-        Booking follower = new Booking("b2", BookingStatus.REQUESTED)
-                .attachDeposit(new Payment("d2", PaymentStatus.VOIDED)).awaits(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED).attachDeposit(deposit);
+        Booking follower = new Booking(2, BookingStatus.REQUESTED)
+                .attachDeposit(new Payment(2, PaymentStatus.VOIDED)).awaits(deposit);
         try (MachineRegistry registry = billing.registry()) {
             Outcome<Booking, BookingStatus, BookingTransition> outcome =
                     registry.of(BOOKINGS).execute(booking, BookingTransition.BOOK);
@@ -125,10 +130,10 @@ class SubmachineEntryTest {
     /** Review Focus #2: a watch reaction that enters a bound node reports the start in its own outcome. */
     @Test
     void aWatchReactionThatEntersABoundNodeCarriesItsStartInItsOwnOutcome() {
-        Payment deposit = new Payment("d1", PaymentStatus.CAPTURED);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit);
-        Payment followerDeposit = new Payment("d2", PaymentStatus.VOIDED);
-        Booking follower = new Booking("b2", BookingStatus.REQUESTED).attachDeposit(followerDeposit).awaits(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.CAPTURED);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED).attachDeposit(deposit);
+        Payment followerDeposit = new Payment(2, PaymentStatus.VOIDED);
+        Booking follower = new Booking(2, BookingStatus.REQUESTED).attachDeposit(followerDeposit).awaits(deposit);
         try (MachineRegistry registry = billing.registry()) {
             Outcome<Booking, BookingStatus, BookingTransition> outcome =
                     registry.of(BOOKINGS).execute(booking, BookingTransition.BOOK);
@@ -146,8 +151,8 @@ class SubmachineEntryTest {
     /** A self-loop on the bound node enters it again: the child restarts from wherever it got to. */
     @Test
     void aSelfLoopOnTheBoundNodeRestartsTheChild() {
-        Payment deposit = new Payment("d1", PaymentStatus.HELD);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.HELD);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         try (MachineRegistry registry = billing.registry()) {
             Outcome<Booking, BookingStatus, BookingTransition> outcome =
                     registry.of(BOOKINGS).execute(booking, BookingTransition.RESTART);
@@ -164,14 +169,14 @@ class SubmachineEntryTest {
      */
     @Test
     void aFailureRouteDropsTheFailingEdgesStartAndStartsTheChildOfTheNodeItEnters() {
-        Payment deposit = new Payment("d1", PaymentStatus.CAPTURED);
-        Payment balance = new Payment("d2", PaymentStatus.CAPTURED);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit).attachBalance(balance);
+        Payment deposit = new Payment(1, PaymentStatus.CAPTURED);
+        Payment balance = new Payment(2, PaymentStatus.CAPTURED);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED).attachDeposit(deposit).attachBalance(balance);
         List<PaymentStatus> seen = new ArrayList<>();
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             if (ctx.transition() == BookingTransition.PAY_IN_FULL) {
                 seen.add(ctx.peer(PAYMENTS).stateOf(balance));
-                return ActionOutcome.failed("the card was declined");
+                return ActionOutcome.failed(CARD_DECLINED);
             }
             return ActionOutcome.ok();
         };
@@ -197,8 +202,8 @@ class SubmachineEntryTest {
      */
     @Test
     void aCascadeFromTheEnteringActionFindsTheChildAtItsInitialState() {
-        Payment deposit = new Payment("d1", PaymentStatus.CAPTURED);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.CAPTURED);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED).attachDeposit(deposit);
         List<Outcome<Payment, PaymentStatus, PaymentTransition>> cascaded = new ArrayList<>();
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             cascaded.add(ctx.cascade(PAYMENTS, deposit, PaymentTransition.HOLD));
@@ -225,9 +230,9 @@ class SubmachineEntryTest {
     /** A cascade that enters the node starts the child at the cascade's depth; the root reports the start. */
     @Test
     void aCascadeThatEntersABoundNodeStartsTheChildAtItsDepth() {
-        Payment deposit = new Payment("d1", PaymentStatus.DECLINED);
-        Booking other = new Booking("b2", BookingStatus.REQUESTED).attachDeposit(deposit);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED);
+        Payment deposit = new Payment(1, PaymentStatus.DECLINED);
+        Booking other = new Booking(2, BookingStatus.REQUESTED).attachDeposit(deposit);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED);
         List<Outcome<Booking, BookingStatus, BookingTransition>> cascaded = new ArrayList<>();
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             if (ctx.transition() == BookingTransition.CANCEL) {
@@ -250,10 +255,10 @@ class SubmachineEntryTest {
     /** Two entries that share one child in a call: the second start reads the state the first one left pending. */
     @Test
     void aSecondStartOfTheSameChildReadsItsPendingState() {
-        Payment deposit = new Payment("d1", PaymentStatus.VOIDED);
-        Booking first = new Booking("b2", BookingStatus.REQUESTED).attachDeposit(deposit);
-        Booking second = new Booking("b3", BookingStatus.REQUESTED).attachDeposit(deposit);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED);
+        Payment deposit = new Payment(1, PaymentStatus.VOIDED);
+        Booking first = new Booking(2, BookingStatus.REQUESTED).attachDeposit(deposit);
+        Booking second = new Booking(3, BookingStatus.REQUESTED).attachDeposit(deposit);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED);
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             if (ctx.transition() == BookingTransition.CANCEL) {
                 ctx.cascade(BOOKINGS, first, BookingTransition.BOOK);
@@ -275,9 +280,9 @@ class SubmachineEntryTest {
     @Test
     void aChildWhoseInitialStateIsBoundStartsItsOwnChild() {
         Billing risky = Billing.withRiskCheck();
-        Payment deposit = new Payment("d1", PaymentStatus.CAPTURED);
+        Payment deposit = new Payment(1, PaymentStatus.CAPTURED);
         deposit.setRisk(RiskStatus.FLAGGED);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED).attachDeposit(deposit);
         try (MachineRegistry registry = risky.registry()) {
             Outcome<Booking, BookingStatus, BookingTransition> outcome =
                     registry.of(BOOKINGS).execute(booking, BookingTransition.BOOK);
@@ -294,10 +299,10 @@ class SubmachineEntryTest {
     /** A hook that throws after the commit: the exception carries the starts the call committed. */
     @Test
     void anAfterCommitFailureCarriesTheStartsOfTheCall() {
-        Payment deposit = new Payment("d1", PaymentStatus.CAPTURED);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit);
-        IllegalStateException down = new IllegalStateException("the audit is down");
-        billing.afterHook = (String hop) -> {
+        Payment deposit = new Payment(1, PaymentStatus.CAPTURED);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED).attachDeposit(deposit);
+        IllegalStateException down = new IllegalStateException(AUDIT_DOWN);
+        billing.afterHook = (Object entity, CommitContext<?, ?> context) -> {
             throw down;
         };
         try (MachineRegistry registry = billing.registry()) {
@@ -305,7 +310,7 @@ class SubmachineEntryTest {
             AfterCommitException error = assertThrows(AfterCommitException.class,
                     () -> bookings.execute(booking, BookingTransition.BOOK));
             assertSame(down, error.getCause());
-            assertEquals(new HookName("Audit"), error.hook());
+            assertEquals(AUDIT_HOOK, error.hook());
             assertEquals(List.of(start(deposit, PaymentStatus.CAPTURED, booking, BookingStatus.DEPOSIT, 0)),
                     error.starts());
             assertEquals(List.of("Booking#b1:REQUESTED-BOOK>DEPOSIT@0"), described(error.records()));
@@ -316,7 +321,7 @@ class SubmachineEntryTest {
 
     @Test
     void enteringWithNoChildAbortsBeforeTheAction() {
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED);
         try (MachineRegistry registry = billing.registry()) {
             StateMachine<Booking, BookingStatus, BookingTransition> bookings = registry.of(BOOKINGS);
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
@@ -335,8 +340,8 @@ class SubmachineEntryTest {
     /** childOf breaks its contract when it returns null instead of an Optional. */
     @Test
     void aChildOfThatReturnsNullAborts() {
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED)
-                .attachDeposit(new Payment("d1", PaymentStatus.CAPTURED));
+        Booking booking = new Booking(1, BookingStatus.REQUESTED)
+                .attachDeposit(new Payment(1, PaymentStatus.CAPTURED));
         billing.depositOf = (Booking entered) -> null;
         try (MachineRegistry registry = billing.registry()) {
             StateMachine<Booking, BookingStatus, BookingTransition> bookings = registry.of(BOOKINGS);
@@ -353,9 +358,9 @@ class SubmachineEntryTest {
     /** What childOf throws is the cause, unwrapped from CompletionException. */
     @Test
     void aChildOfThatThrowsAbortsWithWhatItThrew() {
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED)
-                .attachDeposit(new Payment("d1", PaymentStatus.CAPTURED));
-        IllegalStateException failure = new IllegalStateException("the ledger is down");
+        Booking booking = new Booking(1, BookingStatus.REQUESTED)
+                .attachDeposit(new Payment(1, PaymentStatus.CAPTURED));
+        IllegalStateException failure = new IllegalStateException(LEDGER_DOWN);
         billing.depositOf = (Booking entered) -> {
             throw new CompletionException(failure);
         };
@@ -373,9 +378,9 @@ class SubmachineEntryTest {
 
     @Test
     void anErrorThatChildOfThrowsPropagates() {
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED)
-                .attachDeposit(new Payment("d1", PaymentStatus.CAPTURED));
-        AssertionError broken = new AssertionError("broken lookup");
+        Booking booking = new Booking(1, BookingStatus.REQUESTED)
+                .attachDeposit(new Payment(1, PaymentStatus.CAPTURED));
+        AssertionError broken = new AssertionError(LOOKUP_BROKEN);
         billing.depositOf = (Booking entered) -> {
             throw broken;
         };
@@ -390,8 +395,8 @@ class SubmachineEntryTest {
     /** childOf runs under the root's reentrancy marker: a transition it starts is refused, and the call aborts. */
     @Test
     void aChildOfThatStartsATransitionAbortsTheCall() {
-        Payment deposit = new Payment("d1", PaymentStatus.CAPTURED);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.CAPTURED);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED).attachDeposit(deposit);
         try (MachineRegistry registry = billing.registry()) {
             StateMachine<Booking, BookingStatus, BookingTransition> bookings = registry.of(BOOKINGS);
             billing.depositOf = (Booking entered) -> {
@@ -410,8 +415,8 @@ class SubmachineEntryTest {
     /** The child's state is an input: a null state is refused, as a root's or a cascaded peer's is. */
     @Test
     void aChildWithAnUninitializedStateAborts() {
-        Payment deposit = new Payment("d1", null);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit);
+        Payment deposit = new Payment(1, null);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED).attachDeposit(deposit);
         try (MachineRegistry registry = billing.registry()) {
             StateMachine<Booking, BookingStatus, BookingTransition> bookings = registry.of(BOOKINGS);
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
@@ -431,8 +436,8 @@ class SubmachineEntryTest {
      */
     @Test
     void aFailedEntryInsideACascadePoisonsTheTransaction() {
-        Booking other = new Booking("b2", BookingStatus.REQUESTED);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED);
+        Booking other = new Booking(2, BookingStatus.REQUESTED);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED);
         List<RuntimeException> caught = new ArrayList<>();
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             try {
@@ -459,11 +464,11 @@ class SubmachineEntryTest {
     /** The child joins the unit of work by its machine's identity: two instances with one identity are refused. */
     @Test
     void twoChildInstancesWithOneIdentityAreAmbiguous() {
-        Payment deposit = new Payment("d1", PaymentStatus.CAPTURED);
-        Payment copy = new Payment("d1", PaymentStatus.CAPTURED);
-        Booking first = new Booking("b2", BookingStatus.REQUESTED).attachDeposit(deposit);
-        Booking second = new Booking("b3", BookingStatus.REQUESTED).attachDeposit(copy);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED);
+        Payment deposit = new Payment(1, PaymentStatus.CAPTURED);
+        Payment copy = new Payment(1, PaymentStatus.CAPTURED);
+        Booking first = new Booking(2, BookingStatus.REQUESTED).attachDeposit(deposit);
+        Booking second = new Booking(3, BookingStatus.REQUESTED).attachDeposit(copy);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED);
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             if (ctx.transition() == BookingTransition.CANCEL) {
                 ctx.cascade(BOOKINGS, first, BookingTransition.BOOK);

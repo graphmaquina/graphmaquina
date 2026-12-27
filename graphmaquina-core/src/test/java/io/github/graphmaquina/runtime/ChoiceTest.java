@@ -1,8 +1,14 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocGraphs.plain;
 import static io.github.graphmaquina.fixtures.DocMachines.registry;
+import static io.github.graphmaquina.fixtures.DocParts.ASKS_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.DISCARD_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.READY_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.fixtures.DocReasons.REVIEW_PUBLISHED;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -13,6 +19,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.LogLines.lines;
+import static io.github.graphmaquina.fixtures.SharedTexts.VALUE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -30,10 +37,10 @@ import io.github.graphmaquina.api.IgnoreReason;
 import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
+import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
@@ -43,6 +50,7 @@ import io.github.graphmaquina.fixtures.LibraryLog;
 import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,8 +69,11 @@ import org.junit.jupiter.api.function.Executable;
  */
 class ChoiceTest {
 
+    private static final GuardName KEPT = new GuardName("kept");
+    private static final String DRAFT_NOT_READY = "the draft is not ready";
+
     /** A guard named {@code name} that rejects every call with {@code reason}. */
-    private static UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> refusedBy(String name,
+    private static UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> refusedBy(GuardName name,
                                                                                               String reason) {
         return (TransitionBuilder<Doc, DocStatus, DocTransition> edge) -> edge.guard(name,
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(reason));
@@ -80,8 +91,8 @@ class ChoiceTest {
     /** SUBMIT is refused by a guard, so the next candidate, DISCARD, runs as the root step of its execute. */
     @Test
     void theFirstAdmittedCandidateRuns() {
-        Doc doc = new Doc("1", DRAFT);
-        Outcome<Doc, DocStatus, DocTransition> outcome = registry(docs(refusedBy("ready", "the draft is not ready")))
+        Doc doc = new Doc(1, DRAFT);
+        Outcome<Doc, DocStatus, DocTransition> outcome = registry(docs(refusedBy(READY_GUARD, DRAFT_NOT_READY)))
                 .of(DOCS).choose(doc, List.of(SUBMIT, DISCARD));
         Outcome.Applied<Doc, DocStatus, DocTransition> applied = outcome.asApplied().orElseThrow();
         assertEquals(List.of(DRAFT, DISCARD, ARCHIVED), List.of(applied.from(), applied.transition(), applied.to()));
@@ -95,22 +106,22 @@ class ChoiceTest {
     void theInputReachesTheGuardsAndTheAction() {
         List<String> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard("ready",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            seen.add("SUBMIT guard " + ctx.input());
-                            return GuardResult.reject("the draft is not ready");
+                            seen.add(ctx.transition() + " guard " + ctx.input());
+                            return GuardResult.reject(DRAFT_NOT_READY);
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .guard("unused", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            seen.add("DISCARD guard " + ctx.input());
+                        .guard(new GuardName("unused"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                            seen.add(ctx.transition() + " guard " + ctx.input());
                             return GuardResult.pass();
                         })
-                        .action("Discard", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            seen.add("DISCARD action " + ctx.input());
+                        .action(DISCARD_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                            seen.add(ctx.transition() + " action " + ctx.input());
                             return ActionOutcome.ok();
                         }));
         Outcome<Doc, DocStatus, DocTransition> outcome =
-                registry(graph).of(DOCS).choose(new Doc("1", DRAFT), List.of(SUBMIT, DISCARD), "note");
+                registry(graph).of(DOCS).choose(new Doc(1, DRAFT), List.of(SUBMIT, DISCARD), "note");
         assertEquals(OutcomeCode.APPLIED, outcome.code());
         assertEquals(List.of("SUBMIT guard Optional[note]", "DISCARD guard Optional[note]",
                 "DISCARD action Optional[note]"), seen);
@@ -119,18 +130,18 @@ class ChoiceTest {
     @Test
     void noCandidateAdmittedIsIgnoredWithEveryRejectionInOrder() {
         AtomicInteger writes = new AtomicInteger();
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Outcome.Ignored<Doc, DocStatus, DocTransition> ignored = counted(docs(
-                refusedBy("ready", "the draft is not ready"), refusedBy("kept", "the draft is kept")), writes)
+                refusedBy(READY_GUARD, DRAFT_NOT_READY), refusedBy(KEPT, "the draft is kept")), writes)
                 .choose(doc, List.of(SUBMIT, DISCARD)).asIgnored().orElseThrow();
         assertEquals(List.of(IgnoreReason.NO_CANDIDATE_ADMITTED, OutcomeCode.NO_CANDIDATE_ADMITTED, DRAFT),
                 List.of(ignored.reason(), ignored.code(), ignored.from()));
         assertEquals(List.of(
-                new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, "the draft is not ready", RejectionKind.GUARD,
-                        Optional.of(new GuardName("ready"))),
+                new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, DRAFT_NOT_READY, RejectionKind.GUARD,
+                        Optional.of(READY_GUARD)),
                 new Eligibility.Ineligible<>(doc, DRAFT, DISCARD, "the draft is kept", RejectionKind.GUARD,
-                        Optional.of(new GuardName("kept")))), ignored.rejections());
-        assertEquals(Optional.of("no candidate was admitted: SUBMIT (GUARD ready): the draft is not ready;"
+                        Optional.of(KEPT))), ignored.rejections());
+        assertEquals(Optional.of("no candidate was admitted: SUBMIT (GUARD Ready): the draft is not ready;"
                 + " DISCARD (GUARD kept): the draft is kept"), ignored.explanation());
         assertEquals(List.of(Optional.empty(), List.of(), FlowView.empty()),
                 List.of(ignored.requestedTransition(), ignored.records(), ignored.flow()));
@@ -144,15 +155,15 @@ class ChoiceTest {
     @Test
     void aCandidateWithoutAnEdgeFromTheStateIsRefusedWithThePolicyReason() {
         StateMachine<Doc, DocStatus, DocTransition> machine = registry(plain()).of(DOCS);
-        Doc review = new Doc("1", REVIEW);
+        Doc review = new Doc(1, REVIEW);
         Outcome.Ignored<Doc, DocStatus, DocTransition> ignored =
                 machine.choose(review, List.of(SUBMIT, DISCARD)).asIgnored().orElseThrow();
         assertEquals(List.of(
-                new Eligibility.Ineligible<>(review, REVIEW, SUBMIT, "a review is published",
+                new Eligibility.Ineligible<>(review, REVIEW, SUBMIT, REVIEW_PUBLISHED,
                         RejectionKind.NO_TRANSITION, Optional.empty()),
-                new Eligibility.Ineligible<>(review, REVIEW, DISCARD, "a review is published",
+                new Eligibility.Ineligible<>(review, REVIEW, DISCARD, REVIEW_PUBLISHED,
                         RejectionKind.NO_TRANSITION, Optional.empty())), ignored.rejections());
-        Doc draft = new Doc("2", DRAFT);
+        Doc draft = new Doc(2, DRAFT);
         assertEquals(Optional.of(SUBMIT), machine.choose(draft, List.of(PUBLISH, SUBMIT)).requestedTransition());
         assertEquals(List.of(REVIEW, REVIEW), List.of(review.status(), draft.status()));
     }
@@ -162,10 +173,10 @@ class ChoiceTest {
     void anAdmittedCandidateWhoseActionFailsByARouteIsFailedWithThatCandidate() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 ActionOutcome.failed("the reviewers are away"))
                         .onFailure(DISCARD));
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Outcome<Doc, DocStatus, DocTransition> outcome = registry(graph).of(DOCS).choose(doc, List.of(PUBLISH, SUBMIT));
         Outcome.Failed<Doc, DocStatus, DocTransition> failed = outcome.asFailed().orElseThrow();
         assertEquals(Optional.of(SUBMIT), outcome.requestedTransition());
@@ -180,10 +191,7 @@ class ChoiceTest {
      * in the doc fixture.
      */
     private static GraphDefinition<Doc, DocStatus, DocTransition> publishing(AutomaticChain chain) {
-        return StateGraph.define(DOCS).automaticChain(chain).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        return docStates().automaticChain(chain)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).automatic().endTransition()
@@ -191,9 +199,11 @@ class ChoiceTest {
                 .build();
     }
 
-    /** The size of the automatic steps of {@code outcome} and the state {@code doc} is left in. */
-    private static String chained(Outcome<Doc, DocStatus, DocTransition> outcome, Doc doc) {
-        return outcome.automaticSteps().size() + " " + doc.status();
+    /** What a commit chained: how many automatic steps it took and the state its doc is left in. */
+    private record Chained(int automaticSteps, DocStatus left) { }
+
+    private static Chained chained(Outcome<Doc, DocStatus, DocTransition> outcome, Doc doc) {
+        return new Chained(outcome.automaticSteps().size(), doc.status());
     }
 
     /**
@@ -203,15 +213,18 @@ class ChoiceTest {
      */
     @Test
     void aChoiceCommitChainsAsAnOperationDoes() {
-        List<String> chains = new ArrayList<>();
+        Map<AutomaticChain, List<Chained>> chains = new EnumMap<>(AutomaticChain.class);
         for (AutomaticChain chain : AutomaticChain.values()) {
             StateMachine<Doc, DocStatus, DocTransition> machine = registry(publishing(chain)).of(DOCS);
-            Doc chosen = new Doc("1", DRAFT);
-            Doc executed = new Doc("2", DRAFT);
-            chains.add(chain + " " + chained(machine.choose(chosen, List.of(PUBLISH, SUBMIT)), chosen) + " / "
-                    + chained(machine.execute(executed, SUBMIT), executed));
+            Doc chosen = new Doc(1, DRAFT);
+            Doc executed = new Doc(2, DRAFT);
+            chains.put(chain, List.of(chained(machine.choose(chosen, List.of(PUBLISH, SUBMIT)), chosen),
+                    chained(machine.execute(executed, SUBMIT), executed)));
         }
-        assertEquals(List.of("AFTER_COMMIT 1 PUBLISHED / 1 PUBLISHED", "ON_ADVANCE 0 REVIEW / 0 REVIEW"), chains);
+        Chained published = new Chained(1, PUBLISHED);
+        Chained inReview = new Chained(0, REVIEW);
+        assertEquals(Map.of(AutomaticChain.AFTER_COMMIT, List.of(published, published),
+                AutomaticChain.ON_ADVANCE, List.of(inReview, inReview)), chains);
     }
 
     /** The class and the message of what {@code call} throws. */
@@ -240,10 +253,10 @@ class ChoiceTest {
         List<String> refusals = new ArrayList<>();
         try (MachineRegistry registry = registry(plain()); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             StateMachine<Doc, DocStatus, DocTransition> machine = registry.of(DOCS);
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             for (Map.Entry<String, List<DocTransition>> bad : badLists().entrySet()) {
                 refusals.add(bad.getKey() + " " + refusal(() -> machine.choose(doc, bad.getValue())) + " / "
-                        + refusal(() -> machine.chooseEligibility(doc, bad.getValue(), "note")));
+                        + refusal(() -> machine.chooseEligibility(doc, bad.getValue(), VALUE)));
             }
             refusals.add("null input " + refusal(() -> machine.choose(doc, List.of(SUBMIT), null)) + " / "
                     + refusal(() -> machine.chooseEligibility(doc, List.of(SUBMIT), null)));
@@ -277,14 +290,14 @@ class ChoiceTest {
     @Test
     void aChoiceFromAGuardIsReentrant() {
         List<String> refusals = new ArrayList<>();
-        Doc other = new Doc("2", DRAFT);
+        Doc other = new Doc(2, DRAFT);
         List<StateMachine<Doc, DocStatus, DocTransition>> machine = new ArrayList<>();
-        machine.add(registry(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard("asks",
-                (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+        machine.add(registry(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(
+                ASKS_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     refusals.add(refusal(() -> machine.get(0).choose(other, List.of(SUBMIT))));
                     return GuardResult.pass();
                 }))).of(DOCS));
-        assertEquals(OutcomeCode.APPLIED, machine.get(0).choose(new Doc("1", DRAFT), List.of(SUBMIT)).code());
+        assertEquals(OutcomeCode.APPLIED, machine.get(0).choose(new Doc(1, DRAFT), List.of(SUBMIT)).code());
         assertEquals(1, refusals.size());
         assertTrue(refusals.get(0).startsWith("ReentrantTransitionException: "), refusals.get(0));
         assertEquals(DRAFT, other.status());
@@ -298,10 +311,10 @@ class ChoiceTest {
                 .add(StateMachines.from(plain()).state(Doc::status, Doc::setStatus).identity(Doc::id))
                 .observer(recorder)
                 .build()) {
-            registry.of(DOCS).choose(new Doc("1", DRAFT), List.of(PUBLISH, SUBMIT));
+            registry.of(DOCS).choose(new Doc(1, DRAFT), List.of(PUBLISH, SUBMIT));
         }
-        assertEquals(List.of("started Doc/DocStatus choose", "completed Doc/DocStatus choose APPLIED"),
-                recorder.events);
+        AskedCall choice = AskedCall.unnamed(DOCS, CallRequest.CHOOSE);
+        assertEquals(List.of(choice.started(), choice.completed(OutcomeStatus.APPLIED)), recorder.events);
         MachineCall call = recorder.calls.get(0);
         assertEquals(List.of(CallRequest.CHOOSE, CallOrigin.APPLICATION, Optional.empty()),
                 List.of(call.request(), call.origin(), call.transition()));
@@ -314,8 +327,8 @@ class ChoiceTest {
     @Test
     void theLogNamesTheCandidatesAndTheAdmittedOne() {
         try (MachineRegistry registry = registry(plain()); LibraryLog log = LibraryLog.runtime(Level.FINE)) {
-            registry.of(DOCS).choose(new Doc("1", DRAFT), List.of(PUBLISH, SUBMIT));
-            registry.of(DOCS).choose(new Doc("2", REVIEW), List.of(SUBMIT, DISCARD));
+            registry.of(DOCS).choose(new Doc(1, DRAFT), List.of(PUBLISH, SUBMIT));
+            registry.of(DOCS).choose(new Doc(2, REVIEW), List.of(SUBMIT, DISCARD));
             assertEquals(List.of(
                     "FINE call=A start Doc/DocStatus choose PUBLISH,SUBMIT",
                     "FINE call=A candidate SUBMIT admitted",

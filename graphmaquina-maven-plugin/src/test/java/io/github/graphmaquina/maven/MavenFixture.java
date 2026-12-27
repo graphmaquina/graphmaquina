@@ -4,6 +4,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.github.graphmaquina.maven.Coordinates.ArtifactId;
+import io.github.graphmaquina.maven.Coordinates.GroupId;
+import io.github.graphmaquina.name.ActionName;
 
 import java.io.File;
 import java.io.IOException;
@@ -48,20 +51,42 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class MavenFixture {
 
-    /** The published index a compilation leaves beside its classes. */
-    static final String EXPORTS = "META-INF/graphmaquina/exports.json";
-
-    /** The system property that names the directory of the cross-module scenarios. */
-    private static final String CROSS_MODULE = "graphmaquina.crossModule";
+    /** The published index a compilation leaves beside its classes, as an entry of the jar. */
+    static final ResourceName EXPORTS = new ResourceName("META-INF/graphmaquina/exports.json");
 
     /** The annotation that carrier holds, which is what makes a generated source the carrier. */
     private static final String CARRIER_MARKER = "@GraphCompilation(";
 
-    /** The published index of the main compilation, beside its classes. */
-    static final String MAIN_EXPORTS = "target/classes/META-INF/graphmaquina/exports.json";
+    /** The published index of the main compilation, beside its classes, relative to the project directory. */
+    static final Path MAIN_EXPORTS = Path.of("target/classes/META-INF/graphmaquina/exports.json");
 
-    /** The published index of the test compilation, beside its own classes. */
-    static final String TEST_EXPORTS = "target/test-classes/META-INF/graphmaquina/exports.json";
+    /** The published index of the test compilation, beside its own classes, relative to the project directory. */
+    static final Path TEST_EXPORTS = Path.of("target/test-classes/META-INF/graphmaquina/exports.json");
+
+    /** Where the generator writes the sources of the main compilation, relative to the project directory. */
+    static final Path GENERATED_SOURCES = Path.of("target/generated-sources/graphmaquina");
+
+    /** The POM of a project, relative to its directory. */
+    static final Path POM = Path.of("pom.xml");
+
+    /** The group of every artifact of GraphMaquina. */
+    static final GroupId GRAPHMAQUINA = new GroupId("io.github.graphmaquina");
+    static final ArtifactId CORE = new ArtifactId("graphmaquina-core");
+
+    /** What the name of the transcript of a child process of a fixture starts with. */
+    static final String TRANSCRIPT_PREFIX = "publications-";
+
+    /** An encoding other than the UTF-8 that the POM of a fixture names. */
+    static final EncodingName LATIN_1 = new EncodingName("ISO-8859-1");
+
+    /** The programs of {@link #recoverySources} and of {@link #submachineSources}. */
+    static final ClassName PUBLICATIONS = new ClassName("fxr.Publications");
+    static final ClassName BOOKKEEPING_PROGRAM = new ClassName("fxs.Bookkeeping");
+
+    /** What the name of a Java source ends with. */
+    static final String SOURCE_SUFFIX = ".java";
+    /** What the name of a jar ends with. */
+    static final String JAR_SUFFIX = ".jar";
 
     /**
      * The program {@code fxs.Bookkeeping}: it books a stay, captures its deposit and its balance, captures the
@@ -122,7 +147,7 @@ public final class MavenFixture {
 
     private final Path directory;
     private final Path settings;
-    private final String artifactId;
+    private final FixtureProject project;
 
     /**
      * Writes the consumer project of {@code src/test/resources/it/basic/pom.xml} with the shared adapter domain
@@ -149,10 +174,9 @@ public final class MavenFixture {
      * @throws IOException if the project cannot be written
      * @throws IllegalStateException if {@code repository} is not an existing directory
      */
-    public static MavenFixture project(Path directory, Path repository, Map<String, String> sources)
+    public static MavenFixture project(Path directory, Path repository, Map<ClassName, String> sources)
             throws IOException {
-        MavenFixture fixture = write(directory, "fixture project ñ", "/it/basic/pom.xml", "fixture",
-                repository);
+        MavenFixture fixture = write(directory, FixtureProject.BASIC, repository);
         fixture.writeSources(sources);
         return fixture;
     }
@@ -169,7 +193,7 @@ public final class MavenFixture {
      * @throws IllegalStateException if {@code repository} is not an existing directory
      */
     public static MavenFixture consumer(Path directory, Path repository) throws IOException {
-        return write(directory, "consumer project ñ", "/it/consumer/pom.xml", "consumer", repository);
+        return write(directory, FixtureProject.CONSUMER, repository);
     }
 
     /**
@@ -183,8 +207,8 @@ public final class MavenFixture {
      * @throws IOException if the projects cannot be rewritten
      */
     public MavenFixture module() throws IOException {
-        becomeParentOf(List.of("app"));
-        return writeModule("app", "/it/module/pom.xml", domainSources());
+        becomeParentOf(List.of(FixtureProject.MODULE));
+        return writeModule(FixtureProject.MODULE, domainSources());
     }
 
     /**
@@ -199,33 +223,32 @@ public final class MavenFixture {
      * @throws IOException if the projects cannot be rewritten
      */
     public MavenFixture reactor() throws IOException {
-        becomeParentOf(List.of("producer", "consumer"));
-        writeModule("producer", "/it/reactor/producer/pom.xml", crossModuleSources("producer"));
-        return writeModule("consumer", "/it/reactor/consumer/pom.xml", crossModuleSources("consumer"));
+        becomeParentOf(List.of(FixtureProject.REACTOR_PRODUCER, FixtureProject.REACTOR_CONSUMER));
+        writeModule(FixtureProject.REACTOR_PRODUCER, crossModuleSources(CrossModuleSide.PRODUCER));
+        return writeModule(FixtureProject.REACTOR_CONSUMER, crossModuleSources(CrossModuleSide.CONSUMER));
     }
 
     /** Makes this project's POM the {@code pom} parent of {@code modules} and removes its own sources. */
-    private void becomeParentOf(List<String> modules) throws IOException {
+    private void becomeParentOf(List<FixtureProject> modules) throws IOException {
         StringBuilder declared = new StringBuilder("<packaging>pom</packaging>\n\n  <modules>");
-        for (String module : modules) {
-            declared.append("\n    <module>").append(module).append("</module>");
+        for (FixtureProject module : modules) {
+            declared.append("\n    <module>").append(module.directory()).append("</module>");
         }
-        editPom("<packaging>jar</packaging>", declared.append("\n  </modules>").toString());
-        deleteRecursively(directory.resolve("src"));
+        editPom(new PomPlace("<packaging>jar</packaging>"), declared.append("\n  </modules>").toString());
+        deleteRecursively(directory.resolve(SourceSet.SOURCES));
     }
 
-    /** Writes the module {@code name} of this parent, its POM from {@code pom} and {@code sources} as its sources. */
-    private MavenFixture writeModule(String name, String pom, Map<String, String> sources) throws IOException {
-        Path module = Files.createDirectories(directory.resolve(name));
-        Files.writeString(module.resolve("pom.xml"), template(pom), StandardCharsets.UTF_8);
-        MavenFixture fixture = new MavenFixture(module, settings, name);
+    /** Writes {@code module} as a module of this parent, with {@code sources} as its sources. */
+    private MavenFixture writeModule(FixtureProject module, Map<ClassName, String> sources) throws IOException {
+        Path written = Files.createDirectories(directory.resolve(module.directory()));
+        Files.writeString(written.resolve(POM), template(module), StandardCharsets.UTF_8);
+        MavenFixture fixture = new MavenFixture(written, settings, module);
         fixture.writeSources(sources);
         return fixture;
     }
 
     /** Materializes one project: its POM from the test resources and the settings file of every build. */
-    private static MavenFixture write(Path directory, String name, String pom, String artifactId,
-            Path repository) throws IOException {
+    private static MavenFixture write(Path directory, FixtureProject project, Path repository) throws IOException {
         if (!Files.isDirectory(repository)) {
             throw new IllegalStateException("the fixture repository " + repository + " does not exist; run"
                     + " ./gradlew :graphmaquina-maven-plugin:publishMavenPublicationToAdapterTestsRepository"
@@ -233,21 +256,21 @@ public final class MavenFixture {
                     + " :graphmaquina-codegen:publishMavenPublicationToAdapterTestsRepository"
                     + " :graphmaquina-processor:publishMavenPublicationToAdapterTestsRepository first");
         }
-        Path project = Files.createDirectories(directory.resolve(name));
-        Files.writeString(project.resolve("pom.xml"), template(pom), StandardCharsets.UTF_8);
-        Path settings = project.resolve("settings.xml");
+        Path written = Files.createDirectories(directory.resolve(project.directory()));
+        Files.writeString(written.resolve(POM), template(project), StandardCharsets.UTF_8);
+        Path settings = written.resolve("settings.xml");
         Files.writeString(settings, settings(repository), StandardCharsets.UTF_8);
-        return new MavenFixture(project, settings, artifactId);
+        return new MavenFixture(written, settings, project);
     }
 
     /**
-     * One POM of the consumer projects, read from the test resources rather than duplicated here.
+     * The POM of {@code project}, read from the test resources rather than duplicated here.
      * {@code @GRAPHMAQUINA_VERSION@} is the only token replaced, with the version this build resolved.
      */
-    private static String template(String resource) throws IOException {
-        try (InputStream stream = MavenFixture.class.getResourceAsStream(resource)) {
+    private static String template(FixtureProject project) throws IOException {
+        try (InputStream stream = MavenFixture.class.getResourceAsStream(project.pom())) {
             if (stream == null) {
-                throw new IllegalStateException("the fixture POM " + resource + " is not on the test classpath");
+                throw new IllegalStateException("the fixture POM " + project.pom() + " is not on the test classpath");
             }
             return new String(stream.readAllBytes(), StandardCharsets.UTF_8)
                     .replace("@GRAPHMAQUINA_VERSION@", graphmaquinaVersion());
@@ -312,11 +335,11 @@ public final class MavenFixture {
      *
      * @return a mutable copy of the domain
      */
-    public static Map<String, String> domainSources() {
-        Map<String, String> sources = new LinkedHashMap<>();
+    public static Map<ClassName, String> domainSources() {
+        Map<ClassName, String> sources = new LinkedHashMap<>();
         addStatesAndEntity(sources);
         addActionsAndFacade(sources);
-        sources.put("fx.Unrelated", """
+        sources.put(SharedDomain.UNRELATED, """
                 package fx;
 
                 /** A type no marker mentions, kept to prove that cleanup is selective. */
@@ -330,20 +353,20 @@ public final class MavenFixture {
     }
 
     /** The states, the transitions and the entity of the order graph. */
-    private static void addStatesAndEntity(Map<String, String> sources) {
-        sources.put("fx.Status", """
+    private static void addStatesAndEntity(Map<ClassName, String> sources) {
+        sources.put(new ClassName("fx.Status"), """
                 package fx;
 
                 /** The states an order moves through. */
                 public enum Status { NEW, DONE }
                 """);
-        sources.put("fx.Transition", """
+        sources.put(new ClassName("fx.Transition"), """
                 package fx;
 
                 /** The identified transitions of the order graph. */
                 public enum Transition { APPROVE }
                 """);
-        sources.put("fx.Order", """
+        sources.put(SharedDomain.ORDER, """
                 package fx;
 
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -365,8 +388,8 @@ public final class MavenFixture {
     }
 
     /** The action host and the machine facade of the order graph. */
-    private static void addActionsAndFacade(Map<String, String> sources) {
-        sources.put("fx.Actions", """
+    private static void addActionsAndFacade(Map<ClassName, String> sources) {
+        sources.put(SharedDomain.ACTIONS, """
                 package fx;
 
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -382,18 +405,20 @@ public final class MavenFixture {
                     }
                 }
                 """);
-        sources.put("fx.Orders", orders("Orders", "Approve", "approve"));
+        sources.put(SharedDomain.ORDERS, orders(SharedDomain.ORDERS, SharedDomain.APPROVE_ACTION));
     }
 
     /**
      * One facade declaration of the shared domain, so a test can rename the machine or the action it binds.
      *
-     * @param facade the simple name of the machine interface
-     * @param symbol the simple name of the generated action symbol the operation binds
-     * @param operation the name of the facade's operation
+     * @param facade the qualified name of the machine interface, in the package of the domain
+     * @param action the action its one operation binds, which takes its name; the generated symbol has it capitalized
      * @return the source of the facade
      */
-    public static String orders(String facade, String symbol, String operation) {
+    public static String orders(ClassName facade, ActionName action) {
+        String machine = facade.value().substring(facade.value().lastIndexOf('.') + 1);
+        String operation = action.value();
+        String symbol = Character.toUpperCase(operation.charAt(0)) + operation.substring(1);
         return """
                 package fx;
 
@@ -415,7 +440,7 @@ public final class MavenFixture {
                     @%1$sGraph.Transition(id = APPROVE, from = NEW, to = DONE, action = ActionsRefs.%2$s.class)
                     Outcome<Order, Status, Transition> %3$s(Order order);
                 }
-                """.formatted(facade, symbol, operation);
+                """.formatted(machine, symbol, operation);
     }
 
     /**
@@ -426,8 +451,8 @@ public final class MavenFixture {
      *
      * @return a mutable copy of the domain, one entry per compilation unit, keyed by qualified name
      */
-    public static Map<String, String> recoverySources() {
-        Map<String, String> sources = new LinkedHashMap<>();
+    public static Map<ClassName, String> recoverySources() {
+        Map<ClassName, String> sources = new LinkedHashMap<>();
         addPublicationVocabulary(sources);
         addProviderExceptions(sources);
         addTicket(sources);
@@ -438,8 +463,8 @@ public final class MavenFixture {
     }
 
     /** The states, the transitions and the failure kinds of the publication graph. */
-    private static void addPublicationVocabulary(Map<String, String> sources) {
-        sources.put("fxr.TicketState", """
+    private static void addPublicationVocabulary(Map<ClassName, String> sources) {
+        sources.put(new ClassName("fxr.TicketState"), """
                 package fxr;
 
                 /** The states a ticket moves through. */
@@ -447,7 +472,7 @@ public final class MavenFixture {
                     READY, PUBLISHED, RETRY_PENDING, REJECTED_BY_PROVIDER, INTEGRATION_FAILED, CLOSED
                 }
                 """);
-        sources.put("fxr.TicketChange", """
+        sources.put(new ClassName("fxr.TicketChange"), """
                 package fxr;
 
                 /** The identified transitions of the publication graph. */
@@ -455,7 +480,7 @@ public final class MavenFixture {
                     PUBLISH, SCHEDULE_RETRY, RECORD_REJECTION, MARK_INTEGRATION_FAILED, RETRY, CLOSE
                 }
                 """);
-        sources.put("fxr.PublicationFailures", """
+        sources.put(new ClassName("fxr.PublicationFailures"), """
                 package fxr;
 
                 import io.github.graphmaquina.api.FailureKind;
@@ -478,8 +503,8 @@ public final class MavenFixture {
     }
 
     /** The exceptions the provider's adapter throws. */
-    private static void addProviderExceptions(Map<String, String> sources) {
-        sources.put("fxr.ServiceUnavailableException", """
+    private static void addProviderExceptions(Map<ClassName, String> sources) {
+        sources.put(new ClassName("fxr.ServiceUnavailableException"), """
                 package fxr;
 
                 /** Thrown when the provider is temporarily unavailable. */
@@ -490,7 +515,7 @@ public final class MavenFixture {
                     }
                 }
                 """);
-        sources.put("fxr.ProviderRejectedException", """
+        sources.put(new ClassName("fxr.ProviderRejectedException"), """
                 package fxr;
 
                 /** Thrown when the provider rejects the request. */
@@ -501,7 +526,7 @@ public final class MavenFixture {
                     }
                 }
                 """);
-        sources.put("fxr.InvalidResponseException", """
+        sources.put(new ClassName("fxr.InvalidResponseException"), """
                 package fxr;
 
                 /** Thrown when the provider's response cannot be read. */
@@ -514,27 +539,33 @@ public final class MavenFixture {
                 """);
     }
 
-    /** The entity of the publication graph; its id names the failure its publication meets. */
-    private static void addTicket(Map<String, String> sources) {
-        sources.put("fxr.Ticket", """
+    /** The entity of the publication graph, and what its id says: the answer its publication gets. */
+    private static void addTicket(Map<ClassName, String> sources) {
+        sources.put(new ClassName("fxr.ProviderAnswer"), """
+                package fxr;
+
+                /** The answers of the provider that make a publication fail. */
+                public enum ProviderAnswer { UNAVAILABLE, REJECTED, INVALID }
+                """);
+        sources.put(new ClassName("fxr.Ticket"), """
                 package fxr;
 
                 import io.github.graphmaquina.annotation.GraphProperty;
 
-                /** The entity of the publication graph; its id names the failure its publication meets. */
+                /** The entity of the publication graph; its id is the answer its publication gets. */
                 public final class Ticket {
 
-                    private final String id;
+                    private final ProviderAnswer id;
 
                     @GraphProperty
                     private TicketState status = TicketState.READY;
 
-                    public Ticket(String id) {
+                    public Ticket(ProviderAnswer id) {
                         this.id = id;
                     }
 
                     @GraphProperty
-                    public String getId() {
+                    public ProviderAnswer getId() {
                         return id;
                     }
 
@@ -550,8 +581,8 @@ public final class MavenFixture {
     }
 
     /** The action host of the publication graph: the id of each ticket picks the failure it meets. */
-    private static void addTicketActions(Map<String, String> sources) {
-        sources.put("fxr.TicketActions", """
+    private static void addTicketActions(Map<ClassName, String> sources) {
+        sources.put(new ClassName("fxr.TicketActions"), """
                 package fxr;
 
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -564,11 +595,10 @@ public final class MavenFixture {
                     @GraphAction
                     public ActionOutcome publish(TransitionContext<Ticket, TicketState, TicketChange> context) {
                         return switch (context.entity().getId()) {
-                            case "unavailable" -> ActionOutcome.failed(PublicationFailures.Unavailable.class,
+                            case UNAVAILABLE -> ActionOutcome.failed(PublicationFailures.Unavailable.class,
                                     "provider unavailable");
-                            case "rejected" -> throw new ProviderRejectedException("content rejected");
-                            case "invalid" -> throw new InvalidResponseException("unreadable response");
-                            default -> ActionOutcome.ok();
+                            case REJECTED -> throw new ProviderRejectedException("content rejected");
+                            case INVALID -> throw new InvalidResponseException("unreadable response");
                         };
                     }
                 }
@@ -576,8 +606,8 @@ public final class MavenFixture {
     }
 
     /** The machine whose PUBLISH declares the recoveries. */
-    private static void addPublicationMachine(Map<String, String> sources) {
-        sources.put("fxr.Tickets", """
+    private static void addPublicationMachine(Map<ClassName, String> sources) {
+        sources.put(new ClassName("fxr.Tickets"), """
                 package fxr;
 
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -624,14 +654,28 @@ public final class MavenFixture {
                 """);
     }
 
+    /** The sources of {@link #domainSources}, and one that javac refuses. */
+    static Map<ClassName, String> uncompilableSources() {
+        Map<ClassName, String> sources = domainSources();
+        sources.put(new ClassName("fx.Broken"), """
+                package fx;
+
+                /** A declaration javac refuses, so the compilation of this fixture fails. */
+                public final class Broken {
+
+                    private final int count = "not a number";
+                }
+                """);
+        return sources;
+    }
+
     /** The program that publishes one ticket per route. */
-    private static void addPublicationProgram(Map<String, String> sources) {
-        sources.put("fxr.Publications", """
+    private static void addPublicationProgram(Map<ClassName, String> sources) {
+        sources.put(PUBLICATIONS, """
                 package fxr;
 
                 import io.github.graphmaquina.api.Outcome;
                 import io.github.graphmaquina.runtime.StateMachines;
-                import java.util.List;
 
                 /** Publishes one ticket per declared route and prints where the failure of each one took it. */
                 public final class Publications {
@@ -644,7 +688,7 @@ public final class MavenFixture {
                                 StateMachines.from(TicketsRuntime.graph(new TicketActions()))
                                         .state(Ticket::getStatus, Ticket::setStatus)
                                         .build());
-                        for (String id : List.of("unavailable", "rejected", "invalid")) {
+                        for (ProviderAnswer id : ProviderAnswer.values()) {
                             Ticket ticket = new Ticket(id);
                             Outcome<Ticket, TicketState, TicketChange> outcome = tickets.publish(ticket);
                             Outcome.Failed<Ticket, TicketState, TicketChange> failed = outcome.asFailed()
@@ -674,8 +718,8 @@ public final class MavenFixture {
      *
      * @return a mutable copy of the domain, one entry per compilation unit, keyed by qualified name
      */
-    public static Map<String, String> submachineSources() {
-        Map<String, String> sources = new LinkedHashMap<>();
+    public static Map<ClassName, String> submachineSources() {
+        Map<ClassName, String> sources = new LinkedHashMap<>();
         addPaymentAndBookingStates(sources);
         addPaymentEntity(sources);
         addBookingEntity(sources);
@@ -683,31 +727,31 @@ public final class MavenFixture {
         addPaymentMachine(sources);
         addBookingMachine(sources);
         addBillingSet(sources);
-        sources.put("fxs.Bookkeeping", BOOKKEEPING);
+        sources.put(BOOKKEEPING_PROGRAM, BOOKKEEPING);
         return sources;
     }
 
     /** The states and the identified transitions of the payment and booking graphs. */
-    private static void addPaymentAndBookingStates(Map<String, String> sources) {
-        sources.put("fxs.PaymentStatus", """
+    private static void addPaymentAndBookingStates(Map<ClassName, String> sources) {
+        sources.put(new ClassName("fxs.PaymentStatus"), """
                 package fxs;
 
                 /** The states a payment moves through. */
                 public enum PaymentStatus { PENDING, CAPTURED, DECLINED }
                 """);
-        sources.put("fxs.PaymentTransition", """
+        sources.put(new ClassName("fxs.PaymentTransition"), """
                 package fxs;
 
                 /** The identified transitions of the payment graph. */
                 public enum PaymentTransition { CAPTURE, DECLINE }
                 """);
-        sources.put("fxs.BookingStatus", """
+        sources.put(new ClassName("fxs.BookingStatus"), """
                 package fxs;
 
                 /** The states a booking moves through. */
                 public enum BookingStatus { REQUESTED, DEPOSIT, BALANCE, CONFIRMED, CANCELLED }
                 """);
-        sources.put("fxs.BookingTransition", """
+        sources.put(new ClassName("fxs.BookingTransition"), """
                 package fxs;
 
                 /** The identified transitions of the booking graph. */
@@ -716,8 +760,8 @@ public final class MavenFixture {
     }
 
     /** The entity of the payment graph, the sub-machine. */
-    private static void addPaymentEntity(Map<String, String> sources) {
-        sources.put("fxs.Payment", """
+    private static void addPaymentEntity(Map<ClassName, String> sources) {
+        sources.put(new ClassName("fxs.Payment"), """
                 package fxs;
 
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -756,8 +800,8 @@ public final class MavenFixture {
     }
 
     /** The entity of the booking graph, the parent. */
-    private static void addBookingEntity(Map<String, String> sources) {
-        sources.put("fxs.Booking", """
+    private static void addBookingEntity(Map<ClassName, String> sources) {
+        sources.put(new ClassName("fxs.Booking"), """
                 package fxs;
 
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -808,8 +852,8 @@ public final class MavenFixture {
     }
 
     /** The lookup host that finds the booking of a payment. */
-    private static void addLedger(Map<String, String> sources) {
-        sources.put("fxs.Ledger", """
+    private static void addLedger(Map<ClassName, String> sources) {
+        sources.put(new ClassName("fxs.Ledger"), """
                 package fxs;
 
                 import io.github.graphmaquina.annotation.GraphLookup;
@@ -843,8 +887,8 @@ public final class MavenFixture {
     }
 
     /** The payment machine, the child. */
-    private static void addPaymentMachine(Map<String, String> sources) {
-        sources.put("fxs.Payments", """
+    private static void addPaymentMachine(Map<ClassName, String> sources) {
+        sources.put(new ClassName("fxs.Payments"), """
                 package fxs;
 
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -874,8 +918,8 @@ public final class MavenFixture {
     }
 
     /** The booking machine, the parent. */
-    private static void addBookingMachine(Map<String, String> sources) {
-        sources.put("fxs.Bookings", """
+    private static void addBookingMachine(Map<ClassName, String> sources) {
+        sources.put(new ClassName("fxs.Bookings"), """
                 package fxs;
 
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -924,8 +968,8 @@ public final class MavenFixture {
     }
 
     /** The set of both machines. */
-    private static void addBillingSet(Map<String, String> sources) {
-        sources.put("fxs.Billing", """
+    private static void addBillingSet(Map<ClassName, String> sources) {
+        sources.put(new ClassName("fxs.Billing"), """
                 package fxs;
 
                 import io.github.graphmaquina.annotation.StateGraphs;
@@ -942,29 +986,29 @@ public final class MavenFixture {
                 """);
     }
 
-    /** A self-contained domain for the test source set, in a package of its own. */
-    static Map<String, String> testDomain() {
-        Map<String, String> sources = new LinkedHashMap<>();
+    /** Writes a self-contained domain, in a package of its own, as the sources of the test source set. */
+    void writeTestDomain() throws IOException {
+        Map<ClassName, String> sources = new LinkedHashMap<>();
         addTicketVocabulary(sources);
         addTicketMachine(sources);
-        return sources;
+        writeAll(directory.resolve(SourceSet.TEST.sourceRoot()), sources, StandardCharsets.UTF_8);
     }
 
     /** The states, the transitions and the entity of the test graph. */
-    private static void addTicketVocabulary(Map<String, String> sources) {
-        sources.put("fxt.Level", """
+    private static void addTicketVocabulary(Map<ClassName, String> sources) {
+        sources.put(new ClassName("fxt.Level"), """
                 package fxt;
 
                 /** The states a ticket moves through. */
                 public enum Level { OPEN, CLOSED }
                 """);
-        sources.put("fxt.Step", """
+        sources.put(new ClassName("fxt.Step"), """
                 package fxt;
 
                 /** The identified transitions of the ticket graph. */
                 public enum Step { RESOLVE }
                 """);
-        sources.put("fxt.Ticket", """
+        sources.put(new ClassName("fxt.Ticket"), """
                 package fxt;
 
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -992,8 +1036,8 @@ public final class MavenFixture {
     }
 
     /** The action host and the machine of the test graph. */
-    private static void addTicketMachine(Map<String, String> sources) {
-        sources.put("fxt.TicketActions", """
+    private static void addTicketMachine(Map<ClassName, String> sources) {
+        sources.put(new ClassName("fxt.TicketActions"), """
                 package fxt;
 
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -1009,7 +1053,7 @@ public final class MavenFixture {
                     }
                 }
                 """);
-        sources.put("fxt.Tickets", """
+        sources.put(SharedDomain.TICKETS, """
                 package fxt;
 
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -1036,21 +1080,19 @@ public final class MavenFixture {
 
     /**
      * The sources of one side of the two cross-module scenarios, kept once as package roots in the processor's test
-     * resources, whose directory the build names in the system property {@value #CROSS_MODULE}: {@code producer}
-     * holds the payments and the items, {@code consumer} the bookings, the orders, their set and
-     * {@code app.Scenario}. Each {@code .java} file is keyed by its qualified name, its path relative to the side
-     * without the extension, in sorted order.
+     * resources, whose directory the build names in {@link BuildProperty#CROSS_MODULE}. Each {@code .java} file is
+     * keyed by its qualified name, its path relative to the side without the extension, in sorted order.
      *
-     * @param root the side, {@code producer} or {@code consumer}
+     * @param side the side
      * @return a mutable copy of that side's sources
      */
-    static Map<String, String> crossModuleSources(String root) {
-        Path side = Path.of(requireProperty(CROSS_MODULE)).resolve(root);
-        Map<String, String> sources = new LinkedHashMap<>();
-        try (Stream<Path> walk = Files.walk(side)) {
-            for (Path file : walk.filter((Path entry) -> entry.toString().endsWith(".java")).sorted().toList()) {
-                String relative = side.relativize(file).toString().replace(File.separatorChar, '.');
-                sources.put(relative.substring(0, relative.length() - ".java".length()),
+    static Map<ClassName, String> crossModuleSources(CrossModuleSide side) {
+        Path root = BuildProperty.CROSS_MODULE.path().resolve(side.toString());
+        Map<ClassName, String> sources = new LinkedHashMap<>();
+        try (Stream<Path> walk = Files.walk(root)) {
+            for (Path file : walk.filter((Path entry) -> entry.toString().endsWith(SOURCE_SUFFIX)).sorted().toList()) {
+                String relative = root.relativize(file).toString().replace(File.separatorChar, '.');
+                sources.put(new ClassName(relative.substring(0, relative.length() - SOURCE_SUFFIX.length())),
                         Files.readString(file, StandardCharsets.UTF_8));
             }
         } catch (IOException failure) {
@@ -1066,7 +1108,7 @@ public final class MavenFixture {
      * @param sources the compilation units, keyed by qualified name
      * @throws IOException if the sources cannot be written
      */
-    public void writeSources(Map<String, String> sources) throws IOException {
+    public void writeSources(Map<ClassName, String> sources) throws IOException {
         writeSources(sources, StandardCharsets.UTF_8);
     }
 
@@ -1077,13 +1119,16 @@ public final class MavenFixture {
      * @param encoding the encoding the files are written in
      * @throws IOException if the sources cannot be written
      */
-    public void writeSources(Map<String, String> sources, Charset encoding) throws IOException {
-        Path root = directory.resolve("src/main/java");
+    public void writeSources(Map<ClassName, String> sources, Charset encoding) throws IOException {
+        Path root = directory.resolve(SourceSet.MAIN.sourceRoot());
         deleteRecursively(root);
         Files.createDirectories(root);
-        for (Map.Entry<String, String> source : sources.entrySet()) {
-            write(root, source.getKey(), source.getValue(), encoding);
-        }
+        writeAll(root, sources, encoding);
+    }
+
+    /** Writes the shared adapter domain under {@code root}, a source root the POM does not declare by itself. */
+    static void writeDomainUnder(Path root) throws IOException {
+        writeAll(root, domainSources(), StandardCharsets.UTF_8);
     }
 
     /**
@@ -1094,7 +1139,7 @@ public final class MavenFixture {
      * @param content the bytes of the file
      * @throws IOException if the file cannot be written
      */
-    public void writeFile(String relativePath, byte[] content) throws IOException {
+    public void writeFile(Path relativePath, byte[] content) throws IOException {
         Path file = directory.resolve(relativePath);
         Files.createDirectories(file.getParent());
         Files.write(file, content);
@@ -1103,33 +1148,35 @@ public final class MavenFixture {
     /**
      * Writes one compilation unit under {@code src/test/java}.
      *
-     * @param qualifiedName the qualified name of the type
+     * @param type the qualified name of the type
      * @param content the source text
      * @throws IOException if the source cannot be written
      */
-    public void writeTestSource(String qualifiedName, String content) throws IOException {
-        write(Files.createDirectories(directory.resolve("src/test/java")), qualifiedName, content,
-                StandardCharsets.UTF_8);
+    public void writeTestSource(ClassName type, String content) throws IOException {
+        writeAll(directory.resolve(SourceSet.TEST.sourceRoot()), Map.of(type, content), StandardCharsets.UTF_8);
     }
 
-    private static void write(Path root, String qualifiedName, String content, Charset encoding)
-            throws IOException {
-        Path file = root.resolve(qualifiedName.replace('.', '/') + ".java");
-        Files.createDirectories(file.getParent());
-        Files.writeString(file, content, encoding);
+    /** Writes {@code sources} under {@code root}, one file per qualified name, beside what it holds. */
+    private static void writeAll(Path root, Map<ClassName, String> sources, Charset encoding) throws IOException {
+        for (Map.Entry<ClassName, String> source : sources.entrySet()) {
+            Path file = root.resolve(source.getKey().value().replace('.', '/') + SOURCE_SUFFIX);
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, source.getValue(), encoding);
+        }
     }
 
     /**
-     * Replaces one literal of the project's POM, so a test can build the same project with a compiler that is
+     * Replaces one text of the project's POM, so a test can build the same project with a compiler that is
      * configured differently.
      *
-     * @param literal the text to replace, which must occur exactly once
+     * @param place the text to replace, which must occur exactly once
      * @param replacement the text to write in its place
      * @throws IOException if the POM cannot be rewritten
-     * @throws IllegalStateException if the POM does not carry {@code literal} exactly once
+     * @throws IllegalStateException if the POM does not carry {@code place} exactly once
      */
-    public void editPom(String literal, String replacement) throws IOException {
-        Path pom = directory.resolve("pom.xml");
+    public void editPom(PomPlace place, String replacement) throws IOException {
+        String literal = place.text();
+        Path pom = directory.resolve(POM);
         String current = Files.readString(pom, StandardCharsets.UTF_8);
         int first = current.indexOf(literal);
         if (first < 0 || current.indexOf(literal, first + literal.length()) >= 0) {
@@ -1139,29 +1186,46 @@ public final class MavenFixture {
     }
 
     /**
+     * Rewrites the path of the annotation manifest in the project's POM, which names it from the root of the file
+     * system, so that the POM names it from the directory of the project.
+     */
+    void nameTheManifestByARelativePath() throws IOException {
+        String option = "-Agraphmaquina.annotationManifest=";
+        String directoryOfTheManifest = "/graphmaquina/main/";
+        editPom(new PomPlace(option + "${project.build.directory}" + directoryOfTheManifest),
+                option + FixtureProject.TARGET + directoryOfTheManifest);
+    }
+
+    /** The class output of the project. */
+    Path classes() {
+        return directory.resolve("target/classes");
+    }
+
+    /**
+     * Writes {@code addition} into the project's POM right after {@code place}, which stays.
+     *
+     * @throws IOException if the POM cannot be rewritten
+     * @throws IllegalStateException if the POM does not carry {@code place} exactly once
+     */
+    void addToPom(PomPlace place, String addition) throws IOException {
+        editPom(place, place.text() + addition);
+    }
+
+    /**
      * Replaces the sources with the one type that carries no StateGraph marker, so the next build generates no
      * vocabulary and publishes an empty index while still compiling the project.
      *
      * @throws IOException if the sources cannot be rewritten
      */
     public void removeAllStateGraphDeclarations() throws IOException {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.Unrelated", domainSources().get("fx.Unrelated"));
+        Map<ClassName, String> sources = new LinkedHashMap<>();
+        sources.put(SharedDomain.UNRELATED, domainSources().get(SharedDomain.UNRELATED));
         writeSources(sources);
     }
 
-    /** One {@code <arg>} element per value, each on a line of its own, as the fixture POM writes them. */
-    static String arguments(List<String> values) {
-        StringBuilder elements = new StringBuilder();
-        for (String value : values) {
-            elements.append("\n                <arg>").append(value).append("</arg>");
-        }
-        return elements.toString();
-    }
-
     /**
-     * Runs {@code goals} with the fixture's settings and local repository, in the project directory, merging
-     * both streams of the process in the order Maven wrote them.
+     * Runs Maven with {@code arguments}, the fixture's settings and its local repository, in the project directory,
+     * merging both streams of the process in the order Maven wrote them.
      *
      * <p>Maven runs on the JDK running these tests, whatever {@code JAVA_HOME} the shell that started them
      * exported: javac compiles inside that JVM unless a build forks it, so this is the JDK every test reasons
@@ -1169,14 +1233,14 @@ public final class MavenFixture {
      * {@code mvn} reads no {@code mavenrc} file, such as a {@code ~/.mavenrc} exporting another
      * {@code JAVA_HOME}.</p>
      *
-     * @param goals the Maven goals and phases to run
+     * @param arguments the goals and phases to run, and the options and properties of the build
      * @return the status and output of the build
      * @throws IOException if the process cannot be started or its output cannot be read
      * @throws IllegalStateException if {@code graphmaquina.mavenLocalRepository} is not set, or if the thread is
      *     interrupted while Maven runs, in which case the process is destroyed
      */
-    public MavenResult run(String... goals) throws IOException {
-        return run(Map.of(), goals);
+    public MavenResult run(MavenArgument... arguments) throws IOException {
+        return run(Map.of(), arguments);
     }
 
     /**
@@ -1185,26 +1249,30 @@ public final class MavenFixture {
      *
      * @param environment the variables to add to the environment of the process; {@code JAVA_HOME} and
      *     {@code MAVEN_SKIP_RC}, which the fixture always sets, keep the fixture's values
-     * @param goals the Maven goals and phases to run
+     * @param arguments the goals and phases to run, and the options and properties of the build
      * @return the status and output of the build
      * @throws IOException if the process cannot be started or its output cannot be read
      * @throws IllegalStateException if {@code graphmaquina.mavenLocalRepository} is not set, or if the thread is
      *     interrupted while Maven runs, in which case the process is destroyed
      */
-    public MavenResult run(Map<String, String> environment, String... goals) throws IOException {
+    public MavenResult run(Map<EnvironmentVariable, String> environment, MavenArgument... arguments)
+            throws IOException {
         List<String> command = new ArrayList<>();
         command.add(System.getProperty("graphmaquina.mavenExecutable", "mvn"));
         command.add("-B");
         command.add("-s");
         command.add(settings.toString());
-        command.add("-Dmaven.repo.local=" + localRepository());
-        command.addAll(List.of(goals));
+        command.addAll(MavenProperty.LOCAL_REPOSITORY.set(BuildProperty.LOCAL_REPOSITORY.path()).words());
+        for (MavenArgument argument : arguments) {
+            command.addAll(argument.words());
+        }
         ProcessBuilder builder = new ProcessBuilder(command)
                 .directory(directory.toFile())
                 .redirectErrorStream(true);
-        builder.environment().putAll(environment);
-        builder.environment().put("JAVA_HOME", System.getProperty("java.home"));
-        builder.environment().put("MAVEN_SKIP_RC", "true");
+        environment.forEach((EnvironmentVariable variable, String value) ->
+                builder.environment().put(variable.name(), value));
+        builder.environment().put(EnvironmentVariable.JAVA_HOME.name(), JavaHome.running().directory().toString());
+        builder.environment().put(EnvironmentVariable.MAVEN_SKIP_RC.name(), "true");
         Process process = builder.start();
         String output;
         try (InputStream stream = process.getInputStream()) {
@@ -1215,9 +1283,14 @@ public final class MavenFixture {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             process.destroy();
-            throw new IllegalStateException("interrupted while running " + String.join(" ", command),
-                    interrupted);
+            throw interruptedWhileRunning(command, interrupted);
         }
+    }
+
+    /** The failure of a run of {@code command} whose thread was interrupted while it waited for the process. */
+    private static IllegalStateException interruptedWhileRunning(List<String> command,
+            InterruptedException interrupted) {
+        return new IllegalStateException("interrupted while running " + String.join(" ", command), interrupted);
     }
 
     /**
@@ -1228,7 +1301,7 @@ public final class MavenFixture {
      * the transcript. If termination cannot be confirmed, it retains the transcript. It retains the original failure
      * and the caller's interrupt status, attaching cleanup failures as suppressed exceptions.
      *
-     * @param mainClass the binary name of the class whose {@code main} method runs
+     * @param mainClass the name of the class whose {@code main} method runs, a top-level one
      * @return everything the process printed on both of its streams, in the order it wrote them
      * @throws IOException if the process cannot be started, its output cannot be read, or its transcript cannot
      *     be removed after a successful run
@@ -1237,12 +1310,12 @@ public final class MavenFixture {
      *     destruction, or if the thread is interrupted while it runs; the interrupted exception is retained as
      *     the cause and the thread's interrupt status is restored
      */
-    public String runMain(String mainClass) throws IOException {
+    public String runMain(ClassName mainClass) throws IOException {
         return runMain(mainClass, (Process ignored) -> { });
     }
 
     /** The same fixture runner, with a package-local test callback for the exact child {@link Process}. */
-    String runMain(String mainClass, Consumer<Process> onStart) throws IOException {
+    String runMain(ClassName mainClass, Consumer<Process> onStart) throws IOException {
         return runMain(mainClass, List.of(), onStart);
     }
 
@@ -1250,47 +1323,47 @@ public final class MavenFixture {
      * The same, over {@code classpath} after the classes the main compilation wrote and the {@code graphmaquina-core}
      * jar, so the program also reaches what this project depends on, such as the jar or the classes of a producer.
      *
-     * @param mainClass the binary name of the class whose {@code main} method runs
+     * @param mainClass the name of the class whose {@code main} method runs, a top-level one
      * @param classpath the entries that follow the main classes and the core jar, in their order
      * @return everything the process printed on both of its streams, in the order it wrote them
-     * @throws IOException under the conditions of {@link #runMain(String)}
-     * @throws IllegalStateException under the conditions of {@link #runMain(String)}
+     * @throws IOException under the conditions of {@link #runMain(ClassName)}
+     * @throws IllegalStateException under the conditions of {@link #runMain(ClassName)}
      */
-    public String runMain(String mainClass, List<Path> classpath) throws IOException {
+    public String runMain(ClassName mainClass, List<Path> classpath) throws IOException {
         return runMain(mainClass, classpath, (Process ignored) -> { });
     }
 
     /** The fixture runner, over the main classes, the core jar and {@code classpath}, with {@code onStart}. */
-    private String runMain(String mainClass, List<Path> classpath, Consumer<Process> onStart) throws IOException {
-        List<String> entries = new ArrayList<>(List.of(directory.resolve("target/classes").toString(),
+    private String runMain(ClassName mainClass, List<Path> classpath, Consumer<Process> onStart) throws IOException {
+        List<String> entries = new ArrayList<>(List.of(classes().toString(),
                 coreJar().toString()));
         for (Path entry : classpath) {
             entries.add(entry.toString());
         }
-        List<String> command = List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-classpath", String.join(File.pathSeparator, entries), mainClass);
-        Path transcript = Files.createTempFile(directory, "publications-", ".out");
+        List<String> command = List.of(JavaHome.running().java().toString(),
+                "-classpath", String.join(File.pathSeparator, entries), mainClass.value());
+        Path transcript = Files.createTempFile(directory, TRANSCRIPT_PREFIX, ".out");
         return new ChildRun(mainClass, command, directory, transcript).run(onStart);
     }
 
     /** The {@code graphmaquina-core} jar the fixture build resolved into its local repository. */
     private static Path coreJar() {
-        return installedJar("io.github.graphmaquina", "graphmaquina-core", graphmaquinaVersion());
+        return installedJar(new Coordinates(GRAPHMAQUINA, CORE), graphmaquinaVersion());
     }
 
     /**
-     * The jar of {@code groupId:artifactId:version} in the one local repository of the fixture builds, where a
+     * The jar of {@code artifact} at {@code version} in the one local repository of the fixture builds, where a
      * fixture's {@code install} puts it and where a fixture build resolves a dependency into.
      *
-     * @param groupId the group of the artifact
-     * @param artifactId the name of the artifact
+     * @param artifact the group and the name of the artifact
      * @param version the version of the artifact
      * @return the path of the jar
      * @throws IllegalStateException if no fixture build installed or resolved that jar
      */
-    static Path installedJar(String groupId, String artifactId, String version) {
-        Path jar = Path.of(localRepository(), groupId.split("\\.")).resolve(artifactId).resolve(version)
-                .resolve(artifactId + '-' + version + ".jar");
+    static Path installedJar(Coordinates artifact, String version) {
+        String name = artifact.artifact().value();
+        Path jar = Path.of(BuildProperty.LOCAL_REPOSITORY.value(), artifact.group().value().split("\\."))
+                .resolve(name).resolve(version).resolve(name + '-' + version + JAR_SUFFIX);
         if (!Files.isRegularFile(jar)) {
             throw new IllegalStateException("no fixture build installed or resolved " + jar
                     + "; run a build that installs it or compiles against it first");
@@ -1298,34 +1371,9 @@ public final class MavenFixture {
         return jar;
     }
 
-    /** The one local repository every fixture build of this module writes to; never the developer's {@code ~/.m2}. */
-    private static String localRepository() {
-        String configured = System.getProperty("graphmaquina.mavenLocalRepository");
-        if (configured == null) {
-            throw new IllegalStateException("graphmaquina.mavenLocalRepository is not set; these tests must run"
-                    + " through the Gradle test task, which points it at this module's build directory");
-        }
-        return configured;
-    }
-
     /** The version every StateGraph artifact of the fixture repository is published under. */
     static String graphmaquinaVersion() {
-        return requireProperty("graphmaquina.version");
-    }
-
-    /** The plugin's coordinates with the version, ending in the colon that precedes a goal name. */
-    static String goalPrefix() {
-        return "io.github.graphmaquina:graphmaquina-maven-plugin:" + graphmaquinaVersion() + ':';
-    }
-
-    /** The value of {@code name}, which the Gradle test task sets and these tests cannot run without. */
-    static String requireProperty(String name) {
-        String value = System.getProperty(name);
-        if (value == null) {
-            throw new IllegalStateException(name + " is not set; run these tests through"
-                    + " ./gradlew :graphmaquina-maven-plugin:test");
-        }
-        return value;
+        return BuildProperty.VERSION.value();
     }
 
     /**
@@ -1343,7 +1391,7 @@ public final class MavenFixture {
      * @param relativePath a path relative to the project directory
      * @return {@code true} if the file or directory exists
      */
-    public boolean exists(String relativePath) {
+    public boolean exists(Path relativePath) {
         return Files.exists(directory.resolve(relativePath));
     }
 
@@ -1372,8 +1420,7 @@ public final class MavenFixture {
 
     /** The directory the generator emits the carrier of the main compilation into. */
     private Path carrierDirectory() {
-        return directory.resolve("target/generated-sources/graphmaquina")
-                .resolve(GeneratorContract.CARRIER_PACKAGE.toString());
+        return directory.resolve(GENERATED_SOURCES).resolve("io/github/graphmaquina/generated/bootstrap");
     }
 
     /**
@@ -1387,7 +1434,7 @@ public final class MavenFixture {
         Path carriers = carrierDirectory();
         try (Stream<Path> walk = Files.walk(carriers)) {
             List<Path> sources = walk.filter(Files::isRegularFile)
-                    .filter(file -> file.getFileName().toString().endsWith(".java"))
+                    .filter(file -> file.getFileName().toString().endsWith(SOURCE_SUFFIX))
                     .toList();
             if (sources.size() != 1) {
                 throw new IllegalStateException("the generation left " + sources.size() + " carrier sources"
@@ -1405,8 +1452,8 @@ public final class MavenFixture {
      * @param entry the jar entry name
      * @return {@code true} if the jar declares that entry
      */
-    public boolean jarContains(String entry) {
-        return jarEntries().contains(entry);
+    public boolean jarContains(ResourceName entry) {
+        return jarEntries().contains(entry.value());
     }
 
     /**
@@ -1417,7 +1464,7 @@ public final class MavenFixture {
      * @throws IllegalStateException if the sealed inventory excluded no binary, which leaves nothing to look for
      */
     public boolean jarContainsGraphCompilationCarrier() {
-        JsonArray excluded = readJson(directory.resolve("target/graphmaquina/main/owned-outputs.json"))
+        JsonArray excluded = readJson(directory.resolve(GenerationFile.SEALED_INVENTORY.in(SourceSet.MAIN)))
                 .getAsJsonArray("excludedBinaries");
         if (excluded.isEmpty()) {
             throw new IllegalStateException("the sealed inventory excluded no binary, so this fixture cannot"
@@ -1441,13 +1488,14 @@ public final class MavenFixture {
      * @return {@code <transitionType>.<id>} for every identifier of that machine, in declaration order
      * @throws IllegalStateException if the jar carries no index, or the index declares no graph for {@code facade}
      */
-    public List<String> transitionsOf(String facade) {
-        for (JsonElement graph : readJarJson(EXPORTS).getAsJsonObject("model").getAsJsonArray("graphs")) {
+    public List<String> transitionsOf(ClassName facade) {
+        JsonObject model = readJarJson(EXPORTS).getAsJsonObject(IndexMember.MODEL.toString());
+        for (JsonElement graph : model.getAsJsonArray(IndexMember.GRAPHS.toString())) {
             JsonObject object = graph.getAsJsonObject();
-            if (object.get("facade").getAsString().equals(facade)) {
+            if (object.get(IndexMember.FACADE.toString()).getAsString().equals(facade.value())) {
                 List<String> transitions = new ArrayList<>();
-                String type = object.get("transitionType").getAsString();
-                for (JsonElement id : object.getAsJsonArray("transitions")) {
+                String type = object.get(IndexMember.TRANSITION_TYPE.toString()).getAsString();
+                for (JsonElement id : object.getAsJsonArray(IndexMember.TRANSITIONS.toString())) {
                     transitions.add(type + '.' + id.getAsString());
                 }
                 return List.copyOf(transitions);
@@ -1461,7 +1509,7 @@ public final class MavenFixture {
      *
      * @return the exported names, in the order the index declares them
      */
-    public List<String> localExports() {
+    public List<ClassName> localExports() {
         return exports(readJarJson(EXPORTS));
     }
 
@@ -1471,47 +1519,47 @@ public final class MavenFixture {
      * @param relativePath a path relative to the project directory
      * @return the exported names, in the order the index declares them
      */
-    public List<String> localExportsOf(String relativePath) {
+    public List<ClassName> localExportsOf(Path relativePath) {
         return exports(readJson(directory.resolve(relativePath)));
     }
 
     /** The facades and symbols of one published index, in the order it declares them. */
-    private static List<String> exports(JsonObject index) {
-        JsonObject model = index.getAsJsonObject("model");
-        List<String> exports = new ArrayList<>();
-        for (JsonElement graph : model.getAsJsonArray("graphs")) {
-            exports.add(graph.getAsJsonObject().get("facade").getAsString());
+    private static List<ClassName> exports(JsonObject index) {
+        JsonObject model = index.getAsJsonObject(IndexMember.MODEL.toString());
+        List<ClassName> exports = new ArrayList<>();
+        for (JsonElement graph : model.getAsJsonArray(IndexMember.GRAPHS.toString())) {
+            exports.add(new ClassName(graph.getAsJsonObject().get(IndexMember.FACADE.toString()).getAsString()));
         }
-        for (JsonElement symbol : model.getAsJsonArray("symbols")) {
-            exports.add(symbol.getAsJsonObject().get("qualifiedName").getAsString());
+        for (JsonElement symbol : model.getAsJsonArray(IndexMember.SYMBOLS.toString())) {
+            exports.add(new ClassName(symbol.getAsJsonObject().get(IndexMember.QUALIFIED_NAME.toString())
+                    .getAsString()));
         }
         return List.copyOf(exports);
     }
 
     /**
      * The value of one member of the request the goals of {@code sourceSet} wrote, as text: a number such as
-     * {@code release} reads as its digits.
+     * {@link RequestMember#RELEASE} reads as its digits.
      *
-     * @param sourceSet the name of the source set, {@code main} or {@code test}
-     * @param member the name of the member
+     * @param sourceSet the source set
+     * @param member the member
      * @return the value the plugin encoded, as text
      */
-    public String requestValue(String sourceSet, String member) {
-        return readJson(directory.resolve("target/graphmaquina/" + sourceSet + "/request.json"))
-                .get(member).getAsString();
+    public String requestValue(SourceSet sourceSet, RequestMember member) {
+        return readJson(directory.resolve(GenerationFile.REQUEST.in(sourceSet)))
+                .get(member.toString()).getAsString();
     }
 
     /**
      * Whether the compilation of {@code sourceSet} left a sealed inventory: the final one is there and no
      * pending one is.
      *
-     * @param sourceSet the name of the source set, {@code main} or {@code test}
+     * @param sourceSet the source set
      * @return {@code true} if the inventory is sealed
      */
-    public boolean inventoryIsSealed(String sourceSet) {
-        Path work = directory.resolve("target/graphmaquina/" + sourceSet);
-        return Files.isRegularFile(work.resolve("owned-outputs.json"))
-                && !Files.exists(work.resolve("owned-outputs.pending.json"));
+    public boolean inventoryIsSealed(SourceSet sourceSet) {
+        return Files.isRegularFile(directory.resolve(GenerationFile.SEALED_INVENTORY.in(sourceSet)))
+                && !exists(GenerationFile.PENDING_INVENTORY.in(sourceSet));
     }
 
     /** The names of every entry of the project's jar. */
@@ -1527,13 +1575,23 @@ public final class MavenFixture {
         return entries;
     }
 
+    /**
+     * The entry {@code name} of {@code jar}.
+     *
+     * @throws IllegalStateException if the jar has none
+     */
+    static ZipEntry entryOf(ZipFile jar, ResourceName name) {
+        ZipEntry entry = jar.getEntry(name.value());
+        if (entry == null) {
+            throw new IllegalStateException("the jar " + jar.getName() + " carries no " + name);
+        }
+        return entry;
+    }
+
     /** Reads one jar entry as a JSON object. */
-    private JsonObject readJarJson(String entry) {
+    private JsonObject readJarJson(ResourceName entry) {
         try (ZipFile jar = new ZipFile(jar().toFile(), StandardCharsets.UTF_8)) {
-            ZipEntry found = jar.getEntry(entry);
-            if (found == null) {
-                throw new IllegalStateException("the jar " + jar().getFileName() + " carries no " + entry);
-            }
+            ZipEntry found = entryOf(jar, entry);
             try (InputStream stream = jar.getInputStream(found);
                     Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
                 return JsonParser.parseReader(reader).getAsJsonObject();
@@ -1554,7 +1612,7 @@ public final class MavenFixture {
 
     /** The single jar the fixture's {@code package} phase produced. */
     private Path jar() {
-        return directory.resolve("target/" + artifactId + "-1.0.0.jar");
+        return directory.resolve(project.jar());
     }
 
     /**
@@ -1588,35 +1646,6 @@ public final class MavenFixture {
         Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
     }
 
-    /** A directory of {@code parent} laid out like the home of another JDK; see {@link #fakeJavaHome}. */
-    static Path fakeJdk(Path parent, String name, String version) throws IOException {
-        return fakeJavaHome(parent, name, version, "java", "javac");
-    }
-
-    /**
-     * A directory of {@code parent} laid out like the home of another Java installation: each of {@code tools} in
-     * its {@code bin} runs that tool of the JDK running these tests, so only its path tells it apart, and its
-     * {@code release} file declares {@code version} when one is given. Without {@code javac} among the tools it is
-     * a runtime.
-     */
-    static Path fakeJavaHome(Path parent, String name, String version, String... tools) throws IOException {
-        Path home = parent.resolve(name);
-        Path bin = Files.createDirectories(home.resolve("bin"));
-        Path real = Path.of(System.getProperty("java.home"), "bin");
-        for (String tool : tools) {
-            Path launcher = bin.resolve(tool);
-            Files.writeString(launcher, "#!/bin/sh\nexec \"" + real.resolve(tool) + "\" \"$@\"\n",
-                    StandardCharsets.UTF_8);
-            if (!launcher.toFile().setExecutable(true)) {
-                throw new IllegalStateException("cannot make " + launcher + " executable");
-            }
-        }
-        if (version != null) {
-            Files.writeString(home.resolve("release"), "JAVA_VERSION=\"" + version + "\"\n", StandardCharsets.UTF_8);
-        }
-        return home;
-    }
-
     /** Removes {@code root} and everything below it, deepest entry first; an absent root is nothing to do. */
     private static void deleteRecursively(Path root) throws IOException {
         if (!Files.exists(root)) {
@@ -1637,7 +1666,7 @@ public final class MavenFixture {
     @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     private static final class ChildRun {
 
-        private final String mainClass;
+        private final ClassName mainClass;
         private final List<String> command;
         private final Path directory;
         private final Path transcript;
@@ -1650,8 +1679,7 @@ public final class MavenFixture {
                 return startAndAwait(onStart);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
-                IllegalStateException failure = new IllegalStateException(
-                        "interrupted while running " + String.join(" ", command), interrupted);
+                IllegalStateException failure = interruptedWhileRunning(command, interrupted);
                 originalFailure = failure;
                 throw failure;
             } catch (IOException | RuntimeException | Error failure) {

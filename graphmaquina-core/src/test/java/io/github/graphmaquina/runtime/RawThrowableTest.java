@@ -1,6 +1,11 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
+import static io.github.graphmaquina.fixtures.DocParts.CAN_SUBMIT_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.NOTIFY_HOOK;
+import static io.github.graphmaquina.fixtures.DocParts.RULE;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -10,6 +15,9 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.Role.OWNER;
+import static io.github.graphmaquina.runtime.Role.PEER;
+import static io.github.graphmaquina.runtime.Role.WATCHED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -17,7 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.ActionOutcome;
-import io.github.graphmaquina.api.ActionRecord;
 import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardContext;
@@ -29,7 +36,6 @@ import io.github.graphmaquina.api.Reaction;
 import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.WatchCondition;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.AfterCommitException;
 import io.github.graphmaquina.error.CommitFailedException;
@@ -106,7 +112,7 @@ class RawThrowableTest {
                     throw sneaky(RAW);
                 }, recorder)) {
             CommitFailedException error = assertThrows(CommitFailedException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             assertEquals(CallPhase.COMMIT, error.phase());
             assertEquals(StatesWritten.PARTIAL, error.statesWritten());
             assertSame(RAW, error.getCause());
@@ -120,7 +126,7 @@ class RawThrowableTest {
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             broken.set(true);
                             return ActionOutcome.ok();
                         }));
@@ -131,7 +137,7 @@ class RawThrowableTest {
             return doc.status();
         }, Doc::setStatus, Doc::id, recorder)) {
             CommitFailedException error = assertThrows(CommitFailedException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             assertEquals(CallPhase.COMMIT, error.phase());
             assertEquals(StatesWritten.NONE, error.statesWritten());
             assertSame(RAW, error.getCause());
@@ -143,13 +149,13 @@ class RawThrowableTest {
     void aHookThatThrowsItEndsInHookAll() {
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommit("Notify",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommit(NOTIFY_HOOK,
                         (Doc doc) -> {
                             throw sneaky(RAW);
                         }));
         try (MachineRegistry registry = registry(graph, Doc::setStatus, recorder)) {
             AfterCommitException error = assertThrows(AfterCommitException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             assertEquals(CallPhase.HOOK, error.phase());
             assertEquals(StatesWritten.ALL, error.statesWritten());
             assertSame(RAW, error.getCause());
@@ -161,20 +167,19 @@ class RawThrowableTest {
     private static GraphDefinition<Doc, DocStatus, DocTransition> watching(Doc watched,
             Function<Doc, Optional<Doc>> owner,
             WatchCondition<Doc, Doc, DocStatus, DocTransition> condition) {
-        return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+        return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(PUBLISHED, DOCS, (Doc doc) -> List.of(watched), owner::apply)
-                    .when("rule", condition).execute(ARCHIVE)
+                    .when(RULE, condition).execute(ARCHIVE)
                     .endWatch()
                 .build();
     }
 
     @Test
     void anOwnerLookupThatThrowsItIsAnAbortedReactionCarryingIt() {
-        Doc watched = new Doc("watched", DRAFT);
+        Doc watched = WATCHED.doc(DRAFT);
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = watching(watched,
                 (Doc moved) -> {
@@ -194,8 +199,8 @@ class RawThrowableTest {
 
     @Test
     void aReactionConditionThatThrowsItIsAnAbortedReactionWhoseResolveAbortCarriesIt() {
-        Doc watched = new Doc("watched", DRAFT);
-        Doc owner = new Doc("owner", PUBLISHED);
+        Doc watched = WATCHED.doc(DRAFT);
+        Doc owner = OWNER.doc(PUBLISHED);
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = watching(watched,
                 (Doc moved) -> moved == watched ? Optional.of(owner) : Optional.<Doc>empty(),
@@ -216,7 +221,7 @@ class RawThrowableTest {
 
     @Test
     void aDirectReevaluateWhoseConditionThrowsItEndsInAResolveAbortCarryingIt() {
-        Doc doc = new Doc("d", PUBLISHED);
+        Doc doc = new Doc(2, PUBLISHED);
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = watching(doc,
                 (Doc moved) -> Optional.of(doc),
@@ -242,7 +247,7 @@ class RawThrowableTest {
         };
         try (LibraryLog log = LibraryLog.capture();
                 MachineRegistry registry = registry(docs(UnaryOperator.identity()), Doc::setStatus, observer)) {
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             assertInstanceOf(Outcome.Applied.class, registry.of(DOCS).execute(doc, SUBMIT));
             assertEquals(REVIEW, doc.status());
             List<LogRecord> records = log.records();
@@ -259,7 +264,7 @@ class RawThrowableTest {
                     throw sneaky(RAW);
                 }, recorder)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             assertEquals(CallPhase.RESOLVE, error.phase());
             assertSame(RAW, error.getCause());
             assertTrue(error.getMessage().endsWith(": reading the entity threw " + RAW), error.getMessage());
@@ -274,7 +279,7 @@ class RawThrowableTest {
             throw sneaky(RAW);
         }, Doc::setStatus, Doc::id, recorder)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             assertEquals(CallPhase.RESOLVE, error.phase());
             assertSame(RAW, error.getCause());
             assertTrue(error.getMessage().endsWith(": reading the entity threw " + RAW), error.getMessage());
@@ -289,7 +294,7 @@ class RawThrowableTest {
             throw sneaky(RAW);
         }, Doc::setStatus, Doc::id, recorder)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                    () -> registry.of(DOCS).reevaluate(new Doc("1", DRAFT)));
+                    () -> registry.of(DOCS).reevaluate(new Doc(1, DRAFT)));
             assertEquals(CallPhase.RESOLVE, error.phase());
             assertSame(RAW, error.getCause());
             assertTrue(error.getMessage().endsWith(": reading the entity threw " + RAW), error.getMessage());
@@ -302,13 +307,13 @@ class RawThrowableTest {
     void aSyncActionThatThrowsOneItListsInFailsOnTakesTheFailureRoute() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw sneaky(FAILURE);
                         })
                         .failsOn(RawFailure.class).onFailure(DISCARD));
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         try (MachineRegistry registry = registry(graph, Doc::setStatus, recorder)) {
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             Outcome.Failed<?, ?, ?> failed = assertInstanceOf(Outcome.Failed.class,
                     registry.of(DOCS).execute(doc, SUBMIT));
             assertSame(FAILURE, failed.cause().orElseThrow());
@@ -320,19 +325,18 @@ class RawThrowableTest {
     void aSyncActionThatThrowsOneFailsOnDoesNotListIsAnActionAbortWithAThrewJournal() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw sneaky(FAILURE);
                         })
                         .failsOn(IOException.class).onFailure(DISCARD));
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         try (MachineRegistry registry = registry(graph, Doc::setStatus, recorder)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             assertEquals(CallPhase.ACTION, error.phase());
             assertSame(FAILURE, error.getCause());
             assertTrue(error.getMessage().contains(": the action Submit threw " + FAILURE), error.getMessage());
-            assertEquals(List.of("Submit THREW"), error.journal().stream()
-                    .map((ActionRecord record) -> record.action() + " " + record.status()).toList());
+            assertEquals(List.of(ActionEnd.threw(SUBMIT_ACTION)), ActionEnd.of(error.journal()));
             assertOneEnd(recorder, error);
         }
     }
@@ -341,13 +345,13 @@ class RawThrowableTest {
     void aSyncGuardThatThrowsItIsAGuardAbortCarryingIt() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard("CanSubmit", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(CAN_SUBMIT_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw sneaky(RAW);
                         }));
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         try (MachineRegistry registry = registry(graph, Doc::setStatus, recorder)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             assertEquals(CallPhase.GUARD, error.phase());
             assertSame(RAW, error.getCause());
             assertTrue(error.getMessage().contains(": the guard CanSubmit threw " + RAW), error.getMessage());
@@ -359,18 +363,17 @@ class RawThrowableTest {
     void anAsyncActionThatThrowsBeforeReturningAStageIsAnActionAbortWithAThrewJournal() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .asyncAction("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .asyncAction(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw sneaky(RAW);
                         }));
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         try (MachineRegistry registry = registry(graph, Doc::setStatus, recorder)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             assertEquals(CallPhase.ACTION, error.phase());
             assertSame(RAW, error.getCause());
             assertTrue(error.getMessage().contains(": the action Submit threw " + RAW), error.getMessage());
-            assertEquals(List.of("Submit THREW"), error.journal().stream()
-                    .map((ActionRecord record) -> record.action() + " " + record.status()).toList());
+            assertEquals(List.of(ActionEnd.threw(SUBMIT_ACTION)), ActionEnd.of(error.journal()));
             assertOneEnd(recorder, error);
         }
     }
@@ -379,13 +382,13 @@ class RawThrowableTest {
     void anAsyncGuardThatThrowsBeforeReturningAStageIsAGuardAbortCarryingIt() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .asyncGuard("CanSubmit", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .asyncGuard(CAN_SUBMIT_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw sneaky(RAW);
                         }));
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         try (MachineRegistry registry = registry(graph, Doc::setStatus, recorder)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
             assertEquals(CallPhase.GUARD, error.phase());
             assertSame(RAW, error.getCause());
             assertTrue(error.getMessage().contains(": the guard CanSubmit threw " + RAW), error.getMessage());
@@ -395,11 +398,11 @@ class RawThrowableTest {
 
     @Test
     void aRawThrowableLeavingACascadeEndsTheCallInAnActionAbortCarryingIt() {
-        Doc peer = new Doc("peer", REVIEW);
+        Doc peer = PEER.doc(REVIEW);
         AtomicReference<Throwable> received = new AtomicReference<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             try {
                                 ctx.cascade(DOCS, peer, PUBLISH);
                             } catch (RuntimeException e) {
@@ -415,7 +418,7 @@ class RawThrowableTest {
             }
             return doc.id();
         }, recorder)) {
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(DOCS).execute(doc, SUBMIT));
             assertEquals(CallPhase.ACTION, error.phase());

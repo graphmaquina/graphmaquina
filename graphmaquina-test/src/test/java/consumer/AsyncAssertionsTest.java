@@ -1,5 +1,6 @@
 package consumer;
 
+import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -46,7 +47,7 @@ class AsyncAssertionsTest {
 
     @Test
     void awaitHandsTheOutcomeToTheTypedView() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         CompletableFuture<Outcome<Entity, State, Id>> stage = CompletableFuture.completedFuture(applied(entity));
         AsyncAssertions.await(stage, Duration.ofSeconds(2))
                 .isApplied().movedTo(State.READY).hasEntitySameAs(entity);
@@ -54,7 +55,7 @@ class AsyncAssertionsTest {
 
     @Test
     void awaitAcceptsAStageOfASubtypeOfOutcome() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         CompletableFuture<Outcome.Applied<Entity, State, Id>> stage =
                 CompletableFuture.completedFuture(applied(entity));
         AsyncAssertions.<Entity, State, Id>await(stage, Duration.ofSeconds(2)).isApplied().movedTo(State.READY);
@@ -62,20 +63,20 @@ class AsyncAssertionsTest {
 
     @Test
     void awaitReportsAnExceptionalCompletionAsADiscrepancy() {
-        IllegalStateException boom = new IllegalStateException("engine down");
+        IllegalStateException boom = new IllegalStateException(Reason.ENGINE_DOWN.text());
         CompletableFuture<Outcome<Entity, State, Id>> stage = CompletableFuture.failedFuture(boom);
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.await(stage, Duration.ofSeconds(2)));
-        assertEquals("async test", error.context().value());
-        assertEquals("outcome", error.property().label());
-        assertEquals("normal result", error.expected());
+        assertEquals(Context.ASYNC_TEST.text(), error.context().value());
+        assertEquals(Property.OUTCOME.text(), error.property().label());
+        assertEquals(Reported.NORMAL_RESULT, error.expected());
         assertSame(boom, error.actual());
     }
 
     /** The throwable is the reason the check failed, so a test report must be able to print where it was thrown. */
     @Test
     void awaitChainsTheThrowableItReportsAsTheCauseOfTheFailure() {
-        IllegalStateException boom = new IllegalStateException("engine down");
+        IllegalStateException boom = new IllegalStateException(Reason.ENGINE_DOWN.text());
         CompletableFuture<Outcome<Entity, State, Id>> failed = CompletableFuture.failedFuture(boom);
         assertSame(boom, assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.await(failed, Duration.ofSeconds(2))).getCause());
@@ -92,8 +93,8 @@ class AsyncAssertionsTest {
         assertTrue(stage.cancel(false));
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.await(stage, Duration.ofSeconds(2)));
-        assertEquals("outcome", error.property().label());
-        assertEquals("normal result", error.expected());
+        assertEquals(Property.OUTCOME.text(), error.property().label());
+        assertEquals(Reported.NORMAL_RESULT, error.expected());
         assertInstanceOf(CancellationException.class, error.actual());
     }
 
@@ -102,13 +103,13 @@ class AsyncAssertionsTest {
         CompletableFuture<Outcome<Entity, State, Id>> stage = new CompletableFuture<>();
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.await(stage, BUDGET));
-        assertEquals("async test", error.context().value());
-        assertEquals("completion", error.property().label());
-        assertEquals("within " + BUDGET, error.expected());
-        assertEquals("test wait expired", error.actual());
+        assertEquals(Context.ASYNC_TEST.text(), error.context().value());
+        assertEquals(Property.COMPLETION.text(), error.property().label());
+        assertEquals(Reported.within(BUDGET), error.expected());
+        assertEquals(Reported.WAIT_EXPIRED, error.actual());
         assertFalse(stage.isDone());
         assertFalse(stage.isCancelled());
-        assertTrue(stage.complete(applied(new Entity("e", State.NEW))));
+        assertTrue(stage.complete(applied(entity(State.NEW))));
     }
 
     @Test
@@ -117,10 +118,10 @@ class AsyncAssertionsTest {
         Thread.currentThread().interrupt();
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.await(stage, Duration.ofSeconds(30)));
-        assertTrue(Thread.interrupted(), "the wait must leave the interrupt flag set");
-        assertEquals("completion", error.property().label());
-        assertEquals("completed", error.expected());
-        assertEquals("test thread interrupted", error.actual());
+        assertTrue(Thread.interrupted(), BoundedWaits.KEEPS_THE_INTERRUPT);
+        assertEquals(Property.COMPLETION.text(), error.property().label());
+        assertEquals(Reported.COMPLETED, error.expected());
+        assertEquals(Reported.THREAD_INTERRUPTED, error.actual());
         assertFalse(stage.isDone());
     }
 
@@ -128,7 +129,7 @@ class AsyncAssertionsTest {
 
     @Test
     void awaitFailureUnwrapsTheExecutionExceptionOfItsOwnWait() {
-        IllegalStateException boom = new IllegalStateException("engine down");
+        IllegalStateException boom = new IllegalStateException(Reason.ENGINE_DOWN.text());
         CompletableFuture<Outcome<Entity, State, Id>> stage = CompletableFuture.failedFuture(boom);
         TransitionFailureAssert failure = AsyncAssertions.awaitFailure(stage, Duration.ofSeconds(2));
         GraphAssertionError error = assertThrows(GraphAssertionError.class, failure::isAbort);
@@ -147,14 +148,14 @@ class AsyncAssertionsTest {
 
     @Test
     void awaitFailureReportsAStageThatCompletedNormally() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         Outcome.Applied<Entity, State, Id> outcome = applied(entity);
         CompletableFuture<Outcome<Entity, State, Id>> stage = CompletableFuture.completedFuture(outcome);
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.awaitFailure(stage, Duration.ofSeconds(2)));
-        assertEquals("async test", error.context().value());
-        assertEquals("failure", error.property().label());
-        assertEquals("an exception", error.expected());
+        assertEquals(Context.ASYNC_TEST.text(), error.context().value());
+        assertEquals(Property.FAILURE.text(), error.property().label());
+        assertEquals(Reported.AN_EXCEPTION, error.expected());
         assertSame(outcome, error.actual());
     }
 
@@ -163,9 +164,9 @@ class AsyncAssertionsTest {
         CompletableFuture<Outcome<Entity, State, Id>> stage = new CompletableFuture<>();
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.awaitFailure(stage, BUDGET));
-        assertEquals("completion", error.property().label());
-        assertEquals("within " + BUDGET, error.expected());
-        assertEquals("test wait expired", error.actual());
+        assertEquals(Property.COMPLETION.text(), error.property().label());
+        assertEquals(Reported.within(BUDGET), error.expected());
+        assertEquals(Reported.WAIT_EXPIRED, error.actual());
         assertFalse(stage.isDone());
         assertFalse(stage.isCancelled());
     }
@@ -176,10 +177,10 @@ class AsyncAssertionsTest {
         Thread.currentThread().interrupt();
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.awaitFailure(stage, Duration.ofSeconds(30)));
-        assertTrue(Thread.interrupted(), "the wait must leave the interrupt flag set");
-        assertEquals("completion", error.property().label());
-        assertEquals("completed", error.expected());
-        assertEquals("test thread interrupted", error.actual());
+        assertTrue(Thread.interrupted(), BoundedWaits.KEEPS_THE_INTERRUPT);
+        assertEquals(Property.COMPLETION.text(), error.property().label());
+        assertEquals(Reported.COMPLETED, error.expected());
+        assertEquals(Reported.THREAD_INTERRUPTED, error.actual());
         assertFalse(stage.isDone());
     }
 
@@ -191,7 +192,7 @@ class AsyncAssertionsTest {
      */
     @Test
     void awaitReadsAStageThatCannotBeConvertedToAFuture() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         CompletionStage<Outcome<Entity, State, Id>> stage =
                 isolated(CompletableFuture.completedFuture(applied(entity)));
         assertThrows(UnsupportedOperationException.class, stage::toCompletableFuture);
@@ -201,12 +202,12 @@ class AsyncAssertionsTest {
 
     @Test
     void awaitReportsTheFailureOfAStageThatCannotBeConvertedToAFuture() {
-        IllegalStateException boom = new IllegalStateException("engine down");
+        IllegalStateException boom = new IllegalStateException(Reason.ENGINE_DOWN.text());
         CompletionStage<Outcome<Entity, State, Id>> failed = isolated(CompletableFuture.failedFuture(boom));
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.await(failed, Duration.ofSeconds(2)));
-        assertEquals("outcome", error.property().label());
-        assertEquals("normal result", error.expected());
+        assertEquals(Property.OUTCOME.text(), error.property().label());
+        assertEquals(Reported.NORMAL_RESULT, error.expected());
         assertSame(boom, error.actual());
         CompletableFuture<Outcome<Entity, State, Id>> cancelledInside = new CompletableFuture<>();
         assertTrue(cancelledInside.cancel(false));
@@ -217,7 +218,7 @@ class AsyncAssertionsTest {
 
     @Test
     void awaitFailureHandsOnTheCauseOfAStageThatCannotBeConvertedToAFuture() {
-        IllegalStateException boom = new IllegalStateException("engine down");
+        IllegalStateException boom = new IllegalStateException(Reason.ENGINE_DOWN.text());
         CompletionStage<Outcome<Entity, State, Id>> failed = isolated(CompletableFuture.failedFuture(boom));
         TransitionFailureAssert failure = AsyncAssertions.awaitFailure(failed, Duration.ofSeconds(2));
         assertSame(boom, assertThrows(GraphAssertionError.class, failure::isAbort).actual());
@@ -225,10 +226,10 @@ class AsyncAssertionsTest {
         assertTrue(cancelledInside.cancel(false));
         AsyncAssertions.awaitFailure(isolated(cancelledInside), Duration.ofSeconds(2)).hasNoCause();
         CompletionStage<Outcome<Entity, State, Id>> completed =
-                isolated(CompletableFuture.completedFuture(applied(new Entity("e", State.NEW))));
+                isolated(CompletableFuture.completedFuture(applied(entity(State.NEW))));
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.awaitFailure(completed, Duration.ofSeconds(2)));
-        assertEquals("an exception", error.expected());
+        assertEquals(Reported.AN_EXCEPTION, error.expected());
     }
 
     @Test
@@ -236,10 +237,10 @@ class AsyncAssertionsTest {
         CompletableFuture<Outcome<Entity, State, Id>> inside = new CompletableFuture<>();
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.await(isolated(inside), BUDGET));
-        assertEquals("test wait expired", error.actual());
+        assertEquals(Reported.WAIT_EXPIRED, error.actual());
         assertFalse(inside.isDone());
         assertFalse(inside.isCancelled());
-        assertTrue(inside.complete(applied(new Entity("e", State.NEW))));
+        assertTrue(inside.complete(applied(entity(State.NEW))));
     }
 
     // --- a throwable whose message cannot be read -------------------------------------------------------
@@ -309,9 +310,9 @@ class AsyncAssertionsTest {
         CompletionStage<Outcome<Entity, State, Id>> missing = null;
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.await(missing, Duration.ofSeconds(2)));
-        assertEquals("async test", error.context().value());
-        assertEquals("completion", error.property().label());
-        assertEquals("a stage to await", error.expected());
+        assertEquals(Context.ASYNC_TEST.text(), error.context().value());
+        assertEquals(Property.COMPLETION.text(), error.property().label());
+        assertEquals(Reported.STAGE_TO_AWAIT, error.expected());
         assertNull(error.actual());
     }
 
@@ -319,9 +320,9 @@ class AsyncAssertionsTest {
     void awaitFailureOfANullStageFailsAsAnAssertion() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.awaitFailure(null, Duration.ofSeconds(2)));
-        assertEquals("async test", error.context().value());
-        assertEquals("failure", error.property().label());
-        assertEquals("a stage to await", error.expected());
+        assertEquals(Context.ASYNC_TEST.text(), error.context().value());
+        assertEquals(Property.FAILURE.text(), error.property().label());
+        assertEquals(Reported.STAGE_TO_AWAIT, error.expected());
         assertNull(error.actual());
     }
 
@@ -336,7 +337,7 @@ class AsyncAssertionsTest {
     @Test
     void aBudgetThatIsNotPositiveIsRejected() {
         CompletableFuture<Outcome<Entity, State, Id>> stage = new CompletableFuture<>();
-        assertEquals("the budget must be positive, not PT0S",
+        assertEquals(Reported.BUDGET_NOT_POSITIVE,
                 assertThrows(IllegalArgumentException.class,
                         () -> AsyncAssertions.await(stage, Duration.ZERO)).getMessage());
         assertThrows(IllegalArgumentException.class,
@@ -362,7 +363,7 @@ class AsyncAssertionsTest {
     private static final class UnreadableFailure extends RuntimeException {
         @Override
         public String getMessage() {
-            throw new IllegalStateException("the message cannot be read");
+            throw new IllegalStateException(Reason.MESSAGE_UNREADABLE.text());
         }
     }
 
@@ -376,7 +377,7 @@ class AsyncAssertionsTest {
     /** How a failure report shows {@code failure}: its class and identity, and what printing it threw. */
     private static String shown(UnreadableFailure failure) {
         return UnreadableFailure.class.getName() + "@" + Integer.toHexString(System.identityHashCode(failure))
-                + " (toString() threw java.lang.IllegalStateException: the message cannot be read)";
+                + " (toString() threw java.lang.IllegalStateException: " + Reason.MESSAGE_UNREADABLE.text() + ")";
     }
 
     /** A stage that answers only through its own callbacks, as the interface allows: it refuses the conversion. */
@@ -384,7 +385,7 @@ class AsyncAssertionsTest {
     private static <T> CompletionStage<T> isolated(CompletableFuture<T> inside) {
         return (CompletionStage<T>) Proxy.newProxyInstance(AsyncAssertionsTest.class.getClassLoader(),
                 new Class<?>[] {CompletionStage.class}, (Object proxy, Method method, Object[] arguments) -> {
-                    if (method.getName().equals("toCompletableFuture")) {
+                    if (method.getReturnType() == CompletableFuture.class) {
                         throw new UnsupportedOperationException("this stage does not interoperate");
                     }
                     try {

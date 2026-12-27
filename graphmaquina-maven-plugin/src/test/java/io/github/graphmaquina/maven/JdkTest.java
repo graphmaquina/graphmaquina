@@ -21,8 +21,7 @@ class JdkTest {
 
     @Test
     void theHomeOfAnExecutableIsTheDirectoryAboveItsBinDirectory(@TempDir Path directory) throws IOException {
-        Path java = Files.createDirectories(directory.resolve("jdk/bin")).resolve("java");
-        Files.writeString(java, "", StandardCharsets.UTF_8);
+        Path java = launcher(directory, "java");
 
         assertTrue(Jdk.same(directory.resolve("jdk"), Jdk.home(new Executable(java.toString()), directory)));
         assertTrue(Jdk.same(directory.resolve("jdk"), Jdk.home(new Executable("jdk/bin/java"), directory)));
@@ -43,12 +42,12 @@ class JdkTest {
      */
     @Test
     void aLauncherWithoutItsExtensionIsTheExeBesideItOnWindows(@TempDir Path directory) throws IOException {
-        Path exe = Files.createDirectories(directory.resolve("jdk/bin")).resolve("java.exe");
-        Files.writeString(exe, "", StandardCharsets.UTF_8);
-        Executable configured = new Executable(directory.resolve("jdk/bin/java").toString());
+        Path exe = launcher(directory, "java.exe");
+        Path unextended = directory.resolve("jdk/bin/java");
+        Executable configured = new Executable(unextended.toString());
 
         assertEquals(exe.toRealPath(), Jdk.launcher(configured, directory, true));
-        assertEquals(directory.resolve("jdk/bin/java").toAbsolutePath(), Jdk.launcher(configured, directory, false));
+        assertEquals(unextended.toAbsolutePath(), Jdk.launcher(configured, directory, false));
         assertEquals(directory.resolve("jdk/bin/java.cmd").toAbsolutePath(),
                 Jdk.launcher(new Executable(directory.resolve("jdk/bin/java.cmd").toString()), directory, true));
     }
@@ -86,6 +85,13 @@ class JdkTest {
         assertEquals(8, release(directory.resolve("legacy"), "JAVA_VERSION=\"1.8.0_392\"\n"));
         assertEquals(0, release(directory.resolve("unreadable"), "IMPLEMENTOR=\"nobody\"\n"));
         assertEquals(0, Jdk.release(directory.resolve("absent")));
+    }
+
+    /** Writes an empty launcher {@code name} into the {@code bin} directory of a JDK below {@code directory}. */
+    private static Path launcher(Path directory, String name) throws IOException {
+        Path launcher = Files.createDirectories(directory.resolve("jdk/bin")).resolve(name);
+        Files.writeString(launcher, "", StandardCharsets.UTF_8);
+        return launcher;
     }
 
     /** The release {@link Jdk#release} reads from a home whose release file holds {@code content}. */

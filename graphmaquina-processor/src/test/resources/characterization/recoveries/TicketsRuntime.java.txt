@@ -12,6 +12,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import io.github.graphmaquina.annotation.internal.GeneratedCompanion;
 import io.github.graphmaquina.api.Eligibility;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.annotation.internal.UnboundCollaborator;
 
 /** Generated companion of {@link Tickets}: builds its graph and implements its facade. Do not edit. */
@@ -57,7 +58,7 @@ public final class TicketsRuntime implements Tickets {
         graph = graph.transition(TicketChange.CLOSE, TicketState.REJECTED_BY_PROVIDER, TicketState.CLOSED).endTransition();
         graph = graph.transition(TicketChange.CLOSE, TicketState.INTEGRATION_FAILED, TicketState.CLOSED).endTransition();
         graph = graph.transition(TicketChange.RETRY, TicketState.RETRY_PENDING, TicketState.READY).endTransition();
-        graph = graph.transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED).action("publish", (context) -> ticketActions.publish(context)).onFailure(TicketChange.MARK_INTEGRATION_FAILED).failsOn(fx.InvalidResponseException.class).recover(fx.PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY, fx.ServiceUnavailableException.class).recover(fx.PublicationFailures.Rejected.class, TicketChange.RECORD_REJECTION, fx.ProviderRejectedException.class).endTransition();
+        graph = graph.transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED).action(new ActionName("publish"), (context) -> ticketActions.publish(context)).onFailure(TicketChange.MARK_INTEGRATION_FAILED).failsOn(fx.InvalidResponseException.class).recover(fx.PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY, fx.ServiceUnavailableException.class).recover(fx.PublicationFailures.Rejected.class, TicketChange.RECORD_REJECTION, fx.ProviderRejectedException.class).endTransition();
         return graph.build();
     }
 
@@ -86,7 +87,7 @@ public final class TicketsRuntime implements Tickets {
         graph = graph.transition(TicketChange.CLOSE, TicketState.REJECTED_BY_PROVIDER, TicketState.CLOSED).endTransition();
         graph = graph.transition(TicketChange.CLOSE, TicketState.INTEGRATION_FAILED, TicketState.CLOSED).endTransition();
         graph = graph.transition(TicketChange.RETRY, TicketState.RETRY_PENDING, TicketState.READY).endTransition();
-        graph = graph.transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED).action("publish", (context) -> UnboundCollaborator.<TicketActions>of("fx.TicketActions", "fx.TicketsRuntime").publish(context)).onFailure(TicketChange.MARK_INTEGRATION_FAILED).failsOn(fx.InvalidResponseException.class).recover(fx.PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY, fx.ServiceUnavailableException.class).recover(fx.PublicationFailures.Rejected.class, TicketChange.RECORD_REJECTION, fx.ProviderRejectedException.class).endTransition();
+        graph = graph.transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED).action(new ActionName("publish"), (context) -> UnboundCollaborator.of(TicketActions.class, TicketsRuntime.class).publish(context)).onFailure(TicketChange.MARK_INTEGRATION_FAILED).failsOn(fx.InvalidResponseException.class).recover(fx.PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY, fx.ServiceUnavailableException.class).recover(fx.PublicationFailures.Rejected.class, TicketChange.RECORD_REJECTION, fx.ProviderRejectedException.class).endTransition();
         return graph.build();
     }
 

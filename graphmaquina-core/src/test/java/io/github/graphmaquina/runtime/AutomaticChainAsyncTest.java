@@ -1,6 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.StepTexts.described;
+import static io.github.graphmaquina.runtime.GivenReasons.ADDRESS_UNVERIFIABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -22,6 +23,7 @@ import io.github.graphmaquina.fixtures.AccountGraphs.AddressFailures;
 import io.github.graphmaquina.fixtures.AccountGraphs.AddressVerifier;
 import io.github.graphmaquina.fixtures.AccountStatus;
 import io.github.graphmaquina.fixtures.AccountTransition;
+import io.github.graphmaquina.name.ActionName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,6 +46,8 @@ import org.junit.jupiter.api.Test;
  */
 class AutomaticChainAsyncTest {
 
+    private static final String RUNNING_POLICY = "a runner runs";
+
     /** The legs of a relay, from the start S0 to the finish S4. */
     enum Leg { S0, S1, S2, S3, S4 }
 
@@ -59,8 +63,9 @@ class AutomaticChainAsyncTest {
         private final String id;
         private Leg leg = Leg.S0;
 
-        Runner(String id) {
-            this.id = id;
+        /** Identified by its number, which the id writes after {@code r}. */
+        Runner(int number) {
+            this.id = "r" + number;
         }
 
         void setLeg(Leg leg) { this.leg = leg; }
@@ -86,15 +91,18 @@ class AutomaticChainAsyncTest {
      */
     private StateMachine<Runner, Leg, Run> relay(Duration asyncTimeout) {
         GraphDefinition<Runner, Leg, Run> graph = StateGraph.define(RUNNERS).initial(Leg.S0).terminal(Leg.S4)
-                .statePolicy(Leg.S0, "a runner starts").statePolicy(Leg.S1, "a runner runs")
-                .statePolicy(Leg.S2, "a runner runs").statePolicy(Leg.S3, "a runner runs")
+                .statePolicy(Leg.S0, "a runner starts").statePolicy(Leg.S1, RUNNING_POLICY)
+                .statePolicy(Leg.S2, RUNNING_POLICY).statePolicy(Leg.S3, RUNNING_POLICY)
                 .transition(Run.RUN_1, Leg.S0, Leg.S1).endTransition()
                 .transition(Run.RUN_2, Leg.S1, Leg.S2).automatic()
-                    .asyncAction("run2", (TransitionContext<Runner, Leg, Run> ctx) -> stage.apply(2)).endTransition()
+                    .asyncAction(new ActionName("run2"), (TransitionContext<Runner, Leg, Run> ctx) -> stage.apply(2))
+                    .endTransition()
                 .transition(Run.RUN_3, Leg.S2, Leg.S3).automatic()
-                    .asyncAction("run3", (TransitionContext<Runner, Leg, Run> ctx) -> stage.apply(3)).endTransition()
+                    .asyncAction(new ActionName("run3"), (TransitionContext<Runner, Leg, Run> ctx) -> stage.apply(3))
+                    .endTransition()
                 .transition(Run.RUN_4, Leg.S3, Leg.S4).automatic()
-                    .asyncAction("run4", (TransitionContext<Runner, Leg, Run> ctx) -> stage.apply(4)).endTransition()
+                    .asyncAction(new ActionName("run4"), (TransitionContext<Runner, Leg, Run> ctx) -> stage.apply(4))
+                    .endTransition()
                 .build();
         return StateMachines.from(graph).state(Runner::leg, Runner::setLeg).identity(Runner::id)
                 .asyncTimeout(asyncTimeout).build();
@@ -119,7 +127,7 @@ class AutomaticChainAsyncTest {
     @Test
     void eachAttemptGetsItsOwnDeadline() {
         stage = (int run) -> after(250);
-        Runner runner = new Runner("r1");
+        Runner runner = new Runner(1);
         long start = System.nanoTime();
         Outcome<Runner, Leg, Run> outcome = relay(Duration.ofMillis(600)).execute(runner, Run.RUN_1);
         long elapsedMillis = (System.nanoTime() - start) / 1_000_000L;
@@ -137,7 +145,7 @@ class AutomaticChainAsyncTest {
     void aTimedOutAttemptIsAbortedAndEarlierStepsStay() {
         CompletableFuture<ActionOutcome> never = new CompletableFuture<>();
         stage = (int run) -> run == 3 ? never : CompletableFuture.completedFuture(ActionOutcome.ok());
-        Runner runner = new Runner("r1");
+        Runner runner = new Runner(1);
         Outcome<Runner, Leg, Run> outcome = relay(Duration.ofMillis(300)).execute(runner, Run.RUN_1);
         assertEquals(List.of("Done APPLIED RUN_2 S2", "Aborted TransitionAbortedException"),
                 described(outcome.automaticSteps()));
@@ -159,11 +167,11 @@ class AutomaticChainAsyncTest {
     void aCallAHookRunsOnAnotherThreadIsNotNested() {
         AddressVerifier unverifiable = new AddressVerifier();
         unverifiable.behaviour = (Account target) ->
-                ActionOutcome.failed(AddressFailures.Unverifiable.class, "address cannot be verified");
+                ActionOutcome.failed(AddressFailures.Unverifiable.class, ADDRESS_UNVERIFIABLE);
         List<Outcome<Account, AccountStatus, AccountTransition>> hooked = new ArrayList<>();
         accounts = AccountGraphs.machine(AccountGraphs.onboarding(unverifiable,
                 (Account account) -> hooked.add(accounts.async().advance(account).join())));
-        Account account = new Account("a1", AccountStatus.NEW);
+        Account account = new Account(1, AccountStatus.NEW);
         account.setInfoComplete(true);
         account.setAddressComplete(true);
         Outcome<Account, AccountStatus, AccountTransition> outcome =

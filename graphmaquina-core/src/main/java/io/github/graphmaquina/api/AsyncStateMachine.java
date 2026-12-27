@@ -1,6 +1,6 @@
 package io.github.graphmaquina.api;
 
-import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.internal.Capability;
 import java.util.concurrent.CompletableFuture;
 import lombok.NonNull;
 
@@ -33,6 +33,6 @@ public interface AsyncStateMachine<E, S extends Enum<S>, T extends Enum<T>> {
     default CompletableFuture<Outcome<E, S, T>> execute(@NonNull E entity, @NonNull T transition,
             @NonNull Object input) {
         return CompletableFuture.failedFuture(
-                new UnsupportedOperationException("this AsyncStateMachine" + Messages.NO_INPUT_SUFFIX));
+                new UnsupportedOperationException(Capability.OPERATION_INPUT.describeMissing(AsyncStateMachine.class)));
     }
 }

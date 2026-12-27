@@ -2,12 +2,14 @@ package io.github.graphmaquina.codegen;
 
 import io.github.graphmaquina.codegen.export.DotExport;
 import io.github.graphmaquina.codegen.export.ExportIndexReport;
+import io.github.graphmaquina.codegen.internal.Origins;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.output.CompilationOutputs;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -42,11 +44,18 @@ import java.util.stream.Collectors;
  */
 public final class CodegenMain {
 
-    private static final String REQUEST_ARGUMENT = "--request";
-    private static final String USAGE = "usage: " + CodegenMain.class.getName() + " <" + operations("|") + "> "
-        + REQUEST_ARGUMENT + " <file>";
     private static final int FAILED = 1;
     private static final int MISUSED = 2;
+
+    /** The options of the command line, each printed as it is written there. */
+    private enum Option {
+        REQUEST;
+
+        @Override
+        public String toString() {
+            return "--" + name().toLowerCase(Locale.ROOT);
+        }
+    }
 
     private CodegenMain() {
     }
@@ -70,15 +79,15 @@ public final class CodegenMain {
      */
     public static int run(String[] arguments) {
         if (arguments.length != 3) {
-            return misused("expected one operation and " + REQUEST_ARGUMENT + " <file>, got "
+            return misused("expected one operation and " + Option.REQUEST + " <file>, got "
                 + arguments.length + " argument(s): " + String.join(" ", arguments));
         }
         Optional<Operation> operation = Operation.of(arguments[0]);
         if (operation.isEmpty()) {
             return misused("unknown operation '" + arguments[0] + "'; expected one of " + operations(", "));
         }
-        if (!REQUEST_ARGUMENT.equals(arguments[1])) {
-            return misused(operation.get() + ": expected " + REQUEST_ARGUMENT + " as the second argument, got '"
+        if (!Option.REQUEST.toString().equals(arguments[1])) {
+            return misused(operation.get() + ": expected " + Option.REQUEST + " as the second argument, got '"
                 + arguments[1] + "'");
         }
         String problem = operation.get() + " failed for " + arguments[2];
@@ -125,7 +134,7 @@ public final class CodegenMain {
 
     /** Reports {@code problem}, an operation that could not run, and returns the status that says exactly that. */
     private static int failed(String problem, Throwable failure) {
-        System.err.println("graphmaquina: " + problem + ": " + describe(failure));
+        report(problem + ": " + describe(failure));
         return FAILED;
     }
 
@@ -153,7 +162,7 @@ public final class CodegenMain {
         if (failure instanceof CodegenException diagnosed) {
             return "[" + diagnosed.code() + "] " + diagnosed.getMessage() + diagnosed.location()
                 .map((SourceLocation anchor) ->
-                        " (at " + anchor.path() + ':' + anchor.line() + ':' + anchor.column() + ')')
+                        " (at " + Origins.describe(anchor) + ':' + anchor.column() + ')')
                 .orElse("");
         }
         return failure.getClass().getName() + ": " + failure.getMessage();
@@ -161,8 +170,14 @@ public final class CodegenMain {
 
     /** Reports arguments this tool does not accept and returns the status that says exactly that. */
     private static int misused(String problem) {
-        System.err.println("graphmaquina: " + problem);
-        System.err.println(USAGE);
+        report(problem);
+        System.err.println("usage: " + CodegenMain.class.getName() + " <" + operations("|") + "> " + Option.REQUEST
+            + " <file>");
         return MISUSED;
+    }
+
+    /** Prints {@code problem} on the error stream, as this tool's. */
+    private static void report(String problem) {
+        System.err.println("graphmaquina: " + problem);
     }
 }

@@ -1,5 +1,6 @@
 package io.github.graphmaquina.maven;
 
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -9,15 +10,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import static io.github.graphmaquina.maven.BuildAssertions.assertNothingWasRetired;
 import static io.github.graphmaquina.maven.BuildAssertions.assertNothingWasRetiredOrPublished;
 import static io.github.graphmaquina.maven.MavenFixture.MAIN_EXPORTS;
 import static io.github.graphmaquina.maven.MavenFixture.TEST_EXPORTS;
-import static io.github.graphmaquina.maven.MavenFixture.goalPrefix;
-import static io.github.graphmaquina.maven.MavenFixture.requireProperty;
-import static io.github.graphmaquina.maven.MavenFixture.testDomain;
+import static io.github.graphmaquina.maven.MavenFixture.graphmaquinaVersion;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -32,8 +30,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class MavenExecutionOrderTest {
 
+    /** The execution of its own that compiles the main sources in place of the one the lifecycle binds. */
+    private static final ExecutionId JAVA_COMPILE = new ExecutionId("java-compile");
+
+    /** The execution of its own that compiles the test sources in place of the one the lifecycle binds. */
+    private static final ExecutionId JAVA_TEST_COMPILE = new ExecutionId("java-test-compile");
+
     /** The file repository the Gradle build published every StateGraph artifact of this version to. */
-    private final Path fixtureRepository = Path.of(requireProperty("graphmaquina.fixtureRepository"));
+    private final Path fixtureRepository = BuildProperty.FIXTURE_REPOSITORY.path();
 
     @TempDir
     Path tempDirectory;
@@ -47,16 +51,16 @@ class MavenExecutionOrderTest {
     void completionRunsAfterTheCompilerOfItsOwnPhase() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
 
-        MavenResult result = fixture.run("test-compile");
+        MavenResult result = fixture.run(MavenPhase.TEST_COMPILE);
 
         assertEquals(0, result.exitCode(), result.output());
         List<String> executed = goalExecutions(result.output());
-        assertOrder(executed, ":generate (sg-generate)", ":prepare (sg-prepare)");
-        assertOrder(executed, ":prepare (sg-prepare)", ":compile (default-compile)");
-        assertOrder(executed, ":compile (default-compile)", ":complete (sg-complete)");
-        assertOrder(executed, ":generate-test (sg-generate-test)", ":prepare-test (sg-prepare-test)");
-        assertOrder(executed, ":prepare-test (sg-prepare-test)", ":testCompile (default-testCompile)");
-        assertOrder(executed, ":testCompile (default-testCompile)", ":complete-test (sg-complete-test)");
+        assertOrder(executed, GoalExecution.GENERATE, GoalExecution.PREPARE);
+        assertOrder(executed, GoalExecution.PREPARE, GoalExecution.COMPILE);
+        assertOrder(executed, GoalExecution.COMPILE, GoalExecution.COMPLETE);
+        assertOrder(executed, GoalExecution.GENERATE_TEST, GoalExecution.PREPARE_TEST);
+        assertOrder(executed, GoalExecution.PREPARE_TEST, GoalExecution.TEST_COMPILE);
+        assertOrder(executed, GoalExecution.TEST_COMPILE, GoalExecution.COMPLETE_TEST);
     }
 
     /**
@@ -69,18 +73,17 @@ class MavenExecutionOrderTest {
         MavenFixture parent = MavenFixture.basic(tempDirectory, fixtureRepository);
         MavenFixture module = parent.module();
 
-        MavenResult result = parent.run("package");
+        MavenResult result = parent.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains("StateGraph skips fx.build:fixture:main: the project is packaged as"
                 + " pom, which compiles no Java"), result.output());
         assertTrue(result.output().contains("StateGraph skips fx.build:fixture:test: the project is packaged as"
                 + " pom, which compiles no Java"), result.output());
-        assertFalse(parent.exists("target/graphmaquina"));
-        assertTrue(module.inventoryIsSealed("main"));
-        assertTrue(module.jarContains("fx/OrdersGraph.class"));
-        assertEquals(List.of("fx.Orders", "fx.ActionsRefs.Approve", "fx.OrderRefs.Id", "fx.OrderRefs.Status"),
-                module.localExports());
+        assertFalse(parent.exists(Path.of("target/graphmaquina")));
+        assertTrue(module.inventoryIsSealed(SourceSet.MAIN));
+        assertTrue(module.jarContains(SharedDomain.ORDERS_GRAPH_CLASS));
+        assertEquals(SharedDomain.EXPORTS, module.localExports());
     }
 
     /**
@@ -91,27 +94,27 @@ class MavenExecutionOrderTest {
     @Test
     void eachCompilationChecksItsOwnGeneratedSourcesDirectory() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom("<release>21</release>", "<release>21</release>\n"
+        fixture.addToPom(PomPlace.RELEASE, "\n"
                 + "          <generatedTestSourcesDirectory>${project.build.directory}/elsewhere"
                 + "</generatedTestSourcesDirectory>");
 
-        MavenResult redirected = fixture.run("generate-test-sources");
+        MavenResult redirected = fixture.run(MavenPhase.GENERATE_TEST_SOURCES);
 
         assertNotEquals(0, redirected.exitCode(), redirected.output());
         List<String> executed = goalExecutions(redirected.output());
-        assertTrue(indexOf(executed, ":generate (sg-generate)") >= 0, executed.toString());
-        assertTrue(indexOf(executed, ":generate-test (sg-generate-test)") >= 0, executed.toString());
-        assertTrue(redirected.output().contains("Failed to execute goal " + goalPrefix()
-                + "generate-test (sg-generate-test)"),
-                redirected.output());
+        assertTrue(indexOf(executed, GoalExecution.GENERATE) >= 0, executed.toString());
+        assertTrue(indexOf(executed, GoalExecution.GENERATE_TEST) >= 0, executed.toString());
+        assertTrue(redirected.output().contains("Failed to execute goal"
+                + " io.github.graphmaquina:graphmaquina-maven-plugin:" + graphmaquinaVersion()
+                + ":generate-test (sg-generate-test)"), redirected.output());
         assertTrue(redirected.output().contains("<generatedTestSourcesDirectory>"), redirected.output());
 
         fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom("<release>21</release>", "<release>21</release>\n"
+        fixture.addToPom(PomPlace.RELEASE, "\n"
                 + "          <generatedSourcesDirectory>${project.build.directory}/generated-sources/"
                 + "annotations</generatedSourcesDirectory>");
 
-        MavenResult supported = fixture.run("generate-test-sources");
+        MavenResult supported = fixture.run(MavenPhase.GENERATE_TEST_SOURCES);
 
         assertEquals(0, supported.exitCode(), supported.output());
     }
@@ -126,32 +129,30 @@ class MavenExecutionOrderTest {
     @Test
     void skippingACompilationSkipsItsStateGraphGoals() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        for (Map.Entry<String, String> source : testDomain().entrySet()) {
-            fixture.writeTestSource(source.getKey(), source.getValue());
-        }
-        assertEquals(0, fixture.run("package").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        List<String> testPublished = fixture.localExportsOf(TEST_EXPORTS);
-        assertTrue(testPublished.contains("fxt.Tickets"), testPublished::toString);
+        fixture.writeTestDomain();
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        List<ClassName> testPublished = fixture.localExportsOf(TEST_EXPORTS);
+        assertTrue(testPublished.contains(SharedDomain.TICKETS), testPublished::toString);
 
-        MavenResult main = fixture.run("-Dmaven.main.skip=true", "compile");
+        MavenResult main = fixture.run(MavenProperty.SKIP_MAIN.set(true), MavenPhase.COMPILE);
 
         assertEquals(0, main.exitCode(), main.output());
         assertTrue(main.output().contains("StateGraph skips fx.build:fixture:main: maven.main.skip=true switches"
                 + " the default-compile compilation off"), main.output());
         assertNothingWasRetired(fixture, published);
-        assertTrue(fixture.inventoryIsSealed("test"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.TEST));
         assertEquals(testPublished, fixture.localExportsOf(TEST_EXPORTS));
 
-        MavenResult test = fixture.run("-Dmaven.test.skip=true", "package");
+        MavenResult test = fixture.run(MavenProperty.SKIP_TEST.set(true), MavenPhase.PACKAGE);
 
         assertEquals(0, test.exitCode(), test.output());
         assertTrue(test.output().contains("StateGraph skips fx.build:fixture:test: maven.test.skip=true switches"
                 + " the default-testCompile compilation off"), test.output());
-        assertTrue(fixture.inventoryIsSealed("test"), "the test inventory was retired:\n" + test.output());
+        assertTrue(fixture.inventoryIsSealed(SourceSet.TEST), "the test inventory was retired:\n" + test.output());
         assertEquals(testPublished, fixture.localExportsOf(TEST_EXPORTS));
         assertNothingWasRetired(fixture, published);
-        assertTrue(fixture.exists("target/fixture-1.0.0.jar"));
+        assertTrue(fixture.exists(FixtureProject.BASIC.jar()));
     }
 
     /**
@@ -165,20 +166,18 @@ class MavenExecutionOrderTest {
     void theChecksReadTheCompilerExecutionsMavenRunsAndNotTheDefaultOnesBoundToNoPhase() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
         compileThroughExecutionsOfTheirOwn(fixture);
-        for (Map.Entry<String, String> source : testDomain().entrySet()) {
-            fixture.writeTestSource(source.getKey(), source.getValue());
-        }
+        fixture.writeTestDomain();
 
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains("--- compiler:3.15.0:compile (java-compile)"), result.output());
         assertTrue(result.output().contains("--- compiler:3.15.0:testCompile (java-test-compile)"), result.output());
         assertFalse(result.output().contains("(default-compile)"), result.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
-        assertTrue(fixture.localExports().contains("fx.Orders"), result.output());
-        assertTrue(fixture.inventoryIsSealed("test"));
-        assertTrue(fixture.localExportsOf(TEST_EXPORTS).contains("fxt.Tickets"), result.output());
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
+        assertTrue(fixture.localExports().contains(SharedDomain.ORDERS), result.output());
+        assertTrue(fixture.inventoryIsSealed(SourceSet.TEST));
+        assertTrue(fixture.localExportsOf(TEST_EXPORTS).contains(SharedDomain.TICKETS), result.output());
     }
 
     /**
@@ -191,13 +190,12 @@ class MavenExecutionOrderTest {
     void aRefusedSettingOfTheExecutionThatCompilesIsRefusedWhateverItsId() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
         compileThroughExecutionsOfTheirOwn(fixture);
-        assertEquals(0, fixture.run("compile").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        String compiling = "<goals><goal>compile</goal></goals>\n            <configuration>";
-        fixture.editPom(compiling, compiling + "\n              <useIncrementalCompilation>false"
-                + "</useIncrementalCompilation>");
+        assertEquals(0, fixture.run(MavenPhase.COMPILE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        fixture.addToPom(new PomPlace("<goals><goal>compile</goal></goals>\n            <configuration>"),
+                "\n              <useIncrementalCompilation>false</useIncrementalCompilation>");
 
-        MavenResult result = fixture.run("compile");
+        MavenResult result = fixture.run(MavenPhase.COMPILE);
 
         assertNotEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains("<useIncrementalCompilation>false</useIncrementalCompilation> makes the"
@@ -232,11 +230,11 @@ class MavenExecutionOrderTest {
     @Test
     void aCompilationNoCompilerExecutionRunsIsSkipped() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("compile").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        fixture.editPom("<id>default-compile</id>", "<id>default-compile</id>\n            <phase>none</phase>");
+        assertEquals(0, fixture.run(MavenPhase.COMPILE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        fixture.addToPom(CompilerGoal.COMPILE.defaultExecution(), "\n            <phase>none</phase>");
 
-        MavenResult result = fixture.run("compile");
+        MavenResult result = fixture.run(MavenPhase.COMPILE);
 
         assertEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains("StateGraph skips fx.build:fixture:main: maven-compiler-plugin runs no"
@@ -256,13 +254,12 @@ class MavenExecutionOrderTest {
      */
     @Test
     void aCompilerExecutionBoundToAPhaseOfAnotherLifecycleIsNotOneTheDefaultLifecycleRuns() throws IOException {
-        MavenFixture alone = MavenFixture.basic(Files.createDirectories(tempDirectory.resolve("alone")),
-                fixtureRepository);
-        assertEquals(0, alone.run("compile").exitCode());
-        List<String> published = alone.localExportsOf(MAIN_EXPORTS);
-        moveCompilation(alone, "default-compile", "site-compile", "compile", "pre-site");
+        MavenFixture alone = fixtureIn("alone");
+        assertEquals(0, alone.run(MavenPhase.COMPILE).exitCode());
+        List<ClassName> published = alone.localExportsOf(MAIN_EXPORTS);
+        moveCompilation(alone, CompilerGoal.COMPILE, new ExecutionId("site-compile"), MavenPhase.PRE_SITE);
 
-        MavenResult skipped = alone.run("compile");
+        MavenResult skipped = alone.run(MavenPhase.COMPILE);
 
         assertEquals(0, skipped.exitCode(), skipped.output());
         assertTrue(skipped.output().contains("StateGraph skips fx.build:fixture:main: maven-compiler-plugin runs no"
@@ -271,9 +268,8 @@ class MavenExecutionOrderTest {
                 + " site lifecycle"), skipped.output());
         assertNothingWasRetired(alone, published);
 
-        MavenFixture beside = MavenFixture.basic(Files.createDirectories(tempDirectory.resolve("beside")),
-                fixtureRepository);
-        beside.editPom("<id>default-testCompile</id>", """
+        MavenFixture beside = fixtureIn("beside");
+        beside.editPom(CompilerGoal.TEST_COMPILE.defaultExecution(), """
                 <id>site-compile</id>
                             <phase>pre-site</phase>
                             <goals><goal>compile</goal></goals>
@@ -281,12 +277,12 @@ class MavenExecutionOrderTest {
                           <execution>
                             <id>default-testCompile</id>""".strip());
 
-        MavenResult built = beside.run("compile");
+        MavenResult built = beside.run(MavenPhase.COMPILE);
 
         assertEquals(0, built.exitCode(), built.output());
-        assertTrue(beside.inventoryIsSealed("main"));
+        assertTrue(beside.inventoryIsSealed(SourceSet.MAIN));
         assertTrue(beside.exists(MAIN_EXPORTS));
-        assertTrue(beside.exists("target/classes/fx/OrdersGraph.class"));
+        assertTrue(beside.exists(SharedDomain.COMPILED_ORDERS_GRAPH));
     }
 
     /**
@@ -300,7 +296,7 @@ class MavenExecutionOrderTest {
     @Test
     void theExecutionThatCompilesTheVocabularyIsTheMainCompilationAmongSeveral() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom("<id>default-testCompile</id>", """
+        fixture.editPom(CompilerGoal.TEST_COMPILE.defaultExecution(), """
                 <id>versioned</id>
                             <goals><goal>compile</goal></goals>
                             <configuration>
@@ -312,7 +308,7 @@ class MavenExecutionOrderTest {
                           </execution>
                           <execution>
                             <id>default-testCompile</id>""".strip());
-        fixture.writeFile("src/main/java21/fx/Versioned.java", """
+        fixture.writeFile(Path.of("src/main/java21/fx/Versioned.java"), """
                 package fx;
 
                 /** A class of release 21 of a multi-release jar. */
@@ -323,23 +319,23 @@ class MavenExecutionOrderTest {
                 }
                 """.getBytes(StandardCharsets.UTF_8));
 
-        MavenResult first = fixture.run("package");
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        MavenResult second = fixture.run("package");
+        MavenResult first = fixture.run(MavenPhase.PACKAGE);
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        MavenResult second = fixture.run(MavenPhase.PACKAGE);
 
         for (MavenResult result : List.of(first, second)) {
             assertEquals(0, result.exitCode(), result.output());
             assertTrue(result.output().contains("--- compiler:3.15.0:compile (versioned)"), result.output());
         }
-        assertTrue(fixture.jarContains("META-INF/versions/21/fx/Versioned.class"));
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
+        assertTrue(fixture.jarContains(new ResourceName("META-INF/versions/21/fx/Versioned.class")));
+        assertTrue(fixture.jarContains(SharedDomain.ORDERS_GRAPH_CLASS));
         assertEquals(published, fixture.localExportsOf(MAIN_EXPORTS));
-        assertTrue(published.contains("fx.Orders"), published::toString);
+        assertTrue(published.contains(SharedDomain.ORDERS), published::toString);
 
-        fixture.editPom("<id>versioned</id>", "<id>again</id><goals><goal>compile</goal></goals></execution>"
-                + "<execution><id>versioned</id>");
+        fixture.editPom(new PomPlace("<id>versioned</id>"), "<id>again</id><goals><goal>compile</goal></goals>"
+                + "</execution><execution><id>versioned</id>");
 
-        MavenResult twice = fixture.run("package");
+        MavenResult twice = fixture.run(MavenPhase.PACKAGE);
 
         assertNotEquals(0, twice.exitCode(), twice.output());
         assertTrue(twice.output().contains("maven-compiler-plugin runs the executions default-compile and again of"
@@ -352,14 +348,13 @@ class MavenExecutionOrderTest {
      * is refused: the completion would run before javac.
      */
     private void assertMainCompilerRunningAfterTheCompletionIsRefused() throws IOException {
-        MavenFixture main = MavenFixture.basic(Files.createDirectories(tempDirectory.resolve("main")),
-                fixtureRepository);
+        MavenFixture main = fixtureIn("main");
         compileThroughExecutionsOfTheirOwn(main);
-        assertEquals(0, main.run("compile").exitCode());
-        List<String> published = main.localExportsOf(MAIN_EXPORTS);
+        assertEquals(0, main.run(MavenPhase.COMPILE).exitCode());
+        List<ClassName> published = main.localExportsOf(MAIN_EXPORTS);
         declareStateGraphPluginFirst(main);
 
-        MavenResult mainFirst = main.run("compile");
+        MavenResult mainFirst = main.run(MavenPhase.COMPILE);
 
         assertNotEquals(0, mainFirst.exitCode(), mainFirst.output());
         assertTrue(mainFirst.output().contains("the java-compile execution of maven-compiler-plugin, bound to compile,"
@@ -375,33 +370,29 @@ class MavenExecutionOrderTest {
      * is refused: the completion would run before the test javac.
      */
     private void assertTestCompilerRunningAfterTheCompletionIsRefused() throws IOException {
-        MavenFixture test = MavenFixture.basic(Files.createDirectories(tempDirectory.resolve("test")),
-                fixtureRepository);
-        moveCompilation(test, "default-testCompile", "java-test-compile", "testCompile", "test-compile");
-        for (Map.Entry<String, String> source : testDomain().entrySet()) {
-            test.writeTestSource(source.getKey(), source.getValue());
-        }
-        assertEquals(0, test.run("test-compile").exitCode());
-        List<String> testPublished = test.localExportsOf(TEST_EXPORTS);
+        MavenFixture test = fixtureIn("test");
+        moveCompilation(test, CompilerGoal.TEST_COMPILE, JAVA_TEST_COMPILE, MavenPhase.TEST_COMPILE);
+        test.writeTestDomain();
+        assertEquals(0, test.run(MavenPhase.TEST_COMPILE).exitCode());
+        List<ClassName> testPublished = test.localExportsOf(TEST_EXPORTS);
         declareStateGraphPluginFirst(test);
 
-        MavenResult testFirst = test.run("test-compile");
+        MavenResult testFirst = test.run(MavenPhase.TEST_COMPILE);
 
         assertNotEquals(0, testFirst.exitCode(), testFirst.output());
         assertTrue(testFirst.output().contains("the java-test-compile execution of maven-compiler-plugin, bound to"
                 + " test-compile, runs after the sg-complete-test execution of graphmaquina-maven-plugin"),
                 testFirst.output());
-        assertTrue(test.inventoryIsSealed("test"));
+        assertTrue(test.inventoryIsSealed(SourceSet.TEST));
         assertEquals(testPublished, test.localExportsOf(TEST_EXPORTS));
     }
 
     /** Asserts that a main compilation run through an execution bound to a phase before the preparation is refused. */
     private void assertCompilerRunningBeforeThePreparationIsRefused() throws IOException {
-        MavenFixture early = MavenFixture.basic(Files.createDirectories(tempDirectory.resolve("early")),
-                fixtureRepository);
-        moveCompilation(early, "default-compile", "java-compile", "compile", "process-sources");
+        MavenFixture early = fixtureIn("early");
+        moveCompilation(early, CompilerGoal.COMPILE, JAVA_COMPILE, MavenPhase.PROCESS_SOURCES);
 
-        MavenResult beforePreparation = early.run("compile");
+        MavenResult beforePreparation = early.run(MavenPhase.COMPILE);
 
         assertNotEquals(0, beforePreparation.exitCode(), beforePreparation.output());
         assertTrue(beforePreparation.output().contains("the java-compile execution of maven-compiler-plugin, bound to"
@@ -412,15 +403,14 @@ class MavenExecutionOrderTest {
 
     /** Asserts that the executions the lifecycle binds run first, so declaring the StateGraph plugin first builds. */
     private void assertLifecycleExecutionsRunFirstWhateverTheDeclarationOrder() throws IOException {
-        MavenFixture defaults = MavenFixture.basic(Files.createDirectories(tempDirectory.resolve("defaults")),
-                fixtureRepository);
+        MavenFixture defaults = fixtureIn("defaults");
         declareStateGraphPluginFirst(defaults);
 
-        MavenResult lifecycleFirst = defaults.run("test-compile");
+        MavenResult lifecycleFirst = defaults.run(MavenPhase.TEST_COMPILE);
 
         assertEquals(0, lifecycleFirst.exitCode(), lifecycleFirst.output());
-        assertTrue(defaults.inventoryIsSealed("main"));
-        assertTrue(defaults.inventoryIsSealed("test"));
+        assertTrue(defaults.inventoryIsSealed(SourceSet.MAIN));
+        assertTrue(defaults.inventoryIsSealed(SourceSet.TEST));
     }
 
     /**
@@ -430,17 +420,17 @@ class MavenExecutionOrderTest {
      * kotlin-maven-plugin asks a mixed Kotlin and Java build to do.
      */
     private static void compileThroughExecutionsOfTheirOwn(MavenFixture fixture) throws IOException {
-        moveCompilation(fixture, "default-compile", "java-compile", "compile", "compile");
-        moveCompilation(fixture, "default-testCompile", "java-test-compile", "testCompile", "test-compile");
+        moveCompilation(fixture, CompilerGoal.COMPILE, JAVA_COMPILE, MavenPhase.COMPILE);
+        moveCompilation(fixture, CompilerGoal.TEST_COMPILE, JAVA_TEST_COMPILE, MavenPhase.TEST_COMPILE);
     }
 
     /**
-     * Binds the execution {@code defaultId} to the phase {@code none}, and gives the configuration it had to a new
-     * execution {@code id} of {@code goal}, bound to {@code phase}.
+     * Binds the execution the lifecycle gives {@code goal} to the phase {@code none}, and gives the configuration it
+     * had to a new execution {@code id} of that goal, bound to {@code phase}.
      */
-    private static void moveCompilation(MavenFixture fixture, String defaultId, String id, String goal, String phase)
+    private static void moveCompilation(MavenFixture fixture, CompilerGoal goal, ExecutionId id, MavenPhase phase)
             throws IOException {
-        fixture.editPom("<id>" + defaultId + "</id>", "<id>" + defaultId + "</id>\n"
+        fixture.addToPom(goal.defaultExecution(), "\n"
                 + "            <phase>none</phase>\n"
                 + "            <configuration><proc>none</proc></configuration>\n"
                 + "          </execution>\n"
@@ -452,13 +442,13 @@ class MavenExecutionOrderTest {
 
     /** Moves the declaration of graphmaquina-maven-plugin ahead of that of maven-compiler-plugin in the fixture POM. */
     private static void declareStateGraphPluginFirst(MavenFixture fixture) throws IOException {
-        String pom = Files.readString(fixture.projectDirectory().resolve("pom.xml"), StandardCharsets.UTF_8);
+        String pom = Files.readString(fixture.projectDirectory().resolve(MavenFixture.POM), StandardCharsets.UTF_8);
         String compiler = "      <plugin>\n        <groupId>org.apache.maven.plugins</groupId>";
         int start = pom.indexOf("      <plugin>\n        <groupId>io.github.graphmaquina</groupId>");
         String end = "      </plugin>\n";
         String stateGraph = pom.substring(start, pom.indexOf(end, start) + end.length());
-        fixture.editPom(stateGraph, "");
-        fixture.editPom(compiler, stateGraph + compiler);
+        fixture.editPom(new PomPlace(stateGraph), "");
+        fixture.editPom(new PomPlace(compiler), stateGraph + compiler);
     }
 
     /** The goal executions of one build, as {@code plugin:version:goal (executionId)}, in the order Maven ran them. */
@@ -474,8 +464,8 @@ class MavenExecutionOrderTest {
         return List.copyOf(executions);
     }
 
-    /** Asserts that the execution ending with {@code first} ran before the one ending with {@code second}. */
-    private static void assertOrder(List<String> executions, String first, String second) {
+    /** Asserts that {@code first} ran before {@code second}. */
+    private static void assertOrder(List<String> executions, GoalExecution first, GoalExecution second) {
         int before = indexOf(executions, first);
         int after = indexOf(executions, second);
         assertTrue(before >= 0, first + " did not run: " + executions);
@@ -483,13 +473,60 @@ class MavenExecutionOrderTest {
         assertTrue(before < after, first + " did not run before " + second + ": " + executions);
     }
 
-    /** The position of the first execution whose name ends with {@code suffix}, or {@code -1}. */
-    private static int indexOf(List<String> executions, String suffix) {
+    /** The position of the first of {@code executions} that is {@code execution}, or {@code -1}. */
+    private static int indexOf(List<String> executions, GoalExecution execution) {
         for (int index = 0; index < executions.size(); index++) {
-            if (executions.get(index).endsWith(suffix)) {
+            if (executions.get(index).endsWith(execution.toString())) {
                 return index;
             }
         }
         return -1;
+    }
+
+    /** A project of its own in the directory {@code name} of the temporary one, for a test that builds several. */
+    private MavenFixture fixtureIn(String name) throws IOException {
+        return MavenFixture.basic(Files.createDirectories(tempDirectory.resolve(name)), fixtureRepository);
+    }
+
+    /** The goals of maven-compiler-plugin, each with the execution the lifecycle gives it. */
+    @RequiredArgsConstructor
+    private enum CompilerGoal {
+
+        COMPILE("compile", new ExecutionId("default-compile")),
+        TEST_COMPILE("testCompile", new ExecutionId("default-testCompile"));
+
+        private final String spelling;
+        private final ExecutionId defaultId;
+
+        /** The id of that execution, as the fixture POM declares it. */
+        PomPlace defaultExecution() {
+            return new PomPlace("<id>" + defaultId + "</id>");
+        }
+
+        @Override
+        public String toString() {
+            return spelling;
+        }
+    }
+
+    /** The executions the lifecycle and the fixture POM bind, as Maven ends the line it prints for each. */
+    @RequiredArgsConstructor
+    private enum GoalExecution {
+
+        GENERATE(":generate (sg-generate)"),
+        PREPARE(":prepare (sg-prepare)"),
+        COMPILE(":compile (default-compile)"),
+        COMPLETE(":complete (sg-complete)"),
+        GENERATE_TEST(":generate-test (sg-generate-test)"),
+        PREPARE_TEST(":prepare-test (sg-prepare-test)"),
+        TEST_COMPILE(":testCompile (default-testCompile)"),
+        COMPLETE_TEST(":complete-test (sg-complete-test)");
+
+        private final String spelling;
+
+        @Override
+        public String toString() {
+            return spelling;
+        }
     }
 }

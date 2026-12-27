@@ -10,7 +10,6 @@ import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,9 +24,13 @@ import org.junit.jupiter.api.Test;
  */
 class StaleClaimsTest {
 
-    private static final String PUBLISH = "fx.DocActionsRefs.Publish";
+    private static final TypeName DOC_ACTIONS_REFS = new TypeName("fx.DocActionsRefs");
+    private static final TypeName OWNERS = new TypeName("fx.Owners");
 
-    private static final String ACTIONS = "fx.DocActions";
+    private static final TypeName PUBLISH = new TypeName("fx.DocActionsRefs.Publish");
+
+    /** The element by which a marker names the host of its member. */
+    private static final String HOST_ELEMENT = "host = fx.DocActions.class";
 
     @Test
     void refusesAnIndexAnotherToolVersionWrote() {
@@ -61,7 +64,7 @@ class StaleClaimsTest {
     void refusesAListedTypeThatIsNoAnnotation() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
         ManifestEdits.local(prepared, (ExportIndex index) -> ManifestEdits.index(index, index.model().graphs(),
-                index.model().symbols(), List.of(new TypeName("fx.Doc"))));
+                index.model().symbols(), List.of(FxTypes.DOC)));
 
         assertRefused(prepared, "lists the annotation type fx.Doc, which this compilation does not declare as an"
                 + " annotation");
@@ -69,8 +72,9 @@ class StaleClaimsTest {
 
     @Test
     void refusesAListedAnnotationNoGenerationWrote() {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.Own", "package fx;\npublic final class Own {\n    public @interface Mark { }\n}\n");
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(new TypeName("fx.Own"),
+                "package fx;\npublic final class Own {\n    public @interface Mark { }\n}\n");
         Compilation.Prepared prepared = Compilation.prepare(sources);
         ManifestEdits.local(prepared, (ExportIndex index) -> ManifestEdits.index(index, index.model().graphs(),
                 index.model().symbols(), List.of(new TypeName("fx.Own.Mark"))));
@@ -83,7 +87,7 @@ class StaleClaimsTest {
     void refusesTheVocabularyOfAMachineTheIndexLeavesOut() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
         ManifestEdits.local(prepared, (ExportIndex index) -> ManifestEdits.index(index, List.of(),
-                index.model().symbols(), List.of(new TypeName("fx.DocsGraph.Transition"))));
+                index.model().symbols(), List.of(FxTypes.DOCS_TRANSITION_ANNOTATION)));
 
         assertRefused(prepared, "lists fx.DocsGraph.Transition, whose machine fx.Docs it does not describe");
     }
@@ -112,7 +116,7 @@ class StaleClaimsTest {
     @Test
     void refusesASymbolWhoseTypeCarriesNoMetadata() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
-        ManifestEdits.generated(prepared, "fx.DocActionsRefs", (String source) -> source.replaceAll(
+        ManifestEdits.generated(prepared, DOC_ACTIONS_REFS, (String source) -> source.replaceAll(
                 "@io\\.github\\.graphmaquina\\.annotation\\.internal\\.GeneratedSymbol\\([^)]*\\)", ""));
 
         assertRefused(prepared, "describes " + PUBLISH + " as a generated symbol, but that type carries no"
@@ -122,8 +126,8 @@ class StaleClaimsTest {
     @Test
     void refusesASymbolWhoseTypeNamesAnotherHost() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
-        ManifestEdits.generated(prepared, "fx.DocActionsRefs", (String source) ->
-                source.replace("host = fx.DocActions.class", "host = fx.Doc.class"));
+        ManifestEdits.generated(prepared, DOC_ACTIONS_REFS, (String source) ->
+                source.replace(HOST_ELEMENT, "host = fx.Doc.class"));
 
         assertRefused(prepared,
                 "describes " + PUBLISH + " on the host fx.DocActions, but that type names fx.Doc");
@@ -135,8 +139,8 @@ class StaleClaimsTest {
     @Test
     void refusesASymbolWhoseTypeNamesAHostThatIsNoClass() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
-        ManifestEdits.generated(prepared, "fx.DocActionsRefs", (String source) ->
-                source.replace("host = fx.DocActions.class", "host = fx.DocActions[].class"));
+        ManifestEdits.generated(prepared, DOC_ACTIONS_REFS, (String source) ->
+                source.replace(HOST_ELEMENT, "host = fx.DocActions[].class"));
 
         assertRefused(prepared,
                 "describes " + PUBLISH + " on the host fx.DocActions, but that type names fx.DocActions[]");
@@ -145,7 +149,7 @@ class StaleClaimsTest {
     @Test
     void refusesASymbolWhoseTypeNamesAnotherMember() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
-        ManifestEdits.generated(prepared, "fx.DocActionsRefs", (String source) ->
+        ManifestEdits.generated(prepared, DOC_ACTIONS_REFS, (String source) ->
                 source.replace("member = \"publish\"", "member = \"release\""));
 
         assertRefused(prepared, "describes " + PUBLISH + " as the member publish, but that type names release");
@@ -165,14 +169,14 @@ class StaleClaimsTest {
     /** A role that only another version of the library has is reported by its name, not looked up in this one's. */
     @Test
     void refusesASymbolWhoseTypeDeclaresARoleThisProcessorDoesNotKnow() {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("io.github.graphmaquina.annotation.internal.SymbolKind", """
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(new TypeName("io.github.graphmaquina.annotation.internal.SymbolKind"), """
                 package io.github.graphmaquina.annotation.internal;
 
                 public enum SymbolKind { ACTION, GUARD, HOOK, CONDITION, PROPERTY, LOOKUP, TIMER }
                 """);
         Compilation.Prepared prepared = Compilation.prepare(sources);
-        ManifestEdits.generated(prepared, "fx.DocActionsRefs", (String source) ->
+        ManifestEdits.generated(prepared, DOC_ACTIONS_REFS, (String source) ->
                 source.replace("SymbolKind.ACTION", "SymbolKind.TIMER"));
 
         assertRefused(prepared, "gives " + PUBLISH + " the roles [ACTION], but that type declares [TIMER]");
@@ -181,7 +185,8 @@ class StaleClaimsTest {
     @Test
     void refusesAPropertyWhoseGetterWasRenamed() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
-        ManifestEdits.original(prepared, "fx.Doc", (String source) -> source.replace("String id()", "String code()"));
+        ManifestEdits.original(prepared, FxTypes.DOC,
+                (String source) -> source.replace("String id()", "String code()"));
 
         assertRefused(prepared, "describes fx.DocRefs.Id over fx.Doc.id, which that type no longer declares");
     }
@@ -190,10 +195,10 @@ class StaleClaimsTest {
     @Test
     void refusesAChangedMethodBesideAFieldOfItsNameAndResult() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
-        ManifestEdits.original(prepared, ACTIONS, (String source) -> source
+        ManifestEdits.original(prepared, FxTypes.DOC_ACTIONS, (String source) -> source
                 .replace("context) {", "context, String note) {")
-                .replace("public final class DocActions {",
-                        "public final class DocActions {\n    public ActionOutcome publish;"));
+                .replace(Fixtures.HOST_DECLARATION,
+                        Fixtures.HOST_DECLARATION + "\n    public ActionOutcome publish;"));
 
         assertRefused(prepared, "describes " + PUBLISH + " over fx.DocActions.publish["
                 + "io.github.graphmaquina.api.TransitionContext<fx.Doc, fx.DocStatus, fx.DocTransition>] returning"
@@ -215,8 +220,8 @@ class StaleClaimsTest {
                     public Optional<String> owner() { return Optional.empty(); }
                 }
                 """;
-        Compilation.Prepared prepared = Compilation.prepare(Map.of("fx.Owners", original));
-        ManifestEdits.original(prepared, "fx.Owners", (String source) -> source
+        Compilation.Prepared prepared = Compilation.prepare(Map.of(OWNERS, original));
+        ManifestEdits.original(prepared, OWNERS, (String source) -> source
                 .replace("    @io.github.graphmaquina.annotation.GraphLookup\n", "")
                 .replace("owner() { return Optional.empty(); }", "owner = Optional.empty();"));
 
@@ -233,18 +238,18 @@ class StaleClaimsTest {
      */
     @Test
     void namesAMissingStateEnumTheFacadeStillUsesThroughItsTypeAnnotations() {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.Mark", """
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.MARK, """
                 package fx;
                 import java.lang.annotation.ElementType;
                 import java.lang.annotation.Target;
                 @Target(ElementType.TYPE_USE)
                 public @interface Mark { }
                 """);
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("Machine<Doc, DocStatus, DocTransition>",
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.DOCS_MACHINE.value(),
                 "Machine<Doc, fx.@Mark DocStatus, DocTransition>"));
         Compilation.Prepared prepared = Compilation.prepare(sources);
-        ManifestEdits.original(prepared, "fx.DocStatus", (String source) -> "package fx;\n");
+        ManifestEdits.original(prepared, FxTypes.DOC_STATUS, (String source) -> Fixtures.PACKAGE);
 
         assertRefused(prepared, "describes the machine fx.Docs over the state enum fx.DocStatus, which that machine"
                 + " passes to Machine but this compilation's classpath does not declare: add the dependency that"
@@ -254,7 +259,7 @@ class StaleClaimsTest {
 
     @Test
     void acceptsAnUnchangedMethodThatTakesAnArray() {
-        Compilation.Result result = Compilation.compileTyped(Map.of("fx.Hooks", """
+        Compilation.Result result = Compilation.compileTyped(Map.of(FxTypes.HOOKS, """
                 package fx;
                 public final class Hooks {
                     @io.github.graphmaquina.annotation.GraphHook
@@ -277,9 +282,7 @@ class StaleClaimsTest {
     private static void assertRefused(Compilation.Prepared prepared, String why) {
         Compilation.Result result = Compilation.compileWithoutLifecycle(prepared, List.of());
 
-        List<String> reported = new ArrayList<>(result.errors());
-        reported.removeIf((String error) -> !error.startsWith("[SG"));
         assertEquals(List.of("[" + DiagnosticCode.SG602 + "] the annotation manifest "
-                + prepared.generation().annotationManifest() + " " + why), reported, result.describe());
+                + prepared.generation().annotationManifest() + " " + why), result.codedErrors(), result.describe());
     }
 }

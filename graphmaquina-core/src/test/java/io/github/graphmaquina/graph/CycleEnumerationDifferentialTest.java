@@ -1,7 +1,14 @@
 package io.github.graphmaquina.graph;
 
+import static io.github.graphmaquina.fixtures.Letters.A;
+import static io.github.graphmaquina.fixtures.Letters.B;
+import static io.github.graphmaquina.fixtures.Letters.C;
+import static io.github.graphmaquina.fixtures.Letters.D;
+import static io.github.graphmaquina.fixtures.Letters.E;
+import static io.github.graphmaquina.fixtures.Letters.F;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.graphmaquina.name.StateName;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -76,26 +83,26 @@ class CycleEnumerationDifferentialTest {
 
     @Test
     void oneNodeAndDuplicateEdgesMatchTheOracle() {
-        GraphEdge<String> loop = new GraphEdge<>("A", "A");
-        for (List<GraphEdge<String>> edges : List.of(List.<GraphEdge<String>>of(), List.of(loop),
+        GraphEdge<StateName> loop = new GraphEdge<>(A, A);
+        for (List<GraphEdge<StateName>> edges : List.of(List.<GraphEdge<StateName>>of(), List.of(loop),
                 List.of(loop, loop))) {
-            Graph<String> graph = Graph.of(List.of("A"), edges);
+            Graph<StateName> graph = Graph.of(List.of(A), edges);
             assertEquals(referenceCycles(graph), graph.cycles());
-            assertEquals(edges.isEmpty() ? List.of() : List.of(List.of("A")), graph.cycles());
+            assertEquals(edges.isEmpty() ? List.of() : List.of(List.of(A)), graph.cycles());
         }
-        Graph<String> duplicates = Graph.of(List.of("A", "B"), List.of(
-                new GraphEdge<>("A", "B"), new GraphEdge<>("A", "B"),
-                new GraphEdge<>("B", "A"), new GraphEdge<>("B", "A")));
-        assertEquals(List.of(List.of("A", "B")), duplicates.cycles());
+        Graph<StateName> duplicates = Graph.of(List.of(A, B), List.of(
+                new GraphEdge<>(A, B), new GraphEdge<>(A, B),
+                new GraphEdge<>(B, A), new GraphEdge<>(B, A)));
+        assertEquals(List.of(List.of(A, B)), duplicates.cycles());
         assertEquals(referenceCycles(duplicates), duplicates.cycles());
     }
 
     @Test
     void matchesTheOracleOnEveryThreeNodeGraph() {
-        List<String> names = List.of("A", "B", "C");
+        List<StateName> names = List.of(A, B, C);
         int compared = 0;
         for (int mask = 0; mask < THREE_NODE_GRAPHS; mask++) {
-            Graph<String> graph = Graph.of(names, edgesOf(names, mask));
+            Graph<StateName> graph = Graph.of(names, edgesOf(names, mask));
             assertEquals(referenceCycles(graph), graph.cycles(), "edge mask " + mask);
             compared++;
         }
@@ -104,13 +111,13 @@ class CycleEnumerationDifferentialTest {
 
     @Test
     void matchesTheOracleUnderEveryDeclarationOrder() {
-        List<List<String>> orders = List.of(
-                List.of("A", "B", "C"), List.of("A", "C", "B"), List.of("B", "A", "C"),
-                List.of("B", "C", "A"), List.of("C", "A", "B"), List.of("C", "B", "A"));
+        List<List<StateName>> orders = List.of(
+                List.of(A, B, C), List.of(A, C, B), List.of(B, A, C),
+                List.of(B, C, A), List.of(C, A, B), List.of(C, B, A));
         int compared = 0;
-        for (List<String> order : orders) {
+        for (List<StateName> order : orders) {
             for (int mask = 0; mask < THREE_NODE_GRAPHS; mask++) {
-                Graph<String> graph = Graph.of(order, edgesOf(order, mask));
+                Graph<StateName> graph = Graph.of(order, edgesOf(order, mask));
                 assertEquals(referenceCycles(graph), graph.cycles(), "order " + order + " edge mask " + mask);
                 compared++;
             }
@@ -124,7 +131,7 @@ class CycleEnumerationDifferentialTest {
         int compared = 0;
         for (int size : new int[] {4, 6}) {
             for (int sample = 0; sample < SAMPLES_PER_SIZE; sample++) {
-                Graph<String> graph = randomGraph(random, size);
+                Graph<StateName> graph = randomGraph(random, size);
                 assertEquals(referenceCycles(graph), graph.cycles(),
                         "size " + size + " sample " + sample + " " + graph);
                 compared++;
@@ -136,30 +143,30 @@ class CycleEnumerationDifferentialTest {
     /** Two cycles whose members alternate in the declared order, joined by a bridge that closes nothing. */
     @Test
     void keepsInterleavedComponentsInGlobalRootOrder() {
-        Graph<String> graph = Graph.of(List.of("A", "B", "C", "D"), List.of(
-                new GraphEdge<>("A", "C"), new GraphEdge<>("C", "A"),
-                new GraphEdge<>("B", "D"), new GraphEdge<>("D", "B"),
-                new GraphEdge<>("A", "B"), new GraphEdge<>("C", "C")));
-        assertEquals(List.of(List.of("A", "C"), List.of("B", "D"), List.of("C")), graph.cycles());
+        Graph<StateName> graph = Graph.of(List.of(A, B, C, D), List.of(
+                new GraphEdge<>(A, C), new GraphEdge<>(C, A),
+                new GraphEdge<>(B, D), new GraphEdge<>(D, B),
+                new GraphEdge<>(A, B), new GraphEdge<>(C, C)));
+        assertEquals(List.of(List.of(A, C), List.of(B, D), List.of(C)), graph.cycles());
     }
 
     @Test
     void matchesTheOracleOnInterleavedComponentsWithBridges() {
-        Graph<String> graph = Graph.of(List.of("A", "B", "C", "D", "E", "F"), List.of(
-                new GraphEdge<>("A", "C"), new GraphEdge<>("C", "E"), new GraphEdge<>("E", "A"),
-                new GraphEdge<>("C", "A"), new GraphEdge<>("B", "D"), new GraphEdge<>("D", "F"),
-                new GraphEdge<>("F", "B"), new GraphEdge<>("D", "B"),
-                new GraphEdge<>("A", "B"), new GraphEdge<>("C", "F"), new GraphEdge<>("E", "D")));
+        Graph<StateName> graph = Graph.of(List.of(A, B, C, D, E, F), List.of(
+                new GraphEdge<>(A, C), new GraphEdge<>(C, E), new GraphEdge<>(E, A),
+                new GraphEdge<>(C, A), new GraphEdge<>(B, D), new GraphEdge<>(D, F),
+                new GraphEdge<>(F, B), new GraphEdge<>(D, B),
+                new GraphEdge<>(A, B), new GraphEdge<>(C, F), new GraphEdge<>(E, D)));
         assertEquals(referenceCycles(graph), graph.cycles());
         assertEquals(4, graph.cycles().size());
     }
 
     /** One edge per set bit of {@code mask}, in a fixed order, so a mask names the same graph every run. */
-    private static List<GraphEdge<String>> edgesOf(List<String> names, int mask) {
-        List<GraphEdge<String>> edges = new ArrayList<>();
+    private static List<GraphEdge<StateName>> edgesOf(List<StateName> names, int mask) {
+        List<GraphEdge<StateName>> edges = new ArrayList<>();
         int bit = 0;
-        for (String from : names) {
-            for (String to : names) {
+        for (StateName from : names) {
+            for (StateName to : names) {
                 if ((mask & (1 << bit)) != 0) {
                     edges.add(new GraphEdge<>(from, to));
                 }
@@ -169,16 +176,16 @@ class CycleEnumerationDifferentialTest {
         return edges;
     }
 
-    private static Graph<String> randomGraph(Random random, int size) {
-        List<String> names = new ArrayList<>();
+    private static Graph<StateName> randomGraph(Random random, int size) {
+        List<StateName> names = new ArrayList<>();
         for (int i = 0; i < size; i++) {
-            names.add("n" + i);
+            names.add(new StateName("n" + i));
         }
         Collections.shuffle(names, random);
         double density = 0.15 + 0.7 * random.nextDouble();
-        List<GraphEdge<String>> edges = new ArrayList<>();
-        for (String from : names) {
-            for (String to : names) {
+        List<GraphEdge<StateName>> edges = new ArrayList<>();
+        for (StateName from : names) {
+            for (StateName to : names) {
                 if (random.nextDouble() < density) {
                     edges.add(new GraphEdge<>(from, to));
                 }

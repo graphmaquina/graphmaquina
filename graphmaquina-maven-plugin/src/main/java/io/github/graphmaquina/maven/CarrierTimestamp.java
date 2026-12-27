@@ -73,7 +73,7 @@ final class CarrierTimestamp {
         FileTime target = FileTime.fromMillis(newest.toMillis() + MARGIN_MILLIS);
         try (Stream<Path> walk = Files.walk(carriers)) {
             for (Path carrier : walk.filter(Files::isRegularFile).toList()) {
-                if (!carrier.getFileName().toString().endsWith(SourcePath.JAVA_SUFFIX)) {
+                if (!FileKind.JAVA.names(carrier)) {
                     continue;
                 }
                 FileTime current = Files.getLastModifiedTime(carrier);

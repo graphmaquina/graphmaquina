@@ -15,6 +15,8 @@ import static io.github.graphmaquina.fixtures.Billing.PaymentStatus.CAPTURED;
 import static io.github.graphmaquina.fixtures.Billing.PaymentStatus.HELD;
 import static io.github.graphmaquina.fixtures.Billing.PaymentTransition.CAPTURE;
 import static io.github.graphmaquina.fixtures.Billing.PaymentTransition.VOID;
+import static io.github.graphmaquina.fixtures.SharedTexts.DEPOSIT_PAID_RESERVED;
+import static io.github.graphmaquina.fixtures.SharedTexts.NOT_HELD_BY_A_BOOKING;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -46,6 +48,7 @@ import io.github.graphmaquina.fixtures.Billing.PaymentStatus;
 import io.github.graphmaquina.fixtures.Billing.PaymentTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
 import io.github.graphmaquina.fixtures.LogLines;
+import io.github.graphmaquina.fixtures.LogMark;
 import io.github.graphmaquina.fixtures.Refusal;
 import java.util.List;
 import java.util.Optional;
@@ -72,9 +75,10 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class EligibilitySubmachineTest {
 
-    private static final String DETACHED_REASON = "no parent holds it in DEPOSIT or BALANCE";
+    /** What a childOf that throws says. */
+    private static final String NO_DEPOSIT = "no deposit";
+
     private static final String ENDED_REASON = "terminal state CAPTURED accepts no transitions";
-    private static final String RESERVED_REASON = "DEPOSIT_PAID leaves DEPOSIT only when its sub-machine ends";
 
     /** States of an escrow, which holds a payment while it is {@code HOLDING}. */
     enum EscrowStatus { OPEN, HOLDING, RELEASED, FORFEITED }
@@ -146,16 +150,15 @@ class EligibilitySubmachineTest {
         }
     }
 
-    /** A booking {@code bookingId} in {@code parent} whose deposit is a payment in {@code child}. */
-    private static Scene scene(Billing billing, String bookingId, BookingStatus parent, PaymentStatus child) {
-        Payment payment = new Payment("p1", child);
-        Booking booking = new Booking(bookingId, parent).attachDeposit(payment)
-                .attachBalance(new Payment("p2", AUTHORIZING));
+    /** The scene of {@code booking}, whose deposit becomes a payment in {@code child}. */
+    private static Scene sceneOf(Booking booking, Billing billing, PaymentStatus child) {
+        Payment payment = new Payment(1, child);
+        booking.attachDeposit(payment).attachBalance(new Payment(2, AUTHORIZING));
         return new Scene(billing, billing.registry(), booking, payment);
     }
 
     private static Scene scene(Billing billing, BookingStatus parent, PaymentStatus child) {
-        return scene(billing, "b1", parent, child);
+        return sceneOf(new Booking(1, parent), billing, child);
     }
 
     /** A booking in DEPOSIT, whose deposit is authorizing, and the lookups {@code breakIt} has changed. */
@@ -216,13 +219,13 @@ class EligibilitySubmachineTest {
                 ofPayment("child no binding finds a parent for", EligibilitySubmachineTest::free, CAPTURE,
                         Optional.empty()),
                 ofPayment("detached child", () -> detached(AUTHORIZING), CAPTURE,
-                        Refusal.of(AUTHORIZING, CAPTURE, DETACHED, DETACHED_REASON)),
+                        Refusal.of(AUTHORIZING, CAPTURE, DETACHED, NOT_HELD_BY_A_BOOKING)),
                 ofPayment("detached child that ended", () -> detached(CAPTURED), CAPTURE,
-                        Refusal.of(CAPTURED, CAPTURE, DETACHED, DETACHED_REASON)),
+                        Refusal.of(CAPTURED, CAPTURE, DETACHED, NOT_HELD_BY_A_BOOKING)),
                 ofPayment("held child that ended", () -> scene(new Billing(), DEPOSIT, CAPTURED), CAPTURE,
                         Refusal.of(CAPTURED, CAPTURE, NO_TRANSITION, ENDED_REASON)),
                 ofBooking("exit of the bound state", EligibilitySubmachineTest::held, DEPOSIT_PAID,
-                        Refusal.of(DEPOSIT, DEPOSIT_PAID, RESERVED_EXIT, RESERVED_REASON)),
+                        Refusal.of(DEPOSIT, DEPOSIT_PAID, RESERVED_EXIT, DEPOSIT_PAID_RESERVED)),
                 ofBooking("entry to a bound state", () -> scene(new Billing(), REQUESTED, HELD), BOOK,
                         Optional.empty()));
     }
@@ -298,7 +301,7 @@ class EligibilitySubmachineTest {
     void anEligibleEntryPredictsNothingOfTheChildItStarts() {
         Billing billing = new Billing();
         billing.depositOf = (Booking booking) -> {
-            throw new IllegalStateException("no deposit");
+            throw new IllegalStateException(NO_DEPOSIT);
         };
         try (Scene scene = scene(billing, REQUESTED, HELD)) {
             assertEquals(new Eligibility.Eligible<>(scene.booking(), REQUESTED, BOOK),
@@ -316,7 +319,7 @@ class EligibilitySubmachineTest {
         try (Scene scene = detached(AUTHORIZING)) {
             Eligibility<Payment, PaymentStatus, PaymentTransition> answer =
                     scene.payments().eligibility(scene.payment(), CAPTURE);
-            assertEquals(new Eligibility.Ineligible<>(scene.payment(), AUTHORIZING, CAPTURE, DETACHED_REASON,
+            assertEquals(new Eligibility.Ineligible<>(scene.payment(), AUTHORIZING, CAPTURE, NOT_HELD_BY_A_BOOKING,
                     DETACHED, Optional.empty()), answer);
             assertEquals(AUTHORIZING, scene.payment().status());
             assertEquals(List.of(), scene.billing().paymentActions.calls);
@@ -328,14 +331,14 @@ class EligibilitySubmachineTest {
         try (Scene scene = held()) {
             Eligibility<Booking, BookingStatus, BookingTransition> answer =
                     scene.bookings().eligibility(scene.booking(), DEPOSIT_PAID);
-            assertEquals(new Eligibility.Ineligible<>(scene.booking(), DEPOSIT, DEPOSIT_PAID, RESERVED_REASON,
+            assertEquals(new Eligibility.Ineligible<>(scene.booking(), DEPOSIT, DEPOSIT_PAID, DEPOSIT_PAID_RESERVED,
                     RESERVED_EXIT, Optional.empty()), answer);
             assertNothingRan(scene);
         }
     }
 
     private static List<String> started(LibraryLog log) {
-        return LogLines.lines(log).stream().filter((String line) -> line.contains(" started ")).toList();
+        return LogLines.lines(log).stream().filter(LogMark.STARTED::isIn).toList();
     }
 
     /**
@@ -378,8 +381,8 @@ class EligibilitySubmachineTest {
     @Test
     void ambiguousParentFailsTheCheck() {
         Billing billing = new Billing();
-        Payment payment = new Payment("p1", AUTHORIZING);
-        new Booking("b1", DEPOSIT).attachDeposit(payment);
+        Payment payment = new Payment(1, AUTHORIZING);
+        new Booking(1, DEPOSIT).attachDeposit(payment);
         Escrow escrow = new Escrow("e1", EscrowStatus.HOLDING, Optional.of(payment));
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(billing.bookingMachine())
@@ -426,9 +429,10 @@ class EligibilitySubmachineTest {
                     throw new IllegalStateException("no booking");
                 }), causedBy(IllegalStateException.class)),
                 new Broken("childOf throws", () -> held((Billing billing) -> billing.depositOf = (Booking booking) -> {
-                    throw new IllegalStateException("no deposit");
+                    throw new IllegalStateException(NO_DEPOSIT);
                 }), causedBy(IllegalStateException.class)),
-                new Broken("parent identity is null", () -> scene(new Billing(), null, DEPOSIT, AUTHORIZING),
+                new Broken("parent identity is null",
+                        () -> sceneOf(new Booking(null, DEPOSIT), new Billing(), AUTHORIZING),
                         causedBy(NullPointerException.class)),
                 new Broken("parent state is null", () -> scene(new Billing(), null, AUTHORIZING),
                         causedBy(UninitializedStateException.class)),
@@ -438,7 +442,7 @@ class EligibilitySubmachineTest {
                         causedBy(NullPointerException.class)),
                 new Broken("childOf answers another instance with the child's identity",
                         () -> held((Billing billing) -> billing.depositOf =
-                                (Booking booking) -> Optional.of(new Payment("p1", AUTHORIZING))),
+                                (Booking booking) -> Optional.of(new Payment(1, AUTHORIZING))),
                         causedBy(AmbiguousIdentityException.class)),
                 new Broken("childOf starts a check", EligibilitySubmachineTest::reentrantChildOf,
                         causedBy(ReentrantTransitionException.class)));
@@ -465,7 +469,7 @@ class EligibilitySubmachineTest {
             assertEquals(each.cause(), Optional.ofNullable(error.getCause()).map(Throwable::getClass));
             assertEquals(Optional.of(AUTHORIZING), error.from());
             assertTrue(error.getMessage().startsWith(
-                    "eligibility of CAPTURE for Payment/PaymentStatus#p1 AUTHORIZING could not be decided: "),
+                    "eligibility of CAPTURE for Payment/PaymentStatus#d1 AUTHORIZING could not be decided: "),
                     error.getMessage());
             assertEquals(AUTHORIZING, scene.payment().status());
         }
@@ -482,8 +486,8 @@ class EligibilitySubmachineTest {
         BiFunction<StateMachine<Payment, PaymentStatus, PaymentTransition>, Payment, Object> eligibility =
                 (StateMachine<Payment, PaymentStatus, PaymentTransition> m, Payment payment) ->
                         m.eligibility(payment, VOID);
-        return Stream.of(Named.of("execute", execute), Named.of("reevaluate", reevaluate),
-                Named.of("eligibility", eligibility));
+        return Stream.of(Operation.EXECUTE.by(execute), Operation.REEVALUATE.by(reevaluate),
+                Operation.ELIGIBILITY.by(eligibility));
     }
 
     /** A parentOf that starts a call or a check while the check runs is refused, and the check fails with it. */

@@ -4,15 +4,22 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.annotation.GenerateGraphApi;
+import io.github.graphmaquina.annotation.StateGraphs;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.FxSources;
+import io.github.graphmaquina.codegen.fixture.OtherPackages;
+import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
-import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.RelativePath;
 import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
+import java.lang.annotation.Annotation;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,58 +37,57 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class BootstrapTest {
 
-    private static final String HELPERS = """
-        package fx;
-        public class Helpers {}
-        final class DocRefs {}
-        """;
+    private static final String HELPERS = FxSources.HELPERS_DECLARING_DOC_REFS;
+    private static final TypeName ALPHA = new TypeName("fx.Alpha");
+    private static final TypeName BETA = new TypeName("fx.Beta");
 
     @TempDir
     Path project;
 
+    /** {@link #HELPERS} as the walk exposes it from the source root {@code root}, which is {@code src}. */
+    private static Bootstrap.OriginalSource helpersUnder(Path root) {
+        return new Bootstrap.OriginalSource(SourceFiles.source(root, Fx.HELPERS),
+                new SourcePath("src/fx/Helpers.java"), new RelativePath("fx/Helpers.java"),
+                List.of(Fx.HELPERS, Fx.DOC_REFS));
+    }
+
     /** A file of a source directory stands at its path below that directory; only its top-level types count. */
     @Test
     void exposesEverySourceItReadWithItsPathAndItsTopLevelTypes() {
-        Path root = project.resolve("src");
-        SourceFiles.write(root, Map.of("fx.Helpers", HELPERS,
-                "fx.Order", "package fx;\npublic class Order {\n    static final class Line {}\n}\n"));
+        Path root = Folder.SRC.in(project);
+        SourceFiles.write(root, Map.of(Fx.HELPERS, HELPERS,
+                Fx.ORDER, "package fx;\npublic class Order {\n    static final class Line {}\n}\n"));
 
         List<Bootstrap.OriginalSource> sources = Bootstrap.read(request(List.of(root))).sources();
 
-        assertEquals(List.of(new Bootstrap.OriginalSource(root.resolve("fx/Helpers.java"),
-                new SourcePath("src/fx/Helpers.java"), new RelativePath("fx/Helpers.java"),
-                List.of(new TypeName("fx.Helpers"), new TypeName("fx.DocRefs"))),
+        assertEquals(List.of(helpersUnder(root),
                 new Bootstrap.OriginalSource(root.resolve("fx/Order.java"), new SourcePath("src/fx/Order.java"),
-                new RelativePath("fx/Order.java"), List.of(new TypeName("fx.Order")))), sources);
+                new RelativePath("fx/Order.java"), List.of(Fx.ORDER))), sources);
     }
 
     /** A source root that is itself a link is walked through, as javac reads the files behind it. */
     @Test
     void exposesTheDeclarationsUnderASourceRootThatIsASymbolicLink() throws IOException {
-        Path shared = project.resolve("shared");
-        SourceFiles.write(shared, Map.of("fx.Helpers", HELPERS));
-        Path root = SymbolicLinks.create(project.resolve("src"), shared);
+        Path shared = Folder.SHARED.in(project);
+        SourceFiles.write(shared, Map.of(Fx.HELPERS, HELPERS));
+        Path root = SymbolicLinks.create(Folder.SRC.in(project), shared);
 
         List<Bootstrap.OriginalSource> sources = Bootstrap.read(request(List.of(root))).sources();
 
-        assertEquals(List.of(new Bootstrap.OriginalSource(root.resolve("fx/Helpers.java"),
-                new SourcePath("src/fx/Helpers.java"), new RelativePath("fx/Helpers.java"),
-                List.of(new TypeName("fx.Helpers"), new TypeName("fx.DocRefs")))), sources);
+        assertEquals(List.of(helpersUnder(root)), sources);
     }
 
     /** A package directory that is a link inside a real source root is walked through as well. */
     @Test
     void exposesTheDeclarationsInAPackageDirectoryThatIsASymbolicLink() throws IOException {
-        Path shared = project.resolve("shared");
-        SourceFiles.write(shared, Map.of("fx.Helpers", HELPERS));
-        Path root = Files.createDirectories(project.resolve("src"));
-        SymbolicLinks.create(root.resolve("fx"), shared.resolve("fx"));
+        Path shared = Folder.SHARED.in(project);
+        SourceFiles.write(shared, Map.of(Fx.HELPERS, HELPERS));
+        Path root = Files.createDirectories(Folder.SRC.in(project));
+        SymbolicLinks.create(root.resolve(Fx.DIRECTORY), shared.resolve(Fx.DIRECTORY));
 
         List<Bootstrap.OriginalSource> sources = Bootstrap.read(request(List.of(root))).sources();
 
-        assertEquals(List.of(new Bootstrap.OriginalSource(root.resolve("fx/Helpers.java"),
-                new SourcePath("src/fx/Helpers.java"), new RelativePath("fx/Helpers.java"),
-                List.of(new TypeName("fx.Helpers"), new TypeName("fx.DocRefs")))), sources);
+        assertEquals(List.of(helpersUnder(root)), sources);
     }
 
     /**
@@ -90,15 +96,13 @@ class BootstrapTest {
      */
     @Test
     void skipsASymbolicLinkThatLeadsBackToADirectoryContainingIt() throws IOException {
-        Path root = project.resolve("src");
-        SourceFiles.write(root, Map.of("fx.Helpers", HELPERS));
-        SymbolicLinks.create(root.resolve("fx/again"), root);
+        Path root = Folder.SRC.in(project);
+        SourceFiles.write(root, Map.of(Fx.HELPERS, HELPERS));
+        SymbolicLinks.createLoop(root);
 
         List<Bootstrap.OriginalSource> sources = Bootstrap.read(request(List.of(root))).sources();
 
-        assertEquals(List.of(new Bootstrap.OriginalSource(root.resolve("fx/Helpers.java"),
-                new SourcePath("src/fx/Helpers.java"), new RelativePath("fx/Helpers.java"),
-                List.of(new TypeName("fx.Helpers"), new TypeName("fx.DocRefs")))), sources);
+        assertEquals(List.of(helpersUnder(root)), sources);
     }
 
     /**
@@ -108,9 +112,9 @@ class BootstrapTest {
      */
     @Test
     void placesAListedSourceWhereItsPackageDeclarationPutsIt() throws IOException {
-        Path legacy = SourceFiles.write(project.resolve("src"), Map.of("legacy.fx.DocsGraph",
-                "package legacy.fx;\npublic final class DocsGraph {}\n")).get(0);
-        Path misplaced = SourceFiles.write(project.resolve("src"), Map.of("weird.Odd",
+        Path legacy = SourceFiles.write(Folder.SRC.in(project), Map.of(
+                OtherPackages.LEGACY_DOCS_GRAPH, FxSources.LEGACY_DOCS_GRAPH)).get(0);
+        Path misplaced = SourceFiles.write(Folder.SRC.in(project), Map.of(new TypeName("weird.Odd"),
                 "package fx;\nfinal class Odd {}\n")).get(0);
         Path loose = Files.writeString(Files.createDirectories(project.resolve("loose")).resolve("Loose.java"),
                 "final class Loose {}\n", StandardCharsets.UTF_8);
@@ -119,7 +123,7 @@ class BootstrapTest {
 
         assertEquals(List.of(new RelativePath("legacy/fx/DocsGraph.java"), new RelativePath("fx/Odd.java"),
                 new RelativePath("Loose.java")), sources.stream().map(Bootstrap.OriginalSource::path).toList());
-        assertEquals(List.of(List.of(new TypeName("legacy.fx.DocsGraph")), List.of(new TypeName("fx.Odd")),
+        assertEquals(List.of(List.of(OtherPackages.LEGACY_DOCS_GRAPH), List.of(new TypeName("fx.Odd")),
                 List.of(new TypeName("Loose"))), sources.stream().map(Bootstrap.OriginalSource::types).toList());
     }
 
@@ -128,9 +132,9 @@ class BootstrapTest {
     void readsTheSourcesInTheOrderTheRequestNamesThemEachDirectorySorted() {
         Path first = project.resolve("first");
         Path second = project.resolve("second");
-        SourceFiles.write(first, Map.of("zz.Last", "package zz;\nfinal class Last {}\n",
-                "aa.First", "package aa;\nfinal class First {}\n"));
-        SourceFiles.write(second, Map.of("bb.Middle", "package bb;\nfinal class Middle {}\n"));
+        SourceFiles.write(first, Map.of(new TypeName("zz.Last"), "package zz;\nfinal class Last {}\n",
+                new TypeName("aa.First"), "package aa;\nfinal class First {}\n"));
+        SourceFiles.write(second, Map.of(new TypeName("bb.Middle"), "package bb;\nfinal class Middle {}\n"));
 
         List<Bootstrap.OriginalSource> sources = Bootstrap.read(request(List.of(second, first))).sources();
 
@@ -145,12 +149,13 @@ class BootstrapTest {
      */
     @Test
     void refusesAMachineOrASetDeclaredAsALocalInterface() {
-        Map<String, String> declarations = Map.of(
-                "GenerateGraphApi", "@GenerateGraphApi interface Notes extends Machine<Object, State, Id> {}",
-                "StateGraphs", "@StateGraphs interface Shelf extends Machines {}");
-        for (Map.Entry<String, String> declaration : declarations.entrySet()) {
-            Path root = project.resolve(declaration.getKey());
-            SourceFiles.write(root, Map.of("fx.Holder", """
+        Map<Class<? extends Annotation>, String> declarations = Map.of(
+                GenerateGraphApi.class, "@GenerateGraphApi interface Notes extends Machine<Object, State, Id> {}",
+                StateGraphs.class, "@StateGraphs interface Shelf extends Machines {}");
+        for (Map.Entry<Class<? extends Annotation>, String> declaration : declarations.entrySet()) {
+            String marker = declaration.getKey().getSimpleName();
+            Path root = project.resolve(marker);
+            SourceFiles.write(root, Map.of(Fx.HOLDER, """
                     package fx;
                     import io.github.graphmaquina.annotation.*;
                     import io.github.graphmaquina.api.*;
@@ -167,7 +172,7 @@ class BootstrapTest {
                     () -> Bootstrap.read(request(List.of(root))));
 
             assertEquals(DiagnosticCode.SG502, failure.code());
-            assertEquals("the marker @" + declaration.getKey() + " is written on a local or anonymous class of"
+            assertEquals("the marker @" + marker + " is written on a local or anonymous class of"
                     + " fx.Holder, but a machine or a set must be a top-level interface: the generated companion lives"
                     + " next to it in the package", failure.getMessage());
             assertEquals(8L, failure.location().orElseThrow().line());
@@ -181,28 +186,29 @@ class BootstrapTest {
      */
     @Test
     void acceptsALocalInterfaceMarkedWithAMemberTypeNamedLikeAMachineMarker() {
-        Map<String, String> declarations = Map.of(
-                "GenerateGraphApi", """
+        Map<Class<? extends Annotation>, String> declarations = Map.of(
+                GenerateGraphApi.class, """
                     Object notes = new Lib() {
                         @GenerateGraphApi interface Notes {}
                     };
                     """,
-                "StateGraphs", """
+                StateGraphs.class, """
                     class Local extends Lib {
                         @StateGraphs interface Shelf {}
                     }
                     """);
-        for (Map.Entry<String, String> declaration : declarations.entrySet()) {
-            Path root = project.resolve(declaration.getKey());
+        for (Map.Entry<Class<? extends Annotation>, String> declaration : declarations.entrySet()) {
+            String marker = declaration.getKey().getSimpleName();
+            Path root = project.resolve(marker);
             List<Path> files = SourceFiles.write(root, Map.of(
-                    "fx.Lib", """
+                    Fx.LIB, """
                     package fx;
                     public class Lib {
                         public @interface GenerateGraphApi {}
                         public @interface StateGraphs {}
                     }
                     """,
-                    "fx.Holder", """
+                    Fx.HOLDER, """
                     package fx;
                     import io.github.graphmaquina.annotation.*;
                     public final class Holder {
@@ -212,10 +218,10 @@ class BootstrapTest {
                     }
                     """.formatted(declaration.getValue())));
             SourceFiles.Compilation compilation =
-                    SourceFiles.compileStrict(files, project.resolve("classes-" + declaration.getKey()));
-            assertTrue(compilation.success(), declaration.getKey() + ": " + compilation.messages());
+                    SourceFiles.compileStrict(files, project.resolve("classes-" + marker));
+            assertTrue(compilation.success(), marker + ": " + compilation.messages());
 
-            assertEquals(List.of(), Bootstrap.read(request(List.of(root))).model().graphs(), declaration.getKey());
+            assertEquals(List.of(), Bootstrap.read(request(List.of(root))).model().graphs(), marker);
         }
     }
 
@@ -225,20 +231,20 @@ class BootstrapTest {
      */
     @Test
     void ordersMachinesAndRefusalsByCanonicalNameWhateverTheSourceDirectories() {
-        Map<String, String> machines = Map.of("fx.Alpha", machine("Alpha"), "fx.Beta", machine("Beta"));
+        Map<TypeName, String> machines = Map.of(ALPHA, machine(ALPHA), BETA, machine(BETA));
         List<Path> reversed = new ArrayList<>();
-        for (String name : List.of("fx.Beta", "fx.Alpha")) {
+        for (TypeName name : List.of(BETA, ALPHA)) {
             Path root = project.resolve("machines-" + name);
             SourceFiles.write(root, Map.of(name, machines.get(name)));
             reversed.add(root);
         }
-        assertEquals(List.of(new TypeName("fx.Alpha"), new TypeName("fx.Beta")),
+        assertEquals(List.of(ALPHA, BETA),
                 Bootstrap.read(request(reversed)).model().graphs().stream().map(GraphDescriptor::facade).toList());
 
         List<Path> refused = new ArrayList<>();
-        for (String name : List.of("Second", "First")) {
+        for (TypeName name : List.of(new TypeName("fx.Second"), new TypeName("fx.First"))) {
             Path root = project.resolve("refused-" + name);
-            SourceFiles.write(root, Map.of("fx." + name, """
+            SourceFiles.write(root, Map.of(name, """
                     package fx;
                     import io.github.graphmaquina.annotation.StateGraphs;
                     class %s {
@@ -246,7 +252,7 @@ class BootstrapTest {
                             @StateGraphs interface Shelf {}
                         }
                     }
-                    """.formatted(name)));
+                    """.formatted(name.simpleName())));
             refused.add(root);
         }
         CodegenException failure =
@@ -255,21 +261,19 @@ class BootstrapTest {
         assertTrue(failure.getMessage().contains(" class of fx.First, "), failure::getMessage);
     }
 
-    /** A machine {@code name} of the package {@code fx} over types of the JDK. */
-    private static String machine(String name) {
+    /** The source of the machine {@code type}, of the package {@code fx}, over types of the JDK. */
+    private static String machine(TypeName type) {
         return """
             package fx;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             import io.github.graphmaquina.api.Machine;
             @GenerateGraphApi
             public interface %s extends Machine<Object, Thread.State, java.time.DayOfWeek> {}
-            """.formatted(name);
+            """.formatted(type.simpleName());
     }
 
     /** A request over {@code sources} whose outputs share nothing with them. */
     private GenerationRequest request(List<Path> sources) {
-        return new GenerationRequest(project, sources, SourceFiles.classpath(), project.resolve("generated"),
-                project.resolve("processor-generated"), project.resolve("classes"), project.resolve("work"),
-                new CompilationId("fx:test:main"));
+        return Requests.of(project, sources, SourceFiles.classpath(), Fx.COMPILATION);
     }
 }

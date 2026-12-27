@@ -7,12 +7,15 @@ import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.MachineHeaders;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import io.github.graphmaquina.internal.EdgeTexts;
+import io.github.graphmaquina.internal.StateMember;
+import io.github.graphmaquina.internal.Subject;
+import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.processor.gen.BoundInvocation;
 import io.github.graphmaquina.processor.gen.SetGenerator;
 import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.MachineAccessor;
 import io.github.graphmaquina.processor.model.MachineModel;
+import io.github.graphmaquina.processor.model.MachineTypes;
 import io.github.graphmaquina.processor.model.SetModel;
 import io.github.graphmaquina.processor.model.SubmachineModel;
 import io.github.graphmaquina.processor.model.WatchModel;
@@ -60,6 +63,9 @@ final class SetModelBuilder {
     /** The types whose methods a set's companion implements whatever the set declares. */
     private static final List<Class<?>> BUILT_IN = List.of(Machines.class, AutoCloseable.class, Object.class);
 
+    /** What each accessor of a set returns, in the words of a message. */
+    private static final String MACHINE_DESCRIPTION = "@GenerateGraphApi interface";
+
     private final Annotations annotations;
     private final Signatures signatures;
     private final Diagnostics diagnostics;
@@ -94,8 +100,8 @@ final class SetModelBuilder {
         }
         if (!anyAccessor) {
             // An accessor that was declared and refused has said why already; only a set without one says this.
-            diagnostics.error(DiagnosticCode.SG510, type.getSimpleName() + " declares no machine: add one accessor per"
-                    + " @GenerateGraphApi interface", type, set);
+            diagnostics.error(DiagnosticCode.SG510, type.getSimpleName() + " declares no machine: add one accessor per "
+                    + MACHINE_DESCRIPTION, type, set);
         }
         checkPeersInSet(type, set, declared.accessors(), seen);
         SetModel model = new SetModel(type, ElementNames.packageOf(type), declared.accessors());
@@ -189,8 +195,8 @@ final class SetModelBuilder {
         }
         if (!method.getParameters().isEmpty() || machineType.isEmpty()) {
             diagnostics.error(DiagnosticCode.SG510,
-                    method.getSimpleName() + " must be a no-argument accessor returning a"
-                    + " @GenerateGraphApi interface", method);
+                    method.getSimpleName() + " must be a no-argument accessor returning a "
+                    + MACHINE_DESCRIPTION, method);
             return Optional.empty();
         }
         if (!seen.add(ElementNames.type(machineType.get()))) {
@@ -210,7 +216,8 @@ final class SetModelBuilder {
         boolean any = false;
         for (ExecutableElement inherited : signatures.inheritedAbstract(type, BUILT_IN)) {
             any = true;
-            diagnostics.error(DiagnosticCode.SG510, Refusals.describeUnimplementedBySet(type, inherited), type, set);
+            diagnostics.error(DiagnosticCode.SG510,
+                    Refusals.describeUnimplemented(Refusals.Implemented.SET, type, inherited), type, set);
             if (inherited.getReturnType() instanceof DeclaredType returned && isMachine(returned.asElement())) {
                 // The machine it returns is named by the set all the same: a watch of it is not missing too.
                 seen.add(ElementNames.type((TypeElement) returned.asElement()));
@@ -227,26 +234,26 @@ final class SetModelBuilder {
     private void checkPeersInSet(TypeElement type, AnnotationMirror set, List<MachineAccessor> accessors,
                                  Set<TypeName> seen) {
         for (MachineAccessor accessor : accessors) {
+            MachineName machine = ElementNames.machine(accessor.machine().types().facade());
             for (WatchModel watch : accessor.machine().watches()) {
                 if (!seen.contains(ElementNames.type(watch.peer().facade()))) {
-                    diagnostics.error(DiagnosticCode.SG510,
-                            "the watch of "
-                            + EdgeTexts.describeState(ElementNames.machine(accessor.machine().types().facade()),
-                                    watch.state())
-                            + " points to " + watch.peer().facade().getSimpleName() + ", which is not in "
-                            + type.getSimpleName(), type, set);
+                    diagnostics.error(DiagnosticCode.SG510, Subject.of(StateMember.WATCH, machine, watch.state())
+                            + " points to " + describeMissing(watch.peer(), type), type, set);
                 }
             }
             for (SubmachineModel submachine : accessor.machine().submachines()) {
                 if (!seen.contains(ElementNames.type(submachine.child().facade()))) {
                     diagnostics.error(DiagnosticCode.SG806,
-                            "the sub-machine of "
-                            + EdgeTexts.describeState(ElementNames.machine(accessor.machine().types().facade()),
-                                    submachine.state()) + " is " + submachine.child().facade().getSimpleName()
-                            + ", which is not in " + type.getSimpleName(), type, set);
+                            Subject.of(StateMember.SUBMACHINE, machine, submachine.state()) + " is "
+                            + describeMissing(submachine.child(), type), type, set);
                 }
             }
         }
+    }
+
+    /** Names {@code other}, a machine that the set {@code set} lacks, and says so. */
+    private static String describeMissing(MachineTypes other, TypeElement set) {
+        return other.facade().getSimpleName() + ", which is not in " + set.getSimpleName();
     }
 
     /**
@@ -340,7 +347,7 @@ final class SetModelBuilder {
                     + " machines use";
         }
         CompanionFactory builder =
-                CompanionFactory.of(model.setName(), SetGenerator.BUILDER_FACTORY, parameters, takes);
+                new CompanionFactory(model.setName(), SetGenerator.BUILDER_FACTORY, parameters, takes);
         for (ExecutableElement method : clashing) {
             if (method.getEnclosingElement().equals(type)) {
                 diagnostics.error(DiagnosticCode.SG510,

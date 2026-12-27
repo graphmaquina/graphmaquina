@@ -87,11 +87,12 @@ for `id` and refuses any other identifier with `IllegalArgumentException`. A met
 The shop's
 [EligibilityTest](../graphmaquina-example/src/test/java/io/github/graphmaquina/example/EligibilityTest.java)
 asks these checks. `RETRY` leaves `PAYMENT_DECLINED` under the guard `retryBudgetLeft`, which passes while the order
-has made fewer than three charge attempts. After one declined charge, the order may retry:
+has made fewer than three charge attempts. The test's `gateway` declines a charge with the `DeclineCode` it is given,
+and `ORDER_ID` is the `OrderId` of the tests' order. After one declined charge, the order may retry:
 
 ```java
-Order order = new Order(new OrderId("o1"));
-gateway.decline("51");
+Order order = new Order(ORDER_ID);
+gateway.decline(DeclineCode.INSUFFICIENT_FUNDS);
 orders.pay(order);
 
 assertThat(orders.canRetry(order)).isEligible()
@@ -103,8 +104,9 @@ assertThat(orders.canRetry(order)).isEligible()
 the guard refuses, and the answer names it and gives its reason:
 
 ```java
-Order order = new Order(new OrderId("o1"));
-gateway.decline("51").decline("51").decline("05");
+Order order = new Order(ORDER_ID);
+gateway.decline(DeclineCode.INSUFFICIENT_FUNDS).decline(DeclineCode.INSUFFICIENT_FUNDS)
+        .decline(DeclineCode.DO_NOT_HONOR);
 orders.pay(order);
 orders.retry(order);
 orders.pay(order);
@@ -116,19 +118,19 @@ assertThat(orders.canRetry(order)).isRejectedByGuardNamed(OrderActionsRefs.Retry
 ```
 
 `canCancel` takes the input that `cancel` takes, and the guards of a check read it through `ctx.input(...)`, as those
-of the call do; `CANCEL` has no guard, so here the input only completes the signature. `CANCEL` leaves `NEW` and
-`PAYMENT_DECLINED`, so from `PAID` the check finds no edge and answers with the reason of `PAID`'s policy. The test's
-`orderIn` puts a new order in the state it names with `setStatus`; it stands for an order loaded from storage in that
-state:
+of the call do; `CANCEL` has no guard, so here the input, the test's `BATCH`, only completes the signature. `CANCEL`
+leaves `NEW` and `PAYMENT_DECLINED`, so from `PAID` the check finds no edge and answers with the reason of `PAID`'s
+policy. The test's `orderIn` puts a new order in the state it names with `setStatus`; it stands for an order loaded from
+storage in that state:
 
 ```java
 Order fresh = orderIn(OrderStatus.NEW);
 Order declined = orderIn(OrderStatus.PAYMENT_DECLINED);
 Order paid = orderIn(OrderStatus.PAID);
 
-assertThat(orders.canCancel(fresh, new BatchId("c-1"))).isEligible().from(OrderStatus.NEW);
-assertThat(orders.canCancel(declined, new BatchId("c-1"))).isEligible().from(OrderStatus.PAYMENT_DECLINED);
-assertThat(orders.canCancel(paid, new BatchId("c-1"))).hasNoTransition()
+assertThat(orders.canCancel(fresh, BATCH)).isEligible().from(OrderStatus.NEW);
+assertThat(orders.canCancel(declined, BATCH)).isEligible().from(OrderStatus.PAYMENT_DECLINED);
+assertThat(orders.canCancel(paid, BATCH)).hasNoTransition()
         .hasReason("money was charged: requires a refund");
 ```
 

@@ -1,5 +1,7 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -7,8 +9,12 @@ import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
-import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
+import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
+import static io.github.graphmaquina.runtime.GivenReasons.MESSAGE_UNREADABLE;
+import static io.github.graphmaquina.runtime.Role.FIRST;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -18,10 +24,10 @@ import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.CallRequest;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
@@ -33,9 +39,10 @@ import io.github.graphmaquina.fixtures.OrderMachines;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import io.github.graphmaquina.fixtures.Probe;
+import io.github.graphmaquina.fixtures.Thrown;
+import io.github.graphmaquina.name.HookName;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -121,10 +128,9 @@ class AsyncSubmissionTest {
      */
     private static GraphDefinition<Doc, DocStatus, DocTransition> graph(
             TransitionAction<Doc, DocStatus, DocTransition> submit, Consumer<Doc> followUp) {
-        return StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
-                .transition(SUBMIT, DRAFT, REVIEW).action("Submit", submit).afterCommit("FollowUp", followUp)
+        return docStates()
+                .transition(SUBMIT, DRAFT, REVIEW)
+                    .action(SUBMIT_ACTION, submit).afterCommit(new HookName("FollowUp"), followUp)
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
@@ -137,26 +143,40 @@ class AsyncSubmissionTest {
                 (Doc doc) -> { })).state(Doc::status, Doc::setStatus).asyncExecutor(executor).build();
     }
 
-    /** Runs {@code call} and tells how it ended: the outcome's status, or the exception's type. */
-    private static String end(Supplier<Outcome<Doc, DocStatus, DocTransition>> call) {
-        try {
-            return call.get().status().name();
-        } catch (RuntimeException e) {
-            return e.getClass().getSimpleName();
+    /** How a call ended: with the status of its outcome or with a failure of a type; with neither, not in time. */
+    private record End(Optional<OutcomeStatus> status, Optional<Class<?>> failure) {
+
+        private static final End APPLIED = new End(Optional.of(OutcomeStatus.APPLIED), Optional.empty());
+
+        private static End returned(Outcome<Doc, DocStatus, DocTransition> outcome) {
+            return new End(Optional.of(outcome.status()), Optional.empty());
+        }
+
+        private static End threw(Throwable failure) {
+            return new End(Optional.empty(), Optional.of(failure.getClass()));
         }
     }
 
-    /**
-     * How {@code call} ended: the outcome's status, the type of its failure's cause, or that it had not ended after
-     * ten seconds.
-     */
-    private static String endOf(CompletableFuture<Outcome<Doc, DocStatus, DocTransition>> call) throws Exception {
+    /** A call that an action submitted: whether it ran on the thread of that action, and how it ended. */
+    private record SubmittedCall(boolean onTheActionsThread, End end) { }
+
+    /** Runs {@code call} and tells how it ended. */
+    private static End end(Supplier<Outcome<Doc, DocStatus, DocTransition>> call) {
         try {
-            return call.get(10, TimeUnit.SECONDS).status().name();
+            return End.returned(call.get());
+        } catch (RuntimeException e) {
+            return End.threw(e);
+        }
+    }
+
+    /** How {@code call} ended, by the cause of its failure when it failed, if it ended within ten seconds. */
+    private static End endOf(CompletableFuture<Outcome<Doc, DocStatus, DocTransition>> call) throws Exception {
+        try {
+            return End.returned(call.get(10, TimeUnit.SECONDS));
         } catch (ExecutionException e) {
-            return e.getCause().getClass().getSimpleName();
+            return End.threw(e.getCause());
         } catch (TimeoutException e) {
-            return "no end after 10 s";
+            return new End(Optional.empty(), Optional.empty());
         }
     }
 
@@ -164,7 +184,7 @@ class AsyncSubmissionTest {
     private static final class UnreadableFailure extends RuntimeException {
         @Override
         public String getMessage() {
-            throw new IllegalStateException("the message cannot be read");
+            throw new IllegalStateException(MESSAGE_UNREADABLE);
         }
     }
 
@@ -172,7 +192,7 @@ class AsyncSubmissionTest {
     private static final class UnreadableError extends Error {
         @Override
         public String getMessage() {
-            throw new IllegalStateException("the message cannot be read");
+            throw new IllegalStateException(MESSAGE_UNREADABLE);
         }
     }
 
@@ -199,7 +219,7 @@ class AsyncSubmissionTest {
             suppressed.add(each.getClass().getName());
         }
         String causedBy = thrown.getCause() == cause ? "that cause"
-                : thrown.getCause() == null ? "nothing" : thrown.getCause().getClass().getName();
+                : thrown.getCause() == null ? Thrown.NOTHING : thrown.getCause().getClass().getName();
         return thrown.getClass().getName() + " [" + thrown.getMessage() + "] caused by " + causedBy + ", suppressing "
                 + suppressed;
     }
@@ -225,6 +245,7 @@ class AsyncSubmissionTest {
      */
     @Test
     void aCallQueuedBehindACallThatBlocksInJoinRunsOnItsOwn() throws Exception {
+        Doc first = FIRST.doc(DRAFT);
         Doc queued = new Doc("queued", DRAFT);
         Doc blocking = new Doc("blocking", DRAFT);
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
@@ -237,24 +258,24 @@ class AsyncSubmissionTest {
                     return ActionOutcome.ok();
                 },
                 (Doc doc) -> {
-                    if (doc.id().equals("first")) {
+                    if (doc == first) {
                         followUps.add(self.get().async().execute(queued, SUBMIT));
                         followUps.add(self.get().async().execute(blocking, SUBMIT));
                     }
                 })).state(Doc::status, Doc::setStatus).asyncExecutor(ForkJoinPool.commonPool()).build();
         self.set(machine);
-        List<String> ends = new ArrayList<>();
+        List<End> ends = new ArrayList<>();
         OneFreeWorker pool = new OneFreeWorker(false);
         try {
-            ends.add(endOf(machine.async().execute(new Doc("first", DRAFT), SUBMIT)));
+            ends.add(endOf(machine.async().execute(first, SUBMIT)));
             for (CompletableFuture<Outcome<Doc, DocStatus, DocTransition>> followUp : followUps) {
                 ends.add(endOf(followUp));
             }
         } finally {
             pool.close();
         }
-        assertEquals("[APPLIED, APPLIED, APPLIED], queued REVIEW, blocking REVIEW",
-                ends + ", queued " + queued.status() + ", blocking " + blocking.status());
+        assertEquals(List.of(List.of(End.APPLIED, End.APPLIED, End.APPLIED), REVIEW, REVIEW),
+                List.of(ends, queued.status(), blocking.status()));
     }
 
     /**
@@ -267,30 +288,31 @@ class AsyncSubmissionTest {
      */
     @Test
     void aCallAnActionSubmitsAndJoinsRunsOnAnotherThread() throws Exception {
+        Doc outer = new Doc("outer", DRAFT);
         Doc inner = new Doc("inner", DRAFT);
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
-        AtomicReference<String> innerEnd = new AtomicReference<>("not submitted");
+        AtomicReference<Optional<SubmittedCall>> submitted = new AtomicReference<>(Optional.empty());
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(graph(
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                    if (ctx.entity().id().equals("outer")) {
+                    if (ctx.entity() == outer) {
                         Thread action = Thread.currentThread();
-                        innerEnd.set(self.get().supplyAsync(() ->
-                                (Thread.currentThread() == action ? "on the action's thread " : "on another thread ")
-                                        + end(() -> self.get().execute(inner, SUBMIT))).join());
+                        submitted.set(Optional.of(self.get().supplyAsync(() ->
+                                new SubmittedCall(Thread.currentThread() == action,
+                                        end(() -> self.get().execute(inner, SUBMIT)))).join()));
                     }
                     return ActionOutcome.ok();
                 },
                 (Doc doc) -> { })).state(Doc::status, Doc::setStatus).asyncExecutor(ForkJoinPool.commonPool()).build();
         self.set(machine);
-        String outerEnd;
+        End outerEnd;
         OneFreeWorker pool = new OneFreeWorker(true);
         try {
-            outerEnd = endOf(machine.async().execute(new Doc("outer", DRAFT), SUBMIT));
+            outerEnd = endOf(machine.async().execute(outer, SUBMIT));
         } finally {
             pool.close();
         }
-        assertEquals("outer APPLIED, inner on another thread APPLIED, inner REVIEW",
-                "outer " + outerEnd + ", inner " + innerEnd.get() + ", inner " + inner.status());
+        assertEquals(List.of(End.APPLIED, Optional.of(new SubmittedCall(false, End.APPLIED)), REVIEW),
+                List.of(outerEnd, submitted.get(), inner.status()));
     }
 
     /**
@@ -300,7 +322,7 @@ class AsyncSubmissionTest {
      */
     @Test
     void aCallThatThrowsFailsItsFutureAsSupplyAsyncDoes() throws Exception {
-        IllegalStateException thrown = new IllegalStateException("thrown");
+        IllegalStateException thrown = new IllegalStateException(BOOM);
         ExecutorService executor = single(new CopyOnWriteArrayList<>());
         try {
             CompletableFuture<String> future = idle(executor).supplyAsync(() -> {
@@ -311,7 +333,7 @@ class AsyncSubmissionTest {
             Throwable seen = future.handle((String value, Throwable error) -> error).get(10, TimeUnit.SECONDS);
             assertInstanceOf(CompletionException.class, seen);
             assertSame(thrown, seen.getCause());
-            assertEquals("java.lang.IllegalStateException: thrown", seen.getMessage());
+            assertEquals("java.lang.IllegalStateException: boom", seen.getMessage());
         } finally {
             executor.close();
         }
@@ -346,7 +368,7 @@ class AsyncSubmissionTest {
      */
     @Test
     void anErrorACallThrowsFailsItsFutureAndStaysOffTheExecutorThread() throws Exception {
-        AssertionError thrown = new AssertionError("thrown");
+        AssertionError thrown = new AssertionError(BOOM);
         List<Throwable> escaped = new CopyOnWriteArrayList<>();
         AtomicReference<Thread> ranOn = new AtomicReference<>();
         ExecutorService executor = single(escaped);
@@ -367,8 +389,8 @@ class AsyncSubmissionTest {
     /** A reevaluation submitted through async() runs the entity's watch, and its future holds that call's outcome. */
     @Test
     void aReevaluationSubmittedThroughAsyncRunsTheWatch() throws Exception {
-        Order order = new Order("o1", OrderStatus.PAID);
-        new Item("i1", ItemStatus.PACKED, Optional.of(order));
+        Order order = new Order(1, OrderStatus.PAID);
+        new Item(1, ItemStatus.PACKED, Optional.of(order));
         try (MachineRegistry registry = OrderMachines.registry(new Probe<>(), new Probe<>())) {
             Outcome<Order, OrderStatus, OrderTransition> outcome =
                     registry.of(Keys.ORDERS).async().reevaluate(order).get(10, TimeUnit.SECONDS);
@@ -400,7 +422,7 @@ class AsyncSubmissionTest {
                     },
                     (Doc doc) -> { })).state(Doc::status, Doc::setStatus).asyncExecutor(executor).build();
             CompletableFuture<Outcome<Doc, DocStatus, DocTransition>> executed =
-                    machine.async().execute(new Doc("a", DRAFT), SUBMIT);
+                    machine.async().execute(new Doc(1, DRAFT), SUBMIT);
             CompletableFuture<String> supplied = machine.supplyAsync(() -> {
                 throw failure;
             });
@@ -408,15 +430,15 @@ class AsyncSubmissionTest {
             Throwable suppliedFailure = failureOf(supplied);
             assertInstanceOf(CompletionException.class, executedFailure);
             assertSame(error, executedFailure.getCause());
-            assertEquals("<toString threw java.lang.IllegalStateException>", executedFailure.getMessage());
+            assertEquals(toStringThrew(IllegalStateException.class), executedFailure.getMessage());
             assertSame(executedFailure, assertThrows(CompletionException.class, executed::join));
             assertInstanceOf(CompletionException.class, suppliedFailure);
             assertSame(failure, suppliedFailure.getCause());
-            assertEquals("<toString threw java.lang.IllegalStateException>", suppliedFailure.getMessage());
+            assertEquals(toStringThrew(IllegalStateException.class), suppliedFailure.getMessage());
             assertSame(suppliedFailure, assertThrows(CompletionException.class, supplied::join));
             CompletableFuture<String> plain = new CompletableFuture<>();
             plain.completeExceptionally(
-                    new CompletionException("<toString threw java.lang.IllegalStateException>", failure));
+                    new CompletionException(toStringThrew(IllegalStateException.class), failure));
             assertEquals(described(assertThrows(Throwable.class, plain::get), failure),
                     described(assertThrows(Throwable.class, supplied::get), failure));
             executor.submit(() -> { }).get(10, TimeUnit.SECONDS);
@@ -443,13 +465,16 @@ class AsyncSubmissionTest {
             Throwable seen = failureOf(future);
             assertInstanceOf(CompletionException.class, seen);
             assertSame(thrown, seen.getCause());
-            assertEquals("<toString threw java.lang.AssertionError>", seen.getMessage());
+            assertEquals(toStringThrew(AssertionError.class), seen.getMessage());
             executor.submit(() -> { }).get(10, TimeUnit.SECONDS);
             assertEquals(List.of(), escaped);
         } finally {
             executor.close();
         }
     }
+
+    /** The two ways a test ends a future before its call runs. */
+    private enum EndedEarly { CANCELLED, COMPLETED }
 
     /**
      * A future cancelled or completed before the executor reaches its call never runs that call, as
@@ -458,7 +483,7 @@ class AsyncSubmissionTest {
     @Test
     void aFutureEndedBeforeItsTurnNeverRunsItsCall() throws Exception {
         CountDownLatch gate = new CountDownLatch(1);
-        List<String> ran = new CopyOnWriteArrayList<>();
+        List<EndedEarly> ran = new CopyOnWriteArrayList<>();
         ExecutorService executor = single(new CopyOnWriteArrayList<>());
         try {
             StateMachine<Doc, DocStatus, DocTransition> machine = idle(executor);
@@ -469,21 +494,15 @@ class AsyncSubmissionTest {
                     Thread.currentThread().interrupt();
                 }
             });
-            CompletableFuture<String> cancelled = machine.supplyAsync(() -> {
-                ran.add("cancelled");
-                return "ran";
-            });
-            CompletableFuture<String> completed = machine.supplyAsync(() -> {
-                ran.add("completed");
-                return "ran";
-            });
+            CompletableFuture<Boolean> cancelled = machine.supplyAsync(() -> ran.add(EndedEarly.CANCELLED));
+            CompletableFuture<Boolean> completed = machine.supplyAsync(() -> ran.add(EndedEarly.COMPLETED));
             assertTrue(cancelled.cancel(true));
-            assertTrue(completed.complete("early"));
+            assertTrue(completed.complete(false));
             gate.countDown();
             executor.submit(() -> { }).get(10, TimeUnit.SECONDS);
             assertEquals(List.of(), ran);
             assertTrue(cancelled.isCancelled());
-            assertEquals("early", completed.join());
+            assertFalse(completed.join());
         } finally {
             executor.close();
         }
@@ -500,7 +519,7 @@ class AsyncSubmissionTest {
     @Test
     void aCommonPoolOfFewerThanTwoThreadsRunsEachCallOnANewThread() throws Exception {
         List<String> ends = new ArrayList<>();
-        for (String parallelism : List.of("0", "1")) {
+        for (int parallelism : List.of(0, 1)) {
             ends.add("parallelism " + parallelism + ": " + commonPoolCalls(parallelism));
         }
         assertEquals(List.of("parallelism 0: execute APPLIED off the pool, supplyAsync off the pool",
@@ -511,11 +530,9 @@ class AsyncSubmissionTest {
      * What {@link CommonPoolCalls} prints in a JVM whose common pool has {@code parallelism}, followed by its exit
      * code when that is not 0.
      */
-    private static String commonPoolCalls(String parallelism) throws IOException, InterruptedException {
-        Process process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-Djava.util.concurrent.ForkJoinPool.common.parallelism=" + parallelism,
-                "-cp", System.getProperty("java.class.path"), CommonPoolCalls.class.getName())
-                .redirectErrorStream(true).start();
+    private static String commonPoolCalls(int parallelism) throws IOException, InterruptedException {
+        Process process = OtherJvm.start(List.of(
+                "-Djava.util.concurrent.ForkJoinPool.common.parallelism=" + parallelism), CommonPoolCalls.class);
         try {
             String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
             if (!process.waitFor(30, TimeUnit.SECONDS)) {
@@ -533,6 +550,9 @@ class AsyncSubmissionTest {
      */
     public static final class CommonPoolCalls {
 
+        /** What is printed of a call that did not end in time. */
+        private static final String NO_END = "no end after 10 s";
+
         public static void main(String[] args) throws InterruptedException, ExecutionException {
             AtomicReference<Thread> actionRanOn = new AtomicReference<>();
             StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(graph(
@@ -544,17 +564,17 @@ class AsyncSubmissionTest {
                     .build();
             String executed;
             try {
-                executed = machine.async().execute(new Doc("a", DRAFT), SUBMIT).get(10, TimeUnit.SECONDS).status()
+                executed = machine.async().execute(new Doc(1, DRAFT), SUBMIT).get(10, TimeUnit.SECONDS).status()
                         .name() + " " + where(actionRanOn.get() instanceof ForkJoinWorkerThread);
             } catch (TimeoutException e) {
-                executed = "no end after 10 s";
+                executed = NO_END;
             }
             String supplied;
             try {
                 supplied = where(machine.supplyAsync(() -> Thread.currentThread() instanceof ForkJoinWorkerThread)
                         .get(10, TimeUnit.SECONDS));
             } catch (TimeoutException e) {
-                supplied = "no end after 10 s";
+                supplied = NO_END;
             }
             System.out.println("execute " + executed + ", supplyAsync " + supplied);
         }

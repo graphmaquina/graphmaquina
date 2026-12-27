@@ -33,6 +33,8 @@ import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionRecord;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.HookName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -40,7 +42,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import lombok.AccessLevel;
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -95,8 +96,9 @@ class AutomaticChainCompositionTest {
         private JobStatus status;
         private Optional<Board> board = Optional.empty();
 
-        Job(String id, JobStatus status) {
-            this.id = id;
+        /** Identified by its number, which the id writes after {@code j}. */
+        Job(int number, JobStatus status) {
+            this.id = "j" + number;
             this.status = status;
         }
 
@@ -111,8 +113,9 @@ class AutomaticChainCompositionTest {
         private BoardStatus status = BoardStatus.OPEN;
         private final List<Job> jobs = new ArrayList<>();
 
-        Board(String id, Job... jobs) {
-            this.id = id;
+        /** Identified by its number, which the id writes after {@code b}. */
+        Board(int number, Job... jobs) {
+            this.id = "b" + number;
             for (Job job : jobs) {
                 this.jobs.add(job);
                 job.board = Optional.of(this);
@@ -124,12 +127,16 @@ class AutomaticChainCompositionTest {
 
     /** A lot and its seal, two states of one entity. */
     @Getter(AccessLevel.PACKAGE)
-    @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Lot {
 
         private final String id;
         private LotStage stage = LotStage.OPEN;
         private SealStatus seal = SealStatus.UNSEALED;
+
+        /** Identified by its number, which the id writes after {@code l}. */
+        Lot(int number) {
+            this.id = "l" + number;
+        }
 
         void setStage(LotStage stage) { this.stage = stage; }
 
@@ -181,7 +188,7 @@ class AutomaticChainCompositionTest {
                 .statePolicy(TODO, "a job starts").statePolicy(DOING, "a job is checked")
                 .statePolicy(CHECKED, "a checked job finishes").statePolicy(STAGED, "a staged job ships")
                 .statePolicy(HELD, "a held job is released")
-                .transition(START, TODO, DOING).afterCommit("started", (Job job) -> onStart.accept(job))
+                .transition(START, TODO, DOING).afterCommit(new HookName("started"), (Job job) -> onStart.accept(job))
                     .endTransition()
                 .transition(CHECK, DOING, CHECKED).automatic().endTransition()
                 .transition(FINISH, CHECKED, DONE).automatic().endTransition()
@@ -190,11 +197,11 @@ class AutomaticChainCompositionTest {
                 .transition(SHIP, STAGED, DONE).automatic().endTransition()
                 .transition(LIFT, CHECKED, STAGED).endTransition()
                 .transition(TRY, DOING, STAGED)
-                    .action("try", (TransitionContext<Job, JobStatus, JobTransition> ctx) ->
+                    .action(new ActionName("try"), (TransitionContext<Job, JobStatus, JobTransition> ctx) ->
                             ActionOutcome.failed("the job is not ready"))
                     .onFailure(HOLD).endTransition()
                 .transition(HOLD, DOING, HELD)
-                    .action("hold", (TransitionContext<Job, JobStatus, JobTransition> ctx) -> {
+                    .action(new ActionName("hold"), (TransitionContext<Job, JobStatus, JobTransition> ctx) -> {
                         onHold.accept(ctx);
                         return ActionOutcome.ok();
                     }).endTransition()
@@ -207,7 +214,7 @@ class AutomaticChainCompositionTest {
         return StateGraph.define(BOARDS).initial(BoardStatus.OPEN).terminal(BoardStatus.NUDGED)
                 .statePolicy(BoardStatus.OPEN, "a board is nudged")
                 .transition(BoardTransition.NUDGE, BoardStatus.OPEN, BoardStatus.NUDGED)
-                    .action("nudge", (TransitionContext<Board, BoardStatus, BoardTransition> ctx) -> {
+                    .action(new ActionName("nudge"), (TransitionContext<Board, BoardStatus, BoardTransition> ctx) -> {
                         nudge.accept(ctx);
                         return ActionOutcome.ok();
                     }).endTransition()
@@ -273,8 +280,8 @@ class AutomaticChainCompositionTest {
      */
     @Test
     void aWatcherOfAnIntermediateStateSeesIt() {
-        Job job = new Job("j1", TODO);
-        Board board = new Board("b1", job);
+        Job job = new Job(1, TODO);
+        Board board = new Board(1, job);
         try (MachineRegistry registry = registry(DOING)) {
             Outcome<Job, JobStatus, JobTransition> outcome = registry.of(JOBS).execute(job, START);
             assertEquals(List.of(OutcomeCode.APPLIED, Optional.of(BoardTransition.NUDGE)),
@@ -288,11 +295,11 @@ class AutomaticChainCompositionTest {
     /** A peer that a cascade moved runs its chain after the commit, listed among the steps of the cascading call. */
     @Test
     void aCascadedPeerChainsAfterTheCommit() {
-        Job job = new Job("j1", TODO);
+        Job job = new Job(1, TODO);
         nudge = (TransitionContext<Board, BoardStatus, BoardTransition> ctx) -> ctx.cascade(JOBS, job, START);
         try (MachineRegistry registry = registry(DOING)) {
             Outcome<Board, BoardStatus, BoardTransition> outcome =
-                    registry.of(BOARDS).execute(new Board("b1"), BoardTransition.NUDGE);
+                    registry.of(BOARDS).execute(new Board(1), BoardTransition.NUDGE);
             assertEquals(List.of("Done APPLIED CHECK CHECKED", "Done APPLIED FINISH DONE"),
                     described(outcome.automaticSteps()));
             AutomaticStep step = outcome.automaticSteps().get(0);
@@ -307,14 +314,14 @@ class AutomaticChainCompositionTest {
      */
     @Test
     void aRoundTripTriggersTheChain() {
-        Job job = new Job("j1", DOING);
+        Job job = new Job(1, DOING);
         nudge = (TransitionContext<Board, BoardStatus, BoardTransition> ctx) -> {
             ctx.cascade(JOBS, job, SKIP);
             ctx.cascade(JOBS, job, UNSTAGE);
         };
         try (MachineRegistry registry = registry(DOING)) {
             Outcome<Board, BoardStatus, BoardTransition> outcome =
-                    registry.of(BOARDS).execute(new Board("b1"), BoardTransition.NUDGE);
+                    registry.of(BOARDS).execute(new Board(1), BoardTransition.NUDGE);
             assertEquals(List.of(BoardTransition.NUDGE, SKIP, UNSTAGE),
                     outcome.records().stream().map(TransitionRecord::transition).toList());
             assertEquals(List.of("Done APPLIED CHECK CHECKED", "Done APPLIED FINISH DONE"),
@@ -329,8 +336,8 @@ class AutomaticChainCompositionTest {
      */
     @Test
     void theAfterFailureRuleIsPerEntity() {
-        Job failing = new Job("j1", DOING);
-        Job peer = new Job("j2", TODO);
+        Job failing = new Job(1, DOING);
+        Job peer = new Job(2, TODO);
         onHold = (TransitionContext<Job, JobStatus, JobTransition> ctx) -> ctx.cascade(JOBS, peer, START);
         try (MachineRegistry registry = registry(DOING)) {
             Outcome<Job, JobStatus, JobTransition> outcome = registry.of(JOBS).execute(failing, TRY);
@@ -348,8 +355,8 @@ class AutomaticChainCompositionTest {
      */
     @Test
     void aReactionThatMovesAnEntityChainsItOnce() {
-        Job job = new Job("j1", TODO);
-        new Board("b1", job);
+        Job job = new Job(1, TODO);
+        new Board(1, job);
         nudge = (TransitionContext<Board, BoardStatus, BoardTransition> ctx) -> ctx.cascade(JOBS, job, SKIP);
         try (MachineRegistry registry = registry(DOING)) {
             Outcome<Job, JobStatus, JobTransition> outcome = registry.of(JOBS).execute(job, START);
@@ -365,8 +372,8 @@ class AutomaticChainCompositionTest {
      */
     @Test
     void aReactionMovingAnEntityByAStoppingRouteKeepsTheOriginalCommitFromChainingIt() {
-        Job job = new Job("j1", TODO);
-        new Board("b1", job);
+        Job job = new Job(1, TODO);
+        new Board(1, job);
         nudge = (TransitionContext<Board, BoardStatus, BoardTransition> ctx) -> ctx.cascade(JOBS, job, TRY);
         try (MachineRegistry registry = registry(DOING)) {
             Outcome<Job, JobStatus, JobTransition> outcome = registry.of(JOBS).execute(job, START);
@@ -382,8 +389,8 @@ class AutomaticChainCompositionTest {
      */
     @Test
     void aReactionOfAnAttemptMovingTheChainEntityEndsThatLoop() {
-        Job job = new Job("j1", TODO);
-        new Board("b1", job);
+        Job job = new Job(1, TODO);
+        new Board(1, job);
         nudge = (TransitionContext<Board, BoardStatus, BoardTransition> ctx) -> ctx.cascade(JOBS, job, LIFT);
         try (MachineRegistry registry = registry(CHECKED)) {
             Outcome<Job, JobStatus, JobTransition> outcome = registry.of(JOBS).execute(job, START);
@@ -399,7 +406,7 @@ class AutomaticChainCompositionTest {
     /** A sub-machine started by its parent counts as moved: it chains from its initial state. */
     @Test
     void aStartedChildChainsFromItsInitial() {
-        Lot lot = new Lot("l1");
+        Lot lot = new Lot(1);
         try (MachineRegistry registry = lots()) {
             Outcome<Lot, LotStage, LotMove> outcome = registry.of(LOTS).execute(lot, LotMove.SEAL);
             assertEquals(1, outcome.starts().size());
@@ -415,7 +422,7 @@ class AutomaticChainCompositionTest {
      */
     @Test
     void aChildExitMovesTheParentWhoseChainRunsNestedInTheChildsAttempt() {
-        Lot lot = new Lot("l1");
+        Lot lot = new Lot(1);
         try (MachineRegistry registry = lots()) {
             Outcome<Lot, LotStage, LotMove> outcome = registry.of(LOTS).execute(lot, LotMove.SEAL);
             Outcome<?, ?, ?> pressed = attempt(outcome.automaticSteps(), 0);
@@ -433,7 +440,7 @@ class AutomaticChainCompositionTest {
      */
     @Test
     void aHookStartedCallThatMovesAnEntityOwnsItsChain() {
-        Job job = new Job("j1", TODO);
+        Job job = new Job(1, TODO);
         List<Outcome<Job, JobStatus, JobTransition>> hooked = new ArrayList<>();
         try (MachineRegistry registry = registry(DOING)) {
             StateMachine<Job, JobStatus, JobTransition> jobs = registry.of(JOBS);
@@ -452,8 +459,8 @@ class AutomaticChainCompositionTest {
      */
     @Test
     void aStateChangedBehindTheLibrarysBackIsReadLive() {
-        Job done = new Job("j1", TODO);
-        Job checked = new Job("j2", TODO);
+        Job done = new Job(1, TODO);
+        Job checked = new Job(2, TODO);
         onStart = (Job started) -> started.setStatus(started == done ? DONE : CHECKED);
         try (MachineRegistry registry = registry(DOING)) {
             assertEquals(List.of("Done NO_AUTOMATIC_TRANSITION DONE"),
@@ -472,7 +479,7 @@ class AutomaticChainCompositionTest {
     void aFanOutOfTwentyStaysAtLevelOne() {
         List<Job> jobs = new ArrayList<>();
         for (int index = 0; index < 20; index++) {
-            jobs.add(new Job("j" + index, TODO));
+            jobs.add(new Job(index, TODO));
         }
         nudge = (TransitionContext<Board, BoardStatus, BoardTransition> ctx) -> {
             for (Job job : jobs) {
@@ -481,7 +488,7 @@ class AutomaticChainCompositionTest {
         };
         List<String> steps;
         try (MachineRegistry registry = registry(DOING, 1, Job::id)) {
-            steps = described(registry.of(BOARDS).execute(new Board("b1"), BoardTransition.NUDGE).automaticSteps());
+            steps = described(registry.of(BOARDS).execute(new Board(1), BoardTransition.NUDGE).automaticSteps());
         }
         List<String> expected = new ArrayList<>();
         for (Job job : jobs) {
@@ -500,8 +507,8 @@ class AutomaticChainCompositionTest {
      */
     @Test
     void anIdentityThatThrowsWhenComparedAbortsTheChain() {
-        Job job = new Job("j1", TODO);
-        new Board("b1", job);
+        Job job = new Job(1, TODO);
+        new Board(1, job);
         nudge = (TransitionContext<Board, BoardStatus, BoardTransition> ctx) -> ctx.cascade(JOBS, job, SKIP);
         try (MachineRegistry registry = registry(DOING, 10, Fussy::new)) {
             Outcome<Job, JobStatus, JobTransition> outcome = registry.of(JOBS).execute(job, START);
@@ -522,14 +529,14 @@ class AutomaticChainCompositionTest {
      */
     @Test
     void anIdentityThatThrowsEndsOnlyItsOwnChain() {
-        Job job = new Job("j1", TODO);
+        Job job = new Job(1, TODO);
         nudge = (TransitionContext<Board, BoardStatus, BoardTransition> ctx) -> ctx.cascade(JOBS, job, START);
         List<Outcome<Job, JobStatus, JobTransition>> hooked = new ArrayList<>();
         try (MachineRegistry registry = registry(DOING, 10, Fussy::new)) {
             StateMachine<Job, JobStatus, JobTransition> jobs = registry.of(JOBS);
             onStart = (Job started) -> hooked.add(jobs.execute(started, SKIP));
             Outcome<Board, BoardStatus, BoardTransition> outcome =
-                    registry.of(BOARDS).execute(new Board("b1"), BoardTransition.NUDGE);
+                    registry.of(BOARDS).execute(new Board(1), BoardTransition.NUDGE);
             assertEquals(List.of("Aborted IllegalStateException"), described(outcome.automaticSteps()));
             assertSame(job, outcome.automaticSteps().get(0).entity());
         }

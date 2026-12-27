@@ -13,12 +13,15 @@ import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.internal.DiagnosticMessages;
-import io.github.graphmaquina.internal.EdgeTexts;
+import io.github.graphmaquina.internal.FailureKindName;
 import io.github.graphmaquina.internal.FailureTypes;
-import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.internal.ListArgument;
+import io.github.graphmaquina.internal.Subject;
+import io.github.graphmaquina.internal.ThrowableName;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
+import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -51,12 +54,24 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
                                                        List<Class<? extends Throwable>> failsOn,
                                                        boolean continueChain) { }
 
+    /** What an edge declares at most once, in the plural that a refusal counts. */
+    @RequiredArgsConstructor
+    private enum Single {
+        ON_FAILURE("onFailure routes"),
+        TIMEOUT("timeouts"),
+        AUTOMATIC("automatic marks"),
+        GATE("gate marks"),
+        EXTERNAL("external marks");
+
+        private final String description;
+    }
+
     private final DefaultGraphBuilder<E, S, T> graph;
     private final S from;
     private final T transition;
     private final S to;
     /** The name given with the last action declared, never one inherited from an earlier declaration. */
-    private Optional<String> actionLabel = Optional.empty();
+    private Optional<ActionName> declaredActionName = Optional.empty();
     private Optional<TransitionAction<E, S, T>> syncAction = Optional.empty();
     private Optional<AsyncTransitionAction<E, S, T>> asyncAction = Optional.empty();
     private int actions;
@@ -80,8 +95,8 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
     }
 
     @Override
-    public TransitionDraft<E, S, T> action(@NonNull String label, @NonNull TransitionAction<E, S, T> action) {
-        return declareAction(Optional.of(label), action);
+    public TransitionDraft<E, S, T> action(@NonNull ActionName name, @NonNull TransitionAction<E, S, T> action) {
+        return declareAction(Optional.of(name), action);
     }
 
     @Override
@@ -90,26 +105,28 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
     }
 
     @Override
-    public TransitionDraft<E, S, T> asyncAction(@NonNull String label, @NonNull AsyncTransitionAction<E, S, T> action) {
-        return declareAsyncAction(Optional.of(label), action);
+    public TransitionDraft<E, S, T> asyncAction(@NonNull ActionName name,
+                                                @NonNull AsyncTransitionAction<E, S, T> action) {
+        return declareAsyncAction(Optional.of(name), action);
     }
 
     /**
      * Every declaration is counted and the last one is stored, so a second action is reported at close and the
      * edge is refused rather than built with either one.
      */
-    private TransitionDraft<E, S, T> declareAction(Optional<String> label, TransitionAction<E, S, T> action) {
+    private TransitionDraft<E, S, T> declareAction(Optional<ActionName> name, TransitionAction<E, S, T> action) {
         requireOpen();
         actions++;
-        actionLabel = label;
+        declaredActionName = name;
         syncAction = Optional.of(action);
         return this;
     }
 
-    private TransitionDraft<E, S, T> declareAsyncAction(Optional<String> label, AsyncTransitionAction<E, S, T> action) {
+    private TransitionDraft<E, S, T> declareAsyncAction(Optional<ActionName> name,
+                                                        AsyncTransitionAction<E, S, T> action) {
         requireOpen();
         actions++;
-        actionLabel = label;
+        declaredActionName = name;
         asyncAction = Optional.of(action);
         return this;
     }
@@ -122,9 +139,9 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
     }
 
     @Override
-    public TransitionDraft<E, S, T> guard(@NonNull String label, @NonNull TransitionGuard<E, S, T> guard) {
+    public TransitionDraft<E, S, T> guard(@NonNull GuardName name, @NonNull TransitionGuard<E, S, T> guard) {
         requireOpen();
-        guards.add(new GuardDraft<>(Optional.of(label), Optional.of(guard), Optional.empty()));
+        guards.add(new GuardDraft<>(Optional.of(name), Optional.of(guard), Optional.empty()));
         return this;
     }
 
@@ -136,35 +153,36 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
     }
 
     @Override
-    public TransitionDraft<E, S, T> asyncGuard(@NonNull String label, @NonNull AsyncTransitionGuard<E, S, T> guard) {
+    public TransitionDraft<E, S, T> asyncGuard(@NonNull GuardName name, @NonNull AsyncTransitionGuard<E, S, T> guard) {
         requireOpen();
-        guards.add(new GuardDraft<>(Optional.of(label), Optional.empty(), Optional.of(guard)));
+        guards.add(new GuardDraft<>(Optional.of(name), Optional.empty(), Optional.of(guard)));
         return this;
     }
 
     @Override
-    public TransitionDraft<E, S, T> guard(@NonNull String label, @NonNull TransitionGuard<E, S, T> guard,
+    public TransitionDraft<E, S, T> guard(@NonNull GuardName name, @NonNull TransitionGuard<E, S, T> guard,
                                           @NonNull List<Class<? extends Throwable>> propagates) {
-        List<Class<? extends Throwable>> types = copied(propagates);
+        List<Class<? extends Throwable>> types = copied(propagates, ListArgument.PROPAGATES);
         requireOpen();
-        guards.add(new GuardDraft<>(Optional.of(label), Optional.of(guard), Optional.empty(), types));
+        guards.add(new GuardDraft<>(Optional.of(name), Optional.of(guard), Optional.empty(), types));
         return this;
     }
 
     @Override
-    public TransitionDraft<E, S, T> asyncGuard(@NonNull String label, @NonNull AsyncTransitionGuard<E, S, T> guard,
+    public TransitionDraft<E, S, T> asyncGuard(@NonNull GuardName name, @NonNull AsyncTransitionGuard<E, S, T> guard,
                                                @NonNull List<Class<? extends Throwable>> propagates) {
-        List<Class<? extends Throwable>> types = copied(propagates);
+        List<Class<? extends Throwable>> types = copied(propagates, ListArgument.PROPAGATES);
         requireOpen();
-        guards.add(new GuardDraft<>(Optional.of(label), Optional.empty(), Optional.of(guard), types));
+        guards.add(new GuardDraft<>(Optional.of(name), Optional.empty(), Optional.of(guard), types));
         return this;
     }
 
-    /** A copy of {@code propagates}, which refuses a null element. */
-    private static List<Class<? extends Throwable>> copied(List<Class<? extends Throwable>> propagates) {
-        List<Class<? extends Throwable>> types = new ArrayList<>(propagates);
+    /** A copy of {@code declared}, the list given as {@code argument}, which refuses a null element. */
+    private static List<Class<? extends Throwable>> copied(List<Class<? extends Throwable>> declared,
+                                                           ListArgument argument) {
+        List<Class<? extends Throwable>> types = new ArrayList<>(declared);
         for (Class<? extends Throwable> type : types) {
-            Objects.requireNonNull(type, "propagates" + Messages.NULL_ELEMENT_SUFFIX);
+            Objects.requireNonNull(type, argument::describeNullElement);
         }
         return List.copyOf(types);
     }
@@ -237,13 +255,10 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
 
     private TransitionDraft<E, S, T> declareRecovery(Class<? extends FailureKind> kind, T transition,
                                                      List<Class<? extends Throwable>> failsOn, boolean continueChain) {
-        List<Class<? extends Throwable>> types = new ArrayList<>(failsOn);
-        for (Class<? extends Throwable> type : types) {
-            Objects.requireNonNull(type, "failsOn" + Messages.NULL_ELEMENT_SUFFIX);
-        }
+        List<Class<? extends Throwable>> types = copied(failsOn, ListArgument.FAILS_ON);
         requireOpen();
         graph.requireTransition(transition);
-        recoveries.add(new DeclaredRecovery<>(kind, transition, List.copyOf(types), continueChain));
+        recoveries.add(new DeclaredRecovery<>(kind, transition, types, continueChain));
         return this;
     }
 
@@ -256,16 +271,16 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
     }
 
     @Override
-    public TransitionDraft<E, S, T> afterCommit(@NonNull String label, @NonNull Consumer<? super E> hook) {
+    public TransitionDraft<E, S, T> afterCommit(@NonNull HookName name, @NonNull Consumer<? super E> hook) {
         requireOpen();
-        return afterCommit(HookRef.of(new HookName(label), hook));
+        return afterCommit(HookRef.of(name, hook));
     }
 
     @Override
-    public TransitionDraft<E, S, T> afterCommitWith(@NonNull String label,
+    public TransitionDraft<E, S, T> afterCommitWith(@NonNull HookName name,
                                                     @NonNull BiConsumer<? super E, ? super CommitContext<S, T>> hook) {
         requireOpen();
-        return afterCommit(new HookRef<>(new HookName(label), hook));
+        return afterCommit(new HookRef<>(name, hook));
     }
 
     private TransitionDraft<E, S, T> afterCommit(HookRef<E, S, T> hook) {
@@ -285,8 +300,8 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
         return graph;
     }
 
-    private String where() {
-        return EdgeTexts.describe(from, transition, to);
+    private Subject where() {
+        return Subject.ofEdge(from, transition, to);
     }
 
     /**
@@ -295,8 +310,8 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
      */
     private void requireOpen() {
         if (closed) {
-            throw new IllegalStateException("endTransition() was already called on " + where() + " in the graph "
-                    + graph.key());
+            throw new IllegalStateException("endTransition() was already called on " + where() + " in "
+                    + Subject.graphOf(graph.key()));
         }
         if (graph.built()) {
             graph.requireUnbuilt(where());
@@ -316,7 +331,7 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
      * {@link TransitionSpec} is constructed until every check has passed, so neither constructor ever refuses it.
      */
     Optional<TransitionSpec<E, S, T>> toSpec(Problems problems) {
-        String edgeText = where();
+        Subject edge = where();
         int fromIndex = from.ordinal();
         int idIndex = transition.ordinal();
         boolean valid = true;
@@ -324,26 +339,26 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
         if (actions > 1) {
             // Names are resolved for a single action only: with more, the edge is refused whatever they are called.
             problems.add(DiagnosticCode.SG507, fromIndex, idIndex, syncAction.isPresent() && asyncAction.isPresent()
-                    ? edgeText + " declares both a synchronous and an asynchronous action"
-                    : edgeText + " declares " + actions + " actions, but an edge runs at most one");
+                    ? edge + " declares both a synchronous and an asynchronous action"
+                    : edge + " declares " + actions + " actions, but an edge runs at most one");
             valid = false;
         } else if (syncAction.isPresent() || asyncAction.isPresent()) {
-            actionRef = actionRef(edgeText, fromIndex, idIndex, problems);
+            actionRef = actionRef(edge, fromIndex, idIndex, problems);
             valid = actionRef.isPresent();
         } else {
-            valid = checkWithoutAction(edgeText, fromIndex, idIndex, problems);
+            valid = checkWithoutAction(edge, fromIndex, idIndex, problems);
         }
-        if (!checkTimeoutAndOnFailure(edgeText, fromIndex, idIndex, problems)) {
+        if (!checkTimeoutAndOnFailure(edge, fromIndex, idIndex, problems)) {
             valid = false;
         }
         List<GuardRef<E, S, T>> guardRefs = new ArrayList<>();
-        if (!collectGuards(edgeText, fromIndex, idIndex, problems, guardRefs)) {
+        if (!collectGuards(edge, fromIndex, idIndex, problems, guardRefs)) {
             valid = false;
         }
-        if (!checkFailsOn(edgeText, fromIndex, idIndex, problems)) {
+        if (!checkFailsOn(edge, fromIndex, idIndex, problems)) {
             valid = false;
         }
-        if (!checkRecoveries(edgeText, fromIndex, idIndex, problems)) {
+        if (!checkRecoveries(edge, fromIndex, idIndex, problems)) {
             valid = false;
         }
         if (!valid) {
@@ -355,12 +370,12 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
     }
 
     /** Records SG302 for each forbidden throwable type in failsOn, and answers whether it recorded none. */
-    private boolean checkFailsOn(String edgeText, int fromIndex, int idIndex, Problems problems) {
+    private boolean checkFailsOn(Subject edge, int fromIndex, int idIndex, Problems problems) {
         boolean valid = true;
         for (Class<? extends Throwable> type : failsOn) {
             if (FailureTypes.isForbiddenThrowable(type)) {
                 problems.add(DiagnosticCode.SG302,
-                        fromIndex, idIndex, edgeText + ": "
+                        fromIndex, idIndex, edge + ": "
                         + FailureTypes.describeForbiddenFailsOn(type.getSimpleName()));
                 valid = false;
             }
@@ -369,12 +384,12 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
     }
 
     /** SG302 for each type of {@code propagates}, the guard {@code guard}'s, that failsOn may not list either. */
-    private static boolean checkPropagates(String edgeText, int fromIndex, int idIndex, Problems problems,
+    private static boolean checkPropagates(Subject edge, int fromIndex, int idIndex, Problems problems,
                                            GuardName guard, List<Class<? extends Throwable>> propagates) {
         boolean valid = true;
         for (Class<? extends Throwable> type : propagates) {
             if (FailureTypes.isForbiddenThrowable(type)) {
-                problems.add(DiagnosticCode.SG302, fromIndex, idIndex, edgeText + ": "
+                problems.add(DiagnosticCode.SG302, fromIndex, idIndex, edge + ": "
                         + FailureTypes.describeForbiddenPropagation(guard, type.getSimpleName()));
                 valid = false;
             }
@@ -396,10 +411,10 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
      * The single action declared, under the name it resolves to, or empty once {@link Names#resolve} recorded why it
      * has none.
      */
-    private Optional<ActionRef<E, S, T>> actionRef(String edgeText, int fromIndex, int idIndex, Problems problems) {
+    private Optional<ActionRef<E, S, T>> actionRef(Subject edge, int fromIndex, int idIndex, Problems problems) {
         Object instance = syncAction.isPresent() ? syncAction.get() : asyncAction.orElseThrow();
-        Optional<ActionName> name = Names.resolve(actionLabel, instance, ActionName::new, Names.Callback.ACTION,
-                edgeText, fromIndex, idIndex, problems);
+        Optional<ActionName> name = Names.resolve(declaredActionName, instance, ActionName::new, Names.Callback.ACTION,
+                edge, fromIndex, idIndex, problems);
         if (name.isEmpty()) {
             return Optional.empty();
         } else if (syncAction.isPresent()) {
@@ -413,21 +428,22 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
      * Records SG507 for each part an edge without an action cannot declare, onFailure or failsOn, recover and a
      * timeout, and answers whether it recorded nothing.
      */
-    private boolean checkWithoutAction(String edgeText, int fromIndex, int idIndex, Problems problems) {
+    private boolean checkWithoutAction(Subject edge, int fromIndex, int idIndex, Problems problems) {
         boolean valid = true;
         if (onFailure.isPresent() || !failsOn.isEmpty()) {
             problems.add(DiagnosticCode.SG507,
-                    fromIndex, idIndex, edgeText + " declares onFailure or failsOn without an action");
+                    fromIndex, idIndex, edge + " declares onFailure or failsOn without an action");
             valid = false;
         }
         if (!recoveries.isEmpty()) {
             problems.add(DiagnosticCode.SG507, fromIndex, idIndex,
-                    edgeText + DiagnosticMessages.RECOVERY_WITHOUT_ACTION_SUFFIX);
+                    DiagnosticMessages.describeRecoveryWithoutAction(StateName.of(from),
+                            TransitionName.of(transition), StateName.of(to)));
             valid = false;
         }
         if (timeout.isPresent()) {
             problems.add(DiagnosticCode.SG507,
-                    fromIndex, idIndex, edgeText + " declares a timeout without an asynchronous action");
+                    fromIndex, idIndex, edge + " declares a timeout without an asynchronous action");
             valid = false;
         }
         return valid;
@@ -437,44 +453,34 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
      * Records SG507 for a timeout on a synchronous action and for more than one onFailure, timeout or automatic
      * mark, then SG511 for a timeout that is not positive, and answers whether it recorded nothing.
      */
-    private boolean checkTimeoutAndOnFailure(String edgeText, int fromIndex, int idIndex, Problems problems) {
+    private boolean checkTimeoutAndOnFailure(Subject edge, int fromIndex, int idIndex, Problems problems) {
         boolean valid = true;
         if (timeout.isPresent() && syncAction.isPresent()) {
             problems.add(DiagnosticCode.SG507,
-                    fromIndex, idIndex, edgeText + " declares a timeout on a synchronous action");
+                    fromIndex, idIndex, edge + " declares a timeout on a synchronous action");
             valid = false;
         }
-        if (onFailures > 1) {
-            problems.add(DiagnosticCode.SG507, fromIndex, idIndex,
-                    edgeText + " declares " + onFailures + " onFailure routes, but an edge has at most one");
-            valid = false;
-        }
-        if (timeouts > 1) {
-            problems.add(DiagnosticCode.SG507, fromIndex, idIndex,
-                    edgeText + " declares " + timeouts + " timeouts, but an edge has at most one");
-            valid = false;
-        }
-        if (automatics > 1) {
-            problems.add(DiagnosticCode.SG507, fromIndex, idIndex,
-                    edgeText + " declares " + automatics + " automatic marks, but an edge has at most one");
-            valid = false;
-        }
-        if (gates > 1) {
-            problems.add(DiagnosticCode.SG507, fromIndex, idIndex,
-                    edgeText + " declares " + gates + " gate marks, but an edge has at most one");
-            valid = false;
-        }
-        if (externals > 1) {
-            problems.add(DiagnosticCode.SG507, fromIndex, idIndex,
-                    edgeText + " declares " + externals + " external marks, but an edge has at most one");
-            valid = false;
-        }
+        valid &= checkSingle(edge, fromIndex, idIndex, problems, Single.ON_FAILURE, onFailures);
+        valid &= checkSingle(edge, fromIndex, idIndex, problems, Single.TIMEOUT, timeouts);
+        valid &= checkSingle(edge, fromIndex, idIndex, problems, Single.AUTOMATIC, automatics);
+        valid &= checkSingle(edge, fromIndex, idIndex, problems, Single.GATE, gates);
+        valid &= checkSingle(edge, fromIndex, idIndex, problems, Single.EXTERNAL, externals);
         if (timeout.isPresent() && (timeout.get().isZero() || timeout.get().isNegative())) {
             problems.add(DiagnosticCode.SG511, fromIndex, idIndex,
-                    edgeText + " declares a timeout that is not positive");
+                    edge + " declares a timeout that is not positive");
             valid = false;
         }
         return valid;
+    }
+
+    /** Records SG507 when the edge declares {@code single} more than once, and answers whether it did not. */
+    private static boolean checkSingle(Subject edge, int fromIndex, int idIndex, Problems problems, Single single,
+                                       int declared) {
+        if (declared > 1) {
+            problems.add(DiagnosticCode.SG507, fromIndex, idIndex, edge + " declares " + declared + " "
+                    + single.description + ", but an edge has at most one");
+        }
+        return declared <= 1;
     }
 
     /**
@@ -482,7 +488,7 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
      * every guard got one: SG105 for a guard declared twice and for two guards with one name, and what
      * {@link Names#resolve} records for a guard it cannot name.
      */
-    private boolean collectGuards(String edgeText, int fromIndex, int idIndex, Problems problems,
+    private boolean collectGuards(Subject edge, int fromIndex, int idIndex, Problems problems,
                                   List<GuardRef<E, S, T>> guardRefs) {
         if (guards.isEmpty()) {
             return true;
@@ -493,23 +499,23 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
         Set<GuardName> named = new HashSet<>();
         for (GuardDraft<E, S, T> guard : guards) {
             if (!seen.add(guard.instance())) {
-                problems.add(DiagnosticCode.SG105, fromIndex, idIndex, edgeText + " declares the same guard twice");
+                problems.add(DiagnosticCode.SG105, fromIndex, idIndex, edge + " declares the same guard twice");
                 valid = false;
                 continue;
             }
-            Optional<GuardName> name = Names.resolve(guard.label(), guard.instance(), GuardName::new,
-                    Names.Callback.GUARD, edgeText, fromIndex, idIndex, problems);
+            Optional<GuardName> name = Names.resolve(guard.declaredName(), guard.instance(), GuardName::new,
+                    Names.Callback.GUARD, edge, fromIndex, idIndex, problems);
             if (name.isEmpty()) {
                 valid = false;
                 continue;
             }
             if (!named.add(name.get())) {
                 problems.add(DiagnosticCode.SG105,
-                        fromIndex, idIndex, edgeText + " declares two guards named " + name.get());
+                        fromIndex, idIndex, edge + " declares two guards named " + name.get());
                 valid = false;
                 continue;
             }
-            if (!checkPropagates(edgeText, fromIndex, idIndex, problems, name.get(), guard.propagates())) {
+            if (!checkPropagates(edge, fromIndex, idIndex, problems, name.get(), guard.propagates())) {
                 valid = false;
                 continue;
             }
@@ -524,7 +530,7 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
      * SG304 once for each kind two rules declare and once for each throwable type declared twice across the rules and
      * failsOn. A type that only failsOn repeats is no problem.
      */
-    private boolean checkRecoveries(String edgeText, int fromIndex, int idIndex, Problems problems) {
+    private boolean checkRecoveries(Subject edge, int fromIndex, int idIndex, Problems problems) {
         if (recoveries.isEmpty()) {
             return true;
         }
@@ -539,24 +545,24 @@ final class TransitionDraft<E, S extends Enum<S>, T extends Enum<T>> implements 
             if (kinds.add(kind)) {
                 if (!FailureTypes.isValidKind(kind)) {
                     problems.add(DiagnosticCode.SG303,
-                            fromIndex, idIndex, edgeText + ": " + FailureTypes.invalidKindMessage(kind));
+                            fromIndex, idIndex, edge + ": " + FailureTypes.invalidKindMessage(kind));
                     valid = false;
                 }
             } else if (repeatedKinds.add(kind)) {
                 problems.add(DiagnosticCode.SG304, fromIndex, idIndex,
-                        edgeText + ": " + FailureTypes.describeRepeatedKind(kind.getName()));
+                        edge + ": " + FailureTypes.describeRepeatedKind(FailureKindName.of(kind)));
                 valid = false;
             }
             for (Class<? extends Throwable> type : recovery.failsOn()) {
                 if (FailureTypes.isForbiddenThrowable(type)) {
-                    problems.add(DiagnosticCode.SG302, fromIndex, idIndex, edgeText + ": "
-                            + FailureTypes.describeForbiddenRecovery(kind.getName(),
-                                    TransitionName.of(recovery.transition()), type.getName()));
+                    problems.add(DiagnosticCode.SG302, fromIndex, idIndex, edge + ": "
+                            + FailureTypes.describeForbiddenRecovery(FailureKindName.of(kind),
+                                    TransitionName.of(recovery.transition()), ThrowableName.of(type)));
                     valid = false;
                 }
                 if ((!declared.add(type) || failsOnTypes.contains(type)) && repeatedTypes.add(type)) {
-                    problems.add(DiagnosticCode.SG304, fromIndex, idIndex, edgeText + ": " + type.getName()
-                            + FailureTypes.REPEATED_THROWABLE_SUFFIX);
+                    problems.add(DiagnosticCode.SG304, fromIndex, idIndex, edge + ": "
+                            + FailureTypes.describeRepeatedThrowable(ThrowableName.of(type)));
                     valid = false;
                 }
             }

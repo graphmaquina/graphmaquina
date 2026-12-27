@@ -6,13 +6,13 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.gradle.testkit.runner.BuildResult;
 import org.gradle.testkit.runner.GradleRunner;
 
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -32,6 +32,12 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
+import static io.github.graphmaquina.gradle.CrossModuleProject.CONSUMER;
+import static io.github.graphmaquina.gradle.CrossModuleProject.PRODUCER;
+import static io.github.graphmaquina.gradle.OrderNames.ACTIONS;
+import static io.github.graphmaquina.gradle.OrderNames.ORDERS;
+import static io.github.graphmaquina.gradle.OrderNames.UNRELATED;
+
 /**
  * Test-only helper that materializes minimal Gradle projects applying the StateGraph plugin and runs them through
  * TestKit. This is test-support code, not a production API.
@@ -46,14 +52,8 @@ public final class PluginFixture {
     /** The directory every fixture but {@link #applicationOnly} writes its build into, under the given directory. */
     private static final String FIXTURE_PROJECT = "fixture project ñ";
 
-    /** The Kotlin DSL accessor of the {@code java} plugin, which every fixture but a library producer declares. */
-    private static final String JAVA = "java";
-
-    /** The Kotlin DSL accessor of the {@code java-library} plugin, which a library module applies. */
-    private static final String JAVA_LIBRARY = "`java-library`";
-
     /** The version every StateGraph artifact of the fixture repository is published under. */
-    private static final String VERSION = requireProperty("graphmaquina.version");
+    private static final PluginVersion VERSION = new PluginVersion(requireProperty("graphmaquina.version"));
 
     /** The Lombok version the entity's accessors are generated with; declared before the StateGraph processor. */
     private static final String LOMBOK = requireProperty("graphmaquina.lombokVersion");
@@ -71,7 +71,7 @@ public final class PluginFixture {
     private static final String TEST_COMPILER_ARG = "TEST_COMPILER_ARG=";
 
     /** The published index a compilation leaves beside its classes. */
-    static final String EXPORTS = "META-INF/graphmaquina/exports.json";
+    static final ArchiveEntry EXPORTS = new ArchiveEntry("META-INF/graphmaquina/exports.json");
 
     /** The manifest and index schema this release of the tool reads. */
     private static final int SCHEMA_VERSION = 2;
@@ -80,13 +80,44 @@ public final class PluginFixture {
     static final Path FIXTURE_REPOSITORY = Path.of(System.getProperty("graphmaquina.fixtureRepository"));
 
     /** The published index of the main compilation, beside its classes. */
-    static final String MAIN_EXPORTS = "build/classes/java/main/META-INF/graphmaquina/exports.json";
+    static final Path MAIN_EXPORTS = Path.of("build/classes/java/main/META-INF/graphmaquina/exports.json");
 
     /** The inventory the preparation of the main compilation writes before it retires anything. */
-    static final String MAIN_PENDING_INVENTORY = "build/graphmaquina/main/owned-outputs.pending.json";
+    static final Path MAIN_PENDING_INVENTORY = Path.of("build/graphmaquina/main/owned-outputs.pending.json");
+
+    /** What a test says when {@link #MAIN_PENDING_INVENTORY} is there after a refusal that precedes the preparation. */
+    static final String PREPARATION_NEVER_RAN = "the preparation never ran";
+
+    /** The build script of a project, relative to its directory. */
+    static final Path BUILD_SCRIPT = Path.of("build.gradle.kts");
+
+    /** The settings script of a build, relative to the directory of its root project. */
+    static final Path SETTINGS_SCRIPT = Path.of("settings.gradle.kts");
+
+    /** The directory of the original main sources of a project, relative to its directory. */
+    static final Path MAIN_SOURCES = Path.of("src/main/java");
+
+    /** The file, in the work directory of a source set, of the request its generation task writes. */
+    static final Path REQUEST_FILE = Path.of("request.json");
+
+    /** The file, in the work directory of a source set, of the inventory the completion of its compilation seals. */
+    private static final Path INVENTORY_FILE = Path.of("owned-outputs.json");
+
+    /** An encoding other than the one the generator reads by default. */
+    static final EncodingName LATIN_1 = new EncodingName("ISO-8859-1");
+
+    /** Where a project keeps the jar of another build: every fixture depends on the jars of {@code lib}. */
+    static final Path PRODUCER_JAR = Path.of("lib/producer.jar");
+
+    /** The line of the build script that names the group of the project. */
+    static final String GROUP = "group = \"fx.build\"";
 
     /** The system property that names the directory of the cross-module scenarios. */
     private static final String CROSS_MODULE = "graphmaquina.crossModule";
+
+    /** The declaration that makes the test source set take part, a line of the {@code dependencies} block. */
+    private static final String TEST_PROCESSOR =
+            "    testAnnotationProcessor(\"io.github.graphmaquina:graphmaquina-processor:" + VERSION + "\")\n";
 
     /** The task that runs {@code app.Scenario}, the program of both cross-module scenarios. */
     private static final String RUN_SCENARIO = """
@@ -155,8 +186,7 @@ public final class PluginFixture {
 
     private final Path directory;
 
-    /** Whether TestKit injects the plugin under development, instead of the build resolving a published one. */
-    private final boolean injectedPluginClasspath;
+    private final PluginOrigin pluginOrigin;
 
     /**
      * Writes a settings file and a build script that applies only the {@code java} and {@code io.github.graphmaquina}
@@ -167,16 +197,16 @@ public final class PluginFixture {
      * @throws IOException if the build files cannot be written
      */
     public static PluginFixture applicationOnly(Path directory) throws IOException {
-        Files.writeString(directory.resolve("settings.gradle.kts"), """
+        Files.writeString(directory.resolve(SETTINGS_SCRIPT), """
                 rootProject.name = "graphmaquina-plugin-fixture"
                 """);
-        Files.writeString(directory.resolve("build.gradle.kts"), """
+        Files.writeString(directory.resolve(BUILD_SCRIPT), """
                 plugins {
                     java
                     id("io.github.graphmaquina")
                 }
                 """);
-        return new PluginFixture(directory, true);
+        return new PluginFixture(directory, PluginOrigin.INJECTED);
     }
 
     /**
@@ -192,8 +222,8 @@ public final class PluginFixture {
      * @throws IllegalStateException if {@code repository} is not an existing directory
      */
     public static PluginFixture basic(Path directory, Path repository) throws IOException {
-        return materialize(directory, repository, "", true,
-                "    testAnnotationProcessor(\"io.github.graphmaquina:graphmaquina-processor:" + VERSION + "\")\n", "");
+        return materialize(directory, repository, PluginOrigin.INJECTED,
+                Map.of(ScriptSlot.TEST_DEPENDENCIES, TEST_PROCESSOR));
     }
 
     /**
@@ -207,7 +237,7 @@ public final class PluginFixture {
      * @throws IOException if the project cannot be written
      */
     public static PluginFixture publishedPlugin(Path directory, Path repository) throws IOException {
-        return materialize(directory, repository, " version \"" + VERSION + "\"", false, "", "");
+        return materialize(directory, repository, PluginOrigin.PUBLISHED, Map.of());
     }
 
     /**
@@ -221,7 +251,7 @@ public final class PluginFixture {
      * <p>The fixture is bound to the root project, which has only a settings file: no build script, no plugin, and
      * so no build output. The helpers that read or rewrite the build script, or read what a build leaves under
      * {@code build}, target files of the root this build never has, so they do not apply to it:
-     * {@link #appendToBuildScript}, {@link #replaceInBuildScript}, {@link #relocateClassOutput},
+     * {@link #appendToBuildScript}, {@link #replaceInBuildScript},
      * {@link #addRunScenario}, {@link #replaceGeneratorWithOneThatReports}, {@link #writeSources},
      * {@link #jarContains}, {@link #localExports}, {@link #publishedOrigin}, {@link #request},
      * {@link #manifestDependencies}, {@link #inventoryIsSealed} and the like. Nor do the reporting helpers, though
@@ -237,7 +267,7 @@ public final class PluginFixture {
      * @throws IllegalStateException if {@code repository} is not an existing directory
      */
     public static PluginFixture multiProject(Path directory, Path repository) throws IOException {
-        return multiProject(directory, repository, JAVA);
+        return multiProject(directory, repository, JavaAccessor.JAVA);
     }
 
     /**
@@ -251,28 +281,28 @@ public final class PluginFixture {
      * @throws IllegalStateException if {@code repository} is not an existing directory
      */
     public static PluginFixture multiProjectWithLibraryProducer(Path directory, Path repository) throws IOException {
-        return multiProject(directory, repository, JAVA_LIBRARY);
+        return multiProject(directory, repository, JavaAccessor.JAVA_LIBRARY);
     }
 
     /** The multi-project build, with a {@code producer} that applies {@code producerPlugin}. */
-    private static PluginFixture multiProject(Path directory, Path repository, String producerPlugin)
+    private static PluginFixture multiProject(Path directory, Path repository, JavaAccessor producerPlugin)
             throws IOException {
         requireRepository(repository);
         Path build = Files.createDirectories(directory.resolve(FIXTURE_PROJECT));
-        Files.writeString(build.resolve("settings.gradle.kts"),
+        Files.writeString(build.resolve(SETTINGS_SCRIPT),
                 settings(repository) + "include(\"producer\", \"consumer\")\n");
-        String pluginVersion = " version \"" + VERSION + "\"";
-        PluginFixture fixture = new PluginFixture(build, false);
-        fixture.writeFile("producer/build.gradle.kts", buildScript(producerPlugin, pluginVersion, "", "", ""));
-        fixture.writeFile("consumer/build.gradle.kts", buildScript(JAVA, pluginVersion, "", "", "") + """
+        PluginFixture fixture = new PluginFixture(build, PluginOrigin.PUBLISHED);
+        fixture.writeFile(PRODUCER.file(BUILD_SCRIPT), buildScript(producerPlugin, PluginOrigin.PUBLISHED, Map.of()));
+        String consumer = buildScript(JavaAccessor.JAVA, PluginOrigin.PUBLISHED, Map.of());
+        fixture.writeFile(CONSUMER.file(BUILD_SCRIPT), consumer + """
                 dependencies {
                     implementation(project(":producer"))
                 }
 
                 """ + RUN_SCENARIO);
-        for (String side : List.of("producer", "consumer")) {
-            Path root = build.resolve(side).resolve("src/main/java");
-            for (Map.Entry<String, String> source : crossModuleSources(side).entrySet()) {
+        for (CrossModuleProject side : List.of(PRODUCER, CONSUMER)) {
+            Path root = build.resolve(side.file(MAIN_SOURCES));
+            for (Map.Entry<TypeName, String> source : crossModuleSources(side).entrySet()) {
                 write(root, source.getKey(), source.getValue(), StandardCharsets.UTF_8);
             }
         }
@@ -289,7 +319,7 @@ public final class PluginFixture {
      * @throws IOException if the project cannot be written
      * @throws IllegalStateException if {@code repository} is not an existing directory
      */
-    public static PluginFixture project(Path directory, Path repository, Map<String, String> sources)
+    public static PluginFixture project(Path directory, Path repository, Map<TypeName, String> sources)
             throws IOException {
         PluginFixture fixture = basic(directory, repository);
         fixture.writeSources(sources);
@@ -307,11 +337,11 @@ public final class PluginFixture {
      * @throws IOException if the project cannot be written
      */
     public static PluginFixture plainJUnitTests(Path directory, Path repository) throws IOException {
-        PluginFixture fixture = materialize(directory, repository, "", true, """
+        Map<ScriptSlot, String> plainTests = Map.of(ScriptSlot.TEST_DEPENDENCIES, """
                         testImplementation(platform("org.junit:junit-bom:%1$s"))
                         testImplementation("org.junit.jupiter:junit-jupiter")
                         testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-                """.formatted(JUNIT), """
+                """.formatted(JUNIT), ScriptSlot.LAST, """
                 tasks.named<Test>("test") {
                     useJUnitPlatform()
                 }
@@ -323,7 +353,8 @@ public final class PluginFixture {
                     }
                 }
                 """.formatted(TEST_COMPILER_ARG));
-        fixture.writeTestSource("fx.OrderTest", """
+        PluginFixture fixture = materialize(directory, repository, PluginOrigin.INJECTED, plainTests);
+        fixture.writeTestSource(new TypeName("fx.OrderTest"), """
                 package fx;
 
                 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -354,30 +385,12 @@ public final class PluginFixture {
      * @throws IOException if the project cannot be written
      */
     public static PluginFixture realizingCompilationsEarly(Path directory, Path repository) throws IOException {
-        return materialize(directory, repository, "", true,
-                "    testAnnotationProcessor(\"io.github.graphmaquina:graphmaquina-processor:" + VERSION + "\")\n",
-                "", """
+        return materialize(directory, repository, PluginOrigin.INJECTED, Map.of(
+                ScriptSlot.TEST_DEPENDENCIES, TEST_PROCESSOR, ScriptSlot.BEFORE_DEPENDENCIES, """
                 // Realized before anything is declared for them, which is what the wiring must survive.
                 tasks.named<JavaCompile>("compileJava").get()
                 tasks.named<JavaCompile>("compileTestJava").get()
-                """);
-    }
-
-    /**
-     * Moves the class output of the main compilation, by appending what a build script would have carried from
-     * the start.
-     *
-     * @param relativePath the new destination directory, relative to the build directory
-     * @throws IOException if the build script cannot be rewritten
-     */
-    public void relocateClassOutput(String relativePath) throws IOException {
-        Path script = directory.resolve("build.gradle.kts");
-        Files.writeString(script, Files.readString(script, StandardCharsets.UTF_8) + """
-
-                tasks.named<JavaCompile>("compileJava") {
-                    destinationDirectory = layout.buildDirectory.dir("%s")
-                }
-                """.formatted(relativePath), StandardCharsets.UTF_8);
+                """));
     }
 
     /**
@@ -388,7 +401,7 @@ public final class PluginFixture {
      * @throws IOException if the build script cannot be rewritten
      */
     public void appendToBuildScript(String snippet) throws IOException {
-        Path script = directory.resolve("build.gradle.kts");
+        Path script = directory.resolve(BUILD_SCRIPT);
         Files.writeString(script, Files.readString(script, StandardCharsets.UTF_8) + "\n" + snippet,
                 StandardCharsets.UTF_8);
     }
@@ -413,7 +426,7 @@ public final class PluginFixture {
      * @throws IllegalStateException if the build script does not carry {@code target} exactly once
      */
     public void replaceInBuildScript(String target, String replacement) throws IOException {
-        Path script = directory.resolve("build.gradle.kts");
+        Path script = directory.resolve(BUILD_SCRIPT);
         String content = Files.readString(script, StandardCharsets.UTF_8);
         int index = content.indexOf(target);
         if (index < 0 || content.indexOf(target, index + 1) >= 0) {
@@ -423,6 +436,40 @@ public final class PluginFixture {
                 + content.substring(index + target.length()), StandardCharsets.UTF_8);
     }
 
+    /** Gives the project another group than every other fixture has, so that its compilations are not theirs. */
+    void moveToTheGroupOfAConsumer() throws IOException {
+        replaceInBuildScript(GROUP, "group = \"cx.build\"");
+    }
+
+    /**
+     * Selects a toolchain of Java {@code version} in place of the one of Java 21 the build script declares.
+     *
+     * @param version the language version of the toolchain
+     * @throws IOException if the build script cannot be rewritten
+     */
+    public void selectToolchain(int version) throws IOException {
+        replaceInBuildScript("languageVersion = JavaLanguageVersion.of(21)",
+                "languageVersion = JavaLanguageVersion.of(" + version + ")");
+    }
+
+    /**
+     * Takes {@code options.release} out of the build script, so that no compilation names a release.
+     *
+     * @throws IOException if the build script cannot be rewritten
+     */
+    public void nameNoRelease() throws IOException {
+        replaceInBuildScript("options.release = 21\n", "");
+    }
+
+    /**
+     * Takes {@code options.encoding} out of the build script, so that no compilation names an encoding.
+     *
+     * @throws IOException if the build script cannot be rewritten
+     */
+    public void nameNoEncoding() throws IOException {
+        replaceInBuildScript("options.encoding = \"UTF-8\"\n", "");
+    }
+
     /**
      * Writes {@code content} to {@code relativePath} under the project directory in UTF-8, creating its directory.
      *
@@ -430,7 +477,7 @@ public final class PluginFixture {
      * @param content the text of the file
      * @throws IOException if the file cannot be written
      */
-    public void writeFile(String relativePath, String content) throws IOException {
+    public void writeFile(Path relativePath, String content) throws IOException {
         writeFile(relativePath, content.getBytes(StandardCharsets.UTF_8));
     }
 
@@ -442,7 +489,7 @@ public final class PluginFixture {
      * @param content the bytes of the file
      * @throws IOException if the file cannot be written
      */
-    public void writeFile(String relativePath, byte[] content) throws IOException {
+    public void writeFile(Path relativePath, byte[] content) throws IOException {
         Path file = directory.resolve(relativePath);
         Files.createDirectories(file.getParent());
         Files.write(file, content);
@@ -495,24 +542,14 @@ public final class PluginFixture {
                 """);
     }
 
-    /** Writes the shared project with {@code testProcessors} and {@code extraConfiguration} spliced into it. */
-    private static PluginFixture materialize(Path directory, Path repository, String pluginVersion,
-            boolean injectedPluginClasspath, String testProcessors, String extraConfiguration)
-            throws IOException {
-        return materialize(directory, repository, pluginVersion, injectedPluginClasspath, testProcessors,
-                extraConfiguration, "");
-    }
-
-    /** The same, with {@code earlyConfiguration} spliced in before the {@code dependencies} block. */
-    private static PluginFixture materialize(Path directory, Path repository, String pluginVersion,
-            boolean injectedPluginClasspath, String testProcessors, String extraConfiguration,
-            String earlyConfiguration) throws IOException {
+    /** Writes the shared project, with {@code additions} spliced into its build script. */
+    private static PluginFixture materialize(Path directory, Path repository, PluginOrigin pluginOrigin,
+            Map<ScriptSlot, String> additions) throws IOException {
         requireRepository(repository);
         Path project = Files.createDirectories(directory.resolve(FIXTURE_PROJECT));
-        Files.writeString(project.resolve("settings.gradle.kts"), settings(repository));
-        Files.writeString(project.resolve("build.gradle.kts"),
-                buildScript(JAVA, pluginVersion, testProcessors, extraConfiguration, earlyConfiguration));
-        PluginFixture fixture = new PluginFixture(project, injectedPluginClasspath);
+        Files.writeString(project.resolve(SETTINGS_SCRIPT), settings(repository));
+        Files.writeString(project.resolve(BUILD_SCRIPT), buildScript(JavaAccessor.JAVA, pluginOrigin, additions));
+        PluginFixture fixture = new PluginFixture(project, pluginOrigin);
         fixture.writeSources(domainSources());
         return fixture;
     }
@@ -556,19 +593,21 @@ public final class PluginFixture {
     /**
      * The build script: the Java plugin {@code javaPlugin} and the StateGraph plugin, a Java 21 toolchain, the
      * strict compiler options, Lombok before the StateGraph processor, and the three reporting tasks the
-     * assertions read: {@code printRuntimeClasspath}, {@code printSourceRoots} and {@code printGeneratorLauncher}.
+     * assertions read: {@code printRuntimeClasspath}, {@code printSourceRoots} and {@code printGeneratorLauncher},
+     * with {@code additions} in their slots.
      */
-    private static String buildScript(String javaPlugin, String pluginVersion, String testProcessors,
-            String extraConfiguration, String earlyConfiguration) {
-        return projectDeclaration(javaPlugin, pluginVersion, earlyConfiguration) + dependencies(testProcessors)
-                + compilerOptions() + reportingTasks(extraConfiguration);
+    private static String buildScript(JavaAccessor javaPlugin, PluginOrigin pluginOrigin,
+            Map<ScriptSlot, String> additions) {
+        return projectDeclaration(javaPlugin, pluginOrigin, additions) + dependencies(additions)
+                + compilerOptions() + reportingTasks(additions);
     }
 
     /**
-     * The plugins, the group and version, the Java 21 toolchain, and the configuration spliced in before the
-     * {@code dependencies} block.
+     * The plugins, the group and version, the Java 21 toolchain, and what {@code additions} hold for the slot before
+     * the {@code dependencies} block.
      */
-    private static String projectDeclaration(String javaPlugin, String pluginVersion, String earlyConfiguration) {
+    private static String projectDeclaration(JavaAccessor javaPlugin, PluginOrigin pluginOrigin,
+            Map<ScriptSlot, String> additions) {
         return """
                 import io.github.graphmaquina.gradle.GenerateGraphApi
 
@@ -589,11 +628,12 @@ public final class PluginFixture {
                 }
 
                 %2$s
-                """.formatted(pluginVersion, earlyConfiguration, javaPlugin);
+                """.formatted(pluginOrigin.versionClause(), ScriptSlot.BEFORE_DEPENDENCIES.in(additions),
+                javaPlugin.spelling());
     }
 
-    /** The {@code dependencies} block: Lombok before the StateGraph processor, and {@code testProcessors}. */
-    private static String dependencies(String testProcessors) {
+    /** The {@code dependencies} block: Lombok before the StateGraph processor, and the test dependencies. */
+    private static String dependencies(Map<ScriptSlot, String> additions) {
         return """
                 dependencies {
                     implementation("io.github.graphmaquina:graphmaquina-core:%1$s")
@@ -604,7 +644,7 @@ public final class PluginFixture {
                     annotationProcessor("io.github.graphmaquina:graphmaquina-processor:%1$s")
                 %3$s}
 
-                """.formatted(VERSION, LOMBOK, testProcessors);
+                """.formatted(VERSION, LOMBOK, ScriptSlot.TEST_DEPENDENCIES.in(additions));
     }
 
     /** The strict compiler options every compilation of the fixture runs with. */
@@ -619,8 +659,8 @@ public final class PluginFixture {
                 """;
     }
 
-    /** The three reporting tasks the assertions read, and {@code extraConfiguration} after them. */
-    private static String reportingTasks(String extraConfiguration) {
+    /** The three reporting tasks the assertions read, and what {@code additions} hold for the slot after them. */
+    private static String reportingTasks(Map<ScriptSlot, String> additions) {
         return """
                 tasks.register("printRuntimeClasspath") {
                     val entries = configurations.named("runtimeClasspath")
@@ -655,7 +695,7 @@ public final class PluginFixture {
                 }
 
                 %3$s
-                """.formatted(RUNTIME_ENTRY, SOURCE_ROOT, extraConfiguration);
+                """.formatted(RUNTIME_ENTRY, SOURCE_ROOT, ScriptSlot.LAST.in(additions));
     }
 
     /**
@@ -664,11 +704,11 @@ public final class PluginFixture {
      *
      * @return a mutable copy of the domain
      */
-    public static Map<String, String> domainSources() {
-        Map<String, String> sources = new LinkedHashMap<>();
+    public static Map<TypeName, String> domainSources() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         addStatesAndEntity(sources);
         addActionsAndFacade(sources);
-        sources.put("fx.Unrelated", """
+        sources.put(UNRELATED, """
                 package fx;
 
                 /** A type no marker mentions, kept to prove that cleanup is selective. */
@@ -682,20 +722,20 @@ public final class PluginFixture {
     }
 
     /** The states, the transitions and the entity of the order graph. */
-    private static void addStatesAndEntity(Map<String, String> sources) {
-        sources.put("fx.Status", """
+    private static void addStatesAndEntity(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fx.Status"), """
                 package fx;
 
                 /** The states an order moves through. */
                 public enum Status { NEW, DONE }
                 """);
-        sources.put("fx.Transition", """
+        sources.put(new TypeName("fx.Transition"), """
                 package fx;
 
                 /** The identified transitions of the order graph. */
                 public enum Transition { APPROVE }
                 """);
-        sources.put("fx.Order", """
+        sources.put(new TypeName("fx.Order"), """
                 package fx;
 
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -717,8 +757,8 @@ public final class PluginFixture {
     }
 
     /** The action host and the machine facade of the order graph. */
-    private static void addActionsAndFacade(Map<String, String> sources) {
-        sources.put("fx.Actions", """
+    private static void addActionsAndFacade(Map<TypeName, String> sources) {
+        sources.put(ACTIONS, """
                 package fx;
 
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -734,18 +774,36 @@ public final class PluginFixture {
                     }
                 }
                 """);
-        sources.put("fx.Orders", orders("Orders", "Approve", "approve"));
+        sources.put(ORDERS, orders(ORDERS, BoundAction.APPROVE));
+    }
+
+    /**
+     * The shared adapter domain with {@code fx.Broken} beside it, a declaration javac refuses.
+     *
+     * @return a mutable copy of the domain, one entry per compilation unit, keyed by qualified name
+     */
+    public static Map<TypeName, String> brokenDomainSources() {
+        Map<TypeName, String> sources = domainSources();
+        sources.put(new TypeName("fx.Broken"), """
+                package fx;
+
+                /** A declaration javac refuses, so the compilation of this fixture fails. */
+                public final class Broken {
+
+                    private final int count = "not a number";
+                }
+                """);
+        return sources;
     }
 
     /**
      * One facade declaration, so a test can rename the machine or the action it binds and rebuild.
      *
-     * @param facade the simple name of the machine interface
-     * @param symbol the simple name of the generated action symbol the operation binds
-     * @param operation the name of the facade's operation
+     * @param facade the name of the machine interface, in the package {@code fx}
+     * @param action the action the facade's one operation binds
      * @return the source of the facade
      */
-    public static String orders(String facade, String symbol, String operation) {
+    public static String orders(TypeName facade, BoundAction action) {
         return """
                 package fx;
 
@@ -767,7 +825,7 @@ public final class PluginFixture {
                     @%1$sGraph.Transition(id = APPROVE, from = NEW, to = DONE, action = ActionsRefs.%2$s.class)
                     Outcome<Order, Status, Transition> %3$s(Order order);
                 }
-                """.formatted(facade, symbol, operation);
+                """.formatted(facade.simpleName(), action.symbol(), action.operation());
     }
 
     /**
@@ -778,8 +836,8 @@ public final class PluginFixture {
      *
      * @return a mutable copy of the domain, one entry per compilation unit, keyed by qualified name
      */
-    public static Map<String, String> recoverySources() {
-        Map<String, String> sources = new LinkedHashMap<>();
+    public static Map<TypeName, String> recoverySources() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         addPublicationVocabulary(sources);
         addProviderExceptions(sources);
         addTicket(sources);
@@ -790,8 +848,8 @@ public final class PluginFixture {
     }
 
     /** The states, the transitions and the failure kinds of the publication graph. */
-    private static void addPublicationVocabulary(Map<String, String> sources) {
-        sources.put("fxr.TicketState", """
+    private static void addPublicationVocabulary(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fxr.TicketState"), """
                 package fxr;
 
                 /** The states a ticket moves through. */
@@ -799,7 +857,7 @@ public final class PluginFixture {
                     READY, PUBLISHED, RETRY_PENDING, REJECTED_BY_PROVIDER, INTEGRATION_FAILED, CLOSED
                 }
                 """);
-        sources.put("fxr.TicketChange", """
+        sources.put(new TypeName("fxr.TicketChange"), """
                 package fxr;
 
                 /** The identified transitions of the publication graph. */
@@ -807,7 +865,7 @@ public final class PluginFixture {
                     PUBLISH, SCHEDULE_RETRY, RECORD_REJECTION, MARK_INTEGRATION_FAILED, RETRY, CLOSE
                 }
                 """);
-        sources.put("fxr.PublicationFailures", """
+        sources.put(new TypeName("fxr.PublicationFailures"), """
                 package fxr;
 
                 import io.github.graphmaquina.api.FailureKind;
@@ -830,8 +888,8 @@ public final class PluginFixture {
     }
 
     /** The exceptions the provider's adapter throws. */
-    private static void addProviderExceptions(Map<String, String> sources) {
-        sources.put("fxr.ServiceUnavailableException", """
+    private static void addProviderExceptions(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fxr.ServiceUnavailableException"), """
                 package fxr;
 
                 /** Thrown when the provider is temporarily unavailable. */
@@ -842,7 +900,7 @@ public final class PluginFixture {
                     }
                 }
                 """);
-        sources.put("fxr.ProviderRejectedException", """
+        sources.put(new TypeName("fxr.ProviderRejectedException"), """
                 package fxr;
 
                 /** Thrown when the provider rejects the request. */
@@ -853,7 +911,7 @@ public final class PluginFixture {
                     }
                 }
                 """);
-        sources.put("fxr.InvalidResponseException", """
+        sources.put(new TypeName("fxr.InvalidResponseException"), """
                 package fxr;
 
                 /** Thrown when the provider's response cannot be read. */
@@ -866,27 +924,33 @@ public final class PluginFixture {
                 """);
     }
 
-    /** The entity of the publication graph; its id names the failure its publication meets. */
-    private static void addTicket(Map<String, String> sources) {
-        sources.put("fxr.Ticket", """
+    /** The entity of the publication graph, and what its id says: the answer its publication gets. */
+    private static void addTicket(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fxr.ProviderAnswer"), """
+                package fxr;
+
+                /** The answers of the provider that make a publication fail. */
+                public enum ProviderAnswer { UNAVAILABLE, REJECTED, INVALID }
+                """);
+        sources.put(new TypeName("fxr.Ticket"), """
                 package fxr;
 
                 import io.github.graphmaquina.annotation.GraphProperty;
 
-                /** The entity of the publication graph; its id names the failure its publication meets. */
+                /** The entity of the publication graph; its id is the answer its publication gets. */
                 public final class Ticket {
 
-                    private final String id;
+                    private final ProviderAnswer id;
 
                     @GraphProperty
                     private TicketState status = TicketState.READY;
 
-                    public Ticket(String id) {
+                    public Ticket(ProviderAnswer id) {
                         this.id = id;
                     }
 
                     @GraphProperty
-                    public String getId() {
+                    public ProviderAnswer getId() {
                         return id;
                     }
 
@@ -902,8 +966,8 @@ public final class PluginFixture {
     }
 
     /** The action host of the publication graph: the id of each ticket picks the failure it meets. */
-    private static void addTicketActions(Map<String, String> sources) {
-        sources.put("fxr.TicketActions", """
+    private static void addTicketActions(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fxr.TicketActions"), """
                 package fxr;
 
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -916,11 +980,10 @@ public final class PluginFixture {
                     @GraphAction
                     public ActionOutcome publish(TransitionContext<Ticket, TicketState, TicketChange> context) {
                         return switch (context.entity().getId()) {
-                            case "unavailable" -> ActionOutcome.failed(PublicationFailures.Unavailable.class,
+                            case UNAVAILABLE -> ActionOutcome.failed(PublicationFailures.Unavailable.class,
                                     "provider unavailable");
-                            case "rejected" -> throw new ProviderRejectedException("content rejected");
-                            case "invalid" -> throw new InvalidResponseException("unreadable response");
-                            default -> ActionOutcome.ok();
+                            case REJECTED -> throw new ProviderRejectedException("content rejected");
+                            case INVALID -> throw new InvalidResponseException("unreadable response");
                         };
                     }
                 }
@@ -928,8 +991,8 @@ public final class PluginFixture {
     }
 
     /** The machine whose PUBLISH declares the recoveries. */
-    private static void addPublicationMachine(Map<String, String> sources) {
-        sources.put("fxr.Tickets", """
+    private static void addPublicationMachine(Map<TypeName, String> sources) {
+        sources.put(OrderNames.TICKETS, """
                 package fxr;
 
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -977,13 +1040,12 @@ public final class PluginFixture {
     }
 
     /** The program that publishes one ticket per route. */
-    private static void addPublicationProgram(Map<String, String> sources) {
-        sources.put("fxr.Publications", """
+    private static void addPublicationProgram(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fxr.Publications"), """
                 package fxr;
 
                 import io.github.graphmaquina.api.Outcome;
                 import io.github.graphmaquina.runtime.StateMachines;
-                import java.util.List;
 
                 /** Publishes one ticket per declared route and prints where the failure of each one took it. */
                 public final class Publications {
@@ -996,7 +1058,7 @@ public final class PluginFixture {
                                 StateMachines.from(TicketsRuntime.graph(new TicketActions()))
                                         .state(Ticket::getStatus, Ticket::setStatus)
                                         .build());
-                        for (String id : List.of("unavailable", "rejected", "invalid")) {
+                        for (ProviderAnswer id : ProviderAnswer.values()) {
                             Ticket ticket = new Ticket(id);
                             Outcome<Ticket, TicketState, TicketChange> outcome = tickets.publish(ticket);
                             Outcome.Failed<Ticket, TicketState, TicketChange> failed = outcome.asFailed()
@@ -1026,8 +1088,8 @@ public final class PluginFixture {
      *
      * @return a mutable copy of the domain, one entry per compilation unit, keyed by qualified name
      */
-    public static Map<String, String> submachineSources() {
-        Map<String, String> sources = new LinkedHashMap<>();
+    public static Map<TypeName, String> submachineSources() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         addPaymentAndBookingStates(sources);
         addPaymentEntity(sources);
         addBookingEntity(sources);
@@ -1035,31 +1097,31 @@ public final class PluginFixture {
         addPaymentMachine(sources);
         addBookingMachine(sources);
         addBillingSet(sources);
-        sources.put("fxs.Bookkeeping", BOOKKEEPING);
+        sources.put(new TypeName("fxs.Bookkeeping"), BOOKKEEPING);
         return sources;
     }
 
     /** The states and the identified transitions of the payment and booking graphs. */
-    private static void addPaymentAndBookingStates(Map<String, String> sources) {
-        sources.put("fxs.PaymentStatus", """
+    private static void addPaymentAndBookingStates(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fxs.PaymentStatus"), """
                 package fxs;
 
                 /** The states a payment moves through. */
                 public enum PaymentStatus { PENDING, CAPTURED, DECLINED }
                 """);
-        sources.put("fxs.PaymentTransition", """
+        sources.put(new TypeName("fxs.PaymentTransition"), """
                 package fxs;
 
                 /** The identified transitions of the payment graph. */
                 public enum PaymentTransition { CAPTURE, DECLINE }
                 """);
-        sources.put("fxs.BookingStatus", """
+        sources.put(new TypeName("fxs.BookingStatus"), """
                 package fxs;
 
                 /** The states a booking moves through. */
                 public enum BookingStatus { REQUESTED, DEPOSIT, BALANCE, CONFIRMED, CANCELLED }
                 """);
-        sources.put("fxs.BookingTransition", """
+        sources.put(new TypeName("fxs.BookingTransition"), """
                 package fxs;
 
                 /** The identified transitions of the booking graph. */
@@ -1068,8 +1130,8 @@ public final class PluginFixture {
     }
 
     /** The entity of the payment graph, the sub-machine. */
-    private static void addPaymentEntity(Map<String, String> sources) {
-        sources.put("fxs.Payment", """
+    private static void addPaymentEntity(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fxs.Payment"), """
                 package fxs;
 
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -1108,8 +1170,8 @@ public final class PluginFixture {
     }
 
     /** The entity of the booking graph, the parent. */
-    private static void addBookingEntity(Map<String, String> sources) {
-        sources.put("fxs.Booking", """
+    private static void addBookingEntity(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fxs.Booking"), """
                 package fxs;
 
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -1160,8 +1222,8 @@ public final class PluginFixture {
     }
 
     /** The lookup host that finds the booking of a payment. */
-    private static void addLedger(Map<String, String> sources) {
-        sources.put("fxs.Ledger", """
+    private static void addLedger(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fxs.Ledger"), """
                 package fxs;
 
                 import io.github.graphmaquina.annotation.GraphLookup;
@@ -1195,8 +1257,8 @@ public final class PluginFixture {
     }
 
     /** The payment machine, the child. */
-    private static void addPaymentMachine(Map<String, String> sources) {
-        sources.put("fxs.Payments", """
+    private static void addPaymentMachine(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fxs.Payments"), """
                 package fxs;
 
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -1226,8 +1288,8 @@ public final class PluginFixture {
     }
 
     /** The booking machine, the parent. */
-    private static void addBookingMachine(Map<String, String> sources) {
-        sources.put("fxs.Bookings", """
+    private static void addBookingMachine(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fxs.Bookings"), """
                 package fxs;
 
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -1276,8 +1338,8 @@ public final class PluginFixture {
     }
 
     /** The set of both machines. */
-    private static void addBillingSet(Map<String, String> sources) {
-        sources.put("fxs.Billing", """
+    private static void addBillingSet(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fxs.Billing"), """
                 package fxs;
 
                 import io.github.graphmaquina.annotation.StateGraphs;
@@ -1295,28 +1357,28 @@ public final class PluginFixture {
     }
 
     /** A self-contained domain for the test source set, in a package of its own. */
-    static Map<String, String> testDomain() {
-        Map<String, String> sources = new LinkedHashMap<>();
+    static Map<TypeName, String> testDomain() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         addTicketVocabulary(sources);
         addTicketMachine(sources);
         return sources;
     }
 
     /** The states, the transitions and the entity of the test graph. */
-    private static void addTicketVocabulary(Map<String, String> sources) {
-        sources.put("fxt.Level", """
+    private static void addTicketVocabulary(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fxt.Level"), """
                 package fxt;
 
                 /** The states a ticket moves through. */
                 public enum Level { OPEN, CLOSED }
                 """);
-        sources.put("fxt.Step", """
+        sources.put(new TypeName("fxt.Step"), """
                 package fxt;
 
                 /** The identified transitions of the ticket graph. */
                 public enum Step { RESOLVE }
                 """);
-        sources.put("fxt.Ticket", """
+        sources.put(new TypeName("fxt.Ticket"), """
                 package fxt;
 
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -1344,8 +1406,8 @@ public final class PluginFixture {
     }
 
     /** The action host and the machine of the test graph. */
-    private static void addTicketMachine(Map<String, String> sources) {
-        sources.put("fxt.TicketActions", """
+    private static void addTicketMachine(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fxt.TicketActions"), """
                 package fxt;
 
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -1361,7 +1423,7 @@ public final class PluginFixture {
                     }
                 }
                 """);
-        sources.put("fxt.Tickets", """
+        sources.put(new TypeName("fxt.Tickets"), """
                 package fxt;
 
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -1393,17 +1455,15 @@ public final class PluginFixture {
      * {@code app.Scenario}. Each {@code .java} file is keyed by its qualified name, its path relative to the side
      * without the extension, in sorted order.
      *
-     * @param root the side, {@code producer} or {@code consumer}
+     * @param project the side, {@link CrossModuleProject#PRODUCER} or {@link CrossModuleProject#CONSUMER}
      * @return a mutable copy of that side's sources
      */
-    static Map<String, String> crossModuleSources(String root) {
-        Path side = Path.of(requireProperty(CROSS_MODULE)).resolve(root);
-        Map<String, String> sources = new LinkedHashMap<>();
+    static Map<TypeName, String> crossModuleSources(CrossModuleProject project) {
+        Path side = Path.of(requireProperty(CROSS_MODULE)).resolve(project.directory());
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         try (Stream<Path> walk = Files.walk(side)) {
-            for (Path file : walk.filter((Path entry) -> entry.toString().endsWith(".java")).sorted().toList()) {
-                String relative = side.relativize(file).toString().replace(File.separatorChar, '.');
-                sources.put(relative.substring(0, relative.length() - ".java".length()),
-                        Files.readString(file, StandardCharsets.UTF_8));
+            for (Path file : walk.filter(TypeName::isSource).sorted().toList()) {
+                sources.put(TypeName.ofSource(side.relativize(file)), Files.readString(file, StandardCharsets.UTF_8));
             }
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
@@ -1418,7 +1478,7 @@ public final class PluginFixture {
      * @param sources the compilation units, keyed by qualified name
      * @throws IOException if the sources cannot be written
      */
-    public void writeSources(Map<String, String> sources) throws IOException {
+    public void writeSources(Map<TypeName, String> sources) throws IOException {
         writeSources(sources, StandardCharsets.UTF_8);
     }
 
@@ -1429,11 +1489,11 @@ public final class PluginFixture {
      * @param encoding the encoding the files are written in
      * @throws IOException if the sources cannot be written
      */
-    public void writeSources(Map<String, String> sources, Charset encoding) throws IOException {
-        Path root = directory.resolve("src/main/java");
+    public void writeSources(Map<TypeName, String> sources, Charset encoding) throws IOException {
+        Path root = directory.resolve(MAIN_SOURCES);
         deleteRecursively(root);
         Files.createDirectories(root);
-        for (Map.Entry<String, String> source : sources.entrySet()) {
+        for (Map.Entry<TypeName, String> source : sources.entrySet()) {
             write(root, source.getKey(), source.getValue(), encoding);
         }
     }
@@ -1441,18 +1501,17 @@ public final class PluginFixture {
     /**
      * Writes one compilation unit under {@code src/test/java}.
      *
-     * @param qualifiedName the qualified name of the type
+     * @param type the qualified name of the type
      * @param content the source text
      * @throws IOException if the source cannot be written
      */
-    public void writeTestSource(String qualifiedName, String content) throws IOException {
-        write(Files.createDirectories(directory.resolve("src/test/java")), qualifiedName, content,
+    public void writeTestSource(TypeName type, String content) throws IOException {
+        write(Files.createDirectories(directory.resolve("src/test/java")), type, content,
                 StandardCharsets.UTF_8);
     }
 
-    private static void write(Path root, String qualifiedName, String content, Charset encoding)
-            throws IOException {
-        Path file = root.resolve(qualifiedName.replace('.', '/') + ".java");
+    private static void write(Path root, TypeName type, String content, Charset encoding) throws IOException {
+        Path file = root.resolve(type.sourceFile());
         Files.createDirectories(file.getParent());
         Files.writeString(file, content, encoding);
     }
@@ -1464,8 +1523,8 @@ public final class PluginFixture {
      * @throws IOException if the sources cannot be rewritten
      */
     public void removeAllStateGraphDeclarations() throws IOException {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.Unrelated", domainSources().get("fx.Unrelated"));
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(UNRELATED, domainSources().get(UNRELATED));
         writeSources(sources);
     }
 
@@ -1477,7 +1536,7 @@ public final class PluginFixture {
      * @param compilationId the identity the published index claims
      * @throws IOException if the jar cannot be written
      */
-    public void writeDependencyJar(String compilationId) throws IOException {
+    public void writeDependencyJar(CompilationId compilationId) throws IOException {
         writeDependencyJar(compilationId, SCHEMA_VERSION, VERSION);
     }
 
@@ -1490,7 +1549,7 @@ public final class PluginFixture {
      * @param toolVersion the tool version the index claims to have been written by
      * @throws IOException if the jar cannot be written
      */
-    public void writeDependencyJar(String compilationId, int schemaVersion, String toolVersion)
+    public void writeDependencyJar(CompilationId compilationId, int schemaVersion, PluginVersion toolVersion)
             throws IOException {
         Path jar = Files.createDirectories(directory.resolve("lib")).resolve("dep.jar");
         String index = """
@@ -1506,7 +1565,7 @@ public final class PluginFixture {
                 }
                 """.formatted(schemaVersion, toolVersion, compilationId);
         try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(jar), StandardCharsets.UTF_8)) {
-            out.putNextEntry(new ZipEntry(EXPORTS));
+            out.putNextEntry(new ZipEntry(EXPORTS.name()));
             out.write(index.getBytes(StandardCharsets.UTF_8));
             out.closeEntry();
         }
@@ -1518,7 +1577,7 @@ public final class PluginFixture {
      * @param arguments the Gradle command-line arguments
      * @return the build result
      */
-    public BuildResult run(String... arguments) {
+    public BuildResult run(BuildArgument... arguments) {
         return runner(arguments).build();
     }
 
@@ -1528,15 +1587,15 @@ public final class PluginFixture {
      * @param arguments the Gradle command-line arguments
      * @return the build result
      */
-    public BuildResult runFailing(String... arguments) {
+    public BuildResult runFailing(BuildArgument... arguments) {
         return runner(arguments).buildAndFail();
     }
 
-    private GradleRunner runner(String... arguments) {
+    private GradleRunner runner(BuildArgument... arguments) {
         GradleRunner runner = GradleRunner.create()
                 .withProjectDir(directory.toFile())
-                .withArguments(arguments);
-        return injectedPluginClasspath ? runner.withPluginClasspath() : runner;
+                .withArguments(Stream.of(arguments).map(BuildArgument::argument).toList());
+        return pluginOrigin == PluginOrigin.INJECTED ? runner.withPluginClasspath() : runner;
     }
 
     /**
@@ -1545,7 +1604,7 @@ public final class PluginFixture {
      *
      * @return the version this build resolved
      */
-    public static String version() {
+    public static PluginVersion version() {
         return VERSION;
     }
 
@@ -1564,7 +1623,7 @@ public final class PluginFixture {
      * @param relativePath a path relative to the project directory
      * @return {@code true} if the file or directory exists
      */
-    public boolean exists(String relativePath) {
+    public boolean exists(Path relativePath) {
         return Files.exists(directory.resolve(relativePath));
     }
 
@@ -1574,8 +1633,8 @@ public final class PluginFixture {
      * @param entry the jar entry name
      * @return {@code true} if the jar declares that entry
      */
-    public boolean jarContains(String entry) {
-        return jarEntries().contains(entry);
+    public boolean jarContains(ArchiveEntry entry) {
+        return jarEntries().contains(entry.name());
     }
 
     /**
@@ -1605,7 +1664,7 @@ public final class PluginFixture {
 
     /** The binaries the sealed inventory of the main compilation excluded, relative to the classes directory. */
     private List<String> excludedBinaries() {
-        JsonObject inventory = readJson(directory.resolve("build/graphmaquina/main/owned-outputs.json"));
+        JsonObject inventory = readJson(workDirectory(FixtureSourceSet.MAIN).resolve(INVENTORY_FILE));
         JsonArray excluded = inventory.getAsJsonArray("excludedBinaries");
         if (excluded.isEmpty()) {
             throw new IllegalStateException("the sealed inventory excluded no binary, so this fixture cannot"
@@ -1622,7 +1681,7 @@ public final class PluginFixture {
      * @return {@code true} if a runtime entry matches
      */
     public boolean runtimeClasspathContains(String fragment) {
-        for (String line : run("printRuntimeClasspath").getOutput().lines().toList()) {
+        for (String line : run(FixtureTask.PRINT_RUNTIME_CLASSPATH).getOutput().lines().toList()) {
             if (line.startsWith(RUNTIME_ENTRY) && line.substring(RUNTIME_ENTRY.length()).contains(fragment)) {
                 return true;
             }
@@ -1638,7 +1697,7 @@ public final class PluginFixture {
      */
     public List<String> mainSourceRoots() {
         List<String> roots = new ArrayList<>();
-        for (String line : run("printSourceRoots").getOutput().lines().toList()) {
+        for (String line : run(FixtureTask.PRINT_SOURCE_ROOTS).getOutput().lines().toList()) {
             if (line.startsWith(SOURCE_ROOT)) {
                 roots.add(line.substring(SOURCE_ROOT.length()));
             }
@@ -1654,7 +1713,7 @@ public final class PluginFixture {
      */
     public List<String> testCompilerArguments() {
         List<String> arguments = new ArrayList<>();
-        for (String line : run("printTestCompilerArgs").getOutput().lines().toList()) {
+        for (String line : run(FixtureTask.PRINT_TEST_COMPILER_ARGS).getOutput().lines().toList()) {
             if (line.startsWith(TEST_COMPILER_ARG)) {
                 arguments.add(line.substring(TEST_COMPILER_ARG.length()));
             }
@@ -1678,7 +1737,7 @@ public final class PluginFixture {
      * @param relativePath the path of the published index, relative to the project directory
      * @return the exported names, in the order the index declares them
      */
-    public List<String> localExportsOf(String relativePath) {
+    public List<String> localExportsOf(Path relativePath) {
         return exportsOf(readJson(directory.resolve(relativePath)));
     }
 
@@ -1690,24 +1749,25 @@ public final class PluginFixture {
      * @return the published origin path
      * @throws IllegalStateException if that index declares no such machine
      */
-    public String publishedOrigin(String facade) {
-        for (JsonElement graph : readJarJson(EXPORTS).getAsJsonObject("model").getAsJsonArray("graphs")) {
+    public String publishedOrigin(TypeName facade) {
+        JsonObject model = readJarJson(EXPORTS).getAsJsonObject(IndexField.MODEL.key());
+        for (JsonElement graph : model.getAsJsonArray(IndexField.GRAPHS.key())) {
             JsonObject machine = graph.getAsJsonObject();
-            if (facade.equals(machine.get("facade").getAsString())) {
-                return machine.getAsJsonObject("origin").get("path").getAsString();
+            if (facade.value().equals(machine.get(IndexField.FACADE.key()).getAsString())) {
+                return machine.getAsJsonObject(IndexField.ORIGIN.key()).get(IndexField.PATH.key()).getAsString();
             }
         }
         throw new IllegalStateException("the index the jar publishes declares no machine " + facade);
     }
 
     private static List<String> exportsOf(JsonObject index) {
-        JsonObject model = index.getAsJsonObject("model");
+        JsonObject model = index.getAsJsonObject(IndexField.MODEL.key());
         List<String> exports = new ArrayList<>();
-        for (JsonElement graph : model.getAsJsonArray("graphs")) {
-            exports.add(graph.getAsJsonObject().get("facade").getAsString());
+        for (JsonElement graph : model.getAsJsonArray(IndexField.GRAPHS.key())) {
+            exports.add(graph.getAsJsonObject().get(IndexField.FACADE.key()).getAsString());
         }
-        for (JsonElement symbol : model.getAsJsonArray("symbols")) {
-            exports.add(symbol.getAsJsonObject().get("qualifiedName").getAsString());
+        for (JsonElement symbol : model.getAsJsonArray(IndexField.SYMBOLS.key())) {
+            exports.add(symbol.getAsJsonObject().get(IndexField.QUALIFIED_NAME.key()).getAsString());
         }
         return List.copyOf(exports);
     }
@@ -1716,35 +1776,38 @@ public final class PluginFixture {
      * Whether the compilation of {@code sourceSet} left a sealed inventory: the final one is there and no
      * pending one is.
      *
-     * @param sourceSet the name of the source set
+     * @param sourceSet the source set
      * @return {@code true} if the inventory is sealed
      */
-    public boolean inventoryIsSealed(String sourceSet) {
-        Path work = directory.resolve("build/graphmaquina/" + sourceSet);
-        return Files.isRegularFile(work.resolve("owned-outputs.json"))
+    public boolean inventoryIsSealed(FixtureSourceSet sourceSet) {
+        Path work = workDirectory(sourceSet);
+        return Files.isRegularFile(work.resolve(INVENTORY_FILE))
                 && !Files.exists(work.resolve("owned-outputs.pending.json"));
     }
 
     /**
      * The request the generation task of {@code sourceSet} wrote, as a JSON object.
      *
-     * @param sourceSet the name of the source set
+     * @param sourceSet the source set
      * @return the parsed request
      */
-    public JsonObject request(String sourceSet) {
-        return readJson(directory.resolve("build/graphmaquina/" + sourceSet + "/request.json"));
+    public JsonObject request(FixtureSourceSet sourceSet) {
+        return readJson(workDirectory(sourceSet).resolve(REQUEST_FILE));
+    }
+
+    private Path workDirectory(FixtureSourceSet sourceSet) {
+        return directory.resolve(sourceSet.workDirectory());
     }
 
     /**
      * The identities of the dependency indexes the annotation manifest of {@code sourceSet} carries: the indexes
      * the generation read from the compile classpath of that source set.
      *
-     * @param sourceSet the name of the source set
+     * @param sourceSet the source set
      * @return the compilation identities, in the order the manifest lists them
      */
-    public List<String> manifestDependencies(String sourceSet) {
-        JsonObject manifest = readJson(
-                directory.resolve("build/graphmaquina/" + sourceSet + "/annotation-manifest.json"));
+    public List<String> manifestDependencies(FixtureSourceSet sourceSet) {
+        JsonObject manifest = readJson(workDirectory(sourceSet).resolve("annotation-manifest.json"));
         List<String> identities = new ArrayList<>();
         for (JsonElement dependency : manifest.getAsJsonArray("dependencies")) {
             identities.add(dependency.getAsJsonObject().get("compilationId").getAsString());
@@ -1754,7 +1817,7 @@ public final class PluginFixture {
 
     /** The names of every entry of the project's jar. */
     private List<String> jarEntries() {
-        return archiveEntries(directory.relativize(jar()).toString());
+        return archiveEntries(directory.relativize(jar()));
     }
 
     /**
@@ -1764,7 +1827,7 @@ public final class PluginFixture {
      * @param relativePath the path of the archive, relative to the project directory
      * @return the entry names, in the order the archive lists them
      */
-    public List<String> archiveEntries(String relativePath) {
+    public List<String> archiveEntries(Path relativePath) {
         List<String> entries = new ArrayList<>();
         try (ZipFile jar = new ZipFile(directory.resolve(relativePath).toFile(), StandardCharsets.UTF_8)) {
             for (ZipEntry entry : jar.stream().toList()) {
@@ -1777,9 +1840,9 @@ public final class PluginFixture {
     }
 
     /** Reads one jar entry as a JSON object. */
-    private JsonObject readJarJson(String entry) {
+    private JsonObject readJarJson(ArchiveEntry entry) {
         try (ZipFile jar = new ZipFile(jar().toFile(), StandardCharsets.UTF_8)) {
-            ZipEntry found = jar.getEntry(entry);
+            ZipEntry found = jar.getEntry(entry.name());
             if (found == null) {
                 throw new IllegalStateException("the jar " + jar().getFileName() + " carries no " + entry);
             }
@@ -1800,8 +1863,12 @@ public final class PluginFixture {
         }
     }
 
-    /** The single jar the project's {@code jar} task produced. */
-    private Path jar() {
+    /**
+     * The single jar the project's {@code jar} task produces.
+     *
+     * @return the path of the jar
+     */
+    public Path jar() {
         return directory.resolve("build/libs/fixture-1.0.0.jar");
     }
 
@@ -1829,5 +1896,52 @@ public final class PluginFixture {
             throw new IllegalStateException("The build must set the system property " + name);
         }
         return value;
+    }
+
+    /** Where a fixture build gets the StateGraph plugin from. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum PluginOrigin {
+
+        /** TestKit injects the plugin under development, so the build script names no version. */
+        INJECTED(""),
+
+        /** The build resolves the published plugin, by the version its script names. */
+        PUBLISHED(" version \"" + VERSION + "\"");
+
+        /** What follows the id of the plugin in the {@code plugins} block. */
+        private final String versionClause;
+    }
+
+    /** The Java plugin a build script applies, by the Kotlin DSL accessor of each. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum JavaAccessor {
+
+        /** Applied by every fixture but a library producer. */
+        JAVA("java"),
+
+        /** Applied by a library module. */
+        JAVA_LIBRARY("`java-library`");
+
+        private final String spelling;
+    }
+
+    /** Where a build script takes Kotlin DSL of its own. */
+    private enum ScriptSlot {
+
+        /** Before the {@code dependencies} block. */
+        BEFORE_DEPENDENCIES,
+
+        /** At the end of the {@code dependencies} block. */
+        TEST_DEPENDENCIES,
+
+        /** After everything else. */
+        LAST;
+
+        /** What {@code additions} hold for this slot, nothing by default. */
+        private String in(Map<ScriptSlot, String> additions) {
+            return additions.getOrDefault(this, "");
+        }
     }
 }

@@ -3,6 +3,10 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.AsyncDeadlines.GENEROUS;
 import static io.github.graphmaquina.fixtures.AsyncDeadlines.HOUR;
 import static io.github.graphmaquina.fixtures.AsyncDeadlines.SHORT;
+import static io.github.graphmaquina.fixtures.SharedTexts.ONLY_ID;
+import static io.github.graphmaquina.runtime.Role.CHILD;
+import static io.github.graphmaquina.runtime.Role.FIRST;
+import static io.github.graphmaquina.runtime.Role.SECOND;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -17,6 +21,8 @@ import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.fixtures.CallbackNames;
+import io.github.graphmaquina.name.ActionName;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -51,8 +57,18 @@ class SubmachineAsyncDescendantTest {
     /** The leaf has no declared edge. */
     enum LeafId { UNUSED }
 
-    /** One aggregate with three independent state fields and a count of actual setter calls. */
+    /** The policy of a parent's node that holds a child, in the tests of sub-machines. */
+    static final String WAIT_FOR_THE_CHILD = "wait for the child";
+    /** The policy of the parent's node before that one. */
+    static final String ENTER_THE_CHILD = "enter the child";
+
+    /** The child's asynchronous exit, in both graphs: its action, and the policy of the node it leaves. */
+    private static final ActionName FINISH_CHILD = new ActionName("FinishChild");
+    private static final String WAIT_FOR_THE_LEAF = "wait for the initial leaf";
+
+    /** One aggregate with its id, three independent state fields and a count of actual setter calls. */
     static final class Nested {
+        private final String id = ONLY_ID;
         private ParentState parent = ParentState.OPEN;
         private ChildState child = ChildState.DONE;
         private LeafState leaf = LeafState.DONE;
@@ -77,15 +93,16 @@ class SubmachineAsyncDescendantTest {
                 .initial(LeafState.DONE).terminal(LeafState.DONE).build();
         GraphDefinition<Nested, ChildState, ChildId> child = StateGraph.define(CHILDREN)
                 .initial(ChildState.WAIT).terminal(ChildState.DONE)
-                .statePolicy(ChildState.WAIT, "wait for the initial leaf")
+                .statePolicy(ChildState.WAIT, WAIT_FOR_THE_LEAF)
                 .transition(ChildId.FINISH, ChildState.WAIT, ChildState.DONE)
-                    .asyncAction("FinishChild", (TransitionContext<Nested, ChildState, ChildId> ctx) -> stage)
+                    .asyncAction(FINISH_CHILD,
+                            (TransitionContext<Nested, ChildState, ChildId> ctx) -> stage)
                     .endTransition()
                 .submachine(ChildState.WAIT, leaf).exit(LeafState.DONE, ChildId.FINISH).endSubmachine().build();
         GraphDefinition<Nested, ParentState, ParentId> parent = StateGraph.define(PARENTS)
                 .initial(ParentState.OPEN).terminal(ParentState.DONE)
-                .statePolicy(ParentState.OPEN, "enter the child")
-                .statePolicy(ParentState.BOUND, "wait for the child")
+                .statePolicy(ParentState.OPEN, ENTER_THE_CHILD)
+                .statePolicy(ParentState.BOUND, WAIT_FOR_THE_CHILD)
                 .transition(ParentId.ENTER, ParentState.OPEN, ParentState.BOUND).endTransition()
                 .transition(ParentId.FINISH, ParentState.BOUND, ParentState.DONE).endTransition()
                 .submachine(ParentState.BOUND, child).exit(ChildState.DONE, ParentId.FINISH).endSubmachine().build();
@@ -93,18 +110,18 @@ class SubmachineAsyncDescendantTest {
                 .state((Nested entity) -> entity.parent, (Nested entity, ParentState state) -> {
                     entity.writes++;
                     entity.parent = state;
-                }).identity((Nested entity) -> "one");
+                }).identity((Nested entity) -> entity.id);
         MachineRegistry.Builder registry = MachineRegistry.builder().add(root)
                 .add(StateMachines.from(child).state((Nested entity) -> entity.child,
                         (Nested entity, ChildState state) -> {
                             entity.writes++;
                             entity.child = state;
-                        }).identity((Nested entity) -> "one").asyncTimeout(HOUR))
+                        }).identity((Nested entity) -> entity.id).asyncTimeout(HOUR))
                 .add(StateMachines.from(leaf).state((Nested entity) -> entity.leaf,
                         (Nested entity, LeafState state) -> {
                             entity.writes++;
                             entity.leaf = state;
-                        }).identity((Nested entity) -> "one").asyncTimeout(HOUR));
+                        }).identity((Nested entity) -> entity.id).asyncTimeout(HOUR));
         return new InitialCompletion(registry, root, stage);
     }
 
@@ -203,16 +220,17 @@ class SubmachineAsyncDescendantTest {
                 secondKey + "." + Second.State.BOUND + " -" + Second.Id.FINISH + "->");
         GraphDefinition<First.Entity, First.State, First.Id> first = StateGraph.define(firstKey)
                 .initial(First.State.BOUND).terminal(First.State.DONE)
-                .statePolicy(First.State.BOUND, "wait for the child")
+                .statePolicy(First.State.BOUND, WAIT_FOR_THE_CHILD)
                 .transition(First.Id.FINISH, First.State.BOUND, First.State.DONE).endTransition()
                 .submachine(First.State.BOUND, child, (First.Entity entity) -> Optional.<Child>empty(),
                         (Child entity) -> Optional.<First.Entity>empty())
                     .exit(ChildState.DONE, First.Id.FINISH).endSubmachine().build();
         GraphDefinition<Second.Entity, Second.State, Second.Id> second = StateGraph.define(secondKey)
                 .initial(Second.State.BOUND).terminal(Second.State.DONE)
-                .statePolicy(Second.State.BOUND, "wait for the child")
+                .statePolicy(Second.State.BOUND, WAIT_FOR_THE_CHILD)
                 .transition(Second.Id.FINISH, Second.State.BOUND, Second.State.DONE)
-                    .asyncAction("Finish", (TransitionContext<Second.Entity, Second.State, Second.Id> ctx) ->
+                    .asyncAction(CallbackNames.FINISH,
+                            (TransitionContext<Second.Entity, Second.State, Second.Id> ctx) ->
                             CompletableFuture.completedFuture(ActionOutcome.ok()))
                     .endTransition()
                 .submachine(Second.State.BOUND, child, (Second.Entity entity) -> Optional.<Child>empty(),
@@ -220,14 +238,14 @@ class SubmachineAsyncDescendantTest {
                     .exit(ChildState.DONE, Second.Id.FINISH).endSubmachine().build();
         StateMachines.Builder<Child, ChildState, ChildId> childMachine = StateMachines.from(child)
                 .state((Child entity) -> entity.state, (Child entity, ChildState state) -> entity.state = state)
-                .identity((Child entity) -> "child");
+                .identity((Child entity) -> CHILD.id());
         MachineRegistry.Builder builder = MachineRegistry.builder()
                 .add(StateMachines.from(first).state((First.Entity entity) -> entity.state,
                         (First.Entity entity, First.State state) -> entity.state = state)
-                        .identity((First.Entity entity) -> "first"))
+                        .identity((First.Entity entity) -> FIRST.id()))
                 .add(StateMachines.from(second).state((Second.Entity entity) -> entity.state,
                         (Second.Entity entity, Second.State state) -> entity.state = state)
-                        .identity((Second.Entity entity) -> "second").asyncTimeout(HOUR))
+                        .identity((Second.Entity entity) -> SECOND.id()).asyncTimeout(HOUR))
                 .add(childMachine);
         IllegalStateException error = assertTimeoutPreemptively(GENEROUS,
                 () -> assertThrows(IllegalStateException.class, builder::build));
@@ -261,9 +279,9 @@ class SubmachineAsyncDescendantTest {
                 .initial(LeafState.DONE).terminal(LeafState.DONE).build();
         GraphDefinition<Nested, ChildState, ChildId> child = StateGraph.define(CHILDREN)
                 .initial(ChildState.WAIT).terminal(ChildState.DONE)
-                .statePolicy(ChildState.WAIT, "wait for the initial leaf")
+                .statePolicy(ChildState.WAIT, WAIT_FOR_THE_LEAF)
                 .transition(ChildId.FINISH, ChildState.WAIT, ChildState.DONE)
-                    .asyncAction("FinishChild", (TransitionContext<Nested, ChildState, ChildId> ctx) ->
+                    .asyncAction(FINISH_CHILD, (TransitionContext<Nested, ChildState, ChildId> ctx) ->
                             CompletableFuture.completedFuture(ActionOutcome.ok())).endTransition()
                 .submachine(ChildState.WAIT, leaf).exit(LeafState.DONE, ChildId.FINISH).endSubmachine().build();
         GraphDefinition<Nested, StepState, StepId> step = StateGraph.define(
@@ -273,24 +291,24 @@ class SubmachineAsyncDescendantTest {
         GraphDefinition<Nested, HostState, HostId> host = StateGraph.define(
                         MachineKey.of(Nested.class, HostState.class, HostId.class))
                 .initial(HostState.FIRST).terminal(HostState.DONE)
-                .statePolicy(HostState.FIRST, "wait for the step").statePolicy(HostState.SECOND, "wait for the child")
+                .statePolicy(HostState.FIRST, "wait for the step").statePolicy(HostState.SECOND, WAIT_FOR_THE_CHILD)
                 .transition(HostId.NEXT, HostState.FIRST, HostState.SECOND).endTransition()
                 .transition(HostId.FINISH, HostState.SECOND, HostState.DONE).endTransition()
                 .submachine(HostState.FIRST, step).exit(StepState.ENDED, HostId.NEXT).endSubmachine()
                 .submachine(HostState.SECOND, child).exit(ChildState.DONE, HostId.FINISH).endSubmachine().build();
         StateMachines.Builder<Nested, StepState, StepId> steps = StateMachines.from(step)
                 .state((Nested entity) -> StepState.RUNNING, (Nested entity, StepState state) -> { })
-                .identity((Nested entity) -> "one");
+                .identity((Nested entity) -> entity.id);
         MachineRegistry.Builder registry = MachineRegistry.builder().add(steps)
                 .add(StateMachines.from(host).asyncTimeout(HOUR)
                         .state((Nested entity) -> HostState.FIRST, (Nested entity, HostState state) -> { })
-                        .identity((Nested entity) -> "one"))
+                        .identity((Nested entity) -> entity.id))
                 .add(StateMachines.from(child).asyncTimeout(HOUR)
                         .state((Nested entity) -> entity.child, (Nested entity, ChildState state) -> { })
-                        .identity((Nested entity) -> "one"))
+                        .identity((Nested entity) -> entity.id))
                 .add(StateMachines.from(leaf).asyncTimeout(HOUR)
                         .state((Nested entity) -> entity.leaf, (Nested entity, LeafState state) -> { })
-                        .identity((Nested entity) -> "one"));
+                        .identity((Nested entity) -> entity.id));
         assertEquals("the machine Nested/StepState can run the asynchronous edge Nested/ChildState.WAIT -FINISH->"
                 + " implicitly and does not declare asyncTimeout(...)",
                 assertThrows(IllegalStateException.class, registry::build).getMessage());

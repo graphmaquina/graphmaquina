@@ -1,6 +1,10 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
+import static io.github.graphmaquina.fixtures.DocParts.KEEPS_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.PEEKS_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.READS_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
@@ -25,6 +29,7 @@ import io.github.graphmaquina.error.UnhandledFailureException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -55,17 +60,17 @@ class DiagnosticsTest {
      */
     @Test
     void aReentrantCallFromAGuardIsNotToldToCascade() {
-        Doc other = new Doc("2", DRAFT);
+        Doc other = new Doc(2, DRAFT);
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard("Peeks", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(PEEKS_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             self.get().execute(other, DISCARD);
                             return GuardResult.pass();
                         })));
         self.set(machine);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> machine.execute(new Doc(1, DRAFT), SUBMIT));
         ReentrantTransitionException reentrant = assertInstanceOf(ReentrantTransitionException.class, error.getCause());
         assertEquals("execute/reevaluate/advance/choose/eligibility on Doc/DocStatus from within a transition, an"
                 + " eligibility check, a watch evaluation or an observer callback already in progress on this thread: a"
@@ -80,11 +85,11 @@ class DiagnosticsTest {
     /** A guard's check of its own entity is told that the entity is held, and which entities are. */
     @Test
     void aGuardsCheckOfAHeldEntityIsToldThatItIsHeld() {
-        Doc root = new Doc("1", DRAFT);
+        Doc root = new Doc(1, DRAFT);
         List<String> messages = new ArrayList<>();
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         self.set(standalone(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard("Checks", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(new GuardName("Checks"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     messages.add(assertThrows(ReentrantTransitionException.class,
                             () -> self.get().eligibility(root, DISCARD)).getMessage());
                     return GuardResult.pass();
@@ -99,13 +104,13 @@ class DiagnosticsTest {
     /** The guard of a check nested in the root's guard reads the root through its view, and is told why not. */
     @Test
     void aNestedChecksReadOfAHeldEntityIsToldThatItIsHeld() {
-        Doc root = new Doc("1", DRAFT);
+        Doc root = new Doc(1, DRAFT);
         List<String> messages = new ArrayList<>();
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         self.set(standalone(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard("Reads", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(READS_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     if (ctx.entity() == root) {
-                        self.get().eligibility(new Doc("2", DRAFT), SUBMIT);
+                        self.get().eligibility(new Doc(2, DRAFT), SUBMIT);
                     } else {
                         messages.add(assertThrows(ReentrantTransitionException.class,
                                 () -> ctx.peer(DOCS).stateOf(root)).getMessage());
@@ -125,27 +130,27 @@ class DiagnosticsTest {
      */
     @Test
     void aNestedChecksCascadeThroughAKeptContextIsToldWhyNot() {
-        Doc step = new Doc("2", DRAFT);
-        Doc other = new Doc("3", DRAFT);
+        Doc step = new Doc(2, DRAFT);
+        Doc other = new Doc(3, DRAFT);
         List<String> messages = new ArrayList<>();
         AtomicReference<TransitionContext<Doc, DocStatus, DocTransition>> kept = new AtomicReference<>();
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         self.set(standalone(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard("Moves", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(new GuardName("Moves"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     if (ctx.entity() == step) {
                         self.get().eligibility(other, SUBMIT);
                     } else if (ctx.entity() == other) {
                         messages.add(assertThrows(ReentrantTransitionException.class,
-                                () -> kept.get().cascade(DOCS, new Doc("4", DRAFT), SUBMIT)).getMessage());
+                                () -> kept.get().cascade(DOCS, new Doc(4, DRAFT), SUBMIT)).getMessage());
                     }
                     return GuardResult.pass();
                 }), (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                .action("keeps", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .action(KEEPS_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     kept.set(ctx);
                     ctx.cascade(DOCS, step, SUBMIT);
                     return ActionOutcome.ok();
                 }))));
-        assertInstanceOf(Outcome.Applied.class, self.get().execute(new Doc("1", DRAFT), DISCARD));
+        assertInstanceOf(Outcome.Applied.class, self.get().execute(new Doc(1, DRAFT), DISCARD));
         assertEquals(List.of("a cascade through a retained action context of Doc/DocStatus, in the scope of a check"
                 + " that a guard started: a nested check cannot move an entity of the call it is nested in"), messages);
     }
@@ -161,7 +166,7 @@ class DiagnosticsTest {
         CountDownLatch release = new CountDownLatch(1);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             inside.countDown();
                             try {
                                 release.await(10, TimeUnit.SECONDS);
@@ -170,7 +175,7 @@ class DiagnosticsTest {
                             }
                             return ActionOutcome.ok();
                         })));
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         try (ExecutorService other = Executors.newSingleThreadExecutor()) {
             Future<Outcome<Doc, DocStatus, DocTransition>> first = other.submit(() -> machine.execute(doc, SUBMIT));
             inside.await(10, TimeUnit.SECONDS);
@@ -193,22 +198,22 @@ class DiagnosticsTest {
         IllegalStateException anonymous = new IllegalStateException() { };
         StateMachine<Doc, DocStatus, DocTransition> routed = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw anonymous;
                         })
                         .failsOn(IllegalStateException.class).onFailure(DISCARD)));
         Outcome.Failed<?, ?, ?> failed = assertInstanceOf(Outcome.Failed.class,
-                routed.execute(new Doc("1", DRAFT), SUBMIT));
+                routed.execute(new Doc(1, DRAFT), SUBMIT));
         assertEquals(anonymous.getClass().getName(), failed.reason());
 
         StateMachine<Doc, DocStatus, DocTransition> unrouted = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw anonymous;
                         })
                         .failsOn(IllegalStateException.class)));
         UnhandledFailureException unhandled = assertThrows(UnhandledFailureException.class,
-                () -> unrouted.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> unrouted.execute(new Doc(1, DRAFT), SUBMIT));
         assertEquals(anonymous.getClass().getName(), unhandled.reason());
     }
 }

@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +39,7 @@ class AnnotatedBinaryTypesTest {
 
     @Test
     void buildsAHostThatInheritsAnAnnotatedPrimitiveReturn() {
-        Path library = PublishedJars.classes(Map.of("lib.Mark", MARK, "lib.Watches", """
+        Path library = PublishedJars.classes(Map.of(new TypeName("lib.Mark"), MARK, new TypeName("lib.Watches"), """
                 package lib;
                 import io.github.graphmaquina.annotation.GraphCondition;
                 import io.github.graphmaquina.api.PeerView;
@@ -49,8 +50,8 @@ class AnnotatedBinaryTypesTest {
                     }
                 }
                 """), List.of());
-        Map<String, String> sources = TypedFixtures.watching();
-        sources.put("fx.DocActions", HOST);
+        Map<TypeName, String> sources = TypedFixtures.watching();
+        sources.put(FxTypes.DOC_ACTIONS, HOST);
 
         Compilation.Result result = Compilation.compileTyped(sources, List.of(library));
 

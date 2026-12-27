@@ -26,6 +26,8 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 
@@ -44,11 +46,11 @@ public final class ProgrammaticTickets {
                 .statePolicy(TicketState.REVIEW, "approve, reject or decline the ticket")
                 .reject(TicketState.OPEN, TicketTransition.APPROVE, "approval requires review")
                 .transition(TicketTransition.SUBMIT, TicketState.OPEN, TicketState.REVIEW)
-                    .guard("hasTitle", ctx -> ctx.entity().getTitle().isBlank()
+                    .guard(new GuardName("hasTitle"), ctx -> ctx.entity().getTitle().isBlank()
                             ? GuardResult.reject("a ticket needs a title") : GuardResult.pass())
                     .endTransition()
                 .transition(TicketTransition.APPROVE, TicketState.REVIEW, TicketState.DONE)
-                    .action("approve", ctx -> ctx.entity().isAccepted()
+                    .action(new ActionName("approve"), ctx -> ctx.entity().isAccepted()
                             ? ActionOutcome.ok() : ActionOutcome.failed("approval declined"))
                     // a failed approval takes DECLINE, from REVIEW to FAILED
                     .onFailure(TicketTransition.DECLINE)
@@ -120,8 +122,9 @@ and `reject` word the answers a node gives. A state has exactly the edges you de
 
 A guard or an action is named by the name given or, without one, by the simple name of its class. A lambda, a method
 reference or an anonymous class has no such name, so it needs the overload that takes one: `build()` reports `SG106`
-without it, and `SG107` for a blank name. You give a name as text, and whatever reports it later answers its type,
-`GuardName`, `ActionName`, `HookName` or `ConditionName`, whose `value()` is that text. `build()` refuses a second guard
+without it. A name has the type of what it names, `GuardName`, `ActionName`, `HookName` or `ConditionName`, so an action's
+name given to a guard does not compile; each is built from its text, as in `new ActionName("approve")`, and refuses a
+blank one with `IllegalArgumentException`. `build()` refuses a second guard
 of one name on an edge with `SG105`, as it refuses the same guard declared twice. An edge left open, or one that
 declares more than one action, `onFailure` or `timeout`, or a second `automatic()`, `gate()` or `external()`, fails
 `build()` with `SG507`; a missing or repeated `initial` is `SG201`. A null argument is refused at once with a

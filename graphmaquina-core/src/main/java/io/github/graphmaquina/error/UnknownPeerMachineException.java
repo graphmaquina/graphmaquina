@@ -18,7 +18,7 @@ public final class UnknownPeerMachineException extends StateMachineException {
     private final Set<MachineKey<?, ?, ?>> registered;
 
     public UnknownPeerMachineException(MachineKey<?, ?, ?> requested, Collection<MachineKey<?, ?, ?>> registered) {
-        super(Messages.NO_MACHINE_PREFIX + Objects.requireNonNull(requested, "requested")
+        super(Messages.describeNoMachine(Objects.requireNonNull(requested, "requested"))
                 + "; registered: " + Objects.requireNonNull(registered, "registered"));
         this.requested = requested;
         this.registered = Set.copyOf(registered);

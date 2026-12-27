@@ -3,11 +3,14 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -17,6 +20,21 @@ import org.junit.jupiter.api.Test;
  * and the first one too when the host of both waits for a type generated beside the text.
  */
 class LaterRoundMembersTest {
+
+    private static final SimpleName DOC = new SimpleName("Doc");
+    private static final SimpleName PAGE = new SimpleName("Page");
+
+    /** The hook the edge of a machine names, by the element that names it. */
+    @RequiredArgsConstructor
+    private enum EdgeHook {
+
+        NONE(""),
+        NOTIFIED_OF_PAGE_NOTICES(", afterCommit = PageNoticesRefs.Notified.class"),
+        NOTIFIED_OF_HOOKS(", afterCommit = HooksRefs.Notified.class"),
+        CLOSED_OF_HOOKS(", afterCommit = HooksRefs.Closed.class");
+
+        private final String element;
+    }
 
     private static final String TEXTS = """
             package fx;
@@ -29,8 +47,8 @@ class LaterRoundMembersTest {
     /** The accessors of the state of {@code Pages} are those of a generic base of the entity both machines share. */
     @Test
     void readsTheAccessorsOfAGenericBaseInTheRoundOfTheMachine() {
-        Map<String, String> sources = machines("Doc", "", "");
-        sources.put("fx.Paged", """
+        Map<TypeName, String> sources = machines(DOC, EdgeHook.NONE, EdgeHook.NONE);
+        sources.put(new TypeName("fx.Paged"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public abstract class Paged<S extends Enum<S>> {
@@ -38,7 +56,7 @@ class LaterRoundMembersTest {
                     public abstract void setPageStatus(S value);
                 }
                 """);
-        sources.put("fx.Doc", """
+        sources.put(FxTypes.DOC, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphBindings;
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -54,28 +72,28 @@ class LaterRoundMembersTest {
         Compilation.Result result = compile(sources, Map.of());
 
         assertTrue(result.success(), result.describe());
-        assertTrue(result.hasGenerated("fx.PagesRuntime"), result.describe());
+        assertTrue(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
     }
 
     /** The hook of {@code Pages} has its role from a contract that an interface declares over its own variable. */
     @Test
     void findsTheContractOfAnInheritedHookInTheRoundOfTheMachine() {
-        Map<String, String> sources = machines("Page", "", ", afterCommit = PageNoticesRefs.Notified.class");
+        Map<TypeName, String> sources = machines(PAGE, EdgeHook.NONE, EdgeHook.NOTIFIED_OF_PAGE_NOTICES);
         putEntities(sources);
-        sources.put("fx.Notices", """
+        sources.put(FxTypes.NOTICES, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public interface Notices<T> {
                     @GraphHook void notified(T subject);
                 }
                 """);
-        sources.put("fx.BaseNotices", """
+        sources.put(new TypeName("fx.BaseNotices"), """
                 package fx;
                 public abstract class BaseNotices<T> implements Notices<T> {
                     @Override public void notified(T subject) { }
                 }
                 """);
-        sources.put("fx.PageNotices", """
+        sources.put(new TypeName("fx.PageNotices"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphBindings;
                 @GraphBindings
@@ -85,7 +103,7 @@ class LaterRoundMembersTest {
         Compilation.Result result = compile(sources, Map.of());
 
         assertTrue(result.success(), result.describe());
-        assertTrue(result.hasGenerated("fx.PagesRuntime"), result.describe());
+        assertTrue(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
     }
 
     /**
@@ -94,11 +112,11 @@ class LaterRoundMembersTest {
      */
     @Test
     void judgesAHookByTheParameterTypeTheRoundOfTheMachineKnows() {
-        String hook = ", afterCommit = HooksRefs.Notified.class";
-        Map<String, String> sources = machines("Page", hook, hook);
+        Map<TypeName, String> sources = machines(PAGE, EdgeHook.NOTIFIED_OF_HOOKS, EdgeHook.NOTIFIED_OF_HOOKS);
         putEntities(sources);
-        sources.put("fx.Doc", sources.get("fx.Doc").replace("class Doc ", "class Doc implements fx.gen.Noticed "));
-        sources.put("fx.Hooks", """
+        sources.put(FxTypes.DOC, sources.get(FxTypes.DOC)
+                .replace("class Doc ", "class Doc implements fx.gen.Noticed "));
+        sources.put(FxTypes.HOOKS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public final class Hooks {
@@ -107,7 +125,7 @@ class LaterRoundMembersTest {
                 """);
 
         Compilation.Result result = compile(sources,
-                Map.of("fx.gen.Noticed", "package fx.gen;\npublic interface Noticed { }\n"));
+                Map.of(new TypeName("fx.gen.Noticed"), "package fx.gen;\npublic interface Noticed { }\n"));
 
         assertTrue(result.errors().contains("[" + DiagnosticCode.SG505 + "] no exported hook named notified on"
                 + " fx.Hooks has the signature this machine needs; expected void notified(Page) or void notified(Page,"
@@ -120,10 +138,9 @@ class LaterRoundMembersTest {
      */
     @Test
     void readsWhatAHookThrowsInTheRoundOfTheMachine() {
-        Map<String, String> sources = machines("Page", ", afterCommit = HooksRefs.Closed.class",
-                ", afterCommit = HooksRefs.Notified.class");
+        Map<TypeName, String> sources = machines(PAGE, EdgeHook.CLOSED_OF_HOOKS, EdgeHook.NOTIFIED_OF_HOOKS);
         putEntities(sources);
-        sources.put("fx.Hooks", """
+        sources.put(FxTypes.HOOKS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public final class Hooks {
@@ -133,11 +150,11 @@ class LaterRoundMembersTest {
                 """);
 
         Compilation.Result result = compile(sources,
-                Map.of("fx.gen.Unsent", "package fx.gen;\npublic class Unsent extends Exception { }\n"));
+                Map.of(new TypeName("fx.gen.Unsent"), "package fx.gen;\npublic class Unsent extends Exception { }\n"));
 
         assertTrue(result.success(), result.describe());
-        assertTrue(result.generated("fx.DocsRuntime").contains("catch (Throwable "), result.describe());
-        assertTrue(result.generated("fx.PagesRuntime").contains("catch (Exception "), result.describe());
+        assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains("catch (Throwable "), result.describe());
+        assertTrue(result.generated(FxTypes.PAGES_RUNTIME).contains("catch (Exception "), result.describe());
     }
 
     /**
@@ -147,12 +164,12 @@ class LaterRoundMembersTest {
      */
     @Test
     void keepsAConditionSelectedBesideAnOverloadTheRoundOfTheMachineBrings() throws Exception {
-        Map<String, String> sources = TypedFixtures.watching();
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("@DocsGraph.Definition",
+        Map<TypeName, String> sources = TypedFixtures.watching();
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("@DocsGraph.Definition",
                 "@DocsGraph.Reject(from = DRAFT, transition = PUBLISH, reason = Texts.OPEN)\n@DocsGraph.Definition"));
-        sources.put("fx.Pages", sources.get("fx.Pages").replace("to = DONE)",
+        sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES).replace("to = DONE)",
                 "to = DONE, afterCommit = DocActionsRefs.Finished.class)"));
-        sources.put("fx.DocActions", """
+        sources.put(FxTypes.DOC_ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.*;
                 import io.github.graphmaquina.api.*;
@@ -169,59 +186,32 @@ class LaterRoundMembersTest {
                     }
                 }
                 """);
-        putScenario(sources);
+        sources.put(FxTypes.SCENARIO, Fixtures.WATCH_SCENARIO);
 
-        Compilation.Result result = compile(sources, Map.of("fx.gen.Overloads", """
-                package fx.gen;
-                import fx.*;
-                public class Overloads {
-                    public String selected = "none";
-                    public boolean ready(Doc doc, java.util.Collection<? extends Page> pages,
-                            io.github.graphmaquina.api.PeerView<Page, PageStatus, PageTransition> view) {
-                        selected = "the overload";
-                        return true;
-                    }
-                }
-                """));
+        Compilation.Result result = compile(sources, Map.of(FxTypes.OVERLOADS, Fixtures.OVERLOADS));
 
         assertTrue(result.success(), result.describe());
-        assertEquals("the condition", result.load("fx.Scenario").getMethod("run").invoke(null));
-    }
-
-    /** A run that submits a document with one open page and reads which method its host says the watch called. */
-    private static void putScenario(Map<String, String> sources) {
-        sources.put("fx.Scenario", """
-                package fx;
-                public final class Scenario {
-                    public static String run() {
-                        DocActions actions = new DocActions();
-                        Library library = LibraryRuntime.builder(actions).build();
-                        Doc doc = new Doc("doc");
-                        new Page("page", doc);
-                        library.docs().submit(doc);
-                        library.docs().reevaluate(doc);
-                        return actions.selected;
-                    }
-                }
-                """);
+        assertEquals("the condition", result.run(FxTypes.SCENARIO));
     }
 
     /**
      * {@code Docs} over {@code Doc} and {@code Pages} over {@code entity}, with the enums of both. The edge of each
-     * ends with {@code docs} or {@code pages}, and only the policy of {@code Pages} names a text of a later round.
+     * names the hook {@code docs} or {@code pages}, and only the policy of {@code Pages} names a text of a later round.
      */
-    private static Map<String, String> machines(String entity, String docs, String pages) {
-        Map<String, String> sources = new LinkedHashMap<>();
-        putMachine(sources, "Doc", "Doc", docs, "\"a doc is finished\"");
-        putMachine(sources, "Page", entity, pages, "Texts.OPEN");
+    private static Map<TypeName, String> machines(SimpleName entity, EdgeHook docs, EdgeHook pages) {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        putMachine(sources, DOC, DOC, docs, "\"a doc is finished\"");
+        putMachine(sources, PAGE, entity, pages, "Texts.OPEN");
         return sources;
     }
 
-    private static void putMachine(Map<String, String> sources, String name, String entity, String edge,
-            String policy) {
-        sources.put("fx." + name + "Status", "package fx;\npublic enum " + name + "Status { OPEN, DONE }\n");
-        sources.put("fx." + name + "Id", "package fx;\npublic enum " + name + "Id { FINISH }\n");
-        sources.put("fx." + name + "s", """
+    private static void putMachine(Map<TypeName, String> sources, SimpleName name, SimpleName entity,
+            EdgeHook hook, String policy) {
+        TypeName states = Fixtures.FX.type(new SimpleName(name + "Status"));
+        TypeName transitions = Fixtures.FX.type(new SimpleName(name + "Id"));
+        sources.put(states, EnumSources.states(states, List.of(SmallMachine.OPEN, SmallMachine.DONE)));
+        sources.put(transitions, EnumSources.transitions(transitions, List.of(SmallMachine.FINISH)));
+        sources.put(Fixtures.FX.type(new SimpleName(name + "s")), """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -234,13 +224,13 @@ class LaterRoundMembersTest {
                     @%1$ssGraph.Transition(id = %1$sId.FINISH, from = %1$sStatus.OPEN, to = %1$sStatus.DONE%4$s)
                     Outcome<%2$s, %1$sStatus, %1$sId> finish(%2$s entity);
                 }
-                """.formatted(name, entity, policy, edge));
+                """.formatted(name, entity, policy, hook.element));
     }
 
     /** The entities {@code Doc} and {@code Page}, each with the state of its own machine. */
-    private static void putEntities(Map<String, String> sources) {
-        for (String entity : List.of("Doc", "Page")) {
-            sources.put("fx." + entity, """
+    private static void putEntities(Map<TypeName, String> sources) {
+        for (SimpleName entity : List.of(DOC, PAGE)) {
+            sources.put(Fixtures.FX.type(entity), """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphProperty;
                     public final class %1$s {
@@ -249,16 +239,16 @@ class LaterRoundMembersTest {
                         public %1$sStatus %2$sStatus() { return %2$sStatus; }
                         public void %2$sStatus(%1$sStatus value) { %2$sStatus = value; }
                     }
-                    """.formatted(entity, entity.toLowerCase(Locale.ROOT)));
+                    """.formatted(entity, entity.value().toLowerCase(Locale.ROOT)));
         }
     }
 
     /** Compiles {@code sources} with a processor that generates {@code Texts} and {@code generated} in round one. */
-    private static Compilation.Result compile(Map<String, String> sources, Map<String, String> generated) {
-        Map<String, String> all = new LinkedHashMap<>(generated);
-        all.put("fx.Texts", TEXTS);
+    private static Compilation.Result compile(Map<TypeName, String> sources, Map<TypeName, String> generated) {
+        Map<TypeName, String> all = new LinkedHashMap<>(generated);
+        all.put(FxTypes.TEXTS, TEXTS);
         AnotherProcessor.generates(all);
-        return Compilation.compilePrepared(Compilation.prepare(sources), List.of("-processor",
-                StateGraphProcessor.class.getName() + "," + AnotherProcessor.class.getName()));
+        return Compilation.compilePrepared(Compilation.prepare(sources),
+                Compilation.processors(StateGraphProcessor.class, AnotherProcessor.class));
     }
 }

@@ -3,7 +3,7 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
 import static io.github.graphmaquina.fixtures.Billing.RISKS;
-import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -23,6 +23,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Order;
+import io.github.graphmaquina.fixtures.OrderReasons;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import java.util.List;
@@ -43,9 +44,9 @@ class SubmachineRegistryTest {
         return StateGraph.define(ORDERS)
                 .initial(OrderStatus.NEW).terminal(OrderStatus.SHIPPED).terminal(OrderStatus.CANCELLED)
                 .allowsCycle(OrderStatus.PAYMENT_DECLINED)
-                .statePolicy(OrderStatus.NEW, "an order is charged, declined or cancelled")
-                .statePolicy(OrderStatus.PAID, "a paid order ships")
-                .statePolicy(OrderStatus.PAYMENT_DECLINED, "a declined order is retried or cancelled")
+                .statePolicy(OrderStatus.NEW, OrderReasons.NEW_CHARGED)
+                .statePolicy(OrderStatus.PAID, OrderReasons.PAID_SHIPS)
+                .statePolicy(OrderStatus.PAYMENT_DECLINED, OrderReasons.DECLINED_RETRIED)
                 .transition(OrderTransition.CHARGE, OrderStatus.NEW, OrderStatus.PAID).endTransition()
                 .transition(OrderTransition.DECLINE, OrderStatus.NEW, OrderStatus.PAYMENT_DECLINED).endTransition()
                 .transition(OrderTransition.CANCEL, OrderStatus.NEW, OrderStatus.CANCELLED).endTransition()
@@ -114,10 +115,7 @@ class SubmachineRegistryTest {
 
     @Test
     void aMachineWithoutBindingsHoldsNone() {
-        GraphDefinition<Doc, DocStatus, DocTransition> docs = StateGraph.define(DOCS)
-                .initial(DocStatus.DRAFT).terminal(DocStatus.ARCHIVED)
-                .statePolicy(DocStatus.DRAFT, "x").statePolicy(DocStatus.REVIEW, "x")
-                .statePolicy(DocStatus.PUBLISHED, "x")
+        GraphDefinition<Doc, DocStatus, DocTransition> docs = docStates()
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).endTransition()
                 .transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED).endTransition()
                 .transition(DocTransition.ARCHIVE, DocStatus.PUBLISHED, DocStatus.ARCHIVED).endTransition()

@@ -13,6 +13,11 @@ import org.junit.jupiter.api.Assumptions;
  */
 public final class SymbolicLinks {
 
+    /** The name of a link, in the directory that holds it. */
+    public static final Path LINK = Path.of("link");
+    /** The name of what a link points at, in the directory that holds both. */
+    static final Path TARGET = Path.of("target");
+
     /** Why no symbolic link can be created here, empty when one can; {@code null} until {@link #refusal()} probes. */
     private static Optional<String> refusal;
 
@@ -35,6 +40,14 @@ public final class SymbolicLinks {
     }
 
     /**
+     * Creates, in the package {@code fx} of the source root {@code root}, a link back to that root, under the
+     * conditions of {@link #create}.
+     */
+    public static void createLoop(Path root) throws IOException {
+        create(root.resolve("fx/again"), root);
+    }
+
+    /**
      * Why a symbolic link cannot be created here, empty when it can. The probe creates one in a new temporary
      * directory, where no file is in its way and its directory exists, so an {@code UnsupportedOperationException}
      * or a {@code FileSystemException} there is taken to mean that links cannot be created at all.
@@ -42,9 +55,9 @@ public final class SymbolicLinks {
     private static synchronized Optional<String> refusal() throws IOException {
         if (refusal == null) {
             Path probe = Files.createTempDirectory("symbolic-links");
-            Path link = probe.resolve("link");
+            Path link = probe.resolve(LINK);
             try {
-                Files.createSymbolicLink(link, probe.resolve("target"));
+                Files.createSymbolicLink(link, probe.resolve(TARGET));
                 refusal = Optional.empty();
             } catch (UnsupportedOperationException | FileSystemException unsupported) {
                 refusal = Optional.of(unsupported.toString());

@@ -1,5 +1,6 @@
 package consumer;
 
+import static consumer.SnapshotChanges.HEADER;
 import static io.github.graphmaquina.test.fixtures.TicketGraphFixture.Id.APPROVE;
 import static io.github.graphmaquina.test.fixtures.TicketGraphFixture.Id.SUBMIT;
 import static io.github.graphmaquina.test.fixtures.TicketGraphFixture.State.OPEN;
@@ -9,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.test.GraphAssertions;
+import io.github.graphmaquina.test.fixtures.Policy;
 import io.github.graphmaquina.test.fixtures.TicketGraphFixture;
 import io.github.graphmaquina.test.fixtures.TicketGraphFixture.Id;
 import io.github.graphmaquina.test.fixtures.TicketGraphFixture.State;
@@ -29,14 +31,14 @@ class GraphContractTest {
         GraphDefinition<Ticket, State, Id> graph = TicketGraphFixture.builder().build();
         GraphAssertions.assertThat(graph).hasNoTransition(OPEN, APPROVE)
                 .hasTransitionsExactly(OPEN, SUBMIT).transition(OPEN, SUBMIT).hasTarget(REVIEW);
-        GraphAssertions.assertThat(graph).policy(OPEN).hasDefaultReason("submit first");
+        GraphAssertions.assertThat(graph).policy(OPEN).hasDefaultReason(Policy.SUBMIT_FIRST.text());
     }
 
     @Test
     void theSnapshotCarriesItsFormatAndEdges() {
         GraphSnapshot snapshot = GraphSnapshot.capture(TicketGraphFixture.builder().build());
-        assertTrue(snapshot.serialize().startsWith("graphmaquina-snapshot-v1\n"));
-        assertEquals("REVIEW", snapshot.fieldTexts().get(new SnapshotPath("/transitions/OPEN/SUBMIT/to")));
+        assertTrue(snapshot.serialize().startsWith(HEADER));
+        assertEquals(REVIEW.name(), snapshot.fieldTexts().get(new SnapshotPath("/transitions/OPEN/SUBMIT/to")));
         assertEquals(snapshot.fieldTexts(), GraphSnapshot.parse(snapshot.serialize()).fieldTexts());
     }
 }

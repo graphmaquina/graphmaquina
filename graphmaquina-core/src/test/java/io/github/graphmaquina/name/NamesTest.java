@@ -1,11 +1,13 @@
 package io.github.graphmaquina.name;
 
+import static io.github.graphmaquina.fixtures.Letters.A;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /** What the names promise: the text alone in {@code toString()}, the order of states, and what each refuses. */
@@ -20,6 +22,7 @@ class NamesTest {
         }
     }
 
+    private static final String TEXT = "pay now";
     private static final List<Function<String, ? extends CallbackName>> CALLBACKS =
             List.of(ActionName::new, GuardName::new, HookName::new, ConditionName::new);
     private static final List<Function<String, ?>> OTHERS =
@@ -28,25 +31,27 @@ class NamesTest {
     @Test
     void everyNamePrintsItsTextAlone() {
         for (Function<String, ? extends CallbackName> named : CALLBACKS) {
-            assertEquals("pay now", named.apply("pay now").toString());
-            assertEquals("pay now", named.apply("pay now").value());
+            assertEquals(TEXT, named.apply(TEXT).toString());
+            assertEquals(TEXT, named.apply(TEXT).value());
         }
         for (Function<String, ?> named : OTHERS) {
-            assertEquals("pay now", named.apply("pay now").toString());
+            assertEquals(TEXT, named.apply(TEXT).toString());
         }
     }
 
     @Test
     void aNameOfOneKindNeverEqualsOneOfAnother() {
-        assertEquals(new GuardName("paid"), new GuardName("paid"));
-        assertNotEquals(new GuardName("paid"), new ActionName("paid"));
+        String callback = "paid";
+        assertEquals(new GuardName(callback), new GuardName(callback));
+        assertNotEquals(new GuardName(callback), new ActionName(callback));
         assertNotEquals(new StateName("PAID"), new TransitionName("PAID"));
     }
 
     @Test
     void statesFollowTheOrderOfTheirNames() {
-        assertEquals(List.of(new StateName("A"), new StateName("B10"), new StateName("B2")),
-                List.of(new StateName("B2"), new StateName("A"), new StateName("B10")).stream().sorted().toList());
+        StateName b2 = new StateName("B2");
+        StateName b10 = new StateName("B10");
+        assertEquals(List.of(A, b10, b2), Stream.of(b2, A, b10).sorted().toList());
     }
 
     @Test

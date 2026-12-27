@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.io.Writer;
@@ -20,15 +21,15 @@ import javax.lang.model.element.TypeElement;
  */
 public final class AnotherProcessor extends AbstractProcessor {
 
-    private static final Map<String, String> SOURCES = new LinkedHashMap<>();
-    private static final Map<String, String> AWAITED = new LinkedHashMap<>();
+    private static final Map<TypeName, String> SOURCES = new LinkedHashMap<>();
+    private static final Map<TypeName, TypeName> AWAITED = new LinkedHashMap<>();
 
     private static int rounds;
 
-    private final Set<String> written = new HashSet<>();
+    private final Set<TypeName> written = new HashSet<>();
 
-    /** The sources, by qualified name, that the next compilation generates in its first round. */
-    static void generates(Map<String, String> sources) {
+    /** The sources, by the type each declares, that the next compilation generates in its first round. */
+    static void generates(Map<TypeName, String> sources) {
         SOURCES.clear();
         SOURCES.putAll(sources);
         AWAITED.clear();
@@ -36,9 +37,9 @@ public final class AnotherProcessor extends AbstractProcessor {
     }
 
     /** One more source, which the next compilation generates in the first round that has the type {@code awaited}. */
-    static void generatesAfter(String awaited, String name, String source) {
-        SOURCES.put(name, source);
-        AWAITED.put(name, awaited);
+    static void generatesAfter(TypeName awaited, TypeName type, String source) {
+        SOURCES.put(type, source);
+        AWAITED.put(type, awaited);
     }
 
     /** How many rounds javac has run since a test last handed over the sources to generate. */
@@ -59,17 +60,18 @@ public final class AnotherProcessor extends AbstractProcessor {
     @Override
     public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment round) {
         rounds++;
-        for (Map.Entry<String, String> source : SOURCES.entrySet()) {
-            String awaited = AWAITED.getOrDefault(source.getKey(), "java.lang.Object");
-            if (processingEnv.getElementUtils().getTypeElement(awaited) != null && written.add(source.getKey())) {
+        for (Map.Entry<TypeName, String> source : SOURCES.entrySet()) {
+            TypeName awaited = AWAITED.getOrDefault(source.getKey(), TypeName.of(Object.class));
+            if (processingEnv.getElementUtils().getTypeElement(awaited.value()) != null
+                    && written.add(source.getKey())) {
                 write(source.getKey(), source.getValue());
             }
         }
         return false;
     }
 
-    private void write(String name, String source) {
-        try (Writer writer = processingEnv.getFiler().createSourceFile(name).openWriter()) {
+    private void write(TypeName type, String source) {
+        try (Writer writer = processingEnv.getFiler().createSourceFile(type.value()).openWriter()) {
             writer.write(source);
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);

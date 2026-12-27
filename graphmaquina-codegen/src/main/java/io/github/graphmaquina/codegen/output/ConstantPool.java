@@ -4,6 +4,7 @@ import io.github.graphmaquina.codegen.name.BinaryName;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Locale;
 
 /**
  * The constant pool of one class file, kept only as far as this reader needs it: the UTF-8 entries and,
@@ -33,6 +34,16 @@ record ConstantPool(String[] texts, int[] classNameIndex) {
     private static final int MODULE = 19;
     private static final int PACKAGE = 20;
 
+    /** What the entry an index refers to must be, printed as the refusal of any other words it. */
+    private enum Expected {
+        STRING, CLASS;
+
+        @Override
+        public String toString() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
     /** Reads the pool, honouring that a {@code Long} or a {@code Double} takes two of its slots. */
     static ConstantPool read(DataInputStream data, Path file) throws IOException {
         int count = data.readUnsignedShort();
@@ -61,7 +72,7 @@ record ConstantPool(String[] texts, int[] classNameIndex) {
     /** The UTF-8 entry at {@code index}. */
     String text(int index, Path file) throws IOException {
         if (index <= 0 || index >= texts.length || texts[index] == null) {
-            throw new IOException("constant pool entry " + index + " is not a string in " + file);
+            throw unexpected(index, Expected.STRING, file);
         }
         return texts[index];
     }
@@ -72,8 +83,12 @@ record ConstantPool(String[] texts, int[] classNameIndex) {
      */
     BinaryName className(int index, Path file) throws IOException {
         if (index <= 0 || index >= classNameIndex.length || classNameIndex[index] == 0) {
-            throw new IOException("constant pool entry " + index + " is not a class in " + file);
+            throw unexpected(index, Expected.CLASS, file);
         }
         return new BinaryName(text(classNameIndex[index], file).replace('/', '.'));
+    }
+
+    private static IOException unexpected(int index, Expected expected, Path file) {
+        return new IOException("constant pool entry " + index + " is not a " + expected + " in " + file);
     }
 }

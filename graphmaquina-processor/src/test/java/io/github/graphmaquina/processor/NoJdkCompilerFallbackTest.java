@@ -5,10 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.GenerationRequest;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.output.CompilationOutputs;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import java.io.File;
-import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -18,7 +17,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 import javax.annotation.processing.Processor;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
@@ -35,14 +33,6 @@ import org.junit.jupiter.api.Test;
  * through Messager at the value and generate companions.
  */
 class NoJdkCompilerFallbackTest {
-
-    private static final String FORBIDDEN_RULE = """
-            @TicketsGraph.Transition(id = PUBLISH, from = READY, to = PUBLISHED,
-                action = TicketActionsRefs.Publish.class,
-                recoveries = @TicketsGraph.Recovery(kind = PublicationFailures.Unavailable.class,
-                    transition = SCHEDULE_RETRY, failsOn = RuntimeException.class))
-            Outcome<Ticket, TicketState, TicketChange> publish(Ticket ticket);
-            """;
 
     /** Loads everything but the platform from the test classpath first, and refuses every com.sun.source class. */
     private static final class RefusingLoader extends URLClassLoader {
@@ -94,16 +84,15 @@ class NoJdkCompilerFallbackTest {
     @Test
     void theProcessorWorksWhenComSunSourceCannotBeLoaded() throws Exception {
         try (RefusingLoader loader = loader()) {
-            Map<String, String> forbidden = RecoveryFixtures.sources(FORBIDDEN_RULE);
+            Map<TypeName, String> forbidden = RecoveryFixtures.sources(RecoveryFixtures.FORBIDDEN_RULE);
             Compilation.Prepared prepared = Compilation.prepare(forbidden);
             DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
             assertFalse(run(prepared, loader, diagnostics), diagnostics.getDiagnostics().toString());
-            String literal = "RuntimeException.class";
-            long start = forbidden.get("fx.Tickets").indexOf(literal);
+            String literal = RecoveryFixtures.FORBIDDEN_TYPE;
+            long start = forbidden.get(FxTypes.TICKETS).indexOf(literal);
             List<Diagnostic<? extends JavaFileObject>> sg302 = diagnostics.getDiagnostics().stream()
                     .filter((Diagnostic<? extends JavaFileObject> candidate) ->
-                            candidate.getKind() == Diagnostic.Kind.ERROR
-                                    && candidate.getMessage(null).startsWith("[" + DiagnosticCode.SG302 + "]"))
+                            Compilation.isError(candidate, DiagnosticCode.SG302))
                     .toList();
             assertEquals(1, sg302.size(), diagnostics.getDiagnostics().toString());
             assertEquals(start, sg302.get(0).getStartPosition());
@@ -112,17 +101,16 @@ class NoJdkCompilerFallbackTest {
             Compilation.Prepared valid = Compilation.prepare(RecoveryFixtures.example());
             DiagnosticCollector<JavaFileObject> validDiagnostics = new DiagnosticCollector<>();
             assertTrue(run(valid, loader, validDiagnostics), validDiagnostics.getDiagnostics().toString());
-            assertTrue(Files.exists(valid.request().processorSourcesOutput().resolve("fx/TicketsRuntime.java")));
+            assertTrue(Files.exists(Compilation.sourceFile(valid.request().processorSourcesOutput(),
+                    FxTypes.TICKETS_RUNTIME)));
             assertTrue(loader.refused.contains("com.sun.source.util.Trees"), loader.refused.toString());
         }
     }
 
     private static RefusingLoader loader() throws MalformedURLException {
         List<URL> urls = new ArrayList<>();
-        for (String entry : System.getProperty("java.class.path").split(File.pathSeparator)) {
-            if (!entry.isEmpty()) {
-                urls.add(Path.of(entry).toUri().toURL());
-            }
+        for (Path entry : Compilation.classpath()) {
+            urls.add(entry.toUri().toURL());
         }
         return new RefusingLoader(urls.toArray(new URL[0]));
     }
@@ -131,16 +119,13 @@ class NoJdkCompilerFallbackTest {
             DiagnosticCollector<JavaFileObject> diagnostics) throws Exception {
         GenerationRequest request = prepared.request();
         CompilationOutputs.prepare(request);
-        List<Path> files = new ArrayList<>(javaFiles(request.sources().get(0)));
-        files.addAll(javaFiles(request.sourcesOutput()));
-        List<String> entries = new ArrayList<>();
-        for (Path entry : request.classpath()) {
-            entries.add(entry.toString());
-        }
-        List<String> options = List.of("-classpath", String.join(File.pathSeparator, entries),
-                "-d", request.classesOutput().toString(), "-s", request.processorSourcesOutput().toString(),
-                "-Xlint:all,-serial", "-Werror",
-                "-Agraphmaquina.annotationManifest=" + prepared.generation().annotationManifest());
+        List<Path> files = new ArrayList<>(Compilation.javaFiles(request.sources().get(0)));
+        files.addAll(Compilation.javaFiles(request.sourcesOutput()));
+        List<String> options = new ArrayList<>(Compilation.classpathOption(request.classpath()));
+        options.addAll(Compilation.outputOption(request.classesOutput()));
+        options.addAll(Compilation.generatedSourcesOption(request.processorSourcesOutput()));
+        options.add(Compilation.manifestOption(prepared));
+        options.addAll(Compilation.STRICT);
         Processor processor = (Processor) loader.loadClass(StateGraphProcessor.class.getName())
                 .getDeclaredConstructor().newInstance();
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
@@ -154,15 +139,6 @@ class NoJdkCompilerFallbackTest {
                     manager.getJavaFileObjectsFromPaths(files));
             task.setProcessors(List.of(processor));
             return Boolean.TRUE.equals(task.call());
-        }
-    }
-
-    private static List<Path> javaFiles(Path root) throws IOException {
-        if (!Files.isDirectory(root)) {
-            return List.of();
-        }
-        try (Stream<Path> walk = Files.walk(root)) {
-            return walk.filter((Path file) -> file.toString().endsWith(".java")).sorted().toList();
         }
     }
 }

@@ -26,15 +26,16 @@ import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.export.GraphView;
 import io.github.graphmaquina.export.GraphvizExporter;
-import io.github.graphmaquina.export.NamedViews;
 import io.github.graphmaquina.export.PolicyView;
 import io.github.graphmaquina.export.TransitionView;
+import io.github.graphmaquina.fixtures.DotEdges;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Id;
+import io.github.graphmaquina.fixtures.TicketMachineFixture.Names;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.State;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Ticket;
 import io.github.graphmaquina.fixtures.TicketMachineFixture;
 import io.github.graphmaquina.graph.DirectedGraph;
-import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.ConditionName;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
@@ -63,8 +64,8 @@ class GraphExportTest {
         assertEquals(3, view.transitions().size());
         String dot = GraphvizExporter.render(view);
         assertTrue(dot.startsWith("digraph "));
-        assertTrue(dot.contains("APPROVE"));
-        assertTrue(dot.contains("AUTO_APPROVE"));
+        assertTrue(dot.contains(APPROVE.name()));
+        assertTrue(dot.contains(AUTO_APPROVE.name()));
     }
 
     /** Parallel edges survive: each identifier keeps its own arrow and its own label. */
@@ -90,16 +91,15 @@ class GraphExportTest {
     /** A policy is a node attribute, never an arrow to a state the request could not reach. */
     @Test void policiesAreNodeAttributesAndNeverEdges() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder()
-                .reject(OPEN, APPROVE, "approval requires review").build();
+                .reject(OPEN, APPROVE, TicketMachineFixture.APPROVAL_REQUIRES_REVIEW).build();
         GraphView view = GraphView.of(graph);
         PolicyView open = view.policies().get(0);
         assertEquals(StateName.of(OPEN), open.state());
-        assertEquals("submit first", open.otherwise());
+        assertEquals(TicketMachineFixture.SUBMIT_FIRST, open.otherwise());
         assertEquals(Map.of(TransitionName.of(APPROVE), "approval requires review"), open.rejectionReasons());
         String dot = GraphvizExporter.render(view);
         assertTrue(dot.contains("tooltip=\"otherwise: submit first; APPROVE: approval requires review\""), dot);
-        assertEquals(graph.transitions().size(),
-                dot.lines().filter((String line) -> line.contains("->") && !line.contains("initial ->")).count(), dot);
+        assertEquals(graph.transitions().size(), DotEdges.count(dot), dot);
     }
 
     /** States of a desk whose two first states reject every identifier but CLOSE. */
@@ -107,6 +107,11 @@ class GraphExportTest {
 
     /** CLOSE moves the desk on; the ten others are only ever rejected. */
     enum Request { CLOSE, ALPHA, BRAVO, CHARLIE, DELTA, ECHO, FOXTROT, GOLF, HOTEL, INDIA, JULIETT }
+
+    /** Why {@code state}, OPEN or CLOSED, rejects {@code request}. */
+    private static String refusalOf(Request request, Desk state) {
+        return "no " + request.name() + (state == Desk.OPEN ? " while open" : " once closed");
+    }
 
     /**
      * The reasons a state gives are rendered in the order they were declared. OPEN rejects ten identifiers in an
@@ -125,21 +130,23 @@ class GraphExportTest {
                 .transition(Request.CLOSE, Desk.OPEN, Desk.CLOSED).endTransition()
                 .transition(Request.CLOSE, Desk.CLOSED, Desk.DONE).endTransition();
         for (Request request : declared) {
-            desk = desk.reject(Desk.OPEN, request, "no " + request.name() + " while open");
+            desk = desk.reject(Desk.OPEN, request, refusalOf(request, Desk.OPEN));
         }
         for (Request request : declared.reversed()) {
-            desk = desk.reject(Desk.CLOSED, request, "no " + request.name() + " once closed");
+            desk = desk.reject(Desk.CLOSED, request, refusalOf(request, Desk.CLOSED));
         }
         GraphDefinition<Object, Desk, Request> graph = desk.build();
         assertEquals(List.of(declared, declared.reversed()),
                 List.of(List.copyOf(graph.policy(Desk.OPEN).rejectionReasons().keySet()),
                         List.copyOf(graph.policy(Desk.CLOSED).rejectionReasons().keySet())));
-        List<String> open = new ArrayList<>();
-        List<String> closed = new ArrayList<>();
-        for (Request request : declared) {
-            open.add(request.name() + ": no " + request.name() + " while open");
-            closed.addFirst(request.name() + ": no " + request.name() + " once closed");
-        }
+        List<String> open = List.of("HOTEL: no HOTEL while open", "BRAVO: no BRAVO while open",
+                "JULIETT: no JULIETT while open", "DELTA: no DELTA while open", "ALPHA: no ALPHA while open",
+                "GOLF: no GOLF while open", "CHARLIE: no CHARLIE while open", "INDIA: no INDIA while open",
+                "ECHO: no ECHO while open", "FOXTROT: no FOXTROT while open");
+        List<String> closed = List.of("FOXTROT: no FOXTROT once closed", "ECHO: no ECHO once closed",
+                "INDIA: no INDIA once closed", "CHARLIE: no CHARLIE once closed", "GOLF: no GOLF once closed",
+                "ALPHA: no ALPHA once closed", "DELTA: no DELTA once closed", "JULIETT: no JULIETT once closed",
+                "BRAVO: no BRAVO once closed", "HOTEL: no HOTEL once closed");
         GraphView view = GraphView.of(graph);
         assertEquals(List.of(open, closed),
                 List.of(reasons(view.policies().get(0)), reasons(view.policies().get(1))));
@@ -168,11 +175,11 @@ class GraphExportTest {
     @Test void labelsCarryIdentityActionGuardsAndRouting() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder()
                 .transition(AUTO_APPROVE, REVIEW, DONE)
-                    .action("auto", ctx -> ActionOutcome.ok())
-                    .guard("ready", ctx -> GuardResult.pass())
+                    .action(Names.AUTO, ctx -> ActionOutcome.ok())
+                    .guard(new GuardName("ready"), ctx -> GuardResult.pass())
                     .onFailure(APPROVE).endTransition().build();
         TransitionView auto = GraphView.of(graph).transitions().get(2);
-        assertEquals(Optional.of(new ActionName("auto")), auto.action());
+        assertEquals(Optional.of(Names.AUTO), auto.action());
         assertEquals(List.of(new GuardName("ready")), auto.guards());
         assertEquals(Optional.of(TransitionName.of(APPROVE)), auto.failureTransition());
         assertTrue(GraphvizExporter.render(GraphView.of(graph))
@@ -201,11 +208,12 @@ class GraphExportTest {
     /** watchText joins repeated rule names in declaration order; the rest of the view is unaffected. */
     @Test void watchLabelJoinsRepeatedRuleNamesInDeclarationOrder() {
         GraphView view = GraphView.of(repeatedWatchFixture());
-        assertEquals(NamedViews.edge("REVIEW", "APPROVE", "DONE", TransitionKind.ACTION,
-                Optional.of(new ActionName("manual")),
-                List.of(), false, Optional.empty(), Optional.of("Ticket: r0, r2, r4")), view.transitions().get(1));
-        assertEquals(NamedViews.edge("REVIEW", "AUTO_APPROVE", "DONE", TransitionKind.MOVE, Optional.empty(),
-                List.of(), false, Optional.empty(), Optional.of("Ticket: r1, r3")), view.transitions().get(2));
+        assertEquals(new TransitionView(StateName.of(REVIEW), TransitionName.of(APPROVE), StateName.of(DONE),
+                TransitionKind.ACTION, Optional.of(Names.MANUAL), List.of(), false, Optional.empty(),
+                Optional.of("Ticket: r0, r2, r4")), view.transitions().get(1));
+        assertEquals(new TransitionView(StateName.of(REVIEW), TransitionName.of(AUTO_APPROVE), StateName.of(DONE),
+                TransitionKind.MOVE, Optional.empty(), List.of(), false, Optional.empty(),
+                Optional.of("Ticket: r1, r3")), view.transitions().get(2));
     }
 
     /** FAIL leaves REVIEW, which has a watch, but no rule executes FAIL: the label is absent, not merely empty. */
@@ -235,19 +243,19 @@ class GraphExportTest {
                 .transition(AUTO_APPROVE, REVIEW, DONE).endTransition()
                 .transition(FAIL, REVIEW, DONE).endTransition()
                 .watch(REVIEW, KEY, (Ticket ticket) -> List.of(peer), (Ticket owner) -> Optional.empty())
-                    .when("r0", (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(new ConditionName("r0"), (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket,State,Id> view) -> true)
                         .execute(APPROVE)
-                    .when("r1", (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(new ConditionName("r1"), (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket,State,Id> view) -> true)
                         .execute(AUTO_APPROVE)
-                    .when("r2", (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(new ConditionName("r2"), (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket,State,Id> view) -> true)
                         .execute(APPROVE)
-                    .when("r3", (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(new ConditionName("r3"), (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket,State,Id> view) -> true)
                         .execute(AUTO_APPROVE)
-                    .when("r4", (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(new ConditionName("r4"), (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket,State,Id> view) -> true)
                         .execute(APPROVE)
                 .endWatch().build();

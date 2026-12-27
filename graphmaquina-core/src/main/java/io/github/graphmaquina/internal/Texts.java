@@ -3,6 +3,7 @@ package io.github.graphmaquina.internal;
 import io.github.graphmaquina.api.CallRequest;
 import io.github.graphmaquina.api.MachineKey;
 import java.util.Locale;
+import java.util.Optional;
 import lombok.NonNull;
 
 /**
@@ -19,7 +20,12 @@ public final class Texts {
      * {@code reevaluate}, {@code advance} or {@code choose}.
      */
     public static String describe(@NonNull CallRequest request) {
-        return request.name().toLowerCase(Locale.ROOT);
+        return describeWords(request);
+    }
+
+    /** The name of {@code constant} in lower case, its words separated by spaces: {@code input type} for INPUT_TYPE. */
+    public static String describeWords(@NonNull Enum<?> constant) {
+        return constant.name().toLowerCase(Locale.ROOT).replace('_', ' ');
     }
 
     /**
@@ -32,14 +38,18 @@ public final class Texts {
      * @throws NullPointerException if {@code value} is null
      */
     public static String show(@NonNull Object value) {
+        return print(value).orElse("<toString returned null>");
+    }
+
+    /** {@code value.toString()}, or the text of what it threw, as {@link #show} says; empty when it answers null. */
+    private static Optional<String> print(Object value) {
         try {
-            String text = String.valueOf(value);
-            return text != null ? text : "<toString returned null>";
+            return Optional.ofNullable(value.toString());
         } catch (Error fatal) {
             throw fatal;
         } catch (Throwable unprintable) {
             Interrupts.keep(unprintable);
-            return describeUnprintable(unprintable);
+            return Optional.of(describeUnprintable(unprintable));
         }
     }
 
@@ -68,14 +78,6 @@ public final class Texts {
      * @throws NullPointerException if {@code id} is null
      */
     public static String showIdentity(@NonNull Object id) {
-        try {
-            String text = id.toString();
-            return text != null ? text : "null";
-        } catch (Error fatal) {
-            throw fatal;
-        } catch (Throwable unprintable) {
-            Interrupts.keep(unprintable);
-            return describeUnprintable(unprintable);
-        }
+        return print(id).orElse("null");
     }
 }

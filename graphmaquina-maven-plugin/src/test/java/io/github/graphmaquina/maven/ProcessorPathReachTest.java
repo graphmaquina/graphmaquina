@@ -24,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ProcessorPathReachTest {
 
-    private static final String FILE = "p/Probe.class";
     private static final String PROBE = """
             package p;
             @javax.annotation.processing.SupportedAnnotationTypes("*")
@@ -40,74 +39,93 @@ class ProcessorPathReachTest {
             }
             """;
 
+    /** Where the classes of the processor are compiled to. */
+    private static final Path CLASSES = Path.of("classes");
+
+    /** The jar of the processor, where the manifests here name it. */
+    private static final Path PROCESSOR = ProcessorJars.LIB.resolve(ProcessorJars.PROCESSOR);
+
     @TempDir
     Path directory;
 
     @BeforeEach
     void compileTheProcessor() throws IOException, InterruptedException {
         Path source = Files.writeString(directory.resolve("Probe.java"), PROBE);
-        run("-proc:none", "-d", directory.resolve("classes").toString(), source.toString());
-        Files.createDirectories(directory.resolve("lib"));
+        run(source, PomArgument.PROC_NONE, PomArgument.classOutput(directory.resolve(CLASSES).toString()));
+        Files.createDirectories(directory.resolve(ProcessorJars.LIB));
     }
 
     @Test
     void aJarBelowADirectoryWhoseNameEndsInAnExclamationMark() throws Exception {
         Files.createDirectories(directory.resolve("wow!"));
-        assertReached(jar("wow!/processor.jar", null, true));
+        assertReached(processorJar(Path.of("wow!/processor.jar")));
     }
 
     @Test
     void aClassPathUrlThatNamesTheLocalHost() throws Exception {
-        Path processor = jar("lib/processor.jar", null, true);
-        assertReached(jar("pathing.jar", "file://localhost" + processor.toUri().getRawPath(), false));
-        assertReached(jar("pathing.jar", "file://LocalHost" + processor.toUri().getRawPath(), false));
+        Path processor = processorJar(PROCESSOR);
+        assertReached(pathingJar("file://localhost" + processor.toUri().getRawPath()));
+        assertReached(pathingJar("file://LocalHost" + processor.toUri().getRawPath()));
     }
 
     @Test
     void aClassPathNameThatHoldsAQuestionMark() throws Exception {
-        jar("lib/what?.jar", null, true);
-        assertReached(jar("pathing.jar", "lib/what?.jar", false));
+        processorJar(Path.of("lib/what?.jar"));
+        assertReached(pathingJar("lib/what?.jar"));
     }
 
     @Test
     void aClassPathNameThatEndsInAFragment() throws Exception {
-        jar("lib/processor.jar", null, true);
-        assertReached(jar("pathing.jar", "lib/processor.jar#v1", false));
+        processorJar(PROCESSOR);
+        assertReached(pathingJar("lib/processor.jar#v1"));
     }
 
     private void assertReached(Path entry) throws IOException, InterruptedException {
         Path source = Files.writeString(directory.resolve("X.java"), "class X { }\n");
-        String output = run("-d", directory.resolve("out").toString(), "-processorpath", entry.toString(),
-                "-processor", "p.Probe", source.toString());
+        String output = run(source, PomArgument.classOutput(directory.resolve("out").toString()),
+                PomArgument.processorPath(entry.toString()), PomArgument.processors("p.Probe"));
         assertTrue(output.contains("probe ran"), "javac itself did not run the processor: " + output);
-        assertTrue(ProcessorPath.reaches(List.of(entry), new ResourceName(FILE), Runtime.version().feature()),
+        assertTrue(ProcessorPath.reaches(List.of(entry), ProcessorPathTest.FILE, Runtime.version().feature()),
                 "javac runs the processor from " + entry + ", and the plugin says the path does not reach it");
     }
 
-    private static String run(String... arguments) throws IOException, InterruptedException {
-        List<String> command = new ArrayList<>(List.of(
-                Path.of(System.getProperty("java.home"), "bin", "javac").toString()));
-        command.addAll(List.of(arguments));
+    /** What javac prints when it compiles {@code source} with {@code arguments}. */
+    private static String run(Path source, PomArgument... arguments) throws IOException, InterruptedException {
+        List<String> command = new ArrayList<>(List.of(JavaHome.running().javac().toString()));
+        for (PomArgument argument : arguments) {
+            command.addAll(argument.words());
+        }
+        command.add(source.toString());
         Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         process.waitFor();
         return output;
     }
 
-    private Path jar(String name, String classPath, boolean holding) throws IOException {
-        Manifest manifest = new Manifest();
-        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
-        if (classPath != null) {
-            manifest.getMainAttributes().put(Attributes.Name.CLASS_PATH, classPath);
-        }
+    /** Writes a jar at {@code name}, relative to the directory, that holds the processor. */
+    private Path processorJar(Path name) throws IOException {
         Path jar = directory.resolve(name);
-        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar), manifest)) {
-            if (holding) {
-                out.putNextEntry(new JarEntry(FILE));
-                out.write(Files.readAllBytes(directory.resolve("classes").resolve(FILE)));
-                out.closeEntry();
-            }
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar), manifest())) {
+            out.putNextEntry(new JarEntry(ProcessorPathTest.FILE.value()));
+            out.write(Files.readAllBytes(directory.resolve(CLASSES).resolve(ProcessorPathTest.FILE.value())));
+            out.closeEntry();
         }
         return jar;
+    }
+
+    /** Writes a jar that holds nothing but a manifest whose {@code Class-Path} is {@code classPath}. */
+    private Path pathingJar(String classPath) throws IOException {
+        Manifest manifest = manifest();
+        manifest.getMainAttributes().put(Attributes.Name.CLASS_PATH, classPath);
+        Path jar = directory.resolve(ProcessorJars.PATHING);
+        new JarOutputStream(Files.newOutputStream(jar), manifest).close();
+        return jar;
+    }
+
+    /** A manifest that declares its version and nothing else. */
+    private static Manifest manifest() {
+        Manifest manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, ProcessorJars.MANIFEST_VERSION);
+        return manifest;
     }
 }

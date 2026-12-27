@@ -49,7 +49,7 @@ class BookingFlowTest {
      */
     @Test
     void aBookingPaysItsDepositThenItsBalance() {
-        Booking booking = booking(new BookingId("b1"));
+        Booking booking = booking(BillingData.BOOKING_ID);
         Payment deposit = booking.deposit().orElseThrow();
         Payment balance = booking.balance().orElseThrow();
 

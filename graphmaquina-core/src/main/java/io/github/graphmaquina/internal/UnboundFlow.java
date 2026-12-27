@@ -49,7 +49,7 @@ public final class UnboundFlow implements FlowContext {
     @Override
     public <E> Optional<E> entity(@NonNull Class<E> type) {
         if (type.isPrimitive()) {
-            throw new IllegalArgumentException("entity type" + Messages.PRIMITIVE_TYPE_SUFFIX);
+            throw new IllegalArgumentException(TypeArgument.ENTITY_TYPE.describePrimitive());
         }
         return Optional.empty();
     }

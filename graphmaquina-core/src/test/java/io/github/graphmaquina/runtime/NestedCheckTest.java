@@ -1,12 +1,19 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
+import static io.github.graphmaquina.fixtures.DocParts.ASKS_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.ASKS_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.CASCADES_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.COUNTS_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.KEEPS_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.REMOTE_GUARD;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_DOC_IDENTITY;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -40,7 +47,8 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Facades;
 import io.github.graphmaquina.fixtures.GuardProbe;
-import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.ConditionName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -54,7 +62,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
-import lombok.AllArgsConstructor;
 import lombok.Getter;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
@@ -85,18 +92,27 @@ class NestedCheckTest {
 
     /** A folder and the doc it holds while it is FILING. */
     @Getter
-    @AllArgsConstructor
     static final class Folder {
 
         private final String id;
         private FolderStatus status;
         private final Doc doc;
 
+        /** Identified by its number, which the id writes after {@code f}. */
+        Folder(int number, FolderStatus status, Doc doc) {
+            this.id = "f" + number;
+            this.status = status;
+            this.doc = doc;
+        }
+
         void setStatus(FolderStatus status) { this.status = status; }
 
         @Override
         public String toString() { return "Folder#" + id; }
     }
+
+    /** The policy of an open folder. */
+    private static final String OPEN_FOLDER = "an open folder files its doc";
 
     /**
      * The doc machine of a registry of its own, whose SUBMIT and DISCARD edges {@code submit} and {@code discard}
@@ -116,7 +132,7 @@ class NestedCheckTest {
     /** An edge whose guard {@code asks} hands its context to what {@code asks} maps its entity to, then passes. */
     private static UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> asking(
             Map<Doc, Consumer<GuardContext<Doc, DocStatus, DocTransition>>> asks) {
-        return (TransitionBuilder<Doc, DocStatus, DocTransition> edge) -> edge.guard("asks",
+        return (TransitionBuilder<Doc, DocStatus, DocTransition> edge) -> edge.guard(ASKS_GUARD,
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     asks.getOrDefault(ctx.entity(), (GuardContext<Doc, DocStatus, DocTransition> none) -> { })
                             .accept(ctx);
@@ -126,7 +142,7 @@ class NestedCheckTest {
 
     /** A DISCARD edge whose action cascades SUBMIT to each of {@code peers}, in order. */
     private static UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> cascading(Doc... peers) {
-        return (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action("cascades",
+        return (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(CASCADES_ACTION,
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     for (Doc peer : peers) {
                         ctx.cascade(DOCS, peer, SUBMIT);
@@ -161,7 +177,7 @@ class NestedCheckTest {
         GraphDefinition<Doc, DocStatus, DocTransition> children = docs(submit);
         GraphBuilder<Folder, FolderStatus, FolderTransition> graph = StateGraph.define(FOLDERS)
                 .initial(FolderStatus.OPEN).terminal(FolderStatus.CLOSED)
-                .statePolicy(FolderStatus.OPEN, "an open folder files its doc")
+                .statePolicy(FolderStatus.OPEN, OPEN_FOLDER)
                 .statePolicy(FolderStatus.FILING, "a filing folder is abandoned, or closes once its doc is archived")
                 .transition(FolderTransition.FILE, FolderStatus.OPEN, FolderStatus.FILING).endTransition();
         graph = abandon.apply(graph.transition(FolderTransition.ABANDON, FolderStatus.FILING, FolderStatus.CLOSED))
@@ -179,26 +195,26 @@ class NestedCheckTest {
                 .build();
     }
 
-    /** The simple name of the library exception {@code call} throws, or {@code ran} when it returns. */
-    private static String tried(Runnable call) {
+    /** The class of the library exception {@code call} throws, or empty when it returns. */
+    private static Optional<Class<?>> tried(Runnable call) {
         try {
             call.run();
-            return "ran";
+            return Optional.empty();
         } catch (StateMachineException refused) {
-            return refused.getClass().getSimpleName();
+            return Optional.of(refused.getClass());
         }
     }
 
-    /** The simple name of what {@code call} throws, which must be a library exception. */
-    private static String refusal(Executable call) {
-        return assertThrows(StateMachineException.class, call).getClass().getSimpleName();
+    /** The class of what {@code call} throws, which must be a library exception. */
+    private static Class<?> refusal(Executable call) {
+        return assertThrows(StateMachineException.class, call).getClass();
     }
 
     @Test
     void aGuardChecksAnEntityOfAnotherSet() {
         StateMachine<Doc, DocStatus, DocTransition> otherSet = DocMachines.registry(docs(plain())).of(DOCS);
-        Doc root = new Doc("1", DRAFT);
-        Doc other = new Doc("2", DRAFT);
+        Doc root = new Doc(1, DRAFT);
+        Doc other = new Doc(2, DRAFT);
         List<Eligibility<Doc, DocStatus, DocTransition>> seen = new ArrayList<>();
         StateMachine<Doc, DocStatus, DocTransition> docs = machine(asking(Map.of(root,
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> seen.add(otherSet.eligibility(other, SUBMIT)))),
@@ -212,8 +228,8 @@ class NestedCheckTest {
     @Test
     void aGuardChecksAnotherEntityOfTheSameMachine() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
-        Doc root = new Doc("1", DRAFT);
-        Doc other = new Doc("2", DRAFT);
+        Doc root = new Doc(1, DRAFT);
+        Doc other = new Doc(2, DRAFT);
         List<Eligibility<Doc, DocStatus, DocTransition>> seen = new ArrayList<>();
         self.set(machine(asking(Map.of(root,
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> seen.add(self.get().eligibility(other, DISCARD)))),
@@ -228,15 +244,16 @@ class NestedCheckTest {
     void aCheckOfTheRootEntityFromItsGuardIsRefused() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         GuardProbe<Doc, DocStatus, DocTransition> counts = new GuardProbe<>();
-        Doc root = new Doc("1", DRAFT);
-        Doc twin = new Doc("1", DRAFT);
-        List<String> refusals = new ArrayList<>();
+        Doc root = new Doc(1, DRAFT);
+        Doc twin = new Doc(1, DRAFT);
+        List<Class<?>> refusals = new ArrayList<>();
         self.set(machine(asking(Map.of(root, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
             refusals.add(refusal(() -> self.get().eligibility(root, DISCARD)));
             refusals.add(refusal(() -> self.get().eligibility(twin, DISCARD)));
-        })), (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.guard("counts", counts)));
+        })), (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.guard(COUNTS_GUARD,
+                counts)));
         assertInstanceOf(Outcome.Applied.class, self.get().execute(root, SUBMIT));
-        assertEquals(List.of("ReentrantTransitionException", "ReentrantTransitionException"), refusals);
+        assertEquals(List.of(ReentrantTransitionException.class, ReentrantTransitionException.class), refusals);
         assertEquals(0, counts.calls);
     }
 
@@ -246,9 +263,9 @@ class NestedCheckTest {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         List<ReentrantTransitionException> caught = new ArrayList<>();
         List<Eligibility<Doc, DocStatus, DocTransition>> seen = new ArrayList<>();
-        Doc root = new Doc("1", DRAFT);
-        Doc step = new Doc("2", DRAFT);
-        Doc unrelated = new Doc("3", DRAFT);
+        Doc root = new Doc(1, DRAFT);
+        Doc step = new Doc(2, DRAFT);
+        Doc unrelated = new Doc(3, DRAFT);
         self.set(machine(asking(Map.of(step, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
             caught.add(assertThrows(ReentrantTransitionException.class,
                     () -> self.get().eligibility(step, DISCARD)));
@@ -266,9 +283,9 @@ class NestedCheckTest {
     void aCheckOfAnEntityWithAPendingHopIsRefused() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         List<ReentrantTransitionException> caught = new ArrayList<>();
-        Doc root = new Doc("1", DRAFT);
-        Doc moved = new Doc("2", DRAFT);
-        Doc asker = new Doc("3", DRAFT);
+        Doc root = new Doc(1, DRAFT);
+        Doc moved = new Doc(2, DRAFT);
+        Doc asker = new Doc(3, DRAFT);
         self.set(machine(asking(Map.of(asker, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> caught.add(
                 assertThrows(ReentrantTransitionException.class, () -> self.get().eligibility(moved, PUBLISH))))),
                 cascading(moved, asker)));
@@ -283,7 +300,7 @@ class NestedCheckTest {
     @Test
     void aChildGuardMayCheckItsParentWhenNothingIsPending() {
         AtomicReference<MachineRegistry> registry = new AtomicReference<>();
-        Folder folder = new Folder("f1", FolderStatus.FILING, new Doc("1", DRAFT));
+        Folder folder = new Folder(1, FolderStatus.FILING, new Doc(1, DRAFT));
         List<Eligibility<Folder, FolderStatus, FolderTransition>> seen = new ArrayList<>();
         registry.set(filing(folder, asking(Map.of(folder.doc(), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         seen.add(registry.get().of(FOLDERS).eligibility(folder, FolderTransition.ABANDON)))),
@@ -298,10 +315,10 @@ class NestedCheckTest {
     @Test
     void aNestedChecksBindingLookupOfAHeldParentThrows() {
         AtomicReference<MachineRegistry> registry = new AtomicReference<>();
-        Folder folder = new Folder("f1", FolderStatus.FILING, new Doc("1", DRAFT));
+        Folder folder = new Folder(1, FolderStatus.FILING, new Doc(1, DRAFT));
         List<EligibilityCheckException> caught = new ArrayList<>();
         registry.set(filing(folder, plain(), (TransitionBuilder<Folder, FolderStatus, FolderTransition> abandon) ->
-                abandon.guard("asks", (GuardContext<Folder, FolderStatus, FolderTransition> ctx) -> {
+                abandon.guard(ASKS_GUARD, (GuardContext<Folder, FolderStatus, FolderTransition> ctx) -> {
                     caught.add(assertThrows(EligibilityCheckException.class,
                             () -> registry.get().of(DOCS).eligibility(folder.doc(), SUBMIT)));
                     return GuardResult.pass();
@@ -321,9 +338,9 @@ class NestedCheckTest {
     @Test
     void aNestedChecksGuardMayCheckAThirdEntity() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
-        Doc root = new Doc("1", DRAFT);
-        Doc second = new Doc("2", DRAFT);
-        Doc third = new Doc("3", DRAFT);
+        Doc root = new Doc(1, DRAFT);
+        Doc second = new Doc(2, DRAFT);
+        Doc third = new Doc(3, DRAFT);
         List<Object> seen = new ArrayList<>();
         self.set(machine(asking(Map.of(
                 root, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
@@ -354,8 +371,8 @@ class NestedCheckTest {
     void aNestedChecksPeerReadOfAHeldEntityThrows(
             BiFunction<PeerView<Doc, DocStatus, DocTransition>, Doc, Object> read) {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
-        Doc root = new Doc("1", DRAFT);
-        Doc other = new Doc("2", DRAFT);
+        Doc root = new Doc(1, DRAFT);
+        Doc other = new Doc(2, DRAFT);
         self.set(machine(asking(Map.of(root, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         self.get().eligibility(other, DISCARD))),
                 asking(Map.of(other, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
@@ -368,7 +385,7 @@ class NestedCheckTest {
         assertSame(root, held.entity());
         assertEquals(DOCS, held.key());
         assertSame(other, nested.entity());
-        assertEquals(Optional.of(new GuardName("asks")), nested.guard());
+        assertEquals(Optional.of(ASKS_GUARD), nested.guard());
         assertEquals(DRAFT, root.status());
     }
 
@@ -377,8 +394,8 @@ class NestedCheckTest {
     void aNestedChecksReadOfAHeldEntityThroughAnEnclosingContextThrows() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         AtomicReference<GuardContext<Doc, DocStatus, DocTransition>> enclosing = new AtomicReference<>();
-        Doc root = new Doc("1", DRAFT);
-        Doc other = new Doc("2", DRAFT);
+        Doc root = new Doc(1, DRAFT);
+        Doc other = new Doc(2, DRAFT);
         self.set(machine(asking(Map.of(root, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
             enclosing.set(ctx);
             self.get().eligibility(other, DISCARD);
@@ -400,12 +417,12 @@ class NestedCheckTest {
     @Test
     void anIdentityTextThatAFailedNestedCheckPrintsCannotStartACheck() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
-        Doc root = new Doc("1", DRAFT);
-        Doc other = new Doc("2", DRAFT);
-        Doc third = new Doc("3", DRAFT);
-        List<String> shown = new ArrayList<>();
+        Doc root = new Doc(1, DRAFT);
+        Doc other = new Doc(2, DRAFT);
+        Doc third = new Doc(3, DRAFT);
+        List<Optional<Class<?>>> shown = new ArrayList<>();
         Runnable onShow = () -> shown.add(tried(() -> self.get().eligibility(third, DISCARD)));
-        List<String> seen = new ArrayList<>();
+        List<Class<?>> seen = new ArrayList<>();
         self.set(MachineRegistry.builder()
                 .add(StateMachines.from(docs(asking(Map.of(root, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                                 seen.add(refusal(() -> self.get().eligibility(other, DISCARD))))),
@@ -416,9 +433,9 @@ class NestedCheckTest {
                 .build()
                 .of(DOCS));
         assertInstanceOf(Outcome.Applied.class, self.get().execute(root, SUBMIT));
-        assertEquals(List.of("EligibilityCheckException"), seen);
+        assertEquals(List.of(EligibilityCheckException.class), seen);
         assertEquals(false, shown.isEmpty());
-        assertEquals(List.of("ReentrantTransitionException"), shown.stream().distinct().toList());
+        assertEquals(List.of(Optional.of(ReentrantTransitionException.class)), shown.stream().distinct().toList());
     }
 
     /** An identity that runs {@code onShow} each time it is printed. */
@@ -441,11 +458,11 @@ class NestedCheckTest {
     void aNestedChecksCascadeThroughAnEnclosingActionsContextIsRefused() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         AtomicReference<TransitionContext<Doc, DocStatus, DocTransition>> kept = new AtomicReference<>();
-        Doc root = new Doc("1", DRAFT);
-        Doc step = new Doc("2", DRAFT);
-        Doc other = new Doc("3", DRAFT);
-        Doc target = new Doc("4", DRAFT);
-        Doc moved = new Doc("5", DRAFT);
+        Doc root = new Doc(1, DRAFT);
+        Doc step = new Doc(2, DRAFT);
+        Doc other = new Doc(3, DRAFT);
+        Doc target = new Doc(4, DRAFT);
+        Doc moved = new Doc(5, DRAFT);
         List<Object> seen = new ArrayList<>();
         List<ReentrantTransitionException> refused = new ArrayList<>();
         self.set(machine(asking(Map.of(step, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -454,7 +471,7 @@ class NestedCheckTest {
         })), (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> asking(Map.of(other,
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         refused.addAll(cascadesThrough(kept.get(), target))))
-                .apply(discard).action("keeps", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .apply(discard).action(KEEPS_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     kept.set(ctx);
                     ctx.cascade(DOCS, step, SUBMIT);
                     return ActionOutcome.ok();
@@ -477,20 +494,21 @@ class NestedCheckTest {
     void anActionOfAStepThatAGuardCascadesToCannotStartACheck() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         AtomicReference<TransitionContext<Doc, DocStatus, DocTransition>> kept = new AtomicReference<>();
-        Doc root = new Doc("1", DRAFT);
-        Doc step = new Doc("2", DRAFT);
-        Doc moved = new Doc("3", DRAFT);
-        Doc other = new Doc("4", DRAFT);
+        Doc root = new Doc(1, DRAFT);
+        Doc step = new Doc(2, DRAFT);
+        Doc moved = new Doc(3, DRAFT);
+        Doc other = new Doc(4, DRAFT);
         List<ReentrantTransitionException> refused = new ArrayList<>();
         self.set(machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> asking(Map.of(step,
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> kept.get().cascade(DOCS, moved, SUBMIT)))
-                .apply(submit).action("tries", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .apply(submit)
+                .action(new ActionName("tries"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     if (ctx.entity() == moved) {
                         refused.add(assertThrows(ReentrantTransitionException.class,
                                 () -> self.get().eligibility(other, DISCARD)));
                     }
                     return ActionOutcome.ok();
-                }), (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action("keeps",
+                }), (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(KEEPS_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             kept.set(ctx);
                             ctx.cascade(DOCS, step, SUBMIT);
@@ -519,9 +537,9 @@ class NestedCheckTest {
     @Test
     void executeFromANestedChecksGuardIsRefused() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
-        Doc root = new Doc("1", DRAFT);
-        Doc other = new Doc("2", DRAFT);
-        Doc third = new Doc("3", DRAFT);
+        Doc root = new Doc(1, DRAFT);
+        Doc other = new Doc(2, DRAFT);
+        Doc third = new Doc(3, DRAFT);
         List<Object> seen = new ArrayList<>();
         self.set(machine(asking(Map.of(root, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         seen.add(self.get().eligibility(other, DISCARD)))),
@@ -532,8 +550,8 @@ class NestedCheckTest {
                     seen.add(refusal(() -> self.get().advance(third)));
                 }))));
         assertInstanceOf(Outcome.Applied.class, self.get().execute(root, SUBMIT));
-        assertEquals(List.of("ReentrantTransitionException", "ReentrantTransitionException",
-                "ReentrantTransitionException", "ReentrantTransitionException",
+        assertEquals(List.of(ReentrantTransitionException.class, ReentrantTransitionException.class,
+                ReentrantTransitionException.class, ReentrantTransitionException.class,
                 new Eligibility.Eligible<>(other, DRAFT, DISCARD)), seen);
         assertEquals(DRAFT, third.status());
     }
@@ -542,15 +560,15 @@ class NestedCheckTest {
     @Test
     void aNestedChecksStateGetterCannotStartACheck() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
-        Doc root = new Doc("1", DRAFT);
-        Doc other = new Doc("2", DRAFT);
-        Doc third = new Doc("3", DRAFT);
+        Doc root = new Doc(1, DRAFT);
+        Doc other = new Doc(2, DRAFT);
+        Doc third = new Doc(3, DRAFT);
         List<Object> seen = new ArrayList<>();
         self.set(readingAsks(asking(Map.of(root, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         seen.add(self.get().eligibility(other, DISCARD)))),
                 other, () -> seen.add(refusal(() -> self.get().eligibility(third, DISCARD)))));
         assertInstanceOf(Outcome.Applied.class, self.get().execute(root, SUBMIT));
-        assertEquals(List.of("ReentrantTransitionException", new Eligibility.Eligible<>(other, DRAFT, DISCARD)),
+        assertEquals(List.of(ReentrantTransitionException.class, new Eligibility.Eligible<>(other, DRAFT, DISCARD)),
                 seen);
     }
 
@@ -558,29 +576,29 @@ class NestedCheckTest {
     @Test
     void aStateGetterThatAGuardsPeerReadRunsCannotStartACheck() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
-        Doc root = new Doc("1", DRAFT);
-        Doc peer = new Doc("2", DRAFT);
-        Doc third = new Doc("3", DRAFT);
+        Doc root = new Doc(1, DRAFT);
+        Doc peer = new Doc(2, DRAFT);
+        Doc third = new Doc(3, DRAFT);
         List<Object> seen = new ArrayList<>();
         self.set(readingAsks(asking(Map.of(root, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         seen.add(ctx.peer(DOCS).stateOf(peer)))),
                 peer, () -> seen.add(refusal(() -> self.get().eligibility(third, DISCARD)))));
         assertInstanceOf(Outcome.Applied.class, self.get().execute(root, SUBMIT));
-        assertEquals(List.of("ReentrantTransitionException", DRAFT), seen);
+        assertEquals(List.of(ReentrantTransitionException.class, DRAFT), seen);
     }
 
     @Test
     void aCheckFromAnActionIsStillRefused() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         List<ReentrantTransitionException> caught = new ArrayList<>();
-        Doc other = new Doc("2", DRAFT);
-        self.set(machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("asks",
+        Doc other = new Doc(2, DRAFT);
+        self.set(machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(ASKS_ACTION,
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     caught.add(assertThrows(ReentrantTransitionException.class,
                             () -> self.get().eligibility(other, DISCARD)));
                     return ActionOutcome.ok();
                 }), plain()));
-        assertInstanceOf(Outcome.Applied.class, self.get().execute(new Doc("1", DRAFT), SUBMIT));
+        assertInstanceOf(Outcome.Applied.class, self.get().execute(new Doc(1, DRAFT), SUBMIT));
         assertEquals(1, caught.size());
         assertSame(other, caught.get(0).entity());
         assertEquals(DOCS, caught.get(0).key());
@@ -590,13 +608,13 @@ class NestedCheckTest {
     @Test
     void aCheckFromAnActionAfterAGuardOfItsCascadeThrewIsStillRefused() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
-        Doc root = new Doc("1", DRAFT);
-        Doc step = new Doc("2", DRAFT);
-        Doc other = new Doc("3", DRAFT);
-        List<String> seen = new ArrayList<>();
+        Doc root = new Doc(1, DRAFT);
+        Doc step = new Doc(2, DRAFT);
+        Doc other = new Doc(3, DRAFT);
+        List<Class<?>> seen = new ArrayList<>();
         self.set(machine(asking(Map.of(step, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
             throw new IllegalStateException("the step cannot tell");
-        })), (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action("cascades",
+        })), (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(CASCADES_ACTION,
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     seen.add(refusal(() -> ctx.cascade(DOCS, step, SUBMIT)));
                     seen.add(refusal(() -> self.get().eligibility(other, DISCARD)));
@@ -604,7 +622,7 @@ class NestedCheckTest {
                 })));
         assertThrows(StateMachineException.class, () -> self.get().execute(root, DISCARD));
         assertEquals(2, seen.size());
-        assertEquals("ReentrantTransitionException", seen.get(1));
+        assertEquals(ReentrantTransitionException.class, seen.get(1));
         assertEquals(DRAFT, other.status());
     }
 
@@ -613,14 +631,14 @@ class NestedCheckTest {
     void aCheckFromAnAsyncGuardsTestIsStillRefused() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         List<ReentrantTransitionException> caught = new ArrayList<>();
-        Doc other = new Doc("2", DRAFT);
+        Doc other = new Doc(2, DRAFT);
         self.set(DocMachines.registry(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .asyncGuard("remote", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .asyncGuard(REMOTE_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     caught.add(assertThrows(ReentrantTransitionException.class,
                             () -> self.get().eligibility(other, DISCARD)));
                     return CompletableFuture.completedFuture(GuardResult.pass());
                 })), Duration.ofSeconds(10)).of(DOCS));
-        assertInstanceOf(Outcome.Applied.class, self.get().execute(new Doc("1", DRAFT), SUBMIT));
+        assertInstanceOf(Outcome.Applied.class, self.get().execute(new Doc(1, DRAFT), SUBMIT));
         assertEquals(1, caught.size());
         assertSame(other, caught.get(0).entity());
         assertEquals(DOCS, caught.get(0).key());
@@ -633,32 +651,35 @@ class NestedCheckTest {
     @Test
     void aNestedCheckWhoseIdentityThrowsFailsTheGuardAndLeavesTheCellClean() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
-        AtomicReference<Doc> target = new AtomicReference<>(new Doc("boom", DRAFT));
+        Doc unidentifiable = new Doc("boom", DRAFT);
+        Doc unnamed = new Doc("none", DRAFT);
+        AtomicReference<Doc> target = new AtomicReference<>(unidentifiable);
         List<Object> seen = new ArrayList<>();
-        Doc root = new Doc("1", DRAFT);
+        Doc root = new Doc(1, DRAFT);
         self.set(MachineRegistry.builder()
                 .add(StateMachines.from(docs(asking(Map.of(root, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                                 seen.add(self.get().eligibility(target.get(), DISCARD))))))
-                        .state(Doc::status, Doc::setStatus).identity(NestedCheckTest::brokenIdentity))
+                        .state(Doc::status, Doc::setStatus)
+                        .identity((Doc doc) -> brokenIdentity(doc, unidentifiable, unnamed)))
                 .build()
                 .of(DOCS));
         assertEquals("no identity for boom", rootCause(self.get(), root, IllegalStateException.class).getMessage());
-        target.set(new Doc("none", DRAFT));
-        assertEquals("identity of Doc/DocStatus returned null",
+        target.set(unnamed);
+        assertEquals(NULL_DOC_IDENTITY,
                 rootCause(self.get(), root, NullPointerException.class).getMessage());
         assertDoesNotThrow(() -> Reentrancy.check(DOCS, root));
-        Doc next = new Doc("4", DRAFT);
+        Doc next = new Doc(4, DRAFT);
         target.set(next);
         assertInstanceOf(Outcome.Applied.class, self.get().execute(root, SUBMIT));
         assertEquals(List.of(new Eligibility.Eligible<>(next, DRAFT, DISCARD)), seen);
     }
 
-    /** The id of {@code doc}, except for {@code boom}, whose identity throws, and {@code none}, whose is null. */
-    private static Object brokenIdentity(Doc doc) {
-        if (doc.id().equals("boom")) {
+    /** The id of {@code doc}, except for {@code throwing}, whose identity throws, and {@code unnamed}, whose is null. */
+    private static Object brokenIdentity(Doc doc, Doc throwing, Doc unnamed) {
+        if (doc == throwing) {
             throw new IllegalStateException("no identity for boom");
         }
-        return doc.id().equals("none") ? null : doc.id();
+        return doc == unnamed ? null : doc.id();
     }
 
     /** The cause, of type {@code type}, of the abort in GUARD that SUBMIT for {@code root} ends in. */
@@ -675,10 +696,10 @@ class NestedCheckTest {
     @Test
     void anIdentityThatANestedCheckRunsCannotStartACheck() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
-        Doc root = new Doc("1", DRAFT);
-        Doc other = new Doc("2", DRAFT);
-        Doc third = new Doc("3", DRAFT);
-        List<String> refusals = new ArrayList<>();
+        Doc root = new Doc(1, DRAFT);
+        Doc other = new Doc(2, DRAFT);
+        Doc third = new Doc(3, DRAFT);
+        List<Class<?>> refusals = new ArrayList<>();
         List<Object> seen = new ArrayList<>();
         Function<Doc, Object> identity = (Doc doc) -> {
             if (doc == other) {
@@ -694,7 +715,7 @@ class NestedCheckTest {
                 .of(DOCS));
         assertInstanceOf(Outcome.Applied.class, self.get().execute(root, SUBMIT));
         assertEquals(List.of(new Eligibility.Eligible<>(other, DRAFT, DISCARD)), seen);
-        assertEquals(List.of("ReentrantTransitionException", "ReentrantTransitionException"), refusals);
+        assertEquals(List.of(ReentrantTransitionException.class, ReentrantTransitionException.class), refusals);
     }
 
     /**
@@ -705,13 +726,13 @@ class NestedCheckTest {
     void aStateGetterThatAKeptWatchViewRunsForAGuardCannotStartACheck() {
         AtomicReference<MachineRegistry> registry = new AtomicReference<>();
         AtomicReference<PeerView<Doc, DocStatus, DocTransition>> kept = new AtomicReference<>();
-        Doc root = new Doc("1", DRAFT);
-        Doc peer = new Doc("2", DRAFT);
-        Folder folder = new Folder("f1", FolderStatus.OPEN, peer);
+        Doc root = new Doc(1, DRAFT);
+        Doc peer = new Doc(2, DRAFT);
+        Folder folder = new Folder(1, FolderStatus.OPEN, peer);
         List<Object> seen = new ArrayList<>();
         Function<Doc, DocStatus> getter = (Doc doc) -> {
             if (doc == peer) {
-                seen.add(tried(() -> registry.get().of(DOCS).eligibility(new Doc("3", DRAFT), DISCARD)));
+                seen.add(tried(() -> registry.get().of(DOCS).eligibility(new Doc(3, DRAFT), DISCARD)));
             }
             return doc.status();
         };
@@ -724,7 +745,7 @@ class NestedCheckTest {
                 .build());
         assertInstanceOf(Outcome.Ignored.class, registry.get().of(FOLDERS).reevaluate(folder));
         assertInstanceOf(Outcome.Applied.class, registry.get().of(DOCS).execute(root, SUBMIT));
-        assertEquals(List.of("ReentrantTransitionException", DRAFT), seen);
+        assertEquals(List.of(Optional.of(ReentrantTransitionException.class), DRAFT), seen);
     }
 
     /**
@@ -734,12 +755,12 @@ class NestedCheckTest {
     private static GraphDefinition<Folder, FolderStatus, FolderTransition> keepingFolders(
             AtomicReference<PeerView<Doc, DocStatus, DocTransition>> kept) {
         return StateGraph.define(FOLDERS).initial(FolderStatus.OPEN).terminal(FolderStatus.CLOSED)
-                .statePolicy(FolderStatus.OPEN, "an open folder files its doc")
+                .statePolicy(FolderStatus.OPEN, OPEN_FOLDER)
                 .statePolicy(FolderStatus.FILING, "a filing folder closes")
                 .transition(FolderTransition.FILE, FolderStatus.OPEN, FolderStatus.FILING).endTransition()
                 .transition(FolderTransition.CLOSE, FolderStatus.FILING, FolderStatus.CLOSED).endTransition()
                 .watch(FolderStatus.OPEN, DOCS, (Folder each) -> List.of(each.doc()), (Doc doc) -> Optional.empty())
-                    .when("keeps", (Folder owner, Collection<? extends Doc> peers,
+                    .when(new ConditionName("keeps"), (Folder owner, Collection<? extends Doc> peers,
                                     PeerView<Doc, DocStatus, DocTransition> view) -> {
                         kept.set(view);
                         return false;
@@ -753,8 +774,8 @@ class NestedCheckTest {
     @Test
     void aChooseEligibilityFromAGuardRuns() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
-        Doc root = new Doc("1", DRAFT);
-        Doc other = new Doc("2", DRAFT);
+        Doc root = new Doc(1, DRAFT);
+        Doc other = new Doc(2, DRAFT);
         List<Object> seen = new ArrayList<>();
         self.set(machine(asking(Map.of(root, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
             seen.add(self.get().chooseEligibility(other, List.of(PUBLISH, DISCARD)));
@@ -765,6 +786,6 @@ class NestedCheckTest {
         assertEquals(List.of(other, DRAFT, DISCARD), List.of(chosen.entity(), chosen.from(), chosen.transition()));
         assertEquals(1, chosen.rejected().size());
         assertEquals(PUBLISH, chosen.rejected().get(0).transition());
-        assertEquals("ReentrantTransitionException", seen.get(1));
+        assertEquals(ReentrantTransitionException.class, seen.get(1));
     }
 }

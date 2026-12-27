@@ -2,6 +2,7 @@ package io.github.graphmaquina.error;
 
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.internal.Subject;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.Getter;
@@ -39,7 +40,7 @@ public final class InvalidGraphException extends StateMachineException {
     }
 
     private static String describe(@NonNull MachineKey<?, ?, ?> key, @NonNull List<Problem> problems) {
-        StringBuilder text = new StringBuilder("the graph " + key + " has " + problems.size() + " problem(s):");
+        StringBuilder text = new StringBuilder(Subject.graphOf(key) + " has " + problems.size() + " problem(s):");
         for (Problem problem : problems) {
             text.append("\n  [").append(problem.code()).append("] ").append(problem.message());
         }

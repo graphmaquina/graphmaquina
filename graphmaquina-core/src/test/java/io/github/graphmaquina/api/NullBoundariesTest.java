@@ -1,11 +1,12 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
+import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.name.ConditionName;
-import io.github.graphmaquina.name.HookName;
 import java.time.DayOfWeek;
 import java.time.Month;
 import java.util.Collection;
@@ -24,13 +25,18 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class NullBoundariesTest {
 
+    /** The names of the parameters that several of these types have. */
+    private static final String FROM = "from";
+    private static final String STATE = "state";
+    private static final String TRANSITION = "transition";
+
     static Stream<Arguments> entries() {
         return Stream.of(
-                Arguments.of("from", (Executable) () ->
+                Arguments.of(FROM, (Executable) () ->
                         new TransitionSpec<String, DayOfWeek, Month>(null, Month.JANUARY,
                         DayOfWeek.MONDAY, Optional.empty(), List.of(), Optional.empty(), List.of(), Optional.empty(),
                         Optional.empty())),
-                Arguments.of("transition", (Executable) () ->
+                Arguments.of(TRANSITION, (Executable) () ->
                         new TransitionSpec<String, DayOfWeek, Month>(DayOfWeek.MONDAY,
                         null, DayOfWeek.MONDAY, Optional.empty(), List.of(), Optional.empty(), List.of(),
                         Optional.empty(), Optional.empty())),
@@ -41,15 +47,15 @@ class NullBoundariesTest {
                         new TransitionSpec<String, DayOfWeek, Month>(DayOfWeek.MONDAY,
                         Month.JANUARY, DayOfWeek.TUESDAY, Optional.empty(), List.of(), Optional.empty(), List.of(),
                         Optional.empty(), null)),
-                Arguments.of("from", (Executable) () -> new TransitionKey<DayOfWeek, Month>(null, Month.JANUARY)),
-                Arguments.of("state", (Executable) () -> new StatePolicy<DayOfWeek, Month>(null, "why", Map.of())),
+                Arguments.of(FROM, (Executable) () -> new TransitionKey<DayOfWeek, Month>(null, Month.JANUARY)),
+                Arguments.of(STATE, (Executable) () -> new StatePolicy<DayOfWeek, Month>(null, WHY, Map.of())),
                 Arguments.of("otherwise", (Executable) () ->
                         new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, null, Map.of())),
-                Arguments.of("transition", (Executable) () -> new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, "why",
+                Arguments.of(TRANSITION, (Executable) () -> new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, WHY,
                         Map.of()).reasonFor(null)),
                 Arguments.of("condition", (Executable) () ->
                         new WatchRule<String, DayOfWeek, Month, String, DayOfWeek, Month>(null, Month.JANUARY)),
-                Arguments.of("transition", (Executable) () ->
+                Arguments.of(TRANSITION, (Executable) () ->
                         new WatchRule<String, DayOfWeek, Month, String, DayOfWeek, Month>(
                         new NamedCondition<>(new ConditionName("c"), (String e, Collection<? extends String> peers,
                                 PeerView<String, DayOfWeek, Month> v) -> true), null)),
@@ -59,25 +65,26 @@ class NullBoundariesTest {
                 Arguments.of("entity", (Executable) () ->
                         new Outcome.Ignored<String, DayOfWeek, Month>(null, DayOfWeek.MONDAY, IgnoreReason.NO_WATCH)),
                 Arguments.of("reason", (Executable) () ->
-                        new Outcome.Ignored<String, DayOfWeek, Month>("e", DayOfWeek.MONDAY, null)),
+                        new Outcome.Ignored<String, DayOfWeek, Month>(ENTITY, DayOfWeek.MONDAY, null)),
                 Arguments.of("rejections", (Executable) () ->
-                        new Outcome.Ignored<String, DayOfWeek, Month>("e", DayOfWeek.MONDAY, IgnoreReason.NO_WATCH,
+                        new Outcome.Ignored<String, DayOfWeek, Month>(ENTITY, DayOfWeek.MONDAY, IgnoreReason.NO_WATCH,
                                 null)),
-                Arguments.of("records", (Executable) () -> new Outcome.Applied<String, DayOfWeek, Month>("e",
+                Arguments.of("records", (Executable) () -> new Outcome.Applied<String, DayOfWeek, Month>(ENTITY,
                         DayOfWeek.MONDAY, Month.JANUARY, DayOfWeek.MONDAY, null, List.of())),
-                Arguments.of("key", (Executable) () -> new ActionRecord(null, "e", DayOfWeek.MONDAY, Month.JANUARY,
-                        DayOfWeek.MONDAY, new ActionName("A"), 0, ActionStatus.OK)),
-                Arguments.of("state", (Executable) () -> WatchCondition.<String, String, DayOfWeek, Month>allIn(null)),
+                Arguments.of("key", (Executable) () -> new ActionRecord(null, ENTITY, DayOfWeek.MONDAY, Month.JANUARY,
+                        DayOfWeek.MONDAY, CallbackNames.ACTION, 0, ActionStatus.OK)),
+                Arguments.of(STATE, (Executable) () -> WatchCondition.<String, String, DayOfWeek, Month>allIn(null)),
                 Arguments.of("name", (Executable) () -> new NamedCondition<String, String, DayOfWeek, Month>(null,
                         (String e, Collection<? extends String> peers, PeerView<String, DayOfWeek, Month> v) -> true)),
-                Arguments.of("hook", (Executable) () -> new HookRef<String, DayOfWeek, Month>(new HookName("H"), null)),
+                Arguments.of("hook", (Executable) () ->
+                        new HookRef<String, DayOfWeek, Month>(CallbackNames.HOOK, null)),
                 Arguments.of("transitions", (Executable) () -> MachineKey.of(String.class, DayOfWeek.class, null)));
     }
 
     @ParameterizedTest
     @MethodSource("entries")
-    void rejectsNullWithParameterName(String parameter, Executable call) {
+    void rejectsNullWithParameterName(String parameterText, Executable call) {
         NullPointerException error = assertThrows(NullPointerException.class, call);
-        assertTrue(error.getMessage().startsWith(parameter), error.getMessage());
+        assertTrue(error.getMessage().startsWith(parameterText), error.getMessage());
     }
 }

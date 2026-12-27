@@ -21,7 +21,7 @@ import io.github.graphmaquina.test.internal.Checks;
 public final class OutcomeAssert<E, S extends Enum<S>, T extends Enum<T>>
         extends BaseOutcomeAssert<E, S, T, OutcomeAssert<E, S, T>> {
 
-    private static final ViewContext ROOT = new ViewContext("outcome");
+    private static final ViewContext ROOT = ViewContext.root(ViewPart.OUTCOME);
 
     private OutcomeAssert(Outcome<E, S, T> actual) {
         super(ROOT, actual);

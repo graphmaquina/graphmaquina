@@ -1,11 +1,15 @@
 package io.github.graphmaquina.graph;
 
+import static io.github.graphmaquina.fixtures.Letters.A;
+import static io.github.graphmaquina.fixtures.Letters.B;
+import static io.github.graphmaquina.fixtures.Letters.C;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.name.StateName;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -61,9 +65,10 @@ class CycleWitnessDifferentialTest {
      * and no others: the method is private and renamed, the Lombok {@code @NonNull} on its two parameters is
      * dropped because Lombok is not on the test compile classpath and the corpus never passes null, and this
      * comment replaces the original's own. Every call the original makes still exists on {@link Graph}, so nothing
-     * else had to be adapted. The one change since is structural: the membership scan and the stack bookkeeping
+     * else had to be adapted. The changes since are structural: the membership scan and the stack bookkeeping
      * are cut into {@code membersOf}, {@code enter} and {@code leave}, which run the same statements in the same
-     * order, to meet the size checks of the test sources.
+     * order, to meet the size checks of the test sources, and {@code refusal} makes the two exceptions that name the
+     * component, with the original messages.
      */
     private static <N> List<N> baseCycleWitness(Graph<N> graph, Set<N> component) {
         Set<N> members = membersOf(graph, component);
@@ -94,7 +99,7 @@ class CycleWitnessDifferentialTest {
             parent.put(candidate, current);
             enter(graph, members, candidate, stack, successors, cursors, onPath);
         }
-        throw new IllegalArgumentException("the component " + component + " holds no cycle");
+        throw refusal(component, "holds no cycle");
     }
 
     /** The component's nodes in the graph's declaration order, refusing an empty component or a foreign node. */
@@ -109,9 +114,14 @@ class CycleWitnessDifferentialTest {
             }
         }
         if (members.size() != component.size()) {
-            throw new IllegalArgumentException("the component " + component + " holds a node outside the graph");
+            throw refusal(component, "holds a node outside the graph");
         }
         return members;
+    }
+
+    /** The refusal of {@code component}, whose message says what is wrong with it. */
+    private static <N> IllegalArgumentException refusal(Set<N> component, String faultText) {
+        return new IllegalArgumentException("the component " + component + " " + faultText);
     }
 
     /** Pushes {@code node} on the search stack with its successors inside the component and a fresh cursor. */
@@ -162,11 +172,11 @@ class CycleWitnessDifferentialTest {
 
     @Test
     void matchesTheBaseOnEveryComponentUnderEveryDeclarationOrder() {
-        List<List<String>> orders = List.of(
-                List.of("A", "B", "C"), List.of("A", "C", "B"), List.of("B", "A", "C"),
-                List.of("B", "C", "A"), List.of("C", "A", "B"), List.of("C", "B", "A"));
+        List<List<StateName>> orders = List.of(
+                List.of(A, B, C), List.of(A, C, B), List.of(B, A, C),
+                List.of(B, C, A), List.of(C, A, B), List.of(C, B, A));
         Tally tally = new Tally();
-        for (List<String> order : orders) {
+        for (List<StateName> order : orders) {
             for (int mask = 0; mask < THREE_NODE_GRAPHS; mask++) {
                 compareEveryComponent(Graph.of(order, edgesOf(order, mask)),
                         "order " + order + " edge mask " + mask, tally);
@@ -182,7 +192,7 @@ class CycleWitnessDifferentialTest {
         Tally tally = new Tally();
         for (int size : new int[] {4, 6}) {
             for (int sample = 0; sample < SAMPLES_PER_SIZE; sample++) {
-                Graph<String> graph = randomGraph(random, size);
+                Graph<StateName> graph = randomGraph(random, size);
                 compareEveryComponent(graph, "size " + size + " sample " + sample + " " + graph, tally);
             }
         }
@@ -196,9 +206,9 @@ class CycleWitnessDifferentialTest {
         assertTrue(tally.refusals > 0, "no component of the corpus was refused");
     }
 
-    private static void compareEveryComponent(Graph<String> graph, String context, Tally tally) {
+    private static void compareEveryComponent(Graph<StateName> graph, String context, Tally tally) {
         tally.graphs++;
-        for (Set<String> found : StrongComponents.find(graph)) {
+        for (Set<StateName> found : StrongComponents.find(graph)) {
             compare(graph, found, context + ", component " + found + " as found", tally);
             compare(graph, handedOver(found), context + ", component " + found + " handed over", tally);
         }
@@ -209,8 +219,8 @@ class CycleWitnessDifferentialTest {
      * witnesses must be witnessed identically, instance by instance; one the base refuses must be refused by the
      * production method with the same exception type and message.
      */
-    private static void compare(Graph<String> graph, Set<String> component, String context, Tally tally) {
-        List<String> base;
+    private static void compare(Graph<StateName> graph, Set<StateName> component, String context, Tally tally) {
+        List<StateName> base;
         try {
             base = baseCycleWitness(graph, component);
         } catch (IllegalArgumentException baseRefusal) {
@@ -221,7 +231,7 @@ class CycleWitnessDifferentialTest {
             tally.refusals++;
             return;
         }
-        List<String> head = assertDoesNotThrow(() -> StrongComponents.cycleWitness(graph, component), context);
+        List<StateName> head = assertDoesNotThrow(() -> StrongComponents.cycleWitness(graph, component), context);
         assertEquals(base, head, context);
         for (int position = 0; position < base.size(); position++) {
             assertSame(base.get(position), head.get(position), context + ", position " + position);
@@ -234,12 +244,12 @@ class CycleWitnessDifferentialTest {
      * member. The components {@code find} returns hold the graph's own instances in declared order, so only this
      * copy can tell a witness that starts from the graph's instance from one that starts from the caller's.
      */
-    private static Set<String> handedOver(Set<String> component) {
-        List<String> reversed = new ArrayList<>(component);
+    private static Set<StateName> handedOver(Set<StateName> component) {
+        List<StateName> reversed = new ArrayList<>(component);
         Collections.reverse(reversed);
-        Set<String> copy = new LinkedHashSet<>();
-        for (String member : reversed) {
-            copy.add(new String(member));
+        Set<StateName> copy = new LinkedHashSet<>();
+        for (StateName member : reversed) {
+            copy.add(new StateName(member.value()));
         }
         return copy;
     }
@@ -255,11 +265,11 @@ class CycleWitnessDifferentialTest {
     }
 
     /** One edge per set bit of {@code mask}, in a fixed order, so a mask names the same graph every run. */
-    private static List<GraphEdge<String>> edgesOf(List<String> names, int mask) {
-        List<GraphEdge<String>> edges = new ArrayList<>();
+    private static List<GraphEdge<StateName>> edgesOf(List<StateName> names, int mask) {
+        List<GraphEdge<StateName>> edges = new ArrayList<>();
         int bit = 0;
-        for (String from : names) {
-            for (String to : names) {
+        for (StateName from : names) {
+            for (StateName to : names) {
                 if ((mask & (1 << bit)) != 0) {
                     edges.add(new GraphEdge<>(from, to));
                 }
@@ -269,16 +279,16 @@ class CycleWitnessDifferentialTest {
         return edges;
     }
 
-    private static Graph<String> randomGraph(Random random, int size) {
-        List<String> names = new ArrayList<>();
+    private static Graph<StateName> randomGraph(Random random, int size) {
+        List<StateName> names = new ArrayList<>();
         for (int i = 0; i < size; i++) {
-            names.add("n" + i);
+            names.add(new StateName("n" + i));
         }
         Collections.shuffle(names, random);
         double density = 0.15 + 0.7 * random.nextDouble();
-        List<GraphEdge<String>> edges = new ArrayList<>();
-        for (String from : names) {
-            for (String to : names) {
+        List<GraphEdge<StateName>> edges = new ArrayList<>();
+        for (StateName from : names) {
+            for (StateName to : names) {
                 if (random.nextDouble() < density) {
                     edges.add(new GraphEdge<>(from, to));
                 }

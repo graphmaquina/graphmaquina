@@ -28,7 +28,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
-import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -49,9 +48,13 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class RepeatedCompilationTest {
 
-    private static final String PUBLISHED = "META-INF/graphmaquina/exports.json";
-    private static final String PENDING = "META-INF/graphmaquina/pending-exports.json";
+    private static final String PUBLISHED = PublishedJars.PUBLISHED;
+    private static final String PENDING = PublishedJars.PENDING;
     private static final String CARRIER_PACKAGE = "io/github/graphmaquina/generated/bootstrap";
+
+    /** The symbols of the property and of the action that the rename retires. */
+    private static final RelativePath ID_SYMBOL = new RelativePath("fx/DocRefs$Id.class");
+    private static final RelativePath PUBLISH_SYMBOL = new RelativePath("fx/DocActionsRefs$Publish.class");
 
     @TempDir
     Path project;
@@ -62,18 +65,18 @@ class RepeatedCompilationTest {
         Compilation.Result initial = Compilation.compilePrepared(first);
         assertTrue(initial.success(), initial.describe());
         GenerationRequest request = first.request();
-        assertTrue(exists(request, "fx/DocRefs$Id.class"));
-        assertTrue(exists(request, "fx/DocActionsRefs$Publish.class"));
-        assertTrue(exists(request, "fx/DocsGraph.class"));
-        assertTrue(exists(request, "fx/DocsRuntime.class"));
+        assertTrue(exists(request, ID_SYMBOL));
+        assertTrue(exists(request, PUBLISH_SYMBOL));
+        assertTrue(exists(request, new RelativePath("fx/DocsGraph.class")));
+        assertTrue(exists(request, new RelativePath("fx/DocsRuntime.class")));
         assertTrue(symbols(request).contains("fx.DocRefs.Id"), () -> symbols(request).toString());
 
         Compilation.Result renamed = Compilation.compilePrepared(Compilation.prepare(project, renamed()));
         assertTrue(renamed.success(), renamed.describe());
-        assertFalse(exists(request, "fx/DocRefs$Id.class"), "the retired property symbol survived");
-        assertFalse(exists(request, "fx/DocActionsRefs$Publish.class"), "the retired action symbol survived");
-        assertTrue(exists(request, "fx/DocRefs$Code.class"));
-        assertTrue(exists(request, "fx/DocActionsRefs$Release.class"));
+        assertFalse(exists(request, ID_SYMBOL), "the retired property symbol survived");
+        assertFalse(exists(request, PUBLISH_SYMBOL), "the retired action symbol survived");
+        assertTrue(exists(request, new RelativePath("fx/DocRefs$Code.class")));
+        assertTrue(exists(request, new RelativePath("fx/DocActionsRefs$Release.class")));
         assertEquals(List.of("fx.DocActionsRefs.Release", "fx.DocRefs.Code", "fx.DocRefs.Status"),
                 symbols(request));
 
@@ -90,13 +93,8 @@ class RepeatedCompilationTest {
      */
     @Test
     void reportsItsOwnPreviousCompanionsAsStaleOutputRatherThanAsCollisions() {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.Library", """
-                package fx;
-                import io.github.graphmaquina.annotation.StateGraphs;
-                import io.github.graphmaquina.api.Machines;
-                @StateGraphs public interface Library extends Machines { Docs docs(); }
-                """);
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         Compilation.Prepared prepared = Compilation.prepare(project, sources);
         Compilation.Result first = Compilation.compilePrepared(prepared);
         assertTrue(first.success(), first.describe());
@@ -104,8 +102,8 @@ class RepeatedCompilationTest {
         Compilation.Result rerun = Compilation.recompileWithoutLifecycle(prepared);
 
         assertFalse(rerun.success(), rerun.describe());
-        assertEquals(0, rerun.countError(DiagnosticCode.SG603.name()), rerun.describe());
-        assertEquals(2, rerun.countError(DiagnosticCode.SG602.name()), rerun.describe());
+        assertEquals(0, rerun.countError(DiagnosticCode.SG603), rerun.describe());
+        assertEquals(2, rerun.countError(DiagnosticCode.SG602), rerun.describe());
         assertTrue(rerun.errors().stream().allMatch((String error) -> error.contains("previous compilation")
                 && error.contains("prepare-compile")), rerun.describe());
     }
@@ -121,8 +119,8 @@ class RepeatedCompilationTest {
         Compilation.Result initial = Compilation.compilePrepared(first);
         assertTrue(initial.success(), initial.describe());
         Files.delete(first.request().classesOutput().resolve(PUBLISHED));
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.DocActions", sources.get("fx.DocActions").replace("@GraphAction public", "public"));
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS).replace("@GraphAction public", "public"));
 
         Compilation.Result rerun = Compilation.recompileWithoutLifecycle(Compilation.prepare(project, sources));
 
@@ -136,13 +134,8 @@ class RepeatedCompilationTest {
 
     @Test
     void refusesAnInventoryOfAnotherSchemaAndLeavesCleanupToTheUser() throws IOException {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.Library", """
-                package fx;
-                import io.github.graphmaquina.annotation.StateGraphs;
-                import io.github.graphmaquina.api.Machines;
-                @StateGraphs public interface Library extends Machines { Docs docs(); }
-                """);
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         Compilation.Prepared prepared = Compilation.prepare(project, sources);
         GenerationRequest request = prepared.request();
         Path output = request.processorSourcesOutput().resolve("fx");
@@ -153,34 +146,32 @@ class RepeatedCompilationTest {
                 "package fx; public final class Library_ { public static final class Builder {} }");
         Path manual = Files.writeString(output.resolve("Docs_Helper.java"),
                 "package fx; public final class Docs_Helper {}");
-        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
-                "-proc:none", "--release", "21", "-d", request.classesOutput().toString(),
-                oldMachine.toString(), oldSet.toString(), manual.toString()));
+        assertEquals(0, Compilation.compileUnprocessed(List.of(oldMachine, oldSet, manual), request.classesOutput(),
+                Compilation.releaseOption(21)));
         Path manualBinary = request.classesOutput().resolve("fx/Docs_Helper.class");
-        ManifestCodec.writeOwned(request.workDirectory().resolve("owned-outputs.json"),
+        List<RelativePath> binaries = List.of(new RelativePath("fx/Docs_.class"), new RelativePath("fx/Library_.class"),
+                new RelativePath("fx/Library_$Builder.class"));
+        ManifestCodec.writeOwned(inventory(request),
                 new OwnedOutputs(99, List.of(new RelativePath("fx/Docs_.java"), new RelativePath("fx/Library_.java")),
-                List.of(new RelativePath("fx/Docs_.class"), new RelativePath("fx/Library_.class"),
-                new RelativePath("fx/Library_$Builder.class")), List.of(), List.of()));
+                binaries, List.of(), List.of()));
 
+        List<Path> files = new ArrayList<>(List.of(oldMachine, oldSet, manual, manualBinary, inventory(request)));
+        binaries.forEach((RelativePath binary) -> files.add(binary.under(request.classesOutput())));
         Map<Path, byte[]> before = new LinkedHashMap<>();
-        for (Path file : List.of(oldMachine, oldSet, manual, manualBinary,
-                request.classesOutput().resolve("fx/Docs_.class"),
-                request.classesOutput().resolve("fx/Library_.class"),
-                request.classesOutput().resolve("fx/Library_$Builder.class"),
-                request.workDirectory().resolve("owned-outputs.json"))) {
+        for (Path file : files) {
             before.put(file, Files.readAllBytes(file));
         }
 
         CodegenException failure = assertThrows(CodegenException.class, () -> Compilation.compilePrepared(prepared));
 
         assertEquals(DiagnosticCode.SG602, failure.code());
-        assertEquals("unsupported schemaVersion 99 in " + request.workDirectory().resolve("owned-outputs.json")
+        assertEquals("unsupported schemaVersion 99 in " + inventory(request)
                 + "; expected 2", failure.getMessage());
         for (Map.Entry<Path, byte[]> entry : before.entrySet()) {
             assertArrayEquals(entry.getValue(), Files.readAllBytes(entry.getKey()), entry.getKey().toString());
         }
-        assertFalse(Files.exists(request.processorSourcesOutput().resolve("fx/DocsRuntime.java")));
-        assertFalse(Files.exists(request.processorSourcesOutput().resolve("fx/LibraryRuntime.java")));
+        assertFalse(Files.exists(Compilation.sourceFile(request.processorSourcesOutput(), FxTypes.DOCS_RUNTIME)));
+        assertFalse(Files.exists(Compilation.sourceFile(request.processorSourcesOutput(), FxTypes.LIBRARY_RUNTIME)));
         assertFalse(Files.exists(request.workDirectory().resolve("owned-outputs.pending.json")));
     }
 
@@ -210,17 +201,17 @@ class RepeatedCompilationTest {
      * The fixture of {@link TypedFixtures#minimal()} with its action, its property, one state and its identifier
      * renamed.
      */
-    private static Map<String, String> renamed() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", """
+    private static Map<TypeName, String> renamed() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(FxTypes.DOC_STATUS, """
                 package fx;
                 public enum DocStatus { DRAFT, LIVE }
                 """);
-        sources.put("fx.DocTransition", """
+        sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 public enum DocTransition { RELEASE }
                 """);
-        sources.put("fx.Doc", """
+        sources.put(FxTypes.DOC, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Doc {
@@ -230,7 +221,7 @@ class RepeatedCompilationTest {
                     public void status(DocStatus value) { status = value; }
                 }
                 """);
-        sources.put("fx.DocActions", """
+        sources.put(FxTypes.DOC_ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -242,7 +233,7 @@ class RepeatedCompilationTest {
                     }
                 }
                 """);
-        sources.put("fx.Docs", """
+        sources.put(FxTypes.DOCS, """
                 package fx;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
@@ -262,15 +253,15 @@ class RepeatedCompilationTest {
     }
 
     /** The same rename with the facade left on the old names, which is what a half-finished edit looks like. */
-    private static Map<String, String> keptOldUses() {
-        Map<String, String> sources = new LinkedHashMap<>(renamed());
-        sources.put("fx.Docs", TypedFixtures.minimal().get("fx.Docs"));
+    private static Map<TypeName, String> keptOldUses() {
+        Map<TypeName, String> sources = new LinkedHashMap<>(renamed());
+        sources.put(FxTypes.DOCS, TypedFixtures.minimal().get(FxTypes.DOCS));
         return sources;
     }
 
     /** A project that declares no graph at all, which is the last export being deleted. */
-    private static Map<String, String> unrelated() {
-        return Map.of("fx.Unrelated", """
+    private static Map<TypeName, String> unrelated() {
+        return Map.of(new TypeName("fx.Unrelated"), """
                 package fx;
                 public final class Unrelated {
                     public String name() { return "unrelated"; }
@@ -289,9 +280,9 @@ class RepeatedCompilationTest {
         assertEquals(List.of(), classFiles(request, "fx/DocsGraph"));
         assertEquals(List.of(), classFiles(request, "fx/DocsRuntime"));
         assertEquals(List.of(), classFiles(request, CARRIER_PACKAGE));
-        assertTrue(exists(request, "fx/Unrelated.class"));
+        assertTrue(exists(request, new RelativePath("fx/Unrelated.class")));
 
-        OwnedOutputs owned = ManifestCodec.readOwned(request.workDirectory().resolve("owned-outputs.json"));
+        OwnedOutputs owned = ManifestCodec.readOwned(inventory(request));
         assertEquals(List.of(), owned.sources());
         assertEquals(List.of(), owned.binaries());
         assertEquals(List.of(new RelativePath(PUBLISHED)), owned.resources());
@@ -299,8 +290,13 @@ class RepeatedCompilationTest {
         assertFalse(Files.exists(request.workDirectory().resolve("owned-outputs.pending.json")));
     }
 
-    private static boolean exists(GenerationRequest request, String relative) {
-        return Files.isRegularFile(request.classesOutput().resolve(relative));
+    /** Where the inventory of what a compilation of {@code request} generated is. */
+    private static Path inventory(GenerationRequest request) {
+        return request.workDirectory().resolve("owned-outputs.json");
+    }
+
+    private static boolean exists(GenerationRequest request, RelativePath classFile) {
+        return Files.isRegularFile(classFile.under(request.classesOutput()));
     }
 
     /** Every class file under the class output whose path starts with {@code prefix}, for an absence check. */
@@ -310,7 +306,7 @@ class RepeatedCompilationTest {
         try (Stream<Path> walk = Files.walk(classes)) {
             for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
                 String name = classes.relativize(file).toString().replace(File.separatorChar, '/');
-                if (name.startsWith(prefix) && name.endsWith(".class")) {
+                if (name.startsWith(prefix) && name.endsWith(PublishedJars.CLASS_SUFFIX)) {
                     found.add(name);
                 }
             }

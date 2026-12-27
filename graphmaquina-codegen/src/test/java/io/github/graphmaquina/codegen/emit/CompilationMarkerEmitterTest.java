@@ -8,9 +8,11 @@ import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.LiteralTree;
 import com.sun.source.util.JavacTask;
+import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.source.SourceFiles;
+import io.github.graphmaquina.codegen.source.SourceFiles.JavacOption;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -42,11 +44,11 @@ class CompilationMarkerEmitterTest {
     void carriesAnIdentifierWithLineBreaksAndControlCharactersExactly() throws IOException {
         String compilationId = "acme:docs\nmain\r\t\001\037\177\200\205\237 \"quoted\" \\u0022 café";
         GeneratedSource carrier = CompilationMarkerEmitter.emit(new CompilationId(compilationId));
-        Path file = SourceFiles.write(directory.resolve("generated"),
-                Map.of(carrier.qualifiedName().value(), carrier.content()))
+        Path file = SourceFiles.write(Folder.GENERATED.in(directory),
+                Map.of(carrier.qualifiedName(), carrier.content()))
                 .get(0);
 
-        SourceFiles.Compilation compilation = SourceFiles.compileStrict(List.of(file), directory.resolve("classes"));
+        SourceFiles.Compilation compilation = SourceFiles.compileStrict(List.of(file), Folder.CLASSES.in(directory));
 
         assertTrue(carrier.content().chars().filter((int character) -> character != '\n')
                 .noneMatch(Character::isISOControl), carrier.content());
@@ -59,7 +61,7 @@ class CompilationMarkerEmitterTest {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         try (StandardJavaFileManager files =
                 compiler.getStandardFileManager(null, Locale.ROOT, StandardCharsets.UTF_8)) {
-            JavacTask task = (JavacTask) compiler.getTask(null, files, null, List.of("-proc:none"), null,
+            JavacTask task = (JavacTask) compiler.getTask(null, files, null, JavacOption.NO_PROCESSING.words(), null,
                     files.getJavaFileObjects(file));
             CompilationUnitTree unit = task.parse().iterator().next();
             ClassTree carrier = (ClassTree) unit.getTypeDecls().get(0);

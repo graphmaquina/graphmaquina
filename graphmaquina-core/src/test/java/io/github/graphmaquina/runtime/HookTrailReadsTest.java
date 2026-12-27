@@ -1,9 +1,13 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
+import static io.github.graphmaquina.fixtures.DocParts.AUDIT_HOOK;
+import static io.github.graphmaquina.fixtures.DocParts.COLLECT_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.PERSIST_HOOK;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
+import static io.github.graphmaquina.fixtures.FlowSamples.HIDDEN_NOTE;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.TrailFixtures.recording;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -12,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.CommitContext;
 import io.github.graphmaquina.api.FlowEntry;
-import io.github.graphmaquina.api.FlowKey;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.TransitionContext;
@@ -34,7 +37,6 @@ import org.junit.jupiter.api.Test;
  */
 class HookTrailReadsTest {
 
-    private static final FlowKey<String> NOTE = FlowKey.of("note", String.class);
     private static final int CHILDREN = 3;
 
     @Test
@@ -44,32 +46,34 @@ class HookTrailReadsTest {
         List<Optional<String>> notes = new ArrayList<>();
         List<Doc> children = new ArrayList<>();
         for (int child = 0; child < CHILDREN; child++) {
-            children.add(new Doc("c" + child, DRAFT));
+            children.add(new Doc(child, DRAFT));
         }
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .afterCommitWith("Audit", (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
-                            read.add(commit.flow().trail());
-                            commit.flow().put(NOTE, committed.id());
-                            read.add(commit.flow().trail());
-                            notes.add(commit.flow().get(NOTE));
-                        }),
+                        .afterCommitWith(AUDIT_HOOK,
+                                (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
+                                    read.add(commit.flow().trail());
+                                    commit.flow().put(HIDDEN_NOTE, committed.id());
+                                    read.add(commit.flow().trail());
+                                    notes.add(commit.flow().get(HIDDEN_NOTE));
+                                }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .action("Collect", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             for (Doc child : children) {
                                 ctx.cascade(DOCS, child, SUBMIT);
                             }
                             return ActionOutcome.ok();
                         })
-                        .afterCommitWith("Persist", (Doc committed, CommitContext<DocStatus, DocTransition> commit) ->
-                                read.add(commit.flow().trail())));
+                        .afterCommitWith(PERSIST_HOOK,
+                                (Doc committed, CommitContext<DocStatus, DocTransition> commit) ->
+                                        read.add(commit.flow().trail())));
         Outcome<Doc, DocStatus, DocTransition> outcome =
-                recording(graph, clock).build().execute(new Doc("p", DRAFT), DISCARD);
+                recording(graph, clock).build().execute(new Doc(CHILDREN, DRAFT), DISCARD);
         assertEquals(1 + CHILDREN, clock.reads());
         assertEquals(1 + 2 * CHILDREN, read.size());
         assertEveryReadIsTheCommittedTrail(outcome, read);
-        assertEquals(List.of(Optional.of("c0"), Optional.of("c1"), Optional.of("c2")), notes);
-        assertEquals(Optional.of("c2"), outcome.flow().get(NOTE));
+        assertEquals(List.of(Optional.of("0"), Optional.of("1"), Optional.of("2")), notes);
+        assertEquals(Optional.of("2"), outcome.flow().get(HIDDEN_NOTE));
     }
 
     /** Each of {@code read} equals the outcome's trail, which holds one entry per hop at the clock's next read. */
@@ -95,12 +99,13 @@ class HookTrailReadsTest {
         List<List<FlowEntry>> read = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .afterCommitWith("Audit", (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
-                            read.add(commit.flow().trail());
-                            read.add(commit.flow().trail());
-                        }));
+                        .afterCommitWith(AUDIT_HOOK,
+                                (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
+                                    read.add(commit.flow().trail());
+                                    read.add(commit.flow().trail());
+                                }));
         StateMachines.from(graph).state(Doc::status, Doc::setStatus).identity(Doc::id).build()
-                .execute(new Doc("1", DRAFT), SUBMIT);
+                .execute(new Doc(1, DRAFT), SUBMIT);
         assertEquals(List.of(List.of(), List.of()), read);
     }
 }

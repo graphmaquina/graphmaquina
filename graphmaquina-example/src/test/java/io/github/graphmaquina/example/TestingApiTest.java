@@ -1,5 +1,9 @@
 package io.github.graphmaquina.example;
 
+import static io.github.graphmaquina.example.ShopData.BATCH;
+import static io.github.graphmaquina.example.ShopData.FIRST_ITEM;
+import static io.github.graphmaquina.example.ShopData.ORDER_ID;
+import static io.github.graphmaquina.example.ShopData.SECOND_ITEM;
 import static io.github.graphmaquina.test.GraphAssertions.assertThat;
 import static io.github.graphmaquina.test.GraphAssertions.captureFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -7,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import io.github.graphmaquina.example.item.Item;
 import io.github.graphmaquina.example.item.ItemActions;
 import io.github.graphmaquina.example.item.ItemActionsRefs;
-import io.github.graphmaquina.example.item.ItemId;
 import io.github.graphmaquina.example.item.ItemStatus;
 import io.github.graphmaquina.example.item.ItemTransition;
 import io.github.graphmaquina.example.item.Items;
@@ -15,7 +18,6 @@ import io.github.graphmaquina.example.item.ItemsRuntime;
 import io.github.graphmaquina.example.order.Order;
 import io.github.graphmaquina.example.order.OrderActions;
 import io.github.graphmaquina.example.order.OrderActionsRefs;
-import io.github.graphmaquina.example.order.OrderId;
 import io.github.graphmaquina.example.order.OrderStatus;
 import io.github.graphmaquina.example.order.OrderTransition;
 import io.github.graphmaquina.example.order.Orders;
@@ -155,14 +157,14 @@ class TestingApiTest {
 
     @Test
     void anAbortedCancellationLeavesEveryTrackedEntityWhereItWas() {
-        Order order = new Order(new OrderId("o1"));
-        Item packed = new Item(new ItemId("i1"), Optional.of(order));
-        Item pending = new Item(new ItemId("i2"), Optional.of(order));
+        Order order = new Order(ORDER_ID);
+        Item packed = new Item(FIRST_ITEM, Optional.of(order));
+        Item pending = new Item(SECOND_ITEM, Optional.of(order));
         items.startPacking(packed);
         items.pack(packed);
         StateSnapshot before = track(order, packed, pending);
 
-        assertThat(captureFailure(() -> orders.cancel(order, new BatchId("B-7")))).isCascadeAbort().hasErrorCount(1);
+        assertThat(captureFailure(() -> orders.cancel(order, BATCH))).isCascadeAbort().hasErrorCount(1);
 
         before.assertUnchanged();
     }
@@ -170,12 +172,12 @@ class TestingApiTest {
     /** The positive control of the test above: the same three trackers do report a cancellation that commits. */
     @Test
     void aCancellationThatCommitsIsReportedForEveryTrackedEntity() {
-        Order order = new Order(new OrderId("o1"));
-        Item i1 = new Item(new ItemId("i1"), Optional.of(order));
-        Item i2 = new Item(new ItemId("i2"), Optional.of(order));
+        Order order = new Order(ORDER_ID);
+        Item i1 = new Item(FIRST_ITEM, Optional.of(order));
+        Item i2 = new Item(SECOND_ITEM, Optional.of(order));
         StateSnapshot before = track(order, i1, i2);
 
-        assertThat(orders.cancel(order, new BatchId("B-7"))).isApplied().movedTo(OrderStatus.CANCELLED);
+        assertThat(orders.cancel(order, BATCH)).isApplied().movedTo(OrderStatus.CANCELLED);
 
         assertEquals(List.of(
                         new StateChange(OrdersRuntime.KEY, order, Optional.of(OrderStatus.NEW),
@@ -189,9 +191,9 @@ class TestingApiTest {
 
     @Test
     void theRecorderCountsAReactionOnceEvenThoughTheOutcomeCarriesItToo() {
-        Order order = new Order(new OrderId("o1"));
-        Item i1 = new Item(new ItemId("i1"), Optional.of(order));
-        Item i2 = new Item(new ItemId("i2"), Optional.of(order));
+        Order order = new Order(ORDER_ID);
+        Item i1 = new Item(FIRST_ITEM, Optional.of(order));
+        Item i2 = new Item(SECOND_ITEM, Optional.of(order));
         gateway.accept();
         orders.pay(order);
         items.startPacking(i1);

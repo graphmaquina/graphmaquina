@@ -24,13 +24,23 @@ import org.junit.jupiter.api.Test;
  */
 class CallFlowModelTest {
 
+    /** The name of three keys, which only their types and their visibility tell apart. */
+    private static final String ONE_NAME = "one name";
+
+    /** A key that has a hidden twin. */
+    private static final FlowKey<Integer> VISIBLE = FlowKey.visible("c", Integer.class);
+
     private static final List<FlowKey<?>> KEYS = List.of(
-            FlowKey.of("a", String.class), FlowKey.visible("a", String.class), FlowKey.of("a", Integer.class),
-            FlowKey.of("b", String.class), FlowKey.visible("c", Integer.class), FlowKey.of("c", Integer.class),
+            FlowKey.of(ONE_NAME, String.class), FlowKey.visible(ONE_NAME, String.class),
+            FlowKey.of(ONE_NAME, Integer.class),
+            FlowKey.of("b", String.class), VISIBLE, FlowKey.of(VISIBLE.name(), Integer.class),
             FlowKey.of("d", String.class), FlowKey.of("e", Integer.class));
 
     /** One key and value as the flow lists them, with the visibility of the key, which equality ignores. */
     private record Listed(FlowKey<?> key, boolean visible, Object value) { }
+
+    /** One key as the flow lists it, with its visibility, which equality ignores. */
+    private record ListedKey(FlowKey<?> key, boolean visible) { }
 
     /** The reference: every write in order, a read scanning back to the last write of the key. */
     private static final class WriteLog {
@@ -85,18 +95,18 @@ class CallFlowModelTest {
         return listed;
     }
 
-    private static List<Listed> listedKeys(List<Listed> values) {
-        List<Listed> keys = new ArrayList<>();
+    private static List<ListedKey> listedKeys(List<Listed> values) {
+        List<ListedKey> keys = new ArrayList<>();
         for (Listed value : values) {
-            keys.add(new Listed(value.key(), value.visible(), "key"));
+            keys.add(new ListedKey(value.key(), value.visible()));
         }
         return keys;
     }
 
-    private static List<Listed> keysOf(CallFlow flow) {
-        List<Listed> keys = new ArrayList<>();
+    private static List<ListedKey> keysOf(CallFlow flow) {
+        List<ListedKey> keys = new ArrayList<>();
         for (FlowKey<?> key : flow.keys()) {
-            keys.add(new Listed(key, key.visible(), "key"));
+            keys.add(new ListedKey(key, key.visible()));
         }
         return keys;
     }

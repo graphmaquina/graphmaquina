@@ -1,7 +1,7 @@
 package io.github.graphmaquina.codegen.source;
 
 import io.github.graphmaquina.codegen.name.MemberName;
-import java.util.List;
+import java.util.Locale;
 import lombok.NonNull;
 
 /**
@@ -15,10 +15,20 @@ import lombok.NonNull;
  */
 public final class PropertyNames {
 
-    /** The prefix of a reader, as JavaBeans spells it. */
-    public static final String GETTER_PREFIX = "get";
-    /** The prefix of a reader of a boolean, as JavaBeans spells it. */
-    public static final String BOOLEAN_GETTER_PREFIX = "is";
+    /** The prefixes JavaBeans gives a reader, each printed as a name spells it. */
+    public enum Prefix {
+        GET, IS;
+
+        /** The name of the reader of the property whose name, its first letter in upper case, is {@code spelling}. */
+        public MemberName reader(@NonNull String spelling) {
+            return new MemberName(this + spelling);
+        }
+
+        @Override
+        public String toString() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
 
     private PropertyNames() {
     }
@@ -26,10 +36,11 @@ public final class PropertyNames {
     /** The logical property name {@code getter} declares. */
     public static MemberName fromGetter(@NonNull MemberName getter) {
         String name = getter.value();
-        for (String prefix : List.of(GETTER_PREFIX, BOOLEAN_GETTER_PREFIX)) {
-            if (name.startsWith(prefix) && name.length() > prefix.length()
-                    && Character.isUpperCase(name.charAt(prefix.length()))) {
-                name = name.substring(prefix.length());
+        for (Prefix prefix : Prefix.values()) {
+            int length = prefix.toString().length();
+            if (name.startsWith(prefix.toString()) && name.length() > length
+                    && Character.isUpperCase(name.charAt(length))) {
+                name = name.substring(length);
                 break;
             }
         }

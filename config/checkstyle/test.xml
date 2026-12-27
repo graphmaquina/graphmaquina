@@ -18,6 +18,11 @@
     Javadoc and explanations are never restricted. A trailing comment on a code line still counts, and so does a line
     that starts with a block comment and is followed by code on the same line.
     Every property not set here keeps its Checkstyle default, for example recordMaximum of JavaNCSS.
+
+    Two rules on Strings, StringCompared and ConstantAsText, are narrower than those of the same names in main.xml: a
+    test writes out the texts it expects. StringRulesTest, in buildSrc, holds what they refuse and admit. What a test
+    file writes three times outside its assertions, and what several test files of a module declare or write alike, is
+    refused by RepeatedTextTest, in graphmaquina-core.
 -->
 <module name="Checker">
     <property name="severity" value="error"/>
@@ -45,6 +50,31 @@
         </module>
         <module name="ClassFanOutComplexity">
             <property name="max" value="40"/>
+        </module>
+        <!--
+            A variable, a parameter or an element of an array compared with a literal, or a switch on one: a kind, a
+            mode or a step that the test itself gave a name. What a call answers, such as the name of a method, is text
+            that another API gives, and is admitted; so is punctuation.
+        -->
+        <module name="MatchXpath">
+            <property name="id" value="StringCompared"/>
+            <property name="query" value="//METHOD_CALL[./DOT/IDENT[last()][matches(@text, '^(equals|equalsIgnoreCase|contentEquals|compareTo)$')]
+                    and ((./DOT/STRING_LITERAL[matches(@text, '[A-Za-z]')] and ./ELIST/EXPR/*[self::IDENT or self::INDEX_OP])
+                    or (./DOT/*[1][self::IDENT or self::INDEX_OP] and ./ELIST/EXPR/STRING_LITERAL[matches(@text, '[A-Za-z]')]))]
+                | //LITERAL_SWITCH[./EXPR/*[self::IDENT or self::INDEX_OP]]/*/LITERAL_CASE//STRING_LITERAL"/>
+            <message key="matchxpath.match" value="a String literal decides here: compare a constant of an enum or of another type (config/checkstyle/test.xml)"/>
+        </module>
+        <!--
+            The name of a constant, in a literal of three letters or more. Admitted as in main.xml, and also inside a
+            call to an assertion, whose texts say what is expected and stay written out.
+        -->
+        <module name="MatchXpath">
+            <property name="id" value="ConstantAsText"/>
+            <property name="query" value="//STRING_LITERAL[matches(@text, '^&quot;?[A-Z][A-Z0-9][A-Z0-9]+(_[A-Z0-9]+)*&quot;?$|^&quot;?[A-Z][A-Z0-9]*(_[A-Z0-9]+)+&quot;?$')
+                and not(matches(@text, '^&quot;?(CVS|RCS|SCCS)&quot;?$')) and not(ancestor::ANNOTATION)
+                and not(ancestor::METHOD_CALL/IDENT[starts-with(@text, 'assert')])
+                and not(parent::EXPR/parent::ELIST[count(./EXPR) = 1]/parent::LITERAL_NEW/IDENT[matches(@text, 'Name$')])]"/>
+            <message key="matchxpath.match" value="a String literal holds the name of a constant: take it from an enum (config/checkstyle/test.xml)"/>
         </module>
     </module>
 </module>

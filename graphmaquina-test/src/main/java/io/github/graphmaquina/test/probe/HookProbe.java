@@ -39,12 +39,12 @@ public final class HookProbe<E> implements Consumer<E> {
     }
 
     /**
-     * The trace reports {@code label} exactly as given and nothing checks it against the graph, so pass the name
+     * The trace reports {@code name} exactly as given and nothing checks it against the graph, so pass the name
      * the graph gives this hook if the trace is to read like the graph. A null argument raises
-     * {@link NullPointerException} and a blank label {@link IllegalArgumentException}.
+     * {@link NullPointerException}.
      */
-    public static <E> HookProbe<E> create(@NonNull String label, @NonNull CallTrace trace) {
-        return new HookProbe<>(new HookName(label), trace);
+    public static <E> HookProbe<E> create(@NonNull HookName name, @NonNull CallTrace trace) {
+        return new HookProbe<>(name, trace);
     }
 
     /** Queues one successful call, answered after every response queued before it. */

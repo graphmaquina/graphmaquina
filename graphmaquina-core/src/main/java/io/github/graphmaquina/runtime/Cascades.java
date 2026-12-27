@@ -14,12 +14,11 @@ import io.github.graphmaquina.error.CascadeStep;
 import io.github.graphmaquina.error.StateMachineException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.internal.Interrupts;
-import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.internal.ListArgument;
 import io.github.graphmaquina.internal.Texts;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -187,7 +186,7 @@ final class Cascades {
                 Steps.transition(tx, machine, peer, id, depth, Optional.empty()));
         if (tx.log().trace()) {
             tx.log().trace(caller.contextDepth(), "cascade-result " + CallLog.show(ref) + " " + id.name()
-                    + LogLabels.CODE_PREFIX + outcome.code().name());
+                    + LogField.showCode(outcome.code()));
         }
         return outcome;
     }
@@ -245,7 +244,9 @@ final class Cascades {
     private static <P> List<P> elementsOf(Collection<? extends P> peers) {
         List<P> elements = new ArrayList<>(peers);
         for (P peer : elements) {
-            Objects.requireNonNull(peer, "peers" + Messages.NULL_ELEMENT_SUFFIX);
+            if (peer == null) {
+                throw new NullPointerException(ListArgument.PEERS.describeNullElement());
+            }
         }
         return elements;
     }
@@ -315,7 +316,7 @@ final class Cascades {
         }
         if (target.isPresent()) {
             tx.log().trace(caller.contextDepth(), "collect-rollback " + CallLog.show(target.get()) + " "
-                    + id.name() + LogLabels.ERROR_PREFIX + CallLog.show(abort));
+                    + id.name() + LogField.showError(abort));
         }
         errors.add(abort);
         tx.uow().clearPoison();

@@ -5,23 +5,33 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.annotation.GenerateGraphApi;
+import io.github.graphmaquina.annotation.GraphAction;
 import io.github.graphmaquina.annotation.internal.SymbolKind;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.FxSources;
+import io.github.graphmaquina.codegen.fixture.Jdk;
+import io.github.graphmaquina.codegen.fixture.OtherPackages;
+import io.github.graphmaquina.codegen.fixture.Requests;
+import io.github.graphmaquina.codegen.fixture.Shop;
+import io.github.graphmaquina.codegen.fixture.Unnamed;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.PropertyDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
-import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.SourcePath;
+import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import io.github.graphmaquina.name.StateName;
-import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
+import java.lang.annotation.Annotation;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -40,20 +50,70 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class ExportDeclarationsTest {
 
+    private static final TypeName BASE_AUTHORIZE = new TypeName("fx.BaseActionsRefs.Authorize");
+    /** A binding host that extends {@link Fx#BASE_ACTIONS}, and the action it inherits. */
+    private static final TypeName CONCRETE_ACTIONS = new TypeName("fx.ConcreteActions");
+    private static final TypeName CONCRETE_AUTHORIZE = new TypeName("fx.ConcreteActionsRefs.Authorize");
+    private static final TypeName MIDDLE_ACTIONS = new TypeName("fx.MiddleActions");
+    private static final TypeName PAYMENT_AUTHORIZE = new TypeName("fx.PaymentActionsRefs.Authorize");
+    private static final TypeName HANDLERS_ARCHIVE = new TypeName("fx.HandlersRefs.Archive");
+    private static final TypeName SHOP_ARCHIVE = new TypeName("fx.ShopRefs.Archive");
+    private static final TypeName ORDER_PAYING = new TypeName("fx.OrderLookupsRefs.OrderPaying");
+    private static final TypeName ORDER_REFUNDING = new TypeName("fx.OrderLookupsRefs.OrderRefunding");
+    private static final TypeName OUTER_INNER = new TypeName("fx.OuterInner");
+    private static final TypeName DESK = new TypeName("fx.Desk");
+    private static final TypeName DESK_ESCALATE = new TypeName("fx.DeskUrgentTicketRefs.Escalate");
+
+    private static final MemberName GET_STATUS = new MemberName("getStatus");
+
+    private static final SourcePath BASE_ACTIONS_PATH = new SourcePath("fx/BaseActions.java");
+    private static final SourcePath OUTER_PATH = new SourcePath("fx/Outer.java");
+    private static final SourcePath PAYMENT_ACTIONS_PATH = new SourcePath("src/fx/PaymentActions.java");
+    private static final SourcePath SHOP_PATH = new SourcePath("fx/Shop.java");
+
+    /** {@link Fx#PAYMENT_ACTIONS} with one action, {@code authorize}, on line 4. */
+    private static final String AUTHORIZING = """
+            package fx;
+            import io.github.graphmaquina.annotation.GraphAction;
+            public class PaymentActions {
+                @GraphAction
+                public void authorize(Order order) {}
+            }
+            """;
+    /** {@link Fx#BASE} with one action, {@code archive}. */
+    private static final String ARCHIVING = """
+            package fx;
+            import io.github.graphmaquina.annotation.GraphAction;
+            public class Base {
+                @GraphAction
+                public void archive(Object doc) {}
+            }
+            """;
+    /** {@link Fx#HANDLERS}, which extends {@link Fx#BASE}, with one guard, {@code ready}, of a {@code Status}. */
+    private static final String GUARDING = """
+            package fx;
+            import io.github.graphmaquina.annotation.GraphGuard;
+            public class Handlers extends Base {
+                @GraphGuard
+                public boolean ready(Status status) { return true; }
+            }
+            """;
+    /** Two markers as a source that imports them spells them. */
+    private static final SpelledName GRAPH_ACTION = new SpelledName("GraphAction");
+    private static final SpelledName GRAPH_BINDINGS = new SpelledName("GraphBindings");
+    /** What no encoding decodes and no parser reads, as an AppleDouble file starts. */
+    private static final byte[] JUNK = {0x00, 0x05, 0x16, 0x07, 0x00, 0x02, 0x00, 0x00, 'M', 'a', 'c', ' ', 'O', 'S',
+        ' ', 'X', (byte) 0xff, (byte) 0xfe, 0x00, 0x01, '{', '}', (byte) 0x80};
+
     @TempDir
     Path directory;
-
-    private static final String ORDER = "package fx; public class Order {}";
-    private static final String STATUS = "package fx; public enum Status { NEW, DONE }";
-    private static final String TRANSITION =
-            "package fx; public enum DocTransition { SUBMIT, PUBLISH, ARCHIVE }";
 
     @Test
     void exportsInheritedRolesUnderTheConcreteHostAndUnionsOverloadRoles() {
         List<SymbolDescriptor> symbols = collect(Map.of(
-                "fx.Order", ORDER,
-                "fx.Status", STATUS,
-                "fx.BaseActions", """
+                Fx.ORDER, FxSources.ORDER,
+                Fx.STATUS, FxSources.STATUS,
+                Fx.BASE_ACTIONS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphAction;
                     public abstract class BaseActions<E, S> {
@@ -61,7 +121,7 @@ class ExportDeclarationsTest {
                         public void authorize(E entity) {}
                     }
                     """,
-                "fx.ConcreteActions", """
+                CONCRETE_ACTIONS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphBindings;
                     import io.github.graphmaquina.annotation.GraphGuard;
@@ -77,8 +137,8 @@ class ExportDeclarationsTest {
                     }
                     """));
 
-        assertEquals(List.of(new TypeName("fx.BaseActionsRefs.Authorize"),
-                new TypeName("fx.ConcreteActionsRefs.Authorize"),
+        assertEquals(List.of(BASE_AUTHORIZE,
+                CONCRETE_AUTHORIZE,
                         new TypeName("fx.ConcreteActionsRefs.Check")),
                 symbols.stream().map(SymbolDescriptor::qualifiedName).toList());
 
@@ -89,9 +149,9 @@ class ExportDeclarationsTest {
     @Test
     void keepsEveryMarkedDeclarationWithoutDecidingOverrides() {
         List<SymbolDescriptor> symbols = collect(Map.of(
-                "fx.Order", ORDER,
-                "fx.Status", STATUS,
-                "fx.BaseActions", """
+                Fx.ORDER, FxSources.ORDER,
+                Fx.STATUS, FxSources.STATUS,
+                Fx.BASE_ACTIONS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphAction;
                     import io.github.graphmaquina.annotation.GraphGuard;
@@ -102,7 +162,7 @@ class ExportDeclarationsTest {
                         public boolean risky(E entity) { return true; }
                     }
                     """,
-                "fx.ConcreteActions", """
+                CONCRETE_ACTIONS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphBindings;
                     import io.github.graphmaquina.annotation.GraphHook;
@@ -117,20 +177,20 @@ class ExportDeclarationsTest {
                     }
                     """));
 
-        SymbolDescriptor authorize = symbol(symbols, "fx.ConcreteActionsRefs.Authorize");
+        SymbolDescriptor authorize = symbol(symbols, CONCRETE_AUTHORIZE);
         assertEquals(Set.of(SymbolKind.ACTION), authorize.kinds());
-        assertEquals(List.of(new TypeName("fx.BaseActions")),
+        assertEquals(List.of(Fx.BASE_ACTIONS),
                 authorize.candidates().stream().map(MemberDescriptor::declaringType).toList());
         assertEquals(List.of(List.of(new RenderedType("E"))),
                 authorize.candidates().stream().map(MemberDescriptor::parameterTypes).toList());
 
-        SymbolDescriptor risky = symbol(symbols, "fx.ConcreteActionsRefs.Risky");
+        SymbolDescriptor risky = symbol(symbols, new TypeName("fx.ConcreteActionsRefs.Risky"));
         assertEquals(Set.of(SymbolKind.GUARD, SymbolKind.HOOK), risky.kinds());
-        assertEquals(List.of(new TypeName("fx.ConcreteActions"), new TypeName("fx.BaseActions")),
+        assertEquals(List.of(CONCRETE_ACTIONS, Fx.BASE_ACTIONS),
                 risky.candidates().stream().map(MemberDescriptor::declaringType).toList());
         assertEquals(List.of(SymbolKind.HOOK, SymbolKind.GUARD),
                 risky.candidates().stream().map(MemberDescriptor::role).toList());
-        assertEquals(new SourcePath("fx/BaseActions.java"),
+        assertEquals(BASE_ACTIONS_PATH,
                 risky.candidates().get(1).origin().path());
     }
 
@@ -143,8 +203,8 @@ class ExportDeclarationsTest {
     @Test
     void exportsOnlyTheStaticMethodsTheHostInherits() {
         List<SymbolDescriptor> symbols = collect(Map.of(
-                "fx.Order", ORDER,
-                "fx.Hooks", """
+                Fx.ORDER, FxSources.ORDER,
+                new TypeName("fx.Hooks"), """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphHook;
                     public interface Hooks {
@@ -152,7 +212,7 @@ class ExportDeclarationsTest {
                         static void announced(Order order) {}
                     }
                     """,
-                "fx.BaseActions", """
+                Fx.BASE_ACTIONS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphAction;
                     import java.util.List;
@@ -167,7 +227,7 @@ class ExportDeclarationsTest {
                         public static void keep(Order order) {}
                     }
                     """,
-                "fx.MiddleActions", """
+                MIDDLE_ACTIONS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphAction;
                     public class MiddleActions extends BaseActions {
@@ -175,7 +235,7 @@ class ExportDeclarationsTest {
                         public static void approve(Order order) {}
                     }
                     """,
-                "fx.Host", """
+                Fx.HOST, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphBindings;
                     import java.util.List;
@@ -192,43 +252,43 @@ class ExportDeclarationsTest {
 
     @Test
     void exportsMarkedMembersInheritedFromABinaryBase() {
-        Path jar = SourceFiles.compileToJar(directory.resolve("build"),
-                Map.of("fx.BaseActions", """
+        Path jar = SourceFiles.compileToJar(Folder.BUILD.in(directory),
+                Map.of(Fx.BASE_ACTIONS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphAction;
                     public abstract class BaseActions<E> {
                         @GraphAction
                         public void authorize(E entity) {}
                     }
-                    """),
-                directory.resolve("build").resolve("base.jar"));
+                    """));
         List<Path> classpath = new ArrayList<>(SourceFiles.classpath());
         classpath.add(jar);
 
-        List<Path> files = SourceFiles.write(directory.resolve("app"), Map.of(
-                "fx.Order", ORDER,
-                "fx.ConcreteActions", """
+        Path app = Folder.PROJECT.in(directory);
+        List<Path> files = SourceFiles.write(app, Map.of(
+                Fx.ORDER, FxSources.ORDER,
+                CONCRETE_ACTIONS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphBindings;
                     @GraphBindings
                     public class ConcreteActions extends BaseActions<Order> {}
                     """));
-        List<SourceUnit> units = SourceDeclarations.parse(directory.resolve("app"), files);
+        List<SourceUnit> units = SourceDeclarations.parse(app, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, classpath)) {
             List<SymbolDescriptor> symbols = ExportDeclarations.collect(index);
 
-            assertEquals(List.of(new TypeName("fx.ConcreteActionsRefs.Authorize")),
+            assertEquals(List.of(CONCRETE_AUTHORIZE),
                     symbols.stream().map(SymbolDescriptor::qualifiedName).toList());
             SymbolDescriptor authorize = symbols.get(0);
-            assertEquals(new TypeName("fx.ConcreteActions"), authorize.host());
+            assertEquals(CONCRETE_ACTIONS, authorize.host());
             assertEquals(Set.of(SymbolKind.ACTION), authorize.kinds());
             assertEquals(1, authorize.candidates().size());
 
             MemberDescriptor inherited = authorize.candidates().get(0);
-            assertEquals(new TypeName("fx.BaseActions"), inherited.declaringType());
+            assertEquals(Fx.BASE_ACTIONS, inherited.declaringType());
             assertEquals(SymbolKind.ACTION, inherited.role());
             assertEquals(List.of(new RenderedType("E")), inherited.parameterTypes());
-            assertEquals(new RenderedType("void"), inherited.returnType());
+            assertEquals(Jdk.VOID, inherited.returnType());
             assertEquals(new SourcePath("fx/ConcreteActions.java"), inherited.origin().path());
             assertEquals(3L, inherited.origin().line());
         }
@@ -237,8 +297,8 @@ class ExportDeclarationsTest {
     @Test
     void reportsAMethodThatDeclaresTwoRoles() {
         CodegenException failure = assertThrows(CodegenException.class, () -> collect(Map.of(
-                "fx.Order", ORDER,
-                "fx.PaymentActions", """
+                Fx.ORDER, FxSources.ORDER,
+                Fx.PAYMENT_ACTIONS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphAction;
                     import io.github.graphmaquina.annotation.GraphGuard;
@@ -264,9 +324,9 @@ class ExportDeclarationsTest {
     @Test
     void exportsStaticAndInstanceLookupsWithTheLookupRole() {
         List<SymbolDescriptor> symbols = collect(Map.of(
-                "fx.Order", ORDER,
-                "fx.Payment", "package fx; public class Payment {}",
-                "fx.OrderLookups", """
+                Fx.ORDER, FxSources.ORDER,
+                Fx.PAYMENT, FxSources.emptyClass(Fx.PAYMENT),
+                Fx.ORDER_LOOKUPS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphLookup;
                     import java.util.Optional;
@@ -278,18 +338,18 @@ class ExportDeclarationsTest {
                     }
                     """));
 
-        assertEquals(List.of(new TypeName("fx.OrderLookupsRefs.OrderPaying"),
-                new TypeName("fx.OrderLookupsRefs.OrderRefunding")),
+        assertEquals(List.of(ORDER_PAYING,
+                ORDER_REFUNDING),
                 symbols.stream().map(SymbolDescriptor::qualifiedName).toList());
-        SymbolDescriptor paying = symbol(symbols, "fx.OrderLookupsRefs.OrderPaying");
+        SymbolDescriptor paying = symbol(symbols, ORDER_PAYING);
         assertEquals(Set.of(SymbolKind.LOOKUP), paying.kinds());
         assertEquals(Optional.empty(), paying.property());
         MemberDescriptor candidate = paying.candidates().get(0);
-        assertEquals(List.of(new RenderedType("fx.Payment")), candidate.parameterTypes());
+        assertEquals(List.of(RenderedType.of(Fx.PAYMENT)), candidate.parameterTypes());
         assertEquals(new RenderedType("java.util.Optional<fx.Order>"), candidate.returnType());
         assertEquals(SymbolKind.LOOKUP, candidate.role());
         assertTrue(candidate.staticMember());
-        SymbolDescriptor refunding = symbol(symbols, "fx.OrderLookupsRefs.OrderRefunding");
+        SymbolDescriptor refunding = symbol(symbols, ORDER_REFUNDING);
         assertEquals(Set.of(SymbolKind.LOOKUP), refunding.kinds());
         assertFalse(refunding.candidates().get(0).staticMember());
     }
@@ -297,8 +357,8 @@ class ExportDeclarationsTest {
     @Test
     void reportsALookupThatDeclaresASecondRole() {
         CodegenException failure = assertThrows(CodegenException.class, () -> collect(Map.of(
-                "fx.Order", ORDER,
-                "fx.OrderLookups", """
+                Fx.ORDER, FxSources.ORDER,
+                Fx.ORDER_LOOKUPS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphCondition;
                     import io.github.graphmaquina.annotation.GraphLookup;
@@ -319,7 +379,7 @@ class ExportDeclarationsTest {
     @Test
     void exportsAPrivateFieldAsPropertyMetadataOnly() {
         List<SymbolDescriptor> symbols = collect(Map.of(
-                "fx.Order", """
+                Fx.ORDER, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphProperty;
                     public class Order {
@@ -327,20 +387,20 @@ class ExportDeclarationsTest {
                         private Status status;
                     }
                     """,
-                "fx.Status", STATUS));
+                Fx.STATUS, FxSources.STATUS));
 
         assertEquals(List.of(new TypeName("fx.OrderRefs.Status")),
                 symbols.stream().map(SymbolDescriptor::qualifiedName).toList());
         SymbolDescriptor status = symbols.get(0);
-        assertEquals(new TypeName("fx.Order"), status.host());
-        assertEquals(new MemberName("status"), status.member());
+        assertEquals(Fx.ORDER, status.host());
+        assertEquals(Fx.STATUS_PROPERTY, status.member());
         assertEquals(Set.of(SymbolKind.PROPERTY), status.kinds());
         assertEquals(List.of(), status.candidates());
 
         PropertyDescriptor property = status.property().orElseThrow();
-        assertEquals(new TypeName("fx.Order"), property.declaringType());
-        assertEquals(new MemberName("status"), property.logicalName());
-        assertEquals(new MemberName("status"), property.declarationName());
+        assertEquals(Fx.ORDER, property.declaringType());
+        assertEquals(Fx.STATUS_PROPERTY, property.logicalName());
+        assertEquals(Fx.STATUS_PROPERTY, property.declarationName());
         assertFalse(property.directGetter());
         assertEquals(new SourcePath("fx/Order.java"), property.origin().path());
         assertEquals(4L, property.origin().line());
@@ -349,7 +409,7 @@ class ExportDeclarationsTest {
     @Test
     void exportsADirectGetterAsTheReaderItMarks() {
         List<SymbolDescriptor> symbols = collect(Map.of(
-                "fx.Order", """
+                Fx.ORDER, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphProperty;
                     public class Order {
@@ -361,19 +421,19 @@ class ExportDeclarationsTest {
         assertEquals(List.of(new TypeName("fx.OrderRefs.URL")),
                 symbols.stream().map(SymbolDescriptor::qualifiedName).toList());
         SymbolDescriptor url = symbols.get(0);
-        assertEquals(new MemberName("URL"), url.member());
+        MemberName urlName = new MemberName("URL");
+        assertEquals(urlName, url.member());
         assertEquals(Set.of(SymbolKind.PROPERTY), url.kinds());
         assertEquals(List.of(), url.candidates());
-        assertEquals(new PropertyDescriptor(new TypeName("fx.Order"), new MemberName("URL"), new MemberName("getURL"),
-                true,
-                url.origin()),
+        assertEquals(
+                new PropertyDescriptor(Fx.ORDER, urlName, new MemberName("getURL"), true, url.origin()),
                 url.property().orElseThrow());
     }
 
     @Test
     void reportsAPropertyDeclaredByBothAFieldAndAGetter() {
         CodegenException failure = assertThrows(CodegenException.class, () -> collect(Map.of(
-                "fx.Order", """
+                Fx.ORDER, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphProperty;
                     public class Order {
@@ -393,7 +453,7 @@ class ExportDeclarationsTest {
     @Test
     void reportsAPropertyDeclaredByBothAFieldAndAFluentGetterOfTheSameName() {
         CodegenException failure = assertThrows(CodegenException.class, () -> collect(Map.of(
-                "fx.Order", """
+                Fx.ORDER, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphProperty;
                     public class Order {
@@ -413,7 +473,7 @@ class ExportDeclarationsTest {
     @Test
     void reportsANoArgumentMethodThatSharesTheSymbolNameOfAField() {
         CodegenException failure = assertThrows(CodegenException.class, () -> collect(Map.of(
-                "fx.Order", """
+                Fx.ORDER, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphAction;
                     import io.github.graphmaquina.annotation.GraphProperty;
@@ -433,7 +493,7 @@ class ExportDeclarationsTest {
     @Test
     void exportsAFieldAndAGetterThatSpellTheSameDeclarationName() {
         List<SymbolDescriptor> symbols = collect(Map.of(
-                "fx.Order", """
+                Fx.ORDER, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphProperty;
                     public class Order {
@@ -446,13 +506,9 @@ class ExportDeclarationsTest {
 
         assertEquals(List.of(new TypeName("fx.OrderRefs.GetStatus"), new TypeName("fx.OrderRefs.Status")),
                 symbols.stream().map(SymbolDescriptor::qualifiedName).toList());
-        assertEquals(new PropertyDescriptor(new TypeName("fx.Order"), new MemberName("getStatus"),
-                new MemberName("getStatus"), false,
-                        symbols.get(0).origin()),
+        assertEquals(new PropertyDescriptor(Fx.ORDER, GET_STATUS, GET_STATUS, false, symbols.get(0).origin()),
                 symbols.get(0).property().orElseThrow());
-        assertEquals(new PropertyDescriptor(new TypeName("fx.Order"), new MemberName("status"),
-                new MemberName("getStatus"), true,
-                        symbols.get(1).origin()),
+        assertEquals(new PropertyDescriptor(Fx.ORDER, Fx.STATUS_PROPERTY, GET_STATUS, true, symbols.get(1).origin()),
                 symbols.get(1).property().orElseThrow());
         assertEquals(4L, symbols.get(0).origin().line());
         assertEquals(6L, symbols.get(1).origin().line());
@@ -461,8 +517,8 @@ class ExportDeclarationsTest {
     @Test
     void reportsASymbolNameSharedByAMethodAndAProperty() {
         CodegenException failure = assertThrows(CodegenException.class, () -> collect(Map.of(
-                "fx.Order", ORDER,
-                "fx.PaymentActions", """
+                Fx.ORDER, FxSources.ORDER,
+                Fx.PAYMENT_ACTIONS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphAction;
                     import io.github.graphmaquina.annotation.GraphProperty;
@@ -482,7 +538,7 @@ class ExportDeclarationsTest {
     @Test
     void reportsTwoHostsThatWouldGenerateTheSameContainer() {
         CodegenException failure = assertThrows(CodegenException.class, () -> collect(Map.of(
-                "fx.Outer", """
+                Fx.OUTER, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphAction;
                     public class Outer {
@@ -492,7 +548,7 @@ class ExportDeclarationsTest {
                         }
                     }
                     """,
-                "fx.Outer_Inner", """
+                new TypeName("fx.Outer_Inner"), """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphAction;
                     public class Outer_Inner {
@@ -504,21 +560,21 @@ class ExportDeclarationsTest {
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("the references container fx.OuterInnerRefs is generated for both fx.Outer.Inner at "
                 + "fx/Outer.java:4 and fx.Outer_Inner at fx/Outer_Inner.java:3", failure.getMessage());
-        assertEquals(new SourcePath("fx/Outer.java"), failure.location().orElseThrow().path());
+        assertEquals(OUTER_PATH, failure.location().orElseThrow().path());
     }
 
     /** Which of the two hosts of one container is named first does not depend on which file is read first. */
     @Test
     void namesTheHostsOfASharedContainerInTheOrderOfTheirNames() {
         List<Path> files = new ArrayList<>(SourceFiles.write(directory, Map.of(
-                "fx.Outer", """
+                Fx.OUTER, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphHook;
                     public class Outer {
                         public static class Inner { @GraphHook public void run(Order order) {} }
                     }
                     """,
-                "fx.OuterInner", """
+                OUTER_INNER, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphHook;
                     public class OuterInner { @GraphHook public void run(Order order) {} }
@@ -529,20 +585,20 @@ class ExportDeclarationsTest {
 
         assertEquals("the references container fx.OuterInnerRefs is generated for both fx.Outer.Inner at "
                 + "fx/Outer.java:4 and fx.OuterInner at fx/OuterInner.java:3", failure.getMessage());
-        assertEquals(new SourcePath("fx/Outer.java"), failure.location().orElseThrow().path());
+        assertEquals(OUTER_PATH, failure.location().orElseThrow().path());
     }
 
     @Test
     void rejectsAFlatHostThatNormalizesToTheSameNameAsANestedHost() {
         CodegenException failure = assertThrows(CodegenException.class, () -> collect(Map.of(
-            "fx.Outer", """
+            Fx.OUTER, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 public class Outer {
                     public static class Inner { @GraphAction public void run() {} }
                 }
                 """,
-            "fx.OuterInner", """
+            OUTER_INNER, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 public class OuterInner { @GraphAction public void run() {} }
@@ -550,25 +606,29 @@ class ExportDeclarationsTest {
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertTrue(failure.getMessage().contains("fx.Outer.Inner"), failure.getMessage());
         assertTrue(failure.getMessage().contains("fx.OuterInner"), failure.getMessage());
-        assertEquals(new SourcePath("fx/Outer.java"), failure.location().orElseThrow().path());
+        assertEquals(OUTER_PATH, failure.location().orElseThrow().path());
+    }
+
+    /** Two members of one host whose symbols would have one name. */
+    private record Clash(MemberName first, MemberName second) {
     }
 
     @Test
     void rejectsNormalizedMemberCollisionsAtTheirDeclarations() {
-        for (String[] names : List.of(new String[] {"id", "_id"},
-                new String[] {"charge", "Charge"})) {
+        for (Clash clash : List.of(new Clash(new MemberName("id"), new MemberName("_id")),
+                new Clash(new MemberName("charge"), new MemberName("Charge")))) {
             CodegenException failure = assertThrows(CodegenException.class, () -> collect(Map.of(
-                "fx.Host", """
+                Fx.HOST, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphAction;
                     public class Host {
                         @GraphAction public void %s() {}
                         @GraphAction public void %s() {}
                     }
-                    """.formatted(names[0], names[1]))));
+                    """.formatted(clash.first(), clash.second()))));
             assertEquals(DiagnosticCode.SG603, failure.code());
-            assertTrue(failure.getMessage().contains(names[0]), failure.getMessage());
-            assertTrue(failure.getMessage().contains(names[1]), failure.getMessage());
+            assertTrue(failure.getMessage().contains(clash.first().value()), failure.getMessage());
+            assertTrue(failure.getMessage().contains(clash.second().value()), failure.getMessage());
             assertTrue(failure.getMessage().contains("Host.java:4"), failure.getMessage());
             assertTrue(failure.getMessage().contains("Host.java:5"), failure.getMessage());
             assertEquals(5L, failure.location().orElseThrow().line());
@@ -578,7 +638,7 @@ class ExportDeclarationsTest {
     @Test
     void rejectsAMemberThatNormalizesToItsOwnContainer() {
         CodegenException failure = assertThrows(CodegenException.class, () -> collect(Map.of(
-            "fx.Host", """
+            Fx.HOST, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 public class Host {
@@ -593,14 +653,14 @@ class ExportDeclarationsTest {
 
     @Test
     void doesNotNormalizeTypesThatExportNothing() {
-        assertEquals(List.of(), collect(Map.of("fx.___", "package fx; public class ___ {}")));
+        assertEquals(List.of(), collect(Map.of(new TypeName("fx.___"), "package fx; public class ___ {}")));
     }
 
     @Test
     void rejectsInvalidNormalizedMembersAndHostsWithSourceDiagnostics() {
-        for (String member : List.of("___", "_1id")) {
+        for (MemberName member : List.of(new MemberName("___"), new MemberName("_1id"))) {
             CodegenException failure = assertThrows(CodegenException.class, () -> collect(Map.of(
-                "fx.Host", """
+                Fx.HOST, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphAction;
                     public class Host {
@@ -609,10 +669,10 @@ class ExportDeclarationsTest {
                     """.formatted(member))));
             assertEquals(DiagnosticCode.SG603, failure.code());
             assertEquals(4L, failure.location().orElseThrow().line());
-            assertTrue(failure.getMessage().contains(member), failure.getMessage());
+            assertTrue(failure.getMessage().contains(member.value()), failure.getMessage());
         }
         CodegenException hostFailure = assertThrows(CodegenException.class, () -> collect(Map.of(
-            "fx.___", """
+            new TypeName("fx.___"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 public class ___ { @GraphAction public void run() {} }
@@ -628,7 +688,7 @@ class ExportDeclarationsTest {
      */
     @Test
     void exportsAMemberOfAnInnerClassThatExtendsASiblingInnerClass() {
-        List<SymbolDescriptor> symbols = collect(Map.of("fx.Desk", """
+        List<SymbolDescriptor> symbols = collect(Map.of(DESK, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 public class Desk {
@@ -641,7 +701,7 @@ class ExportDeclarationsTest {
                 }
                 """));
 
-        SymbolDescriptor escalate = symbol(symbols, "fx.DeskUrgentTicketRefs.Escalate");
+        SymbolDescriptor escalate = symbol(symbols, DESK_ESCALATE);
         assertEquals(List.of(List.of(new RenderedType("fx.Desk.Ticket"), new RenderedType("fx.Desk.Note"))),
                 escalate.candidates().stream().map(MemberDescriptor::parameterTypes).toList());
     }
@@ -649,7 +709,7 @@ class ExportDeclarationsTest {
     /** The same shape under a generic owner: the inner types keep the owner's own type variable. */
     @Test
     void keepsTheGenericOwnerOfASiblingInnerTypeNamedByAnInnerSubclass() {
-        List<SymbolDescriptor> symbols = collect(Map.of("fx.Desk", """
+        List<SymbolDescriptor> symbols = collect(Map.of(DESK, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 public class Desk<T> {
@@ -661,7 +721,7 @@ class ExportDeclarationsTest {
                 }
                 """));
 
-        MemberDescriptor escalate = symbol(symbols, "fx.DeskUrgentTicketRefs.Escalate").candidates().get(0);
+        MemberDescriptor escalate = symbol(symbols, DESK_ESCALATE).candidates().get(0);
         assertEquals(List.of(new RenderedType("fx.Desk<T>.Ticket")), escalate.parameterTypes());
         assertEquals(new RenderedType("fx.Desk<T>.Ticket"), escalate.returnType());
     }
@@ -675,8 +735,8 @@ class ExportDeclarationsTest {
     @Test
     void endsTheOwnerWalkOfAnInheritanceCycleThroughAnEnclosingClass() {
         List<SymbolDescriptor> symbols = collect(Map.of(
-                "fx.Base", "package fx; public class Base { public class N {} }",
-                "fx.G", """
+                Fx.BASE, "package fx; public class Base { public class N {} }",
+                new TypeName("fx.G"), """
                     package fx;
                     import fx.Base.N;
                     import io.github.graphmaquina.annotation.GraphAction;
@@ -689,7 +749,7 @@ class ExportDeclarationsTest {
                     """));
 
         assertEquals(List.of(List.of(new RenderedType("fx.Base.N"))),
-                symbol(symbols, "fx.GERefs.Act").candidates().stream()
+                symbol(symbols, new TypeName("fx.GERefs.Act")).candidates().stream()
                 .map(MemberDescriptor::parameterTypes).toList());
     }
 
@@ -700,13 +760,13 @@ class ExportDeclarationsTest {
     @Test
     void rendersAMemberClassOfAGenericInterfaceWithoutTheInterfaceAsItsOwner() {
         List<SymbolDescriptor> symbols = collect(Map.of(
-                "fx.Ops", """
+                new TypeName("fx.Ops"), """
                     package fx;
                     public interface Ops<T> {
                         class Ctx {}
                     }
                     """,
-                "fx.Doc", """
+                Fx.DOC, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphAction;
                     public class Doc implements Ops<String> {
@@ -716,7 +776,7 @@ class ExportDeclarationsTest {
                     """));
 
         assertEquals(List.of(List.of(new RenderedType("fx.Ops.Ctx"))),
-                symbol(symbols, "fx.DocRefs.Audit").candidates().stream()
+                symbol(symbols, new TypeName("fx.DocRefs.Audit")).candidates().stream()
                 .map(MemberDescriptor::parameterTypes).toList());
     }
 
@@ -727,15 +787,8 @@ class ExportDeclarationsTest {
     @Test
     void exportsTheBindingsInheritedFromASupertypeThatAMemberTypeOfTheHostShadowsInItsBody() {
         List<SymbolDescriptor> symbols = collect(Map.of(
-                "fx.Base", """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GraphAction;
-                    public class Base {
-                        @GraphAction
-                        public void archive(Object doc) {}
-                    }
-                    """,
-                "fx.Handlers", """
+                Fx.BASE, ARCHIVING,
+                Fx.HANDLERS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphBindings;
                     @GraphBindings
@@ -744,10 +797,10 @@ class ExportDeclarationsTest {
                     }
                     """));
 
-        assertEquals(List.of(new TypeName("fx.BaseRefs.Archive"), new TypeName("fx.HandlersRefs.Archive")),
+        assertEquals(List.of(new TypeName("fx.BaseRefs.Archive"), HANDLERS_ARCHIVE),
                 symbols.stream().map(SymbolDescriptor::qualifiedName).toList());
-        assertEquals(new TypeName("fx.Base"),
-                symbol(symbols, "fx.HandlersRefs.Archive").candidates().get(0).declaringType());
+        assertEquals(Fx.BASE,
+                symbol(symbols, HANDLERS_ARCHIVE).candidates().get(0).declaringType());
     }
 
     /**
@@ -756,14 +809,15 @@ class ExportDeclarationsTest {
      */
     @Test
     void rendersAnInheritedInnerTypeThroughASupertypeThatAMemberTypeShadowsInTheBody() {
-        Map<String, String> sources = Map.of(
-                "fx.Box", """
+        TypeName shelf = new TypeName("fx.Shelf");
+        Map<TypeName, String> sources = Map.of(
+                Fx.BOX, """
                     package fx;
                     public class Box<T> {
                         public class Item {}
                     }
                     """,
-                "fx.Shelf", """
+                shelf, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphAction;
                     public class Shelf extends Box<String> {
@@ -774,9 +828,9 @@ class ExportDeclarationsTest {
                     """);
         List<Path> files = SourceFiles.write(directory, sources);
 
-        MemberDescriptor stock = symbol(collect(files), "fx.ShelfRefs.Stock").candidates().get(0);
+        MemberDescriptor stock = symbol(collect(files), new TypeName("fx.ShelfRefs.Stock")).candidates().get(0);
         assertEquals(List.of(new RenderedType("fx.Box<java.lang.String>.Item")), stock.parameterTypes());
-        assertEquals(JavacParameterTypes.of(files, directory.resolve("oracle-classes"), "fx.Shelf", "stock"),
+        assertEquals(JavacParameterTypes.of(files, directory.resolve("oracle-classes"), shelf, new MemberName("stock")),
                 stock.parameterTypes());
     }
 
@@ -786,19 +840,13 @@ class ExportDeclarationsTest {
      */
     @Test
     void doesNotInheritAMemberTypeTheSubclassCannotAccess() {
-        Map<String, String> sources = Map.of(
-                "fx.Status", "package fx; public enum Status { DRAFT, LIVE }",
-                "fx.Base", "package fx; public class Base { private enum Status { INTERNAL } }",
-                "fx.Handlers", """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GraphGuard;
-                    public class Handlers extends Base {
-                        @GraphGuard
-                        public boolean ready(Status status) { return true; }
-                    }
-                    """,
-                "other.Base", "package other; public class Base { enum Status { ELSEWHERE } }",
-                "fx.Remote", """
+        TypeName remote = new TypeName("fx.Remote");
+        Map<TypeName, String> sources = Map.of(
+                Fx.STATUS, FxSources.STATUS_OF_A_DRAFT,
+                Fx.BASE, "package fx; public class Base { private enum Status { INTERNAL } }",
+                Fx.HANDLERS, GUARDING,
+                new TypeName("other.Base"), "package other; public class Base { enum Status { ELSEWHERE } }",
+                remote, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphGuard;
                     public class Remote extends other.Base {
@@ -809,37 +857,30 @@ class ExportDeclarationsTest {
         List<Path> files = SourceFiles.write(directory, sources);
         List<SymbolDescriptor> symbols = collect(files);
 
-        for (String host : List.of("fx.Handlers", "fx.Remote")) {
+        for (TypeName host : List.of(Fx.HANDLERS, remote)) {
             List<RenderedType> parameterTypes =
-                    symbol(symbols, host + "Refs.Ready").candidates().get(0).parameterTypes();
-            assertEquals(List.of(new RenderedType("fx.Status")), parameterTypes, host);
-            assertEquals(JavacParameterTypes.of(files, directory.resolve("oracle-classes"), host, "ready"),
-                    parameterTypes, host);
+                    symbol(symbols, new TypeName(host + "Refs.Ready")).candidates().get(0).parameterTypes();
+            assertEquals(List.of(new RenderedType("fx.Status")), parameterTypes, host::value);
+            assertEquals(JavacParameterTypes.of(files, directory.resolve("oracle-classes"), host,
+                    new MemberName("ready")), parameterTypes, host::value);
         }
     }
 
     /** A member type with package access read from a binary is still inherited inside its own package. */
     @Test
     void inheritsAPackageAccessMemberTypeOfABinaryBaseInTheSamePackage() {
-        Path jar = SourceFiles.compileToJar(directory.resolve("build"),
-                Map.of("fx.Base", "package fx; public class Base { enum Status { INTERNAL } }"),
-                directory.resolve("build").resolve("base.jar"));
+        Path jar = SourceFiles.compileToJar(Folder.BUILD.in(directory),
+                Map.of(Fx.BASE, "package fx; public class Base { enum Status { INTERNAL } }"));
         List<Path> classpath = new ArrayList<>(SourceFiles.classpath());
         classpath.add(jar);
-        List<Path> files = SourceFiles.write(directory.resolve("app"), Map.of(
-                "fx.Status", "package fx; public enum Status { DRAFT, LIVE }",
-                "fx.Handlers", """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GraphGuard;
-                    public class Handlers extends Base {
-                        @GraphGuard
-                        public boolean ready(Status status) { return true; }
-                    }
-                    """));
-        List<SourceUnit> units = SourceDeclarations.parse(directory.resolve("app"), files);
+        Path app = Folder.PROJECT.in(directory);
+        List<Path> files = SourceFiles.write(app, Map.of(
+                Fx.STATUS, FxSources.STATUS_OF_A_DRAFT,
+                Fx.HANDLERS, GUARDING));
+        List<SourceUnit> units = SourceDeclarations.parse(app, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, classpath)) {
             assertEquals(List.of(new RenderedType("fx.Base.Status")),
-                    symbol(ExportDeclarations.collect(index), "fx.HandlersRefs.Ready")
+                    symbol(ExportDeclarations.collect(index), new TypeName("fx.HandlersRefs.Ready"))
                     .candidates().get(0).parameterTypes());
         }
     }
@@ -847,15 +888,17 @@ class ExportDeclarationsTest {
     /** A binding host of the unnamed package inherits from a sibling base, which its simple name resolves to. */
     @Test
     void exportsTheBindingsAHostOfTheUnnamedPackageInheritsFromASibling() {
+        TypeName baseHandlers = new TypeName("BaseHandlers");
+        TypeName archive = new TypeName("HandlersRefs.Archive");
         List<SymbolDescriptor> symbols = collect(Map.of(
-                "BaseHandlers", """
+                baseHandlers, """
                     import io.github.graphmaquina.annotation.GraphAction;
                     public class BaseHandlers {
                         @GraphAction
                         public void archive(Object doc) {}
                     }
                     """,
-                "Handlers", """
+                Unnamed.HANDLERS, """
                     import io.github.graphmaquina.annotation.GraphAction;
                     import io.github.graphmaquina.annotation.GraphBindings;
                     @GraphBindings
@@ -865,11 +908,11 @@ class ExportDeclarationsTest {
                     }
                     """));
 
-        assertEquals(List.of(new TypeName("BaseHandlersRefs.Archive"), new TypeName("HandlersRefs.Archive"),
+        assertEquals(List.of(new TypeName("BaseHandlersRefs.Archive"), archive,
                 new TypeName("HandlersRefs.Publish")),
                 symbols.stream().map(SymbolDescriptor::qualifiedName).toList());
-        assertEquals(new TypeName("BaseHandlers"),
-                symbol(symbols, "HandlersRefs.Archive").candidates().get(0).declaringType());
+        assertEquals(baseHandlers,
+                symbol(symbols, archive).candidates().get(0).declaringType());
     }
 
     /**
@@ -879,22 +922,17 @@ class ExportDeclarationsTest {
      */
     @Test
     void refusesAMarkerWrittenInALocalOrAnonymousClass() {
-        Map<String, Long> lines = new LinkedHashMap<>();
-        Map<String, String> shops = new LinkedHashMap<>();
-        putShopsWithAMarkerInALocalOrAnonymousClass(shops, lines);
-        for (Map.Entry<String, String> shop : shops.entrySet()) {
+        for (MarkedShop shop : shopsWithAMarkerInALocalOrAnonymousClass()) {
             CodegenException failure = assertThrows(CodegenException.class,
-                    () -> collect(Map.of("fx.Order", ORDER, "fx.Shop", shop.getValue())), shop.getKey());
+                    () -> collect(Map.of(Fx.ORDER, FxSources.ORDER, Fx.SHOP, shop.source())), shop.marker()::value);
 
             assertEquals(DiagnosticCode.SG604, failure.code());
-            assertEquals("the marker @" + shop.getKey() + " is written in a local or anonymous class of fx.Shop,"
-                    + " which no references container can name, so it exports nothing: mark a member of a top-level"
-                    + " or member class instead", failure.getMessage());
-            assertEquals(new SourcePath("fx/Shop.java"), failure.location().orElseThrow().path());
-            assertEquals(lines.get(shop.getKey()), failure.location().orElseThrow().line());
+            assertEquals(shop.refusal(), failure.getMessage());
+            assertEquals(SHOP_PATH, failure.location().orElseThrow().path());
+            assertEquals(shop.line(), failure.location().orElseThrow().line());
         }
 
-        assertEquals(List.of(), collect(Map.of("fx.Order", ORDER, "fx.Shop", """
+        assertEquals(List.of(), collect(Map.of(Fx.ORDER, FxSources.ORDER, Fx.SHOP, """
                 package fx;
                 public class Shop {
                     public static Object handlers() {
@@ -927,10 +965,12 @@ class ExportDeclarationsTest {
         for (Map.Entry<String, String> body : bodies.entrySet()) {
             Path root = directory.resolve(body.getKey().replace(' ', '-'));
             List<Path> files = SourceFiles.write(root, Map.of(
-                    "fx.Box", "package fx; public class Box<T> { public static class Nested {} }",
-                    "fx.Closed", "package fx; public class Closed { private @interface GraphProperty {} }",
-                    "lib.Closed", "package lib; public class Closed { @interface GraphProperty {} }",
-                    "fx.Shop", """
+                    Fx.BOX, "package fx; public class Box<T> { public static class Nested {} }",
+                    new TypeName("fx.Closed"),
+                    "package fx; public class Closed { private @interface GraphProperty {} }",
+                    new TypeName("lib.Closed"),
+                    "package lib; public class Closed { @interface GraphProperty {} }",
+                    Fx.SHOP, """
                         package fx;
                         import io.github.graphmaquina.annotation.GraphProperty;
                         public class Shop {
@@ -939,7 +979,7 @@ class ExportDeclarationsTest {
                             }
                         }
                         """.formatted(body.getValue())));
-            SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, root.resolve("classes"));
+            SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, Folder.CLASSES.in(root));
             assertTrue(compilation.success(), () -> body.getKey() + ": " + compilation.messages());
 
             CodegenException failure = assertThrows(CodegenException.class, () -> collect(files), body.getKey());
@@ -989,8 +1029,8 @@ class ExportDeclarationsTest {
         bodies.putAll(bodiesWritingAMemberTypeOfLibHolderAsAMarker());
         assertEachBodyExportsOnlyTheMarkerOfShop(lib, shop, bodies);
 
-        assertEquals(List.of(new TypeName("fx.ShopRefs.Archive")),
-                collect(Map.of("fx.Order", ORDER, "fx.Shop", shop.formatted("""
+        assertEquals(List.of(SHOP_ARCHIVE),
+                collect(Map.of(Fx.ORDER, FxSources.ORDER, Fx.SHOP, shop.formatted("""
                         return new Generated() {
                             @GraphAction
                             void run() {}
@@ -1007,8 +1047,8 @@ class ExportDeclarationsTest {
      */
     @Test
     void refusesAHostTheReferencesContainerCannotName() {
-        Map<String, String> hosts = Map.of(
-                "fx.Shop.Handlers", """
+        Map<TypeName, String> hosts = Map.of(
+                new TypeName("fx.Shop.Handlers"), """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphAction;
                     public class Shop {
@@ -1018,7 +1058,7 @@ class ExportDeclarationsTest {
                         }
                     }
                     """,
-                "fx.Shop.Inner", """
+                new TypeName("fx.Shop.Inner"), """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphAction;
                     public class Shop {
@@ -1033,8 +1073,8 @@ class ExportDeclarationsTest {
         assertEachPrivateHostIsRefusedAtTheHost(hosts);
 
         List<SymbolDescriptor> accepted = collect(Map.of(
-                "fx.Order", ORDER,
-                "fx.Shop", """
+                Fx.ORDER, FxSources.ORDER,
+                Fx.SHOP, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphAction;
                     public class Shop {
@@ -1061,16 +1101,16 @@ class ExportDeclarationsTest {
      */
     @Test
     void refusesAHostWhosePackageObscuresAPackageItsReferencesContainerNames() {
-        Map<String, String> obscurers = new LinkedHashMap<>();
-        obscurers.put("fx.io", "io.github.graphmaquina");
-        obscurers.put("fx.java", "java.lang.SuppressWarnings");
-        obscurers.put("fx.fx", "fx.Shop");
-        for (Map.Entry<String, String> obscurer : obscurers.entrySet()) {
-            Path project = directory.resolve(obscurer.getKey());
+        Map<TypeName, SpelledName> obscurers = Map.of(
+                Fx.NAMED_IO, OtherPackages.GRAPHMAQUINA,
+                Fx.NAMED_JAVA, new SpelledName("java.lang.SuppressWarnings"),
+                Fx.NAMED_FX, SpelledName.of(Fx.SHOP));
+        for (Map.Entry<TypeName, SpelledName> obscurer : obscurers.entrySet()) {
+            Path project = directory.resolve(obscurer.getKey().value());
             List<Path> files = SourceFiles.write(project, Map.of(
-                    obscurer.getKey(), "package fx; public class " + obscurer.getKey().substring(3) + " {}",
-                    "fx.Order", ORDER,
-                    "fx.Shop", """
+                    obscurer.getKey(), FxSources.emptyClass(obscurer.getKey()),
+                    Fx.ORDER, FxSources.ORDER,
+                    Fx.SHOP, """
                         package fx;
                         import io.github.graphmaquina.annotation.GraphAction;
                         public class Shop {
@@ -1082,12 +1122,12 @@ class ExportDeclarationsTest {
             try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
                 CodegenException failure =
                         assertThrows(CodegenException.class, () -> ExportDeclarations.collect(index));
-                assertEquals(DiagnosticCode.SG603, failure.code(), obscurer.getKey());
+                assertEquals(DiagnosticCode.SG603, failure.code(), obscurer.getKey()::value);
                 assertEquals("the references container generated for the host fx.Shop in package fx cannot name "
                         + obscurer.getValue() + ": the type " + obscurer.getKey() + " obscures the package "
-                        + obscurer.getValue().substring(0, obscurer.getValue().indexOf('.')) + " there",
+                        + obscurer.getKey().simpleName() + " there",
                         failure.getMessage());
-                assertEquals(new SourcePath("fx/Shop.java"), failure.location().orElseThrow().path());
+                assertEquals(SHOP_PATH, failure.location().orElseThrow().path());
             }
         }
     }
@@ -1100,7 +1140,7 @@ class ExportDeclarationsTest {
     @Test
     void refusesAHostWhosePackageIsNamedLikeAJavaLangType() {
         CodegenException failure = assertThrows(CodegenException.class, () -> collect(Map.of(
-                "String.Shop", """
+                new TypeName("String.Shop"), """
                     package String;
                     import io.github.graphmaquina.annotation.GraphAction;
                     public class Shop {
@@ -1117,10 +1157,10 @@ class ExportDeclarationsTest {
 
     @Test
     void producesTheSameSymbolsWhateverTheFileOrder() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.Order", ORDER);
-        sources.put("fx.Status", STATUS);
-        sources.put("fx.BaseActions", """
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Fx.ORDER, FxSources.ORDER);
+        sources.put(Fx.STATUS, FxSources.STATUS);
+        sources.put(Fx.BASE_ACTIONS, """
             package fx;
             import io.github.graphmaquina.annotation.GraphAction;
             import io.github.graphmaquina.annotation.GraphProperty;
@@ -1131,7 +1171,7 @@ class ExportDeclarationsTest {
                 public void authorize(E entity) {}
             }
             """);
-        sources.put("fx.ConcreteActions", """
+        sources.put(CONCRETE_ACTIONS, """
             package fx;
             import io.github.graphmaquina.annotation.GraphBindings;
             import io.github.graphmaquina.annotation.GraphGuard;
@@ -1148,8 +1188,8 @@ class ExportDeclarationsTest {
         List<SymbolDescriptor> forward = collect(files);
         List<SymbolDescriptor> backward = collect(reversed);
 
-        assertEquals(List.of(new TypeName("fx.BaseActionsRefs.Authorize"), new TypeName("fx.BaseActionsRefs.Reason"),
-                        new TypeName("fx.ConcreteActionsRefs.Authorize"), new TypeName("fx.ConcreteActionsRefs.Reason"),
+        assertEquals(List.of(BASE_AUTHORIZE, new TypeName("fx.BaseActionsRefs.Reason"),
+                        CONCRETE_AUTHORIZE, new TypeName("fx.ConcreteActionsRefs.Reason"),
                         new TypeName("fx.ConcreteActionsRefs.Risky")),
                 forward.stream().map(SymbolDescriptor::qualifiedName).toList());
         assertEquals(forward, backward);
@@ -1157,42 +1197,25 @@ class ExportDeclarationsTest {
 
     @Test
     void inspectsSourceDirectoriesIntoGraphsAndSymbols() {
-        Path sources = directory.resolve("src");
+        Path sources = Folder.SRC.in(directory);
         SourceFiles.write(sources, Map.of(
-                "fx.Order", ORDER,
-                "fx.Status", STATUS,
-                "fx.DocTransition", TRANSITION,
-                "fx.Orders", """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GenerateGraphApi;
-                    import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
-                    public interface Orders extends Machine<Order, Status, DocTransition> {}
-                    """,
-                "fx.PaymentActions", """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GraphAction;
-                    public class PaymentActions {
-                        @GraphAction
-                        public void authorize(Order order) {}
-                    }
-                    """));
-        GenerationRequest request = new GenerationRequest(directory, List.of(sources),
-                SourceFiles.classpath(), directory.resolve("out/sources"),
-                directory.resolve("out/processor"), directory.resolve("out/classes"),
-                directory.resolve("out/work"), new CompilationId("fx:demo:main"));
+                Fx.ORDER, FxSources.ORDER,
+                Fx.STATUS, FxSources.STATUS,
+                Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION,
+                Fx.ORDERS, FxSources.ORDERS,
+                Fx.PAYMENT_ACTIONS, AUTHORIZING));
+        GenerationRequest request = Requests.of(directory, sources, Fx.DEMO);
 
         GenerationModel model = Bootstrap.inspect(request);
 
-        assertEquals(List.of(new TypeName("fx.Orders")), model.graphs().stream()
+        assertEquals(List.of(Fx.ORDERS), model.graphs().stream()
                 .map(GraphDescriptor::facade).toList());
-        assertEquals(List.of(new StateName("NEW"), new StateName("DONE")), model.graphs().get(0).states());
-        assertEquals(new TypeName("fx.DocTransition"), model.graphs().get(0).transitionType());
-        assertEquals(List.of(new TransitionName("SUBMIT"), new TransitionName("PUBLISH"),
-                new TransitionName("ARCHIVE")), model.graphs().get(0).transitions());
-        assertEquals(List.of(new TypeName("fx.PaymentActionsRefs.Authorize")), model.symbols().stream()
+        assertEquals(List.of(Fx.NEW, Fx.DONE), model.graphs().get(0).states());
+        assertEquals(Fx.DOC_TRANSITION, model.graphs().get(0).transitionType());
+        assertEquals(List.of(Fx.SUBMIT, Fx.PUBLISH, Fx.ARCHIVE), model.graphs().get(0).transitions());
+        assertEquals(List.of(PAYMENT_AUTHORIZE), model.symbols().stream()
                 .map(SymbolDescriptor::qualifiedName).toList());
-        assertEquals(new SourcePath("src/fx/PaymentActions.java"),
+        assertEquals(PAYMENT_ACTIONS_PATH,
                 model.symbols().get(0).origin().path());
     }
 
@@ -1202,39 +1225,23 @@ class ExportDeclarationsTest {
      */
     @Test
     void inspectsSourcesReachedThroughSymbolicLinks() throws IOException {
-        Path shared = directory.resolve("shared");
+        Path shared = Folder.SHARED.in(directory);
         SourceFiles.write(shared, Map.of(
-                "fx.Order", ORDER,
-                "fx.Status", STATUS,
-                "fx.DocTransition", TRANSITION,
-                "fx.Orders", """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GenerateGraphApi;
-                    import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
-                    public interface Orders extends Machine<Order, Status, DocTransition> {}
-                    """,
-                "fx.PaymentActions", """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GraphAction;
-                    public class PaymentActions {
-                        @GraphAction
-                        public void authorize(Order order) {}
-                    }
-                    """));
-        Path linkedPackage = Files.createDirectories(directory.resolve("src"));
-        SymbolicLinks.create(linkedPackage.resolve("fx"), shared.resolve("fx"));
+                Fx.ORDER, FxSources.ORDER,
+                Fx.STATUS, FxSources.STATUS,
+                Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION,
+                Fx.ORDERS, FxSources.ORDERS,
+                Fx.PAYMENT_ACTIONS, AUTHORIZING));
+        Path linkedPackage = Files.createDirectories(Folder.SRC.in(directory));
+        SymbolicLinks.create(linkedPackage.resolve(Fx.DIRECTORY), shared.resolve(Fx.DIRECTORY));
         Path linkedRoot = SymbolicLinks.create(directory.resolve("root"), shared);
 
         for (Path sources : List.of(linkedPackage, linkedRoot)) {
-            GenerationModel model = Bootstrap.inspect(new GenerationRequest(directory, List.of(sources),
-                    SourceFiles.classpath(), directory.resolve("out/sources"), directory.resolve("out/processor"),
-                    directory.resolve("out/classes"), directory.resolve("out/work"),
-                    new CompilationId("fx:demo:main")));
+            GenerationModel model = Bootstrap.inspect(Requests.of(directory, sources, Fx.DEMO));
 
-            assertEquals(List.of(new TypeName("fx.Orders")),
+            assertEquals(List.of(Fx.ORDERS),
                     model.graphs().stream().map(GraphDescriptor::facade).toList());
-            assertEquals(List.of(new TypeName("fx.PaymentActionsRefs.Authorize")),
+            assertEquals(List.of(PAYMENT_AUTHORIZE),
                     model.symbols().stream().map(SymbolDescriptor::qualifiedName).toList());
             assertEquals(new SourcePath(directory.relativize(sources).toString() + "/fx/PaymentActions.java"),
                     model.symbols().get(0).origin().path());
@@ -1247,26 +1254,17 @@ class ExportDeclarationsTest {
      */
     @Test
     void skipsASymbolicLinkThatLoopsBackIntoTheSourceDirectory() throws IOException {
-        Path sources = directory.resolve("src");
+        Path sources = Folder.SRC.in(directory);
         SourceFiles.write(sources, Map.of(
-                "fx.Order", ORDER,
-                "fx.PaymentActions", """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GraphAction;
-                    public class PaymentActions {
-                        @GraphAction
-                        public void authorize(Order order) {}
-                    }
-                    """));
-        SymbolicLinks.create(sources.resolve("fx/again"), sources);
+                Fx.ORDER, FxSources.ORDER,
+                Fx.PAYMENT_ACTIONS, AUTHORIZING));
+        SymbolicLinks.createLoop(sources);
 
-        GenerationModel model = Bootstrap.inspect(new GenerationRequest(directory, List.of(sources),
-                SourceFiles.classpath(), directory.resolve("out/sources"), directory.resolve("out/processor"),
-                directory.resolve("out/classes"), directory.resolve("out/work"), new CompilationId("fx:demo:main")));
+        GenerationModel model = Bootstrap.inspect(Requests.of(directory, sources, Fx.DEMO));
 
-        assertEquals(List.of(new TypeName("fx.PaymentActionsRefs.Authorize")),
+        assertEquals(List.of(PAYMENT_AUTHORIZE),
                 model.symbols().stream().map(SymbolDescriptor::qualifiedName).toList());
-        assertEquals(new SourcePath("src/fx/PaymentActions.java"), model.symbols().get(0).origin().path());
+        assertEquals(PAYMENT_ACTIONS_PATH, model.symbols().get(0).origin().path());
     }
 
     /**
@@ -1277,32 +1275,21 @@ class ExportDeclarationsTest {
      */
     @Test
     void skipsTheFilesABuildExcludesByDefault() throws IOException {
-        Path sources = directory.resolve("src");
+        Path sources = Folder.SRC.in(directory);
         SourceFiles.write(sources, Map.of(
-                "fx.Order", ORDER,
-                "fx.PaymentActions", """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GraphAction;
-                    public class PaymentActions {
-                        @GraphAction
-                        public void authorize(Order order) {}
-                    }
-                    """));
-        byte[] junk = {0x00, 0x05, 0x16, 0x07, 0x00, 0x02, 0x00, 0x00, 'M', 'a', 'c', ' ', 'O', 'S', ' ', 'X',
-            (byte) 0xff, (byte) 0xfe, 0x00, 0x01, '{', '}', (byte) 0x80};
+                Fx.ORDER, FxSources.ORDER,
+                Fx.PAYMENT_ACTIONS, AUTHORIZING));
         for (String excluded : List.of("fx/._PaymentActions.java", "fx/.#PaymentActions.java", ".git/fx/Junk.java",
                 "fx/.svn/Junk.java", "fx/.hg/Junk.java", "fx/.bzr/Junk.java", "fx/CVS/Junk.java",
                 "fx/SCCS/Junk.java")) {
             Path file = sources.resolve(excluded);
             Files.createDirectories(file.getParent());
-            Files.write(file, junk);
+            Files.write(file, JUNK);
         }
 
-        GenerationModel model = Bootstrap.inspect(new GenerationRequest(directory, List.of(sources),
-                SourceFiles.classpath(), directory.resolve("out/sources"), directory.resolve("out/processor"),
-                directory.resolve("out/classes"), directory.resolve("out/work"), new CompilationId("fx:demo:main")));
+        GenerationModel model = Bootstrap.inspect(Requests.of(directory, sources, Fx.DEMO));
 
-        assertEquals(List.of(new TypeName("fx.PaymentActionsRefs.Authorize")),
+        assertEquals(List.of(PAYMENT_AUTHORIZE),
                 model.symbols().stream().map(SymbolDescriptor::qualifiedName).toList());
     }
 
@@ -1315,19 +1302,19 @@ class ExportDeclarationsTest {
      */
     @Test
     void skipsTheDirectoriesGradleExcludesByDefault() throws IOException {
-        Path sources = directory.resolve("src");
-        SourceFiles.write(sources, Map.of("fx.Order", ORDER));
-        byte[] junk = {0x00, 0x05, 0x16, 0x07, 0x00, 0x02, 0x00, 0x00, 'M', 'a', 'c', ' ', 'O', 'S', ' ', 'X',
-            (byte) 0xff, (byte) 0xfe, 0x00, 0x01, '{', '}', (byte) 0x80};
+        Path sources = Folder.SRC.in(directory);
+        SourceFiles.write(sources, Map.of(Fx.ORDER, FxSources.ORDER));
         for (String excluded : List.of("~", "old~", "#old#", ".#old", "%old%", "._old", ".DS_Store", ".cvsignore",
                 "vssver.scc", ".gitattributes", ".gitignore", ".gitmodules", ".hgignore", ".hgsub", ".hgsubstate",
                 ".hgtags", ".bzrignore")) {
-            Path file = sources.resolve("fx").resolve(excluded).resolve("Junk.java");
+            Path file = sources.resolve(Fx.DIRECTORY).resolve(excluded).resolve("Junk.java");
             Files.createDirectories(file.getParent());
-            Files.write(file, junk);
+            Files.write(file, JUNK);
         }
-        for (Map.Entry<String, String> walked : Map.of("#", "PaymentActions", "%", "RefundActions").entrySet()) {
-            Path file = sources.resolve("fx").resolve(walked.getKey()).resolve(walked.getValue() + ".java");
+        for (Map.Entry<String, SimpleName> walked : Map.of("#", new SimpleName("PaymentActions"),
+                "%", new SimpleName("RefundActions")).entrySet()) {
+            Path file = sources.resolve(Fx.DIRECTORY).resolve(walked.getKey())
+                    .resolve(walked.getValue() + SourceFiles.SUFFIX);
             Files.createDirectories(file.getParent());
             Files.writeString(file, """
                     package fx;
@@ -1339,11 +1326,9 @@ class ExportDeclarationsTest {
                     """.formatted(walked.getValue()));
         }
 
-        GenerationModel model = Bootstrap.inspect(new GenerationRequest(directory, List.of(sources),
-                SourceFiles.classpath(), directory.resolve("out/sources"), directory.resolve("out/processor"),
-                directory.resolve("out/classes"), directory.resolve("out/work"), new CompilationId("fx:demo:main")));
+        GenerationModel model = Bootstrap.inspect(Requests.of(directory, sources, Fx.DEMO));
 
-        assertEquals(List.of(new TypeName("fx.PaymentActionsRefs.Authorize"),
+        assertEquals(List.of(PAYMENT_AUTHORIZE,
                 new TypeName("fx.RefundActionsRefs.Authorize")),
                 model.symbols().stream().map(SymbolDescriptor::qualifiedName).toList());
     }
@@ -1354,40 +1339,26 @@ class ExportDeclarationsTest {
      */
     @Test
     void reportsAMarkerWhoseAnnotationTypeIsNotOnTheGeneratorClasspath() {
-        Map<String, Map<String, String>> fixtures = new LinkedHashMap<>();
-        fixtures.put("io.github.graphmaquina.annotation.GenerateGraphApi", Map.of(
-                "fx.Order", ORDER,
-                "fx.Status", STATUS,
-                "fx.DocTransition", TRANSITION,
-                "fx.Orders", """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GenerateGraphApi;
-                    import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
-                    public interface Orders extends Machine<Order, Status, DocTransition> {}
-                    """));
-        fixtures.put("io.github.graphmaquina.annotation.GraphAction", Map.of(
-                "fx.Order", ORDER,
-                "fx.PaymentActions", """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GraphAction;
-                    public class PaymentActions {
-                        @GraphAction
-                        public void authorize(Order order) {}
-                    }
-                    """));
-        for (Map.Entry<String, Map<String, String>> fixture : fixtures.entrySet()) {
-            Path project = directory.resolve(fixture.getKey());
-            Path sources = project.resolve("src");
+        Map<Class<? extends Annotation>, Map<TypeName, String>> fixtures = new LinkedHashMap<>();
+        fixtures.put(GenerateGraphApi.class, Map.of(
+                Fx.ORDER, FxSources.ORDER,
+                Fx.STATUS, FxSources.STATUS,
+                Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION,
+                Fx.ORDERS, FxSources.ORDERS));
+        fixtures.put(GraphAction.class, Map.of(
+                Fx.ORDER, FxSources.ORDER,
+                Fx.PAYMENT_ACTIONS, AUTHORIZING));
+        for (Map.Entry<Class<? extends Annotation>, Map<TypeName, String>> fixture : fixtures.entrySet()) {
+            String marker = fixture.getKey().getName();
+            Path project = directory.resolve(marker);
+            Path sources = Folder.SRC.in(project);
             SourceFiles.write(sources, fixture.getValue());
 
             CodegenException failure = assertThrows(CodegenException.class, () -> Bootstrap.inspect(
-                    new GenerationRequest(project, List.of(sources), List.of(), project.resolve("out/sources"),
-                            project.resolve("out/processor"), project.resolve("out/classes"),
-                            project.resolve("out/work"), new CompilationId("fx:demo:main"))));
+                    Requests.of(project, List.of(sources), List.of(), Fx.DEMO)));
 
             assertEquals(DiagnosticCode.SG601, failure.code());
-            assertTrue(failure.getMessage().endsWith(fixture.getKey() + " is not on the generator classpath"),
+            assertTrue(failure.getMessage().endsWith(marker + " is not on the generator classpath"),
                     failure.getMessage());
             assertEquals(4L, failure.location().orElseThrow().line(), failure.getMessage());
         }
@@ -1400,17 +1371,17 @@ class ExportDeclarationsTest {
      */
     @Test
     void recognizesTheMarkersOfADeclarationThatDeclaresMemberTypesOfTheSameNames() {
-        Path sources = directory.resolve("src");
+        Path sources = Folder.SRC.in(directory);
         SourceFiles.write(sources, Map.of(
-                "fx.Doc", "package fx; public class Doc { public enum Status { DRAFT } public enum Step { GO } }",
-                "fx.Pages", """
+                Fx.DOC, FxSources.DOC_WITH_ENUMS,
+                Fx.PAGES, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
                     @GenerateGraphApi
                     public interface Pages extends Machine<Doc, Doc.Status, Doc.Step> {}
                     """,
-                "fx.Docs", """
+                Fx.DOCS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.annotation.GraphPeers;
@@ -1422,15 +1393,8 @@ class ExportDeclarationsTest {
                         @interface GraphPeers {}
                     }
                     """,
-                "fx.Base", """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GraphAction;
-                    public class Base {
-                        @GraphAction
-                        public void archive(Object doc) {}
-                    }
-                    """,
-                "fx.Handlers", """
+                Fx.BASE, ARCHIVING,
+                Fx.HANDLERS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphBindings;
                     @GraphBindings
@@ -1439,18 +1403,16 @@ class ExportDeclarationsTest {
                     }
                     """));
 
-        GenerationModel model = Bootstrap.inspect(new GenerationRequest(directory, List.of(sources),
-                SourceFiles.classpath(), directory.resolve("out/sources"), directory.resolve("out/processor"),
-                directory.resolve("out/classes"), directory.resolve("out/work"), new CompilationId("fx:demo:main")));
+        GenerationModel model = Bootstrap.inspect(Requests.of(directory, sources, Fx.DEMO));
 
-        assertEquals(List.of(new TypeName("fx.Docs"), new TypeName("fx.Pages")),
+        assertEquals(List.of(Fx.DOCS, Fx.PAGES),
                 model.graphs().stream().map(GraphDescriptor::facade).toList());
-        assertEquals(List.of(new TypeName("fx.Pages")), model.graphs().get(0).peers());
-        assertEquals(List.of(new TypeName("fx.BaseRefs.Archive"), new TypeName("fx.HandlersRefs.Archive")),
+        assertEquals(List.of(Fx.PAGES), model.graphs().get(0).peers());
+        assertEquals(List.of(new TypeName("fx.BaseRefs.Archive"), HANDLERS_ARCHIVE),
                 model.symbols().stream().map(SymbolDescriptor::qualifiedName).toList());
     }
 
-    private List<SymbolDescriptor> collect(Map<String, String> sources) {
+    private List<SymbolDescriptor> collect(Map<TypeName, String> sources) {
         return collect(SourceFiles.write(directory, sources));
     }
 
@@ -1461,9 +1423,9 @@ class ExportDeclarationsTest {
         }
     }
 
-    private static SymbolDescriptor symbol(List<SymbolDescriptor> symbols, String qualifiedName) {
+    private static SymbolDescriptor symbol(List<SymbolDescriptor> symbols, TypeName qualifiedName) {
         return symbols.stream()
-                .filter(symbol -> symbol.qualifiedName().equals(new TypeName(qualifiedName)))
+                .filter(symbol -> symbol.qualifiedName().equals(qualifiedName))
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("no symbol " + qualifiedName));
     }
@@ -1544,34 +1506,34 @@ class ExportDeclarationsTest {
     }
 
     /**
-     * Asserts that each of {@code bodies}, placed in {@code shop} beside {@code lib}, compiles and still exports the
-     * one real marker of the file.
+     * Asserts that each of {@code bodies}, placed in {@code shopSource} beside {@code libSource}, compiles and still
+     * exports the one real marker of the file.
      */
-    private void assertEachBodyExportsOnlyTheMarkerOfShop(String lib, String shop, Map<String, String> bodies) {
+    private void assertEachBodyExportsOnlyTheMarkerOfShop(String libSource, String shopSource,
+            Map<String, String> bodies) {
         int compiled = 0;
         for (Map.Entry<String, String> body : bodies.entrySet()) {
-            List<Path> files = SourceFiles.write(directory, Map.of("fx.Order", ORDER, "fx.Lib", lib,
-                    "fx.Base", "package fx; public class Base extends Lib {}", "fx.Holder",
-                    "package fx; public class Holder {}", "fx.Part", "package fx; public class Part {}",
-                    "fx.Shop", shop.formatted(body.getValue())));
+            List<Path> files = SourceFiles.write(directory, Map.of(Fx.ORDER, FxSources.ORDER, Fx.LIB, libSource,
+                    Fx.BASE, "package fx; public class Base extends Lib {}",
+                    Fx.HOLDER, "package fx; public class Holder {}",
+                    new TypeName("fx.Part"), "package fx; public class Part {}",
+                    Fx.SHOP, shopSource.formatted(body.getValue())));
             SourceFiles.Compilation compilation =
                     SourceFiles.compileStrict(files, directory.resolve("classes-" + compiled++));
             assertTrue(compilation.success(), body.getKey() + ": " + compilation.messages());
 
-            assertEquals(List.of(new TypeName("fx.ShopRefs.Archive")),
+            assertEquals(List.of(SHOP_ARCHIVE),
                     collect(files).stream().map(SymbolDescriptor::qualifiedName).toList(), body.getKey());
         }
     }
 
     /** Asserts that a marker on a local class itself and one in a constant of a local enum are still refused. */
-    private void assertEachMarkerOnALocalClassOrEnumConstantIsRefused(String lib, String shop) {
-        Map<String, String> refused = new LinkedHashMap<>();
-        refused.put("GraphBindings", """
+    private void assertEachMarkerOnALocalClassOrEnumConstantIsRefused(String libSource, String shopSource) {
+        List<MarkedShop> refused = List.of(new MarkedShop(GRAPH_BINDINGS, 9L, shopSource.formatted("""
                         @GraphBindings
                         class Handlers extends Lib {}
                         return new Handlers();
-                """);
-        refused.put("GraphAction", """
+                """)), new MarkedShop(GRAPH_ACTION, 11L, shopSource.formatted("""
                         enum Kind {
                             OPEN {
                                 @GraphAction
@@ -1579,69 +1541,75 @@ class ExportDeclarationsTest {
                             }
                         }
                         return Kind.OPEN;
-                """);
-        for (Map.Entry<String, String> body : refused.entrySet()) {
-            CodegenException failure = assertThrows(CodegenException.class, () -> collect(Map.of("fx.Order", ORDER,
-                    "fx.Lib", lib, "fx.Shop", shop.formatted(body.getValue()))), body.getKey());
+                """)));
+        for (MarkedShop marked : refused) {
+            CodegenException failure = assertThrows(CodegenException.class, () -> collect(Map.of(
+                    Fx.ORDER, FxSources.ORDER, Fx.LIB, libSource, Fx.SHOP, marked.source())), marked.marker()::value);
 
             assertEquals(DiagnosticCode.SG604, failure.code());
-            assertEquals("the marker @" + body.getKey() + " is written in a local or anonymous class of fx.Shop, which"
-                    + " no references container can name, so it exports nothing: mark a member of a top-level or"
-                    + " member class instead", failure.getMessage());
-            assertEquals(body.getKey().equals("GraphBindings") ? 9L : 11L, failure.location().orElseThrow().line());
+            assertEquals(marked.refusal(), failure.getMessage());
+            assertEquals(marked.line(), failure.location().orElseThrow().line());
         }
     }
 
     private static void assertInheritedAuthorizeIsExportedUnderTheConcreteHost(List<SymbolDescriptor> symbols) {
-        SymbolDescriptor authorize = symbol(symbols, "fx.ConcreteActionsRefs.Authorize");
-        assertEquals(new TypeName("fx.ConcreteActions"), authorize.host());
-        assertEquals(new MemberName("authorize"), authorize.member());
+        SymbolDescriptor authorize = symbol(symbols, CONCRETE_AUTHORIZE);
+        assertEquals(CONCRETE_ACTIONS, authorize.host());
+        assertEquals(Fx.AUTHORIZE, authorize.member());
         assertEquals(Set.of(SymbolKind.ACTION), authorize.kinds());
         assertEquals(Optional.empty(), authorize.property());
         assertEquals(1, authorize.candidates().size());
 
         MemberDescriptor inherited = authorize.candidates().get(0);
-        assertEquals(new TypeName("fx.BaseActions"), inherited.declaringType());
-        assertEquals(new MemberName("authorize"), inherited.name());
+        assertEquals(Fx.BASE_ACTIONS, inherited.declaringType());
+        assertEquals(Fx.AUTHORIZE, inherited.name());
         assertEquals(List.of(new RenderedType("E")), inherited.parameterTypes());
-        assertEquals(new RenderedType("void"), inherited.returnType());
+        assertEquals(Jdk.VOID, inherited.returnType());
         assertEquals(SymbolKind.ACTION, inherited.role());
         assertFalse(inherited.staticMember());
-        assertEquals(new SourcePath("fx/BaseActions.java"), inherited.origin().path());
+        assertEquals(BASE_ACTIONS_PATH, inherited.origin().path());
         assertEquals(4L, inherited.origin().line());
     }
 
     private static void assertOverloadsOfCheckUnionTheirRoles(List<SymbolDescriptor> symbols) {
-        SymbolDescriptor check = symbol(symbols, "fx.ConcreteActionsRefs.Check");
+        SymbolDescriptor check = symbol(symbols, new TypeName("fx.ConcreteActionsRefs.Check"));
         assertEquals(Set.of(SymbolKind.GUARD, SymbolKind.HOOK), check.kinds());
         assertEquals(List.of(SymbolKind.GUARD, SymbolKind.HOOK),
                 check.candidates().stream().map(MemberDescriptor::role).toList());
-        assertEquals(List.of(List.of(new RenderedType("fx.Order")),
-                List.of(new RenderedType("fx.Order"), new RenderedType("java.lang.String"))),
+        assertEquals(List.of(List.of(Fx.RENDERED_ORDER),
+                List.of(Fx.RENDERED_ORDER, Jdk.RENDERED_STRING)),
                 check.candidates().stream().map(MemberDescriptor::parameterTypes).toList());
-        assertEquals(List.of(new TypeName("fx.ConcreteActions"), new TypeName("fx.ConcreteActions")),
+        assertEquals(List.of(CONCRETE_ACTIONS, CONCRETE_ACTIONS),
                 check.candidates().stream().map(MemberDescriptor::declaringType).toList());
     }
 
     private static void assertOnlyTheStaticsTheHostInheritsAreExported(List<SymbolDescriptor> symbols) {
-        assertEquals(List.of("fx.HostRefs.Approve", "fx.HostRefs.Keep"), symbols.stream()
-                .map(SymbolDescriptor::qualifiedName).map(TypeName::value)
-                .filter((String name) -> name.startsWith("fx.HostRefs.")).toList());
-        assertEquals(List.of(new TypeName("fx.MiddleActions")),
-                symbol(symbols, "fx.HostRefs.Approve").candidates().stream()
+        TypeName approve = new TypeName("fx.HostRefs.Approve");
+        TypeName keep = new TypeName("fx.HostRefs.Keep");
+        assertEquals(List.of(approve, keep), symbols.stream().map(SymbolDescriptor::qualifiedName)
+                .filter((TypeName name) -> name.value().startsWith("fx.HostRefs.")).toList());
+        assertEquals(List.of(MIDDLE_ACTIONS),
+                symbol(symbols, approve).candidates().stream()
                 .map(MemberDescriptor::declaringType).toList());
-        assertEquals(List.of(new TypeName("fx.BaseActions")), symbol(symbols, "fx.HostRefs.Keep").candidates().stream()
+        assertEquals(List.of(Fx.BASE_ACTIONS), symbol(symbols, keep).candidates().stream()
                 .map(MemberDescriptor::declaringType).toList());
-        assertEquals(Set.of(SymbolKind.HOOK), symbol(symbols, "fx.HooksRefs.Announced").kinds());
+        assertEquals(Set.of(SymbolKind.HOOK), symbol(symbols, new TypeName("fx.HooksRefs.Announced")).kinds());
     }
 
-    /**
-     * Puts in {@code shops}, by the marker it writes, a class {@code fx.Shop} that writes that marker in a local or
-     * anonymous class, and in {@code lines} the line of the file where it writes it.
-     */
-    private static void putShopsWithAMarkerInALocalOrAnonymousClass(Map<String, String> shops,
-            Map<String, Long> lines) {
-        shops.put("GraphAction", """
+    /** A class {@code fx.Shop} that writes {@code marker} on {@code line}, in a local or anonymous class. */
+    private record MarkedShop(SpelledName marker, long line, String source) {
+
+        /** What the refusal of the marker says. */
+        String refusal() {
+            return "the marker @" + marker + " is written in a local or anonymous class of fx.Shop, which no"
+                    + " references container can name, so it exports nothing: mark a member of a top-level or member"
+                    + " class instead";
+        }
+    }
+
+    private static List<MarkedShop> shopsWithAMarkerInALocalOrAnonymousClass() {
+        return List.of(
+                new MarkedShop(GRAPH_ACTION, 6L, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 public class Shop {
@@ -1653,9 +1621,8 @@ class ExportDeclarationsTest {
                         return new Handlers();
                     }
                 }
-                """);
-        lines.put("GraphAction", 6L);
-        shops.put("io.github.graphmaquina.annotation.GraphGuard", """
+                """),
+                new MarkedShop(new SpelledName("io.github.graphmaquina.annotation.GraphGuard"), 4L, """
                 package fx;
                 public class Shop {
                     private final Object handlers = new Object() {
@@ -1663,9 +1630,8 @@ class ExportDeclarationsTest {
                         public void approved(Order order) {}
                     };
                 }
-                """);
-        lines.put("io.github.graphmaquina.annotation.GraphGuard", 4L);
-        shops.put("GraphProperty", """
+                """),
+                new MarkedShop(new SpelledName("GraphProperty"), 5L, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public enum Shop {
@@ -1674,9 +1640,8 @@ class ExportDeclarationsTest {
                         public String label() { return "open"; }
                     };
                 }
-                """);
-        lines.put("GraphProperty", 5L);
-        shops.put("GraphBindings", """
+                """),
+                new MarkedShop(GRAPH_BINDINGS, 6L, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphBindings;
                 public class Shop {
@@ -1687,19 +1652,18 @@ class ExportDeclarationsTest {
                         };
                     }
                 }
-                """);
-        lines.put("GraphBindings", 6L);
+                """));
     }
 
-    private void assertEachPrivateHostIsRefusedAtTheHost(Map<String, String> hosts) {
-        for (Map.Entry<String, String> host : hosts.entrySet()) {
+    private void assertEachPrivateHostIsRefusedAtTheHost(Map<TypeName, String> hosts) {
+        for (Map.Entry<TypeName, String> host : hosts.entrySet()) {
             CodegenException failure = assertThrows(CodegenException.class,
-                    () -> collect(Map.of("fx.Order", ORDER, "fx.Shop", host.getValue())));
+                    () -> collect(Map.of(Fx.ORDER, FxSources.ORDER, Fx.SHOP, host.getValue())));
 
             assertEquals(DiagnosticCode.SG604, failure.code());
             assertTrue(failure.getMessage().startsWith("the host fx.Shop."), failure.getMessage());
             assertTrue(failure.getMessage().endsWith(": " + host.getKey() + " is private"), failure.getMessage());
-            assertEquals(new SourcePath("fx/Shop.java"), failure.location().orElseThrow().path());
+            assertEquals(SHOP_PATH, failure.location().orElseThrow().path());
         }
     }
 }

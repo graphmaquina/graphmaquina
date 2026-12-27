@@ -9,7 +9,6 @@ import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -19,7 +18,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -50,11 +48,45 @@ import org.junit.jupiter.api.Test;
  */
 class UnnamedPackageClassTest {
 
+    private static final TypeName DEP = new TypeName("dep");
+    private static final TypeName GONE_NOPE = new TypeName("fx.Gone.Nope");
+    private static final TypeName STATUSES = new TypeName("shop.Statuses");
+    private static final TypeName HOSTS = new TypeName("shop.Hosts");
+    private static final TypeName PAYMENTS = new TypeName("Payments");
+    private static final TypeName CHARGING_NAME = new TypeName("shop.Charging");
+    private static final TypeName BILL = new TypeName("dep.Bill");
+    private static final TypeName BILLS = new TypeName("dep.Bills");
+    private static final TypeName MODEL = new TypeName("shop.Model");
+    private static final TypeName BASE_ORDER = new TypeName("shop.BaseOrder");
+
+    /** The options of a compilation whose generated code names a class that another type's source file declares. */
+    private static final List<String> AUXILIARY_CLASSES_ALLOWED = List.of("-Xlint:-auxiliaryclass");
+
     /**
      * A member type {@code Charging} with no member, the homonym of {@code shop.Charging} that a class {@code shop} of
      * the unnamed package nests.
      */
     private static final String CHARGING = "    public static final class Charging { }\n";
+
+    /** The homonym {@code Charging} that extends {@code mid.Mid} and declares no member. */
+    private static final String CHARGING_THROUGH_MID = "    static class Charging extends mid.Mid { }\n";
+
+    /** That homonym with an overload of the action, which takes no parameter. */
+    private static final String OVERLOADED_CHARGING =
+            "    static class Charging extends mid.Mid { public void charge() { } }\n";
+
+    /** The homonym {@code Charging} that a host can extend and that extends nothing. */
+    private static final String BARE_CHARGING = "    static class Charging { }\n";
+
+    /** The type {@code shop.Statuses} of the package, whose enums have other constants than the machine's. */
+    private static final String OTHER_STATUSES = """
+            package shop;
+            public final class Statuses {
+                private Statuses() { }
+                public enum OrderStatus { OPEN, CLOSED }
+                public enum OrderTransition { CLOSE }
+            }
+            """;
 
     /** An override of {@code charge}, without a mark, as a host of the unnamed package declares it. */
     private static final String OVERRIDE = """
@@ -89,19 +121,19 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aClassNamedLikeTheFacadesPackageTakesNoneOfItsNames() {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("billing.Payment", "package billing;\npublic record Payment(long cents) { }\n");
-        sources.put("fx.Docs", sources.get("fx.Docs")
-                .replace("import static fx.DocStatus.*;", "import billing.Payment;\nimport static fx.DocStatus.*;")
-                .replace("publish(Doc doc);", "publish(Doc doc, Payment payment);"));
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(new TypeName("billing.Payment"), "package billing;\npublic record Payment(long cents) { }\n");
+        sources.put(FxTypes.DOCS, Fixtures.importing("import billing.Payment;\n", sources.get(FxTypes.DOCS)
+                .replace(FacadeTexts.PUBLISH_OPERATION, "publish(Doc doc, Payment payment)")));
 
-        Compilation.Result empty = Compilation.compileTyped(beside(sources, "fx", ""));
-        Compilation.Result members = Compilation.compileTyped(beside(sources, "fx", """
+        Compilation.Result empty = Compilation.compileTyped(beside(sources, UnnamedTypes.FX, ""));
+        Compilation.Result members = Compilation.compileTyped(beside(sources, UnnamedTypes.FX, """
                     public static final class billing { }
                     public static final class DocsGraph { public @interface Definition { } }
                 """));
 
-        assertAll(() -> assertCompiled(empty, "fx.DocsRuntime"), () -> assertCompiled(members, "fx.DocsRuntime"));
+        assertAll(() -> assertCompiled(empty, FxTypes.DOCS_RUNTIME),
+                () -> assertCompiled(members, FxTypes.DOCS_RUNTIME));
     }
 
     /**
@@ -111,16 +143,16 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aClassNamedLikeThePackageOfASetAndItsMachinesTakesNoneOfTheirNames() {
-        Map<String, String> sources = TypedFixtures.watching();
+        Map<TypeName, String> sources = TypedFixtures.watching();
 
-        Compilation.Result empty = Compilation.compileTyped(beside(sources, "fx", ""));
-        Compilation.Result members = Compilation.compileTyped(beside(sources, "fx", """
+        Compilation.Result empty = Compilation.compileTyped(beside(sources, UnnamedTypes.FX, ""));
+        Compilation.Result members = Compilation.compileTyped(beside(sources, UnnamedTypes.FX, """
                     public static final class DocsGraph { public @interface Definition { } }
                     public static final class DocsPages { public @interface Watch { } }
                 """));
 
-        assertAll(() -> assertCompiled(empty, "fx.DocsRuntime", "fx.PagesRuntime", "fx.LibraryRuntime"),
-                () -> assertCompiled(members, "fx.DocsRuntime", "fx.PagesRuntime", "fx.LibraryRuntime"));
+        assertAll(() -> assertCompiled(empty, FxTypes.DOCS_RUNTIME, FxTypes.PAGES_RUNTIME, FxTypes.LIBRARY_RUNTIME),
+                () -> assertCompiled(members, FxTypes.DOCS_RUNTIME, FxTypes.PAGES_RUNTIME, FxTypes.LIBRARY_RUNTIME));
     }
 
     /**
@@ -132,17 +164,17 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aClassNamedLikeThePackageOfNestedDeclarationsTakesNoneOfTheirNames() {
-        Map<String, String> sources = nested();
+        Map<TypeName, String> sources = nested();
 
-        Compilation.Result empty = Compilation.compileTyped(beside(sources, "shop", ""));
-        Compilation.Result members = Compilation.compileTyped(beside(sources, "shop", """
+        Compilation.Result empty = Compilation.compileTyped(beside(sources, UnnamedTypes.SHOP, ""));
+        Compilation.Result members = Compilation.compileTyped(beside(sources, UnnamedTypes.SHOP, """
                     public static final class OrdersGraph { public @interface Definition { } }
                     public static final class ModelOrderRefs { public static final class Id { } }
                     public static final class HostsPaymentsRefs { public static final class Charge { } }
                 """));
 
-        assertAll(() -> assertCompiled(empty, "shop.OrdersRuntime"),
-                () -> assertCompiled(members, "shop.OrdersRuntime"));
+        assertAll(() -> assertCompiled(empty, ShopTypes.ORDERS_RUNTIME),
+                () -> assertCompiled(members, ShopTypes.ORDERS_RUNTIME));
     }
 
     /**
@@ -154,14 +186,15 @@ class UnnamedPackageClassTest {
     @Test
     void aClassNamedLikeThePackageOfADependencyTakesNoneOfTheNamesOfItsIndex() {
         List<Path> dependency = List.of(published(producer()));
-        Map<String, String> sources = TypedFixtures.minimal();
+        Map<TypeName, String> sources = TypedFixtures.minimal();
 
-        Compilation.Result empty = Compilation.compileTyped(beside(sources, "dep", ""), dependency);
-        Compilation.Result members = Compilation.compileTyped(beside(sources, "dep", """
+        Compilation.Result empty = Compilation.compileTyped(beside(sources, DEP, ""), dependency);
+        Compilation.Result members = Compilation.compileTyped(beside(sources, DEP, """
                     public enum BillStatus { OPEN }
                 """), dependency);
 
-        assertAll(() -> assertCompiled(empty, "fx.DocsRuntime"), () -> assertCompiled(members, "fx.DocsRuntime"));
+        assertAll(() -> assertCompiled(empty, FxTypes.DOCS_RUNTIME),
+                () -> assertCompiled(members, FxTypes.DOCS_RUNTIME));
     }
 
     /**
@@ -171,11 +204,11 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aClassNamedLikeTheFirstSegmentOfTheLibrarysPackagesTakesNoneOfItsTypes() {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("action = DocActionsRefs.Publish.class)",
-                "action = DocActionsRefs.Publish.class,\n        failsOn = java.io.UncheckedIOException.class)"));
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.DOCS, Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
+                EdgeElements.FAILS_ON_UNCHECKED_IO));
 
-        assertCompiled(Compilation.compileTyped(beside(sources, "io", "")), "fx.DocsRuntime");
+        assertCompiled(Compilation.compileTyped(beside(sources, new TypeName("io"), "")), FxTypes.DOCS_RUNTIME);
     }
 
     /**
@@ -185,11 +218,11 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aNameNoTypeHasIsReportedAsWithoutTheClass() {
-        Map<String, String> sources = TypedFixtures.minimal();
+        Map<TypeName, String> sources = TypedFixtures.minimal();
 
-        List<String> without = errorsListing("fx.Gone.Nope", sources);
-        List<String> beside = errorsListing("fx.Gone.Nope", beside(sources, "fx", ""));
-        List<String> nesting = errorsListing("fx.Gone.Nope", beside(sources, "fx", """
+        List<String> without = errorsListing(GONE_NOPE, sources);
+        List<String> beside = errorsListing(GONE_NOPE, beside(sources, UnnamedTypes.FX, ""));
+        List<String> nesting = errorsListing(GONE_NOPE, beside(sources, UnnamedTypes.FX, """
                     public static final class Gone { public @interface Nope { } }
                 """));
 
@@ -208,8 +241,8 @@ class UnnamedPackageClassTest {
      */
     @Test
     void theEnumsOfAMachineOfTheUnnamedPackageAreMemberTypesOfTheClass() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("shop", """
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(UnnamedTypes.SHOP, """
                 public final class shop {
                     private shop() { }
                     public static final class Statuses {
@@ -219,15 +252,8 @@ class UnnamedPackageClassTest {
                     }
                 }
                 """);
-        sources.put("shop.Statuses", """
-                package shop;
-                public final class Statuses {
-                    private Statuses() { }
-                    public enum OrderStatus { OPEN, CLOSED }
-                    public enum OrderTransition { CLOSE }
-                }
-                """);
-        sources.put("Order", """
+        sources.put(STATUSES, OTHER_STATUSES);
+        sources.put(UnnamedTypes.ORDER, """
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Order {
                     @GraphProperty private shop.Statuses.OrderStatus status = shop.Statuses.OrderStatus.NEW;
@@ -236,7 +262,7 @@ class UnnamedPackageClassTest {
                     public void status(shop.Statuses.OrderStatus value) { status = value; }
                 }
                 """);
-        sources.put("Orders", """
+        sources.put(UnnamedTypes.ORDERS, """
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
@@ -252,7 +278,7 @@ class UnnamedPackageClassTest {
                 }
                 """);
 
-        assertCompiled(Compilation.compileTyped(sources), "OrdersRuntime");
+        assertCompiled(Compilation.compileTyped(sources), UnnamedTypes.ORDERS_RUNTIME);
     }
 
     /**
@@ -262,9 +288,9 @@ class UnnamedPackageClassTest {
      */
     @Test
     void theHostOfAMachineOfTheUnnamedPackageIsAMemberTypeOfTheClass() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        putOrderModel(sources);
-        sources.put("shop", """
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        UnnamedFixtures.putDomain(sources);
+        sources.put(UnnamedTypes.SHOP, """
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
                 import io.github.graphmaquina.api.TransitionContext;
@@ -282,14 +308,14 @@ class UnnamedPackageClassTest {
                     }
                 }
                 """);
-        sources.put("shop.Hosts", """
+        sources.put(HOSTS, """
                 package shop;
                 public final class Hosts {
                     private Hosts() { }
                     public static final class Payments { }
                 }
                 """);
-        sources.put("Orders", """
+        sources.put(UnnamedTypes.ORDERS, """
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
@@ -304,22 +330,7 @@ class UnnamedPackageClassTest {
                 }
                 """);
 
-        assertCompiled(Compilation.compileTyped(sources), "OrdersRuntime");
-    }
-
-    /** The enums and the entity {@code Order} of the unnamed package, with a marked getter for its identity. */
-    private static void putOrderModel(Map<String, String> sources) {
-        sources.put("OrderStatus", "public enum OrderStatus { NEW, PAID }\n");
-        sources.put("OrderTransition", "public enum OrderTransition { PAY }\n");
-        sources.put("Order", """
-                import io.github.graphmaquina.annotation.GraphProperty;
-                public final class Order {
-                    @GraphProperty private OrderStatus status = OrderStatus.NEW;
-                    @GraphProperty public String id() { return "o1"; }
-                    public OrderStatus status() { return status; }
-                    public void status(OrderStatus value) { status = value; }
-                }
-                """);
+        assertCompiled(Compilation.compileTyped(sources), UnnamedTypes.ORDERS_RUNTIME);
     }
 
     /**
@@ -332,7 +343,7 @@ class UnnamedPackageClassTest {
      */
     @Test
     void theNestedDeclarationsOfAMachineOfTheUnnamedPackageAreMemberTypesOfTheClass() {
-        assertCompiled(Compilation.compileTyped(unnamedNested()), "OrdersRuntime");
+        assertCompiled(Compilation.compileTyped(unnamedNested()), UnnamedTypes.ORDERS_RUNTIME);
     }
 
     /**
@@ -347,7 +358,8 @@ class UnnamedPackageClassTest {
     void eachSideOfACanonicalNameGetsItsOwnTypes() {
         List<Path> dependency = List.of(published(nestedProducer()));
 
-        assertCompiled(Compilation.compileTyped(unnamedOverDep(), dependency), "OrdersRuntime", "fx.ShelfRuntime");
+        assertCompiled(Compilation.compileTyped(unnamedOverDep(), dependency), UnnamedTypes.ORDERS_RUNTIME,
+                FxTypes.SHELF_RUNTIME);
     }
 
     /**
@@ -358,10 +370,13 @@ class UnnamedPackageClassTest {
      */
     @Test
     void theImportedSupertypeOfAHostOfTheUnnamedPackageDeclaresItsAction() {
-        Compilation.Result inherits = Compilation.compileTyped(inAnotherFile(importing(""), "shop", CHARGING));
-        Compilation.Result overrides = Compilation.compileTyped(inAnotherFile(importing(OVERRIDE), "shop", CHARGING));
+        Compilation.Result inherits = Compilation.compileTyped(inAnotherFile(importing(""), UnnamedTypes.SHOP,
+                CHARGING));
+        Compilation.Result overrides = Compilation.compileTyped(inAnotherFile(importing(OVERRIDE), UnnamedTypes.SHOP,
+                CHARGING));
 
-        assertAll(() -> assertCompiled(inherits, "OrdersRuntime"), () -> assertCompiled(overrides, "OrdersRuntime"));
+        assertAll(() -> assertCompiled(inherits, UnnamedTypes.ORDERS_RUNTIME),
+                () -> assertCompiled(overrides, UnnamedTypes.ORDERS_RUNTIME));
     }
 
     /**
@@ -371,9 +386,9 @@ class UnnamedPackageClassTest {
      */
     @Test
     void theImportedSupertypeOfAHostOfTheUnnamedPackageDeclaresItsActionBesideAClassOfTheClassPath() {
-        Path homonym = compiledAlone("shop", "public final class shop {\n" + CHARGING + "}\n");
+        Path homonym = compiledAlone(UnnamedTypes.SHOP, "public final class shop {\n" + CHARGING + "}\n");
 
-        assertCompiled(Compilation.compileTyped(importing(""), List.of(homonym)), "OrdersRuntime");
+        assertCompiled(Compilation.compileTyped(importing(""), List.of(homonym)), UnnamedTypes.ORDERS_RUNTIME);
     }
 
     /**
@@ -384,7 +399,8 @@ class UnnamedPackageClassTest {
      */
     @Test
     void theSupertypeANamedIntermediateBindsDeclaresTheActionOfAHostOfTheUnnamedPackage() {
-        assertCompiled(Compilation.compileTyped(inAnotherFile(intermediate(), "shop", CHARGING)), "OrdersRuntime");
+        assertCompiled(Compilation.compileTyped(inAnotherFile(intermediate(), UnnamedTypes.SHOP, CHARGING)),
+                UnnamedTypes.ORDERS_RUNTIME);
     }
 
     /**
@@ -394,10 +410,10 @@ class UnnamedPackageClassTest {
      */
     @Test
     void theImportedSupertypeOfAnEntityOfTheUnnamedPackageDeclaresItsGetter() {
-        Map<String, String> sources = inAnotherFile(inheritedGetter(), "shop",
+        Map<TypeName, String> sources = inAnotherFile(inheritedGetter(), UnnamedTypes.SHOP,
                 "    static final class BaseOrder { }\n");
 
-        assertCompiled(Compilation.compileTyped(sources), "OrdersRuntime");
+        assertCompiled(Compilation.compileTyped(sources), UnnamedTypes.ORDERS_RUNTIME);
     }
 
     /**
@@ -408,10 +424,10 @@ class UnnamedPackageClassTest {
      */
     @Test
     void theActionOfAHostThatExtendsAHomonymIsDeclaredByTheTypeOfThePackageTheHomonymExtends() {
-        Map<String, String> sources = inAnotherFile(throughHomonym(""), "shop",
-                "    static class Charging extends mid.Mid { }\n");
+        Map<TypeName, String> sources = inAnotherFile(throughHomonym(""), UnnamedTypes.SHOP,
+                CHARGING_THROUGH_MID);
 
-        assertCompiled(Compilation.compileTyped(sources), "OrdersRuntime");
+        assertCompiled(Compilation.compileTyped(sources), UnnamedTypes.ORDERS_RUNTIME);
     }
 
     /**
@@ -422,10 +438,10 @@ class UnnamedPackageClassTest {
      */
     @Test
     void theGetterOfAnEntityThatExtendsAHomonymIsDeclaredByTheTypeOfThePackageTheHomonymExtends() {
-        Map<String, String> sources = inAnotherFile(getterThroughHomonym(), "shop",
+        Map<TypeName, String> sources = inAnotherFile(getterThroughHomonym(), UnnamedTypes.SHOP,
                 "    abstract static class BaseOrder extends mid.MidOrder { }\n");
 
-        assertCompiled(Compilation.compileTyped(sources), "OrdersRuntime");
+        assertCompiled(Compilation.compileTyped(sources), UnnamedTypes.ORDERS_RUNTIME);
     }
 
     /**
@@ -436,9 +452,10 @@ class UnnamedPackageClassTest {
      */
     @Test
     void theActionOfAHostThatExtendsAHomonymIsDeclaredByTheImportedInterfaceItImplements() {
-        Map<String, String> sources = inAnotherFile(implementing(""), "shop", "    static class Charging { }\n");
+        Map<TypeName, String> sources =
+                inAnotherFile(implementing(""), UnnamedTypes.SHOP, BARE_CHARGING);
 
-        assertCompiled(Compilation.compileTyped(sources), "OrdersRuntime");
+        assertCompiled(Compilation.compileTyped(sources), UnnamedTypes.ORDERS_RUNTIME);
     }
 
     /**
@@ -449,12 +466,13 @@ class UnnamedPackageClassTest {
      */
     @Test
     void theOverrideOfAHostThatExtendsAHomonymKeepsTheRoleOfTheActionItOverrides() {
-        Compilation.Result throughIt = Compilation.compileTyped(inAnotherFile(throughHomonym(OVERRIDE), "shop",
-                "    static class Charging extends mid.Mid { }\n"));
-        Compilation.Result besideIt = Compilation.compileTyped(inAnotherFile(implementing(OVERRIDE), "shop",
-                "    static class Charging { }\n"));
+        Compilation.Result throughIt = Compilation.compileTyped(inAnotherFile(throughHomonym(OVERRIDE),
+                UnnamedTypes.SHOP, CHARGING_THROUGH_MID));
+        Compilation.Result besideIt = Compilation.compileTyped(inAnotherFile(implementing(OVERRIDE), UnnamedTypes.SHOP,
+                BARE_CHARGING));
 
-        assertAll(() -> assertCompiled(throughIt, "OrdersRuntime"), () -> assertCompiled(besideIt, "OrdersRuntime"));
+        assertAll(() -> assertCompiled(throughIt, UnnamedTypes.ORDERS_RUNTIME),
+                () -> assertCompiled(besideIt, UnnamedTypes.ORDERS_RUNTIME));
     }
 
     /**
@@ -465,18 +483,19 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aHomonymThatDeclaresAnotherMemberOfTheActionsNameDoesNotHideTheAction() {
-        Compilation.Result field = Compilation.compileTyped(inAnotherFile(throughHomonym(""), "shop",
+        Compilation.Result field = Compilation.compileTyped(inAnotherFile(throughHomonym(""), UnnamedTypes.SHOP,
                 "    static class Charging extends mid.Mid { int charge; }\n"));
-        Compilation.Result overload = Compilation.compileTyped(inAnotherFile(throughHomonym(""), "shop",
-                "    static class Charging extends mid.Mid { public void charge() { } }\n"));
+        Compilation.Result overload = Compilation.compileTyped(inAnotherFile(throughHomonym(""), UnnamedTypes.SHOP,
+                OVERLOADED_CHARGING));
         Compilation.Result overloadOverridden = Compilation.compileTyped(inAnotherFile(throughHomonym(OVERRIDE),
-                "shop", "    static class Charging extends mid.Mid { public void charge() { } }\n"));
-        Compilation.Result overloadBeside = Compilation.compileTyped(inAnotherFile(implementing(""), "shop",
+                UnnamedTypes.SHOP, OVERLOADED_CHARGING));
+        Compilation.Result overloadBeside = Compilation.compileTyped(inAnotherFile(implementing(""), UnnamedTypes.SHOP,
                 "    static class Charging { public void charge() { } }\n"));
 
-        assertAll(() -> assertCompiled(field, "OrdersRuntime"), () -> assertCompiled(overload, "OrdersRuntime"),
-                () -> assertCompiled(overloadOverridden, "OrdersRuntime"),
-                () -> assertCompiled(overloadBeside, "OrdersRuntime"));
+        assertAll(() -> assertCompiled(field, UnnamedTypes.ORDERS_RUNTIME),
+                () -> assertCompiled(overload, UnnamedTypes.ORDERS_RUNTIME),
+                () -> assertCompiled(overloadOverridden, UnnamedTypes.ORDERS_RUNTIME),
+                () -> assertCompiled(overloadBeside, UnnamedTypes.ORDERS_RUNTIME));
     }
 
     /**
@@ -486,7 +505,7 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aHomonymThatDoesNotMarkTheActionInItsRoleDoesNotHideTheAction() {
-        Compilation.Result unmarked = Compilation.compileTyped(inAnotherFile(throughHomonym(""), "shop", """
+        Compilation.Result unmarked = Compilation.compileTyped(inAnotherFile(throughHomonym(""), UnnamedTypes.SHOP, """
                     static class Charging extends mid.Mid {
                         @Override
                         public io.github.graphmaquina.api.ActionOutcome charge(
@@ -498,7 +517,7 @@ class UnnamedPackageClassTest {
                 """));
         // The homonym's guard makes it a host, whose references container names the auxiliary class shop.
         Compilation.Result guard = Compilation.compilePrepared(Compilation.prepare(inAnotherFile(throughHomonym(""),
-                "shop", """
+                UnnamedTypes.SHOP, """
                     static class Charging extends mid.Mid {
                         @io.github.graphmaquina.annotation.GraphGuard
                         public io.github.graphmaquina.api.GuardResult charge(
@@ -507,9 +526,10 @@ class UnnamedPackageClassTest {
                             return io.github.graphmaquina.api.GuardResult.pass();
                         }
                     }
-                """)), List.of("-Xlint:-auxiliaryclass"));
+                """)), AUXILIARY_CLASSES_ALLOWED);
 
-        assertAll(() -> assertCompiled(unmarked, "OrdersRuntime"), () -> assertCompiled(guard, "OrdersRuntime"));
+        assertAll(() -> assertCompiled(unmarked, UnnamedTypes.ORDERS_RUNTIME),
+                () -> assertCompiled(guard, UnnamedTypes.ORDERS_RUNTIME));
     }
 
     /**
@@ -522,7 +542,7 @@ class UnnamedPackageClassTest {
      */
     @Test
     void twoTypesOfOneCanonicalNameThatMarkAnActionAlikeLeaveTheHostThatAction() {
-        Map<String, String> override = inAnotherFile(throughHomonym(""), "shop", """
+        Map<TypeName, String> override = inAnotherFile(throughHomonym(""), UnnamedTypes.SHOP, """
                     static class Charging extends mid.Mid {
                         @io.github.graphmaquina.annotation.GraphAction
                         @Override
@@ -533,8 +553,8 @@ class UnnamedPackageClassTest {
                         }
                     }
                 """);
-        Map<String, String> alike = new LinkedHashMap<>();
-        alike.put("shop.B", """
+        Map<TypeName, String> alike = new LinkedHashMap<>();
+        alike.put(new TypeName("shop.B"), """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -544,7 +564,7 @@ class UnnamedPackageClassTest {
                     ActionOutcome charge(TransitionContext<Object, java.time.DayOfWeek, java.time.Month> context);
                 }
                 """);
-        alike.put("Host", """
+        alike.put(new TypeName("Host"), """
                 import io.github.graphmaquina.annotation.GraphBindings;
                 import io.github.graphmaquina.api.ActionOutcome;
                 import io.github.graphmaquina.api.TransitionContext;
@@ -558,7 +578,7 @@ class UnnamedPackageClassTest {
                     }
                 }
                 """);
-        Map<String, String> alikeBeside = inAnotherFile(alike, "shop", """
+        Map<TypeName, String> alikeBeside = inAnotherFile(alike, UnnamedTypes.SHOP, """
                     public interface B {
                         @io.github.graphmaquina.annotation.GraphAction
                         io.github.graphmaquina.api.ActionOutcome charge(io.github.graphmaquina.api.TransitionContext<
@@ -569,9 +589,9 @@ class UnnamedPackageClassTest {
 
         // Each homonym marks an action, which makes it a host whose references container names the auxiliary class.
         assertAll(() -> assertCompiled(Compilation.compilePrepared(Compilation.prepare(override),
-                        List.of("-Xlint:-auxiliaryclass")), "OrdersRuntime"),
+                        AUXILIARY_CLASSES_ALLOWED), UnnamedTypes.ORDERS_RUNTIME),
                 () -> assertCompiled(Compilation.compilePrepared(Compilation.prepare(alikeBeside),
-                        List.of("-Xlint:-auxiliaryclass"))));
+                        AUXILIARY_CLASSES_ALLOWED)));
     }
 
     /**
@@ -583,12 +603,13 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aHomonymThatDeclaresAnotherMemberOfTheGettersNameDoesNotHideTheGetter() {
-        Compilation.Result field = Compilation.compileTyped(inAnotherFile(getterThroughHomonym(), "shop",
+        Compilation.Result field = Compilation.compileTyped(inAnotherFile(getterThroughHomonym(), UnnamedTypes.SHOP,
                 "    abstract static class BaseOrder extends mid.MidOrder { String id; }\n"));
-        Compilation.Result unmarked = Compilation.compileTyped(inAnotherFile(getterBeside(), "shop",
+        Compilation.Result unmarked = Compilation.compileTyped(inAnotherFile(getterBeside(), UnnamedTypes.SHOP,
                 "    static class BaseOrder { private String id() { return \"x\"; } }\n"));
 
-        assertAll(() -> assertCompiled(field, "OrdersRuntime"), () -> assertCompiled(unmarked, "OrdersRuntime"));
+        assertAll(() -> assertCompiled(field, UnnamedTypes.ORDERS_RUNTIME),
+                () -> assertCompiled(unmarked, UnnamedTypes.ORDERS_RUNTIME));
     }
 
     /**
@@ -598,8 +619,8 @@ class UnnamedPackageClassTest {
      */
     @Test
     void homonymsOfTheUserTypesOfThePackageTakeNoneOfTheirNames() {
-        assertCompiled(Compilation.compileTyped(inAnotherFile(nested(), "shop", USER_TYPE_HOMONYMS)),
-                "shop.OrdersRuntime");
+        assertCompiled(Compilation.compileTyped(inAnotherFile(nested(), UnnamedTypes.SHOP, USER_TYPE_HOMONYMS)),
+                ShopTypes.ORDERS_RUNTIME);
     }
 
     /**
@@ -611,7 +632,7 @@ class UnnamedPackageClassTest {
     @Test
     void aDeclaringTypeTheHostNoLongerExtendsIsLookedUpByItsName() {
         Compilation.Prepared prepared = Compilation.prepare(importing(""));
-        rewrite(prepared, "Payments", """
+        rewrite(prepared, PAYMENTS, """
                 import io.github.graphmaquina.annotation.GraphBindings;
                 @GraphBindings
                 public final class Payments { }
@@ -634,8 +655,8 @@ class UnnamedPackageClassTest {
      */
     @Test
     void anActionItsDeclaringTypeNoLongerMarksIsReportedAtTheTypeOfThePackage() {
-        Compilation.Prepared prepared = Compilation.prepare(inAnotherFile(importing(""), "shop", CHARGING));
-        rewrite(prepared, "shop.Charging", model().get("shop.Charging").replace("    @GraphAction\n", "")
+        Compilation.Prepared prepared = Compilation.prepare(inAnotherFile(importing(""), UnnamedTypes.SHOP, CHARGING));
+        rewrite(prepared, CHARGING_NAME, model().get(CHARGING_NAME).replace("    @GraphAction\n", "")
                 .replace("import io.github.graphmaquina.annotation.GraphAction;\n", ""));
 
         Compilation.Result result = Compilation.compilePrepared(prepared);
@@ -648,8 +669,8 @@ class UnnamedPackageClassTest {
     }
 
     /** {@code sources} and a class {@code name} of the unnamed package whose body is {@code members}. */
-    private static Map<String, String> beside(Map<String, String> sources, String name, String members) {
-        Map<String, String> with = new LinkedHashMap<>(sources);
+    private static Map<TypeName, String> beside(Map<TypeName, String> sources, TypeName name, String members) {
+        Map<TypeName, String> with = new LinkedHashMap<>(sources);
         with.put(name, "public final class " + name + " {\n" + members + "}\n");
         return with;
     }
@@ -661,9 +682,9 @@ class UnnamedPackageClassTest {
      * enabled, as {@code -Xlint:all} does. A build with {@code -Xlint:all -Werror} then fails unless it disables that
      * lint, as such a build fails for any host declared as an auxiliary class, homonym or not.
      */
-    private static Map<String, String> inAnotherFile(Map<String, String> sources, String name, String members) {
-        Map<String, String> with = new LinkedHashMap<>(sources);
-        with.put("zzz", "final class " + name + " {\n    private " + name + "() { }\n" + members + "}\n");
+    private static Map<TypeName, String> inAnotherFile(Map<TypeName, String> sources, TypeName name, String members) {
+        Map<TypeName, String> with = new LinkedHashMap<>(sources);
+        with.put(new TypeName("zzz"), "final class " + name + " {\n    private " + name + "() { }\n" + members + "}\n");
         return with;
     }
 
@@ -671,8 +692,8 @@ class UnnamedPackageClassTest {
      * Replaces the original {@code name} of {@code prepared} with {@code source}, as an edit made after the generator
      * ran does.
      */
-    private static void rewrite(Compilation.Prepared prepared, String name, String source) {
-        Path file = prepared.request().sources().get(0).resolve(name.replace('.', File.separatorChar) + ".java");
+    private static void rewrite(Compilation.Prepared prepared, TypeName name, String source) {
+        Path file = Compilation.sourceFile(prepared.request().sources().get(0), name);
         try {
             Files.writeString(file, source, StandardCharsets.UTF_8);
         } catch (IOException failure) {
@@ -684,15 +705,14 @@ class UnnamedPackageClassTest {
      * The class output of {@code source}, the one source of the type {@code name}, compiled by plain javac: no
      * annotation processor runs, although the test's class path holds one.
      */
-    private static Path compiledAlone(String name, String source) {
+    private static Path compiledAlone(TypeName name, String source) {
         try {
             Path root = Compilation.temporaryDirectory();
-            Path file = root.resolve("src").resolve(name.replace('.', File.separatorChar) + ".java");
+            Path file = Compilation.sourceFile(root.resolve("src"), name);
             Files.createDirectories(file.getParent());
             Files.writeString(file, source, StandardCharsets.UTF_8);
-            Path classes = Files.createDirectories(root.resolve("classes"));
-            int status = ToolProvider.getSystemJavaCompiler().run(null, null, null, "-proc:none", "-d",
-                    classes.toString(), file.toString());
+            Path classes = Files.createDirectories(root.resolve(Compilation.CLASSES));
+            int status = Compilation.compileUnprocessed(List.of(file), classes, List.of());
             assertEquals(0, status, "could not compile " + name);
             return classes;
         } catch (IOException failure) {
@@ -701,9 +721,9 @@ class UnnamedPackageClassTest {
     }
 
     /** {@code result} compiled, and it wrote every one of {@code companions}. */
-    private static void assertCompiled(Compilation.Result result, String... companions) {
+    private static void assertCompiled(Compilation.Result result, TypeName... companions) {
         assertTrue(result.success(), result.describe());
-        for (String companion : companions) {
+        for (TypeName companion : companions) {
             assertTrue(result.hasGenerated(companion), companion + " is not written:\n" + result.describe());
         }
     }
@@ -712,14 +732,14 @@ class UnnamedPackageClassTest {
      * The errors of compiling {@code sources} once their manifest lists {@code type} as an annotation type of the
      * compilation as well, with the manifest's path spelled {@code <manifest>}.
      */
-    private static List<String> errorsListing(String type, Map<String, String> sources) {
+    private static List<String> errorsListing(TypeName type, Map<TypeName, String> sources) {
         Compilation.Prepared prepared = Compilation.prepare(sources);
         Path file = prepared.generation().annotationManifest();
         try {
             CompileManifest manifest = ManifestCodec.readCompile(file);
             ExportIndex local = manifest.local();
             List<TypeName> types = new ArrayList<>(local.annotationTypes());
-            types.add(new TypeName(type));
+            types.add(type);
             ManifestCodec.writeCompile(file, new CompileManifest(manifest.schemaVersion(), manifest.toolVersion(),
                     new ExportIndex(local.schemaVersion(), local.toolVersion(), local.compilationId(), local.model(),
                             types),
@@ -735,7 +755,7 @@ class UnnamedPackageClassTest {
     }
 
     /** The class output of {@code sources}, compiled with the build's lifecycle, which publishes their index there. */
-    private static Path published(Map<String, String> sources) {
+    private static Path published(Map<TypeName, String> sources) {
         Compilation.Prepared prepared = Compilation.prepare(sources);
         Compilation.Result result = Compilation.compilePrepared(prepared);
         assertTrue(result.success(), result.describe());
@@ -743,11 +763,11 @@ class UnnamedPackageClassTest {
     }
 
     /** A machine of the package {@code dep}, with its enums, entity and action host. */
-    private static Map<String, String> producer() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("dep.BillStatus", "package dep;\npublic enum BillStatus { OPEN, PAID }\n");
-        sources.put("dep.BillTransition", "package dep;\npublic enum BillTransition { SETTLE }\n");
-        sources.put("dep.Bill", """
+    private static Map<TypeName, String> producer() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(new TypeName("dep.BillStatus"), "package dep;\npublic enum BillStatus { OPEN, PAID }\n");
+        sources.put(new TypeName("dep.BillTransition"), "package dep;\npublic enum BillTransition { SETTLE }\n");
+        sources.put(BILL, """
                 package dep;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Bill {
@@ -757,7 +777,7 @@ class UnnamedPackageClassTest {
                     public void status(BillStatus value) { status = value; }
                 }
                 """);
-        sources.put("dep.BillActions", """
+        sources.put(new TypeName("dep.BillActions"), """
                 package dep;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -769,7 +789,7 @@ class UnnamedPackageClassTest {
                     }
                 }
                 """);
-        sources.put("dep.Bills", """
+        sources.put(BILLS, """
                 package dep;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -792,11 +812,11 @@ class UnnamedPackageClassTest {
      * A machine of the package {@code shop} whose enums, entity and action hosts are member types: the concrete host
      * {@code Hosts.Payments} overrides, without marking it, the action its base {@code Hosts.Charging} marks.
      */
-    private static Map<String, String> nested() {
-        Map<String, String> sources = new LinkedHashMap<>();
+    private static Map<TypeName, String> nested() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         putNestedModel(sources);
         putNestedHosts(sources);
-        sources.put("shop.Orders", """
+        sources.put(ShopTypes.ORDERS, """
                 package shop;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -822,8 +842,8 @@ class UnnamedPackageClassTest {
     }
 
     /** The enums and the entity of {@link #nested()}, member types of {@code Statuses} and {@code Model}. */
-    private static void putNestedModel(Map<String, String> sources) {
-        sources.put("shop.Statuses", """
+    private static void putNestedModel(Map<TypeName, String> sources) {
+        sources.put(STATUSES, """
                 package shop;
                 public final class Statuses {
                     private Statuses() { }
@@ -831,7 +851,7 @@ class UnnamedPackageClassTest {
                     public enum OrderTransition { PAY, CANCEL }
                 }
                 """);
-        sources.put("shop.Model", """
+        sources.put(MODEL, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Model {
@@ -847,8 +867,8 @@ class UnnamedPackageClassTest {
     }
 
     /** The action hosts of {@link #nested()}: {@code Charging} marks the action, {@code Payments} overrides it. */
-    private static void putNestedHosts(Map<String, String> sources) {
-        sources.put("shop.Hosts", """
+    private static void putNestedHosts(Map<TypeName, String> sources) {
+        sources.put(HOSTS, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.annotation.GraphBindings;
@@ -881,11 +901,11 @@ class UnnamedPackageClassTest {
      * machine of that package over them, beside a package {@code shop} that declares types of the same canonical
      * names with other constants, no marked member and no action.
      */
-    private static Map<String, String> unnamedNested() {
-        Map<String, String> sources = new LinkedHashMap<>();
+    private static Map<TypeName, String> unnamedNested() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         putShopClass(sources);
         putShopPackage(sources);
-        sources.put("Orders", """
+        sources.put(UnnamedTypes.ORDERS, """
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
@@ -913,8 +933,8 @@ class UnnamedPackageClassTest {
     }
 
     /** The class {@code shop} of the unnamed package, whose member types are the declarations of {@link #nested()}. */
-    private static void putShopClass(Map<String, String> sources) {
-        sources.put("shop", """
+    private static void putShopClass(Map<TypeName, String> sources) {
+        sources.put(UnnamedTypes.SHOP, """
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.annotation.GraphBindings;
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -959,23 +979,16 @@ class UnnamedPackageClassTest {
     }
 
     /** The package {@code shop}: types of the canonical names of {@link #putShopClass}, with other constants. */
-    private static void putShopPackage(Map<String, String> sources) {
-        sources.put("shop.Statuses", """
-                package shop;
-                public final class Statuses {
-                    private Statuses() { }
-                    public enum OrderStatus { OPEN, CLOSED }
-                    public enum OrderTransition { CLOSE }
-                }
-                """);
-        sources.put("shop.Model", """
+    private static void putShopPackage(Map<TypeName, String> sources) {
+        sources.put(STATUSES, OTHER_STATUSES);
+        sources.put(MODEL, """
                 package shop;
                 public final class Model {
                     private Model() { }
                     public static final class Order { }
                 }
                 """);
-        sources.put("shop.Hosts", """
+        sources.put(HOSTS, """
                 package shop;
                 public final class Hosts {
                     private Hosts() { }
@@ -989,10 +1002,10 @@ class UnnamedPackageClassTest {
      * A machine of the package {@code dep} whose enums and action hosts are member types: the concrete host
      * {@code Hosts.Payments} overrides, without marking it, the action its base {@code Hosts.Charging} marks.
      */
-    private static Map<String, String> nestedProducer() {
-        Map<String, String> sources = new LinkedHashMap<>();
+    private static Map<TypeName, String> nestedProducer() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         putDepModel(sources);
-        sources.put("dep.Hosts", """
+        sources.put(new TypeName("dep.Hosts"), """
                 package dep;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.annotation.GraphBindings;
@@ -1017,7 +1030,7 @@ class UnnamedPackageClassTest {
                     }
                 }
                 """);
-        sources.put("dep.Bills", """
+        sources.put(BILLS, """
                 package dep;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -1036,8 +1049,8 @@ class UnnamedPackageClassTest {
     }
 
     /** The enums, as member types of {@code Statuses}, and the entity {@code Bill} of {@link #nestedProducer()}. */
-    private static void putDepModel(Map<String, String> sources) {
-        sources.put("dep.Statuses", """
+    private static void putDepModel(Map<TypeName, String> sources) {
+        sources.put(new TypeName("dep.Statuses"), """
                 package dep;
                 public final class Statuses {
                     private Statuses() { }
@@ -1045,7 +1058,7 @@ class UnnamedPackageClassTest {
                     public enum BillTransition { SETTLE }
                 }
                 """);
-        sources.put("dep.Bill", """
+        sources.put(BILL, """
                 package dep;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Bill {
@@ -1063,10 +1076,10 @@ class UnnamedPackageClassTest {
      * constants, no getter, and other actions or none, and a set {@code fx.Shelf} holding the machine of that
      * dependency.
      */
-    private static Map<String, String> unnamedOverDep() {
-        Map<String, String> sources = new LinkedHashMap<>();
+    private static Map<TypeName, String> unnamedOverDep() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         putDepClass(sources);
-        sources.put("Order", """
+        sources.put(UnnamedTypes.ORDER, """
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Order {
                     @GraphProperty private dep.Statuses.BillStatus status = dep.Statuses.BillStatus.NEW;
@@ -1075,7 +1088,7 @@ class UnnamedPackageClassTest {
                     public void status(dep.Statuses.BillStatus value) { status = value; }
                 }
                 """);
-        sources.put("Orders", """
+        sources.put(UnnamedTypes.ORDERS, """
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
@@ -1089,7 +1102,7 @@ class UnnamedPackageClassTest {
                     Outcome<Order, dep.Statuses.BillStatus, dep.Statuses.BillTransition> pay(Order order);
                 }
                 """);
-        sources.put("fx.Shelf", """
+        sources.put(FxTypes.SHELF, """
                 package fx;
                 import dep.Bills;
                 import io.github.graphmaquina.annotation.StateGraphs;
@@ -1103,8 +1116,8 @@ class UnnamedPackageClassTest {
     }
 
     /** The class {@code dep} of the unnamed package, nesting homonyms of the declarations of the package. */
-    private static void putDepClass(Map<String, String> sources) {
-        sources.put("dep", """
+    private static void putDepClass(Map<TypeName, String> sources) {
+        sources.put(DEP, """
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
                 import io.github.graphmaquina.api.TransitionContext;
@@ -1136,11 +1149,11 @@ class UnnamedPackageClassTest {
      * action {@code charge}, and a machine of the unnamed package that runs it through a host {@code Payments}, which
      * the caller adds.
      */
-    private static Map<String, String> model() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("model.OrderStatus", "package model;\npublic enum OrderStatus { NEW, PAID }\n");
-        sources.put("model.OrderTransition", "package model;\npublic enum OrderTransition { PAY }\n");
-        sources.put("model.Order", """
+    private static Map<TypeName, String> model() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(new TypeName("model.OrderStatus"), "package model;\npublic enum OrderStatus { NEW, PAID }\n");
+        sources.put(new TypeName("model.OrderTransition"), "package model;\npublic enum OrderTransition { PAY }\n");
+        sources.put(new TypeName("model.Order"), """
                 package model;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Order {
@@ -1150,7 +1163,7 @@ class UnnamedPackageClassTest {
                     public void status(OrderStatus value) { status = value; }
                 }
                 """);
-        sources.put("shop.Charging", """
+        sources.put(CHARGING_NAME, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -1165,7 +1178,7 @@ class UnnamedPackageClassTest {
                     }
                 }
                 """);
-        sources.put("Orders", """
+        sources.put(UnnamedTypes.ORDERS, """
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
@@ -1189,9 +1202,9 @@ class UnnamedPackageClassTest {
      * {@link #model()} with the host {@code Payments}, which imports {@code shop.Charging}, extends it and declares
      * {@code members}.
      */
-    private static Map<String, String> importing(String members) {
-        Map<String, String> sources = model();
-        sources.put("Payments", """
+    private static Map<TypeName, String> importing(String members) {
+        Map<TypeName, String> sources = model();
+        sources.put(PAYMENTS, """
                 import io.github.graphmaquina.annotation.GraphBindings;
                 import io.github.graphmaquina.api.ActionOutcome;
                 import io.github.graphmaquina.api.TransitionContext;
@@ -1210,10 +1223,10 @@ class UnnamedPackageClassTest {
      * {@link #model()} with the host {@code Payments}, which extends {@code mid.Mid}, a subclass of
      * {@code shop.Charging}.
      */
-    private static Map<String, String> intermediate() {
-        Map<String, String> sources = model();
-        sources.put("mid.Mid", "package mid;\npublic class Mid extends shop.Charging { }\n");
-        sources.put("Payments", """
+    private static Map<TypeName, String> intermediate() {
+        Map<TypeName, String> sources = model();
+        sources.put(new TypeName("mid.Mid"), "package mid;\npublic class Mid extends shop.Charging { }\n");
+        sources.put(PAYMENTS, """
                 import io.github.graphmaquina.annotation.GraphBindings;
                 @GraphBindings
                 public final class Payments extends mid.Mid { }
@@ -1225,18 +1238,18 @@ class UnnamedPackageClassTest {
      * A machine of the unnamed package whose entity {@code Order} extends {@code shop.BaseOrder}, which it imports and
      * whose marked getter {@code id} is the identity.
      */
-    private static Map<String, String> inheritedGetter() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("OrderStatus", "public enum OrderStatus { NEW, PAID }\n");
-        sources.put("OrderTransition", "public enum OrderTransition { PAY }\n");
-        sources.put("shop.BaseOrder", """
+    private static Map<TypeName, String> inheritedGetter() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(UnnamedTypes.ORDER_STATUS, UnnamedFixtures.ORDER_STATUS);
+        sources.put(UnnamedTypes.ORDER_TRANSITION, UnnamedFixtures.ORDER_TRANSITION);
+        sources.put(BASE_ORDER, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public abstract class BaseOrder {
                     @GraphProperty public String id() { return "o1"; }
                 }
                 """);
-        sources.put("Order", """
+        sources.put(UnnamedTypes.ORDER, """
                 import io.github.graphmaquina.annotation.GraphBindings;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 import shop.BaseOrder;
@@ -1247,19 +1260,7 @@ class UnnamedPackageClassTest {
                     public void status(OrderStatus value) { status = value; }
                 }
                 """);
-        sources.put("Orders", """
-                import io.github.graphmaquina.annotation.GenerateGraphApi;
-                import io.github.graphmaquina.api.Machine;
-                import io.github.graphmaquina.api.Outcome;
-                @GenerateGraphApi
-                @OrdersGraph.Definition(initial = OrderStatus.NEW, terminals = OrderStatus.PAID,
-                    state = OrderRefs.Status.class, id = OrderRefs.Id.class)
-                @OrdersGraph.StatePolicy(state = OrderStatus.NEW, otherwise = "a new order is paid")
-                public interface Orders extends Machine<Order, OrderStatus, OrderTransition> {
-                    @OrdersGraph.Transition(id = OrderTransition.PAY, from = OrderStatus.NEW, to = OrderStatus.PAID)
-                    Outcome<Order, OrderStatus, OrderTransition> pay(Order order);
-                }
-                """);
+        sources.put(UnnamedTypes.ORDERS, UnnamedFixtures.ORDERS);
         return sources;
     }
 
@@ -1268,9 +1269,9 @@ class UnnamedPackageClassTest {
      * {@code shop.Charging} means in its code: the member type of a class {@code shop} of the unnamed package, which
      * the caller adds.
      */
-    private static Map<String, String> throughHomonym(String members) {
-        Map<String, String> sources = intermediate();
-        sources.put("Payments", """
+    private static Map<TypeName, String> throughHomonym(String members) {
+        Map<TypeName, String> sources = intermediate();
+        sources.put(PAYMENTS, """
                 import io.github.graphmaquina.annotation.GraphBindings;
                 import io.github.graphmaquina.api.ActionOutcome;
                 import io.github.graphmaquina.api.TransitionContext;
@@ -1289,10 +1290,11 @@ class UnnamedPackageClassTest {
      * entity {@code Order} that extends the type the name {@code shop.BaseOrder} means in its code: the member type of
      * a class {@code shop} of the unnamed package, which the caller adds.
      */
-    private static Map<String, String> getterThroughHomonym() {
-        Map<String, String> sources = inheritedGetter();
-        sources.put("mid.MidOrder", "package mid;\npublic abstract class MidOrder extends shop.BaseOrder { }\n");
-        sources.put("Order", """
+    private static Map<TypeName, String> getterThroughHomonym() {
+        Map<TypeName, String> sources = inheritedGetter();
+        sources.put(new TypeName("mid.MidOrder"),
+                "package mid;\npublic abstract class MidOrder extends shop.BaseOrder { }\n");
+        sources.put(UnnamedTypes.ORDER, """
                 import io.github.graphmaquina.annotation.GraphBindings;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 @GraphBindings
@@ -1311,16 +1313,16 @@ class UnnamedPackageClassTest {
      * {@code shop.BaseOrder} means in its code: the member type of a class {@code shop} of the unnamed package, which
      * the caller adds.
      */
-    private static Map<String, String> getterBeside() {
-        Map<String, String> sources = inheritedGetter();
-        sources.put("shop.BaseOrder", """
+    private static Map<TypeName, String> getterBeside() {
+        Map<TypeName, String> sources = inheritedGetter();
+        sources.put(BASE_ORDER, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public interface BaseOrder {
                     @GraphProperty default String id() { return "o1"; }
                 }
                 """);
-        sources.put("Order", """
+        sources.put(UnnamedTypes.ORDER, """
                 import io.github.graphmaquina.annotation.GraphBindings;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 import shop.BaseOrder;
@@ -1340,9 +1342,9 @@ class UnnamedPackageClassTest {
      * name {@code shop.Charging} means in its code: the member type of a class {@code shop} of the unnamed package,
      * which the caller adds.
      */
-    private static Map<String, String> implementing(String members) {
-        Map<String, String> sources = model();
-        sources.put("shop.Charging", """
+    private static Map<TypeName, String> implementing(String members) {
+        Map<TypeName, String> sources = model();
+        sources.put(CHARGING_NAME, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -1357,7 +1359,7 @@ class UnnamedPackageClassTest {
                     }
                 }
                 """);
-        sources.put("Payments", """
+        sources.put(PAYMENTS, """
                 import io.github.graphmaquina.annotation.GraphBindings;
                 import io.github.graphmaquina.api.ActionOutcome;
                 import io.github.graphmaquina.api.TransitionContext;

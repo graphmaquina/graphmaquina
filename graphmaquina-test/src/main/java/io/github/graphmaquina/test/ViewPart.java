@@ -1,27 +1,26 @@
 package io.github.graphmaquina.test;
 
-import lombok.RequiredArgsConstructor;
+import io.github.graphmaquina.test.internal.LabelStyle;
 
-/** What a view opens another view on, by the name of the accessor that opens it. */
-@RequiredArgsConstructor
+/** What a view opens another view on, by the name of the accessor that opens it: the constant's in camel case. */
 enum ViewPart {
 
-    RECORDS("records"),
-    STARTS("starts"),
-    FLOW("flow"),
-    TRAIL("trail"),
-    HOPS("hops"),
-    JOURNAL("journal"),
-    OUTCOME("outcome"),
-    REACTIONS("reactions"),
-    AUTOMATIC_STEPS("automaticSteps"),
-    AUTOMATIC_FAILURE("automaticFailure"),
-    AUTOMATIC_ABORT("automaticAbort"),
-    AUTOMATIC_BLOCK("automaticBlock"),
-    REJECTED("rejected"),
-    REJECTIONS("rejections");
+    RECORDS,
+    STARTS,
+    FLOW,
+    TRAIL,
+    HOPS,
+    JOURNAL,
+    OUTCOME,
+    REACTIONS,
+    AUTOMATIC_STEPS,
+    AUTOMATIC_FAILURE,
+    AUTOMATIC_ABORT,
+    AUTOMATIC_BLOCK,
+    REJECTED,
+    REJECTIONS;
 
-    private final String label;
+    private final String label = LabelStyle.LOWER_CAMEL.label(this);
 
     @Override
     public String toString() {

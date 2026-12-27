@@ -6,22 +6,21 @@ import io.github.graphmaquina.annotation.internal.SymbolKind;
 import io.github.graphmaquina.codegen.CommandLine;
 import io.github.graphmaquina.codegen.ExportListRequest;
 import io.github.graphmaquina.codegen.ToolVersion;
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.OutputFile;
+import io.github.graphmaquina.codegen.fixture.RequestFile;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
-import io.github.graphmaquina.codegen.model.GenerationModel;
-import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.MemberName;
-import io.github.graphmaquina.codegen.name.PackageName;
-import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.ProducerJars;
+import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import io.github.graphmaquina.name.StateName;
-import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -39,101 +38,113 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class ExportIndexReportTest {
 
-    private static final String PUBLISHED = "META-INF/graphmaquina/exports.json";
+    /** The line that says which version of the tool wrote an index, for the one that runs the tests. */
+    private static final String THIS_TOOL = "  tool version: " + ToolVersion.current();
 
     @TempDir
     Path directory;
 
-    private static ExportIndex index(ToolVersion toolVersion, String facade, List<String> symbols) {
-        String name = facade.substring(facade.lastIndexOf('.') + 1);
-        GraphDescriptor graph = new GraphDescriptor(new TypeName(facade), new PackageName("fx"),
-                new RenderedType("fx.Document"), new TypeName("fx." + name + "Status"), List.of(new StateName("DRAFT")),
-                new TypeName("fx." + name + "Event"), List.of(new TransitionName("PUBLISH")), List.of(),
-                new SourceLocation(new SourcePath("src/fx/" + name + ".java"), 1, 1));
-        List<SymbolDescriptor> described = symbols.stream().map((String symbol) ->
-                new SymbolDescriptor(new TypeName(symbol), new TypeName("fx." + name + "Guards"),
+    /** The index of the machine {@code facade}, of package {@code fx}, and of the guards {@code symbols}. */
+    private static ExportIndex index(ToolVersion toolVersion, TypeName facade, List<TypeName> symbols) {
+        TypeName guards = new TypeName(facade + "Guards");
+        List<SymbolDescriptor> described = symbols.stream().map((TypeName symbol) ->
+                new SymbolDescriptor(symbol, guards,
                 new MemberName("ready"), Set.of(SymbolKind.GUARD), List.of(), Optional.empty(),
-                new SourceLocation(new SourcePath("src/fx/" + name + "Guards.java"), 1, 1))).toList();
-        return new ExportIndex(2, toolVersion, new CompilationId("io.github.graphmaquina:" + name.toLowerCase()
-                + ":main"), new GenerationModel(List.of(graph), described),
-                List.of(new TypeName(facade + "Graph.Transition")));
+                new SourceLocation(SourcePath.of(SourceFiles.source(Folder.SRC.in(Path.of("")), guards)), 1, 1)))
+                .toList();
+        return ProducerJars.describing(toolVersion, new CompilationId("io.github.graphmaquina:"
+                + facade.simpleName().value().toLowerCase() + ":main"), facade, described);
+    }
+
+    /** A class output that publishes an index of {@link Fx#ORDERS}, without symbols. */
+    private Path outputOfOrders() throws IOException {
+        return ProducerJars.published(directory.resolve("orders"), OutputFile.PUBLISHED_INDEX,
+                index(ToolVersion.current(), Fx.ORDERS, List.of()));
+    }
+
+    /** The line that opens the report of the index {@code entry} publishes. */
+    private static String indexOf(Path entry) {
+        return "graphmaquina export index: " + entry.toAbsolutePath().normalize();
+    }
+
+    /** The start of the line that says why a compilation would refuse an index. */
+    private static String refusedAs(String reason) {
+        return "  refused by " + DiagnosticCode.SG602.name() + ": " + reason;
     }
 
     @Test
     void reportsEachIndexWithItsToolVersionMachinesAndSymbols() throws IOException {
-        Path docs = ProducerJars.archived(directory.resolve("docs.jar"), PUBLISHED,
-                index(ToolVersion.current(), "fx.Docs", List.of("fx.DocsGuardsRefs.Ready")));
-        Path orders = ProducerJars.published(directory.resolve("orders"), "exports.json",
-                index(ToolVersion.current(), "fx.Orders", List.of()));
+        Path docs = ProducerJars.archived(directory.resolve(ProducerJars.DOCS_JAR), OutputFile.PUBLISHED_INDEX,
+                index(ToolVersion.current(), Fx.DOCS, List.of(new TypeName("fx.DocsGuardsRefs.Ready"))));
+        Path orders = outputOfOrders();
 
         List<String> report = ExportIndexReport.lines(List.of(docs, directory.resolve("absent"), orders));
 
         assertEquals(List.of(
-                "graphmaquina export index: " + docs.toAbsolutePath().normalize(),
-                "  tool version: " + ToolVersion.current(),
+                indexOf(docs),
+                THIS_TOOL,
                 "  machines: fx.Docs",
                 "  symbols: fx.DocsGuardsRefs.Ready",
-                "graphmaquina export index: " + orders.toAbsolutePath().normalize(),
-                "  tool version: " + ToolVersion.current(),
+                indexOf(orders),
+                THIS_TOOL,
                 "  machines: fx.Orders",
                 "  symbols: none"), report);
     }
 
     @Test
     void theCommandPrintsTheReportOfTheClasspathItsRequestNames() throws IOException {
-        Path orders = ProducerJars.published(directory.resolve("orders"), "exports.json",
-                index(ToolVersion.current(), "fx.Orders", List.of()));
-        Path request = directory.resolve("list-exports-request.json");
+        Path orders = outputOfOrders();
+        Path request = RequestFile.LIST_EXPORTS.in(directory);
         ManifestCodec.writeExportListRequest(request, new ExportListRequest(List.of(orders)));
 
         assertEquals(new CommandLine(0, List.of(
-                "graphmaquina export index: " + orders.toAbsolutePath().normalize(),
-                "  tool version: " + ToolVersion.current(),
+                indexOf(orders),
+                THIS_TOOL,
                 "  machines: fx.Orders",
                 "  symbols: none"), List.of()),
-                CommandLine.run("list-exports", "--request", request.toString()));
+                CommandLine.run(CommandLine.Operation.LIST_EXPORTS, request));
     }
 
     @Test
     void marksAnIndexOfAnotherToolVersionAsRefused() throws IOException {
-        Path docs = ProducerJars.archived(directory.resolve("docs.jar"), PUBLISHED,
-                index(new ToolVersion("0.0.1"), "fx.Docs", List.of()));
+        Path docs = ProducerJars.archived(directory.resolve(ProducerJars.DOCS_JAR), OutputFile.PUBLISHED_INDEX,
+                index(new ToolVersion("0.0.1"), Fx.DOCS, List.of()));
 
         List<String> report = ExportIndexReport.lines(List.of(docs));
 
-        assertEquals("  refused by " + DiagnosticCode.SG602.name() + ": written by tool version 0.0.1; this tool is "
-                + ToolVersion.current(), report.get(report.size() - 1));
+        assertEquals(refusedAs("written by tool version 0.0.1; this tool is " + ToolVersion.current()),
+                report.get(report.size() - 1));
     }
 
     @Test
     void marksAMachineThatAnEarlierEntryDescribesAsRefused() throws IOException {
-        Path first = ProducerJars.archived(directory.resolve("a/docs.jar"), PUBLISHED,
-                index(ToolVersion.current(), "fx.Docs", List.of()));
-        Path second = ProducerJars.archived(directory.resolve("b/docs.jar"), PUBLISHED,
-                index(ToolVersion.current(), "fx.Docs", List.of()));
+        Path first = ProducerJars.archived(directory.resolve(ProducerJars.FIRST_DOCS_JAR), OutputFile.PUBLISHED_INDEX,
+                index(ToolVersion.current(), Fx.DOCS, List.of()));
+        Path second = ProducerJars.archived(directory.resolve(ProducerJars.SECOND_DOCS_JAR), OutputFile.PUBLISHED_INDEX,
+                index(ToolVersion.current(), Fx.DOCS, List.of()));
 
         List<String> report = ExportIndexReport.lines(List.of(first, second));
 
-        assertEquals("  refused by " + DiagnosticCode.SG602.name() + ": the machine fx.Docs is also described by the"
-                + " export index of " + first.toAbsolutePath().normalize(), report.get(report.size() - 1));
+        assertEquals(refusedAs("the machine fx.Docs is also described by the export index of "
+                + first.toAbsolutePath().normalize()), report.get(report.size() - 1));
     }
 
     @Test
     void marksAnIndexThatCannotBeReadAsRefused() throws IOException {
         Path broken = directory.resolve("broken");
-        Files.createDirectories(broken.resolve("META-INF/graphmaquina"));
-        Files.writeString(broken.resolve(PUBLISHED), "{ not json", StandardCharsets.UTF_8);
+        Files.createDirectories(Folder.METADATA.in(broken));
+        Files.writeString(OutputFile.PUBLISHED_INDEX.in(broken), "{ not json", StandardCharsets.UTF_8);
 
         List<String> report = ExportIndexReport.lines(List.of(broken));
 
-        assertEquals("graphmaquina export index: " + broken.toAbsolutePath().normalize(), report.get(0));
-        assertEquals(true, report.get(1).startsWith("  refused by " + DiagnosticCode.SG602.name()
-                + ": the StateGraph export index published by "), report.get(1));
+        assertEquals(indexOf(broken), report.get(0));
+        assertEquals(true, report.get(1).startsWith(
+                refusedAs("the StateGraph export index published by ")), report.get(1));
     }
 
     @Test
     void reportsNothingForAClasspathWithoutIndexes() throws IOException {
-        Path empty = Files.createDirectories(directory.resolve("classes"));
+        Path empty = Files.createDirectories(Folder.CLASSES.in(directory));
 
         assertEquals(List.of("graphmaquina: no classpath entry carries a StateGraph export index"),
                 ExportIndexReport.lines(List.of(empty, directory.resolve("absent"))));

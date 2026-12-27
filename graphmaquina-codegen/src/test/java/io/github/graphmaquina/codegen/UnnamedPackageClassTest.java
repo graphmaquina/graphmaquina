@@ -5,23 +5,34 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.Jdk;
+import io.github.graphmaquina.codegen.fixture.OtherPackages;
+import io.github.graphmaquina.codegen.fixture.Requests;
+import io.github.graphmaquina.codegen.fixture.Shop;
+import io.github.graphmaquina.codegen.fixture.Unnamed;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.RelativePath;
 import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.DeclarationIndex;
 import io.github.graphmaquina.codegen.source.SourceFiles;
+import io.github.graphmaquina.codegen.source.SourceFiles.JavacOption;
 import io.github.graphmaquina.codegen.source.TypeHeader;
 import io.github.graphmaquina.codegen.source.TypeUse;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.name.StateName;
-import java.io.File;
+import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -36,6 +47,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.Modifier;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
@@ -69,7 +81,52 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class UnnamedPackageClassTest {
 
-    private static final String COMPILATION_ID = "io.github.graphmaquina:homonyms:main";
+    private static final CompilationId COMPILATION =
+            new CompilationId("io.github.graphmaquina:homonyms:main");
+
+    private static final String ORDER_SOURCE = "public final class Order { }\n";
+    private static final String FX_ORDER_SOURCE = "package fx;\npublic final class Order { }\n";
+    private static final TypeName OTHER_DETAIL = new TypeName("other.Detail");
+    private static final RenderedType RENDERED_DETAIL = new RenderedType(OTHER_DETAIL.value());
+    private static final String OTHER_DETAIL_SOURCE = "package other;\npublic final class Detail { }\n";
+    private static final String SHOP_ORDER_SOURCE = "package shop;\npublic final class Order { }\n";
+    /** The generic {@link Shop#OUTER}, with an inner class. */
+    private static final String SHOP_OUTER_SOURCE =
+            "package shop;\npublic class Outer<T> {\n    public class Inner { }\n}\n";
+
+
+    private static final RenderedType OUTER_OF_STRING_INNER = new RenderedType("shop.Outer<java.lang.String>.Inner");
+
+    private static final StateName PAID = new StateName("PAID");
+    private static final TransitionName PAY = new TransitionName("PAY");
+    /** The constants of the enums of the package, and those of their homonyms, in the fixtures of {@link #STATUSES}. */
+    private static final List<StateName> OPEN_OR_CLOSED = List.of(new StateName("OPEN"), new StateName("CLOSED"));
+    private static final List<TransitionName> CLOSE = List.of(new TransitionName("CLOSE"));
+    private static final List<StateName> HOMONYM_STATES = List.of(Fx.NEW);
+    private static final List<TransitionName> HOMONYM_TRANSITIONS = List.of(PAY);
+
+    /** Labels what is generated without the class {@code shop} of the unnamed package. */
+    private static final String ALONE = "alone";
+
+    /** The file that declares the class {@code shop} of the unnamed package, which its name places among the others. */
+    @RequiredArgsConstructor
+    private enum Layout {
+        /** The class's own file, read before those of the package {@code shop}. */
+        FIRST(Unnamed.SHOP, "public ", List.of()),
+        /** Another file, read after them, so that the class is an auxiliary one, with package access. */
+        LAST(new TypeName("zzz"), "", List.of(JavacOption.NO_AUXILIARY_CLASS_LINT));
+
+        private final TypeName file;
+        private final String access;
+        /** What the strict compilation needs when the class nests a host, as {@link #beside} explains. */
+        private final List<JavacOption> options;
+
+        /** The name of the file, which tells one layout from the other in a label. */
+        @Override
+        public String toString() {
+            return file.value();
+        }
+    }
 
     @TempDir
     Path directory;
@@ -83,13 +140,13 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aClassNamedLikeThePackageOfNestedDeclarationsTakesNoneOfTheirNames() throws IOException {
-        Generation alone = generate("alone", nested(), List.of());
+        Generation alone = generate(ALONE, nested(), List.of());
         List<Executable> checks = new ArrayList<>();
         for (Map.Entry<String, String> homonyms : nestedHomonyms().entrySet()) {
-            for (String file : List.of("shop", "zzz")) {
-                String label = homonyms.getKey() + "-" + file;
+            for (Layout layout : Layout.values()) {
+                String label = homonyms.getKey() + "-" + layout;
                 checks.add(() -> {
-                    Generation beside = generate(label, beside(nested(), file, homonyms.getValue()), List.of());
+                    Generation beside = generate(label, beside(nested(), layout, homonyms.getValue()), List.of());
                     assertEquals(alone.model(), beside.model(), label);
                     assertEquals(alone.sources(), beside.sources(), label);
                     assertCompiles(beside, List.of());
@@ -109,28 +166,28 @@ class UnnamedPackageClassTest {
      */
     @Test
     void theNestedDeclarationsOfAMachineOfTheUnnamedPackageAreMemberTypesOfTheClass() throws IOException {
-        Generation pack = generate("package", namedHomonyms(), List.of());
+        Generation pack = generate(ALONE, namedHomonyms(), List.of());
         List<Executable> checks = new ArrayList<>();
-        for (String file : List.of("shop", "zzz")) {
+        for (Layout layout : Layout.values()) {
             checks.add(() -> {
-                Generation unnamed = generate("unnamed-" + file, unnamedNested(file), List.of());
-                Map<String, String> sources = new LinkedHashMap<>(unnamedNested(file));
+                Generation unnamed = generate("unnamed-" + layout, unnamedNested(layout), List.of());
+                Map<TypeName, String> sources = new LinkedHashMap<>(unnamedNested(layout));
                 sources.putAll(namedHomonyms());
-                Generation both = generate("both-" + file, sources, List.of());
+                Generation both = generate("both-" + layout, sources, List.of());
 
                 List<SymbolDescriptor> symbols = new ArrayList<>(unnamed.model().symbols());
                 symbols.addAll(pack.model().symbols());
                 symbols.sort(Comparator.comparing(SymbolDescriptor::qualifiedName));
-                Map<String, String> generated = new TreeMap<>(unnamed.sources());
+                Map<RelativePath, String> generated = new TreeMap<>(unnamed.sources());
                 generated.putAll(pack.sources());
-                assertEquals(List.of(new TypeName("Docs"), new TypeName("Orders")),
-                        both.model().graphs().stream().map(GraphDescriptor::facade).toList(), file);
-                assertEquals(List.of(new StateName("NEW"), new StateName("PAID"), new StateName("CANCELLED")),
-                        both.model().graphs().get(1).states(), file);
-                assertEquals(unnamed.model().graphs(), both.model().graphs(), file);
-                assertEquals(symbols, both.model().symbols(), file);
-                assertEquals(generated, both.sources(), file);
-                assertCompiles(both, file.equals("zzz") ? List.of("-Xlint:-auxiliaryclass") : List.of());
+                assertEquals(List.of(Unnamed.DOCS, Unnamed.ORDERS),
+                        both.model().graphs().stream().map(GraphDescriptor::facade).toList(), layout::toString);
+                assertEquals(List.of(Fx.NEW, PAID, new StateName("CANCELLED")),
+                        both.model().graphs().get(1).states(), layout::toString);
+                assertEquals(unnamed.model().graphs(), both.model().graphs(), layout::toString);
+                assertEquals(symbols, both.model().symbols(), layout::toString);
+                assertEquals(generated, both.sources(), layout::toString);
+                assertCompiles(both, layout.options);
             });
         }
         assertAll(checks);
@@ -144,20 +201,22 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aClassNamedLikeAPackageOfTheClassPathTakesNoneOfItsTypes() throws IOException {
-        Path obscuring = jar("obscuring", Map.of("shop", "public final class shop {\n}\n", "shop.Statuses", STATUSES));
-        Path homonyms = jar("homonyms", Map.of("shop", HOMONYM_CLASS, "shop.Statuses", STATUSES));
-        Path pack = jar("package", Map.of("shop.Statuses", STATUSES));
-        Map<String, String> sourceHomonyms = new LinkedHashMap<>(machine("fx"));
-        sourceHomonyms.put("shop", HOMONYM_CLASS);
-        Map<String, String> unnamedOverSources = new LinkedHashMap<>(machine(""));
-        unnamedOverSources.put("shop", HOMONYM_CLASS);
+        Path obscuring = jar("obscuring",
+                Map.of(Unnamed.SHOP, "public final class shop {\n}\n", Shop.STATUSES, STATUSES));
+        Path homonyms = jar("homonyms", Map.of(Unnamed.SHOP, HOMONYM_CLASS, Shop.STATUSES, STATUSES));
+        Path pack = jar("package", Map.of(Shop.STATUSES, STATUSES));
+        Map<TypeName, String> sourceHomonyms = new LinkedHashMap<>(machine(Fx.PACKAGE));
+        sourceHomonyms.put(Unnamed.SHOP, HOMONYM_CLASS);
+        Map<TypeName, String> unnamedOverSources = new LinkedHashMap<>(machine(PackageName.UNNAMED));
+        unnamedOverSources.put(Unnamed.SHOP, HOMONYM_CLASS);
 
         assertAll(
-            () -> assertStates("obscuring", machine("fx"), obscuring, List.of("OPEN", "CLOSED"), List.of("CLOSE")),
-            () -> assertStates("homonyms", machine("fx"), homonyms, List.of("OPEN", "CLOSED"), List.of("CLOSE")),
-            () -> assertStates("homonyms-unnamed", machine(""), homonyms, List.of("NEW"), List.of("PAY")),
-            () -> assertStates("sources", sourceHomonyms, pack, List.of("OPEN", "CLOSED"), List.of("CLOSE")),
-            () -> assertStates("sources-unnamed", unnamedOverSources, pack, List.of("NEW"), List.of("PAY")));
+            () -> assertStates("obscuring", machine(Fx.PACKAGE), obscuring, OPEN_OR_CLOSED, CLOSE),
+            () -> assertStates("homonyms", machine(Fx.PACKAGE), homonyms, OPEN_OR_CLOSED, CLOSE),
+            () -> assertStates("homonyms-unnamed", machine(PackageName.UNNAMED), homonyms, HOMONYM_STATES,
+                    HOMONYM_TRANSITIONS),
+            () -> assertStates("sources", sourceHomonyms, pack, OPEN_OR_CLOSED, CLOSE),
+            () -> assertStates("sources-unnamed", unnamedOverSources, pack, HOMONYM_STATES, HOMONYM_TRANSITIONS));
     }
 
     /**
@@ -168,10 +227,11 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aTypeOfAPackageOfTheClassPathIsNoMemberTypeOfTheClassNamedLikeThePackage() throws IOException {
-        Path classpath = jar("member", Map.of("shop.X", "package shop;\npublic final class X { }\n"));
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("X", "public final class X { }\n");
-        sources.put("shop", """
+        String label = "member";
+        Path classpath = jar(label, Map.of(Shop.X, "package shop;\npublic final class X { }\n"));
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Unnamed.X, "public final class X { }\n");
+        sources.put(Unnamed.SHOP, """
                 import io.github.graphmaquina.annotation.GraphAction;
                 public final class shop {
                     private shop() { }
@@ -185,12 +245,11 @@ class UnnamedPackageClassTest {
                 }
                 """);
 
-        Generation generation = generate("member", sources, List.of(classpath));
+        Generation generation = generate(label, sources, List.of(classpath));
 
-        assertEquals(List.of(new RenderedType("X")), generation.model().symbols().get(0).candidates().get(0)
+        assertEquals(List.of(RenderedType.of(Unnamed.X)), generation.model().symbols().get(0).candidates().get(0)
                 .parameterTypes());
-        assertCompiles(generation, List.of("-classpath", System.getProperty("java.class.path") + File.pathSeparator
-                + classpath));
+        assertCompiles(generation, List.of(JavacOption.classpathWith(classpath)));
     }
 
     /**
@@ -200,7 +259,7 @@ class UnnamedPackageClassTest {
      */
     @Test
     void theAccessToATypeOfTheClassPathIsCheckedInThePackageThatDeclaresIt() throws IOException {
-        Path classpath = jar("access", Map.of("shop", HOMONYM_CLASS, "shop.Statuses", """
+        Path classpath = jar("access", Map.of(Unnamed.SHOP, HOMONYM_CLASS, Shop.STATUSES, """
                 package shop;
                 public final class Statuses {
                     private Statuses() { }
@@ -209,9 +268,9 @@ class UnnamedPackageClassTest {
                 }
                 """));
 
-        assertStates("same-package", machine("shop"), classpath, List.of("OPEN", "CLOSED"), List.of("CLOSE"));
+        assertStates("same-package", machine(Shop.PACKAGE), classpath, OPEN_OR_CLOSED, CLOSE);
         CodegenException refused = assertThrows(CodegenException.class,
-                () -> generate("other-package", machine("fx"), List.of(classpath)));
+                () -> generate("other-package", machine(Fx.PACKAGE), List.of(classpath)));
         assertEquals(DiagnosticCode.SG601, refused.code());
         assertEquals("the state type shop.Statuses.OrderStatus of fx.Orders is not accessible to the vocabulary"
                 + " generated in package fx: shop.Statuses.OrderStatus is not public and belongs to package shop",
@@ -226,13 +285,14 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aBinaryOfANamedPackageMeansTheTypesOfThePackage() throws IOException {
-        Path classpath = jar("base", Map.of("shop", HOMONYM_CLASS, "shop.Statuses", STATUSES, "lib.Base", """
+        Path classpath = jar("base", Map.of(Unnamed.SHOP, HOMONYM_CLASS, Shop.STATUSES, STATUSES,
+                OtherPackages.LIB_BASE, """
                 package lib;
                 import io.github.graphmaquina.api.Machine;
                 public interface Base<E>
                         extends Machine<E, shop.Statuses.OrderStatus, shop.Statuses.OrderTransition> { }
                 """));
-        Map<String, String> sources = Map.of("fx.Order", "package fx;\npublic final class Order { }\n", "fx.Orders", """
+        Map<TypeName, String> sources = Map.of(Fx.ORDER, FX_ORDER_SOURCE, Fx.ORDERS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import lib.Base;
@@ -240,7 +300,7 @@ class UnnamedPackageClassTest {
                 public interface Orders extends Base<Order> { }
                 """);
 
-        assertStates("base", sources, classpath, List.of("OPEN", "CLOSED"), List.of("CLOSE"));
+        assertStates("base", sources, classpath, OPEN_OR_CLOSED, CLOSE);
     }
 
     /**
@@ -253,8 +313,8 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aMachineOfTheUnnamedPackageCannotNameTheEnumsOfThePackageItImports() {
-        Map<String, String> sources = new LinkedHashMap<>(machine(""));
-        sources.put("shop.Statuses", STATUSES);
+        Map<TypeName, String> sources = new LinkedHashMap<>(machine(PackageName.UNNAMED));
+        sources.put(Shop.STATUSES, STATUSES);
         String imported = """
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -263,15 +323,16 @@ class UnnamedPackageClassTest {
                 public interface Orders extends Machine<Order, Statuses.OrderStatus, %s> { }
                 """;
         List<Executable> checks = new ArrayList<>();
-        for (String file : List.of("shop", "zzz")) {
-            for (String transition : List.of("Statuses.OrderTransition", "shop.Statuses.OrderStatus")) {
+        for (Layout layout : Layout.values()) {
+            for (SpelledName transition : List.of(new SpelledName("Statuses.OrderTransition"),
+                    new SpelledName("shop.Statuses.OrderStatus"))) {
                 checks.add(() -> {
-                    Map<String, String> layout = new LinkedHashMap<>(sources);
-                    layout.put("Orders", imported.formatted(transition));
-                    String label = file + " " + transition;
+                    Map<TypeName, String> importing = new LinkedHashMap<>(sources);
+                    importing.put(Unnamed.ORDERS, imported.formatted(transition));
+                    String label = layout + " " + transition;
                     CodegenException refused = assertThrows(CodegenException.class,
-                            () -> generate("import-" + file + "-" + transition.length(),
-                                    beside(layout, file, STATUS_HOMONYMS), List.of()), label);
+                            () -> generate("import-" + layout + "-" + transition.value().length(),
+                                    beside(importing, layout, STATUS_HOMONYMS), List.of()), label);
                     assertEquals(DiagnosticCode.SG603, refused.code(), label);
                     assertEquals("the vocabulary generated for the machine Orders in the unnamed package cannot name"
                             + " shop.Statuses.OrderStatus: the type shop obscures the package shop there",
@@ -292,11 +353,11 @@ class UnnamedPackageClassTest {
      */
     @Test
     void anInheritedInnerTypeIsOwnedThroughTheTypesOfThePackageOfItsCode() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("shop.Outer", "package shop;\npublic class Outer<T> {\n    public class Inner { }\n}\n");
-        sources.put("shop.Mid", "package shop;\npublic class Mid extends Outer<Long> { }\n");
-        sources.put("shop.Sub", "package shop;\npublic class Sub extends Outer<Integer> { }\n");
-        sources.put("Payments", """
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Shop.OUTER, SHOP_OUTER_SOURCE);
+        sources.put(Shop.MID, "package shop;\npublic class Mid extends Outer<Long> { }\n");
+        sources.put(new TypeName("shop.Sub"), "package shop;\npublic class Sub extends Outer<Integer> { }\n");
+        sources.put(Unnamed.PAYMENTS, """
                 import io.github.graphmaquina.annotation.GraphAction;
                 public final class Payments {
                     @GraphAction
@@ -304,9 +365,9 @@ class UnnamedPackageClassTest {
                 }
                 """);
         List<Executable> checks = new ArrayList<>();
-        for (String file : List.of("shop", "zzz")) {
+        for (Layout layout : Layout.values()) {
             checks.add(() -> {
-                Generation generation = generate("inner-" + file, beside(sources, file, """
+                Generation generation = generate("inner-" + layout, beside(sources, layout, """
                             public static class Outer<T> {
                                 public class Inner { }
                             }
@@ -316,14 +377,15 @@ class UnnamedPackageClassTest {
                                 public void settle(Inner inner) { }
                             }
                         """), List.of());
-                Map<String, List<RenderedType>> parameters = new TreeMap<>();
+                Map<TypeName, List<RenderedType>> parameters = new TreeMap<>();
                 for (SymbolDescriptor symbol : generation.model().symbols()) {
-                    parameters.put(symbol.qualifiedName().value(), symbol.candidates().get(0).parameterTypes());
+                    parameters.put(symbol.qualifiedName(), symbol.candidates().get(0).parameterTypes());
                 }
-                assertEquals(Map.of("PaymentsRefs.Charge",
-                        List.of(new RenderedType("shop.Outer<java.lang.String>.Inner")), "ShopSubRefs.Settle",
-                        List.of(new RenderedType("shop.Outer<X>.Inner"))), parameters, file);
-                assertCompiles(generation, file.equals("zzz") ? List.of("-Xlint:-auxiliaryclass") : List.of());
+                assertEquals(Map.of(
+                        new TypeName("PaymentsRefs.Charge"), List.of(OUTER_OF_STRING_INNER),
+                        new TypeName("ShopSubRefs.Settle"), List.of(new RenderedType("shop.Outer<X>.Inner"))),
+                        parameters, layout::toString);
+                assertCompiles(generation, layout.options);
             });
         }
         assertAll(checks);
@@ -336,8 +398,8 @@ class UnnamedPackageClassTest {
      */
     @Test
     void twoMachinesThatShareACanonicalNameAreRefused() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("shop", """
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Unnamed.SHOP, """
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 public final class shop {
@@ -349,7 +411,7 @@ class UnnamedPackageClassTest {
                     public interface Orders extends Machine<E, S, T> { }
                 }
                 """);
-        sources.put("shop.Orders", """
+        sources.put(Shop.ORDERS, """
                 package shop;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -379,8 +441,8 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aHostExportsTheMembersOfTwoTypesOfOneCanonicalName() throws IOException {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("zzz", """
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Layout.LAST.file, """
                 import io.github.graphmaquina.annotation.GraphAction;
                 final class shop {
                     private shop() { }
@@ -391,7 +453,7 @@ class UnnamedPackageClassTest {
                     public interface C extends B { }
                 }
                 """);
-        sources.put("shop.B", """
+        sources.put(Shop.B, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphAction;
                 public interface B {
@@ -399,7 +461,7 @@ class UnnamedPackageClassTest {
                     default void charge() { }
                 }
                 """);
-        sources.put("Host", """
+        sources.put(Unnamed.HOST, """
                 import io.github.graphmaquina.annotation.GraphBindings;
                 import shop.B;
                 @GraphBindings
@@ -415,7 +477,7 @@ class UnnamedPackageClassTest {
         }
         assertEquals(List.of("HostRefs.Charge shop.B sources/shop/B.java", "HostRefs.Settle shop.B sources/zzz.java",
                 "ShopBRefs.Settle shop.B sources/zzz.java", "shop.BRefs.Charge shop.B sources/shop/B.java"), symbols);
-        assertCompiles(generation, List.of("-Xlint:-auxiliaryclass"));
+        assertCompiles(generation, Layout.LAST.options);
     }
 
     /**
@@ -426,8 +488,8 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aHostExportsOnceAMemberThatTwoTypesOfOneCanonicalNameDeclareAlike() throws IOException {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("zzz", """
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Layout.LAST.file, """
                 import io.github.graphmaquina.annotation.GraphAction;
                 final class shop {
                     private shop() { }
@@ -438,7 +500,7 @@ class UnnamedPackageClassTest {
                     public interface C extends B { }
                 }
                 """);
-        sources.put("shop.B", """
+        sources.put(Shop.B, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphAction;
                 public interface B {
@@ -446,7 +508,7 @@ class UnnamedPackageClassTest {
                     void charge();
                 }
                 """);
-        sources.put("Host", """
+        sources.put(Unnamed.HOST, """
                 import io.github.graphmaquina.annotation.GraphBindings;
                 import shop.B;
                 @GraphBindings
@@ -467,7 +529,7 @@ class UnnamedPackageClassTest {
         }
         assertEquals(List.of("HostRefs.Charge shop.B sources/shop/B.java", "ShopBRefs.Charge shop.B sources/zzz.java",
                 "shop.BRefs.Charge shop.B sources/shop/B.java"), candidates);
-        assertCompiles(generation, List.of("-Xlint:-auxiliaryclass"));
+        assertCompiles(generation, Layout.LAST.options);
     }
 
     /**
@@ -477,8 +539,8 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aMachineReachesMachineThroughEachTypeOfACanonicalName() throws IOException {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("zzz", """
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Layout.LAST.file, """
                 import io.github.graphmaquina.api.Machine;
                 final class shop {
                     private shop() { }
@@ -489,8 +551,8 @@ class UnnamedPackageClassTest {
                     public interface C extends B { }
                 }
                 """);
-        sources.put("shop.B", "package shop;\npublic interface B { }\n");
-        sources.put("Orders", """
+        sources.put(Shop.B, "package shop;\npublic interface B { }\n");
+        sources.put(Unnamed.ORDERS, """
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import shop.B;
                 @GenerateGraphApi
@@ -500,10 +562,12 @@ class UnnamedPackageClassTest {
         Generation generation = generate("specialization", sources, List.of());
 
         GraphDescriptor graph = generation.model().graphs().get(0);
-        assertEquals(List.of("Orders", "shop.E", "shop.S", "shop.T"),
-                texts(List.of(graph.facade(), graph.entityType(), graph.stateType(), graph.transitionType())));
-        assertEquals(List.of(List.of("A"), List.of("GO")), List.of(texts(graph.states()), texts(graph.transitions())));
-        assertCompiles(generation, List.of("-Xlint:-auxiliaryclass"));
+        assertEquals(List.of(Unnamed.ORDERS, new RenderedType("shop.E"), new TypeName("shop.S"),
+                new TypeName("shop.T")),
+                List.of(graph.facade(), graph.entityType(), graph.stateType(), graph.transitionType()));
+        assertEquals(List.of(new StateName("A")), graph.states());
+        assertEquals(List.of(new TransitionName("GO")), graph.transitions());
+        assertCompiles(generation, Layout.LAST.options);
     }
 
     /**
@@ -513,8 +577,8 @@ class UnnamedPackageClassTest {
      */
     @Test
     void anAnnotationTypeOfTheClassIsNoMarker() throws IOException {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("io", """
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(new TypeName("io"), """
                 final class io {
                     private io() { }
                     static final class github {
@@ -529,7 +593,7 @@ class UnnamedPackageClassTest {
                     }
                 }
                 """);
-        sources.put("Payments", """
+        sources.put(Unnamed.PAYMENTS, """
                 public final class Payments {
                     @io.github.graphmaquina.annotation.GraphAction
                     public void charge() { }
@@ -549,9 +613,9 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aMemberTypeOfTheClassIsNotInScopeInCodeOfThePackage() throws IOException {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("other.Detail", "package other;\npublic final class Detail { }\n");
-        sources.put("shop.Hosts", """
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(OTHER_DETAIL, OTHER_DETAIL_SOURCE);
+        sources.put(Shop.HOSTS, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import other.Detail;
@@ -564,13 +628,13 @@ class UnnamedPackageClassTest {
                 }
                 """);
         List<Executable> checks = new ArrayList<>();
-        for (String file : List.of("shop", "zzz")) {
+        for (Layout layout : Layout.values()) {
             checks.add(() -> {
-                Generation generation = generate("scope-" + file, beside(sources, file, """
+                Generation generation = generate("scope-" + layout, beside(sources, layout, """
                             static final class Detail { }
                         """), List.of());
                 MemberDescriptor candidate = generation.model().symbols().get(0).candidates().get(0);
-                assertEquals(List.of(new RenderedType("other.Detail")), candidate.parameterTypes(), file);
+                assertEquals(List.of(RENDERED_DETAIL), candidate.parameterTypes(), layout::toString);
                 assertCompiles(generation, List.of());
             });
         }
@@ -587,19 +651,22 @@ class UnnamedPackageClassTest {
      */
     @Test
     void codeOfANamedPackageNeverMeansAMemberTypeOfTheClass() {
-        Map<String, String> onDemand = new LinkedHashMap<>();
-        onDemand.put("other.Detail", "package other;\npublic final class Detail { }\n");
-        onDemand.put("shop.Hosts", hosts("shop", "import other.*;\n", "Detail"));
-        Map<String, String> javaLang = Map.of("shop.Hosts", hosts("shop", "", "String"));
-        Map<String, String> twoOnDemand = new LinkedHashMap<>();
-        twoOnDemand.put("other.Detail", "package other;\npublic final class Detail { }\n");
-        twoOnDemand.put("shop.Marker", "package shop;\npublic final class Marker { }\n");
-        twoOnDemand.put("fx.Hosts", hosts("fx", "import shop.*;\nimport other.*;\n", "Detail"));
-        Map<String, String> enums = new LinkedHashMap<>();
-        enums.put("shop.model.OrderStatus", "package shop.model;\npublic enum OrderStatus { NEW, PAID }\n");
-        enums.put("shop.model.OrderTransition", "package shop.model;\npublic enum OrderTransition { PAY }\n");
-        enums.put("shop.model.Order", "package shop.model;\npublic final class Order { }\n");
-        enums.put("shop.Orders", """
+        SimpleName detailName = new SimpleName("Detail");
+        Map<TypeName, String> onDemand = new LinkedHashMap<>();
+        onDemand.put(OTHER_DETAIL, OTHER_DETAIL_SOURCE);
+        onDemand.put(Shop.HOSTS, hosts(Shop.PACKAGE, "import other.*;\n", detailName));
+        Map<TypeName, String> javaLang = Map.of(Shop.HOSTS, hosts(Shop.PACKAGE, "", new SimpleName("String")));
+        Map<TypeName, String> twoOnDemand = new LinkedHashMap<>();
+        twoOnDemand.put(OTHER_DETAIL, OTHER_DETAIL_SOURCE);
+        twoOnDemand.put(new TypeName("shop.Marker"), "package shop;\npublic final class Marker { }\n");
+        twoOnDemand.put(new TypeName("fx.Hosts"), hosts(Fx.PACKAGE, "import shop.*;\nimport other.*;\n", detailName));
+        TypeName modelStatus = new TypeName("shop.model.OrderStatus");
+        TypeName modelTransition = new TypeName("shop.model.OrderTransition");
+        Map<TypeName, String> enums = new LinkedHashMap<>();
+        enums.put(modelStatus, "package shop.model;\npublic enum OrderStatus { NEW, PAID }\n");
+        enums.put(modelTransition, "package shop.model;\npublic enum OrderTransition { PAY }\n");
+        enums.put(new TypeName("shop.model.Order"), "package shop.model;\npublic final class Order { }\n");
+        enums.put(Shop.ORDERS, """
                 package shop;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -609,21 +676,21 @@ class UnnamedPackageClassTest {
                 """);
         String detail = "    public static final class Detail { }\n";
         List<Executable> checks = new ArrayList<>();
-        for (String file : List.of("shop", "zzz")) {
-            checks.add(() -> assertParameters("on-demand-" + file, beside(onDemand, file, detail), "other.Detail"));
-            checks.add(() -> assertParameters("java-lang-" + file,
-                    beside(javaLang, file, "    public static final class String { }\n"), "java.lang.String"));
-            checks.add(() -> assertParameters("two-on-demand-" + file, beside(twoOnDemand, file, detail),
-                    "other.Detail"));
+        for (Layout layout : Layout.values()) {
+            checks.add(() -> assertParameters("on-demand-" + layout, beside(onDemand, layout, detail),
+                    RENDERED_DETAIL));
+            checks.add(() -> assertParameters("java-lang-" + layout,
+                    beside(javaLang, layout, "    public static final class String { }\n"), Jdk.RENDERED_STRING));
+            checks.add(() -> assertParameters("two-on-demand-" + layout, beside(twoOnDemand, layout, detail),
+                    RENDERED_DETAIL));
             checks.add(() -> {
-                Generation generation = generate("enums-" + file, beside(enums, file,
+                Generation generation = generate("enums-" + layout, beside(enums, layout,
                         "    public enum OrderStatus { WRONG }\n    public enum OrderTransition { BAD }\n"), List.of());
                 GraphDescriptor graph = generation.model().graphs().get(0);
-                assertEquals(List.of(new TypeName("shop.model.OrderStatus"),
-                        new TypeName("shop.model.OrderTransition")), List.of(graph.stateType(), graph.transitionType()),
-                        file);
-                assertEquals(List.of(List.of("NEW", "PAID"), List.of("PAY")),
-                        List.of(texts(graph.states()), texts(graph.transitions())), file);
+                assertEquals(List.of(modelStatus, modelTransition),
+                        List.of(graph.stateType(), graph.transitionType()), layout::toString);
+                assertEquals(List.of(List.of(Fx.NEW, PAID), List.of(PAY)),
+                        List.of(graph.states(), graph.transitions()), layout::toString);
                 assertCompiles(generation, List.of());
             });
         }
@@ -637,29 +704,19 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aTypeOfThePackageObscuresAPackageBesideItsHomonym() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("shop.Order", "package shop;\npublic final class Order { }\n");
-        sources.put("shop.Status", "package shop;\npublic enum Status { NEW }\n");
-        sources.put("shop.Move", "package shop;\npublic enum Move { GO }\n");
-        sources.put("shop.io", "package shop;\npublic final class io { }\n");
-        sources.put("shop.Orders", """
-                package shop;
-                import io.github.graphmaquina.annotation.GenerateGraphApi;
-                import io.github.graphmaquina.api.Machine;
-                @GenerateGraphApi
-                public interface Orders extends Machine<Order, Status, Move> { }
-                """);
+        Map<TypeName, String> sources = machineOverStatusAndMove();
+        sources.put(new TypeName("shop.io"), "package shop;\npublic final class io { }\n");
         List<Executable> checks = new ArrayList<>();
-        for (String layout : List.of("alone", "shop", "zzz")) {
+        for (Map.Entry<String, Map<TypeName, String>> layout : aloneAndBeside(sources,
+                "    public static final class io { }\n").entrySet()) {
+            String label = layout.getKey();
             checks.add(() -> {
-                Map<String, String> layoutSources = layout.equals("alone") ? sources
-                        : beside(sources, layout, "    public static final class io { }\n");
                 CodegenException refused = assertThrows(CodegenException.class,
-                        () -> generate("obscured-" + layout, layoutSources, List.of()), layout);
-                assertEquals(DiagnosticCode.SG603, refused.code(), layout);
+                        () -> generate("obscured-" + label, layout.getValue(), List.of()), label);
+                assertEquals(DiagnosticCode.SG603, refused.code(), label);
                 assertEquals("the vocabulary generated for the machine shop.Orders in package shop cannot name"
                         + " io.github.graphmaquina: the type shop.io obscures the package io there",
-                        refused.getMessage(), layout);
+                        refused.getMessage(), label);
             });
         }
         assertAll(checks);
@@ -673,18 +730,8 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aMemberTypeOfAClassNamedJavaIsNoTypeOfJavaLang() throws IOException {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("shop.Order", "package shop;\npublic final class Order { }\n");
-        sources.put("shop.Status", "package shop;\npublic enum Status { NEW }\n");
-        sources.put("shop.Move", "package shop;\npublic enum Move { GO }\n");
-        sources.put("shop.Orders", """
-                package shop;
-                import io.github.graphmaquina.annotation.GenerateGraphApi;
-                import io.github.graphmaquina.api.Machine;
-                @GenerateGraphApi
-                public interface Orders extends Machine<Order, Status, Move> { }
-                """);
-        sources.put("java", """
+        Map<TypeName, String> sources = machineOverStatusAndMove();
+        sources.put(new TypeName("java"), """
                 public final class java {
                     private java() { }
                     public static final class lang {
@@ -696,7 +743,7 @@ class UnnamedPackageClassTest {
 
         Generation generation = generate("class-java", sources, List.of());
 
-        assertEquals(List.of(new TypeName("shop.Orders")), generation.model().graphs().stream()
+        assertEquals(List.of(Shop.ORDERS), generation.model().graphs().stream()
                 .map(GraphDescriptor::facade).toList());
         assertCompiles(generation, List.of());
     }
@@ -708,22 +755,22 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aMachineOfANamedPackageNeverBindsATypeOfTheUnnamedPackage() {
-        Map<String, String> entity = new LinkedHashMap<>();
-        entity.put("Order", "public final class Order { }\n");
-        entity.put("fx.Status", "package fx;\npublic enum Status { NEW }\n");
-        entity.put("fx.Move", "package fx;\npublic enum Move { GO }\n");
-        entity.put("fx.Orders", """
+        Map<TypeName, String> entity = new LinkedHashMap<>();
+        entity.put(Unnamed.ORDER, ORDER_SOURCE);
+        entity.put(Fx.STATUS, "package fx;\npublic enum Status { NEW }\n");
+        entity.put(new TypeName("fx.Move"), "package fx;\npublic enum Move { GO }\n");
+        entity.put(Fx.ORDERS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 @GenerateGraphApi
                 public interface Orders extends Machine<Order, Status, Move> { }
                 """);
-        Map<String, String> state = new LinkedHashMap<>(entity);
-        state.remove("Order");
-        state.remove("fx.Status");
-        state.put("fx.Order", "package fx;\npublic final class Order { }\n");
-        state.put("Status", "public enum Status { NEW }\n");
+        Map<TypeName, String> state = new LinkedHashMap<>(entity);
+        state.remove(Unnamed.ORDER);
+        state.remove(Fx.STATUS);
+        state.put(Fx.ORDER, FX_ORDER_SOURCE);
+        state.put(new TypeName("Status"), "public enum Status { NEW }\n");
 
         assertAll(() -> {
             CodegenException refused = assertThrows(CodegenException.class,
@@ -748,12 +795,12 @@ class UnnamedPackageClassTest {
      */
     @Test
     void anInnerTypeInheritedThroughAnImportedTypeIsOwnedThroughThatType() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("shop.Outer", "package shop;\npublic class Outer<T> {\n    public class Inner { }\n}\n");
-        sources.put("shop.Mid", "package shop;\npublic class Mid<Y> extends Outer<Y> { }\n");
-        sources.put("S", "public enum S { A, B }\n");
-        sources.put("T", "public enum T { GO }\n");
-        sources.put("Host", """
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Shop.OUTER, SHOP_OUTER_SOURCE);
+        sources.put(Shop.MID, "package shop;\npublic class Mid<Y> extends Outer<Y> { }\n");
+        sources.put(new TypeName("S"), "public enum S { A, B }\n");
+        sources.put(new TypeName("T"), "public enum T { GO }\n");
+        sources.put(Unnamed.HOST, """
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
                 import io.github.graphmaquina.api.TransitionContext;
@@ -766,9 +813,9 @@ class UnnamedPackageClassTest {
                 }
                 """);
         List<Executable> checks = new ArrayList<>();
-        for (String file : List.of("shop", "zzz")) {
+        for (Layout layout : Layout.values()) {
             checks.add(() -> {
-                Generation generation = generate("imported-inner-" + file, beside(sources, file, """
+                Generation generation = generate("imported-inner-" + layout, beside(sources, layout, """
                             public static class Outer<T> {
                                 public class Inner { }
                             }
@@ -776,7 +823,7 @@ class UnnamedPackageClassTest {
                         """), List.of());
                 assertEquals(List.of(new RenderedType(
                         "io.github.graphmaquina.api.TransitionContext<shop.Outer<java.lang.String>.Inner, S, T>")),
-                        generation.model().symbols().get(0).candidates().get(0).parameterTypes(), file);
+                        generation.model().symbols().get(0).candidates().get(0).parameterTypes(), layout::toString);
                 assertCompiles(generation, List.of());
             });
         }
@@ -793,15 +840,15 @@ class UnnamedPackageClassTest {
      */
     @Test
     void anInnerTypeItsHomonymInheritsIsOwnedThroughTheSupertypesOfTheHomonym() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("shop.Outer", "package shop;\npublic class Outer<T> {\n    public class Inner { }\n}\n");
-        sources.put("Base", "import shop.Outer;\npublic class Base<T> extends Outer<T> { }\n");
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Shop.OUTER, SHOP_OUTER_SOURCE);
+        sources.put(Unnamed.BASE, "import shop.Outer;\npublic class Base<T> extends Outer<T> { }\n");
         List<Executable> checks = new ArrayList<>();
-        for (String file : List.of("shop", "zzz")) {
-            for (String name : List.of("Inner", "Leaf")) {
+        for (Layout layout : Layout.values()) {
+            for (SimpleName name : List.of(new SimpleName("Inner"), new SimpleName("Leaf"))) {
                 checks.add(() -> {
-                    String label = "homonym-inner-" + name + "-" + file;
-                    Generation generation = generate(label, beside(sources, file, """
+                    String label = "homonym-inner-" + name + "-" + layout;
+                    Generation generation = generate(label, beside(sources, layout, """
                                 static class Outer {
                                     class %s extends Base<String> {
                                         @io.github.graphmaquina.annotation.GraphHook
@@ -810,9 +857,9 @@ class UnnamedPackageClassTest {
                                 }
                             """.formatted(name)), List.of());
                     SymbolDescriptor symbol = generation.model().symbols().get(0);
-                    assertEquals(List.of("shop.Outer." + name, "shop.Outer<java.lang.String>.Inner"),
-                            texts(List.of(symbol.host(), symbol.candidates().get(0).parameterTypes().get(0))), label);
-                    assertCompiles(generation, file.equals("zzz") ? List.of("-Xlint:-auxiliaryclass") : List.of());
+                    assertEquals(List.of(new TypeName("shop.Outer." + name), OUTER_OF_STRING_INNER),
+                            List.of(symbol.host(), symbol.candidates().get(0).parameterTypes().get(0)), label);
+                    assertCompiles(generation, layout.options);
                 });
             }
         }
@@ -828,24 +875,24 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aMemberTypeItsHomonymInheritsIsFoundInTheTypeOfThePackage() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("shop.X", "package shop;\npublic class X {\n    public static class Y { }\n}\n");
-        sources.put("Base", "import shop.X;\npublic class Base extends X { }\n");
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Shop.X, "package shop;\npublic class X {\n    public static class Y { }\n}\n");
+        sources.put(Unnamed.BASE, "import shop.X;\npublic class Base extends X { }\n");
         List<Executable> checks = new ArrayList<>();
-        for (String file : List.of("shop", "zzz")) {
-            for (String name : List.of("X", "Z")) {
+        for (Layout layout : Layout.values()) {
+            for (SimpleName name : List.of(Shop.X.simpleName(), new SimpleName("Z"))) {
                 checks.add(() -> {
-                    String label = "homonym-member-" + name + "-" + file;
-                    Generation generation = generate(label, beside(sources, file, """
+                    String label = "homonym-member-" + name + "-" + layout;
+                    Generation generation = generate(label, beside(sources, layout, """
                                 static class %s extends Base {
                                     @io.github.graphmaquina.annotation.GraphHook
                                     public void done(Y entity) { }
                                 }
                             """.formatted(name)), List.of());
                     SymbolDescriptor symbol = generation.model().symbols().get(0);
-                    assertEquals(List.of("shop." + name, "shop.X.Y"),
-                            texts(List.of(symbol.host(), symbol.candidates().get(0).parameterTypes().get(0))), label);
-                    assertCompiles(generation, file.equals("zzz") ? List.of("-Xlint:-auxiliaryclass") : List.of());
+                    assertEquals(List.of(new TypeName("shop." + name), new RenderedType("shop.X.Y")),
+                            List.of(symbol.host(), symbol.candidates().get(0).parameterTypes().get(0)), label);
+                    assertCompiles(generation, layout.options);
                 });
             }
         }
@@ -862,10 +909,10 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aNameTheHeadersOfTwoTypesOfOneCanonicalNameSpellIsResolvedForEach() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("shop.X", "package shop;\npublic class X extends N { }\n");
-        sources.put("shop.N", "package shop;\npublic class N extends Hooks { }\n");
-        sources.put("shop.Hooks", """
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Shop.X, "package shop;\npublic class X extends N { }\n");
+        sources.put(new TypeName("shop.N"), "package shop;\npublic class N extends Hooks { }\n");
+        sources.put(new TypeName("shop.Hooks"), """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public class Hooks {
@@ -876,9 +923,9 @@ class UnnamedPackageClassTest {
                 }
                 """);
         List<Executable> checks = new ArrayList<>();
-        for (String file : List.of("shop", "zzz")) {
-            for (String name : List.of("X", "Y")) {
-                checks.add(() -> assertTheHookOfTheHeaderNameIsExported(sources, file, name));
+        for (Layout layout : Layout.values()) {
+            for (SimpleName name : List.of(Shop.X.simpleName(), new SimpleName("Y"))) {
+                checks.add(() -> assertTheHookOfTheHeaderNameIsExported(sources, layout, name));
             }
         }
         assertAll(checks);
@@ -896,8 +943,8 @@ class UnnamedPackageClassTest {
      */
     @Test
     void anInnerTypeTheHeadersOfTwoTypesOfOneCanonicalNameSpellIsOwnedForEach() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("shop.A", """
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(new TypeName("shop.A"), """
                 package shop;
                 public class A<T> {
                     public class Inner extends A<T> { }
@@ -905,7 +952,7 @@ class UnnamedPackageClassTest {
                     public class Leaf { }
                 }
                 """);
-        sources.put("Base", """
+        sources.put(Unnamed.BASE, """
                 import shop.A;
                 public class Base extends A<String>.C {
                     public Base() {
@@ -914,11 +961,11 @@ class UnnamedPackageClassTest {
                 }
                 """);
         List<Executable> checks = new ArrayList<>();
-        for (String file : List.of("shop", "zzz")) {
-            for (String name : List.of("C", "D")) {
+        for (Layout layout : Layout.values()) {
+            for (SimpleName name : List.of(new SimpleName("C"), new SimpleName("D"))) {
                 checks.add(() -> {
-                    String label = "homonym-owner-" + name + "-" + file;
-                    Generation generation = generate(label, beside(sources, file, """
+                    String label = "homonym-owner-" + name + "-" + layout;
+                    Generation generation = generate(label, beside(sources, layout, """
                                 public static class A extends Base {
                                     public class %s extends Inner {
                                         @io.github.graphmaquina.annotation.GraphHook
@@ -927,9 +974,10 @@ class UnnamedPackageClassTest {
                                 }
                             """.formatted(name)), List.of());
                     SymbolDescriptor symbol = generation.model().symbols().get(0);
-                    assertEquals(List.of("shop.A." + name, "shop.A<java.lang.String>.Leaf"),
-                            texts(List.of(symbol.host(), symbol.candidates().get(0).parameterTypes().get(0))), label);
-                    assertCompiles(generation, file.equals("zzz") ? List.of("-Xlint:-auxiliaryclass") : List.of());
+                    assertEquals(List.of(new TypeName("shop.A." + name),
+                            new RenderedType("shop.A<java.lang.String>.Leaf")),
+                            List.of(symbol.host(), symbol.candidates().get(0).parameterTypes().get(0)), label);
+                    assertCompiles(generation, layout.options);
                 });
             }
         }
@@ -946,8 +994,8 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aClassFileOfTheUnnamedPackageMeansTheTypesItsImportsName() throws IOException {
-        Map<String, String> library = new LinkedHashMap<>();
-        library.put("shop.Charging", """
+        Map<TypeName, String> library = new LinkedHashMap<>();
+        library.put(new TypeName("shop.Charging"), """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphAction;
                 public class Charging {
@@ -955,20 +1003,20 @@ class UnnamedPackageClassTest {
                     public void charge() { }
                 }
                 """);
-        library.put("BaseHost", "import shop.Charging;\npublic class BaseHost extends Charging { }\n");
-        library.put("shop.Statuses", STATUSES);
-        library.put("Order", "public final class Order { }\n");
-        library.put("Base", """
+        library.put(new TypeName("BaseHost"), "import shop.Charging;\npublic class BaseHost extends Charging { }\n");
+        library.put(Shop.STATUSES, STATUSES);
+        library.put(Unnamed.ORDER, ORDER_SOURCE);
+        library.put(Unnamed.BASE, """
                 import io.github.graphmaquina.api.Machine;
                 import shop.Statuses;
                 public interface Base extends Machine<Order, Statuses.OrderStatus, Statuses.OrderTransition> { }
                 """);
-        library.put("shop", "public final class shop {\n    private shop() { }\n    public static class Charging { }\n"
-                + STATUS_HOMONYMS + "}\n");
+        library.put(Unnamed.SHOP, "public final class shop {\n    private shop() { }\n"
+                + "    public static class Charging { }\n" + STATUS_HOMONYMS + "}\n");
         Path classpath = jar("imports", library);
 
         assertAll(() -> {
-            Generation host = generate("binary-host", Map.of("Payments", """
+            Generation host = generate("binary-host", Map.of(Unnamed.PAYMENTS, """
                     import io.github.graphmaquina.annotation.GraphBindings;
                     @GraphBindings
                     public final class Payments extends BaseHost { }
@@ -977,11 +1025,10 @@ class UnnamedPackageClassTest {
                     .map((SymbolDescriptor symbol) -> symbol.qualifiedName() + " "
                             + symbol.candidates().get(0).declaringType())
                     .toList());
-            assertCompiles(host, List.of("-classpath", System.getProperty("java.class.path") + File.pathSeparator
-                    + classpath));
+            assertCompiles(host, List.of(JavacOption.classpathWith(classpath)));
         }, () -> {
             CodegenException machine = assertThrows(CodegenException.class, () -> generate("binary-machine",
-                    Map.of("Orders", """
+                    Map.of(Unnamed.ORDERS, """
                             import io.github.graphmaquina.annotation.GenerateGraphApi;
                             @GenerateGraphApi
                             public interface Orders extends Base { }
@@ -1001,17 +1048,19 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aClassFileOfTheUnnamedPackageThatNamesTwoTypesOfOneCanonicalNameIsRefused() {
-        Map<String, String> library = new LinkedHashMap<>();
-        library.put("shop.Statuses", "package shop;\npublic final class Statuses {\n    private Statuses() { }\n"
+        Map<TypeName, String> library = new LinkedHashMap<>();
+        library.put(Shop.STATUSES, "package shop;\npublic final class Statuses {\n    private Statuses() { }\n"
                 + "    public interface Marker { }\n}\n");
-        library.put("shop", "public final class shop {\n    private shop() { }\n"
+        library.put(Unnamed.SHOP, "public final class shop {\n    private shop() { }\n"
                 + "    public static final class Statuses {\n        private Statuses() { }\n"
                 + "        public interface Marker { }\n    }\n}\n");
-        library.put("Pair", "import shop.Statuses;\n"
+        library.put(new TypeName("Pair"), "import shop.Statuses;\n"
                 + "public interface Pair extends Statuses.Marker, shop.Statuses.Marker { }\n");
-        Path classpath = jar("pair", library);
+        String label = "pair";
+        Path classpath = jar(label, library);
 
-        CodegenException refused = assertThrows(CodegenException.class, () -> generate("pair", Map.of("Payments", """
+        CodegenException refused = assertThrows(CodegenException.class,
+                () -> generate(label, Map.of(Unnamed.PAYMENTS, """
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.annotation.GraphBindings;
                 @GraphBindings
@@ -1036,15 +1085,15 @@ class UnnamedPackageClassTest {
      */
     @Test
     void aPeerIsTheTypeItsClassLiteralNames() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("shop.Order", "package shop;\npublic final class Order { }\n");
-        sources.put("shop.Statuses", STATUSES);
-        sources.put("shop.Docs", """
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Shop.ORDER, SHOP_ORDER_SOURCE);
+        sources.put(Shop.STATUSES, STATUSES);
+        sources.put(new TypeName("shop.Docs"), """
                 package shop;
                 import io.github.graphmaquina.api.Machine;
                 public interface Docs extends Machine<Order, Statuses.OrderStatus, Statuses.OrderTransition> { }
                 """);
-        sources.put("shop.Orders", """
+        sources.put(Shop.ORDERS, """
                 package shop;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.annotation.GraphPeers;
@@ -1061,16 +1110,16 @@ class UnnamedPackageClassTest {
                     public interface Docs extends io.github.graphmaquina.api.Machine<E, S, T> { }
                 """;
         List<Executable> checks = new ArrayList<>();
-        for (String layout : List.of("alone", "shop", "zzz")) {
+        for (Map.Entry<String, Map<TypeName, String>> layout : aloneAndBeside(sources, machine).entrySet()) {
+            String label = layout.getKey();
             checks.add(() -> {
-                Map<String, String> layoutSources = layout.equals("alone") ? sources : beside(sources, layout, machine);
                 CodegenException refused = assertThrows(CodegenException.class,
-                        () -> generate("peer-" + layout, layoutSources, List.of()), layout);
-                assertEquals(DiagnosticCode.SG608, refused.code(), layout);
+                        () -> generate("peer-" + label, layout.getValue(), List.of()), label);
+                assertEquals(DiagnosticCode.SG608, refused.code(), label);
                 assertEquals("the peer machine shop.Docs declared by shop.Orders is not a @GenerateGraphApi machine of"
-                        + " this compilation or of a dependency export index", refused.getMessage(), layout);
+                        + " this compilation or of a dependency export index", refused.getMessage(), label);
                 assertEquals(new SourcePath("sources/shop/Orders.java"), refused.location().orElseThrow().path(),
-                        layout);
+                        label);
             });
         }
         assertAll(checks);
@@ -1121,17 +1170,38 @@ class UnnamedPackageClassTest {
      * {@code shop.Statuses.OrderStatus} and {@code shop.Statuses.OrderTransition}, spelled by those canonical names or,
      * by a machine of the package {@code shop}, as {@code Statuses.OrderStatus} and {@code Statuses.OrderTransition}.
      */
-    private static Map<String, String> machine(String packageName) {
-        String header = packageName.isEmpty() ? "" : "package " + packageName + ";\n";
-        String statuses = packageName.equals("shop") ? "Statuses" : "shop.Statuses";
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put(qualified(packageName, "Order"), header + "public final class Order { }\n");
-        sources.put(qualified(packageName, "Orders"), header + """
+    private static Map<TypeName, String> machine(PackageName packageName) {
+        String header = packageStatement(packageName);
+        String statuses = packageName.equals(Shop.PACKAGE) ? "Statuses" : Shop.STATUSES.value();
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(packageName.type(Unnamed.ORDER.simpleName()), header + ORDER_SOURCE);
+        sources.put(packageName.type(Unnamed.ORDERS.simpleName()), header + """
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 @GenerateGraphApi
                 public interface Orders extends Machine<Order, %1$s.OrderStatus, %1$s.OrderTransition> { }
                 """.formatted(statuses));
+        return sources;
+    }
+
+    /** The line that opens a source of the package {@code packageName}, or nothing for the unnamed package. */
+    private static String packageStatement(PackageName packageName) {
+        return packageName.isUnnamed() ? "" : "package " + packageName + ";\n";
+    }
+
+    /** A machine of the package {@code shop} over an entity and two enums of that package. */
+    private static Map<TypeName, String> machineOverStatusAndMove() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Shop.ORDER, SHOP_ORDER_SOURCE);
+        sources.put(Shop.STATUS, "package shop;\npublic enum Status { NEW }\n");
+        sources.put(Shop.MOVE, "package shop;\npublic enum Move { GO }\n");
+        sources.put(Shop.ORDERS, """
+                package shop;
+                import io.github.graphmaquina.annotation.GenerateGraphApi;
+                import io.github.graphmaquina.api.Machine;
+                @GenerateGraphApi
+                public interface Orders extends Machine<Order, Status, Move> { }
+                """);
         return sources;
     }
 
@@ -1191,9 +1261,9 @@ class UnnamedPackageClassTest {
      * A machine of the package {@code shop} whose enums, entity and action hosts are member types: the concrete host
      * {@code Hosts.Payments} overrides, without marking it, the action its base {@code Hosts.Charging} marks.
      */
-    private static Map<String, String> nested() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("shop.Statuses", """
+    private static Map<TypeName, String> nested() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Shop.STATUSES, """
                 package shop;
                 public final class Statuses {
                     private Statuses() { }
@@ -1201,7 +1271,7 @@ class UnnamedPackageClassTest {
                     public enum OrderTransition { PAY, CANCEL }
                 }
                 """);
-        sources.put("shop.Model", """
+        sources.put(Shop.MODEL, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Model {
@@ -1214,8 +1284,8 @@ class UnnamedPackageClassTest {
                     }
                 }
                 """);
-        sources.put("shop.Hosts", NESTED_HOSTS);
-        sources.put("shop.Orders", NESTED_ORDERS);
+        sources.put(Shop.HOSTS, NESTED_HOSTS);
+        sources.put(Shop.ORDERS, NESTED_ORDERS);
         return sources;
     }
 
@@ -1300,12 +1370,13 @@ class UnnamedPackageClassTest {
 
     /**
      * The declarations of {@link #nested()} as member types of a class {@code shop} of the unnamed package, declared in
-     * {@code file}, with a machine {@code Orders} of that package over them and a machine {@code Docs} that watches it.
+     * the file of {@code layout}, with a machine {@code Orders} of that package over them and a machine {@code Docs}
+     * that watches it.
      */
-    private static Map<String, String> unnamedNested(String file) {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put(file, UNNAMED_NESTED_SHOP);
-        sources.put("Orders", """
+    private static Map<TypeName, String> unnamedNested(Layout layout) {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(layout.file, UNNAMED_NESTED_SHOP);
+        sources.put(Unnamed.ORDERS, """
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
@@ -1324,7 +1395,7 @@ class UnnamedPackageClassTest {
                             shop.Model.Order order);
                 }
                 """);
-        sources.put("Docs", """
+        sources.put(Unnamed.DOCS, """
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.annotation.GraphPeers;
                 import io.github.graphmaquina.api.Machine;
@@ -1341,9 +1412,9 @@ class UnnamedPackageClassTest {
      * with other constants and package access, an entity whose marked getter is {@code ref}, and a host with package
      * access whose action is {@code refund}.
      */
-    private static Map<String, String> namedHomonyms() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("shop.Statuses", """
+    private static Map<TypeName, String> namedHomonyms() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Shop.STATUSES, """
                 package shop;
                 final class Statuses {
                     private Statuses() { }
@@ -1351,7 +1422,7 @@ class UnnamedPackageClassTest {
                     enum OrderTransition { CLOSE }
                 }
                 """);
-        sources.put("shop.Model", """
+        sources.put(Shop.MODEL, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Model {
@@ -1361,7 +1432,7 @@ class UnnamedPackageClassTest {
                     }
                 }
                 """);
-        sources.put("shop.Hosts", """
+        sources.put(Shop.HOSTS, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphAction;
                 final class Hosts {
@@ -1377,29 +1448,36 @@ class UnnamedPackageClassTest {
 
     /**
      * {@code sources} and a class {@code shop} of the unnamed package whose body is {@code members}, declared in the
-     * file {@code file}: public in its own file {@code shop.java}, and with package access in any other. In any other
-     * file the class is an auxiliary class, and the references container generated for a host it nests names it from
-     * outside that file, which javac's lint {@code auxiliaryclass}, when enabled, warns about. The strict compilation
-     * here enables it with {@code -Xlint:all} and passes {@code -Werror}, so it disables that lint for a layout whose
-     * class nests a host, as a build with {@code -Xlint:all -Werror} must for any host declared as an auxiliary class.
+     * file of {@code layout}: public in its own file {@code shop.java}, and with package access in any other. In any
+     * other file the class is an auxiliary class, and the references container generated for a host it nests names it
+     * from outside that file, which javac's lint {@code auxiliaryclass}, when enabled, warns about. The strict
+     * compilation here enables it with {@code -Xlint:all} and passes {@code -Werror}, so it disables that lint for a
+     * layout whose class nests a host, as a build with {@code -Xlint:all -Werror} must for any host declared as an
+     * auxiliary class.
      */
-    private static Map<String, String> beside(Map<String, String> sources, String file, String members) {
-        Map<String, String> with = new LinkedHashMap<>(sources);
-        with.put(file, (file.equals("shop") ? "public " : "") + "final class shop {\n    private shop() { }\n"
+    private static Map<TypeName, String> beside(Map<TypeName, String> sources, Layout layout, String members) {
+        Map<TypeName, String> with = new LinkedHashMap<>(sources);
+        with.put(layout.file, layout.access + "final class shop {\n    private shop() { }\n"
                 + members + "}\n");
         return with;
     }
 
-    private static String qualified(String packageName, String simpleName) {
-        return packageName.isEmpty() ? simpleName : packageName + '.' + simpleName;
+    /** {@code sources} alone and {@link #beside} the class in each layout, by the label of each. */
+    private static Map<String, Map<TypeName, String>> aloneAndBeside(Map<TypeName, String> sources, String members) {
+        Map<String, Map<TypeName, String>> layouts = new LinkedHashMap<>();
+        layouts.put(ALONE, sources);
+        for (Layout layout : Layout.values()) {
+            layouts.put(layout.toString(), beside(sources, layout, members));
+        }
+        return layouts;
     }
 
     /**
      * A class {@code Hosts} of the package {@code packageName}, with {@code imports}, nesting a host whose action
      * {@code charge} takes a {@code parameter}.
      */
-    private static String hosts(String packageName, String imports, String parameter) {
-        return "package " + packageName + ";\nimport io.github.graphmaquina.annotation.GraphAction;\n" + imports + """
+    private static String hosts(PackageName packageName, String imports, SimpleName parameter) {
+        return packageStatement(packageName) + "import io.github.graphmaquina.annotation.GraphAction;\n" + imports + """
                 public final class Hosts {
                     private Hosts() { }
                     public static final class Payments {
@@ -1411,38 +1489,40 @@ class UnnamedPackageClassTest {
     }
 
     /**
-     * Asserts that a class {@code shop} of the unnamed package, declared in {@code file} beside {@code sources},
+     * Asserts that a class {@code shop} of the unnamed package, declared as {@code layout} says beside {@code sources},
      * extends {@code shop.X} and nests a {@code @GraphBindings} class {@code name} extending {@code N}, exports the
      * hook that {@code shop.Hooks.N} marks, and that the sources and what was generated compile.
      */
-    private void assertTheHookOfTheHeaderNameIsExported(Map<String, String> sources, String file, String name)
+    private void assertTheHookOfTheHeaderNameIsExported(Map<TypeName, String> sources, Layout layout,
+            SimpleName name)
             throws IOException {
-        String label = "homonym-header-" + name + "-" + file;
-        Map<String, String> layout = new LinkedHashMap<>(sources);
-        layout.put(file, "import shop.X;\n" + (file.equals("shop") ? "public " : "") + """
+        String label = "homonym-header-" + name + "-" + layout;
+        Map<TypeName, String> beside = new LinkedHashMap<>(sources);
+        beside.put(layout.file, "import shop.X;\n" + layout.access + """
                 final class shop extends X {
                     private shop() { }
                     @io.github.graphmaquina.annotation.GraphBindings
                     public static class %s extends N { }
                 }
                 """.formatted(name));
-        Generation generation = generate(label, layout, List.of());
+        Generation generation = generate(label, beside, List.of());
         List<String> symbols = new ArrayList<>();
         for (SymbolDescriptor symbol : generation.model().symbols()) {
             symbols.add(symbol.qualifiedName() + " " + symbol.candidates().get(0).declaringType());
         }
         assertEquals(List.of("Shop" + name + "Refs.Done shop.Hooks.N", "shop.HooksNRefs.Done shop.Hooks.N"),
                 symbols, label);
-        assertCompiles(generation, file.equals("zzz") ? List.of("-Xlint:-auxiliaryclass") : List.of());
+        assertCompiles(generation, layout.options);
     }
 
     /**
      * Asserts that generating {@code sources} exports one action whose one parameter is {@code parameter}, and that the
      * sources and what was generated compile.
      */
-    private void assertParameters(String label, Map<String, String> sources, String parameter) throws IOException {
+    private void assertParameters(String label, Map<TypeName, String> sources, RenderedType parameter)
+            throws IOException {
         Generation generation = generate(label, sources, List.of());
-        assertEquals(List.of(new RenderedType(parameter)), generation.model().symbols().get(0).candidates().get(0)
+        assertEquals(List.of(parameter), generation.model().symbols().get(0).candidates().get(0)
                 .parameterTypes(), label);
         assertCompiles(generation, List.of());
     }
@@ -1451,38 +1531,35 @@ class UnnamedPackageClassTest {
      * Asserts that generating {@code sources} over {@code jar} gives the machine {@code Orders} the states
      * {@code states} and the transitions {@code transitions}, and that the sources and what was generated compile.
      */
-    private void assertStates(String label, Map<String, String> sources, Path jar, List<String> states,
-            List<String> transitions) throws IOException {
+    private void assertStates(String label, Map<TypeName, String> sources, Path jar, List<StateName> states,
+            List<TransitionName> transitions) throws IOException {
         Generation generation = generate(label, sources, List.of(jar));
         GraphDescriptor graph = generation.model().graphs().get(0);
-        assertEquals(List.of(states, transitions), List.of(texts(graph.states()), texts(graph.transitions())), label);
-        assertCompiles(generation, List.of("-classpath", System.getProperty("java.class.path") + File.pathSeparator
-                + jar));
+        assertEquals(List.of(states, transitions), List.of(graph.states(), graph.transitions()), label);
+        assertCompiles(generation, List.of(JavacOption.classpathWith(jar)));
     }
 
     /** The jar {@code name}.jar of {@code sources}, compiled by plain javac. */
-    private Path jar(String name, Map<String, String> sources) {
-        return SourceFiles.compileToJar(directory.resolve("jars").resolve(name), sources,
-                directory.resolve("jars").resolve(name + ".jar"));
+    private Path jar(String name, Map<TypeName, String> sources) {
+        return SourceFiles.compileToJar(Folder.BUILD.in(directory).resolve(name), sources,
+                SourceFiles.jarFile(Folder.BUILD.in(directory), name));
     }
 
     /**
      * Generates {@code sources}, written under {@code sources} of the project {@code label}, over the test classpath
      * and {@code extra}, and reads back the model of its manifest and every source it wrote.
      */
-    private Generation generate(String label, Map<String, String> sources, List<Path> extra) throws IOException {
+    private Generation generate(String label, Map<TypeName, String> sources, List<Path> extra) throws IOException {
         Path project = directory.resolve(label);
-        Path root = project.resolve("sources");
+        Path root = Folder.SOURCES.in(project);
         List<Path> files = new ArrayList<>(SourceFiles.write(root, sources));
         List<Path> classpath = new ArrayList<>(SourceFiles.classpath());
         classpath.addAll(extra);
-        GenerationRequest request = new GenerationRequest(project, List.of(root), classpath,
-                project.resolve("generated"), project.resolve("processor-generated"), project.resolve("classes"),
-                project.resolve("work"), new CompilationId(COMPILATION_ID));
+        GenerationRequest request = Requests.of(project, List.of(root), classpath, COMPILATION);
         GenerationResult result = StateGraphCodegen.generate(request);
-        Map<String, String> generated = new TreeMap<>();
+        Map<RelativePath, String> generated = new TreeMap<>();
         for (Path file : result.generatedSources()) {
-            generated.put(request.sourcesOutput().toAbsolutePath().relativize(file).toString().replace('\\', '/'),
+            generated.put(RelativePath.of(request.sourcesOutput().toAbsolutePath().relativize(file)),
                     Files.readString(file, StandardCharsets.UTF_8));
         }
         files.addAll(result.generatedSources());
@@ -1491,7 +1568,7 @@ class UnnamedPackageClassTest {
     }
 
     /** Asserts that the sources and what was generated for them compile, with {@code extra} javac options. */
-    private static void assertCompiles(Generation generation, List<String> extra) {
+    private static void assertCompiles(Generation generation, List<JavacOption> extra) {
         SourceFiles.Compilation compilation =
                 SourceFiles.compileStrict(generation.files(), generation.project().resolve("javac"), extra);
         assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
@@ -1501,10 +1578,7 @@ class UnnamedPackageClassTest {
      * One generation: its project, the model its manifest describes, every source it wrote by its path below the
      * generated source root, and the original and generated files javac compiles.
      */
-    private record Generation(Path project, GenerationModel model, Map<String, String> sources, List<Path> files) {
-    }
-
-    private static List<String> texts(List<? extends Record> names) {
-        return names.stream().map(Record::toString).toList();
+    private record Generation(Path project, GenerationModel model, Map<RelativePath, String> sources,
+            List<Path> files) {
     }
 }

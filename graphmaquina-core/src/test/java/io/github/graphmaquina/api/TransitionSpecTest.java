@@ -1,14 +1,13 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.JANUARY_EDGE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.name.ActionName;
-import io.github.graphmaquina.name.GuardName;
-import io.github.graphmaquina.name.HookName;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
@@ -29,11 +28,16 @@ import org.junit.jupiter.api.Test;
 class TransitionSpecTest {
 
     private static final ActionRef<String, DayOfWeek, Month> SYNC =
-            new ActionRef.Sync<>(new ActionName("A"),
+            new ActionRef.Sync<>(CallbackNames.ACTION,
             (TransitionContext<String, DayOfWeek, Month> ctx) -> ActionOutcome.ok());
     private static final ActionRef<String, DayOfWeek, Month> ASYNC =
-            new ActionRef.Async<>(new ActionName("B"), (TransitionContext<String, DayOfWeek, Month> ctx) ->
+            new ActionRef.Async<>(CallbackNames.OTHER_ACTION, (TransitionContext<String, DayOfWeek, Month> ctx) ->
                     CompletableFuture.completedFuture(ActionOutcome.ok()));
+
+    private static final String RULES_NEED_AN_ACTION =
+            JANUARY_EDGE + ": recovery rules are only allowed with an action";
+    private static final String TIMEOUT_NEEDS_AN_ASYNC_ACTION =
+            JANUARY_EDGE + ": timeout is only allowed on an asynchronous action";
 
     /** A failure kind for the recovery rules below. */
     record Unavailable() implements FailureKind { }
@@ -73,7 +77,7 @@ class TransitionSpecTest {
 
     @Test
     void onFailureAndFailsOnRequireAnAction() {
-        String expected = "MONDAY -JANUARY-> TUESDAY: onFailure and failsOn are only allowed with an action";
+        String expected = JANUARY_EDGE + ": onFailure and failsOn are only allowed with an action";
         assertEquals(expected, assertThrows(IllegalArgumentException.class,
                 () -> spec(Optional.empty(), List.of(), Optional.of(Month.MARCH), Optional.empty())).getMessage());
         assertEquals(expected, assertThrows(IllegalArgumentException.class, () -> new TransitionSpec<String, DayOfWeek,
@@ -84,10 +88,10 @@ class TransitionSpecTest {
 
     @Test
     void timeoutOnlyOnAsyncActionAndPositive() {
-        assertEquals("MONDAY -JANUARY-> TUESDAY: timeout is only allowed on an asynchronous action",
+        assertEquals(TIMEOUT_NEEDS_AN_ASYNC_ACTION,
                 assertThrows(IllegalArgumentException.class, () -> spec(Optional.of(SYNC), List.of(),
                         Optional.empty(), Optional.of(Duration.ofSeconds(1)))).getMessage());
-        assertEquals("MONDAY -JANUARY-> TUESDAY: timeout must be positive",
+        assertEquals(JANUARY_EDGE + ": timeout must be positive",
                 assertThrows(IllegalArgumentException.class, () -> spec(Optional.of(ASYNC), List.of(),
                         Optional.empty(), Optional.of(Duration.ZERO))).getMessage());
         TransitionSpec<String, DayOfWeek, Month> ok =
@@ -97,7 +101,7 @@ class TransitionSpecTest {
 
     @Test
     void asyncGuardMakesTheEdgeAsync() {
-        GuardRef<String, DayOfWeek, Month> guard = new GuardRef.Async<>(new GuardName("G"),
+        GuardRef<String, DayOfWeek, Month> guard = new GuardRef.Async<>(CallbackNames.GUARD,
                 (GuardContext<String, DayOfWeek, Month> ctx) -> CompletableFuture.completedFuture(GuardResult.pass()));
         assertTrue(spec(Optional.empty(), List.of(guard), Optional.empty(), Optional.empty()).isAsync());
         assertFalse(spec(Optional.empty(), List.of(), Optional.empty(), Optional.empty()).isAsync());
@@ -119,7 +123,7 @@ class TransitionSpecTest {
      */
     @Test
     void afterCommitIsAllowedOnEveryEdge() {
-        HookRef<String, DayOfWeek, Month> hook = HookRef.of(new HookName("H"), (String e) -> { });
+        HookRef<String, DayOfWeek, Month> hook = HookRef.of(CallbackNames.HOOK, (String e) -> { });
         List<Optional<ActionRef<String, DayOfWeek, Month>>> actions = List.of(Optional.empty(), Optional.of(SYNC),
                 Optional.of(ASYNC));
         for (Optional<ActionRef<String, DayOfWeek, Month>> action : actions) {
@@ -136,7 +140,7 @@ class TransitionSpecTest {
     void recoveryRulesRequireAnAction() {
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> withRules(
                 Optional.empty(), List.of(), List.of(rule(Unavailable.class, Month.MARCH, List.of()))));
-        assertEquals("MONDAY -JANUARY-> TUESDAY: recovery rules are only allowed with an action", error.getMessage());
+        assertEquals(RULES_NEED_AN_ACTION, error.getMessage());
     }
 
     @Test
@@ -144,13 +148,13 @@ class TransitionSpecTest {
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> withRules(
                 Optional.of(SYNC), List.of(), List.of(rule(Unavailable.class, Month.MARCH, List.of()),
                         rule(Unavailable.class, Month.APRIL, List.of(IOException.class)))));
-        assertEquals("MONDAY -JANUARY-> TUESDAY: failure kind " + Unavailable.class.getName()
+        assertEquals(JANUARY_EDGE + ": failure kind " + Unavailable.class.getName()
                 + " is declared by more than one recovery rule", error.getMessage());
     }
 
     @Test
     void aThrowableTypeDeclaredByTwoRulesOrByARuleAndFailsOnIsRefused() {
-        String expected = "MONDAY -JANUARY-> TUESDAY: java.io.IOException is declared more than once across"
+        String expected = JANUARY_EDGE + ": java.io.IOException is declared more than once across"
                 + " recovery rules and failsOn";
         IllegalArgumentException twoRules = assertThrows(IllegalArgumentException.class, () -> withRules(
                 Optional.of(SYNC), List.of(), List.of(rule(Unavailable.class, Month.MARCH, List.of(IOException.class)),
@@ -219,14 +223,12 @@ class TransitionSpecTest {
                 rule(Unavailable.class, Month.APRIL, List.of()));
         IllegalArgumentException withoutAction = assertThrows(IllegalArgumentException.class,
                 () -> withRules(Optional.empty(), List.of(), duplicateKinds));
-        assertEquals("MONDAY -JANUARY-> TUESDAY: recovery rules are only allowed with an action",
-                withoutAction.getMessage());
+        assertEquals(RULES_NEED_AN_ACTION, withoutAction.getMessage());
         IllegalArgumentException invalidTimeout = assertThrows(IllegalArgumentException.class,
                 () -> new TransitionSpec<>(DayOfWeek.MONDAY, Month.JANUARY, DayOfWeek.TUESDAY, Optional.of(SYNC),
                         List.of(), Optional.empty(), List.of(), Optional.of(Duration.ofSeconds(1)), Optional.empty(),
                         duplicateKinds, false, false));
-        assertEquals("MONDAY -JANUARY-> TUESDAY: timeout is only allowed on an asynchronous action",
-                invalidTimeout.getMessage());
+        assertEquals(TIMEOUT_NEEDS_AN_ASYNC_ACTION, invalidTimeout.getMessage());
     }
 
     @Test
@@ -244,7 +246,7 @@ class TransitionSpecTest {
                 () -> new TransitionSpec<String, DayOfWeek, Month>(DayOfWeek.MONDAY, Month.JANUARY,
                         DayOfWeek.TUESDAY, Optional.of(SYNC), List.of(), Optional.empty(), List.of(), Optional.empty(),
                         Optional.empty(), List.of(), false, true));
-        assertEquals("MONDAY -JANUARY-> TUESDAY: onFailureContinues needs an onFailure", error.getMessage());
+        assertEquals(JANUARY_EDGE + ": onFailureContinues needs an onFailure", error.getMessage());
     }
 
     @Test

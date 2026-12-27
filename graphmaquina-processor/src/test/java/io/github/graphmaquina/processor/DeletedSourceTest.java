@@ -4,10 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -29,15 +29,13 @@ class DeletedSourceTest {
             PageTransition | over the transition enum fx.PageTransition, which
             Pages          | whose peer this compilation does not declare
             """)
-    void sg602AManifestThatNamesATypeDeletedAfterItWasGenerated(String deleted, String claim) throws IOException {
+    void sg602AManifestThatNamesATypeDeletedAfterItWasGenerated(SimpleName deleted, String claim) throws IOException {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.watching());
-        Files.delete(prepared.request().sources().get(0).resolve("fx").resolve(deleted + ".java"));
+        Files.delete(Compilation.sourceFile(prepared.request().sources().get(0), Fixtures.FX.type(deleted)));
 
         Compilation.Result result = assertDoesNotThrow(() -> Compilation.compilePrepared(prepared));
 
-        List<String> stale = result.errors().stream()
-                .filter((String error) -> error.startsWith("[" + DiagnosticCode.SG602 + "]")).toList();
-        assertEquals(1, stale.size(), result.describe());
-        assertTrue(stale.get(0).contains(claim), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG602), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG602, claim), result.describe());
     }
 }

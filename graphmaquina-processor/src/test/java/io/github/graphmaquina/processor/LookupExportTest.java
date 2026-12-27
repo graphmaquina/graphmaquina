@@ -7,6 +7,7 @@ import io.github.graphmaquina.annotation.internal.SymbolKind;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -23,7 +24,7 @@ import org.junit.jupiter.api.Test;
  */
 class LookupExportTest {
 
-    private static final String PUBLISHED = "META-INF/graphmaquina/exports.json";
+    private static final TypeName ORDER_LOOKUPS = new TypeName("fx.OrderLookups");
 
     @Test
     void publishesAStaticAndAnInstanceLookupWithTheLookupRole() throws IOException {
@@ -35,13 +36,14 @@ class LookupExportTest {
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
         assertTrue(result.success(), result.describe());
-        ExportIndex index = ManifestCodec.readExports(prepared.request().classesOutput().resolve(PUBLISHED));
-        Map<String, Set<SymbolKind>> kinds = new LinkedHashMap<>();
+        ExportIndex index = ManifestCodec.readExports(
+                prepared.request().classesOutput().resolve(PublishedJars.PUBLISHED));
+        Map<TypeName, Set<SymbolKind>> kinds = new LinkedHashMap<>();
         for (SymbolDescriptor symbol : index.model().symbols()) {
-            kinds.put(symbol.qualifiedName().value(), symbol.kinds());
+            kinds.put(symbol.qualifiedName(), symbol.kinds());
         }
-        assertEquals(Map.of("fx.OrderLookupsRefs.OrderPaying", Set.of(SymbolKind.LOOKUP),
-                "fx.OrderLookupsRefs.OrderRefunding", Set.of(SymbolKind.LOOKUP)), kinds);
+        assertEquals(Map.of(new TypeName("fx.OrderLookupsRefs.OrderPaying"), Set.of(SymbolKind.LOOKUP),
+                new TypeName("fx.OrderLookupsRefs.OrderRefunding"), Set.of(SymbolKind.LOOKUP)), kinds);
     }
 
     @Test
@@ -75,10 +77,10 @@ class LookupExportTest {
 
     @Test
     void refusesAnOverrideThatContradictsTheRoleOfALookup() {
-        Map<String, String> sources = lookups("""
+        Map<TypeName, String> sources = lookups("""
                     @GraphLookup public Optional<Order> orderOf(Payment payment) { return Optional.empty(); }
                 """);
-        sources.put("fx.PaymentConditions", """
+        sources.put(new TypeName("fx.PaymentConditions"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphCondition;
                 import java.util.Optional;
@@ -87,7 +89,7 @@ class LookupExportTest {
                 return Optional.empty(); }
                 }
                 """);
-        sources.put("fx.OrderLookups", sources.get("fx.OrderLookups").replace("public final class", "public class"));
+        sources.put(ORDER_LOOKUPS, sources.get(ORDER_LOOKUPS).replace("public final class", "public class"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -97,17 +99,17 @@ class LookupExportTest {
     }
 
     /** An order, a payment and the host {@code fx.OrderLookups} declaring {@code members}. */
-    private static Map<String, String> lookups(String members) {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.Order", """
+    private static Map<TypeName, String> lookups(String members) {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(FxTypes.ORDER, """
                 package fx;
                 public final class Order { }
                 """);
-        sources.put("fx.Payment", """
+        sources.put(FxTypes.PAYMENT, """
                 package fx;
                 public final class Payment { }
                 """);
-        sources.put("fx.OrderLookups", """
+        sources.put(ORDER_LOOKUPS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphLookup;
                 import java.util.Optional;

@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor.gen;
 
+import io.github.graphmaquina.annotation.internal.CompanionMethod;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.name.VariableName;
@@ -8,6 +9,7 @@ import io.github.graphmaquina.processor.model.MachineModel;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -27,12 +29,13 @@ import javax.lang.model.util.Elements;
  * catches anything. {@code builder} names the variable that holds the graph's builder, and the parameter of each
  * private method that declares part of the graph, the methods {@code part} names followed by their number, starting at
  * {@code 1}; {@code structurePart} names those of {@code structure()} the same way, and both are empty for a graph one
- * method declares.
+ * method declares. {@code method} is the one that declares the graph with these variables.
  */
-record MachineVariables(Set<VariableName> reserved, VariableName machine, VariableName state, VariableName call,
-                        Map<TypeName, VariableName> definitions, Map<TypeName, VariableName> parameters,
-                        Map<TypeName, String> receiverExpressions, VariableName entity, Optional<Rethrow> rethrow,
-                        VariableName builder, Optional<MemberName> part, Optional<MemberName> structurePart) {
+record MachineVariables(CompanionMethod method, Set<VariableName> reserved, VariableName machine,
+                        VariableName state, VariableName call, Map<TypeName, VariableName> definitions,
+                        Map<TypeName, VariableName> parameters, Map<TypeName, String> receiverExpressions,
+                        VariableName entity, Optional<Rethrow> rethrow, VariableName builder,
+                        Optional<MemberName> part, Optional<MemberName> structurePart) {
 
     /**
      * The names for the companion of {@code model}, chosen once the file knows what it writes: no variable takes an
@@ -42,10 +45,10 @@ record MachineVariables(Set<VariableName> reserved, VariableName machine, Variab
     static MachineVariables of(MachineModel model, Written written, boolean catches, Elements elements) {
         TypeElement facade = model.types().facade();
         Set<VariableName> reserved = VariableNames.obscuring(written);
-        VariableName machine = VariableNames.unique("stateMachine", reserved);
-        VariableName call = VariableNames.unique("call", reserved);
-        VariableName state = VariableNames.unique("state", reserved);
-        VariableName builder = VariableNames.unique("graph", reserved);
+        VariableName machine = VariableNames.unique(CompanionVariable.STATE_MACHINE, reserved);
+        VariableName call = VariableNames.unique(CompanionVariable.CALL, reserved);
+        VariableName state = VariableNames.unique(CompanionVariable.STATE, reserved);
+        VariableName builder = VariableNames.unique(CompanionVariable.GRAPH, reserved);
         Optional<Rethrow> rethrow = catches ? Optional.of(Rethrow.of(facade, reserved, elements)) : Optional.empty();
         int parts = GraphStatements.parts(GraphStatements.declarations(model));
         Set<MemberName> methods = new LinkedHashSet<>();
@@ -58,16 +61,16 @@ record MachineVariables(Set<VariableName> reserved, VariableName machine, Variab
         named.addAll(parameters.values());
         Map<TypeName, VariableName> definitions = new LinkedHashMap<>();
         for (MachineTypes child : model.children()) {
-            definitions.put(ElementNames.type(child.facade()), VariableNames.unique(
-                    VariableNames.decapitalized(ElementNames.simple(child.facade())) + "Graph", named));
+            definitions.put(ElementNames.type(child.facade()), VariableNames.definition(
+                    VariableNames.decapitalized(ElementNames.simple(child.facade())), named));
         }
         Map<TypeName, String> receiverExpressions = new LinkedHashMap<>();
         parameters.forEach((TypeName host, VariableName name) -> receiverExpressions.put(host, name.value()));
         Set<VariableName> declared = new LinkedHashSet<>(reserved);
         declared.addAll(definitions.values());
         declared.addAll(parameters.values());
-        return new MachineVariables(Set.copyOf(reserved), machine, state, call, definitions, parameters,
-                receiverExpressions, entityParameter(model, declared), rethrow, builder,
+        return new MachineVariables(CompanionMethod.GRAPH, Set.copyOf(reserved), machine, state, call, definitions,
+                parameters, receiverExpressions, entityParameter(model, declared), rethrow, builder,
                 partName(new MemberName("graphPart"), methods, parts),
                 partName(new MemberName("structurePart"), methods, parts));
     }
@@ -116,6 +119,36 @@ record MachineVariables(Set<VariableName> reserved, VariableName machine, Variab
         return taken;
     }
 
+    /** The parameter of a guard's or an action's lambda. */
+    VariableName contextParameter() {
+        return VariableNames.unique(CompanionVariable.CONTEXT, taken());
+    }
+
+    /** The parameter of a lambda that takes an entity of {@code peer}, a machine that is watched or bound. */
+    VariableName peerParameter(MachineTypes peer) {
+        return VariableNames.unique(VariableNames.decapitalized(peer.entityName()), taken());
+    }
+
+    /**
+     * The three parameters of a condition lambda. They are named against one another as well as against the
+     * enclosing method, because an entity type named {@code Peers} or {@code View} would otherwise give the
+     * lambda two parameters of one name.
+     */
+    List<VariableName> conditionParameters() {
+        Set<VariableName> taken = taken();
+        return List.of(VariableNames.unique(entity, taken), VariableNames.unique(CompanionVariable.PEERS, taken),
+                VariableNames.unique(CompanionVariable.VIEW, taken));
+    }
+
+    /**
+     * Names of a contextual hook lambda's parameters, distinct from each other and from the enclosing method's,
+     * because an entity type named {@code Commit} would otherwise give the lambda two parameters of one name.
+     */
+    List<VariableName> hookParameters() {
+        Set<VariableName> taken = taken();
+        return List.of(VariableNames.unique(entity, taken), VariableNames.unique(CompanionVariable.COMMIT, taken));
+    }
+
     /**
      * The variables {@code structure()} declares the graph with: these, but without parameters for the classes with
      * instance members, each of which is reached through its expression in {@code unboundExpressions}, and with its
@@ -123,7 +156,7 @@ record MachineVariables(Set<VariableName> reserved, VariableName machine, Variab
      * the names of the parameters of {@code graph(...)}, so its lambdas keep clear of them too.
      */
     MachineVariables unbound(Map<TypeName, String> unboundExpressions) {
-        return new MachineVariables(reserved, machine, state, call, definitions, Map.of(),
+        return new MachineVariables(CompanionMethod.STRUCTURE, reserved, machine, state, call, definitions, Map.of(),
                 Map.copyOf(unboundExpressions), entity, rethrow, builder, structurePart, structurePart);
     }
 }

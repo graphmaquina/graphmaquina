@@ -13,6 +13,11 @@ public final class Order {
     private final List<Item> items = new ArrayList<>();
     private int paymentAttempts;
 
+    /** Identified by its number, which the id writes after {@code o}. */
+    public Order(int number, OrderStatus status) {
+        this("o" + number, status);
+    }
+
     public Order(String id, OrderStatus status) {
         this.id = id;
         this.status = status;

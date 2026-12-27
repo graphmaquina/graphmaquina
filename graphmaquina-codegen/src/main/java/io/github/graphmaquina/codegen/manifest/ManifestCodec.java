@@ -233,8 +233,7 @@ public final class ManifestCodec {
             return Charset.forName(spelling);
         } catch (IllegalCharsetNameException | UnsupportedCharsetException unknown) {
             throw new CodegenException(DiagnosticCode.SG602,
-                "member '" + Request.ENCODING.memberName() + "' names no charset this JVM supports in " + file + ": "
-                    + spelling);
+                Request.ENCODING.describe() + " names no charset this JVM supports in " + file + ": " + spelling);
         }
     }
 

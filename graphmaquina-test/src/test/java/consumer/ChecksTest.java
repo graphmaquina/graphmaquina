@@ -16,22 +16,23 @@ import org.junit.jupiter.api.Test;
 /** The comparisons every view shares, asked directly: what they answer, and what a failure of each one carries. */
 class ChecksTest {
 
-    private static final ViewContext CONTEXT = new ViewContext("guard result");
+    private static final ViewContext CONTEXT = new ViewContext(Context.GUARD_RESULT.text());
+    private static final List<String> TWO_ELEMENTS = List.of("a", "b");
 
     @Test
     void theVariantAViewRequiresComesBackAsItsType() {
-        GuardResult result = GuardResult.reject("not ready");
+        GuardResult result = GuardResult.reject(Reason.NOT_READY.text());
         GuardResult.Reject reject = Checks.narrow(CONTEXT, FixedProperty.KIND, GuardResult.Reject.class, result);
         assertSame(result, reject);
-        assertEquals("not ready", reject.reason());
+        assertEquals(Reason.NOT_READY.text(), reject.reason());
     }
 
     @Test
     void anotherVariantFailsWithTheSimpleNamesOfBoth() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> Checks.narrow(CONTEXT, FixedProperty.KIND, GuardResult.Reject.class, GuardResult.pass()));
-        assertEquals("Reject", error.expected());
-        assertEquals("Pass", error.actual());
+        assertEquals(Variant.REJECT.text(), error.expected());
+        assertEquals(Variant.PASS.text(), error.actual());
         assertEquals("guard result: kind expected <Reject> but was <Pass>", error.getMessage());
     }
 
@@ -44,13 +45,13 @@ class ChecksTest {
 
     @Test
     void theElementAtAPositionIsAnsweredWhenTheListHoldsIt() {
-        assertEquals("b", Checks.elementAt(CONTEXT, List.of("a", "b"), 1));
+        assertEquals("b", Checks.elementAt(CONTEXT, TWO_ELEMENTS, 1));
     }
 
     @Test
     void aPositionPastTheEndFailsOnItsPresence() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> Checks.elementAt(CONTEXT, List.of("a", "b"), 2));
+                () -> Checks.elementAt(CONTEXT, TWO_ELEMENTS, 2));
         assertEquals(new CheckedProperty.IndexPresent(2), error.property());
         assertEquals("guard result: index 2 present expected <true> but was <false>", error.getMessage());
     }
@@ -58,7 +59,7 @@ class ChecksTest {
     @Test
     void aNegativePositionIsAnErrorOfTheTest() {
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                () -> Checks.elementAt(CONTEXT, List.of("a"), -1));
-        assertEquals("index must not be negative: -1", refused.getMessage());
+                () -> Checks.elementAt(CONTEXT, TWO_ELEMENTS, -1));
+        assertEquals(ArgumentError.NEGATIVE_INDEX.message(), refused.getMessage());
     }
 }

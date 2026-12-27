@@ -1,6 +1,8 @@
 package io.github.graphmaquina.maven;
 
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.ActionName;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.w3c.dom.Document;
@@ -38,10 +40,8 @@ import java.util.zip.ZipFile;
 import static io.github.graphmaquina.maven.BuildAssertions.assertNothingWasRetired;
 import static io.github.graphmaquina.maven.MavenFixture.MAIN_EXPORTS;
 import static io.github.graphmaquina.maven.MavenFixture.TEST_EXPORTS;
-import static io.github.graphmaquina.maven.MavenFixture.goalPrefix;
 import static io.github.graphmaquina.maven.MavenFixture.graphmaquinaVersion;
-import static io.github.graphmaquina.maven.MavenFixture.requireProperty;
-import static io.github.graphmaquina.maven.MavenFixture.testDomain;
+import static io.github.graphmaquina.maven.SharedDomain.classes;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -60,13 +60,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MavenPluginIntegrationTest {
 
     /** Where the published plugin lives inside the fixture repository. */
-    private static final String MODULE = "io/github/graphmaquina/graphmaquina-maven-plugin/" + graphmaquinaVersion();
+    private static final Path MODULE =
+            Path.of("io/github/graphmaquina/graphmaquina-maven-plugin", graphmaquinaVersion());
 
     /** The descriptor Maven looks a plugin's goals up in. */
-    private static final String DESCRIPTOR = "META-INF/maven/plugin.xml";
+    private static final ResourceName DESCRIPTOR = new ResourceName("META-INF/maven/plugin.xml");
 
-    /** The program the interrupted fixture runner waits for: it reports its PID, then blocks. */
-    private static final String WAITING_PUBLICATIONS = """
+    /** The program the interrupted fixture runner waits for. */
+    private static final ClassName WAITING_PUBLICATIONS = new ClassName("fxr.WaitingPublications");
+
+    /** The machine of the downstream project. */
+    private static final ClassName REVIEWS = new ClassName("cx.Reviews");
+
+    /** The source of {@link #WAITING_PUBLICATIONS}: it reports its PID, then blocks. */
+    private static final String WAITING_SOURCE = """
             package fxr;
 
             import java.nio.file.Files;
@@ -87,7 +94,7 @@ class MavenPluginIntegrationTest {
             """;
 
     /** The file repository the Gradle build published every StateGraph artifact of this version to. */
-    private final Path fixtureRepository = Path.of(requireProperty("graphmaquina.fixtureRepository"));
+    private final Path fixtureRepository = BuildProperty.FIXTURE_REPOSITORY.path();
 
     @TempDir
     Path tempDirectory;
@@ -95,32 +102,32 @@ class MavenPluginIntegrationTest {
     @Test
     void publishedArtifactContainsAnExecutableDescriptor() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        MavenResult result = fixture.run(goalPrefix() + "generate");
+        MavenResult result = fixture.run(StateGraphGoal.GENERATE.byCoordinates());
         assertEquals(0, result.exitCode(), result.output());
-        assertTrue(fixture.exists("target/graphmaquina/main/annotation-manifest.json"));
+        assertTrue(fixture.exists(GenerationFile.ANNOTATION_MANIFEST.in(SourceSet.MAIN)));
         assertTrue(fixture.generatedSourcesContainGraphCompilation());
     }
 
     @Test
     void compileSealsInventoryWithoutRequiringPackage() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        MavenResult result = fixture.run("compile");
+        MavenResult result = fixture.run(MavenPhase.COMPILE);
         assertEquals(0, result.exitCode(), result.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
-        assertTrue(fixture.exists("target/classes/META-INF/graphmaquina/exports.json"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
+        assertTrue(fixture.exists(MAIN_EXPORTS));
     }
 
     @Test
     void deletingLastExportDoesNotPublishStaleGeneratedClasses() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
         fixture.removeAllStateGraphDeclarations();
-        assertEquals(0, fixture.run("package").exitCode());
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
         assertTrue(fixture.localExports().isEmpty());
-        assertFalse(fixture.jarContains("fx/OrdersGraph.class"));
-        assertFalse(fixture.jarContains("fx/ActionsRefs$Approve.class"));
-        assertFalse(fixture.jarContains("fx/OrdersRuntime.class"));
-        assertTrue(fixture.jarContains("fx/Unrelated.class"));
+        assertFalse(fixture.jarContains(SharedDomain.ORDERS_GRAPH_CLASS));
+        assertFalse(fixture.jarContains(SharedDomain.APPROVE_CLASS));
+        assertFalse(fixture.jarContains(SharedDomain.ORDERS_RUNTIME_CLASS));
+        assertTrue(fixture.jarContains(SharedDomain.UNRELATED_CLASS));
     }
 
     /**
@@ -132,15 +139,15 @@ class MavenPluginIntegrationTest {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
         assertEquals("fixture project ñ", fixture.projectDirectory().getFileName().toString());
 
-        MavenResult result = fixture.run("compile");
+        MavenResult result = fixture.run(MavenPhase.COMPILE);
 
         assertEquals(0, result.exitCode(), result.output());
         // Maven resolves the base directory of a project to its real path, which on this platform can differ
         // from the temporary directory the fixture was written to by a symbolic link of the system.
         assertEquals(fixture.projectDirectory().toRealPath().toString(),
-                fixture.requestValue("main", "projectDirectory"));
-        assertEquals("fx.build:fixture:main", fixture.requestValue("main", "compilationId"));
-        assertTrue(fixture.exists("target/classes/fx/OrdersGraph.class"));
+                fixture.requestValue(SourceSet.MAIN, RequestMember.PROJECT_DIRECTORY));
+        assertEquals("fx.build:fixture:main", fixture.requestValue(SourceSet.MAIN, RequestMember.COMPILATION_ID));
+        assertTrue(fixture.exists(SharedDomain.COMPILED_ORDERS_GRAPH));
     }
 
     /**
@@ -151,18 +158,18 @@ class MavenPluginIntegrationTest {
     @Test
     void repeatedPackageWithoutCleanProducesTheSameArtifacts() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
-        List<String> first = fixture.localExports();
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> first = fixture.localExports();
 
-        MavenResult second = fixture.run("package");
+        MavenResult second = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, second.exitCode(), second.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
         assertEquals(first, fixture.localExports());
-        assertTrue(first.contains("fx.Orders"));
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
-        assertTrue(fixture.jarContains("fx/OrdersRuntime.class"));
-        assertTrue(fixture.jarContains("fx/Unrelated.class"));
+        assertTrue(first.contains(SharedDomain.ORDERS));
+        assertTrue(fixture.jarContains(SharedDomain.ORDERS_GRAPH_CLASS));
+        assertTrue(fixture.jarContains(SharedDomain.ORDERS_RUNTIME_CLASS));
+        assertTrue(fixture.jarContains(SharedDomain.UNRELATED_CLASS));
         assertFalse(fixture.jarContainsGraphCompilationCarrier());
     }
 
@@ -173,23 +180,23 @@ class MavenPluginIntegrationTest {
     @Test
     void renameRetiresNestedSymbolsAndFacades() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
-        assertTrue(fixture.jarContains("fx/ActionsRefs$Approve.class"));
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
-        assertTrue(fixture.jarContains("fx/OrdersRuntime.class"));
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        assertTrue(fixture.jarContains(SharedDomain.APPROVE_CLASS));
+        assertTrue(fixture.jarContains(SharedDomain.ORDERS_GRAPH_CLASS));
+        assertTrue(fixture.jarContains(SharedDomain.ORDERS_RUNTIME_CLASS));
 
         fixture.writeSources(renamed());
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertFalse(fixture.jarContains("fx/ActionsRefs$Approve.class"));
-        assertFalse(fixture.jarContains("fx/OrdersGraph.class"));
-        assertFalse(fixture.jarContains("fx/OrdersRuntime.class"));
-        assertTrue(fixture.jarContains("fx/ActionsRefs$Accept.class"));
-        assertTrue(fixture.jarContains("fx/RequestsGraph.class"));
-        assertTrue(fixture.jarContains("fx/RequestsRuntime.class"));
-        assertTrue(fixture.jarContains("fx/Unrelated.class"));
-        assertEquals(List.of("fx.Requests", "fx.ActionsRefs.Accept", "fx.OrderRefs.Id", "fx.OrderRefs.Status"),
+        assertFalse(fixture.jarContains(SharedDomain.APPROVE_CLASS));
+        assertFalse(fixture.jarContains(SharedDomain.ORDERS_GRAPH_CLASS));
+        assertFalse(fixture.jarContains(SharedDomain.ORDERS_RUNTIME_CLASS));
+        assertTrue(fixture.jarContains(new ResourceName("fx/ActionsRefs$Accept.class")));
+        assertTrue(fixture.jarContains(new ResourceName("fx/RequestsGraph.class")));
+        assertTrue(fixture.jarContains(new ResourceName("fx/RequestsRuntime.class")));
+        assertTrue(fixture.jarContains(SharedDomain.UNRELATED_CLASS));
+        assertEquals(classes("fx.Requests", "fx.ActionsRefs.Accept", "fx.OrderRefs.Id", "fx.OrderRefs.Status"),
                 fixture.localExports());
     }
 
@@ -197,21 +204,21 @@ class MavenPluginIntegrationTest {
     @Test
     void deletingAPropertyRetiresItsGeneratedSymbol() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        Map<String, String> withNote = MavenFixture.domainSources();
-        withNote.put("fx.Order", orderWithNote());
+        Map<ClassName, String> withNote = MavenFixture.domainSources();
+        withNote.put(SharedDomain.ORDER, orderWithNote());
         fixture.writeSources(withNote);
-        assertEquals(0, fixture.run("package").exitCode());
-        assertTrue(fixture.jarContains("fx/OrderRefs$Note.class"));
-        assertTrue(fixture.localExports().contains("fx.OrderRefs.Note"));
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        assertTrue(fixture.jarContains(new ResourceName("fx/OrderRefs$Note.class")));
+        assertTrue(fixture.localExports().contains(new ClassName("fx.OrderRefs.Note")));
 
         fixture.writeSources(MavenFixture.domainSources());
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertFalse(fixture.jarContains("fx/OrderRefs$Note.class"));
-        assertTrue(fixture.jarContains("fx/OrderRefs$Id.class"));
-        assertTrue(fixture.jarContains("fx/OrderRefs$Status.class"));
-        assertFalse(fixture.localExports().contains("fx.OrderRefs.Note"));
+        assertFalse(fixture.jarContains(new ResourceName("fx/OrderRefs$Note.class")));
+        assertTrue(fixture.jarContains(new ResourceName("fx/OrderRefs$Id.class")));
+        assertTrue(fixture.jarContains(new ResourceName("fx/OrderRefs$Status.class")));
+        assertFalse(fixture.localExports().contains(new ClassName("fx.OrderRefs.Note")));
     }
 
     /**
@@ -222,14 +229,15 @@ class MavenPluginIntegrationTest {
     @Test
     void failedGenerationLeavesThePreviousCycleAsItWas() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        Path manifest = fixture.projectDirectory().resolve("target/graphmaquina/main/annotation-manifest.json");
-        Path jar = fixture.projectDirectory().resolve("target/fixture-1.0.0.jar");
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        Path manifest = fixture.projectDirectory().resolve(
+                GenerationFile.ANNOTATION_MANIFEST.in(SourceSet.MAIN));
+        Path jar = fixture.projectDirectory().resolve(FixtureProject.BASIC.jar());
         byte[] manifestBefore = Files.readAllBytes(manifest);
         byte[] jarBefore = Files.readAllBytes(jar);
-        Map<String, String> confused = MavenFixture.domainSources();
-        confused.put("fx.Confused", """
+        Map<ClassName, String> confused = MavenFixture.domainSources();
+        confused.put(new ClassName("fx.Confused"), """
                 package fx;
 
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -249,7 +257,7 @@ class MavenPluginIntegrationTest {
                 """);
         fixture.writeSources(confused);
 
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertNotEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains("[" + DiagnosticCode.SG604 + "]"), result.output());
@@ -266,27 +274,17 @@ class MavenPluginIntegrationTest {
     @Test
     void failedCompilationLeavesAPendingInventoryAndNoStaleIndex() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
         assertTrue(fixture.exists(MAIN_EXPORTS));
-        Path jar = fixture.projectDirectory().resolve("target/fixture-1.0.0.jar");
+        Path jar = fixture.projectDirectory().resolve(FixtureProject.BASIC.jar());
         byte[] jarBefore = Files.readAllBytes(jar);
-        Map<String, String> broken = MavenFixture.domainSources();
-        broken.put("fx.Broken", """
-                package fx;
+        fixture.writeSources(MavenFixture.uncompilableSources());
 
-                /** A declaration javac refuses, so the compilation of this fixture fails. */
-                public final class Broken {
-
-                    private final int count = "not a number";
-                }
-                """);
-        fixture.writeSources(broken);
-
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertNotEquals(0, result.exitCode(), result.output());
-        assertTrue(fixture.exists("target/graphmaquina/main/owned-outputs.pending.json"));
-        assertFalse(fixture.inventoryIsSealed("main"));
+        assertTrue(fixture.exists(GenerationFile.PENDING_INVENTORY.in(SourceSet.MAIN)));
+        assertFalse(fixture.inventoryIsSealed(SourceSet.MAIN));
         assertFalse(fixture.exists(MAIN_EXPORTS));
         assertArrayEquals(jarBefore, Files.readAllBytes(jar));
     }
@@ -298,23 +296,21 @@ class MavenPluginIntegrationTest {
     @Test
     void testSourceSetKeepsItsOwnManifestAndIndex() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("compile").exitCode());
-        List<String> main = fixture.localExportsOf(MAIN_EXPORTS);
-        for (Map.Entry<String, String> source : testDomain().entrySet()) {
-            fixture.writeTestSource(source.getKey(), source.getValue());
-        }
+        assertEquals(0, fixture.run(MavenPhase.COMPILE).exitCode());
+        List<ClassName> main = fixture.localExportsOf(MAIN_EXPORTS);
+        fixture.writeTestDomain();
 
-        MavenResult result = fixture.run("test-compile");
+        MavenResult result = fixture.run(MavenPhase.TEST_COMPILE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertTrue(fixture.exists("target/graphmaquina/test/annotation-manifest.json"));
-        assertTrue(fixture.inventoryIsSealed("test"));
-        assertEquals("fx.build:fixture:test", fixture.requestValue("test", "compilationId"));
-        assertTrue(fixture.exists("target/test-classes/fxt/TicketsGraph.class"));
-        assertEquals(List.of("fxt.Tickets", "fxt.TicketActionsRefs.Resolve", "fxt.TicketRefs.Id",
+        assertTrue(fixture.exists(GenerationFile.ANNOTATION_MANIFEST.in(SourceSet.TEST)));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.TEST));
+        assertEquals("fx.build:fixture:test", fixture.requestValue(SourceSet.TEST, RequestMember.COMPILATION_ID));
+        assertTrue(fixture.exists(Path.of("target/test-classes/fxt/TicketsGraph.class")));
+        assertEquals(classes("fxt.Tickets", "fxt.TicketActionsRefs.Resolve", "fxt.TicketRefs.Id",
                 "fxt.TicketRefs.Status"), fixture.localExportsOf(TEST_EXPORTS));
         assertEquals(main, fixture.localExportsOf(MAIN_EXPORTS));
-        assertTrue(main.contains("fx.Orders"));
+        assertTrue(main.contains(SharedDomain.ORDERS));
     }
 
     /**
@@ -325,9 +321,9 @@ class MavenPluginIntegrationTest {
     @Test
     void consumerCompilesAgainstAProducerJarWithoutSources() throws IOException {
         MavenFixture producer = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, producer.run("install").exitCode());
+        assertEquals(0, producer.run(MavenPhase.INSTALL).exitCode());
         MavenFixture consumer = MavenFixture.consumer(tempDirectory, fixtureRepository);
-        consumer.writeSources(Map.of("cx.Reviews", """
+        consumer.writeSources(Map.of(REVIEWS, """
                 package cx;
 
                 import fx.ActionsRefs;
@@ -356,17 +352,17 @@ class MavenPluginIntegrationTest {
                 }
                 """));
 
-        MavenResult result = consumer.run("package");
+        MavenResult result = consumer.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertTrue(consumer.inventoryIsSealed("main"));
-        assertEquals(List.of("cx.Reviews"), consumer.localExports());
-        assertTrue(consumer.jarContains("cx/ReviewsGraph.class"));
-        assertTrue(consumer.jarContains("cx/ReviewsRuntime.class"));
+        assertTrue(consumer.inventoryIsSealed(SourceSet.MAIN));
+        assertEquals(List.of(REVIEWS), consumer.localExports());
+        assertTrue(consumer.jarContains(new ResourceName("cx/ReviewsGraph.class")));
+        assertTrue(consumer.jarContains(new ResourceName("cx/ReviewsRuntime.class")));
         assertFalse(consumer.jarContainsGraphCompilationCarrier());
         // The downstream machine identifies its edges with the producer's own enum.
-        assertEquals(List.of("fx.Transition.APPROVE"), producer.transitionsOf("fx.Orders"));
-        assertEquals(List.of("fx.Transition.APPROVE"), consumer.transitionsOf("cx.Reviews"));
+        assertEquals(List.of("fx.Transition.APPROVE"), producer.transitionsOf(SharedDomain.ORDERS));
+        assertEquals(List.of("fx.Transition.APPROVE"), consumer.transitionsOf(REVIEWS));
     }
 
     /**
@@ -376,16 +372,16 @@ class MavenPluginIntegrationTest {
     @Test
     void sourceOnlyGenerationLeavesCompiledOutputUsable() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
-        Path compiled = fixture.projectDirectory().resolve("target/classes/fx/OrdersGraph.class");
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        Path compiled = fixture.projectDirectory().resolve(SharedDomain.COMPILED_ORDERS_GRAPH);
         FileTime before = Files.getLastModifiedTime(compiled);
 
-        MavenResult result = fixture.run("generate-sources");
+        MavenResult result = fixture.run(MavenPhase.GENERATE_SOURCES);
 
         assertEquals(0, result.exitCode(), result.output());
         assertFalse(result.output().contains("sg-prepare"), result.output());
         assertTrue(fixture.exists(MAIN_EXPORTS));
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
         assertEquals(before, Files.getLastModifiedTime(compiled));
     }
 
@@ -397,10 +393,10 @@ class MavenPluginIntegrationTest {
     @Test
     void completionWithoutACompilationIsANoOp() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
 
-        MavenResult result = fixture.run(goalPrefix() + "complete");
+        MavenResult result = fixture.run(StateGraphGoal.COMPLETE.byCoordinates());
 
         assertEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains("StateGraph completes nothing for fx.build:fixture:main"),
@@ -416,15 +412,15 @@ class MavenPluginIntegrationTest {
     @Test
     void completionOfAPreparedButUnpublishedCompilationFails() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        String goal = goalPrefix();
 
-        MavenResult result = fixture.run(goal + "generate", goal + "prepare", goal + "complete");
+        MavenResult result = fixture.run(StateGraphGoal.GENERATE.byCoordinates(),
+                StateGraphGoal.PREPARE.byCoordinates(), StateGraphGoal.COMPLETE.byCoordinates());
 
         assertNotEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains("The StateGraph annotation processor did not run"),
                 result.output());
-        assertTrue(fixture.exists("target/graphmaquina/main/owned-outputs.pending.json"));
-        assertFalse(fixture.inventoryIsSealed("main"));
+        assertTrue(fixture.exists(GenerationFile.PENDING_INVENTORY.in(SourceSet.MAIN)));
+        assertFalse(fixture.inventoryIsSealed(SourceSet.MAIN));
         assertFalse(fixture.exists(MAIN_EXPORTS));
     }
 
@@ -436,11 +432,10 @@ class MavenPluginIntegrationTest {
     @Test
     void aPreparationThatFindsNoCarrierAsksForTheGenerationAgain() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        String goal = goalPrefix();
-        assertEquals(0, fixture.run(goal + "generate").exitCode());
+        assertEquals(0, fixture.run(StateGraphGoal.GENERATE.byCoordinates()).exitCode());
         Files.delete(fixture.carrierSource());
 
-        MavenResult result = fixture.run(goal + "prepare");
+        MavenResult result = fixture.run(StateGraphGoal.PREPARE.byCoordinates());
 
         assertNotEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains("there is no compilation carrier of fx.build:fixture:main under "),
@@ -458,15 +453,15 @@ class MavenPluginIntegrationTest {
     @Test
     void preparationDatesTheCarrierPastTheNewestPreviousOutput() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
         String before = Files.readString(fixture.carrierSource(), StandardCharsets.UTF_8);
-        Path classes = fixture.projectDirectory().resolve("target/classes");
+        Path classes = fixture.classes();
         FileTime future = FileTime.fromMillis(System.currentTimeMillis() + 3_600_000L);
         for (Path file : filesUnder(classes)) {
             Files.setLastModifiedTime(file, future);
         }
 
-        MavenResult result = fixture.run("process-sources");
+        MavenResult result = fixture.run(MavenPhase.PROCESS_SOURCES);
 
         assertEquals(0, result.exitCode(), result.output());
         Path carrier = fixture.carrierSource();
@@ -486,9 +481,9 @@ class MavenPluginIntegrationTest {
      */
     @Test
     void theDescriptorRequiresJava21() throws IOException {
-        Element descriptor = descriptorOf(newest(fixtureRepository.resolve(MODULE), ".jar"));
+        Element descriptor = descriptorOf(newest(fixtureRepository.resolve(MODULE), Published.JAR));
 
-        assertEquals("21", text(descriptor, "requiredJavaVersion"));
+        assertEquals("21", text(descriptor, Tag.REQUIRED_JAVA_VERSION));
     }
 
     /**
@@ -498,10 +493,10 @@ class MavenPluginIntegrationTest {
     @Test
     void theGoalsTheOrderIsCheckedForAreBoundAsTheDescriptorBindsThem() throws IOException {
         Map<String, String> bound = new HashMap<>();
-        for (Element mojo : children(child(descriptorOf(newest(fixtureRepository.resolve(MODULE), ".jar")), "mojos"),
-                "mojo")) {
-            children(mojo, "phase").forEach((Element phase) ->
-                    bound.put(text(mojo, "goal"), phase.getTextContent().strip()));
+        Element descriptor = descriptorOf(newest(fixtureRepository.resolve(MODULE), Published.JAR));
+        for (Element mojo : children(child(descriptor, Tag.MOJOS), Tag.MOJO)) {
+            children(mojo, Tag.PHASE).forEach((Element phase) ->
+                    bound.put(text(mojo, Tag.GOAL), phase.getTextContent().strip()));
         }
         List<PluginGoal> own = Stream.of(PluginGoal.values())
                 .filter((PluginGoal goal) -> goal.plugin().equals(Coordinates.STATEGRAPH_PLUGIN)).toList();
@@ -516,13 +511,13 @@ class MavenPluginIntegrationTest {
     @Test
     void publishedArtifactIsAMavenPluginThatCarriesOnlyTheGenerator() throws IOException {
         Path module = fixtureRepository.resolve(MODULE);
-        Element pom = parse(newest(module, ".pom"));
-        assertEquals("maven-plugin", text(pom, "packaging"));
+        Element pom = parse(newest(module, Published.POM));
+        assertEquals("maven-plugin", text(pom, Tag.PACKAGING));
 
-        Element descriptor = descriptorOf(newest(module, ".jar"));
-        assertEquals(text(pom, "groupId"), text(descriptor, "groupId"));
-        assertEquals(text(pom, "artifactId"), text(descriptor, "artifactId"));
-        assertEquals(text(pom, "version"), text(descriptor, "version"));
+        Element descriptor = descriptorOf(newest(module, Published.JAR));
+        assertEquals(text(pom, Tag.GROUP_ID), text(descriptor, Tag.GROUP_ID));
+        assertEquals(text(pom, Tag.ARTIFACT_ID), text(descriptor, Tag.ARTIFACT_ID));
+        assertEquals(text(pom, Tag.VERSION), text(descriptor, Tag.VERSION));
         assertEquals(List.of("generate", "prepare", "complete", "generate-test", "prepare-test",
                 "complete-test", "export-dot", "list-exports", "export-dot-test"), goals(descriptor));
 
@@ -542,8 +537,8 @@ class MavenPluginIntegrationTest {
     @Test
     void definitionDefaultHookSurvivesConsumerBuildAndIsRemovedOnEdit() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        Map<String, String> sources = MavenFixture.domainSources();
-        sources.put("fx.Persistence", """
+        Map<ClassName, String> sources = MavenFixture.domainSources();
+        sources.put(new ClassName("fx.Persistence"), """
                 package fx;
 
                 public final class Persistence {
@@ -552,17 +547,17 @@ class MavenPluginIntegrationTest {
                     public static void save(Order order) { }
                 }
                 """);
-        String original = sources.get("fx.Orders");
-        sources.put("fx.Orders", original.replace("id = OrderRefs.Id.class)",
+        String original = sources.get(SharedDomain.ORDERS);
+        sources.put(SharedDomain.ORDERS, original.replace("id = OrderRefs.Id.class)",
                 "id = OrderRefs.Id.class, afterCommit = PersistenceRefs.Save.class)"));
         fixture.writeSources(sources);
-        MavenResult first = fixture.run("package");
+        MavenResult first = fixture.run(MavenPhase.PACKAGE);
         assertEquals(0, first.exitCode(), first.output());
         Path runtime = fixture.projectDirectory().resolve("target/generated-sources/annotations/fx/OrdersRuntime.java");
-        assertTrue(Files.readString(runtime).contains(".afterCommit(\"save\""));
-        sources.put("fx.Orders", original);
+        assertTrue(Files.readString(runtime).contains(".afterCommit(new HookName(\"save\")"));
+        sources.put(SharedDomain.ORDERS, original);
         fixture.writeSources(sources);
-        MavenResult second = fixture.run("package");
+        MavenResult second = fixture.run(MavenPhase.PACKAGE);
         assertEquals(0, second.exitCode(), second.output());
         assertFalse(Files.readString(runtime).contains(".afterCommit("));
     }
@@ -577,21 +572,21 @@ class MavenPluginIntegrationTest {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
         fixture.writeSources(MavenFixture.recoverySources());
 
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertTrue(fixture.jarContains("fxr/TicketsGraph$Recovery.class"), result.output());
+        assertTrue(fixture.jarContains(new ResourceName("fxr/TicketsGraph$Recovery.class")), result.output());
         String companion = Files.readString(fixture.projectDirectory()
                 .resolve("target/generated-sources/annotations/fxr/TicketsRuntime.java"), StandardCharsets.UTF_8);
         assertTrue(companion.contains(".recover(fxr.PublicationFailures.Unavailable.class,"
                 + " TicketChange.SCHEDULE_RETRY, fxr.ServiceUnavailableException.class)"), companion);
         assertTrue(companion.contains(".recover(fxr.PublicationFailures.Rejected.class,"
                 + " TicketChange.RECORD_REJECTION, fxr.ProviderRejectedException.class)"), companion);
-        String output = fixture.runMain("fxr.Publications");
+        String output = fixture.runMain(MavenFixture.PUBLICATIONS);
         assertEquals(List.of(
-                "ROUTED unavailable SCHEDULE_RETRY RETRY_PENDING kind=Unavailable cause=none",
-                "ROUTED rejected RECORD_REJECTION REJECTED_BY_PROVIDER kind=Rejected cause=ProviderRejectedException",
-                "ROUTED invalid MARK_INTEGRATION_FAILED INTEGRATION_FAILED kind=none cause=InvalidResponseException"),
+                "ROUTED UNAVAILABLE SCHEDULE_RETRY RETRY_PENDING kind=Unavailable cause=none",
+                "ROUTED REJECTED RECORD_REJECTION REJECTED_BY_PROVIDER kind=Rejected cause=ProviderRejectedException",
+                "ROUTED INVALID MARK_INTEGRATION_FAILED INTEGRATION_FAILED kind=none cause=InvalidResponseException"),
                 output.lines().filter((String line) -> line.startsWith("ROUTED ")).toList(), output);
     }
 
@@ -608,13 +603,13 @@ class MavenPluginIntegrationTest {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
         fixture.writeSources(MavenFixture.submachineSources());
 
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertTrue(fixture.jarContains("fxs/BookingsPayments$Submachine.class"), result.output());
-        assertTrue(fixture.jarContains("fxs/BookingsPayments$Exit.class"), result.output());
-        assertTrue(fixture.jarContains("fxs/LedgerRefs$DepositOf.class"), result.output());
-        assertEquals(List.of("fxs.Bookings", "fxs.Payments", "fxs.BookingRefs.Balance", "fxs.BookingRefs.Deposit",
+        assertTrue(fixture.jarContains(new ResourceName("fxs/BookingsPayments$Submachine.class")), result.output());
+        assertTrue(fixture.jarContains(new ResourceName("fxs/BookingsPayments$Exit.class")), result.output());
+        assertTrue(fixture.jarContains(new ResourceName("fxs/LedgerRefs$DepositOf.class")), result.output());
+        assertEquals(classes("fxs.Bookings", "fxs.Payments", "fxs.BookingRefs.Balance", "fxs.BookingRefs.Deposit",
                 "fxs.BookingRefs.Id", "fxs.BookingRefs.Status", "fxs.LedgerRefs.BalanceOf", "fxs.LedgerRefs.DepositOf",
                 "fxs.PaymentRefs.Id", "fxs.PaymentRefs.Status"), fixture.localExports());
         Path generated = fixture.projectDirectory().resolve("target/generated-sources/annotations");
@@ -631,7 +626,7 @@ class MavenPluginIntegrationTest {
         assertTrue(set.contains("StateMachines.from(BookingsRuntime.graph(paymentsGraph, ledger))"), set);
         assertTrue(set.contains("StateMachines.from(paymentsGraph)"), set);
         assertEquals(1, set.split("PaymentsRuntime\\.graph\\(", -1).length - 1, set);
-        String output = fixture.runMain("fxs.Bookkeeping");
+        String output = fixture.runMain(MavenFixture.BOOKKEEPING_PROGRAM);
         assertEquals(List.of(
                 "BILLING book APPLIED REQUESTED-BOOK->DEPOSIT start DEPOSIT:deposit:PENDING",
                 "BILLING deposit APPLIED PENDING-CAPTURE->CAPTURED DEPOSIT-DEPOSIT_PAID->BALANCE"
@@ -646,10 +641,10 @@ class MavenPluginIntegrationTest {
     @Test
     void interruptedPublicationProgramDoesNotLeaveItsChildRunning() throws Exception {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        Map<String, String> sources = MavenFixture.recoverySources();
-        sources.put("fxr.WaitingPublications", WAITING_PUBLICATIONS);
+        Map<ClassName, String> sources = MavenFixture.recoverySources();
+        sources.put(WAITING_PUBLICATIONS, WAITING_SOURCE);
         fixture.writeSources(sources);
-        MavenResult build = fixture.run("package");
+        MavenResult build = fixture.run(MavenPhase.PACKAGE);
         assertEquals(0, build.exitCode(), build.output());
 
         assertTimeoutPreemptively(Duration.ofSeconds(90), () -> assertInterruptedRunnerReapsItsChild(fixture));
@@ -666,10 +661,10 @@ class MavenPluginIntegrationTest {
     }
 
     /** The domain with the action and the facade renamed, so the previous names must be retired. */
-    private static Map<String, String> renamed() {
-        Map<String, String> sources = MavenFixture.domainSources();
-        sources.remove("fx.Orders");
-        sources.put("fx.Actions", """
+    private static Map<ClassName, String> renamed() {
+        Map<ClassName, String> sources = MavenFixture.domainSources();
+        sources.remove(SharedDomain.ORDERS);
+        sources.put(SharedDomain.ACTIONS, """
                 package fx;
 
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -685,7 +680,8 @@ class MavenPluginIntegrationTest {
                     }
                 }
                 """);
-        sources.put("fx.Requests", MavenFixture.orders("Requests", "Accept", "accept"));
+        ClassName requests = new ClassName("fx.Requests");
+        sources.put(requests, MavenFixture.orders(requests, new ActionName("accept")));
         return sources;
     }
 
@@ -752,15 +748,15 @@ class MavenPluginIntegrationTest {
     private static void assertNoTranscriptLeft(Path directory) throws IOException {
         try (Stream<Path> entries = Files.list(directory)) {
             assertFalse(entries.anyMatch((Path path) -> path.getFileName().toString()
-                    .startsWith("publications-")), "the runner left its transcript behind");
+                    .startsWith(MavenFixture.TRANSCRIPT_PREFIX)), "the runner left its transcript behind");
         }
     }
 
     /** The goals the descriptor declares, in the order it declares them. */
     private static List<String> goals(Element descriptor) {
         List<String> goals = new ArrayList<>();
-        for (Element mojo : children(child(descriptor, "mojos"), "mojo")) {
-            goals.add(text(mojo, "goal"));
+        for (Element mojo : children(child(descriptor, Tag.MOJOS), Tag.MOJO)) {
+            goals.add(text(mojo, Tag.GOAL));
         }
         return goals;
     }
@@ -768,9 +764,9 @@ class MavenPluginIntegrationTest {
     /** The distinct component roles the mojos of the descriptor require, in the order they first appear. */
     private static List<String> requirements(Element descriptor) {
         List<String> roles = new ArrayList<>();
-        for (Element mojo : children(child(descriptor, "mojos"), "mojo")) {
-            for (Element requirement : children(child(mojo, "requirements"), "requirement")) {
-                String role = text(requirement, "role");
+        for (Element mojo : children(child(descriptor, Tag.MOJOS), Tag.MOJO)) {
+            for (Element requirement : children(child(mojo, Tag.REQUIREMENTS), Tag.REQUIREMENT)) {
+                String role = text(requirement, Tag.ROLE);
                 if (!roles.contains(role)) {
                     roles.add(role);
                 }
@@ -782,9 +778,9 @@ class MavenPluginIntegrationTest {
     /** The dependencies of the published POM, as {@code groupId:artifactId:scope}. */
     private static List<String> scopedDependencies(Element pom) {
         List<String> dependencies = new ArrayList<>();
-        for (Element dependency : children(child(pom, "dependencies"), "dependency")) {
-            dependencies.add(text(dependency, "groupId") + ':' + text(dependency, "artifactId")
-                    + ':' + text(dependency, "scope"));
+        for (Element dependency : children(child(pom, Tag.DEPENDENCIES), Tag.DEPENDENCY)) {
+            dependencies.add(text(dependency, Tag.GROUP_ID) + ':' + text(dependency, Tag.ARTIFACT_ID)
+                    + ':' + text(dependency, Tag.SCOPE));
         }
         return dependencies;
     }
@@ -792,9 +788,9 @@ class MavenPluginIntegrationTest {
     /** The dependencies the descriptor names, as {@code groupId:artifactId:version}. */
     private static List<String> dependencies(Element descriptor) {
         List<String> dependencies = new ArrayList<>();
-        for (Element dependency : children(child(descriptor, "dependencies"), "dependency")) {
-            dependencies.add(text(dependency, "groupId") + ':' + text(dependency, "artifactId")
-                    + ':' + text(dependency, "version"));
+        for (Element dependency : children(child(descriptor, Tag.DEPENDENCIES), Tag.DEPENDENCY)) {
+            dependencies.add(text(dependency, Tag.GROUP_ID) + ':' + text(dependency, Tag.ARTIFACT_ID)
+                    + ':' + text(dependency, Tag.VERSION));
         }
         return dependencies;
     }
@@ -802,28 +798,24 @@ class MavenPluginIntegrationTest {
     /** The descriptor packaged inside {@code jar}, which is what Maven reads to find a goal. */
     private static Element descriptorOf(Path jar) throws IOException {
         try (ZipFile archive = new ZipFile(jar.toFile(), StandardCharsets.UTF_8)) {
-            ZipEntry entry = archive.getEntry(DESCRIPTOR);
-            if (entry == null) {
-                throw new IllegalStateException("the published jar " + jar.getFileName() + " carries no "
-                        + DESCRIPTOR);
-            }
+            ZipEntry entry = MavenFixture.entryOf(archive, DESCRIPTOR);
             try (InputStream stream = archive.getInputStream(entry)) {
                 return read(builder -> builder.parse(stream), jar + "!/" + DESCRIPTOR);
             }
         }
     }
 
-    /** The newest published file of {@code module} whose name ends with {@code suffix}. */
-    private static Path newest(Path module, String suffix) throws IOException {
+    /** The newest file {@code kind} names among those published to {@code module}. */
+    private static Path newest(Path module, Published kind) throws IOException {
         if (!Files.isDirectory(module)) {
             throw new IllegalStateException("the plugin was not published to " + module + "; run"
                     + " ./gradlew :graphmaquina-maven-plugin:publishMavenPublicationToAdapterTestsRepository");
         }
         try (Stream<Path> files = Files.list(module)) {
             // Snapshot file names carry the publication timestamp, so their order is chronological.
-            return files.filter(file -> file.getFileName().toString().endsWith(suffix))
+            return files.filter(file -> file.getFileName().toString().endsWith(kind.toString()))
                     .max(Comparator.comparing(file -> file.getFileName().toString()))
-                    .orElseThrow(() -> new IllegalStateException("no " + suffix + " was published to " + module));
+                    .orElseThrow(() -> new IllegalStateException("no " + kind + " was published to " + module));
         }
     }
 
@@ -841,8 +833,8 @@ class MavenPluginIntegrationTest {
         }
     }
 
-    /** The single child element of {@code parent} named {@code name}. */
-    private static Element child(Element parent, String name) {
+    /** The single child element of {@code parent} that is a {@code name}. */
+    private static Element child(Element parent, Tag name) {
         List<Element> children = children(parent, name);
         if (children.size() != 1) {
             throw new IllegalStateException(parent.getTagName() + " declares " + children.size() + " <" + name
@@ -851,21 +843,21 @@ class MavenPluginIntegrationTest {
         return children.get(0);
     }
 
-    /** Every child element of {@code parent} named {@code name}, in document order. */
-    private static List<Element> children(Element parent, String name) {
+    /** Every child element of {@code parent} that is a {@code name}, in document order. */
+    private static List<Element> children(Element parent, Tag name) {
         List<Element> children = new ArrayList<>();
         NodeList nodes = parent.getChildNodes();
         for (int index = 0; index < nodes.getLength(); index++) {
             Node node = nodes.item(index);
-            if (node instanceof Element element && element.getTagName().equals(name)) {
+            if (node instanceof Element element && element.getTagName().equals(name.toString())) {
                 children.add(element);
             }
         }
         return children;
     }
 
-    /** The text of the single child element of {@code parent} named {@code name}. */
-    private static String text(Element parent, String name) {
+    /** The text of the single child element of {@code parent} that is a {@code name}. */
+    private static String text(Element parent, Tag name) {
         return child(parent, name).getTextContent().strip();
     }
 
@@ -888,7 +880,7 @@ class MavenPluginIntegrationTest {
 
         private void run(MavenFixture fixture) {
             try {
-                fixture.runMain("fxr.WaitingPublications", (Process child) -> {
+                fixture.runMain(WAITING_PUBLICATIONS, (Process child) -> {
                     launched.set(child);
                     launchObserved.countDown();
                 });
@@ -935,6 +927,49 @@ class MavenPluginIntegrationTest {
                 }
             }
             thread.join(10_000);
+        }
+    }
+
+    /** The kinds of file read from the publication of the plugin, by what their names end with. */
+    @RequiredArgsConstructor
+    private enum Published {
+
+        JAR(MavenFixture.JAR_SUFFIX),
+        POM(".pom");
+
+        private final String suffix;
+
+        @Override
+        public String toString() {
+            return suffix;
+        }
+    }
+
+    /** The elements read from the descriptor of the plugin and from its published POM. */
+    @RequiredArgsConstructor
+    private enum Tag {
+
+        ARTIFACT_ID("artifactId"),
+        DEPENDENCIES("dependencies"),
+        DEPENDENCY("dependency"),
+        GOAL("goal"),
+        GROUP_ID("groupId"),
+        MOJO("mojo"),
+        MOJOS("mojos"),
+        PACKAGING("packaging"),
+        PHASE("phase"),
+        REQUIRED_JAVA_VERSION("requiredJavaVersion"),
+        REQUIREMENT("requirement"),
+        REQUIREMENTS("requirements"),
+        ROLE("role"),
+        SCOPE("scope"),
+        VERSION("version");
+
+        private final String spelling;
+
+        @Override
+        public String toString() {
+            return spelling;
         }
     }
 

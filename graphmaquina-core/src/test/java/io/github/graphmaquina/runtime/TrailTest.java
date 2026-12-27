@@ -3,7 +3,14 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
 import static io.github.graphmaquina.fixtures.Billing.RISKS;
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
+import static io.github.graphmaquina.fixtures.DocParts.ALWAYS;
+import static io.github.graphmaquina.fixtures.DocParts.ARCHIVE_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.COLLECT_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.PERSIST_HOOK;
+import static io.github.graphmaquina.fixtures.DocParts.READY_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.REVIEW_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -13,11 +20,16 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
+import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
+import static io.github.graphmaquina.fixtures.FlowSamples.SECOND_BATCH;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
+import static io.github.graphmaquina.fixtures.SharedTexts.REVIEWER_UNAVAILABLE;
 import static io.github.graphmaquina.fixtures.TrailFixtures.hopOf;
 import static io.github.graphmaquina.fixtures.TrailFixtures.recording;
+import static io.github.graphmaquina.runtime.GivenReasons.CARD_DECLINED;
+import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -31,7 +43,6 @@ import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.CommitContext;
 import io.github.graphmaquina.api.FailureKind;
 import io.github.graphmaquina.api.FlowEntry;
-import io.github.graphmaquina.api.FlowKey;
 import io.github.graphmaquina.api.FlowView;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardContext;
@@ -42,7 +53,6 @@ import io.github.graphmaquina.api.Reaction;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.error.WatchChainExceededException;
@@ -53,6 +63,7 @@ import io.github.graphmaquina.fixtures.Billing.BookingTransition;
 import io.github.graphmaquina.fixtures.Billing.Payment;
 import io.github.graphmaquina.fixtures.Billing.PaymentStatus;
 import io.github.graphmaquina.fixtures.Billing.PaymentTransition;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
@@ -88,8 +99,6 @@ import org.junit.jupiter.api.Test;
  */
 class TrailTest {
 
-    private static final FlowKey<String> BATCH = FlowKey.of("batch", String.class);
-
     /** A failure kind of the fixture, named by a returned failure. */
     record Declined() implements FailureKind { }
 
@@ -103,9 +112,9 @@ class TrailTest {
     @Test
     void aRecordingRootListsEveryHopAndStartAtItsMark() throws InterruptedException {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment balance = new Payment("p2", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment balance = new Payment(12, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
         TickingClock clock = new TickingClock();
         Outcome<Payment, PaymentStatus, PaymentTransition> outcome;
         try (MachineRegistry registry = MachineRegistry.builder().add(billing.bookingMachine())
@@ -141,15 +150,15 @@ class TrailTest {
     @Test
     void aRootThatDoesNotRecordRecordsNothingWhateverItsPeersDo() {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment balance = new Payment("p2", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
-        Payment written = new Payment("d2", PaymentStatus.AUTHORIZING);
-        new Booking("b2", BookingStatus.DEPOSIT).attachDeposit(written).attachBalance(new Payment("p3",
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment balance = new Payment(12, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
+        Payment written = new Payment(2, PaymentStatus.AUTHORIZING);
+        new Booking(2, BookingStatus.DEPOSIT).attachDeposit(written).attachBalance(new Payment(13,
                 PaymentStatus.AUTHORIZING));
         billing.paymentActions.behaviour = (TransitionContext<Payment, PaymentStatus, PaymentTransition> ctx) -> {
             if (ctx.entity() == written) {
-                ctx.flow().put(BATCH, "b-2");
+                ctx.flow().put(BATCH, SECOND_BATCH);
             }
             return ActionOutcome.ok();
         };
@@ -165,7 +174,7 @@ class TrailTest {
         assertEquals(BookingStatus.BALANCE, booking.status());
         assertEquals(2, quiet.records().size());
         assertSame(FlowView.empty(), quiet.flow());
-        assertEquals(Optional.of("b-2"), writing.flow().get(BATCH));
+        assertEquals(Optional.of(SECOND_BATCH), writing.flow().get(BATCH));
         assertEquals(List.of(), writing.flow().trail());
         assertEquals(0, clock.reads());
     }
@@ -178,7 +187,7 @@ class TrailTest {
     void anIgnoredReevaluationOfARecordingMachineHandsOutTheEmptyFlow() {
         TickingClock clock = new TickingClock();
         Outcome<Doc, DocStatus, DocTransition> ignored = recording(docs(UnaryOperator.identity()), clock).build()
-                .reevaluate(new Doc("1", DRAFT));
+                .reevaluate(new Doc(1, DRAFT));
         assertInstanceOf(Outcome.Ignored.class, ignored);
         assertSame(FlowView.empty(), ignored.flow());
         assertEquals(0, clock.reads());
@@ -191,17 +200,17 @@ class TrailTest {
      */
     @Test
     void theMarkOfAHopIsReadAfterItsGuardsAndBeforeItsAction() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         TickingClock clock = new TickingClock();
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard("Ready", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(READY_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(clock.reads());
                             seen.add(ctx.flow().trail());
                             return GuardResult.pass();
                         })
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(clock.reads());
                             seen.add(ctx.flow().trail());
                             return ActionOutcome.ok();
@@ -221,21 +230,21 @@ class TrailTest {
      */
     @Test
     void aFailureRouteLeavesItsRecoveryOnTheRecoveryHop() {
-        Doc returned = new Doc("1", DRAFT);
-        Doc thrown = new Doc("2", DRAFT);
-        IllegalStateException unavailable = new IllegalStateException("reviewer unavailable");
+        Doc returned = new Doc(1, DRAFT);
+        Doc thrown = new Doc(2, DRAFT);
+        IllegalStateException unavailable = new IllegalStateException(REVIEWER_UNAVAILABLE);
         TickingClock clock = new TickingClock();
         List<List<FlowEntry>> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == thrown) {
                                 throw unavailable;
                             }
-                            return ActionOutcome.failed(Declined.class, "no reviewer");
+                            return ActionOutcome.failed(Declined.class, NO_REVIEWER);
                         })
                         .failsOn(IllegalStateException.class).onFailure(DISCARD),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action("Archive",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(ctx.flow().trail());
                             return ActionOutcome.ok();
@@ -247,7 +256,7 @@ class TrailTest {
             routed = registry.of(DOCS).execute(thrown, SUBMIT);
         }
         Outcome.Failed<Doc, DocStatus, DocTransition> first = declined.asFailed().orElseThrow();
-        FlowEntry.Recovery kinded = new FlowEntry.Recovery(SUBMIT, "no reviewer", Optional.empty(),
+        FlowEntry.Recovery kinded = new FlowEntry.Recovery(SUBMIT, GivenReasons.NO_REVIEWER, Optional.empty(),
                 Optional.of(Declined.class));
         assertEquals(List.of(new FlowEntry.Hop(declined.records().get(0), Optional.of(kinded), TickingClock.at(2))),
                 declined.flow().trail());
@@ -270,11 +279,11 @@ class TrailTest {
      */
     @Test
     void aThrowableARecoveryRuleRoutesLeavesTheRulesKindOnTheRecoveryHop() {
-        Doc doc = new Doc("1", DRAFT);
-        IllegalArgumentException refused = new IllegalArgumentException("no reviewer");
+        Doc doc = new Doc(1, DRAFT);
+        IllegalArgumentException refused = new IllegalArgumentException(NO_REVIEWER);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw refused;
                         })
                         .recover(Declined.class, DISCARD, IllegalArgumentException.class));
@@ -298,9 +307,9 @@ class TrailTest {
     void aRecoveryHopWhoseSubmachineCannotStartKeepsItsRecovery() {
         Billing billing = new Billing();
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) ->
-                ActionOutcome.failed("card declined");
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED)
-                .attachBalance(new Payment("p1", PaymentStatus.AUTHORIZING));
+                ActionOutcome.failed(CARD_DECLINED);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED)
+                .attachBalance(new Payment(11, PaymentStatus.AUTHORIZING));
         TransitionAbortedException aborted;
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(billing.bookingMachine().clock(new TickingClock()).recordTrail())
@@ -312,7 +321,7 @@ class TrailTest {
         assertEquals(2, trail.size());
         FlowEntry.Hop hop = assertInstanceOf(FlowEntry.Hop.class, trail.get(0));
         assertEquals(BookingTransition.BOOK, hop.hop().transition());
-        assertEquals(Optional.of(new FlowEntry.Recovery(BookingTransition.PAY_IN_FULL, "card declined",
+        assertEquals(Optional.of(new FlowEntry.Recovery(BookingTransition.PAY_IN_FULL, "the card was declined",
                 Optional.empty(), Optional.empty())), hop.recovery());
         assertInstanceOf(FlowEntry.Failed.class, trail.get(1));
     }
@@ -324,21 +333,19 @@ class TrailTest {
      */
     @Test
     void eachReactionRecordsItsOwnTrail() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         TickingClock clock = new TickingClock();
-        GraphDefinition<Doc, DocStatus, DocTransition> pingPong = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED).allowsCycle(REVIEW)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+        GraphDefinition<Doc, DocStatus, DocTransition> pingPong = docStates().allowsCycle(REVIEW)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> Optional.of(moved))
-                    .when("always", (Doc owner, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(SUBMIT)
                     .endWatch()
                 .watch(REVIEW, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> Optional.of(moved))
-                    .when("always", (Doc owner, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(SEND_BACK)
                     .endWatch()
                 .build();
@@ -370,8 +377,8 @@ class TrailTest {
         TickingClock items = new TickingClock();
         List<Outcome<Item, ItemStatus, ItemTransition>> outcomes = new ArrayList<>();
         for (boolean orderRecords : List.of(true, false)) {
-            Order order = new Order("o1", OrderStatus.PAID);
-            Item item = new Item("i1", ItemStatus.PACKING, Optional.of(order));
+            Order order = new Order(1, OrderStatus.PAID);
+            Item item = new Item(1, ItemStatus.PACKING, Optional.of(order));
             order.add(item);
             StateMachines.Builder<Order, OrderStatus, OrderTransition> orderMachine = StateMachines.from(
                             OrderGraphs.order(
@@ -417,29 +424,30 @@ class TrailTest {
      */
     @Test
     void stepsAndHooksReadTheTrailSoFar() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
         TickingClock clock = new TickingClock();
         List<List<FlowEntry>> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(ctx.flow().trail());
                             return ActionOutcome.ok();
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .guard("Open", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(CallbackNames.OPEN, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(ctx.flow().trail());
                             return GuardResult.pass();
                         })
-                        .action("Collect", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(ctx.flow().trail());
                             ctx.cascade(DOCS, child, SUBMIT);
                             seen.add(ctx.flow().trail());
                             return ActionOutcome.ok();
                         })
-                        .afterCommitWith("Persist", (Doc committed, CommitContext<DocStatus, DocTransition> commit) ->
-                                seen.add(commit.flow().trail())));
+                        .afterCommitWith(PERSIST_HOOK,
+                                (Doc committed, CommitContext<DocStatus, DocTransition> commit) ->
+                                        seen.add(commit.flow().trail())));
         Outcome<Doc, DocStatus, DocTransition> outcome = recording(graph, clock).build().execute(parent, DISCARD);
         FlowEntry parentHop = new FlowEntry.Hop(outcome.records().get(0), Optional.empty(), TickingClock.at(1));
         FlowEntry childHop = new FlowEntry.Hop(outcome.records().get(1), Optional.empty(), TickingClock.at(2));
@@ -458,9 +466,9 @@ class TrailTest {
     @Test
     void everyHookReadsEveryHopAndStartTheCallCommitted() {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment balance = new Payment("p2", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment balance = new Payment(12, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
         List<List<FlowEntry>> read = new ArrayList<>();
         billing.onCommit = (CommitContext<?, ?> context) -> read.add(context.flow().trail());
         Outcome<Payment, PaymentStatus, PaymentTransition> outcome;
@@ -481,7 +489,7 @@ class TrailTest {
      */
     @Test
     void outcomesCompareTheirTrails() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(UnaryOperator.identity());
         StateMachine<Doc, DocStatus, DocTransition> fixed =
                 recording(graph, InstantSource.fixed(Instant.ofEpochSecond(7))).build();
@@ -503,7 +511,7 @@ class TrailTest {
     /** {@code recordTrail()} reads the system clock: the instant of each entry lies within the call. */
     @Test
     void recordTrailWithoutAClockReadsTheSystemClock() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(UnaryOperator.identity()))
                 .state(Doc::status, Doc::setStatus).recordTrail().build();
         Instant before = Instant.now();
@@ -519,7 +527,7 @@ class TrailTest {
         StateMachines.Builder<Doc, DocStatus, DocTransition> builder =
                 StateMachines.from(docs(UnaryOperator.identity())).state(Doc::status, Doc::setStatus);
         assertEquals("clock", assertThrows(NullPointerException.class, () -> builder.clock(null)).getMessage());
-        Outcome<Doc, DocStatus, DocTransition> outcome = builder.build().execute(new Doc("1", DRAFT), SUBMIT);
+        Outcome<Doc, DocStatus, DocTransition> outcome = builder.build().execute(new Doc(1, DRAFT), SUBMIT);
         assertSame(FlowView.empty(), outcome.flow());
     }
 
@@ -530,8 +538,8 @@ class TrailTest {
     @Test
     void aHopThatStartsAChildAndItsChildListsBothStarts() {
         Billing billing = Billing.withRiskCheck();
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED)
-                .attachDeposit(new Payment("d1", PaymentStatus.AUTHORIZING));
+        Booking booking = new Booking(1, BookingStatus.REQUESTED)
+                .attachDeposit(new Payment(1, PaymentStatus.AUTHORIZING));
         Outcome<Booking, BookingStatus, BookingTransition> outcome;
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(billing.bookingMachine().clock(new TickingClock()).recordTrail()).add(billing.paymentMachine())

@@ -4,6 +4,7 @@ import io.github.graphmaquina.api.Eligibility;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.RootView;
 import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.NonNull;
@@ -30,7 +31,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class EligibilityAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
-    private static final ViewContext CONTEXT = new ViewContext("eligibility");
+    private static final ViewContext CONTEXT = RootView.ELIGIBILITY.context();
 
     private final Eligibility<E, S, T> actual;
 

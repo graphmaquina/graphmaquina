@@ -1,5 +1,8 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocParts.PUBLISH_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -8,6 +11,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.ThrownNames.withCause;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.api.ActionOutcome;
@@ -17,7 +21,6 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
@@ -79,11 +82,9 @@ class HugeTimeoutTest {
     private static GraphDefinition<Doc, DocStatus, DocTransition> docs(
             TransitionAction<Doc, DocStatus, DocTransition> submit,
             AsyncTransitionAction<Doc, DocStatus, DocTransition> publish, Optional<Duration> timeout) {
-        TransitionBuilder<Doc, DocStatus, DocTransition> publishing = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
-                .transition(SUBMIT, DRAFT, REVIEW).action("Submit", submit).endTransition()
-                .transition(PUBLISH, REVIEW, PUBLISHED).asyncAction("Publish", publish);
+        TransitionBuilder<Doc, DocStatus, DocTransition> publishing = docStates()
+                .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION, submit).endTransition()
+                .transition(PUBLISH, REVIEW, PUBLISHED).asyncAction(PUBLISH_ACTION, publish);
         if (timeout.isPresent()) {
             publishing = publishing.timeout(timeout.get());
         }
@@ -120,8 +121,7 @@ class HugeTimeoutTest {
             try {
                 how = call.get().status().name();
             } catch (RuntimeException e) {
-                how = e.getClass().getSimpleName()
-                        + (e.getCause() == null ? "" : " caused by " + e.getCause().getClass().getSimpleName());
+                how = withCause(e);
             }
             return new End(how, (System.nanoTime() - start) / 1_000_000L);
         }).get();
@@ -140,11 +140,11 @@ class HugeTimeoutTest {
                     (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> soon(), Optional.empty()), huge);
             StateMachine<Doc, DocStatus, DocTransition> other =
                     machine(docs(OK, DONE, Optional.empty()), Duration.ofSeconds(5));
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             try (ExecutorService thread = Executors.newSingleThreadExecutor()) {
                 ends.add(huge + ": " + end(thread, () -> forever.execute(doc, SUBMIT)).how() + ", "
                         + end(thread, () -> forever.execute(doc, PUBLISH)).within(150, 3_000) + ", "
-                        + end(thread, () -> other.execute(new Doc("2", DRAFT), SUBMIT)).how());
+                        + end(thread, () -> other.execute(new Doc(2, DRAFT), SUBMIT)).how());
             }
             expected.add(huge + ": APPLIED, APPLIED, APPLIED");
         }
@@ -159,7 +159,7 @@ class HugeTimeoutTest {
         for (Duration huge : HUGE) {
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(docs(OK,
                     (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> soon(), Optional.of(huge)), huge);
-            Doc doc = new Doc("1", REVIEW);
+            Doc doc = new Doc(1, REVIEW);
             try (ExecutorService thread = Executors.newSingleThreadExecutor()) {
                 ends.add(huge + ": " + end(thread, () -> machine.execute(doc, PUBLISH)).within(150, 3_000) + ", "
                         + doc.status());
@@ -185,7 +185,7 @@ class HugeTimeoutTest {
                         started.incrementAndGet();
                         return late();
                     }, Optional.of(huge)), Duration.ofMillis(300));
-            Doc doc = new Doc("1", REVIEW);
+            Doc doc = new Doc(1, REVIEW);
             try (ExecutorService thread = Executors.newSingleThreadExecutor()) {
                 ends.add(huge + ": " + end(thread, () -> machine.execute(doc, PUBLISH)).within(250, 3_000)
                         + ", started " + started.get() + ", " + doc.status());
@@ -205,7 +205,7 @@ class HugeTimeoutTest {
                     (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> late(),
                     Optional.of(Duration.ofMillis(200))),
                     huge);
-            Doc doc = new Doc("1", REVIEW);
+            Doc doc = new Doc(1, REVIEW);
             try (ExecutorService thread = Executors.newSingleThreadExecutor()) {
                 ends.add(huge + ": " + end(thread, () -> machine.execute(doc, PUBLISH)).within(150, 3_000) + ", "
                         + doc.status());
@@ -221,7 +221,7 @@ class HugeTimeoutTest {
         List<String> ends = new ArrayList<>();
         List<String> expected = new ArrayList<>();
         for (Duration huge : HUGE) {
-            Doc peer = new Doc("2", REVIEW);
+            Doc peer = new Doc(2, REVIEW);
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(docs(
                     (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ctx.cascade(DOCS, peer, PUBLISH);
@@ -229,7 +229,7 @@ class HugeTimeoutTest {
                     },
                     (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> late(), Optional.of(huge)),
                     Duration.ofMillis(300));
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             try (ExecutorService thread = Executors.newSingleThreadExecutor()) {
                 ends.add(huge + ": " + end(thread, () -> machine.execute(doc, SUBMIT)).within(250, 3_000) + ", "
                         + doc.status() + ", " + peer.status());

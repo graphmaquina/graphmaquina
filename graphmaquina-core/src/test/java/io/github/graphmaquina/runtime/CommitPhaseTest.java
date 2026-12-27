@@ -1,5 +1,6 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -17,7 +18,6 @@ import io.github.graphmaquina.api.CallRequest;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.api.StatesWritten;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
@@ -36,10 +36,7 @@ class CommitPhaseTest {
 
     /** DRAFT -SUBMIT-> REVIEW -PUBLISH-> PUBLISHED -ARCHIVE-> ARCHIVED, with DRAFT -ARCHIVE-> ARCHIVED too. */
     private static GraphDefinition<Doc, DocStatus, DocTransition> graph() {
-        return StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(ARCHIVE, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -49,7 +46,7 @@ class CommitPhaseTest {
 
     @Test
     void onceItsLastSetterReturnedTheCallReportsEveryStateWritten() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         List<Transaction> running = new ArrayList<>();
         List<CallFailure> inTheSetter = new ArrayList<>();
         OutOfMemoryError during = new OutOfMemoryError("while the setter runs");

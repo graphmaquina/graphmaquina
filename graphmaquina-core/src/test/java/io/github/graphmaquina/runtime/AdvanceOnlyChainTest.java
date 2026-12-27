@@ -18,6 +18,7 @@ import static io.github.graphmaquina.fixtures.AccountTransition.SET_PASSWORD;
 import static io.github.graphmaquina.fixtures.AccountTransition.TOUCH;
 import static io.github.graphmaquina.fixtures.Keys.ACCOUNTS;
 import static io.github.graphmaquina.fixtures.StepTexts.described;
+import static io.github.graphmaquina.runtime.GivenReasons.ADDRESS_UNVERIFIABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -45,11 +46,13 @@ import io.github.graphmaquina.fixtures.AccountGraphs.AddressVerifier;
 import io.github.graphmaquina.fixtures.AccountStatus;
 import io.github.graphmaquina.fixtures.AccountTransition;
 import io.github.graphmaquina.graph.DirectedGraph;
+import io.github.graphmaquina.name.ActionName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -94,8 +97,9 @@ class AdvanceOnlyChainTest {
         private ReviewStatus review = ReviewStatus.PENDING;
         private final List<Account> accounts = new ArrayList<>();
 
-        Desk(String id, Account... accounts) {
-            this.id = id;
+        /** Identified by its number, which the id writes after {@code d}. */
+        Desk(int number, Account... accounts) {
+            this.id = "d" + number;
             this.accounts.addAll(List.of(accounts));
         }
 
@@ -129,13 +133,13 @@ class AdvanceOnlyChainTest {
                 .statePolicy(DeskStatus.OPEN, "a desk invites")
                 .statePolicy(DeskStatus.INVITED, "an invited desk settles")
                 .transition(DeskMove.INVITE, DeskStatus.OPEN, DeskStatus.INVITED)
-                    .action("invite", (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> {
+                    .action(new ActionName("invite"), (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> {
                         onInvite.accept(ctx);
                         return ActionOutcome.ok();
                     });
         return (automaticInvite ? invite.automatic() : invite).endTransition()
                 .transition(DeskMove.SETTLE, DeskStatus.INVITED, DeskStatus.SETTLED).automatic()
-                    .action("settle", (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> {
+                    .action(new ActionName("settle"), (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> {
                         onSettle.accept(ctx);
                         return ActionOutcome.ok();
                     }).endTransition()
@@ -170,7 +174,7 @@ class AdvanceOnlyChainTest {
 
     /** An account in {@code status} whose info and address are complete, so each automatic edge it meets passes. */
     private static Account account(AccountStatus status) {
-        Account account = new Account("a1", status);
+        Account account = new Account(1, status);
         account.setInfoComplete(true);
         account.setAddressComplete(true);
         return account;
@@ -218,7 +222,7 @@ class AdvanceOnlyChainTest {
     @Test
     void aCascadedPeerOfAnOnAdvanceMachineDoesNotChain() {
         Account account = account(NEW);
-        Desk desk = new Desk("d1");
+        Desk desk = new Desk(1);
         onInvite = (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> ctx.cascade(ACCOUNTS, account, SET_PASSWORD);
         try (MachineRegistry registry = registry(desks(AutomaticChain.AFTER_COMMIT),
                 onboardingOnAdvance(new AddressVerifier()))) {
@@ -237,7 +241,7 @@ class AdvanceOnlyChainTest {
     @Test
     void anAfterCommitMachineInTheSameRegistryStillChains() {
         Account account = account(NEW);
-        Desk desk = new Desk("d1");
+        Desk desk = new Desk(1);
         onInvite = (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> ctx.cascade(ACCOUNTS, account, SET_PASSWORD);
         try (MachineRegistry registry = registry(desks(AutomaticChain.ON_ADVANCE), onboarding(new AddressVerifier()))) {
             Outcome<Desk, DeskStatus, DeskMove> outcome = registry.of(DESKS).execute(desk, DeskMove.INVITE);
@@ -256,7 +260,7 @@ class AdvanceOnlyChainTest {
     @Test
     void aNestedCallThatMovesTheAdvancedEntityStopsItsChain() {
         Account account = account(PASSWORD_SET);
-        Desk desk = new Desk("d1", account);
+        Desk desk = new Desk(1, account);
         watcher = Optional.of(desk);
         onInvite = (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> ctx.cascade(ACCOUNTS, account, FLAG);
         try (MachineRegistry registry = registry(desks(AutomaticChain.AFTER_COMMIT),
@@ -308,9 +312,9 @@ class AdvanceOnlyChainTest {
      */
     @Test
     void anAdvancesAttemptThatCascadesToAnotherEntityOfItsMachineDoesNotChainIt() {
-        Desk desk = new Desk("d1");
+        Desk desk = new Desk(1);
         desk.setStatus(DeskStatus.INVITED);
-        Desk peer = new Desk("d2");
+        Desk peer = new Desk(2);
         onSettle = (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> ctx.cascade(DESKS, peer, DeskMove.INVITE);
         try (MachineRegistry registry = registry(desks(AutomaticChain.ON_ADVANCE), onboarding(new AddressVerifier()))) {
             Outcome<Desk, DeskStatus, DeskMove> outcome = registry.of(DESKS).advance(desk);
@@ -326,7 +330,7 @@ class AdvanceOnlyChainTest {
      */
     @Test
     void anAdvancesAttemptThatMovesItsEntityInAnotherOnAdvanceMachineDoesNotChainIt() {
-        Desk desk = new Desk("d1");
+        Desk desk = new Desk(1);
         desk.setStatus(DeskStatus.INVITED);
         onSettle = (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> ctx.cascade(REVIEWS, desk, ReviewMove.START);
         try (MachineRegistry registry = MachineRegistry.builder()
@@ -347,8 +351,8 @@ class AdvanceOnlyChainTest {
      */
     @Test
     void aChainStepThatMovesAnOnAdvancePeerDoesNotChainIt() {
-        Desk desk = new Desk("d1");
-        Desk peer = new Desk("d2");
+        Desk desk = new Desk(1);
+        Desk peer = new Desk(2);
         onSettle = (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> ctx.cascade(DESKS, peer, DeskMove.INVITE);
         try (MachineRegistry registry = registry(desks(AutomaticChain.ON_ADVANCE, true),
                 onboarding(new AddressVerifier()))) {
@@ -394,7 +398,7 @@ class AdvanceOnlyChainTest {
     private static AddressVerifier unverifiable() {
         AddressVerifier verifier = new AddressVerifier();
         verifier.behaviour = (Account target) ->
-                ActionOutcome.failed(AddressFailures.Unverifiable.class, "address cannot be verified");
+                ActionOutcome.failed(AddressFailures.Unverifiable.class, ADDRESS_UNVERIFIABLE);
         return verifier;
     }
 
@@ -422,7 +426,7 @@ class AdvanceOnlyChainTest {
      */
     @Test
     void aBuildReadsTheAutomaticChainOnce() {
-        List<String> reads = new ArrayList<>();
+        AtomicInteger reads = new AtomicInteger();
         Account alone = account(NEW);
         assertEquals(List.of(), builder(answeringOnce(reads)).build().execute(alone, SET_PASSWORD).automaticSteps());
         Account registered = account(NEW);
@@ -433,18 +437,18 @@ class AdvanceOnlyChainTest {
                 .build()) {
             assertEquals(List.of(), registry.of(ACCOUNTS).execute(registered, SET_PASSWORD).automaticSteps());
         }
-        assertEquals(List.of("read", "read"), reads);
+        assertEquals(2, reads.get());
         assertEquals(List.of(PASSWORD_SET, PASSWORD_SET), List.of(alone.status(), registered.status()));
     }
 
-    /** An automaticChain that answers ON_ADVANCE on its first read, noted in {@code reads}, and throws on any later. */
-    private static Supplier<AutomaticChain> answeringOnce(List<String> reads) {
+    /** An automaticChain that answers ON_ADVANCE once, counting that read in {@code reads}, and throws on any later. */
+    private static Supplier<AutomaticChain> answeringOnce(AtomicInteger reads) {
         AtomicBoolean answered = new AtomicBoolean();
         return () -> {
             if (answered.getAndSet(true)) {
                 throw new IllegalStateException("automaticChain read again");
             }
-            reads.add("read");
+            reads.incrementAndGet();
             return AutomaticChain.ON_ADVANCE;
         };
     }

@@ -1,5 +1,6 @@
 package io.github.graphmaquina.semantics;
 
+import static io.github.graphmaquina.fixtures.DocParts.ALWAYS;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.AUTO_APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.SUBMIT;
@@ -11,17 +12,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.IgnoreReason;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.dsl.GraphBuilder;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Id;
+import io.github.graphmaquina.fixtures.TicketMachineFixture.Names;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.State;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Ticket;
 import io.github.graphmaquina.fixtures.TicketMachineFixture;
+import io.github.graphmaquina.name.ConditionName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import java.util.Collection;
 import java.util.List;
@@ -36,20 +37,19 @@ class GraphWatchTest {
     final Ticket peer = new Ticket(9, OPEN);
 
     private GraphDefinition<Ticket,State,Id> watching(Predicate<Ticket> automatic) {
-        GraphBuilder<Ticket,State,Id> builder = StateGraph.define(KEY).initial(OPEN).terminal(DONE)
-                .statePolicy(OPEN, "submit first").statePolicy(REVIEW, "review required")
+        GraphBuilder<Ticket,State,Id> builder = TicketMachineFixture.states()
                 .transition(SUBMIT, OPEN, REVIEW).endTransition()
                 .transition(APPROVE, REVIEW, DONE)
-                    .action("manual", ctx -> { ctx.entity().calls.add("manual"); return ActionOutcome.ok(); })
+                    .action(Names.MANUAL, TicketMachineFixture.logging(Names.MANUAL))
                     .endTransition()
                 .transition(AUTO_APPROVE, REVIEW, DONE)
-                    .action("auto", ctx -> { ctx.entity().calls.add("auto"); return ActionOutcome.ok(); })
+                    .action(Names.AUTO, TicketMachineFixture.logging(Names.AUTO))
                     .endTransition();
         return builder.watch(REVIEW, KEY, (Ticket ticket) -> List.of(peer), (Ticket p) -> Optional.empty())
-                .when("automatic", (Ticket ticket, Collection<? extends Ticket> peers,
+                .when(new ConditionName("automatic"), (Ticket ticket, Collection<? extends Ticket> peers,
                         PeerView<Ticket,State,Id> view) -> automatic.test(ticket))
                     .execute(AUTO_APPROVE)
-                .when("manual", (Ticket ticket, Collection<? extends Ticket> peers,
+                .when(new ConditionName("manual"), (Ticket ticket, Collection<? extends Ticket> peers,
                         PeerView<Ticket,State,Id> view) -> true)
                     .execute(APPROVE)
                 .endWatch().build();
@@ -60,7 +60,7 @@ class GraphWatchTest {
             Ticket ticket = new Ticket(1, REVIEW);
             Outcome<Ticket,State,Id> result = registry.of(KEY).reevaluate(ticket);
             assertInstanceOf(Outcome.Applied.class, result);
-            assertEquals(List.of("auto"), ticket.calls);
+            assertEquals(List.of(Names.AUTO.value()), ticket.calls);
             assertEquals(Optional.of(AUTO_APPROVE), result.requestedTransition());
             assertEquals(DONE, ticket.state);
         }
@@ -70,19 +70,18 @@ class GraphWatchTest {
         try (MachineRegistry registry = TicketMachineFixture.registry(watching((Ticket ticket) -> false))) {
             Ticket ticket = new Ticket(1, REVIEW);
             assertInstanceOf(Outcome.Applied.class, registry.of(KEY).reevaluate(ticket));
-            assertEquals(List.of("manual"), ticket.calls);
+            assertEquals(List.of(Names.MANUAL.value()), ticket.calls);
             assertEquals(DONE, ticket.state);
         }
     }
 
     /** Ignored distinguishes a state with no watch at all from one whose rules all declined. */
     @Test void ignoredDistinguishesNoWatchFromNoRuleMatched() {
-        GraphDefinition<Ticket,State,Id> graph = StateGraph.define(KEY).initial(OPEN).terminal(DONE)
-                .statePolicy(OPEN, "submit first").statePolicy(REVIEW, "review required")
+        GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.states()
                 .transition(SUBMIT, OPEN, REVIEW).endTransition()
                 .transition(APPROVE, REVIEW, DONE).endTransition()
                 .watch(REVIEW, KEY, (Ticket ticket) -> List.of(peer), (Ticket p) -> Optional.empty())
-                    .when("never", (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(Names.NEVER_HOLDS, (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket,State,Id> view) -> false)
                         .execute(APPROVE)
                     .endWatch().build();
@@ -106,18 +105,16 @@ class GraphWatchTest {
      */
     @Test void aSelfLoopCommitsWithoutNotifyingTheWatchOfItsOwner() {
         Ticket owner = new Ticket(7, REVIEW);
-        GraphDefinition<Ticket,State,Id> graph = StateGraph.define(KEY).initial(OPEN).terminal(DONE)
-                .allowsCycle(REVIEW)
-                .statePolicy(OPEN, "submit first").statePolicy(REVIEW, "review required")
+        GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.states().allowsCycle(REVIEW)
                 .transition(SUBMIT, OPEN, REVIEW).endTransition()
                 .transition(APPROVE, REVIEW, DONE)
-                    .action("manual", ctx -> { ctx.entity().calls.add("manual"); return ActionOutcome.ok(); })
+                    .action(Names.MANUAL, TicketMachineFixture.logging(Names.MANUAL))
                     .endTransition()
                 .transition(Id.RETOUCH, REVIEW, REVIEW)
-                    .action("touch", ctx -> { ctx.entity().calls.add("touch"); return ActionOutcome.ok(); })
+                    .action(Names.TOUCH, TicketMachineFixture.logging(Names.TOUCH))
                     .endTransition()
                 .watch(REVIEW, KEY, (Ticket ticket) -> List.of(peer), (Ticket moved) -> Optional.of(owner))
-                    .when("always", (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(ALWAYS, (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket,State,Id> view) -> true)
                         .execute(APPROVE)
                     .endWatch().build();
@@ -126,7 +123,7 @@ class GraphWatchTest {
             Outcome<Ticket,State,Id> result = registry.of(KEY).execute(looping, Id.RETOUCH);
             assertInstanceOf(Outcome.Applied.class, result);
             assertEquals(List.of(), ((Outcome.Applied<Ticket,State,Id>) result).reactions());
-            assertEquals(List.of("touch"), looping.calls);
+            assertEquals(List.of(Names.TOUCH.value()), looping.calls);
             assertEquals(REVIEW, looping.state);
             assertEquals(REVIEW, owner.state);
             assertTrue(owner.calls.isEmpty());
@@ -134,23 +131,21 @@ class GraphWatchTest {
             Ticket submitted = new Ticket(2, OPEN);
             Outcome<Ticket,State,Id> moved = registry.of(KEY).execute(submitted, SUBMIT);
             assertEquals(1, ((Outcome.Applied<Ticket,State,Id>) moved).reactions().size());
-            assertEquals(List.of("manual"), owner.calls);
+            assertEquals(List.of(Names.MANUAL.value()), owner.calls);
             assertEquals(DONE, owner.state);
         }
     }
 
     /** A self-loop selected by a rule is Applied like any other edge; a watch never loops on its own. */
     @Test void aSelfLoopSelectedByAWatchIsApplied() {
-        GraphDefinition<Ticket,State,Id> graph = StateGraph.define(KEY).initial(OPEN).terminal(DONE)
-                .allowsCycle(REVIEW)
-                .statePolicy(OPEN, "submit first").statePolicy(REVIEW, "review required")
+        GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.states().allowsCycle(REVIEW)
                 .transition(SUBMIT, OPEN, REVIEW).endTransition()
                 .transition(APPROVE, REVIEW, DONE).endTransition()
                 .transition(Id.RETOUCH, REVIEW, REVIEW)
-                    .action("touch", ctx -> { ctx.entity().calls.add("touch"); return ActionOutcome.ok(); })
+                    .action(Names.TOUCH, TicketMachineFixture.logging(Names.TOUCH))
                     .endTransition()
                 .watch(REVIEW, KEY, (Ticket ticket) -> List.of(peer), (Ticket p) -> Optional.empty())
-                    .when("always", (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(ALWAYS, (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket,State,Id> view) -> true)
                         .execute(Id.RETOUCH)
                     .endWatch().build();
@@ -158,7 +153,7 @@ class GraphWatchTest {
             Ticket ticket = new Ticket(1, REVIEW);
             Outcome<Ticket,State,Id> result = registry.of(KEY).reevaluate(ticket);
             assertInstanceOf(Outcome.Applied.class, result);
-            assertEquals(List.of("touch"), ticket.calls);
+            assertEquals(List.of(Names.TOUCH.value()), ticket.calls);
             assertEquals(REVIEW, ticket.state);
         }
     }

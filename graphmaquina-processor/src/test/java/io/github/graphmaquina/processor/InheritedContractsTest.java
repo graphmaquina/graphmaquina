@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -17,6 +18,14 @@ import org.junit.jupiter.api.Test;
  * each supertype once, in the order of a walk that takes the superclass before the interfaces at every level.
  */
 class InheritedContractsTest {
+
+    /** How an error of {@code Left.notified} opens, and one of {@code SubHooks.notified}. */
+    private static final String LEFT = "ERROR Left.java:4:15 [" + DiagnosticCode.SG604 + "] fx.Left.notified";
+    private static final String SUB_HOOKS =
+            "ERROR SubHooks.java:4:15 [" + DiagnosticCode.SG604 + "] fx.SubHooks.notified";
+
+    /** How the error of a contract that {@code SubHooks.notified} contradicts goes on, up to that contract. */
+    private static final String GUARD_OVERRIDES = SUB_HOOKS + " is exported as a guard, but it overrides ";
 
     /**
      * The generic base whose action and hook {@code DocActions} overrides, the action two classes up, and whose hook
@@ -75,16 +84,15 @@ class InheritedContractsTest {
 
     @Test
     void bindsTheRolesAHostInheritsThroughItsSuperclassesAndItsInterfaces() throws IOException {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.RootActions", ROOT_ACTIONS);
-        sources.put("fx.Guarding", GUARDING);
-        sources.put("fx.MiddleActions", MIDDLE_ACTIONS);
-        sources.put("fx.DocActions", DOC_ACTIONS);
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("action = DocActionsRefs.Publish.class)",
-                "action = DocActionsRefs.Publish.class,\n        guards = DocActionsRefs.Approved.class,"
-                + " afterCommit = DocActionsRefs.Notified.class)"));
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(new TypeName("fx.RootActions"), ROOT_ACTIONS);
+        sources.put(new TypeName("fx.Guarding"), GUARDING);
+        sources.put(new TypeName("fx.MiddleActions"), MIDDLE_ACTIONS);
+        sources.put(FxTypes.DOC_ACTIONS, DOC_ACTIONS);
+        sources.put(FxTypes.DOCS, Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
+                EdgeElements.GUARD_AND_NOTIFIED));
 
-        PinnedCompanions.assertGenerated("contracts", Compilation.compileTyped(sources));
+        PinnedCompanions.assertGenerated(PinnedCompanions.Scenario.CONTRACTS, Compilation.compileTyped(sources));
     }
 
     /**
@@ -100,10 +108,10 @@ class InheritedContractsTest {
 
         assertFalse(result.success(), result.describe());
         assertEquals(List.of(
-                "ERROR Left.java:4:15 [" + DiagnosticCode.SG604 + "] fx.Left.notified does not have the signature of"
+                LEFT + " does not have the signature of"
                         + " a lookup: expected Optional of the parent or owner entity from the child or peer entity"
                         + " alone",
-                "ERROR Left.java:4:15 [" + DiagnosticCode.SG604 + "] fx.Left.notified is exported as a lookup, but it"
+                LEFT + " is exported as a lookup, but it"
                         + " overrides fx.Notifying.notified, whose contract is a condition",
                 "ERROR Notifying.java:4:5 [" + DiagnosticCode.SG604 + "] fx.Notifying.notified does not have the"
                         + " signature of a condition: expected boolean from the entity, a supertype of Collection and a"
@@ -111,56 +119,52 @@ class InheritedContractsTest {
                 "ERROR RootHooks.java:4:5 [" + DiagnosticCode.SG604 + "] fx.RootHooks.notified does not have the"
                         + " signature of an action: expected ActionOutcome or CompletionStage<ActionOutcome> from one"
                         + " TransitionContext",
-                "ERROR SubHooks.java:4:15 [" + DiagnosticCode.SG604 + "] fx.SubHooks.notified does not have the"
+                SUB_HOOKS + " does not have the"
                         + " signature of a guard: expected GuardResult or CompletionStage<GuardResult> from one"
                         + " GuardContext",
-                "ERROR SubHooks.java:4:15 [" + DiagnosticCode.SG604 + "] fx.SubHooks.notified is exported as a guard,"
-                        + " but it overrides fx.Left.notified, whose contract is a lookup",
-                "ERROR SubHooks.java:4:15 [" + DiagnosticCode.SG604 + "] fx.SubHooks.notified is exported as a guard,"
-                        + " but it overrides fx.RootHooks.notified, whose contract is an action",
-                "ERROR SubHooks.java:4:15 [" + DiagnosticCode.SG604 + "] fx.SubHooks.notified is exported as a guard,"
-                        + " but it overrides fx.Right.notified, whose contract is a hook",
-                "ERROR SubHooks.java:4:15 [" + DiagnosticCode.SG604 + "] fx.SubHooks.notified is exported as a guard,"
-                        + " but it overrides fx.Notifying.notified, whose contract is a condition"),
+                GUARD_OVERRIDES + "fx.Left.notified, whose contract is a lookup",
+                GUARD_OVERRIDES + "fx.RootHooks.notified, whose contract is an action",
+                GUARD_OVERRIDES + "fx.Right.notified, whose contract is a hook",
+                GUARD_OVERRIDES + "fx.Notifying.notified, whose contract is a condition"),
                 result.located(), result.describe());
     }
 
     /** The hosts of {@link #reportsTheContractsAnOverrideContradictsNearestSupertypeFirst}, and their domain. */
-    private static Map<String, String> contradictingHooks() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED }\n");
-        sources.put("fx.DocTransition", "package fx;\npublic enum DocTransition { PUBLISH }\n");
-        sources.put("fx.Doc", "package fx;\npublic final class Doc { }\n");
-        sources.put("fx.RootHooks", """
+    private static Map<TypeName, String> contradictingHooks() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(FxTypes.DOC_STATUS, Fixtures.TWO_DOC_STATES);
+        sources.put(FxTypes.DOC_TRANSITION, Fixtures.ONE_DOC_TRANSITION);
+        sources.put(FxTypes.DOC, Fixtures.BARE_DOC);
+        sources.put(new TypeName("fx.RootHooks"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 public class RootHooks {
                     @GraphAction public void notified(Doc doc) { }
                 }
                 """);
-        sources.put("fx.Right", """
+        sources.put(FxTypes.RIGHT, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public interface Right {
                     @GraphHook default void notified(Doc doc) { }
                 }
                 """);
-        sources.put("fx.BaseHooks", "package fx;\npublic class BaseHooks extends RootHooks implements Right { }\n");
-        sources.put("fx.Notifying", """
+        sources.put(FxTypes.BASE_HOOKS, "package fx;\npublic class BaseHooks extends RootHooks implements Right { }\n");
+        sources.put(FxTypes.NOTIFYING, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphCondition;
                 public interface Notifying {
                     @GraphCondition default void notified(Doc doc) { }
                 }
                 """);
-        sources.put("fx.Left", """
+        sources.put(FxTypes.LEFT, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphLookup;
                 public interface Left extends Notifying {
                     @Override @GraphLookup default void notified(Doc doc) { }
                 }
                 """);
-        sources.put("fx.SubHooks", """
+        sources.put(FxTypes.SUB_HOOKS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphGuard;
                 public final class SubHooks extends BaseHooks implements Left {

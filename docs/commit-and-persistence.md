@@ -142,8 +142,8 @@ and read back what it wrote. The six-argument constructor takes any `FlowContext
 that needs a flow of its own. Two contexts are equal when their components are: the flow the runtime hands a hook is
 equal only to itself, and two flows of the five-argument constructor are equal when they hold equal values.
 
-The DSL takes the entity-only form through `afterCommit("committed", actions::committed)` and the contextual
-one through `afterCommitWith("committed", (entity, commit) -> ...)`; an edge declares at most one hook. An
+The DSL takes the entity-only form through `afterCommit(new HookName("committed"), actions::committed)` and the contextual
+one through `afterCommitWith(new HookName("committed"), (entity, commit) -> ...)`; an edge declares at most one hook. An
 annotated context must use the machine's exact state and transition types. Other parameter shapes, non-void
 returns and ambiguous symbols with both signatures marked are rejected.
 

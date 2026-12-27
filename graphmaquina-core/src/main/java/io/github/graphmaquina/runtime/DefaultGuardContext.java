@@ -8,7 +8,7 @@ import io.github.graphmaquina.api.MemoKey;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.error.StaleContextException;
-import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.internal.Subject;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -108,8 +108,8 @@ final class DefaultGuardContext<E, S extends Enum<S>, T extends Enum<T>>
             throw new StaleContextException(machine.key(), entity);
         }
         if (Thread.currentThread() != owner) {
-            throw new WrongThreadException("the context of " + machine.key()
-                    + Messages.WRONG_THREAD_TEXT + "test(): " + owner.getName());
+            throw new WrongThreadException(
+                    Borrower.GUARD.describeWrongThread(Subject.contextOf(machine.key()), owner));
         }
     }
 

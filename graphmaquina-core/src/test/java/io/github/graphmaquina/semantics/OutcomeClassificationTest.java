@@ -1,5 +1,7 @@
 package io.github.graphmaquina.semantics;
 
+import static io.github.graphmaquina.fixtures.DocParts.ALWAYS;
+import static io.github.graphmaquina.fixtures.SharedTexts.NOT_AUTOMATIC;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.AUTO_APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.FAIL;
@@ -23,10 +25,10 @@ import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.GraphBuilder;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.GatewayException;
 import io.github.graphmaquina.fixtures.TicketMachineFixture;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Id;
+import io.github.graphmaquina.fixtures.TicketMachineFixture.Names;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.State;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Ticket;
 import io.github.graphmaquina.name.GuardName;
@@ -64,7 +66,7 @@ class OutcomeClassificationTest {
         try (MachineRegistry registry = TicketMachineFixture.registry(TicketMachineFixture.builder().build())) {
             Outcome<Ticket, State, Id> result = registry.of(KEY).execute(new Ticket(1, OPEN), APPROVE);
             assertEquals(OutcomeCode.NO_TRANSITION, result.code());
-            assertEquals(Optional.of("submit first"), result.explanation());
+            assertEquals(Optional.of(TicketMachineFixture.SUBMIT_FIRST), result.explanation());
             assertEquals(List.of(), result.records());
         }
     }
@@ -85,7 +87,7 @@ class OutcomeClassificationTest {
             Outcome<Ticket, State, Id> result = registry.of(KEY).execute(new Ticket(1, REVIEW), AUTO_APPROVE);
             assertEquals(OutcomeCode.GUARD_REJECTED, result.code());
             assertEquals(OutcomeStatus.REJECTED, result.status());
-            assertEquals(Optional.of("not automatic"), result.explanation());
+            assertEquals(Optional.of(NOT_AUTOMATIC), result.explanation());
             assertEquals(Optional.of(new GuardName("automatic")), result.asRejected().flatMap(Outcome.Rejected::guard));
         }
     }
@@ -131,7 +133,7 @@ class OutcomeClassificationTest {
     @Test void aReevaluationWhoseRulesAllFailIsNoRuleMatched() {
         GraphDefinition<Ticket, State, Id> graph = TicketMachineFixture.builder()
                 .watch(REVIEW, KEY, (Ticket ticket) -> List.of(peer), (Ticket moved) -> Optional.empty())
-                    .when("never", (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(Names.NEVER_HOLDS, (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket, State, Id> view) -> false)
                         .execute(APPROVE)
                     .endWatch().build();
@@ -146,14 +148,14 @@ class OutcomeClassificationTest {
     @Test void aReevaluationCanEndInAGuardRejection() {
         GraphDefinition<Ticket, State, Id> graph = guarded()
                 .watch(REVIEW, KEY, (Ticket ticket) -> List.of(peer), (Ticket moved) -> Optional.empty())
-                    .when("always", (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(ALWAYS, (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket, State, Id> view) -> true)
                         .execute(AUTO_APPROVE)
                     .endWatch().build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Outcome<Ticket, State, Id> result = registry.of(KEY).reevaluate(new Ticket(1, REVIEW));
             assertEquals(OutcomeCode.GUARD_REJECTED, result.code());
-            assertEquals(Optional.of("not automatic"), result.explanation());
+            assertEquals(Optional.of(NOT_AUTOMATIC), result.explanation());
             assertEquals(Optional.of(AUTO_APPROVE), result.requestedTransition());
         }
     }
@@ -162,11 +164,10 @@ class OutcomeClassificationTest {
     @Test void aCascadedStepIsAppliedWhileItsHopsBelongToTheRoot() {
         Ticket target = new Ticket(9, OPEN);
         List<Outcome<Ticket, State, Id>> cascaded = new ArrayList<>();
-        GraphDefinition<Ticket, State, Id> graph = StateGraph.define(KEY).initial(OPEN).terminal(DONE)
-                .statePolicy(OPEN, "submit first").statePolicy(REVIEW, "review required")
+        GraphDefinition<Ticket, State, Id> graph = TicketMachineFixture.states()
                 .transition(SUBMIT, OPEN, REVIEW).endTransition()
                 .transition(APPROVE, REVIEW, DONE)
-                    .action("approve", (TransitionContext<Ticket, State, Id> ctx) -> {
+                    .action(Names.APPROVE, (TransitionContext<Ticket, State, Id> ctx) -> {
                         cascaded.add(ctx.cascade(KEY, target, SUBMIT));
                         return ActionOutcome.ok();
                     })
@@ -217,21 +218,21 @@ class OutcomeClassificationTest {
     private static GraphBuilder<Ticket, State, Id> guarded() {
         return TicketMachineFixture.builder()
                 .transition(AUTO_APPROVE, REVIEW, DONE)
-                    .guard("automatic", (GuardContext<Ticket, State, Id> ctx) -> GuardResult.reject("not automatic"))
+                    .guard(new GuardName("automatic"),
+                            (GuardContext<Ticket, State, Id> ctx) -> GuardResult.reject(NOT_AUTOMATIC))
                     .endTransition();
     }
 
     /** APPROVE runs {@code approve}; a failure routes to FAIL, whose own action succeeds. */
     private static GraphDefinition<Ticket, State, Id> failing(TransitionAction<Ticket, State, Id> approve) {
-        return StateGraph.define(KEY).initial(OPEN).terminal(DONE)
-                .statePolicy(OPEN, "submit first").statePolicy(REVIEW, "review required")
+        return TicketMachineFixture.states()
                 .transition(SUBMIT, OPEN, REVIEW).endTransition()
                 .transition(APPROVE, REVIEW, DONE)
-                    .action("approve", approve)
+                    .action(Names.APPROVE, approve)
                     .onFailure(FAIL).failsOn(GatewayException.class)
                     .endTransition()
                 .transition(FAIL, REVIEW, DONE)
-                    .action("recover", (TransitionContext<Ticket, State, Id> ctx) -> ActionOutcome.ok())
+                    .action(Names.RECOVER, (TransitionContext<Ticket, State, Id> ctx) -> ActionOutcome.ok())
                     .endTransition()
                 .build();
     }

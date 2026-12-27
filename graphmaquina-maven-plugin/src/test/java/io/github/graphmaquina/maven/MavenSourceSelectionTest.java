@@ -1,13 +1,11 @@
 package io.github.graphmaquina.maven;
 
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -17,10 +15,9 @@ import java.util.regex.Pattern;
 
 import static io.github.graphmaquina.maven.BuildAssertions.assertBuildPublishesTheSameIndex;
 import static io.github.graphmaquina.maven.BuildAssertions.assertNothingWasRetired;
+import static io.github.graphmaquina.maven.MavenFixture.GENERATED_SOURCES;
 import static io.github.graphmaquina.maven.MavenFixture.MAIN_EXPORTS;
 import static io.github.graphmaquina.maven.MavenFixture.TEST_EXPORTS;
-import static io.github.graphmaquina.maven.MavenFixture.requireProperty;
-import static io.github.graphmaquina.maven.MavenFixture.testDomain;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -42,8 +39,39 @@ class MavenSourceSelectionTest {
     private static final String UNLOCKABLE =
             "this user lists a directory it has no permission on, or the file system has no POSIX permissions";
 
+    /** Why a test of an include that starts with a separator is aborted where the file separator is a backslash. */
+    private static final String SCANNER_LET_IN =
+            "an include that starts with a separator lets the scanner in here";
+
+    /** The directory the generator writes into, as a source root of the POM names it. */
+    private static final String GENERATED_ROOT = "${project.build.directory}/generated-sources/graphmaquina";
+
+    /** A source root beside those of Maven, relative to the project directory. */
+    private static final Path OTHER_ROOT = Path.of("src/other/java");
+
+    /** A symbolic link to the project directory. */
+    private static final Path PROJECT_LINK = Path.of("linked project");
+
+    /** A source root outside the project directory, in a directory above it. */
+    private static final Path SHARED_ROOT = Path.of("shared/java");
+
+    /** A draft beside the shared domain. */
+    private static final ClassName DRAFT = new ClassName("misc.Draft");
+
+    /** The class file javac would write for {@link #DRAFT}. */
+    private static final ResourceName DRAFT_CLASS = new ResourceName("misc/Draft.class");
+
+    /** A draft among the main sources of the shared domain. */
+    private static final ClassName MAIN_DRAFT = new ClassName("fx.drafts.Draft");
+
+    /** The class file javac would write for {@link #MAIN_DRAFT}. */
+    private static final ResourceName MAIN_DRAFT_CLASS = new ResourceName("fx/drafts/Draft.class");
+
+    /** A draft among the test sources. */
+    private static final ClassName TEST_DRAFT = new ClassName("fxt.drafts.Draft");
+
     /** The file repository the Gradle build published every StateGraph artifact of this version to. */
-    private final Path fixtureRepository = Path.of(requireProperty("graphmaquina.fixtureRepository"));
+    private final Path fixtureRepository = BuildProperty.FIXTURE_REPOSITORY.path();
 
     @TempDir
     Path tempDirectory;
@@ -56,21 +84,21 @@ class MavenSourceSelectionTest {
     @Test
     void theGeneratorReadsOnlyTheSourcesTheCompilerCompiles() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom("<release>21</release>", "<release>21</release>\n"
+        fixture.addToPom(PomPlace.RELEASE, "\n"
                 + "          <excludes><exclude>fx/drafts/**</exclude></excludes>\n"
                 + "          <testExcludes><exclude>fxt/drafts/**</exclude></testExcludes>");
-        Map<String, String> sources = MavenFixture.domainSources();
-        sources.put("fx.drafts.Draft", draft("fx.drafts"));
+        Map<ClassName, String> sources = MavenFixture.domainSources();
+        sources.put(MAIN_DRAFT, draft(MAIN_DRAFT));
         fixture.writeSources(sources);
-        fixture.writeTestSource("fxt.drafts.Draft", draft("fxt.drafts"));
+        fixture.writeTestSource(TEST_DRAFT, draft(TEST_DRAFT));
 
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
-        assertFalse(fixture.jarContains("fx/drafts/Draft.class"));
-        assertTrue(fixture.inventoryIsSealed("test"));
-        assertFalse(fixture.exists("target/test-classes/fxt/drafts/Draft.class"));
+        assertTrue(fixture.jarContains(SharedDomain.ORDERS_GRAPH_CLASS));
+        assertFalse(fixture.jarContains(MAIN_DRAFT_CLASS));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.TEST));
+        assertFalse(fixture.exists(Path.of("target/test-classes/fxt/drafts/Draft.class")));
     }
 
     /**
@@ -82,31 +110,29 @@ class MavenSourceSelectionTest {
     @Test
     void theTestIncrementalExcludesLeaveOutTheTestSourcesJavacLeavesOut() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        for (Map.Entry<String, String> source : testDomain().entrySet()) {
-            fixture.writeTestSource(source.getKey(), source.getValue());
-        }
-        fixture.writeTestSource("fxt.drafts.Draft", draft("fxt.drafts"));
+        fixture.writeTestDomain();
+        fixture.writeTestSource(TEST_DRAFT, draft(TEST_DRAFT));
         String drafts = "<testIncrementalExclude>fxt/drafts/**</testIncrementalExclude>";
-        fixture.editPom("<release>21</release>", "<release>21</release>\n"
+        fixture.addToPom(PomPlace.RELEASE, "\n"
                 + "          <testIncrementalExcludes>" + drafts + "</testIncrementalExcludes>");
 
-        MavenResult left = fixture.run("package");
+        MavenResult left = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, left.exitCode(), left.output());
-        assertTrue(fixture.inventoryIsSealed("test"));
-        assertFalse(fixture.exists("target/test-classes/fxt/drafts/Draft.class"));
-        List<String> published = fixture.localExportsOf(TEST_EXPORTS);
-        assertTrue(published.contains("fxt.Tickets"), published::toString);
+        assertTrue(fixture.inventoryIsSealed(SourceSet.TEST));
+        assertFalse(fixture.exists(Path.of("target/test-classes/fxt/drafts/Draft.class")));
+        List<ClassName> published = fixture.localExportsOf(TEST_EXPORTS);
+        assertTrue(published.contains(SharedDomain.TICKETS), published::toString);
 
-        fixture.editPom(drafts, drafts + "<testIncrementalExclude>io/github/**</testIncrementalExclude>");
+        fixture.addToPom(new PomPlace(drafts), "<testIncrementalExclude>io/github/**</testIncrementalExclude>");
 
-        MavenResult carrier = fixture.run("package");
+        MavenResult carrier = fixture.run(MavenPhase.PACKAGE);
 
         assertNotEquals(0, carrier.exitCode(), carrier.output());
         assertTrue(carrier.output().contains("the <testIncrementalExcludes> pattern io/github/** of the"
                 + " default-testCompile execution of maven-compiler-plugin leaves out"
                 + " io/github/graphmaquina/generated/bootstrap/GraphCompilation"), carrier.output());
-        assertTrue(fixture.inventoryIsSealed("test"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.TEST));
         assertEquals(published, fixture.localExportsOf(TEST_EXPORTS));
     }
 
@@ -121,13 +147,13 @@ class MavenSourceSelectionTest {
     void anIncrementalExcludeThatHidesTheCarrierIsRefusedBeforeAnythingIsRetired() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
         fixture.removeAllStateGraphDeclarations();
-        assertEquals(0, fixture.run("compile").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
+        assertEquals(0, fixture.run(MavenPhase.COMPILE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
         String generated = "<incrementalExclude>**/generated/**</incrementalExclude>";
-        fixture.editPom("<release>21</release>", "<release>21</release>\n"
+        fixture.addToPom(PomPlace.RELEASE, "\n"
                 + "          <incrementalExcludes>" + generated + "</incrementalExcludes>");
 
-        MavenResult hidden = fixture.run("compile");
+        MavenResult hidden = fixture.run(MavenPhase.COMPILE);
 
         assertNotEquals(0, hidden.exitCode(), hidden.output());
         assertTrue(hidden.output().contains("the <incrementalExcludes> pattern **/generated/** of the default-compile"
@@ -135,9 +161,9 @@ class MavenSourceSelectionTest {
                 + "GraphCompilation"), hidden.output());
         assertNothingWasRetired(fixture, published);
 
-        fixture.editPom(generated, "<incrementalExclude>fx/drafts/**</incrementalExclude>");
+        fixture.editPom(new PomPlace(generated), "<incrementalExclude>fx/drafts/**</incrementalExclude>");
 
-        MavenResult left = fixture.run("compile");
+        MavenResult left = fixture.run(MavenPhase.COMPILE);
 
         assertBuildPublishesTheSameIndex(fixture, left, published);
     }
@@ -151,15 +177,14 @@ class MavenSourceSelectionTest {
     @Test
     void patternsThatLeaveOutTheCarrierAreRefusedBeforeAnythingIsRetired() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
         // The carrier the generator emitted, named relative to its root as the compiler matches it.
-        String carrier = fixture.projectDirectory().resolve("target/generated-sources/graphmaquina")
+        String carrier = fixture.projectDirectory().resolve(GENERATED_SOURCES)
                 .relativize(fixture.carrierSource()).toString();
-        fixture.editPom("<release>21</release>",
-                "<release>21</release>\n          <includes><include>fx/**</include></includes>");
+        fixture.addToPom(PomPlace.RELEASE, "\n          <includes><include>fx/**</include></includes>");
 
-        MavenResult includes = fixture.run("package");
+        MavenResult includes = fixture.run(MavenPhase.PACKAGE);
 
         assertNotEquals(0, includes.exitCode(), includes.output());
         assertTrue(includes.output().contains("the <includes> of the default-compile execution of"
@@ -168,16 +193,16 @@ class MavenSourceSelectionTest {
                 + " <includes> of that execution."), includes.output());
         assertNothingWasRetired(fixture, published);
 
-        fixture.editPom("<includes><include>fx/**</include></includes>",
+        fixture.editPom(new PomPlace("<includes><include>fx/**</include></includes>"),
                 "<testExcludes><exclude>io/github/**</exclude></testExcludes>");
 
-        MavenResult excludes = fixture.run("package");
+        MavenResult excludes = fixture.run(MavenPhase.PACKAGE);
 
         assertNotEquals(0, excludes.exitCode(), excludes.output());
         assertTrue(excludes.output().contains("the <testExcludes> pattern io/github/** of the default-testCompile"
                 + " execution of maven-compiler-plugin leaves out io/github/graphmaquina/generated/bootstrap/"
                 + "GraphCompilation"), excludes.output());
-        assertTrue(fixture.inventoryIsSealed("test"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.TEST));
     }
 
     /**
@@ -192,19 +217,19 @@ class MavenSourceSelectionTest {
     @Test
     void anIncludeThatStartsWithASeparatorAndLeavesTheCarrierOutIsRefusedBeforeAnythingIsRetired()
             throws IOException {
-        assumeTrue(File.separatorChar == '/', "an include that starts with a separator lets the scanner in here");
+        assumeTrue(File.separatorChar == '/', SCANNER_LET_IN);
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        String carrier = fixture.projectDirectory().resolve("target/generated-sources/graphmaquina")
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        String carrier = fixture.projectDirectory().resolve(GENERATED_SOURCES)
                 .relativize(fixture.carrierSource()).toString();
-        fixture.editPom("<release>21</release>", "<release>21</release>\n"
+        fixture.addToPom(PomPlace.RELEASE, "\n"
                 + "          <includes>\n"
                 + "            <include>/fx/**</include>\n"
                 + "            <include>/io/github/graphmaquina/generated/**</include>\n"
                 + "          </includes>");
 
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertNotEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains("the <includes> of the default-compile execution of"
@@ -226,24 +251,24 @@ class MavenSourceSelectionTest {
      */
     @Test
     void theGeneratorSkipsTheDirectoriesTheCompilersScannerNeverEnters() throws IOException {
-        assumeTrue(File.separatorChar == '/', "an include that starts with a separator lets the scanner in here");
+        assumeTrue(File.separatorChar == '/', SCANNER_LET_IN);
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom("<release>21</release>", "<release>21</release>\n"
+        fixture.addToPom(PomPlace.RELEASE, "\n"
                 + "          <includes>\n"
                 + "            <include>/fx/**</include>\n"
                 + "            <include>io/github/graphmaquina/generated/**</include>\n"
                 + "          </includes>\n"
                 + "          <excludes><exclude>fx/drafts</exclude></excludes>");
-        Map<String, String> sources = MavenFixture.domainSources();
-        sources.put("fx.drafts.Draft", draft("fx.drafts"));
+        Map<ClassName, String> sources = MavenFixture.domainSources();
+        sources.put(MAIN_DRAFT, draft(MAIN_DRAFT));
         fixture.writeSources(sources);
 
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
-        assertFalse(fixture.jarContains("fx/drafts/Draft.class"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
+        assertTrue(fixture.jarContains(SharedDomain.ORDERS_GRAPH_CLASS));
+        assertFalse(fixture.jarContains(MAIN_DRAFT_CLASS));
     }
 
     /**
@@ -254,21 +279,21 @@ class MavenSourceSelectionTest {
     @Test
     void includesThatSelectTheGeneratedSourcesBuildAndPackage() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom("<release>21</release>", "<release>21</release>\n"
+        fixture.addToPom(PomPlace.RELEASE, "\n"
                 + "          <includes>\n"
                 + "            <include>fx/**</include>\n"
                 + "            <include>io/github/graphmaquina/generated/**</include>\n"
                 + "          </includes>");
-        Map<String, String> sources = MavenFixture.domainSources();
-        sources.put("misc.Draft", draft("misc"));
+        Map<ClassName, String> sources = MavenFixture.domainSources();
+        sources.put(DRAFT, draft(DRAFT));
         fixture.writeSources(sources);
 
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
-        assertFalse(fixture.jarContains("misc/Draft.class"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
+        assertTrue(fixture.jarContains(SharedDomain.ORDERS_GRAPH_CLASS));
+        assertFalse(fixture.jarContains(DRAFT_CLASS));
         assertFalse(fixture.jarContainsGraphCompilationCarrier());
     }
 
@@ -283,36 +308,35 @@ class MavenSourceSelectionTest {
     @Test
     void listParametersWrittenAsTextAreReadAsMavenSplitsThem() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom("""
+        fixture.editPom(new PomPlace("""
                               <compilerArgs>
                                 <arg>-Agraphmaquina.annotationManifest=${project.build.directory}/graphmaquina/main/\
                 annotation-manifest.json</arg>
                                 <arg>-Xlint:all,-serial</arg>
                                 <arg>-Werror</arg>
                               </compilerArgs>
-                """, """
+                """), """
                               <compilerArgs>-Agraphmaquina.annotationManifest=${project.build.directory}/graphmaquina/\
                 main/annotation-manifest.json,-Werror</compilerArgs>
                 """);
 
-        MavenResult text = fixture.run("compile");
+        MavenResult text = fixture.run(MavenPhase.COMPILE);
 
         assertEquals(0, text.exitCode(), text.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        fixture.editPom("<release>21</release>",
-                "<release>21</release>\n          <testExcludes>io/github/**</testExcludes>");
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        fixture.addToPom(PomPlace.RELEASE, "\n          <testExcludes>io/github/**</testExcludes>");
 
-        MavenResult excludes = fixture.run("test-compile");
+        MavenResult excludes = fixture.run(MavenPhase.TEST_COMPILE);
 
         assertNotEquals(0, excludes.exitCode(), excludes.output());
         assertTrue(excludes.output().contains("the <testExcludes> pattern io/github/** of the default-testCompile"
                 + " execution of maven-compiler-plugin leaves out io/github/graphmaquina/generated/bootstrap/"
                 + "GraphCompilation"), excludes.output());
 
-        fixture.editPom("<testExcludes>io/github/**</testExcludes>", "<includes>,</includes>");
+        fixture.editPom(new PomPlace("<testExcludes>io/github/**</testExcludes>"), "<includes>,</includes>");
 
-        MavenResult empty = fixture.run("compile");
+        MavenResult empty = fixture.run(MavenPhase.COMPILE);
 
         assertNotEquals(0, empty.exitCode(), empty.output());
         assertTrue(empty.output().contains("the <includes> of the default-compile execution of maven-compiler-plugin"
@@ -328,13 +352,11 @@ class MavenSourceSelectionTest {
     @Test
     void compilerSourceRootsWithoutTheGeneratedDirectoryAreRefusedBeforeAnythingIsRetired() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        assertEquals(0, fixture.run("package").exitCode());
-        List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
-        String main = "<id>default-compile</id>\n            <configuration>";
-        fixture.editPom(main, main + "\n              <compileSourceRoots>"
-                + "<compileSourceRoot>${project.basedir}/src/main/java</compileSourceRoot></compileSourceRoots>");
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
+        List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
+        compileOnly(fixture, "${project.basedir}/src/main/java");
 
-        MavenResult result = fixture.run("compile");
+        MavenResult result = fixture.run(MavenPhase.COMPILE);
 
         assertNotEquals(0, result.exitCode(), result.output());
         assertTrue(result.output().contains("the <compileSourceRoots> of the default-compile execution of"
@@ -351,15 +373,13 @@ class MavenSourceSelectionTest {
     @Test
     void anEmptyCompileSourceRootsElementCompilesTheSourceRootsOfTheProject() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        String main = "<id>default-compile</id>\n            <configuration>";
-        fixture.editPom(main, main + "\n              <compileSourceRoots/>");
+        fixture.addToPom(PomPlace.MAIN_COMPILATION, "\n              <compileSourceRoots/>");
 
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
-        assertEquals(List.of("fx.Orders", "fx.ActionsRefs.Approve", "fx.OrderRefs.Id", "fx.OrderRefs.Status"),
-                fixture.localExports());
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
+        assertEquals(SharedDomain.EXPORTS, fixture.localExports());
     }
 
     /**
@@ -376,41 +396,29 @@ class MavenSourceSelectionTest {
     @Test
     void namesThroughALinkToTheProjectDirectoryBuildTheSameIndex() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        Path link = tempDirectory.resolve("linked project");
-        try {
-            Files.createSymbolicLink(link, fixture.projectDirectory());
-        } catch (UnsupportedOperationException | FileSystemException unsupported) {
-            Assumptions.abort("symbolic links cannot be created here: " + unsupported);
-        }
-        assertEquals(0, fixture.run("package").exitCode());
+        Path link = tempDirectory.resolve(PROJECT_LINK);
+        SymbolicLinks.createOrAbort(link, fixture.projectDirectory());
+        assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
         Path exports = fixture.projectDirectory().resolve(MAIN_EXPORTS);
         byte[] published = Files.readAllBytes(exports);
-        String pom = link.resolve("pom.xml").toString();
-        fixture.editPom("-Agraphmaquina.annotationManifest=${project.build.directory}/graphmaquina/main/",
-                "-Agraphmaquina.annotationManifest=target/graphmaquina/main/");
+        fixture.nameTheManifestByARelativePath();
 
-        MavenResult manifest = fixture.run("-f", pom, "package");
+        MavenResult manifest = fixture.run(MavenOption.projectIn(link), MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameBytes(fixture, manifest, exports, published);
 
-        String main = "<id>default-compile</id>\n            <configuration>";
-        String relative = "<compileSourceRoots>"
-                + "<compileSourceRoot>src/main/java</compileSourceRoot>"
-                + "<compileSourceRoot>target/generated-sources/graphmaquina</compileSourceRoot>"
-                + "</compileSourceRoots>";
-        fixture.editPom(main, main + "\n              " + relative);
+        String relative = compileSourceRoots("src/main/java", GENERATED_SOURCES.toString());
+        fixture.addToPom(PomPlace.MAIN_COMPILATION, "\n              " + relative);
 
-        MavenResult roots = fixture.run("-f", pom, "package");
+        MavenResult roots = fixture.run(MavenOption.projectIn(link), MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameBytes(fixture, roots, exports, published);
 
-        String absoluteRoots = "<compileSourceRoots>"
-                + "<compileSourceRoot>" + link.resolve("src/main/java") + "</compileSourceRoot>"
-                + "<compileSourceRoot>" + link.resolve("target/generated-sources/graphmaquina")
-                + "</compileSourceRoot></compileSourceRoots>";
-        fixture.editPom(relative, absoluteRoots);
+        String absoluteRoots = compileSourceRoots(link.resolve(SourceSet.MAIN.sourceRoot()).toString(),
+                link.resolve(GENERATED_SOURCES).toString());
+        fixture.editPom(new PomPlace(relative), absoluteRoots);
 
-        MavenResult absolute = fixture.run("package");
+        MavenResult absolute = fixture.run(MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameBytes(fixture, absolute, exports, published);
 
@@ -418,12 +426,10 @@ class MavenSourceSelectionTest {
         // normalized spelling of it would leave the project directory.
         Path deep = Files.createDirectories(fixture.projectDirectory().resolve("target/deep"));
         Files.createSymbolicLink(fixture.projectDirectory().resolve("deep"), deep);
-        fixture.editPom(absoluteRoots, "<compileSourceRoots>"
-                + "<compileSourceRoot>deep/../../src/main/java</compileSourceRoot>"
-                + "<compileSourceRoot>target/generated-sources/graphmaquina</compileSourceRoot>"
-                + "</compileSourceRoots>");
+        fixture.editPom(new PomPlace(absoluteRoots),
+                compileSourceRoots("deep/../../src/main/java", GENERATED_SOURCES.toString()));
 
-        MavenResult throughDeep = fixture.run("package");
+        MavenResult throughDeep = fixture.run(MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameBytes(fixture, throughDeep, exports, published);
     }
@@ -440,39 +446,28 @@ class MavenSourceSelectionTest {
     @Test
     void theGeneratorReadsTheSourceRootsOfTheCompiler() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        for (Map.Entry<String, String> source : MavenFixture.domainSources().entrySet()) {
-            fixture.writeFile("src/other/java/" + source.getKey().replace('.', '/') + ".java",
-                    source.getValue().getBytes(StandardCharsets.UTF_8));
-        }
-        fixture.writeSources(Map.of("misc.Draft", draft("misc")));
-        String main = "<id>default-compile</id>\n            <configuration>";
-        String other = "<compileSourceRoot>${project.basedir}/src/other/java</compileSourceRoot>";
-        fixture.editPom(main, main + "\n              <compileSourceRoots>" + other
-                + "<compileSourceRoot>${project.build.directory}/generated-sources/graphmaquina</compileSourceRoot>"
-                + "</compileSourceRoots>");
+        MavenFixture.writeDomainUnder(fixture.projectDirectory().resolve(OTHER_ROOT));
+        fixture.writeSources(Map.of(DRAFT, draft(DRAFT)));
+        String other = "${project.basedir}/src/other/java";
+        compileOnly(fixture, other, GENERATED_ROOT);
 
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
-        assertEquals(List.of("fx.Orders", "fx.ActionsRefs.Approve", "fx.OrderRefs.Id", "fx.OrderRefs.Status"),
-                fixture.localExports());
-        assertFalse(fixture.jarContains("misc/Draft.class"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
+        assertEquals(SharedDomain.EXPORTS, fixture.localExports());
+        assertFalse(fixture.jarContains(DRAFT_CLASS));
         Path exports = fixture.projectDirectory().resolve(MAIN_EXPORTS);
         byte[] published = Files.readAllBytes(exports);
 
         Path deeper = Files.createDirectories(fixture.projectDirectory().resolve("src/other/deeper"));
-        try {
-            Files.createSymbolicLink(fixture.projectDirectory().resolve("inner"), deeper);
-        } catch (UnsupportedOperationException | FileSystemException unsupported) {
-            Assumptions.abort("symbolic links cannot be created here: " + unsupported);
-        }
-        fixture.editPom(other, "<compileSourceRoot>${project.basedir}/inner/../java</compileSourceRoot>");
+        SymbolicLinks.createOrAbort(fixture.projectDirectory().resolve("inner"), deeper);
+        fixture.editPom(new PomPlace(other), "${project.basedir}/inner/../java");
 
-        MavenResult throughLink = fixture.run("package");
+        MavenResult throughLink = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, throughLink.exitCode(), throughLink.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
         assertArrayEquals(published, Files.readAllBytes(exports), Files.readString(exports));
     }
 
@@ -487,35 +482,26 @@ class MavenSourceSelectionTest {
     @Test
     void compileSourceRootsAreReadAsMavenEvaluatesThem() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        for (Map.Entry<String, String> source : MavenFixture.domainSources().entrySet()) {
-            fixture.writeFile("src/other/java/" + source.getKey().replace('.', '/') + ".java",
-                    source.getValue().getBytes(StandardCharsets.UTF_8));
-        }
-        fixture.writeSources(Map.of("misc.Draft", draft("misc")));
-        String main = "<id>default-compile</id>\n            <configuration>";
-        String generated = "<compileSourceRoot>${project.build.directory}/generated-sources/graphmaquina"
-                + "</compileSourceRoot>";
-        fixture.editPom(main, main + "\n              <compileSourceRoots>"
-                + "<compileSourceRoot>${session.executionRootDirectory}/src/other/java</compileSourceRoot>"
-                + generated + "</compileSourceRoots>");
+        MavenFixture.writeDomainUnder(fixture.projectDirectory().resolve(OTHER_ROOT));
+        fixture.writeSources(Map.of(DRAFT, draft(DRAFT)));
+        compileOnly(fixture, "${session.executionRootDirectory}/src/other/java", GENERATED_ROOT);
 
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
-        assertEquals(List.of("fx.Orders", "fx.ActionsRefs.Approve", "fx.OrderRefs.Id", "fx.OrderRefs.Status"),
-                fixture.localExports());
-        assertFalse(fixture.jarContains("misc/Draft.class"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
+        assertEquals(SharedDomain.EXPORTS, fixture.localExports());
+        assertFalse(fixture.jarContains(DRAFT_CLASS));
         Path exports = fixture.projectDirectory().resolve(MAIN_EXPORTS);
         byte[] published = Files.readAllBytes(exports);
 
-        fixture.editPom(generated, "<compileSourceRoot>${session.executionRootDirectory}/target/generated-sources"
-                + "/graphmaquina</compileSourceRoot>");
+        fixture.editPom(new PomPlace(GENERATED_ROOT),
+                "${session.executionRootDirectory}/target/generated-sources/graphmaquina");
 
-        MavenResult session = fixture.run("package");
+        MavenResult session = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, session.exitCode(), session.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
         assertArrayEquals(published, Files.readAllBytes(exports), Files.readString(exports));
     }
 
@@ -529,43 +515,32 @@ class MavenSourceSelectionTest {
     @Test
     void aSourceRootOutsideTheProjectKeepsItsOriginThroughALink() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        Path shared = tempDirectory.resolve("shared/java");
-        for (Map.Entry<String, String> source : MavenFixture.domainSources().entrySet()) {
-            Path file = shared.resolve(source.getKey().replace('.', '/') + ".java");
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, source.getValue(), StandardCharsets.UTF_8);
-        }
-        fixture.writeSources(Map.of("misc.Draft", draft("misc")));
-        Path projectLink = Files.createDirectories(tempDirectory.resolve("elsewhere/deeper")).resolve("linked project");
+        Path shared = tempDirectory.resolve(SHARED_ROOT);
+        MavenFixture.writeDomainUnder(shared);
+        fixture.writeSources(Map.of(DRAFT, draft(DRAFT)));
+        Path projectLink = Files.createDirectories(tempDirectory.resolve("elsewhere/deeper")).resolve(PROJECT_LINK);
         Path sharedLink = tempDirectory.resolve("shared link");
-        try {
-            Files.createSymbolicLink(projectLink, fixture.projectDirectory());
-            Files.createSymbolicLink(sharedLink, shared);
-        } catch (UnsupportedOperationException | FileSystemException unsupported) {
-            Assumptions.abort("symbolic links cannot be created here: " + unsupported);
-        }
-        String main = "<id>default-compile</id>\n            <configuration>";
-        String outside = "<compileSourceRoot>${project.basedir}/../shared/java</compileSourceRoot>";
-        fixture.editPom(main, main + "\n              <compileSourceRoots>" + outside
-                + "<compileSourceRoot>${project.build.directory}/generated-sources/graphmaquina</compileSourceRoot>"
-                + "</compileSourceRoots>");
+        SymbolicLinks.createOrAbort(projectLink, fixture.projectDirectory());
+        SymbolicLinks.createOrAbort(sharedLink, shared);
+        String outside = "${project.basedir}/../shared/java";
+        compileOnly(fixture, outside, GENERATED_ROOT);
 
-        MavenResult plain = fixture.run("package");
+        MavenResult plain = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, plain.exitCode(), plain.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
         Path exports = fixture.projectDirectory().resolve(MAIN_EXPORTS);
         byte[] published = Files.readAllBytes(exports);
         assertTrue(Files.readString(exports).contains("\"../shared/java/fx/Orders.java\""),
                 Files.readString(exports));
 
-        MavenResult throughProject = fixture.run("-f", projectLink.resolve("pom.xml").toString(), "package");
+        MavenResult throughProject = fixture.run(MavenOption.projectIn(projectLink), MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameBytes(fixture, throughProject, exports, published);
 
-        fixture.editPom(outside, "<compileSourceRoot>" + sharedLink + "</compileSourceRoot>");
+        fixture.editPom(new PomPlace(outside), sharedLink.toString());
 
-        MavenResult throughRoot = fixture.run("package");
+        MavenResult throughRoot = fixture.run(MavenPhase.PACKAGE);
 
         assertBuildPublishesTheSameBytes(fixture, throughRoot, exports, published);
     }
@@ -585,37 +560,25 @@ class MavenSourceSelectionTest {
             deep = deep.resolve("d" + level);
         }
         MavenFixture fixture = MavenFixture.basic(deep, fixtureRepository);
-        Path shared = tempDirectory.resolve("shared/java");
-        for (Map.Entry<String, String> source : MavenFixture.domainSources().entrySet()) {
-            Path file = shared.resolve(source.getKey().replace('.', '/') + ".java");
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, source.getValue(), StandardCharsets.UTF_8);
-        }
-        fixture.writeSources(Map.of("misc.Draft", draft("misc")));
+        Path shared = tempDirectory.resolve(SHARED_ROOT);
+        MavenFixture.writeDomainUnder(shared);
+        fixture.writeSources(Map.of(DRAFT, draft(DRAFT)));
         Path projectLink = tempDirectory.resolve("shallow");
-        try {
-            Files.createSymbolicLink(projectLink, fixture.projectDirectory());
-        } catch (UnsupportedOperationException | FileSystemException unsupported) {
-            Assumptions.abort("symbolic links cannot be created here: " + unsupported);
-        }
+        SymbolicLinks.createOrAbort(projectLink, fixture.projectDirectory());
         String up = "../".repeat(fixture.projectDirectory().getNameCount() - tempDirectory.getNameCount());
-        String main = "<id>default-compile</id>\n            <configuration>";
-        fixture.editPom(main, main + "\n              <compileSourceRoots>"
-                + "<compileSourceRoot>${project.basedir}/" + up + "shared/java</compileSourceRoot>"
-                + "<compileSourceRoot>${project.build.directory}/generated-sources/graphmaquina</compileSourceRoot>"
-                + "</compileSourceRoots>");
+        compileOnly(fixture, "${project.basedir}/" + up + SHARED_ROOT, GENERATED_ROOT);
         Path exports = fixture.projectDirectory().resolve(MAIN_EXPORTS);
 
-        MavenResult plain = fixture.run("package");
+        MavenResult plain = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, plain.exitCode(), plain.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
         assertOriginsLeadToSources(fixture.projectDirectory(), exports);
 
-        MavenResult throughLink = fixture.run("-f", projectLink.resolve("pom.xml").toString(), "package");
+        MavenResult throughLink = fixture.run(MavenOption.projectIn(projectLink), MavenPhase.PACKAGE);
 
         assertEquals(0, throughLink.exitCode(), throughLink.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
         assertOriginsLeadToSources(projectLink, exports);
     }
 
@@ -637,17 +600,17 @@ class MavenSourceSelectionTest {
             MavenFixture fixture = MavenFixture.basic(Files.createDirectories(
                     tempDirectory.resolve(excludes.isEmpty() ? "whole" : "filtered")), fixtureRepository);
             if (!excludes.isEmpty()) {
-                fixture.editPom("<release>21</release>", "<release>21</release>\n          " + excludes);
+                fixture.addToPom(PomPlace.RELEASE, "\n          " + excludes);
             }
-            fixture.writeFile("src/main/java/fx/._Orders.java", appleDouble);
-            for (String directory : List.of("CVS", "SCCS", ".svn", ".git", ".hg", ".bzr")) {
-                fixture.writeFile("src/main/java/fx/" + directory + "/Junk.java", appleDouble);
+            fixture.writeFile(Path.of("src/main/java/fx/._Orders.java"), appleDouble);
+            for (String directory : PlexusScanner.VERSION_CONTROL) {
+                fixture.writeFile(Path.of("src/main/java/fx", directory, "Junk.java"), appleDouble);
             }
 
-            MavenResult result = fixture.run("package");
+            MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
             assertEquals(0, result.exitCode(), result.output());
-            assertTrue(fixture.jarContains("fx/OrdersGraph.class"), excludes);
+            assertTrue(fixture.jarContains(SharedDomain.ORDERS_GRAPH_CLASS), excludes);
         }
     }
 
@@ -661,18 +624,19 @@ class MavenSourceSelectionTest {
     @Test
     void theGeneratorReadsTheSourcesTheCompilerCompilesInsideADirectoryNamedLikeAnExcludedFile() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        Map<String, String> sources = MavenFixture.domainSources();
-        String orders = sources.remove("fx.Orders");
-        String actions = sources.remove("fx.Actions");
+        Map<ClassName, String> sources = MavenFixture.domainSources();
+        String orders = sources.remove(SharedDomain.ORDERS);
+        String actions = sources.remove(SharedDomain.ACTIONS);
         fixture.writeSources(sources);
-        fixture.writeFile("src/main/java/fx/old~/Orders.java", orders.getBytes(StandardCharsets.UTF_8));
-        fixture.writeFile("src/main/java/fx/.gitignore/Actions.java", actions.getBytes(StandardCharsets.UTF_8));
+        fixture.writeFile(Path.of("src/main/java/fx/old~/Orders.java"), orders.getBytes(StandardCharsets.UTF_8));
+        fixture.writeFile(Path.of("src/main/java/fx/.gitignore/Actions.java"),
+                actions.getBytes(StandardCharsets.UTF_8));
 
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
-        assertTrue(fixture.localExports().containsAll(List.of("fx.Orders", "fx.ActionsRefs.Approve")),
+        assertTrue(fixture.jarContains(SharedDomain.ORDERS_GRAPH_CLASS));
+        assertTrue(fixture.localExports().containsAll(List.of(SharedDomain.ORDERS, SharedDomain.APPROVE)),
                 fixture.localExports()::toString);
     }
 
@@ -684,14 +648,14 @@ class MavenSourceSelectionTest {
     @Test
     void aDirectoryInsideTheDirectoryOfAVersionControlSystemThatCannotBeListedFailsNothing() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.writeFile("src/main/java/fx/.git/objects/Junk.java", new byte[0]);
+        fixture.writeFile(Path.of("src/main/java/fx/.git/objects/Junk.java"), new byte[0]);
         Path objects = fixture.projectDirectory().resolve("src/main/java/fx/.git/objects");
         assumeTrue(MavenFixture.forbidListing(objects), UNLOCKABLE);
         try {
-            MavenResult result = fixture.run("package");
+            MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
             assertEquals(0, result.exitCode(), result.output());
-            assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
+            assertTrue(fixture.jarContains(SharedDomain.ORDERS_GRAPH_CLASS));
         } finally {
             MavenFixture.allowListing(objects);
         }
@@ -708,8 +672,8 @@ class MavenSourceSelectionTest {
         byte[] junk = {0x00, 0x05, 0x16, 0x07, 0x00, 0x02, 0x00, 0x00, 'M', 'a', 'c', ' ', 'O', 'S', ' ', 'X',
             (byte) 0xff, (byte) 0xfe, 0x00, 0x01, '{', '}', (byte) 0x80};
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.writeFile("src/main/java/fx/locked/Junk.java", junk);
-        fixture.writeFile("src/main/java/fx/.svn/Junk.java", junk);
+        fixture.writeFile(Path.of("src/main/java/fx/locked/Junk.java"), junk);
+        fixture.writeFile(Path.of("src/main/java/fx/.svn/Junk.java"), junk);
         List<Path> locked = List.of(fixture.projectDirectory().resolve("src/main/java/fx/locked"),
                 fixture.projectDirectory().resolve("src/main/java/fx/.svn"));
         try {
@@ -717,10 +681,10 @@ class MavenSourceSelectionTest {
                 assumeTrue(MavenFixture.forbidListing(directory), UNLOCKABLE);
             }
 
-            MavenResult result = fixture.run("package");
+            MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
             assertEquals(0, result.exitCode(), result.output());
-            assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
+            assertTrue(fixture.jarContains(SharedDomain.ORDERS_GRAPH_CLASS));
         } finally {
             for (Path directory : locked) {
                 MavenFixture.allowListing(directory);
@@ -737,10 +701,10 @@ class MavenSourceSelectionTest {
     void aHandWrittenTypeNamedLikeAGeneratedOneIsNoCollisionWhenTheCompilerFiltersItsSources()
             throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom("<release>21</release>", "<release>21</release>\n"
+        fixture.addToPom(PomPlace.RELEASE, "\n"
                 + "          <excludes><exclude>fx/drafts/**</exclude></excludes>");
-        Map<String, String> sources = MavenFixture.domainSources();
-        sources.put("legacy.fx.OrderRefs", """
+        Map<ClassName, String> sources = MavenFixture.domainSources();
+        sources.put(new ClassName("legacy.fx.OrderRefs"), """
                 package legacy.fx;
 
                 /** A hand-written type named like the generated fx.OrderRefs, in another package. */
@@ -752,11 +716,11 @@ class MavenSourceSelectionTest {
                 """);
         fixture.writeSources(sources);
 
-        MavenResult result = fixture.run("package");
+        MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
         assertEquals(0, result.exitCode(), result.output());
-        assertTrue(fixture.jarContains("fx/OrderRefs$Status.class"));
-        assertTrue(fixture.jarContains("legacy/fx/OrderRefs.class"));
+        assertTrue(fixture.jarContains(new ResourceName("fx/OrderRefs$Status.class")));
+        assertTrue(fixture.jarContains(new ResourceName("legacy/fx/OrderRefs.class")));
     }
 
     /**
@@ -783,12 +747,26 @@ class MavenSourceSelectionTest {
     private static void assertBuildPublishesTheSameBytes(MavenFixture fixture, MavenResult result, Path exports,
             byte[] published) throws IOException {
         assertEquals(0, result.exitCode(), result.output());
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertTrue(fixture.inventoryIsSealed(SourceSet.MAIN));
         assertArrayEquals(published, Files.readAllBytes(exports), Files.readString(exports));
     }
 
+    /** Has the main compilation compile the source roots {@code roots}, as the POM spells them, and no other. */
+    private static void compileOnly(MavenFixture fixture, String... roots) throws IOException {
+        fixture.addToPom(PomPlace.MAIN_COMPILATION, "\n              " + compileSourceRoots(roots));
+    }
+
+    /** The {@code <compileSourceRoots>} that lists {@code roots}. */
+    private static String compileSourceRoots(String... roots) {
+        StringBuilder listed = new StringBuilder("<compileSourceRoots>");
+        for (String root : roots) {
+            listed.append("<compileSourceRoot>").append(root).append("</compileSourceRoot>");
+        }
+        return listed.append("</compileSourceRoots>").toString();
+    }
+
     /** A source javac refuses to parse, which only a build that excludes it can carry. */
-    private static String draft(String packageName) {
+    private static String draft(ClassName draft) {
         return """
                 package %s;
 
@@ -797,6 +775,6 @@ class MavenSourceSelectionTest {
 
                     void unfinished( {
                 }
-                """.formatted(packageName);
+                """.formatted(draft.value().substring(0, draft.value().lastIndexOf('.')));
     }
 }

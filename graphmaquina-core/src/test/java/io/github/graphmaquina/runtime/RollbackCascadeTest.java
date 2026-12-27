@@ -1,5 +1,9 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocParts.ARCHIVE_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.PUBLISH_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -9,6 +13,13 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.GivenReasons.ELEMENT_FAILED;
+import static io.github.graphmaquina.runtime.GivenReasons.ROUTE_IT;
+import static io.github.graphmaquina.runtime.Role.ELEMENT;
+import static io.github.graphmaquina.runtime.Role.FIRST;
+import static io.github.graphmaquina.runtime.Role.OTHER;
+import static io.github.graphmaquina.runtime.Role.ROOT;
+import static io.github.graphmaquina.runtime.Role.SECOND;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -19,7 +30,6 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.CascadeException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.Doc;
@@ -73,10 +83,10 @@ class RollbackCascadeTest {
 
     @Test
     void aCascadeAttemptedWhileARouteRollsBackIsRefusedBeforeItStagesAnything() {
-        Doc root = new Doc("root", DRAFT);
-        Doc first = new Doc("first", REVIEW);
-        Doc second = new Doc("second", REVIEW);
-        ArmedId firstId = new ArmedId("first");
+        Doc root = ROOT.doc(DRAFT);
+        Doc first = FIRST.doc(REVIEW);
+        Doc second = SECOND.doc(REVIEW);
+        ArmedId firstId = new ArmedId(first.id());
         List<String> refusals = new ArrayList<>();
         List<DocStatus> seen = new ArrayList<>();
         List<TransitionContext<Doc, DocStatus, DocTransition>> retained = new ArrayList<>();
@@ -88,20 +98,18 @@ class RollbackCascadeTest {
                 refusals.add(refused.getMessage());
             }
         };
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         retained.add(ctx);
                         ctx.cascade(DOCS, first, PUBLISH);
                         arm.run();
-                        return ActionOutcome.failed("route it");
+                        return ActionOutcome.failed(ROUTE_IT);
                     })
                     .onFailure(DISCARD)
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED)
-                    .action("Archive", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(ARCHIVE_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         seen.add(ctx.peer(DOCS).stateOf(second));
                         return ActionOutcome.ok();
                     })
@@ -121,23 +129,21 @@ class RollbackCascadeTest {
 
     @Test
     void aRefusalThatEscapesTheIdentityInterruptsTheRollbackAndAbortsTheCall() {
-        Doc root = new Doc("root", DRAFT);
-        Doc first = new Doc("first", REVIEW);
-        Doc second = new Doc("second", REVIEW);
-        ArmedId firstId = new ArmedId("first");
+        Doc root = ROOT.doc(DRAFT);
+        Doc first = FIRST.doc(REVIEW);
+        Doc second = SECOND.doc(REVIEW);
+        ArmedId firstId = new ArmedId(first.id());
         List<TransitionContext<Doc, DocStatus, DocTransition>> retained = new ArrayList<>();
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         retained.add(ctx);
                         ctx.cascade(DOCS, first, PUBLISH);
                         firstId.onHash = () -> {
                             firstId.onHash = () -> { };
                             retained.get(0).cascade(DOCS, second, PUBLISH);
                         };
-                        return ActionOutcome.failed("route it");
+                        return ActionOutcome.failed(ROUTE_IT);
                     })
                     .onFailure(DISCARD)
                     .endTransition()
@@ -156,11 +162,11 @@ class RollbackCascadeTest {
 
     @Test
     void aRecoveryAfterANestedRollbackFindsNoStagedStateToMoveFrom() {
-        Doc root = new Doc("root", DRAFT);
+        Doc root = ROOT.doc(DRAFT);
         Doc nested = new Doc("nested", DRAFT);
-        Doc first = new Doc("first", REVIEW);
-        Doc second = new Doc("second", DRAFT);
-        ArmedId firstId = new ArmedId("first");
+        Doc first = FIRST.doc(REVIEW);
+        Doc second = SECOND.doc(DRAFT);
+        ArmedId firstId = new ArmedId(first.id());
         List<String> refusals = new ArrayList<>();
         List<DocStatus> seen = new ArrayList<>();
         List<TransitionContext<Doc, DocStatus, DocTransition>> retained = new ArrayList<>();
@@ -186,11 +192,9 @@ class RollbackCascadeTest {
     private static GraphDefinition<Doc, DocStatus, DocTransition> graphWhoseNestedSubmitArmsTheIdentityOfFirst(
             Doc root, Doc nested, Doc first, Doc second, ArmedId firstId, List<String> refusals,
             List<DocStatus> seen, List<TransitionContext<Doc, DocStatus, DocTransition>> retained) {
-        return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         if (ctx.entity() == root) {
                             ctx.cascade(DOCS, second, SUBMIT);
                             ctx.cascade(DOCS, nested, SUBMIT);
@@ -205,14 +209,14 @@ class RollbackCascadeTest {
                                     refusals.add(refused.getMessage());
                                 }
                             };
-                            return ActionOutcome.failed("route it");
+                            return ActionOutcome.failed(ROUTE_IT);
                         }
                         return ActionOutcome.ok();
                     })
                     .onFailure(DISCARD)
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED)
-                    .action("Archive", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(ARCHIVE_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         seen.add(ctx.peer(DOCS).stateOf(second));
                         ctx.cascade(DOCS, second, ARCHIVE);
                         return ActionOutcome.ok();
@@ -225,17 +229,15 @@ class RollbackCascadeTest {
 
     @Test
     void aCascadeAttemptedWhileACollectRollsAnElementBackIsRefusedTheSameWay() {
-        Doc root = new Doc("root", DRAFT);
-        Doc element = new Doc("element", REVIEW);
-        Doc other = new Doc("other", REVIEW);
-        ArmedId elementId = new ArmedId("element");
+        Doc root = ROOT.doc(DRAFT);
+        Doc element = ELEMENT.doc(REVIEW);
+        Doc other = OTHER.doc(REVIEW);
+        ArmedId elementId = new ArmedId(element.id());
         List<String> refusals = new ArrayList<>();
         List<TransitionContext<Doc, DocStatus, DocTransition>> retained = new ArrayList<>();
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         retained.add(ctx);
                         try {
                             ctx.cascadeAll(DOCS, List.of(element), PUBLISH, CascadePolicy.COLLECT);
@@ -247,7 +249,7 @@ class RollbackCascadeTest {
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action("Publish", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(PUBLISH_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         elementId.onHash = () -> {
                             elementId.onHash = () -> { };
                             try {
@@ -256,7 +258,7 @@ class RollbackCascadeTest {
                                 refusals.add(refused.getClass().getSimpleName() + ": " + refused.getMessage());
                             }
                         };
-                        throw new IllegalArgumentException("the element failed");
+                        throw new IllegalArgumentException(ELEMENT_FAILED);
                     })
                     .endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
@@ -270,18 +272,16 @@ class RollbackCascadeTest {
 
     @Test
     void aRollbackEndsEvenWhenAnIdentityTriesToCascadeEveryTimeItIsHashed() {
-        Doc root = new Doc("root", DRAFT);
-        Doc first = new Doc("first", REVIEW);
-        ArmedId firstId = new ArmedId("first");
+        Doc root = ROOT.doc(DRAFT);
+        Doc first = FIRST.doc(REVIEW);
+        ArmedId firstId = new ArmedId(first.id());
         List<String> refusals = new ArrayList<>();
         List<DocStatus> seen = new ArrayList<>();
         int[] hashes = {0};
         List<TransitionContext<Doc, DocStatus, DocTransition>> retained = new ArrayList<>();
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         retained.add(ctx);
                         ctx.cascade(DOCS, first, PUBLISH);
                         firstId.onHash = () -> {
@@ -294,12 +294,12 @@ class RollbackCascadeTest {
                                 refusals.add(refused.getMessage());
                             }
                         };
-                        return ActionOutcome.failed("route it");
+                        return ActionOutcome.failed(ROUTE_IT);
                     })
                     .onFailure(DISCARD)
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED)
-                    .action("Archive", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(ARCHIVE_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         firstId.onHash = () -> { };
                         seen.add(ctx.from());
                         return ActionOutcome.ok();

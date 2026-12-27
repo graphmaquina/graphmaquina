@@ -20,7 +20,9 @@ import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
+import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import java.io.IOException;
@@ -45,10 +47,10 @@ class GuardPropagatesValidationTest {
 
     private static GraphBuilder<Doc, DocStatus, DocTransition> declaring(List<Class<? extends Throwable>> types) {
         return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
-                .transition(SUBMIT, DRAFT, REVIEW).guard("kycReady", OPEN, types).endTransition()
+                .statePolicy(DRAFT, DocReasons.DRAFT_SUBMITTED)
+                .statePolicy(REVIEW, DocReasons.REVIEW_PUBLISHED)
+                .statePolicy(PUBLISHED, DocReasons.PUBLICATION_ARCHIVED)
+                .transition(SUBMIT, DRAFT, REVIEW).guard(CallbackNames.KYC_READY, OPEN, types).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition();
     }

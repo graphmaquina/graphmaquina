@@ -3,10 +3,8 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -17,16 +15,16 @@ import org.junit.jupiter.api.Test;
 class FormerSupertypeTest {
 
     @Test
-    void sg503AGetterOfATypeTheEntityNoLongerExtendsIsNoReaderOfIt() throws IOException {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.Named", """
+    void sg503AGetterOfATypeTheEntityNoLongerExtendsIsNoReaderOfIt() {
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.NAMED, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public class Named {
                     @GraphProperty public String id() { return "doc"; }
                 }
                 """);
-        String entity = """
+        sources.put(FxTypes.DOC, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphBindings;
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -36,11 +34,9 @@ class FormerSupertypeTest {
                     public DocStatus status() { return status; }
                     public void status(DocStatus value) { status = value; }
                 }
-                """;
-        sources.put("fx.Doc", entity);
+                """);
         Compilation.Prepared prepared = Compilation.prepare(sources);
-        Files.writeString(prepared.request().sources().get(0).resolve("fx").resolve("Doc.java"),
-                entity.replace(" extends Named", ""), StandardCharsets.UTF_8);
+        ManifestEdits.original(prepared, FxTypes.DOC, (String entity) -> entity.replace(" extends Named", ""));
 
         Compilation.Result result = assertDoesNotThrow(() -> Compilation.compilePrepared(prepared));
 

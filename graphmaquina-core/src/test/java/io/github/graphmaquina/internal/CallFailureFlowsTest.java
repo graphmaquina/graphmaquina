@@ -1,8 +1,13 @@
 package io.github.graphmaquina.internal;
 
+import static io.github.graphmaquina.dsl.DocSamples.doc;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
+import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
+import static io.github.graphmaquina.fixtures.FlowSamples.BATCH_ID;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_FLOW;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -10,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import io.github.graphmaquina.api.CallOrigin;
 import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.CallRequest;
-import io.github.graphmaquina.api.FlowKey;
 import io.github.graphmaquina.api.FlowView;
 import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.error.AbortDetails;
@@ -33,28 +37,26 @@ import org.junit.jupiter.api.Test;
  */
 class CallFailureFlowsTest {
 
-    private static final FlowKey<String> BATCH = FlowKey.of("batch", String.class);
-
     /** An abort of a call on {@code doc}, built by hand: building it initializes {@code CallFailedException}. */
     private static TransitionAbortedException abortOf(Doc doc) {
         AbortDetails details = new AbortDetails(DOCS, doc, Optional.of(DRAFT), Optional.of(SUBMIT), Optional.empty(),
                 Optional.empty(), List.of(), List.of());
         return new TransitionAbortedException(new MachineCall(DOCS, doc,
                 CallRequest.EXECUTE, Optional.of(SUBMIT), CallOrigin.APPLICATION),
-                CallPhase.ACTION, details, "boom");
+                CallPhase.ACTION, details, BOOM);
     }
 
     @Test
     void aFailureStartsWithTheEmptyFlowAndTheBridgeAttachesAnother() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = doc(DRAFT);
         TransitionAbortedException failure = abortOf(doc);
         assertSame(FlowView.empty(), failure.flow());
-        FlowView flow = new FrozenFlow(Optional.of(doc), Map.of(BATCH, "b-1"));
+        FlowView flow = new FrozenFlow(Optional.of(doc), Map.of(BATCH, BATCH_ID));
         CallFailureFlows.attach(failure, flow);
         assertSame(flow, failure.flow());
         assertEquals("failure is marked non-null but is null", assertThrows(NullPointerException.class,
                 () -> CallFailureFlows.attach(null, flow)).getMessage());
-        assertEquals("flow is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(NULL_FLOW, assertThrows(NullPointerException.class,
                 () -> CallFailureFlows.attach(failure, null)).getMessage());
         assertSame(flow, failure.flow());
     }
@@ -62,7 +64,7 @@ class CallFailureFlowsTest {
     /** {@code CallFailedException} registered first, so any later registration fails and the bridge stays its own. */
     @Test
     void aSecondRegistrationIsRefusedAndKeepsTheBridge() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = doc(DRAFT);
         TransitionAbortedException failure = abortOf(doc);
         List<String> replaced = new ArrayList<>();
         IllegalStateException refused = assertThrows(IllegalStateException.class, () -> CallFailureFlows.register(
@@ -70,7 +72,7 @@ class CallFailureFlowsTest {
         assertEquals("already registered", refused.getMessage());
         assertEquals("access is marked non-null but is null", assertThrows(NullPointerException.class,
                 () -> CallFailureFlows.register(null)).getMessage());
-        FlowView flow = new FrozenFlow(Optional.of(doc), Map.of(BATCH, "b-1"));
+        FlowView flow = new FrozenFlow(Optional.of(doc), Map.of(BATCH, BATCH_ID));
         CallFailureFlows.attach(failure, flow);
         assertSame(flow, failure.flow());
         assertEquals(List.of(), replaced);
@@ -82,9 +84,9 @@ class CallFailureFlowsTest {
      */
     @Test
     void aCallFailureCannotBeSerialized() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = doc(DRAFT);
         TransitionAbortedException failure = abortOf(doc);
-        CallFailureFlows.attach(failure, new FrozenFlow(Optional.of(doc), Map.of(BATCH, "b-1")));
+        CallFailureFlows.attach(failure, new FrozenFlow(Optional.of(doc), Map.of(BATCH, BATCH_ID)));
         assertEquals(MachineCall.class.getName(), refusedToWrite(failure).getMessage());
         assertEquals(FrozenFlow.class.getName(), refusedToWrite(failure.flow()).getMessage());
         assertEquals(FrozenFlow.class.getName(), refusedToWrite(FlowView.empty()).getMessage());

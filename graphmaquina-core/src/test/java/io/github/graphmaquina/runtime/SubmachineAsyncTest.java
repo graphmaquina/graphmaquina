@@ -4,9 +4,16 @@ import static io.github.graphmaquina.fixtures.AsyncDeadlines.GENEROUS;
 import static io.github.graphmaquina.fixtures.AsyncDeadlines.HOUR;
 import static io.github.graphmaquina.fixtures.AsyncDeadlines.SHORT;
 import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
+import static io.github.graphmaquina.fixtures.Billing.CANCEL_ACTION;
+import static io.github.graphmaquina.fixtures.Billing.CAPTURE_ACTION;
+import static io.github.graphmaquina.fixtures.Billing.CONFIRM_ACTION;
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
 import static io.github.graphmaquina.fixtures.Billing.RISKS;
+import static io.github.graphmaquina.fixtures.Billing.SETTLED_GUARD;
+import static io.github.graphmaquina.fixtures.Billing.SETTLE_ACTION;
+import static io.github.graphmaquina.fixtures.Billing.TAKE_DEPOSIT_ACTION;
 import static io.github.graphmaquina.fixtures.RecordTexts.described;
+import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -38,6 +45,8 @@ import io.github.graphmaquina.fixtures.Billing.PaymentStatus;
 import io.github.graphmaquina.fixtures.Billing.PaymentTransition;
 import io.github.graphmaquina.fixtures.Billing.RiskStatus;
 import io.github.graphmaquina.fixtures.Billing.RiskTransition;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -57,6 +66,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -75,6 +85,8 @@ import org.junit.jupiter.api.Test;
  */
 class SubmachineAsyncTest {
 
+    private static final HookName TRACE_HOOK = new HookName("Trace");
+
     /** An asynchronous action whose behaviour a test replaces: by default a stage already completed with ok. */
     static final class AsyncProbe<E, S extends Enum<S>, T extends Enum<T>> implements AsyncTransitionAction<E, S, T> {
 
@@ -87,15 +99,36 @@ class SubmachineAsyncTest {
         }
 
         /** Makes every invocation return a new pending stage, which {@code invoked} receives. */
-        void park(Map<String, CompletableFuture<CompletableFuture<ActionOutcome>>> invoked,
-                  Function<E, String> id) {
+        void park(Map<E, CompletableFuture<CompletableFuture<ActionOutcome>>> invoked) {
             behaviour = (TransitionContext<E, S, T> ctx) -> {
                 CompletableFuture<ActionOutcome> stage = new CompletableFuture<>();
-                invoked.get(id.apply(ctx.entity())).complete(stage);
+                invoked.get(ctx.entity()).complete(stage);
                 return stage;
             };
         }
     }
+
+    /** What the trace records of a call: its actions, its writes and its hooks. */
+    private enum Step { CAPTURE, SETTLE, WRITE, HOOK }
+
+    /** The threads that the executors of the two machines run on, when a test names them. */
+    private enum MachineThread {
+        PAYMENTS_THREAD, BOOKINGS_THREAD;
+
+        /** The one that runs the caller, if any of them does. */
+        static Optional<MachineThread> current() {
+            return Stream.of(values())
+                    .filter((MachineThread each) -> each.name().equals(Thread.currentThread().getName())).findFirst();
+        }
+
+        /** An executor that runs everything on this thread. */
+        ExecutorService executor() {
+            return Executors.newSingleThreadExecutor((Runnable task) -> new Thread(task, name()));
+        }
+    }
+
+    /** A step that ran for an entity, and the thread it ran on, when it is one of those a test names. */
+    private record Ran(Step step, Object entity, Optional<MachineThread> thread) { }
 
     /** A synchronous booking action that succeeds. */
     private static final TransitionAction<Booking, BookingStatus, BookingTransition> SUCCEEDS =
@@ -104,13 +137,9 @@ class SubmachineAsyncTest {
     private static final AsyncTransitionAction<Booking, BookingStatus, BookingTransition> SUCCEEDS_LATER =
             (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) ->
                     CompletableFuture.completedFuture(ActionOutcome.ok());
-    /** What a capture that ends the deposit runs, every part of it on the payment machine's thread. */
-    private static final List<String> ON_PAYMENTS = List.of("capture@payments", "settle@payments",
-            "write Payment#p1@payments", "write Booking#b1@payments", "hook Payment#p1@payments",
-            "hook Booking#b1@payments");
 
-    /** What ran, as {@code what@thread}, in order, from whichever thread ran it. */
-    private final List<String> trace = new CopyOnWriteArrayList<>();
+    /** What ran, in order, from whichever thread ran it. */
+    private final List<Ran> trace = new CopyOnWriteArrayList<>();
     private final AsyncProbe<Payment, PaymentStatus, PaymentTransition> hold = new AsyncProbe<>();
     private final AsyncProbe<Payment, PaymentStatus, PaymentTransition> capture = new AsyncProbe<>();
     private final AsyncProbe<Booking, BookingStatus, BookingTransition> settle = new AsyncProbe<>();
@@ -121,12 +150,23 @@ class SubmachineAsyncTest {
     private final GraphDefinition<Payment, PaymentStatus, PaymentTransition> payments =
             payments(Optional.empty(), true);
     private final GraphDefinition<Booking, BookingStatus, BookingTransition> bookings = bookings(payments,
-            (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge) -> edge.action("TakeDeposit",
+            (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge) -> edge.action(
+                    TAKE_DEPOSIT_ACTION,
                     (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> book.apply(ctx)),
-            (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge) -> edge.asyncAction("Settle", settle));
+            (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge) -> edge.asyncAction(
+                    SETTLE_ACTION, settle));
 
-    private static String thread() {
-        return Thread.currentThread().getName();
+    /** Adds to the trace that {@code step} ran for {@code entity} on the calling thread. */
+    private void ran(Step step, Object entity) {
+        trace.add(new Ran(step, entity, MachineThread.current()));
+    }
+
+    /** What a capture of {@code deposit} that ends it in {@code booking} runs, all of it on the payments' thread. */
+    private static List<Ran> allOnPayments(Payment deposit, Booking booking) {
+        Optional<MachineThread> payments = Optional.of(MachineThread.PAYMENTS_THREAD);
+        return List.of(new Ran(Step.CAPTURE, deposit, payments), new Ran(Step.SETTLE, booking, payments),
+                new Ran(Step.WRITE, deposit, payments), new Ran(Step.WRITE, booking, payments),
+                new Ran(Step.HOOK, deposit, payments), new Ran(Step.HOOK, booking, payments));
     }
 
     /**
@@ -147,11 +187,11 @@ class SubmachineAsyncTest {
         TransitionBuilder<Payment, PaymentStatus, PaymentTransition> capturing =
                 graph.transition(PaymentTransition.CAPTURE, PaymentStatus.AUTHORIZING, PaymentStatus.CAPTURED);
         if (asynchronous) {
-            holding.asyncAction("Hold", hold);
-            capturing.asyncAction("Capture", capture);
+            holding.asyncAction(new ActionName("Hold"), hold);
+            capturing.asyncAction(CAPTURE_ACTION, capture);
         }
         holding.endTransition();
-        capturing.afterCommit("Trace", (Payment payment) -> trace.add("hook " + payment + "@" + thread()))
+        capturing.afterCommit(TRACE_HOOK, (Payment payment) -> ran(Step.HOOK, payment))
                 .endTransition()
                 .transition(PaymentTransition.DECLINE, PaymentStatus.AUTHORIZING, PaymentStatus.DECLINED)
                     .endTransition()
@@ -191,7 +231,7 @@ class SubmachineAsyncTest {
                 .endTransition();
         depositPaid.apply(graph.transition(BookingTransition.DEPOSIT_PAID, BookingStatus.DEPOSIT,
                         BookingStatus.BALANCE))
-                .afterCommit("Trace", (Booking booking) -> trace.add("hook " + booking + "@" + thread()))
+                .afterCommit(TRACE_HOOK, (Booking booking) -> ran(Step.HOOK, booking))
                 .endTransition();
         cancel.apply(graph.transition(BookingTransition.CANCEL, BookingStatus.DEPOSIT, BookingStatus.CANCELLED))
                 .endTransition();
@@ -235,7 +275,7 @@ class SubmachineAsyncTest {
     private static GraphDefinition<Payment, RiskStatus, RiskTransition> risks() {
         return StateGraph.define(RISKS)
                 .initial(RiskStatus.SCORING).terminal(RiskStatus.CLEARED).terminal(RiskStatus.FLAGGED)
-                .statePolicy(RiskStatus.SCORING, "a risk score clears or flags the payment")
+                .statePolicy(RiskStatus.SCORING, WHY)
                 .transition(RiskTransition.CLEAR, RiskStatus.SCORING, RiskStatus.CLEARED).endTransition()
                 .transition(RiskTransition.FLAG, RiskStatus.SCORING, RiskStatus.FLAGGED).endTransition()
                 .build();
@@ -245,7 +285,7 @@ class SubmachineAsyncTest {
     private StateMachines.Builder<Booking, BookingStatus, BookingTransition> bookingMachine(
             GraphDefinition<Booking, BookingStatus, BookingTransition> graph) {
         return StateMachines.from(graph).state(Booking::status, (Booking booking, BookingStatus status) -> {
-            trace.add("write " + booking + "@" + thread());
+            ran(Step.WRITE, booking);
             booking.setStatus(status);
         }).identity(Booking::id);
     }
@@ -254,7 +294,7 @@ class SubmachineAsyncTest {
     private StateMachines.Builder<Payment, PaymentStatus, PaymentTransition> paymentMachine(
             GraphDefinition<Payment, PaymentStatus, PaymentTransition> graph) {
         return StateMachines.from(graph).state(Payment::status, (Payment payment, PaymentStatus status) -> {
-            trace.add("write " + payment + "@" + thread());
+            ran(Step.WRITE, payment);
             payment.setStatus(status);
         }).identity(Payment::id);
     }
@@ -275,8 +315,8 @@ class SubmachineAsyncTest {
     void anExitWaitsUnderTheDeadlineOfTheChildWhoseCallEndsIt() {
         CompletableFuture<ActionOutcome> never = new CompletableFuture<>();
         settle.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> never;
-        Payment deposit = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         try (MachineRegistry registry = registry(HOUR, SHORT)) {
             StateMachine<Payment, PaymentStatus, PaymentTransition> machine = registry.of(PAYMENTS);
             TransitionAbortedException error = assertTimeoutPreemptively(GENEROUS,
@@ -307,8 +347,8 @@ class SubmachineAsyncTest {
             ctx.cascade(PAYMENTS, ctx.entity().deposit().orElseThrow(), PaymentTransition.CAPTURE);
             return ActionOutcome.ok();
         };
-        Payment deposit = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.REQUESTED).attachDeposit(deposit);
         try (MachineRegistry registry = registry(SHORT, HOUR)) {
             StateMachine<Booking, BookingStatus, BookingTransition> machine = registry.of(BOOKINGS);
             TransitionAbortedException error = assertTimeoutPreemptively(GENEROUS,
@@ -325,32 +365,30 @@ class SubmachineAsyncTest {
     }
 
     /**
-     * Captures a deposit through {@code call} on a payment machine whose executor is the thread {@code payments}, the
-     * booking machine's being the thread {@code bookings}, and returns what ran where.
+     * Captures {@code deposit}, which {@code booking} holds, through {@code call} on a payment machine whose executor
+     * runs on {@link MachineThread#PAYMENTS_THREAD}, the booking machine's running on
+     * {@link MachineThread#BOOKINGS_THREAD}, and returns what ran where.
      */
-    private List<String> captureOnNamedThreads(BiFunction<StateMachine<Payment, PaymentStatus, PaymentTransition>,
-            Payment, CompletableFuture<Outcome<Payment, PaymentStatus, PaymentTransition>>> call) throws Exception {
+    private List<Ran> captureOnNamedThreads(Payment deposit, Booking booking,
+            BiFunction<StateMachine<Payment, PaymentStatus, PaymentTransition>, Payment,
+                    CompletableFuture<Outcome<Payment, PaymentStatus, PaymentTransition>>> call) throws Exception {
         capture.behaviour = (TransitionContext<Payment, PaymentStatus, PaymentTransition> ctx) -> {
-            trace.add("capture@" + thread());
+            ran(Step.CAPTURE, ctx.entity());
             return CompletableFuture.completedFuture(ActionOutcome.ok());
         };
         settle.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
-            trace.add("settle@" + thread());
+            ran(Step.SETTLE, ctx.entity());
             return CompletableFuture.completedFuture(ActionOutcome.ok());
         };
-        Payment deposit = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
-        ExecutorService paymentThread =
-                Executors.newSingleThreadExecutor((Runnable task) -> new Thread(task, "payments"));
-        ExecutorService bookingThread =
-                Executors.newSingleThreadExecutor((Runnable task) -> new Thread(task, "bookings"));
+        ExecutorService paymentThread = MachineThread.PAYMENTS_THREAD.executor();
+        ExecutorService bookingThread = MachineThread.BOOKINGS_THREAD.executor();
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(bookingMachine(bookings).asyncTimeout(HOUR).asyncExecutor(bookingThread))
                 .add(paymentMachine(payments).asyncTimeout(HOUR).asyncExecutor(paymentThread))
                 .build()) {
             Outcome<Payment, PaymentStatus, PaymentTransition> outcome =
                     call.apply(registry.of(PAYMENTS), deposit).get(GENEROUS.toSeconds(), TimeUnit.SECONDS);
-            assertEquals(List.of("Payment#p1:AUTHORIZING-CAPTURE>CAPTURED@0",
+            assertEquals(List.of("Payment#d1:AUTHORIZING-CAPTURE>CAPTURED@0",
                     "Booking#b1:DEPOSIT-DEPOSIT_PAID>BALANCE@1"), described(outcome.records()));
             assertEquals(BookingStatus.BALANCE, booking.status());
             return List.copyOf(trace);
@@ -366,17 +404,21 @@ class SubmachineAsyncTest {
      */
     @Test
     void asyncExecuteRunsTheWholeCallOnTheExecutorOfTheMachineItWasMadeOn() throws Exception {
-        assertEquals(ON_PAYMENTS, captureOnNamedThreads(
-                (StateMachine<Payment, PaymentStatus, PaymentTransition> machine, Payment deposit) ->
-                        machine.async().execute(deposit, PaymentTransition.CAPTURE)));
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
+        assertEquals(allOnPayments(deposit, booking), captureOnNamedThreads(deposit, booking,
+                (StateMachine<Payment, PaymentStatus, PaymentTransition> machine, Payment captured) ->
+                        machine.async().execute(captured, PaymentTransition.CAPTURE)));
     }
 
     /** {@code supplyAsync}, which a generated facade's {@code async(...)} goes through, does the same. */
     @Test
     void supplyAsyncRunsTheWholeCallOnTheExecutorOfTheMachineItWasMadeOn() throws Exception {
-        assertEquals(ON_PAYMENTS, captureOnNamedThreads(
-                (StateMachine<Payment, PaymentStatus, PaymentTransition> machine, Payment deposit) ->
-                        machine.supplyAsync(() -> machine.execute(deposit, PaymentTransition.CAPTURE))));
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
+        assertEquals(allOnPayments(deposit, booking), captureOnNamedThreads(deposit, booking,
+                (StateMachine<Payment, PaymentStatus, PaymentTransition> machine, Payment captured) ->
+                        machine.supplyAsync(() -> machine.execute(captured, PaymentTransition.CAPTURE))));
     }
 
     /**
@@ -388,8 +430,8 @@ class SubmachineAsyncTest {
     void anAsynchronousCallChecksTheBindingWhenItStartsRunning() {
         List<Runnable> queued = new ArrayList<>();
         Executor held = queued::add;
-        Payment deposit = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(bookingMachine(bookings).asyncTimeout(HOUR))
                 .add(paymentMachine(payments).asyncTimeout(HOUR).asyncExecutor(held))
@@ -414,24 +456,24 @@ class SubmachineAsyncTest {
      */
     @Test
     void twoChildCallsCompletedInReverseOrderEachExitTheirOwnParent() throws Exception {
-        Map<String, CompletableFuture<CompletableFuture<ActionOutcome>>> invoked = new ConcurrentHashMap<>(
-                Map.of("p1", new CompletableFuture<>(), "p2", new CompletableFuture<>()));
-        capture.park(invoked, Payment::id);
-        Payment first = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Booking firstBooking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(first);
-        Payment second = new Payment("p2", PaymentStatus.AUTHORIZING);
-        Booking secondBooking = new Booking("b2", BookingStatus.DEPOSIT).attachDeposit(second);
+        Payment first = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking firstBooking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(first);
+        Payment second = new Payment(2, PaymentStatus.AUTHORIZING);
+        Booking secondBooking = new Booking(2, BookingStatus.DEPOSIT).attachDeposit(second);
+        Map<Payment, CompletableFuture<CompletableFuture<ActionOutcome>>> invoked = new ConcurrentHashMap<>(
+                Map.of(first, new CompletableFuture<>(), second, new CompletableFuture<>()));
+        capture.park(invoked);
         try (MachineRegistry registry = registry(HOUR, HOUR)) {
             StateMachine<Payment, PaymentStatus, PaymentTransition> machine = registry.of(PAYMENTS);
             CompletableFuture<Outcome<Payment, PaymentStatus, PaymentTransition>> firstCall =
                     machine.async().execute(first, PaymentTransition.CAPTURE);
             CompletableFuture<Outcome<Payment, PaymentStatus, PaymentTransition>> secondCall =
                     machine.async().execute(second, PaymentTransition.CAPTURE);
-            CompletableFuture<ActionOutcome> firstStage = invoked.get("p1").get(10, TimeUnit.SECONDS);
-            CompletableFuture<ActionOutcome> secondStage = invoked.get("p2").get(10, TimeUnit.SECONDS);
+            CompletableFuture<ActionOutcome> firstStage = invoked.get(first).get(10, TimeUnit.SECONDS);
+            CompletableFuture<ActionOutcome> secondStage = invoked.get(second).get(10, TimeUnit.SECONDS);
 
             secondStage.complete(ActionOutcome.ok());
-            assertEquals(List.of("Payment#p2:AUTHORIZING-CAPTURE>CAPTURED@0",
+            assertEquals(List.of("Payment#d2:AUTHORIZING-CAPTURE>CAPTURED@0",
                             "Booking#b2:DEPOSIT-DEPOSIT_PAID>BALANCE@1"),
                     described(secondCall.get(10, TimeUnit.SECONDS).records()));
             assertEquals(BookingStatus.BALANCE, secondBooking.status());
@@ -440,7 +482,7 @@ class SubmachineAsyncTest {
             assertEquals(BookingStatus.DEPOSIT, firstBooking.status());
 
             firstStage.complete(ActionOutcome.ok());
-            assertEquals(List.of("Payment#p1:AUTHORIZING-CAPTURE>CAPTURED@0",
+            assertEquals(List.of("Payment#d1:AUTHORIZING-CAPTURE>CAPTURED@0",
                             "Booking#b1:DEPOSIT-DEPOSIT_PAID>BALANCE@1"),
                     described(firstCall.get(10, TimeUnit.SECONDS).records()));
             assertEquals(BookingStatus.BALANCE, firstBooking.status());
@@ -454,15 +496,15 @@ class SubmachineAsyncTest {
      */
     @Test
     void aParentThatAnotherCallMovesWhileItsExitWaitsFailsTheCommitCheck() throws Exception {
-        Map<String, CompletableFuture<CompletableFuture<ActionOutcome>>> invoked =
-                new ConcurrentHashMap<>(Map.of("b1", new CompletableFuture<>()));
-        settle.park(invoked, Booking::id);
-        Payment deposit = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Map<Booking, CompletableFuture<CompletableFuture<ActionOutcome>>> invoked =
+                new ConcurrentHashMap<>(Map.of(booking, new CompletableFuture<>()));
+        settle.park(invoked);
         try (MachineRegistry registry = registry(HOUR, HOUR)) {
             CompletableFuture<Outcome<Payment, PaymentStatus, PaymentTransition>> call =
                     registry.of(PAYMENTS).async().execute(deposit, PaymentTransition.CAPTURE);
-            CompletableFuture<ActionOutcome> stage = invoked.get("b1").get(10, TimeUnit.SECONDS);
+            CompletableFuture<ActionOutcome> stage = invoked.get(booking).get(10, TimeUnit.SECONDS);
             assertEquals(OutcomeCode.APPLIED, registry.of(BOOKINGS).execute(booking, BookingTransition.CANCEL).code());
             stage.complete(ActionOutcome.ok());
             ExecutionException error = assertThrows(ExecutionException.class,
@@ -481,15 +523,16 @@ class SubmachineAsyncTest {
      */
     @Test
     void aParentThatAnotherCallMovesAndReassignsWhileItsChildWaitsFailsTheCommitCheck() throws Exception {
-        Map<String, CompletableFuture<CompletableFuture<ActionOutcome>>> invoked =
-                new ConcurrentHashMap<>(Map.of("p1", new CompletableFuture<>()));
-        capture.park(invoked, Payment::id);
-        Payment deposit = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Payment replacement = new Payment("p2", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment replacement = new Payment(2, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Map<Payment, CompletableFuture<CompletableFuture<ActionOutcome>>> invoked =
+                new ConcurrentHashMap<>(Map.of(deposit, new CompletableFuture<>()));
+        capture.park(invoked);
         GraphDefinition<Booking, BookingStatus, BookingTransition> reassigning = bookings(payments,
                 UnaryOperator.identity(), UnaryOperator.identity(),
-                (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge) -> edge.action("Reassign",
+                (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge) ->
+                        edge.action(new ActionName("Reassign"),
                         (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
                             ctx.entity().attachDeposit(replacement);
                             return ActionOutcome.ok();
@@ -501,7 +544,7 @@ class SubmachineAsyncTest {
                 .build()) {
             CompletableFuture<Outcome<Payment, PaymentStatus, PaymentTransition>> call =
                     registry.of(PAYMENTS).async().execute(deposit, PaymentTransition.CAPTURE);
-            CompletableFuture<ActionOutcome> stage = invoked.get("p1").get(10, TimeUnit.SECONDS);
+            CompletableFuture<ActionOutcome> stage = invoked.get(deposit).get(10, TimeUnit.SECONDS);
             assertEquals(OutcomeCode.APPLIED, registry.of(BOOKINGS).execute(booking, BookingTransition.CANCEL).code());
             stage.complete(ActionOutcome.ok());
             ExecutionException error = assertThrows(ExecutionException.class,
@@ -520,15 +563,15 @@ class SubmachineAsyncTest {
      */
     @Test
     void aParentThatAnotherCallMovesWhileItsChildMovesToAStateThatIsNotTerminalGoesUnnoticed() throws Exception {
-        Map<String, CompletableFuture<CompletableFuture<ActionOutcome>>> invoked =
-                new ConcurrentHashMap<>(Map.of("p1", new CompletableFuture<>()));
-        hold.park(invoked, Payment::id);
-        Payment deposit = new Payment("p1", PaymentStatus.AUTHORIZING);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Map<Payment, CompletableFuture<CompletableFuture<ActionOutcome>>> invoked =
+                new ConcurrentHashMap<>(Map.of(deposit, new CompletableFuture<>()));
+        hold.park(invoked);
         try (MachineRegistry registry = registry(HOUR, HOUR)) {
             CompletableFuture<Outcome<Payment, PaymentStatus, PaymentTransition>> call =
                     registry.of(PAYMENTS).async().execute(deposit, PaymentTransition.HOLD);
-            CompletableFuture<ActionOutcome> stage = invoked.get("p1").get(10, TimeUnit.SECONDS);
+            CompletableFuture<ActionOutcome> stage = invoked.get(deposit).get(10, TimeUnit.SECONDS);
             assertEquals(OutcomeCode.APPLIED, registry.of(BOOKINGS).execute(booking, BookingTransition.CANCEL).code());
             stage.complete(ActionOutcome.ok());
             assertEquals(OutcomeCode.APPLIED, call.get(10, TimeUnit.SECONDS).code());
@@ -548,7 +591,7 @@ class SubmachineAsyncTest {
         StateMachines.Builder<Payment, PaymentStatus, PaymentTransition> payment = paymentMachine(plain);
         MachineRegistry.Builder builder = MachineRegistry.builder()
                 .add(bookingMachine(bookings(plain, (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge)
-                        -> edge.asyncAction("Settle", settle))).asyncTimeout(HOUR))
+                        -> edge.asyncAction(SETTLE_ACTION, settle))).asyncTimeout(HOUR))
                 .add(payment);
         IllegalStateException error = assertThrows(IllegalStateException.class, builder::build);
         assertEquals("the machine Payment/PaymentStatus can run the asynchronous edge Booking/BookingStatus.DEPOSIT"
@@ -565,7 +608,8 @@ class SubmachineAsyncTest {
         GraphDefinition<Payment, PaymentStatus, PaymentTransition> plain = payments(Optional.empty(), false);
         MachineRegistry.Builder builder = MachineRegistry.builder()
                 .add(bookingMachine(bookings(plain, (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge)
-                        -> edge.asyncGuard("Settled", (GuardContext<Booking, BookingStatus, BookingTransition> ctx)
+                        -> edge.asyncGuard(SETTLED_GUARD,
+                                (GuardContext<Booking, BookingStatus, BookingTransition> ctx)
                                 -> CompletableFuture.completedFuture(GuardResult.pass())))).asyncTimeout(HOUR))
                 .add(paymentMachine(plain));
         IllegalStateException error = assertThrows(IllegalStateException.class, builder::build);
@@ -584,7 +628,7 @@ class SubmachineAsyncTest {
         GraphDefinition<Payment, PaymentStatus, PaymentTransition> checked = payments(Optional.of(risks), false);
         MachineRegistry.Builder builder = MachineRegistry.builder()
                 .add(bookingMachine(bookings(checked, (TransitionBuilder<Booking, BookingStatus, BookingTransition>
-                        edge) -> edge.asyncAction("Settle", settle))).asyncTimeout(HOUR))
+                        edge) -> edge.asyncAction(SETTLE_ACTION, settle))).asyncTimeout(HOUR))
                 .add(paymentMachine(checked).asyncTimeout(HOUR))
                 .add(StateMachines.from(risks).state(Payment::risk, Payment::setRisk).identity(Payment::id));
         IllegalStateException error = assertThrows(IllegalStateException.class, builder::build);
@@ -603,9 +647,9 @@ class SubmachineAsyncTest {
         MachineRegistry.Builder builder = MachineRegistry.builder()
                 .add(bookingMachine(bookings(plain, UnaryOperator.identity(),
                         (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge) ->
-                                edge.action("Settle", SUCCEEDS).onFailure(BookingTransition.CANCEL),
+                                edge.action(SETTLE_ACTION, SUCCEEDS).onFailure(BookingTransition.CANCEL),
                         (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge) ->
-                                edge.asyncAction("CancelBooking", SUCCEEDS_LATER),
+                                edge.asyncAction(CANCEL_ACTION, SUCCEEDS_LATER),
                         UnaryOperator.identity(), Optional.empty())).asyncTimeout(HOUR))
                 .add(paymentMachine(plain));
         IllegalStateException error = assertThrows(IllegalStateException.class, builder::build);
@@ -626,7 +670,7 @@ class SubmachineAsyncTest {
                 .add(bookingMachine(bookings(plain, UnaryOperator.identity(), UnaryOperator.identity(),
                         UnaryOperator.identity(),
                         (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge) ->
-                                edge.asyncAction("Confirm", SUCCEEDS_LATER),
+                                edge.asyncAction(CONFIRM_ACTION, SUCCEEDS_LATER),
                         Optional.of(risks))).asyncTimeout(HOUR))
                 .add(paymentMachine(plain))
                 .add(StateMachines.from(risks).state(Payment::risk, Payment::setRisk).identity(Payment::id)
@@ -648,9 +692,9 @@ class SubmachineAsyncTest {
         GraphDefinition<Payment, PaymentStatus, PaymentTransition> checked = payments(Optional.of(risks), false);
         GraphDefinition<Booking, BookingStatus, BookingTransition> asyncBooking = bookings(checked,
                 (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge) ->
-                        edge.asyncAction("TakeDeposit", SUCCEEDS_LATER),
+                        edge.asyncAction(TAKE_DEPOSIT_ACTION, SUCCEEDS_LATER),
                 (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge) ->
-                        edge.action("Settle", SUCCEEDS).onFailure(BookingTransition.CANCEL),
+                        edge.action(SETTLE_ACTION, SUCCEEDS).onFailure(BookingTransition.CANCEL),
                 UnaryOperator.identity(), UnaryOperator.identity(), Optional.of(risks));
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(bookingMachine(asyncBooking).asyncTimeout(HOUR))

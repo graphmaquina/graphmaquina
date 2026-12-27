@@ -138,8 +138,8 @@ class UnitOfWorkJournalTest {
     @Test
     void aSnapshotIsAnUnmodifiableListOfItsEntries() {
         UnitOfWork work = new UnitOfWork(100, Long.MAX_VALUE);
-        work.journalStatus(start(work, "first"), ActionStatus.OK);
-        work.journalStatus(start(work, "second"), ActionStatus.FAILED);
+        work.journalStatus(start(work, new Object()), ActionStatus.OK);
+        work.journalStatus(start(work, new Object()), ActionStatus.FAILED);
         List<ActionRecord> snapshot = work.journal();
         List<ActionRecord> entries = List.copyOf(snapshot);
         assertInstanceOf(RandomAccess.class, snapshot);
@@ -155,13 +155,14 @@ class UnitOfWorkJournalTest {
     @Test
     void anAbortKeepsTheSnapshotAndCopiesAnyOtherList() {
         UnitOfWork work = new UnitOfWork(100, Long.MAX_VALUE);
-        work.journalStatus(start(work, "first"), ActionStatus.OK);
+        Object entity = new Object();
+        work.journalStatus(start(work, entity), ActionStatus.OK);
         List<ActionRecord> snapshot = work.journal();
-        AbortDetails kept = new AbortDetails(KEY, "first", Optional.of(State.A), Optional.empty(), Optional.empty(),
+        AbortDetails kept = new AbortDetails(KEY, entity, Optional.of(State.A), Optional.empty(), Optional.empty(),
                 Optional.empty(), List.of(), snapshot);
         assertSame(snapshot, kept.journal());
         List<ActionRecord> given = new ArrayList<>(snapshot);
-        AbortDetails copied = new AbortDetails(KEY, "first", Optional.of(State.A), Optional.empty(),
+        AbortDetails copied = new AbortDetails(KEY, entity, Optional.of(State.A), Optional.empty(),
                 Optional.empty(), Optional.empty(), List.of(), given);
         given.clear();
         assertNotSame(given, copied.journal());

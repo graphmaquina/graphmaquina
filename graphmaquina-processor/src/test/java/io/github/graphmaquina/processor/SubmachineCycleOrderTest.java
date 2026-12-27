@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -13,26 +14,12 @@ import org.junit.jupiter.api.Test;
  */
 class SubmachineCycleOrderTest {
 
-    /** {@code Pages} binds {@code Docs}, so each binding of {@code Docs} to {@code Pages} leads back to it. */
-    private static final String PAGES_BINDING = """
-            @GenerateGraphApi
-            @GraphPeers(Docs.class)
-            @PagesDocs.Submachine(state = OPEN, child = PageRefs.Doc.class, parent = DocRefs.Current.class,
-                exits = @PagesDocs.Exit(on = DocStatus.PUBLISHED, transition = CLOSE))
-            @PagesGraph.Transition(id = CLOSE, from = OPEN, to = DONE)
-            """;
-
     @Test
     void sg805StartsFromTheFirstStateWhateverTheOrderOfTheBindings() {
         String draft = TypedSubmachineTest.BOUND.replace("state = REVIEW", "state = DRAFT");
         for (String bindings : List.of(TypedSubmachineTest.BOUND + draft, draft + TypedSubmachineTest.BOUND)) {
-            Map<String, String> sources = TypedSubmachineTest.bound(bindings);
-            sources.put("fx.PageTransition", "package fx;\npublic enum PageTransition { FINISH, CLOSE }\n");
-            sources.put("fx.Pages", sources.get("fx.Pages")
-                    .replace("import io.github.graphmaquina.annotation.GenerateGraphApi;\n",
-                            "import io.github.graphmaquina.annotation.GenerateGraphApi;\n"
-                                    + "import io.github.graphmaquina.annotation.GraphPeers;\n")
-                    .replace("@GenerateGraphApi\n", PAGES_BINDING));
+            Map<TypeName, String> sources = TypedSubmachineTest.bound(bindings);
+            TypedSubmachineTest.bindDocsToPages(sources);
 
             Compilation.Result result = Compilation.compileTyped(sources);
 

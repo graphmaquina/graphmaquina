@@ -24,6 +24,9 @@ import io.github.graphmaquina.fixtures.AccountStatus;
 import io.github.graphmaquina.fixtures.AccountTransition;
 import io.github.graphmaquina.fixtures.StepTexts;
 import io.github.graphmaquina.fixtures.TickingClock;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.ConditionName;
+import io.github.graphmaquina.name.HookName;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -48,14 +51,26 @@ class AutomaticChainLevelsTest {
     enum Height { H0, H1, H2, H3, H4, H5, H6, H7, H8 }
 
     /** UP_n and PUSH_n lead from the height below to Hn: UP_n is automatic and pushes the partners, PUSH_n not. */
-    enum Bounce { UP_1, UP_2, UP_3, UP_4, UP_5, UP_6, UP_7, UP_8, PUSH_1, PUSH_2, PUSH_3, PUSH_4, PUSH_5, PUSH_6,
-        PUSH_7, PUSH_8 }
+    enum Bounce {
+        UP_1, UP_2, UP_3, UP_4, UP_5, UP_6, UP_7, UP_8,
+        PUSH_1, PUSH_2, PUSH_3, PUSH_4, PUSH_5, PUSH_6, PUSH_7, PUSH_8;
+
+        static Bounce up(int step) { return values()[UP_1.ordinal() + step - 1]; }
+
+        static Bounce push(int step) { return values()[PUSH_1.ordinal() + step - 1]; }
+    }
 
     /** The levels of a relay, from L0 to L8. */
     enum Level { L0, L1, L2, L3, L4, L5, L6, L7, L8 }
 
     /** ANSWER_n leads from L2n to L2n+1, and BOUNCE_n, automatic, on to L2n+2. */
-    enum Hop { ANSWER_0, ANSWER_1, ANSWER_2, ANSWER_3, BOUNCE_0, BOUNCE_1, BOUNCE_2, BOUNCE_3 }
+    enum Hop {
+        ANSWER_0, ANSWER_1, ANSWER_2, ANSWER_3, BOUNCE_0, BOUNCE_1, BOUNCE_2, BOUNCE_3;
+
+        static Hop answer(int round) { return values()[ANSWER_0.ordinal() + round]; }
+
+        static Hop bounce(int round) { return values()[BOUNCE_0.ordinal() + round]; }
+    }
 
     static final MachineKey<Ball, Height, Bounce> BALLS = MachineKey.of(Ball.class, Height.class, Bounce.class);
 
@@ -75,15 +90,22 @@ class AutomaticChainLevelsTest {
 
     /** A relay: an id, its level and the relay it answers. */
     @Getter(AccessLevel.PACKAGE)
-    @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Relay {
 
         private final String id;
         private Level level = Level.L0;
         private Optional<Relay> partner = Optional.empty();
 
+        /** Identified by its number, which the id writes after {@code r}. */
+        Relay(int number) {
+            this.id = "r" + number;
+        }
+
         void setLevel(Level level) { this.level = level; }
     }
+
+    /** The ball that a test's own call moves. */
+    private final Ball x = new Ball("x");
 
     /** The after-commit hook of every UP step. */
     private Consumer<Ball> onUp = (Ball ball) -> { };
@@ -97,16 +119,16 @@ class AutomaticChainLevelsTest {
         for (int step = 1; step < Height.values().length; step++) {
             Height from = Height.values()[step - 1];
             Height to = Height.values()[step];
-            Bounce push = Bounce.valueOf("PUSH_" + step);
+            Bounce push = Bounce.push(step);
             graph = graph.statePolicy(from, "a ball goes up")
-                    .transition(Bounce.valueOf("UP_" + step), from, to).automatic()
-                        .action("up", (TransitionContext<Ball, Height, Bounce> ctx) -> {
+                    .transition(Bounce.up(step), from, to).automatic()
+                        .action(new ActionName("pushPartners"), (TransitionContext<Ball, Height, Bounce> ctx) -> {
                             for (Ball partner : ctx.entity().partners()) {
                                 ctx.cascade(BALLS, partner, push);
                             }
                             return ActionOutcome.ok();
                         })
-                        .afterCommit("up", (Ball ball) -> onUp.accept(ball)).endTransition()
+                        .afterCommit(new HookName("onUp"), (Ball ball) -> onUp.accept(ball)).endTransition()
                     .transition(push, from, to).endTransition();
         }
         return MachineRegistry.builder().maxAutomaticChain(maxAutomaticChain)
@@ -124,13 +146,13 @@ class AutomaticChainLevelsTest {
         for (int round = 0; round < 4; round++) {
             Level waiting = Level.values()[2 * round];
             Level answered = Level.values()[2 * round + 1];
-            Hop answer = Hop.valueOf("ANSWER_" + round);
+            Hop answer = Hop.answer(round);
             graph = graph.statePolicy(waiting, "a relay answers").statePolicy(answered, "a relay bounces")
                     .transition(answer, waiting, answered).endTransition()
-                    .transition(Hop.valueOf("BOUNCE_" + round), answered, Level.values()[2 * round + 2]).automatic()
+                    .transition(Hop.bounce(round), answered, Level.values()[2 * round + 2]).automatic()
                         .endTransition()
                     .watch(waiting, RELAYS, (Relay owner) -> owner.partner().stream().toList(), Relay::partner)
-                        .when("partnerBounced", (Relay owner, Collection<? extends Relay> peers,
+                        .when(new ConditionName("partnerBounced"), (Relay owner, Collection<? extends Relay> peers,
                                 PeerView<Relay, Level, Hop> view) -> peers.stream()
                                 .allMatch((Relay peer) -> peer.level().ordinal() % 2 == 0))
                         .execute(answer)
@@ -153,8 +175,8 @@ class AutomaticChainLevelsTest {
     record PingPong(Level first, Level second, Outcome<Relay, Level, Hop> outcome) { }
 
     private static PingPong pingPong(int maxAutomaticChain, int maxWatchChain) {
-        Relay first = new Relay("r1");
-        Relay second = new Relay("r2");
+        Relay first = new Relay(1);
+        Relay second = new Relay(2);
         first.partner = Optional.of(second);
         second.partner = Optional.of(first);
         Outcome<Relay, Level, Hop> outcome = relays(maxAutomaticChain, maxWatchChain).execute(first, Hop.ANSWER_0);
@@ -197,7 +219,6 @@ class AutomaticChainLevelsTest {
      */
     @Test
     void aCascadePingPongIsCut() {
-        Ball x = new Ball("x");
         Ball y = new Ball("y");
         x.partners.add(y);
         y.partners.add(x);
@@ -243,7 +264,6 @@ class AutomaticChainLevelsTest {
      */
     @Test
     void aHookStartedCallResetsTheCounters() {
-        Ball x = new Ball("x");
         Ball z = new Ball("z");
         StateMachine<Ball, Height, Bounce> balls = balls(1);
         List<Outcome<Ball, Height, Bounce>> hooked = new ArrayList<>();
@@ -268,7 +288,7 @@ class AutomaticChainLevelsTest {
     @Test
     void eachAttemptHasItsOwnFlow() {
         TickingClock clock = new TickingClock();
-        Account account = new Account("a1", AccountStatus.NEW);
+        Account account = new Account(1, AccountStatus.NEW);
         account.setInfoComplete(true);
         account.setAddressComplete(true);
         StateMachine<Account, AccountStatus, AccountTransition> accounts = StateMachines

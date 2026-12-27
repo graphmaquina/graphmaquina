@@ -2,10 +2,13 @@ package io.github.graphmaquina.codegen.emit;
 
 import io.github.graphmaquina.annotation.internal.GeneratedSymbol;
 import io.github.graphmaquina.annotation.internal.SymbolKind;
+import io.github.graphmaquina.codegen.internal.JavaSyntax;
+import io.github.graphmaquina.codegen.internal.Subject;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.PropertyDescriptor;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
@@ -26,7 +29,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * Emits the references container of every host: a top-level {@code <Host>Refs} whose nested symbol types name one
@@ -36,7 +38,7 @@ import java.util.stream.Collectors;
  * roles is usable wherever either category is required, and it records its host, its original member name and
  * those roles in metadata the processor reads back. The types are final, have a private constructor and are
  * never instantiated: they are compile-time names, not runtime objects. The container suppresses the deprecation and
- * removal warnings of the host it names, as {@link JavaSource#SUPPRESS_DEPRECATION_LINE} explains.</p>
+ * removal warnings of the host it names, as {@link JavaSource#suppressDeprecation} explains.</p>
  *
  * <p>Every name a container writes is qualified, {@code java.lang.SuppressWarnings} included, except that a host of
  * the unnamed package can only be written by its simple name. Each name is read through its first segment, and any
@@ -54,6 +56,9 @@ final class SymbolEmitter {
     /** The roles of a callback, which the engine calls and names; a property and a lookup have no runtime name. */
     private static final Set<SymbolKind> CALLBACKS =
             Set.of(SymbolKind.ACTION, SymbolKind.GUARD, SymbolKind.HOOK, SymbolKind.CONDITION);
+
+    /** The constants of a symbol that hold the runtime name of its callback, each declared under its own name. */
+    private enum NameConstant { NAME, GUARD_NAME, HOOK_NAME, CONDITION_NAME }
 
     private static Map<SymbolKind, TypeName> categories() {
         Map<SymbolKind, TypeName> categories = new LinkedHashMap<>();
@@ -108,17 +113,14 @@ final class SymbolEmitter {
             .map(SymbolDescriptor::origin)
             .findFirst()
             .orElse(symbols.get(0).origin());
-        ApiEmitter.requireNameable("the references container " + simpleName,
+        ApiEmitter.requireNameable(Subject.Type.REFERENCES_CONTAINER, simpleName,
             ApiEmitter.meaningDescriptions(simpleName, packageName, symbolNames, generated),
             "its host " + host, host, anchor);
 
         JavaSource source = new JavaSource();
         source.header(packageName, List.of());
-        source.javadoc("Generated symbol references for the exported members of {@link " + host + "}.",
-            "",
-            "<p>" + JavaSource.NOTICE_TEXT + "</p>");
-        source.line(JavaSource.SUPPRESS_DEPRECATION_LINE);
-        source.openHolder(simpleName);
+        source.openHolder(simpleName, "Generated symbol references for the exported members of "
+            + JavaSyntax.renderLink(host) + ".");
         for (SymbolDescriptor symbol : symbols) {
             symbol(source, symbol);
         }
@@ -135,18 +137,15 @@ final class SymbolEmitter {
         SimpleName name = simpleName(symbol);
         source.line("");
         source.javadoc(documentation(symbol));
-        source.line("@" + TypeName.of(GeneratedSymbol.class) + "(" + AnnotationElement.GeneratedSymbol.HOST.memberName()
-            + " = " + symbol.host() + ".class, " + AnnotationElement.GeneratedSymbol.MEMBER.memberName() + " = \""
-            + symbol.member() + "\", " + AnnotationElement.GeneratedSymbol.KINDS.memberName() + " = "
-            + kinds(symbol) + ")");
-        source.line("public static final class " + name + " implements " + implemented(symbol) + " {");
-        source.indent();
-        source.line("");
-        source.line("private " + name + "() {");
-        source.line("}");
+        source.annotation(TypeName.of(GeneratedSymbol.class),
+            VocabularyWriter.argumentSource(AnnotationElement.GeneratedSymbol.HOST,
+                JavaSyntax.renderClassLiteral(symbol.host())),
+            VocabularyWriter.argumentSource(AnnotationElement.GeneratedSymbol.MEMBER, "\"" + symbol.member() + "\""),
+            VocabularyWriter.argumentSource(AnnotationElement.GeneratedSymbol.KINDS,
+                JavaSyntax.renderConstants(List.copyOf(symbol.kinds()))));
+        source.openNestedHolder(name, symbol.kinds().stream().map(CATEGORIES::get).toList());
         names(source, symbol);
-        source.outdent();
-        source.line("}");
+        source.closeType();
     }
 
     /**
@@ -157,47 +156,32 @@ final class SymbolEmitter {
     private static void names(JavaSource source, SymbolDescriptor symbol) {
         boolean several = symbol.kinds().stream().filter(CALLBACKS::contains).count() > 1;
         for (SymbolKind kind : symbol.kinds()) {
-            String prefix = several ? kind.name() + "_" : "";
             switch (kind) {
                 case GUARD -> name(source, "guard, as outcomes, checks, logs and test assertions report it",
-                        GuardName.class, prefix, symbol);
+                        GuardName.class, several ? NameConstant.GUARD_NAME : NameConstant.NAME, symbol);
                 case HOOK -> name(source, "hook, as its failures, logs and test assertions report it", HookName.class,
-                        prefix, symbol);
+                        several ? NameConstant.HOOK_NAME : NameConstant.NAME, symbol);
                 case CONDITION -> name(source, "condition, as drawings and test assertions report it",
-                        ConditionName.class, prefix, symbol);
+                        ConditionName.class, several ? NameConstant.CONDITION_NAME : NameConstant.NAME, symbol);
                 case ACTION, PROPERTY, LOOKUP -> { }
             }
         }
     }
 
-    private static void name(JavaSource source, String description, Class<? extends CallbackName> type, String prefix,
-            SymbolDescriptor symbol) {
+    private static void name(JavaSource source, String description, Class<? extends CallbackName> type,
+            NameConstant constant, SymbolDescriptor symbol) {
         source.line("");
         source.javadoc("The runtime name of this " + description + ".");
-        source.line("public static final " + type.getName() + " " + prefix + "NAME = new " + type.getName() + "(\""
-            + symbol.member() + "\");");
+        source.constant(TypeName.of(type), new MemberName(constant.name()), symbol.member().value());
     }
 
     /** Links the original declaration: the member itself for a method, its declaring type for a property. */
     private static String documentation(SymbolDescriptor symbol) {
         Optional<PropertyDescriptor> property = symbol.property();
         if (property.isPresent()) {
-            return "References the {@code " + property.get().logicalName() + "} property of {@link "
-                + property.get().declaringType() + "}.";
+            return "References the " + JavaSyntax.renderCode(property.get().logicalName()) + " property of "
+                + JavaSyntax.renderLink(property.get().declaringType()) + ".";
         }
-        return "References {@link " + symbol.host() + "#" + symbol.member() + "}.";
-    }
-
-    /** The category interfaces of every role the family exports, in the declaration order of the roles. */
-    private static String implemented(SymbolDescriptor symbol) {
-        return symbol.kinds().stream().map((SymbolKind kind) -> CATEGORIES.get(kind).value())
-                .collect(Collectors.joining(", "));
-    }
-
-    /** The roles as an annotation value: one constant on its own, several inside braces. */
-    private static String kinds(SymbolDescriptor symbol) {
-        List<String> constants = symbol.kinds().stream()
-                .map(kind -> TypeName.of(SymbolKind.class) + "." + kind.name()).toList();
-        return constants.size() == 1 ? constants.get(0) : "{" + String.join(", ", constants) + "}";
+        return "References " + JavaSyntax.renderLink(symbol.host(), symbol.member()) + ".";
     }
 }

@@ -12,9 +12,11 @@ import io.github.graphmaquina.api.WatchSpec;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.internal.DiagnosticMessages;
+import io.github.graphmaquina.internal.EdgeTexts;
+import io.github.graphmaquina.internal.ListArgument;
 import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.internal.Reasons;
-import io.github.graphmaquina.name.MachineName;
+import io.github.graphmaquina.internal.Subject;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
@@ -80,19 +82,19 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
     /** Refuses any declaration once build() has run: nothing reads it any more, so it could only be lost. */
     private void requireUnbuilt() {
         if (built) {
-            throw new IllegalStateException("build() was already called on the graph " + key);
+            throw new IllegalStateException(describeBuilt());
         }
     }
 
-    /**
-     * The same refusal for a stage this graph opened; {@code description} names the edge, the watch or the sub-machine it
-     * would change.
-     */
-    void requireUnbuilt(String description) {
+    /** The same refusal for a stage this graph opened, which would change {@code part}. */
+    void requireUnbuilt(Subject part) {
         if (built) {
-            throw new IllegalStateException(
-                    "build() was already called on the graph " + key + ", so " + description + " can no longer change");
+            throw new IllegalStateException(describeBuilt() + ", so " + part + " can no longer change");
         }
+    }
+
+    private String describeBuilt() {
+        return "build() was already called on " + Subject.graphOf(key);
     }
 
     private void requireState(S state) {
@@ -173,7 +175,7 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
         requireState(from);
         List<T> order = new ArrayList<>(transitions);
         for (T transition : order) {
-            Objects.requireNonNull(transition, "transitions" + Messages.NULL_ELEMENT_SUFFIX);
+            Objects.requireNonNull(transition, ListArgument.TRANSITIONS::describeNullElement);
             requireTransition(transition);
         }
         automaticOrders.add(new OrderDeclaration<>(from, List.copyOf(order)));
@@ -233,7 +235,7 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
         requireUnbuilt();
         built = true;
         if (initialDeclarations == 0) {
-            problems.add(DiagnosticCode.SG201, "the graph " + key + " does not declare initial(...)");
+            problems.add(DiagnosticCode.SG201, Subject.graphOf(key) + " does not declare initial(...)");
         } else if (initialDeclarations > 1) {
             problems.add(DiagnosticCode.SG201, "initial(...) was declared " + initialDeclarations + " times in " + key);
         }
@@ -244,7 +246,8 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
         for (TransitionSpec<E, S, T> transition : declared) {
             if (index.containsKey(transition.key())) {
                 problems.add(DiagnosticCode.SG102, transition.from().ordinal(), transition.transition().ordinal(),
-                        DiagnosticMessages.DUPLICATE_TRANSITION_PREFIX + transition.key());
+                        DiagnosticMessages.describeDuplicateTransition(StateName.of(transition.from()),
+                                TransitionName.of(transition.transition())));
             } else {
                 index.put(transition.key(), transition);
             }
@@ -356,7 +359,7 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
             orderOutlines.add(new AutomaticOrderOutline(StateName.of(declaration.state()),
                     declaration.transitions().stream().map(TransitionName::of).toList()));
         }
-        return new MachineOutline(new MachineName(key.toString()), stateNames, catalogNames,
+        return new MachineOutline(EdgeTexts.nameOf(key), stateNames, catalogNames,
                 StateName.of(initial.orElseThrow()), terminalNames, cycleNames, edges, policyOutlines, watchOutlines,
                 submachineOutlines, orderOutlines, chain());
     }

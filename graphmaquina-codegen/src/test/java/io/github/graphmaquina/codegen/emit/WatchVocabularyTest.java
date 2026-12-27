@@ -6,7 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.CodegenException;
-import io.github.graphmaquina.codegen.GenerationRequest;
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.FxSources;
+import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
@@ -18,9 +21,8 @@ import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
+import io.github.graphmaquina.codegen.source.SourceFiles.JavacCode;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import io.github.graphmaquina.name.StateName;
-import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -43,13 +45,18 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class WatchVocabularyTest {
 
+    /** A machine that is a peer of {@link Fx#DOCS} and declares none itself. */
+    private static final TypeName NOTES = new TypeName("fx.Notes");
+    /** A machine of another package, which only a dependency can declare. */
+    private static final TypeName BILLS = new TypeName("other.Bills");
+
     @TempDir
     Path directory;
 
-    private static final Map<String, String> ORIGINALS = originals();
+    private static final Map<TypeName, String> ORIGINALS = originals();
 
-    private static Map<String, String> originals() {
-        Map<String, String> sources = new LinkedHashMap<>();
+    private static Map<TypeName, String> originals() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         putDocAndPageEnums(sources);
         putDocAndPageEntities(sources);
         putMachinesAndConditions(sources);
@@ -57,27 +64,18 @@ class WatchVocabularyTest {
         return Map.copyOf(sources);
     }
 
-    private static void putDocAndPageEnums(Map<String, String> sources) {
-        sources.put("fx.DocStatus", """
-            package fx;
-            public enum DocStatus { DRAFT, REVIEW, PUBLISHED }
-            """);
-        sources.put("fx.PageStatus", """
-            package fx;
-            public enum PageStatus { OPEN, CLOSED }
-            """);
-        sources.put("fx.DocTransition", """
-            package fx;
-            public enum DocTransition { SUBMIT, PUBLISH, ARCHIVE }
-            """);
-        sources.put("fx.PageTransition", """
+    private static void putDocAndPageEnums(Map<TypeName, String> sources) {
+        sources.put(Fx.DOC_STATUS, FxSources.DOC_STATUS_WITH_A_REVIEW);
+        sources.put(Fx.PAGE_STATUS, FxSources.PAGE_STATUS);
+        sources.put(Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION);
+        sources.put(Fx.PAGE_TRANSITION, """
             package fx;
             public enum PageTransition { OPEN_PAGE, CLOSE_PAGE }
             """);
     }
 
-    private static void putDocAndPageEntities(Map<String, String> sources) {
-        sources.put("fx.Doc", """
+    private static void putDocAndPageEntities(Map<TypeName, String> sources) {
+        sources.put(Fx.DOC, """
             package fx;
             import io.github.graphmaquina.annotation.GraphProperty;
             import java.util.List;
@@ -90,7 +88,7 @@ class WatchVocabularyTest {
                 public List<Page> pages() { return pages; }
             }
             """);
-        sources.put("fx.Page", """
+        sources.put(Fx.PAGE, """
             package fx;
             import io.github.graphmaquina.annotation.GraphProperty;
             public class Page {
@@ -104,24 +102,10 @@ class WatchVocabularyTest {
             """);
     }
 
-    private static void putMachinesAndConditions(Map<String, String> sources) {
-        sources.put("fx.Docs", """
-            package fx;
-            import io.github.graphmaquina.annotation.GenerateGraphApi;
-            import io.github.graphmaquina.annotation.GraphPeers;
-            import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
-            @GraphPeers(Pages.class)
-            public interface Docs extends Machine<Doc, DocStatus, DocTransition> {}
-            """);
-        sources.put("fx.Pages", """
-            package fx;
-            import io.github.graphmaquina.annotation.GenerateGraphApi;
-            import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
-            public interface Pages extends Machine<Page, PageStatus, PageTransition> {}
-            """);
-        sources.put("fx.DocConditions", """
+    private static void putMachinesAndConditions(Map<TypeName, String> sources) {
+        sources.put(Fx.DOCS, FxSources.DOCS_WITH_A_PEER);
+        sources.put(Fx.PAGES, FxSources.PAGES);
+        sources.put(new TypeName("fx.DocConditions"), """
             package fx;
             import io.github.graphmaquina.annotation.GraphCondition;
             import java.util.Collection;
@@ -133,8 +117,8 @@ class WatchVocabularyTest {
     }
 
     /** A host whose exported lookup finds the document of a page, as a watch's {@code ownerLookup} names it. */
-    private static void putLookups(Map<String, String> sources) {
-        sources.put("fx.DocLookups", """
+    private static void putLookups(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fx.DocLookups"), """
             package fx;
             import io.github.graphmaquina.annotation.GraphLookup;
             import java.util.Optional;
@@ -157,7 +141,7 @@ class WatchVocabularyTest {
         + "        java.lang.Class<? extends io.github.graphmaquina.symbol.LookupSymbol>[] ownerLookup() default {};\n";
 
     /** Repeats the watch and, across its three rules, omits each optional array in some and fills it in another. */
-    private static final Map<String, String> USAGE = Map.of("use.WatchUsage", """
+    private static final Map<TypeName, String> USAGE = Map.of(new TypeName("use.WatchUsage"), """
         package use;
         @fx.DocsPages.Watch(
                 state = fx.DocStatus.REVIEW,
@@ -182,9 +166,9 @@ class WatchVocabularyTest {
 
     @Test
     void emitsAPairVocabularyThatUsesBothEnumsAndRepeatsThroughItsContainer() {
-        List<GeneratedSource> emitted = ApiEmitter.emit(model(), new CompilationId("io.github.graphmaquina:test:main"));
+        List<GeneratedSource> emitted = ApiEmitter.emit(model(), Requests.COMPILATION);
 
-        String watch = content(emitted, "fx.DocsPages");
+        String watch = content(emitted, Fx.DOCS_PAGES);
         assertTrue(watch.contains("machine = fx.Docs.class, peer = fx.Pages.class"), watch);
         assertTrue(watch.contains("fx.DocStatus state();"), watch);
         assertTrue(watch.contains("fx.DocTransition transition();"), watch);
@@ -205,11 +189,11 @@ class WatchVocabularyTest {
      */
     @Test
     void declaresTheOwnerOfAPeerAsAPropertyOrAnExportedLookup() {
-        List<GeneratedSource> emitted = ApiEmitter.emit(model(), new CompilationId("io.github.graphmaquina:test:main"));
+        List<GeneratedSource> emitted = ApiEmitter.emit(model(), Requests.COMPILATION);
 
-        String watch = content(emitted, "fx.DocsPages");
+        String watch = content(emitted, Fx.DOCS_PAGES);
         assertTrue(watch.contains(OWNER_ELEMENTS), watch);
-        SourceFiles.Compilation compilation = compile(emitted, Map.of("use.LookupUsage", """
+        SourceFiles.Compilation compilation = compile(emitted, Map.of(new TypeName("use.LookupUsage"), """
             package use;
             @fx.DocsPages.Watch(
                     state = fx.DocStatus.REVIEW,
@@ -225,9 +209,9 @@ class WatchVocabularyTest {
     /** A rule moves the owner, so only the owner's own identifiers type its {@code transition}. */
     @Test
     void refusesATransitionOfThePeerInTheOwnerSlotOfARule() {
-        List<GeneratedSource> emitted = ApiEmitter.emit(model(), new CompilationId("io.github.graphmaquina:test:main"));
+        List<GeneratedSource> emitted = ApiEmitter.emit(model(), Requests.COMPILATION);
 
-        SourceFiles.Compilation compilation = compile(emitted, Map.of("use.WrongTransition", """
+        SourceFiles.Compilation compilation = compile(emitted, Map.of(new TypeName("use.WrongTransition"), """
             package use;
             @fx.DocsPages.Watch(
                     state = fx.DocStatus.REVIEW,
@@ -240,7 +224,7 @@ class WatchVocabularyTest {
             """));
 
         assertFalse(compilation.success(), () -> String.valueOf(compilation.messages()));
-        assertTrue(compilation.codes().stream().allMatch(code -> code.startsWith("compiler.err.")),
+        assertTrue(compilation.codes().stream().allMatch(JavacCode::isError),
                 () -> String.valueOf(compilation.codes()));
     }
 
@@ -251,32 +235,36 @@ class WatchVocabularyTest {
      */
     @Test
     void namesTheAnnotationsOfEveryOrderedPairAMachineDeclaresAndOfNoOther() {
-        GenerationModel model = new GenerationModel(List.of(graph("Docs", List.of("fx.Pages", "fx.Notes")),
-                graph("Notes", List.of()), graph("Pages", List.of("fx.Docs"))), List.of());
+        GenerationModel model = new GenerationModel(List.of(graph(Fx.DOCS, List.of(Fx.PAGES, NOTES)),
+                graph(NOTES, List.of()), graph(Fx.PAGES, List.of(Fx.DOCS))), List.of());
 
-        List<String> pairs = ApiEmitter.annotationTypes(model).stream().map(TypeName::value)
-                .filter((String name) -> !name.contains("Graph.")).toList();
+        List<TypeName> pairs = ApiEmitter.annotationTypes(model).stream()
+                .filter((TypeName name) -> !name.value().contains("Graph.")).toList();
 
-        assertEquals(List.of("fx.DocsPages.Watch", "fx.DocsPages.Watches", "fx.DocsPages.When",
-                "fx.DocsPages.Submachine", "fx.DocsPages.Submachines", "fx.DocsPages.Exit",
-                "fx.DocsNotes.Watch", "fx.DocsNotes.Watches", "fx.DocsNotes.When",
-                "fx.DocsNotes.Submachine", "fx.DocsNotes.Submachines", "fx.DocsNotes.Exit",
-                "fx.PagesDocs.Watch", "fx.PagesDocs.Watches", "fx.PagesDocs.When",
-                "fx.PagesDocs.Submachine", "fx.PagesDocs.Submachines", "fx.PagesDocs.Exit"), pairs);
+        assertEquals(List.of(
+                new TypeName("fx.DocsPages.Watch"), new TypeName("fx.DocsPages.Watches"),
+                new TypeName("fx.DocsPages.When"), new TypeName("fx.DocsPages.Submachine"),
+                new TypeName("fx.DocsPages.Submachines"), new TypeName("fx.DocsPages.Exit"),
+                new TypeName("fx.DocsNotes.Watch"), new TypeName("fx.DocsNotes.Watches"),
+                new TypeName("fx.DocsNotes.When"), new TypeName("fx.DocsNotes.Submachine"),
+                new TypeName("fx.DocsNotes.Submachines"), new TypeName("fx.DocsNotes.Exit"),
+                new TypeName("fx.PagesDocs.Watch"), new TypeName("fx.PagesDocs.Watches"),
+                new TypeName("fx.PagesDocs.When"), new TypeName("fx.PagesDocs.Submachine"),
+                new TypeName("fx.PagesDocs.Submachines"), new TypeName("fx.PagesDocs.Exit")), pairs);
     }
 
     @Test
     void reportsAPeerThatIsNotALocalMachineAtTheOwnerOrigin() {
-        GraphDescriptor owner = new GraphDescriptor(new TypeName("fx.Docs"), new PackageName("fx"),
-                new RenderedType("fx.Doc"), new TypeName("fx.DocStatus"), List.of(new StateName("DRAFT")),
-                new TypeName("fx.DocTransition"), List.of(new TransitionName("SUBMIT")),
-                List.of(new TypeName("other.Bills")), new SourceLocation(new SourcePath("fx/Docs.java"), 7L, 1L));
+        GraphDescriptor owner = new GraphDescriptor(Fx.DOCS, Fx.PACKAGE,
+                Fx.RENDERED_DOC, Fx.DOC_STATUS, List.of(Fx.DRAFT),
+                Fx.DOC_TRANSITION, List.of(Fx.SUBMIT),
+                List.of(BILLS), new SourceLocation(Fx.DOCS_PATH, 7L, 1L));
         CodegenException failure = assertThrows(CodegenException.class,
                 () -> ApiEmitter.emit(new GenerationModel(List.of(owner), List.of()),
-                new CompilationId("io.github.graphmaquina:test:main")));
+                Requests.COMPILATION));
 
         assertEquals(DiagnosticCode.SG608, failure.code());
-        assertEquals(new SourcePath("fx/Docs.java"), failure.location().orElseThrow().path());
+        assertEquals(Fx.DOCS_PATH, failure.location().orElseThrow().path());
         assertEquals("the peer machine other.Bills declared by fx.Docs is not a @GenerateGraphApi machine of this"
                 + " compilation or of a dependency export index", failure.getMessage());
     }
@@ -288,22 +276,23 @@ class WatchVocabularyTest {
      */
     @Test
     void emitsThePairVocabularyOverAPeerOfADependency() {
-        GraphDescriptor owner = graph("Docs", List.of("other.Bills"));
-        GraphDescriptor bills = new GraphDescriptor(new TypeName("other.Bills"), new PackageName("other"),
+        GraphDescriptor owner = graph(Fx.DOCS, List.of(BILLS));
+        GraphDescriptor bills = new GraphDescriptor(BILLS, new PackageName("other"),
                 new RenderedType("other.Bill"), new TypeName("other.BillStatus"),
-                List.of(new StateName("OPEN"), new StateName("PAID")), new TypeName("other.BillTransition"),
-                List.of(new TransitionName("PAY")), List.of(),
+                List.of(Fx.NEW, Fx.DONE), new TypeName("other.BillTransition"),
+                List.of(Fx.SUBMIT), List.of(),
                 new SourceLocation(new SourcePath("src/main/java/other/Bills.java"), 3L, 1L));
         GenerationModel model = new GenerationModel(List.of(owner), List.of());
 
         List<GeneratedSource> emitted = ApiEmitter.emit(model, List.of(bills),
-                new CompilationId("io.github.graphmaquina:test:main"));
+                Requests.COMPILATION);
 
-        assertEquals(List.of("fx.DocsGraph", "fx.DocsBills"),
-                emitted.stream().map(GeneratedSource::qualifiedName).map(TypeName::value)
-                .filter((String name) -> !name.startsWith("io.github.graphmaquina.generated.")).toList());
-        assertTrue(content(emitted, "fx.DocsBills").contains("other.BillStatus[] allIn() default {};"),
-                content(emitted, "fx.DocsBills"));
+        TypeName pair = new TypeName("fx.DocsBills");
+        assertEquals(List.of(Fx.DOCS_GRAPH, pair),
+                emitted.stream().map(GeneratedSource::qualifiedName)
+                .filter((TypeName name) -> !name.value().startsWith("io.github.graphmaquina.generated.")).toList());
+        assertTrue(content(emitted, pair).contains("other.BillStatus[] allIn() default {};"),
+                content(emitted, pair));
         assertTrue(ApiEmitter.annotationTypes(model, List.of(bills)).contains(new TypeName("fx.DocsBills.Watch")));
     }
 
@@ -320,39 +309,36 @@ class WatchVocabularyTest {
         assertTrue(carrier.content().contains("@GraphCompilation(\"io.github.graphmaquina:empty:main\")"),
                 carrier.content());
 
-        List<Path> files = write(directory.resolve("generated"), emitted);
-        SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, directory.resolve("classes"));
+        List<Path> files = write(Folder.GENERATED.in(directory), emitted);
+        SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, Folder.CLASSES.in(directory));
         assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
     }
 
-    /** A machine {@code fx.<name>} over enums of its own, declaring {@code peers}. */
-    private static GraphDescriptor graph(String name, List<String> peers) {
-        return new GraphDescriptor(new TypeName("fx." + name), new PackageName("fx"),
-                new RenderedType("fx." + name + "Entity"), new TypeName("fx." + name + "Status"),
-                List.of(new StateName("OPEN")), new TypeName("fx." + name + "Transition"),
-                List.of(new TransitionName("CLOSE")), peers.stream().map(TypeName::new).toList(),
-                new SourceLocation(new SourcePath("fx/" + name + ".java"), 1L, 1L));
+    /** The machine {@code facade}, of package {@code fx}, over enums of its own, declaring {@code peers}. */
+    private static GraphDescriptor graph(TypeName facade, List<TypeName> peers) {
+        return new GraphDescriptor(facade, Fx.PACKAGE, new RenderedType(facade + "Entity"),
+                new TypeName(facade + "Status"), List.of(Fx.DRAFT),
+                new TypeName(facade + "Transition"), List.of(Fx.SUBMIT), peers,
+                new SourceLocation(SourcePath.of(SourceFiles.source(Path.of(""), facade)), 1L, 1L));
     }
 
     private GenerationModel model() {
-        Path sources = directory.resolve("sources");
+        Path sources = Folder.SOURCES.in(directory);
         SourceFiles.write(sources, ORIGINALS);
-        return Bootstrap.inspect(new GenerationRequest(directory, List.of(sources), SourceFiles.classpath(),
-                directory.resolve("generated"), directory.resolve("processor-generated"), directory.resolve("classes"),
-                directory.resolve("work"), new CompilationId("io.github.graphmaquina:test:main")));
+        return Bootstrap.inspect(Requests.of(directory, sources, Requests.COMPILATION));
     }
 
-    private SourceFiles.Compilation compile(List<GeneratedSource> emitted, Map<String, String> usage) {
-        List<Path> files = new ArrayList<>(SourceFiles.write(directory.resolve("sources"), ORIGINALS));
-        files.addAll(SourceFiles.write(directory.resolve("usage"), usage));
-        files.addAll(write(directory.resolve("generated"), emitted));
-        return SourceFiles.compileStrict(files, directory.resolve("classes"));
+    private SourceFiles.Compilation compile(List<GeneratedSource> emitted, Map<TypeName, String> usage) {
+        List<Path> files = new ArrayList<>(SourceFiles.write(Folder.SOURCES.in(directory), ORIGINALS));
+        files.addAll(SourceFiles.write(Folder.USAGE.in(directory), usage));
+        files.addAll(write(Folder.GENERATED.in(directory), emitted));
+        return SourceFiles.compileStrict(files, Folder.CLASSES.in(directory));
     }
 
     private static List<Path> write(Path root, List<GeneratedSource> emitted) {
         List<Path> written = new ArrayList<>();
         for (GeneratedSource source : emitted) {
-            Path file = root.resolve(source.qualifiedName().value().replace('.', '/') + ".java");
+            Path file = SourceFiles.source(root, source.qualifiedName());
             try {
                 Files.createDirectories(file.getParent());
                 Files.writeString(file, source.content(), StandardCharsets.UTF_8);
@@ -364,8 +350,8 @@ class WatchVocabularyTest {
         return written;
     }
 
-    private static String content(List<GeneratedSource> emitted, String qualifiedName) {
-        return emitted.stream().filter(source -> source.qualifiedName().equals(new TypeName(qualifiedName))).findFirst()
+    private static String content(List<GeneratedSource> emitted, TypeName type) {
+        return emitted.stream().filter((GeneratedSource source) -> source.qualifiedName().equals(type)).findFirst()
                 .orElseThrow().content();
     }
 }

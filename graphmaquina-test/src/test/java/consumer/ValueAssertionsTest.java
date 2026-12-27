@@ -39,25 +39,29 @@ import org.junit.jupiter.api.Test;
  */
 class ValueAssertionsTest {
 
-    private static final ViewContext ENTITY = new ViewContext("entity");
-    private static final CheckedProperty IDENTITY = () -> "identity";
+    /** What a value prints when a test needs one on either side that prints without a failure. */
+    private static final String EXPECTED = "expected";
+    private static final String ACTUAL = "actual";
+
+    private static final ViewContext ENTITY = new ViewContext(Context.ENTITY.text());
+    private static final CheckedProperty IDENTITY = Property.IDENTITY::text;
 
     @Test
     void failedActionDoesNotSatisfyOk() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> ActionOutcomeAssert.assertThat(ActionOutcome.failed("declined")).isOk());
-        assertEquals("kind", error.property().label());
-        assertEquals("Ok", error.expected());
-        assertEquals("Failed", error.actual());
+                () -> ActionOutcomeAssert.assertThat(ActionOutcome.failed(Reason.DECLINED.text())).isOk());
+        assertEquals(Property.KIND.text(), error.property().label());
+        assertEquals(Variant.OK.text(), error.expected());
+        assertEquals(Variant.FAILED.text(), error.actual());
     }
 
     @Test
     void guardReasonIsComparedExactly() {
-        GuardResultAssert.assertThat(GuardResult.reject("not ready"))
-                .isRejected().hasReason("not ready");
+        GuardResultAssert.assertThat(GuardResult.reject(Reason.NOT_READY.text()))
+                .isRejected().hasReason(Reason.NOT_READY.text());
         assertThrows(GraphAssertionError.class,
-                () -> GuardResultAssert.assertThat(GuardResult.reject("not ready"))
-                        .hasReason("ready"));
+                () -> GuardResultAssert.assertThat(GuardResult.reject(Reason.NOT_READY.text()))
+                        .hasReason(Reason.READY.text()));
     }
 
     @Test
@@ -68,7 +72,7 @@ class ValueAssertionsTest {
 
     @Test
     void failedActionSatisfiesFailed() {
-        ActionOutcomeAssert view = ActionOutcomeAssert.assertThat(ActionOutcome.failed("declined"));
+        ActionOutcomeAssert view = ActionOutcomeAssert.assertThat(ActionOutcome.failed(Reason.DECLINED.text()));
         assertSame(view, view.isFailed());
     }
 
@@ -76,7 +80,7 @@ class ValueAssertionsTest {
     void okActionDoesNotSatisfyFailed() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> ActionOutcomeAssert.assertThat(ActionOutcome.ok()).isFailed());
-        assertFailure(error, "action outcome", "kind", "Failed", "Ok");
+        assertFailure(error, Context.ACTION_OUTCOME, Property.KIND, Variant.FAILED.text(), Variant.OK.text());
     }
 
     @Test
@@ -87,64 +91,66 @@ class ValueAssertionsTest {
 
     @Test
     void rejectedGuardSatisfiesRejected() {
-        GuardResultAssert view = GuardResultAssert.assertThat(GuardResult.reject("not ready"));
+        GuardResultAssert view = GuardResultAssert.assertThat(GuardResult.reject(Reason.NOT_READY.text()));
         assertSame(view, view.isRejected());
     }
 
     @Test
     void rejectedGuardDoesNotSatisfyPass() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> GuardResultAssert.assertThat(GuardResult.reject("not ready")).isPass());
-        assertFailure(error, "guard result", "kind", "Pass", "Reject");
+                () -> GuardResultAssert.assertThat(GuardResult.reject(Reason.NOT_READY.text())).isPass());
+        assertFailure(error, Context.GUARD_RESULT, Property.KIND, Variant.PASS.text(), Variant.REJECT.text());
     }
 
     @Test
     void passGuardDoesNotSatisfyRejected() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GuardResultAssert.assertThat(GuardResult.pass()).isRejected());
-        assertFailure(error, "guard result", "kind", "Reject", "Pass");
+        assertFailure(error, Context.GUARD_RESULT, Property.KIND, Variant.REJECT.text(), Variant.PASS.text());
     }
 
     @Test
     void actionReasonIsComparedExactly() {
-        ActionOutcomeAssert view = ActionOutcomeAssert.assertThat(ActionOutcome.failed("declined"));
-        assertSame(view, view.isFailed().hasReason("declined"));
+        ActionOutcomeAssert view = ActionOutcomeAssert.assertThat(ActionOutcome.failed(Reason.DECLINED.text()));
+        assertSame(view, view.isFailed().hasReason(Reason.DECLINED.text()));
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> ActionOutcomeAssert.assertThat(ActionOutcome.failed("declined")).hasReason("approved"));
-        assertFailure(error, "action outcome", "reason", "approved", "declined");
+                () -> ActionOutcomeAssert.assertThat(ActionOutcome.failed(Reason.DECLINED.text()))
+                        .hasReason("approved"));
+        assertFailure(error, Context.ACTION_OUTCOME, Property.REASON, "approved", Reason.DECLINED.text());
     }
 
     @Test
     void guardReasonMismatchReportsTheReasonProperty() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> GuardResultAssert.assertThat(GuardResult.reject("not ready")).hasReason("ready"));
-        assertFailure(error, "guard result", "reason", "ready", "not ready");
+                () -> GuardResultAssert.assertThat(GuardResult.reject(Reason.NOT_READY.text()))
+                        .hasReason(Reason.READY.text()));
+        assertFailure(error, Context.GUARD_RESULT, Property.REASON, Reason.READY.text(), Reason.NOT_READY.text());
     }
 
     @Test
     void okActionHasNoReasonSoItFailsOnKind() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> ActionOutcomeAssert.assertThat(ActionOutcome.ok()).hasReason("declined"));
-        assertFailure(error, "action outcome", "kind", "Failed", "Ok");
+                () -> ActionOutcomeAssert.assertThat(ActionOutcome.ok()).hasReason(Reason.DECLINED.text()));
+        assertFailure(error, Context.ACTION_OUTCOME, Property.KIND, Variant.FAILED.text(), Variant.OK.text());
     }
 
     @Test
     void passGuardHasNoReasonSoItFailsOnKind() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> GuardResultAssert.assertThat(GuardResult.pass()).hasReason("not ready"));
-        assertFailure(error, "guard result", "kind", "Reject", "Pass");
+                () -> GuardResultAssert.assertThat(GuardResult.pass()).hasReason(Reason.NOT_READY.text()));
+        assertFailure(error, Context.GUARD_RESULT, Property.KIND, Variant.REJECT.text(), Variant.PASS.text());
     }
 
     @Test
     void sameComparesByReferenceNotByValue() {
-        ActionOutcome first = ActionOutcome.failed("declined");
-        ActionOutcome second = ActionOutcome.failed("declined");
+        ActionOutcome first = ActionOutcome.failed(Reason.DECLINED.text());
+        ActionOutcome second = ActionOutcome.failed(Reason.DECLINED.text());
         assertEquals(first, second);
         assertNotSame(first, second);
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> Checks.same(ENTITY, IDENTITY, first, second));
-        assertEquals("entity", error.context().value());
-        assertEquals("identity", error.property().label());
+        assertEquals(Context.ENTITY.text(), error.context().value());
+        assertEquals(Property.IDENTITY.text(), error.property().label());
         assertSame(first, error.expected());
         assertSame(second, error.actual());
         Checks.same(ENTITY, IDENTITY, first, first);
@@ -153,8 +159,8 @@ class ValueAssertionsTest {
     @Test
     void failureRendersItsContextPropertyExpectedAndActual() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> ActionOutcomeAssert.assertThat(ActionOutcome.failed("declined")).isOk());
-        assertEquals("action outcome", error.context().value());
+                () -> ActionOutcomeAssert.assertThat(ActionOutcome.failed(Reason.DECLINED.text())).isOk());
+        assertEquals(Context.ACTION_OUTCOME.text(), error.context().value());
         assertEquals("action outcome: kind expected <Ok> but was <Failed>", error.getMessage());
     }
 
@@ -162,91 +168,93 @@ class ValueAssertionsTest {
     void nullActionOutcomeFailsIsOkWithContext() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> ActionOutcomeAssert.assertThat(null).isOk());
-        assertFailure(error, "action outcome", "kind", "Ok", null);
+        assertFailure(error, Context.ACTION_OUTCOME, Property.KIND, Variant.OK.text(), null);
     }
 
     @Test
     void nullActionOutcomeFailsIsFailedWithContext() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> ActionOutcomeAssert.assertThat(null).isFailed());
-        assertFailure(error, "action outcome", "kind", "Failed", null);
+        assertFailure(error, Context.ACTION_OUTCOME, Property.KIND, Variant.FAILED.text(), null);
     }
 
     @Test
     void nullActionOutcomeFailsHasReasonWithContext() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> ActionOutcomeAssert.assertThat(null).hasReason("declined"));
-        assertFailure(error, "action outcome", "kind", "Failed", null);
+                () -> ActionOutcomeAssert.assertThat(null).hasReason(Reason.DECLINED.text()));
+        assertFailure(error, Context.ACTION_OUTCOME, Property.KIND, Variant.FAILED.text(), null);
     }
 
     @Test
     void nullGuardResultFailsIsPassWithContext() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GuardResultAssert.assertThat(null).isPass());
-        assertFailure(error, "guard result", "kind", "Pass", null);
+        assertFailure(error, Context.GUARD_RESULT, Property.KIND, Variant.PASS.text(), null);
     }
 
     @Test
     void nullGuardResultFailsIsRejectedWithContext() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GuardResultAssert.assertThat(null).isRejected());
-        assertFailure(error, "guard result", "kind", "Reject", null);
+        assertFailure(error, Context.GUARD_RESULT, Property.KIND, Variant.REJECT.text(), null);
     }
 
     @Test
     void nullGuardResultFailsHasReasonWithContext() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> GuardResultAssert.assertThat(null).hasReason("not ready"));
-        assertFailure(error, "guard result", "kind", "Reject", null);
+                () -> GuardResultAssert.assertThat(null).hasReason(Reason.NOT_READY.text()));
+        assertFailure(error, Context.GUARD_RESULT, Property.KIND, Variant.REJECT.text(), null);
     }
 
     @Test
     void nullExpectedReasonStaysAnArgumentError() {
         NullPointerException action = assertThrows(NullPointerException.class,
-                () -> ActionOutcomeAssert.assertThat(ActionOutcome.failed("declined")).hasReason(null));
-        assertEquals("reason is marked non-null but is null", action.getMessage());
+                () -> ActionOutcomeAssert.assertThat(ActionOutcome.failed(Reason.DECLINED.text())).hasReason(null));
+        assertEquals(ArgumentError.NULL_REASON.message(), action.getMessage());
         NullPointerException guard = assertThrows(NullPointerException.class,
-                () -> GuardResultAssert.assertThat(GuardResult.reject("not ready")).hasReason(null));
-        assertEquals("reason is marked non-null but is null", guard.getMessage());
+                () -> GuardResultAssert.assertThat(GuardResult.reject(Reason.NOT_READY.text())).hasReason(null));
+        assertEquals(ArgumentError.NULL_REASON.message(), guard.getMessage());
     }
 
     @Test
     void nullExpectedReasonBeatsANullSubject() {
         NullPointerException action = assertThrows(NullPointerException.class,
                 () -> ActionOutcomeAssert.assertThat(null).hasReason(null));
-        assertEquals("reason is marked non-null but is null", action.getMessage());
+        assertEquals(ArgumentError.NULL_REASON.message(), action.getMessage());
         NullPointerException guard = assertThrows(NullPointerException.class,
                 () -> GuardResultAssert.assertThat(null).hasReason(null));
-        assertEquals("reason is marked non-null but is null", guard.getMessage());
+        assertEquals(ArgumentError.NULL_REASON.message(), guard.getMessage());
     }
 
     @Test
     void nullExpectedIsAnArgumentErrorInBothComparisons() {
         NullPointerException equalError = assertThrows(NullPointerException.class,
-                () -> Checks.equal(ENTITY, IDENTITY, null, "declined"));
-        assertEquals("expected is marked non-null but is null", equalError.getMessage());
+                () -> Checks.equal(ENTITY, IDENTITY, null, Reason.DECLINED.text()));
+        assertEquals(ArgumentError.NULL_EXPECTED.message(), equalError.getMessage());
         NullPointerException sameError = assertThrows(NullPointerException.class,
-                () -> Checks.same(ENTITY, IDENTITY, null, "declined"));
-        assertEquals("expected is marked non-null but is null", sameError.getMessage());
+                () -> Checks.same(ENTITY, IDENTITY, null, Reason.DECLINED.text()));
+        assertEquals(ArgumentError.NULL_EXPECTED.message(), sameError.getMessage());
     }
 
     @Test
     void reasonsThatDifferByASingleCharacterDoNotMatch() {
         GraphAssertionError prefix = assertThrows(GraphAssertionError.class,
-                () -> ActionOutcomeAssert.assertThat(ActionOutcome.failed("declined")).hasReason("declined "));
-        assertFailure(prefix, "action outcome", "reason", "declined ", "declined");
+                () -> ActionOutcomeAssert.assertThat(ActionOutcome.failed(Reason.DECLINED.text()))
+                        .hasReason("declined "));
+        assertFailure(prefix, Context.ACTION_OUTCOME, Property.REASON, "declined ", Reason.DECLINED.text());
         GraphAssertionError truncated = assertThrows(GraphAssertionError.class,
-                () -> ActionOutcomeAssert.assertThat(ActionOutcome.failed("declined")).hasReason("decline"));
-        assertFailure(truncated, "action outcome", "reason", "decline", "declined");
+                () -> ActionOutcomeAssert.assertThat(ActionOutcome.failed(Reason.DECLINED.text()))
+                        .hasReason("decline"));
+        assertFailure(truncated, Context.ACTION_OUTCOME, Property.REASON, "decline", Reason.DECLINED.text());
         GraphAssertionError casing = assertThrows(GraphAssertionError.class,
-                () -> GuardResultAssert.assertThat(GuardResult.reject("not ready")).hasReason("not Ready"));
-        assertFailure(casing, "guard result", "reason", "not Ready", "not ready");
+                () -> GuardResultAssert.assertThat(GuardResult.reject(Reason.NOT_READY.text())).hasReason("not Ready"));
+        assertFailure(casing, Context.GUARD_RESULT, Property.REASON, "not Ready", Reason.NOT_READY.text());
     }
 
     @Test
     void identityMismatchNamesBothInstancesInsteadOfRepeatingOneRendering() {
-        ActionOutcome first = ActionOutcome.failed("declined");
-        ActionOutcome second = ActionOutcome.failed("declined");
+        ActionOutcome first = ActionOutcome.failed(Reason.DECLINED.text());
+        ActionOutcome second = ActionOutcome.failed(Reason.DECLINED.text());
         assertEquals(String.valueOf(first), String.valueOf(second));
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> Checks.same(ENTITY, IDENTITY, first, second));
@@ -269,8 +277,8 @@ class ValueAssertionsTest {
         Unprintable actual = new Unprintable();
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> Checks.same(ENTITY, IDENTITY, expected, actual));
-        assertEquals("entity", error.context().value());
-        assertEquals("identity", error.property().label());
+        assertEquals(Context.ENTITY.text(), error.context().value());
+        assertEquals(Property.IDENTITY.text(), error.property().label());
         assertSame(expected, error.expected());
         assertSame(actual, error.actual());
         String message = error.getMessage();
@@ -288,7 +296,7 @@ class ValueAssertionsTest {
             throw ValueAssertionsTest.<RuntimeException>sneaky(new IOException("disk gone"));
         });
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> Checks.same(ENTITY, IDENTITY, expected, new Rendered(() -> "actual")));
+                () -> Checks.same(ENTITY, IDENTITY, expected, new Rendered(() -> ACTUAL)));
         assertSame(expected, error.expected());
         assertTrue(error.getMessage().contains("toString() threw java.io.IOException: disk gone"), error.getMessage());
     }
@@ -299,7 +307,7 @@ class ValueAssertionsTest {
             throw new UnprintableFailure();
         });
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> Checks.same(ENTITY, IDENTITY, expected, new Rendered(() -> "actual")));
+                () -> Checks.same(ENTITY, IDENTITY, expected, new Rendered(() -> ACTUAL)));
         assertTrue(error.getMessage().contains(Rendered.class.getName() + "@"
                 + Integer.toHexString(System.identityHashCode(expected)) + " (toString() threw "
                 + UnprintableFailure.class.getName() + ")"), error.getMessage());
@@ -309,16 +317,16 @@ class ValueAssertionsTest {
     void aValueWhoseToStringIsInterruptedStillFailsAsAnAssertionAndKeepsTheInterrupt() {
         Rendered expected = new Rendered(() -> {
             if (Thread.interrupted()) {
-                throw ValueAssertionsTest.<RuntimeException>sneaky(new InterruptedException("interrupted"));
+                throw anInterrupt();
             }
-            return "expected";
+            return EXPECTED;
         });
         Thread.currentThread().interrupt();
         GraphAssertionError error;
         boolean interrupted;
         try {
             error = assertThrows(GraphAssertionError.class,
-                    () -> Checks.same(ENTITY, IDENTITY, expected, new Rendered(() -> "actual")));
+                    () -> Checks.same(ENTITY, IDENTITY, expected, new Rendered(() -> ACTUAL)));
         } finally {
             interrupted = Thread.interrupted();
         }
@@ -336,7 +344,7 @@ class ValueAssertionsTest {
         boolean interrupted;
         try {
             error = assertThrows(GraphAssertionError.class,
-                    () -> Checks.same(ENTITY, IDENTITY, expected, new Rendered(() -> "actual")));
+                    () -> Checks.same(ENTITY, IDENTITY, expected, new Rendered(() -> ACTUAL)));
         } finally {
             interrupted = Thread.interrupted();
         }
@@ -353,6 +361,7 @@ class ValueAssertionsTest {
     void aValueWhoseToStringReturnsNullStillFailsAsAnAssertion() {
         NullPrinting expected = new NullPrinting();
         NullPrinting actual = new NullPrinting();
+        String printable = "text";
         GraphAssertionError both = assertThrows(GraphAssertionError.class,
                 () -> Checks.same(ENTITY, IDENTITY, expected, actual));
         assertSame(expected, both.expected());
@@ -360,11 +369,11 @@ class ValueAssertionsTest {
         assertTrue(both.getMessage().contains(NullPrinting.shown(expected)), both.getMessage());
         assertTrue(both.getMessage().contains(NullPrinting.shown(actual)), both.getMessage());
         GraphAssertionError onlyExpected = assertThrows(GraphAssertionError.class,
-                () -> Checks.same(ENTITY, IDENTITY, expected, "text"));
+                () -> Checks.same(ENTITY, IDENTITY, expected, printable));
         assertEquals("entity: identity expected <" + NullPrinting.shown(expected) + "> but was <text>",
                 onlyExpected.getMessage());
         GraphAssertionError onlyActual = assertThrows(GraphAssertionError.class,
-                () -> Checks.equal(ENTITY, () -> "name", "text", actual));
+                () -> Checks.equal(ENTITY, () -> "name", printable, actual));
         assertEquals("entity: name expected <text> but was <" + NullPrinting.shown(actual) + ">",
                 onlyActual.getMessage());
     }
@@ -378,8 +387,8 @@ class ValueAssertionsTest {
         OutcomeAssert.assertThat(outcome).hasEntitySameAs(loaded);
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> OutcomeAssert.assertThat(outcome).hasEntitySameAs(other));
-        assertEquals("outcome", error.context().value());
-        assertEquals("entity", error.property().label());
+        assertEquals(Context.OUTCOME.text(), error.context().value());
+        assertEquals(Property.ENTITY.text(), error.property().label());
         assertSame(other, error.expected());
         assertSame(loaded, error.actual());
     }
@@ -391,7 +400,8 @@ class ValueAssertionsTest {
     @Test
     void aThrowableReportedAsTheActualValueIsChainedAsTheCause() {
         RuntimeException thrown = deepInsideTheAction();
-        GraphAssertionError error = new GraphAssertionError(ENTITY, FixedProperty.OUTCOME, "normal result", thrown);
+        GraphAssertionError error = new GraphAssertionError(ENTITY, FixedProperty.OUTCOME, Reported.NORMAL_RESULT,
+                thrown);
         assertSame(thrown, error.actual());
         assertSame(thrown, error.getCause());
         StringWriter printed = new StringWriter();
@@ -402,10 +412,10 @@ class ValueAssertionsTest {
 
     @Test
     void anActualValueThatIsNotAThrowableChainsNoCause() {
-        assertNull(new GraphAssertionError(ENTITY, IDENTITY, "expected", "actual").getCause());
-        assertNull(new GraphAssertionError(ENTITY, IDENTITY, new IllegalStateException("only expected"), "actual")
+        assertNull(new GraphAssertionError(ENTITY, IDENTITY, EXPECTED, ACTUAL).getCause());
+        assertNull(new GraphAssertionError(ENTITY, IDENTITY, new IllegalStateException("only expected"), ACTUAL)
                 .getCause());
-        assertNull(new GraphAssertionError(ENTITY, IDENTITY, "expected", null).getCause());
+        assertNull(new GraphAssertionError(ENTITY, IDENTITY, EXPECTED, null).getCause());
     }
 
     private static RuntimeException deepInsideTheAction() {
@@ -432,6 +442,11 @@ class ValueAssertionsTest {
         throw (X) thrown;
     }
 
+    /** What a rendering throws when its thread is interrupted, for an interface that declares no exception. */
+    private static RuntimeException anInterrupt() {
+        return ValueAssertionsTest.<RuntimeException>sneaky(new InterruptedException("interrupted"));
+    }
+
     /** A value that renders as its supplier answers or throws. */
     @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     private static final class Rendered {
@@ -449,7 +464,7 @@ class ValueAssertionsTest {
 
         @Override
         public String getMessage() {
-            throw new IllegalStateException("the message cannot be read");
+            throw new IllegalStateException(Reason.MESSAGE_UNREADABLE.text());
         }
     }
 
@@ -458,7 +473,7 @@ class ValueAssertionsTest {
 
         @Override
         public String toString() {
-            throw ValueAssertionsTest.<RuntimeException>sneaky(new InterruptedException("interrupted"));
+            throw anInterrupt();
         }
     }
 

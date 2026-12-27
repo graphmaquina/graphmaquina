@@ -4,9 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.annotation.GraphAction;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -36,7 +39,7 @@ class InheritedStaticBindingsTest {
             }
             """;
 
-    /** The host, which hides the base's action with one of its own, marked as {@code %s} spells. */
+    /** The host, which hides the base's action with one of its own, whose marker {@link #host} writes. */
     private static final String HOST = """
             package fx;
             import io.github.graphmaquina.annotation.GraphAction;
@@ -71,36 +74,52 @@ class InheritedStaticBindingsTest {
             }
             """;
 
+    /** What the one edge of the machine binds. */
+    @RequiredArgsConstructor
+    private enum Edge {
+
+        ARCHIVE_OF_HOST("action = HostRefs.Archive.class"),
+        PUBLISH_OF_DOC_ACTIONS(FacadeTexts.PUBLISH_ACTION),
+
+        /** The base's action, and the hook the interface declares, named through the host that implements it. */
+        HOOK_THROUGH_HOST("action = BaseActionsRefs.Archive.class, afterCommit = HostRefs.Announced.class"),
+
+        /** The same action and hook, the hook named through the interface itself. */
+        HOOK_THROUGH_INTERFACE("action = BaseActionsRefs.Archive.class, afterCommit = HooksRefs.Announced.class");
+
+        private final String elements;
+    }
+
     @Test
     void callsTheMarkedStaticMethodThatHidesAnother() throws Exception {
-        Map<String, String> sources = machine("action = HostRefs.Archive.class", "");
-        sources.put("fx.BaseActions", BASE);
-        sources.put("fx.Host", HOST.formatted("@GraphAction"));
-        sources.put("fx.Scenario", SCENARIO);
+        Map<TypeName, String> sources = machine(Edge.ARCHIVE_OF_HOST);
+        sources.put(FxTypes.BASE_ACTIONS, BASE);
+        sources.put(FxTypes.HOST, host(true));
+        sources.put(FxTypes.SCENARIO, SCENARIO);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertTrue(result.success(), result.describe());
-        assertEquals("Host.archive", result.load("fx.Scenario").getMethod("run").invoke(null));
+        assertEquals("Host.archive", result.run(FxTypes.SCENARIO));
     }
 
     @Test
     void doesNotExportAStaticMethodTheHostHidesWithAnUnmarkedOne() {
-        Map<String, String> sources = machine("action = HostRefs.Archive.class", "");
-        sources.put("fx.BaseActions", BASE);
-        sources.put("fx.Host", HOST.formatted(""));
+        Map<TypeName, String> sources = machine(Edge.ARCHIVE_OF_HOST);
+        sources.put(FxTypes.BASE_ACTIONS, BASE);
+        sources.put(FxTypes.HOST, host(false));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertFalse(result.success(), result.describe());
-        assertEquals(List.of(), sgErrors(result), result.describe());
-        assertTrue(result.errors().stream().anyMatch((String error) -> error.contains("cannot find symbol")
+        assertEquals(List.of(), result.codedErrors(), result.describe());
+        assertTrue(result.errors().stream().anyMatch((String error) -> error.contains(Compilation.CANNOT_FIND_SYMBOL)
                 && error.contains("class Archive")), result.describe());
     }
 
     @Test
     void exportsAStaticMethodOfAnInterfaceOnlyThroughTheInterface() throws Exception {
-        Map<String, String> hooks = Map.of("fx.Hooks", """
+        Map<TypeName, String> hooks = Map.of(FxTypes.HOOKS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public interface Hooks {
@@ -114,33 +133,31 @@ class InheritedStaticBindingsTest {
                 import io.github.graphmaquina.annotation.GraphBindings;
                 @GraphBindings public final class Host extends BaseActions implements Hooks { }
                 """;
-        Map<String, String> throughHost = machine("action = BaseActionsRefs.Archive.class",
-                ", afterCommit = HostRefs.Announced.class");
+        Map<TypeName, String> throughHost = machine(Edge.HOOK_THROUGH_HOST);
         throughHost.putAll(hooks);
-        throughHost.put("fx.BaseActions", BASE);
-        throughHost.put("fx.Host", host);
-        Map<String, String> throughInterface = machine("action = BaseActionsRefs.Archive.class",
-                ", afterCommit = HooksRefs.Announced.class");
+        throughHost.put(FxTypes.BASE_ACTIONS, BASE);
+        throughHost.put(FxTypes.HOST, host);
+        Map<TypeName, String> throughInterface = machine(Edge.HOOK_THROUGH_INTERFACE);
         throughInterface.putAll(hooks);
-        throughInterface.put("fx.BaseActions", BASE);
-        throughInterface.put("fx.Host", host);
-        throughInterface.put("fx.Scenario", SCENARIO);
+        throughInterface.put(FxTypes.BASE_ACTIONS, BASE);
+        throughInterface.put(FxTypes.HOST, host);
+        throughInterface.put(FxTypes.SCENARIO, SCENARIO);
 
         Compilation.Result refused = Compilation.compileTyped(throughHost);
         Compilation.Result accepted = Compilation.compileTyped(throughInterface);
 
         assertFalse(refused.success(), refused.describe());
-        assertEquals(List.of(), sgErrors(refused), refused.describe());
-        assertTrue(refused.errors().stream().anyMatch((String error) -> error.contains("cannot find symbol")
+        assertEquals(List.of(), refused.codedErrors(), refused.describe());
+        assertTrue(refused.errors().stream().anyMatch((String error) -> error.contains(Compilation.CANNOT_FIND_SYMBOL)
                 && error.contains("class Announced")), refused.describe());
         assertTrue(accepted.success(), accepted.describe());
-        assertEquals("Hooks.announced", accepted.load("fx.Scenario").getMethod("run").invoke(null));
+        assertEquals("Hooks.announced", accepted.run(FxTypes.SCENARIO));
     }
 
     @Test
     void refusesAHiddenStaticMethodWhoseParameterIsATypeVariable() {
-        Map<String, String> sources = machine("action = DocActionsRefs.Publish.class", "");
-        sources.put("fx.BaseActions", """
+        Map<TypeName, String> sources = machine(Edge.PUBLISH_OF_DOC_ACTIONS);
+        sources.put(FxTypes.BASE_ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -153,7 +170,7 @@ class InheritedStaticBindingsTest {
                     }
                 }
                 """);
-        sources.put("fx.Host", """
+        sources.put(FxTypes.HOST, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.annotation.GraphBindings;
@@ -176,22 +193,19 @@ class InheritedStaticBindingsTest {
         assertFalse(result.success(), result.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG604
                 + "] fx.HostRefs.Archive exports fx.BaseActions.archive through fx.Host, which"
-                + " does not inherit it: fx.Host.archive hides it"), sgErrors(result), result.describe());
+                + " does not inherit it: fx.Host.archive hides it"), result.codedErrors(), result.describe());
     }
 
-    /**
-     * The smallest machine, whose one edge runs the action {@code action} names, with {@code extras} appended to
-     * its declaration.
-     */
-    private static Map<String, String> machine(String action, String extras) {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("action = DocActionsRefs.Publish.class",
-                action + extras));
+    /** The smallest machine, whose one edge binds what {@code edge} does. */
+    private static Map<TypeName, String> machine(Edge edge) {
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.PUBLISH_ACTION,
+                edge.elements));
         return sources;
     }
 
-    /** The errors of {@code result} that carry an SG code. */
-    private static List<String> sgErrors(Compilation.Result result) {
-        return result.errors().stream().filter((String error) -> error.startsWith("[SG")).toList();
+    /** The host whose own {@code archive} is a marked action if {@code marked}, and else a plain method. */
+    private static String host(boolean marked) {
+        return HOST.formatted(marked ? "@" + GraphAction.class.getSimpleName() : "");
     }
 }

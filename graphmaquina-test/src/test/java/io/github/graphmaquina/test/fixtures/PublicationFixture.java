@@ -1,5 +1,7 @@
 package io.github.graphmaquina.test.fixtures;
 
+import static io.github.graphmaquina.test.fixtures.CallbackNames.PUBLISH_ACTION;
+
 import io.github.graphmaquina.api.AsyncTransitionAction;
 import io.github.graphmaquina.api.FailureKind;
 import io.github.graphmaquina.api.GraphDefinition;
@@ -74,7 +76,7 @@ public final class PublicationFixture {
     @RequiredArgsConstructor
     public static final class Ticket {
 
-        private final String id;
+        private final EntityId id;
         private TicketState state = TicketState.READY;
 
         public void setState(TicketState state) { this.state = state; }
@@ -88,7 +90,7 @@ public final class PublicationFixture {
             TransitionAction<Ticket, TicketState, TicketChange> action) {
         TransitionBuilder<Ticket, TicketState, TicketChange> publish = states()
                 .transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED)
-                .action("publish", action);
+                .action(PUBLISH_ACTION, action);
         return remainingEdges(rules(publish).endTransition());
     }
 
@@ -97,7 +99,7 @@ public final class PublicationFixture {
             AsyncTransitionAction<Ticket, TicketState, TicketChange> action) {
         TransitionBuilder<Ticket, TicketState, TicketChange> publish = states()
                 .transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED)
-                .asyncAction("publish", action);
+                .asyncAction(PUBLISH_ACTION, action);
         return remainingEdges(rules(publish).endTransition());
     }
 
@@ -113,10 +115,10 @@ public final class PublicationFixture {
         return StateGraph.define(KEY)
                 .initial(TicketState.READY).terminal(TicketState.PUBLISHED).terminal(TicketState.CLOSED)
                 .allowsCycle(TicketState.READY)
-                .statePolicy(TicketState.READY, "publish the ticket")
-                .statePolicy(TicketState.RETRY_PENDING, "retry the publication explicitly")
-                .statePolicy(TicketState.REJECTED_BY_PROVIDER, "close the rejected ticket")
-                .statePolicy(TicketState.INTEGRATION_FAILED, "close after manual review");
+                .statePolicy(TicketState.READY, Policy.PUBLISH_THE_TICKET.text())
+                .statePolicy(TicketState.RETRY_PENDING, Policy.RETRY_EXPLICITLY.text())
+                .statePolicy(TicketState.REJECTED_BY_PROVIDER, Policy.CLOSE_THE_REJECTED.text())
+                .statePolicy(TicketState.INTEGRATION_FAILED, Policy.CLOSE_AFTER_REVIEW.text());
     }
 
     private static TransitionBuilder<Ticket, TicketState, TicketChange> rules(

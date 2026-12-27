@@ -25,9 +25,6 @@ public enum DiagnosticCode {
     /** DSL callback with no inferable name. */
     SG106,
 
-    /** Blank DSL callback or condition name. */
-    SG107,
-
     /** A state's automatic order is missing, repeated, incomplete or names an identifier that is not automatic. */
     SG108,
 

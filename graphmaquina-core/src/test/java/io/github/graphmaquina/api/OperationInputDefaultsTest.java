@@ -1,5 +1,9 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_ENTITY;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_INPUT;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_TRANSITION;
+import static io.github.graphmaquina.fixtures.SharedTexts.VALUE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -121,7 +125,7 @@ class OperationInputDefaultsTest {
         assertThrows(IllegalArgumentException.class, () -> action.input(void.class));
     }
     @Test void typedReadersPreserveIdentityAndFailOnWrongType() {
-        String value = new String("value");
+        String value = new String(VALUE);
         PlainGuard guard = new PlainGuard() { public Optional<?> input() { return Optional.of(value); } };
         PlainAction action = new PlainAction() { public Optional<?> input() { return Optional.of(value); } };
         assertSame(value, guard.input(String.class).orElseThrow());
@@ -132,12 +136,12 @@ class OperationInputDefaultsTest {
     @Test void theSpiRefusesANullInputAndNeverDropsPayload() {
         Object e = new Object();
         PlainMachine machine = new PlainMachine();
-        assertEquals("input is marked non-null but is null",
+        assertEquals(NULL_INPUT,
                 assertThrows(NullPointerException.class, () -> machine.execute(e, T.GO, null)).getMessage());
-        assertEquals("input is marked non-null but is null",
+        assertEquals(NULL_INPUT,
                 assertThrows(NullPointerException.class, () -> machine.async().execute(e, T.GO, null)).getMessage());
-        assertThrows(UnsupportedOperationException.class, () -> machine.execute(e, T.GO, "value"));
-        CompletableFuture<Outcome<Object, S, T>> future = machine.async().execute(e, T.GO, "value");
+        assertThrows(UnsupportedOperationException.class, () -> machine.execute(e, T.GO, VALUE));
+        CompletableFuture<Outcome<Object, S, T>> future = machine.async().execute(e, T.GO, VALUE);
         assertInstanceOf(UnsupportedOperationException.class,
                 assertThrows(CompletionException.class, future::join).getCause());
     }
@@ -148,20 +152,20 @@ class OperationInputDefaultsTest {
                 assertThrows(UnsupportedOperationException.class, () -> machine.eligibility(e, T.GO)).getMessage());
         assertEquals("this StateMachine does not support eligibility checks",
                 assertThrows(UnsupportedOperationException.class,
-                        () -> machine.eligibility(e, T.GO, "value")).getMessage());
+                        () -> machine.eligibility(e, T.GO, VALUE)).getMessage());
     }
     @Test void eligibilityRefusesANullArgumentBeforeAnythingElse() {
         Object e = new Object();
         PlainMachine machine = new PlainMachine();
-        assertEquals("entity is marked non-null but is null",
+        assertEquals(NULL_ENTITY,
                 assertThrows(NullPointerException.class, () -> machine.eligibility(null, T.GO)).getMessage());
-        assertEquals("transition is marked non-null but is null",
+        assertEquals(NULL_TRANSITION,
                 assertThrows(NullPointerException.class, () -> machine.eligibility(e, null)).getMessage());
-        assertEquals("entity is marked non-null but is null",
-                assertThrows(NullPointerException.class, () -> machine.eligibility(null, T.GO, "value")).getMessage());
-        assertEquals("transition is marked non-null but is null",
-                assertThrows(NullPointerException.class, () -> machine.eligibility(e, null, "value")).getMessage());
-        assertEquals("input is marked non-null but is null",
+        assertEquals(NULL_ENTITY,
+                assertThrows(NullPointerException.class, () -> machine.eligibility(null, T.GO, VALUE)).getMessage());
+        assertEquals(NULL_TRANSITION,
+                assertThrows(NullPointerException.class, () -> machine.eligibility(e, null, VALUE)).getMessage());
+        assertEquals(NULL_INPUT,
                 assertThrows(NullPointerException.class, () -> machine.eligibility(e, T.GO, null)).getMessage());
     }
     @Test void choiceIsUnsupportedByDefaultAndRefusesANullArgumentFirst() {
@@ -172,16 +176,16 @@ class OperationInputDefaultsTest {
                 assertThrows(UnsupportedOperationException.class, () -> machine.choose(e, candidates)).getMessage());
         assertEquals("this StateMachine does not support choices",
                 assertThrows(UnsupportedOperationException.class,
-                        () -> machine.choose(e, candidates, "value")).getMessage());
+                        () -> machine.choose(e, candidates, VALUE)).getMessage());
         assertEquals("this StateMachine does not support choice checks",
                 assertThrows(UnsupportedOperationException.class,
                         () -> machine.chooseEligibility(e, candidates)).getMessage());
         assertEquals("this StateMachine does not support choice checks",
                 assertThrows(UnsupportedOperationException.class,
-                        () -> machine.chooseEligibility(e, candidates, "value")).getMessage());
+                        () -> machine.chooseEligibility(e, candidates, VALUE)).getMessage());
         assertEquals("candidates is marked non-null but is null",
                 assertThrows(NullPointerException.class, () -> machine.choose(e, null)).getMessage());
-        assertEquals("input is marked non-null but is null",
+        assertEquals(NULL_INPUT,
                 assertThrows(NullPointerException.class,
                         () -> machine.chooseEligibility(e, candidates, null)).getMessage());
     }

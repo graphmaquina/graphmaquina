@@ -2,6 +2,9 @@ package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocParts.READY_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -11,6 +14,13 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
+import static io.github.graphmaquina.runtime.AskedCall.SUBMIT_OF_A_DOC;
+import static io.github.graphmaquina.runtime.GivenReasons.MESSAGE_READ_FAILED;
+import static io.github.graphmaquina.runtime.GivenReasons.MESSAGE_UNREADABLE;
+import static io.github.graphmaquina.runtime.GivenReasons.ROUTE_IT;
+import static io.github.graphmaquina.runtime.Role.PEER;
+import static io.github.graphmaquina.runtime.Role.ROOT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -18,17 +28,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.ActionOutcome;
-import io.github.graphmaquina.api.CallFailure;
 import io.github.graphmaquina.api.CallPhase;
+import io.github.graphmaquina.api.CallRequest;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardContext;
-import io.github.graphmaquina.api.MachineCall;
-import io.github.graphmaquina.api.MachineObserver;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.GraphBuilder;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.error.CommitFailedException;
@@ -43,9 +50,7 @@ import io.github.graphmaquina.fixtures.Billing.PaymentTransition;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
-import java.time.Duration;
 import java.time.InstantSource;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
@@ -61,13 +66,11 @@ import org.junit.jupiter.api.Test;
  */
 class UnprintableFailureMessageTest {
 
-    private static final String MARKER = "<toString threw java.lang.IllegalStateException>";
-
     /** A failure whose message cannot be read. */
     static final class UnreadableMessage extends RuntimeException {
         @Override
         public String getMessage() {
-            throw new IllegalStateException("the message cannot be read");
+            throw new IllegalStateException(MESSAGE_UNREADABLE);
         }
     }
 
@@ -110,9 +113,7 @@ class UnprintableFailureMessageTest {
             UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> submit,
             UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> discard,
             UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> publish) {
-        GraphBuilder<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived");
+        GraphBuilder<Doc, DocStatus, DocTransition> graph = docStates();
         graph = submit.apply(graph.transition(SUBMIT, DRAFT, REVIEW)).endTransition();
         graph = discard.apply(graph.transition(DISCARD, DRAFT, ARCHIVED)).endTransition();
         graph = publish.apply(graph.transition(PUBLISH, REVIEW, PUBLISHED)).endTransition();
@@ -123,43 +124,24 @@ class UnprintableFailureMessageTest {
         return docs(UnaryOperator.identity(), UnaryOperator.identity(), UnaryOperator.identity());
     }
 
-    /** Records how each call ends for its observers. */
-    private static MachineObserver recording(List<String> events) {
-        return new MachineObserver() {
-            @Override
-            public void onStarted(MachineCall call) {
-                events.add("started");
-            }
-
-            @Override
-            public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
-                events.add("completed");
-            }
-
-            @Override
-            public void onFailed(MachineCall call, CallFailure failure, Duration elapsed) {
-                events.add("failed " + failure.phase() + " " + failure.error().getClass().getSimpleName());
-            }
-        };
-    }
-
     private static void assertDescribes(CallFailedException thrown, UnreadableMessage failure, String what) {
         assertSame(failure, thrown.getCause());
-        assertTrue(thrown.getMessage().contains(what + MARKER), thrown.getMessage());
+        assertTrue(thrown.getMessage().contains(what + toStringThrew(IllegalStateException.class)),
+                thrown.getMessage());
     }
 
     @Test
     void anActionsUnreadableFailureIsTheCauseOfItsAbort() {
         UnreadableMessage failure = new UnreadableMessage();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw failure;
                         }),
                 UnaryOperator.identity(), UnaryOperator.identity());
         TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                 () -> StateMachines.from(graph).state(Doc::status, Doc::setStatus).build()
-                        .execute(new Doc("1", DRAFT), SUBMIT));
+                        .execute(new Doc(1, DRAFT), SUBMIT));
         assertEquals(CallPhase.ACTION, thrown.phase());
         assertDescribes(thrown, failure, "the action Submit threw ");
     }
@@ -168,12 +150,12 @@ class UnprintableFailureMessageTest {
     void aDeclaredFailureWhoseMessageCannotBeReadStillTakesItsRoute() {
         UnreadableMessage failure = new UnreadableMessage();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw failure;
                         }).failsOn(UnreadableMessage.class).onFailure(DISCARD),
                 UnaryOperator.identity(), UnaryOperator.identity());
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Outcome<Doc, DocStatus, DocTransition> outcome = StateMachines.from(graph).state(Doc::status, Doc::setStatus)
                 .build().execute(doc, SUBMIT);
         assertInstanceOf(Outcome.Failed.class, outcome);
@@ -187,14 +169,14 @@ class UnprintableFailureMessageTest {
     void aGuardsUnreadableFailureIsTheCauseOfItsAbort() {
         UnreadableMessage failure = new UnreadableMessage();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard("Ready",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw failure;
                         }),
                 UnaryOperator.identity(), UnaryOperator.identity());
         TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                 () -> StateMachines.from(graph).state(Doc::status, Doc::setStatus).build()
-                        .execute(new Doc("1", DRAFT), SUBMIT));
+                        .execute(new Doc(1, DRAFT), SUBMIT));
         assertEquals(CallPhase.GUARD, thrown.phase());
         assertDescribes(thrown, failure, "the guard Ready threw ");
     }
@@ -205,7 +187,7 @@ class UnprintableFailureMessageTest {
         TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                 () -> StateMachines.from(plainDocs()).state((Doc doc) -> {
                     throw failure;
-                }, Doc::setStatus).build().execute(new Doc("1", DRAFT), SUBMIT));
+                }, Doc::setStatus).build().execute(new Doc(1, DRAFT), SUBMIT));
         assertEquals(CallPhase.RESOLVE, thrown.phase());
         assertDescribes(thrown, failure, "reading the entity threw ");
     }
@@ -213,33 +195,36 @@ class UnprintableFailureMessageTest {
     @Test
     void anUnreadableFailureToReadAReevaluatedEntityIsTheCauseOfItsAbort() {
         UnreadableMessage failure = new UnreadableMessage();
-        List<String> events = new ArrayList<>();
-        try (MachineRegistry registry = MachineRegistry.builder().observer(recording(events))
+        ObserverTest.Recorder recorder = new ObserverTest.Recorder();
+        try (MachineRegistry registry = MachineRegistry.builder().observer(recorder)
                 .add(StateMachines.from(plainDocs()).state((Doc doc) -> {
                     throw failure;
                 }, Doc::setStatus).identity(Doc::id)).build()) {
             TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
-                    () -> registry.of(DOCS).reevaluate(new Doc("1", DRAFT)));
+                    () -> registry.of(DOCS).reevaluate(new Doc(1, DRAFT)));
             assertEquals(CallPhase.RESOLVE, thrown.phase());
             assertDescribes(thrown, failure, "reading the entity threw ");
         }
-        assertEquals(List.of("started", "failed RESOLVE TransitionAbortedException"), events);
+        AskedCall reevaluation = AskedCall.unnamed(DOCS, CallRequest.REEVALUATE);
+        assertEquals(List.of(reevaluation.started(),
+                reevaluation.failed(CallPhase.RESOLVE, StatesWritten.NONE, TransitionAbortedException.class)),
+                recorder.events);
     }
 
     @Test
     void aSetterWithAnUnreadableFailureEndsInACommitFailureTheObserversHear() {
-        Doc root = new Doc("root", DRAFT);
-        Doc peer = new Doc("peer", REVIEW);
+        Doc root = ROOT.doc(DRAFT);
+        Doc peer = PEER.doc(REVIEW);
         UnreadableMessage failure = new UnreadableMessage();
-        List<String> events = new ArrayList<>();
+        ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(DOCS, peer, PUBLISH);
                             return ActionOutcome.ok();
                         }),
                 UnaryOperator.identity(), UnaryOperator.identity());
-        try (MachineRegistry registry = MachineRegistry.builder().observer(recording(events))
+        try (MachineRegistry registry = MachineRegistry.builder().observer(recorder)
                 .add(StateMachines.from(graph).state(Doc::status, (Doc doc, DocStatus state) -> {
                     if (doc == peer) {
                         throw failure;
@@ -251,17 +236,19 @@ class UnprintableFailureMessageTest {
             assertEquals(StatesWritten.PARTIAL, thrown.statesWritten());
             assertDescribes(thrown, failure, "a setter threw ");
         }
-        assertEquals(List.of("started", "failed COMMIT CommitFailedException"), events);
+        assertEquals(List.of(SUBMIT_OF_A_DOC.started(),
+                SUBMIT_OF_A_DOC.failed(CallPhase.COMMIT, StatesWritten.PARTIAL, CommitFailedException.class)),
+                recorder.events);
         assertEquals(List.of(REVIEW, REVIEW), List.of(root.status(), peer.status()));
     }
 
     @Test
     void anUnreadableFailureOfTheCommitsCheckEndsInACommitFailure() {
-        Doc root = new Doc("root", DRAFT);
+        Doc root = ROOT.doc(DRAFT);
         UnreadableMessage failure = new UnreadableMessage();
         boolean[] acted = {false};
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             acted[0] = true;
                             return ActionOutcome.ok();
@@ -281,22 +268,22 @@ class UnprintableFailureMessageTest {
 
     @Test
     void anUnreadableFailureTheEngineLetsThroughIsTheCauseOfItsAbort() {
-        Doc root = new Doc("root", DRAFT);
-        Doc peer = new Doc("peer", REVIEW);
-        ArmedId peerId = new ArmedId("peer");
+        Doc root = ROOT.doc(DRAFT);
+        Doc peer = PEER.doc(REVIEW);
+        ArmedId peerId = new ArmedId(peer.id());
         UnreadableMessage failure = new UnreadableMessage();
-        List<String> events = new ArrayList<>();
+        ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(DOCS, peer, PUBLISH);
                             peerId.onHash = () -> {
                                 throw failure;
                             };
-                            return ActionOutcome.failed("route it");
+                            return ActionOutcome.failed(ROUTE_IT);
                         }).onFailure(DISCARD),
                 UnaryOperator.identity(), UnaryOperator.identity());
-        try (MachineRegistry registry = MachineRegistry.builder().observer(recording(events))
+        try (MachineRegistry registry = MachineRegistry.builder().observer(recorder)
                 .add(StateMachines.from(graph).state(Doc::status, Doc::setStatus)
                         .identity((Doc doc) -> doc == peer ? peerId : doc.id())).build()) {
             TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
@@ -304,58 +291,64 @@ class UnprintableFailureMessageTest {
             assertEquals(CallPhase.ACTION, thrown.phase());
             assertDescribes(thrown, failure, "the engine could not go on: ");
         }
-        assertEquals(List.of("started", "failed ACTION TransitionAbortedException"), events);
+        assertEquals(List.of(SUBMIT_OF_A_DOC.started(),
+                SUBMIT_OF_A_DOC.failed(CallPhase.ACTION, StatesWritten.NONE, TransitionAbortedException.class)),
+                recorder.events);
         assertEquals(List.of(DRAFT, REVIEW), List.of(root.status(), peer.status()));
     }
 
     @Test
     void aFailureTheEngineLetsThroughWhoseMessageThrowsAnErrorEndsTheCallWithThatErrorForTheObservers() {
-        Doc root = new Doc("root", DRAFT);
-        Doc peer = new Doc("peer", REVIEW);
-        ArmedId peerId = new ArmedId("peer");
-        AssertionError fatal = new AssertionError("the message read failed");
-        List<String> events = new ArrayList<>();
+        Doc root = ROOT.doc(DRAFT);
+        Doc peer = PEER.doc(REVIEW);
+        ArmedId peerId = new ArmedId(peer.id());
+        AssertionError fatal = new AssertionError(MESSAGE_READ_FAILED);
+        ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(DOCS, peer, PUBLISH);
                             peerId.onHash = () -> {
                                 throw new FatalMessage(fatal);
                             };
-                            return ActionOutcome.failed("route it");
+                            return ActionOutcome.failed(ROUTE_IT);
                         }).onFailure(DISCARD),
                 UnaryOperator.identity(), UnaryOperator.identity());
-        try (MachineRegistry registry = MachineRegistry.builder().observer(recording(events))
+        try (MachineRegistry registry = MachineRegistry.builder().observer(recorder)
                 .add(StateMachines.from(graph).state(Doc::status, Doc::setStatus)
                         .identity((Doc doc) -> doc == peer ? peerId : doc.id())).build()) {
             assertSame(fatal, assertThrows(AssertionError.class, () -> registry.of(DOCS).execute(root, SUBMIT)));
         }
-        assertEquals(List.of("started", "failed ACTION AssertionError"), events);
+        assertEquals(List.of(SUBMIT_OF_A_DOC.started(),
+                SUBMIT_OF_A_DOC.failed(CallPhase.ACTION, StatesWritten.NONE, AssertionError.class)),
+                recorder.events);
         assertEquals(List.of(DRAFT, REVIEW), List.of(root.status(), peer.status()));
     }
 
     @Test
     void aTrailClockFailureWhoseMessageThrowsAnErrorEndsTheCallWithThatErrorForTheObservers() {
-        Doc doc = new Doc("1", DRAFT);
-        AssertionError fatal = new AssertionError("the message read failed");
-        List<String> events = new ArrayList<>();
+        Doc doc = new Doc(1, DRAFT);
+        AssertionError fatal = new AssertionError(MESSAGE_READ_FAILED);
+        ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         InstantSource clock = () -> {
             throw new FatalMessage(fatal);
         };
-        try (MachineRegistry registry = MachineRegistry.builder().observer(recording(events))
+        try (MachineRegistry registry = MachineRegistry.builder().observer(recorder)
                 .add(StateMachines.from(plainDocs()).state(Doc::status, Doc::setStatus).identity(Doc::id)
                         .clock(clock).recordTrail()).build()) {
             assertSame(fatal, assertThrows(AssertionError.class, () -> registry.of(DOCS).execute(doc, SUBMIT)));
         }
-        assertEquals(List.of("started", "failed ACTION AssertionError"), events);
+        assertEquals(List.of(SUBMIT_OF_A_DOC.started(),
+                SUBMIT_OF_A_DOC.failed(CallPhase.ACTION, StatesWritten.NONE, AssertionError.class)),
+                recorder.events);
         assertEquals(DRAFT, doc.status());
     }
 
     @Test
     void aChildOfWithAnUnreadableFailureAtTheEntryIsTheCauseOfItsAbort() {
         Billing billing = new Billing();
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED)
-                .attachDeposit(new Payment("d1", PaymentStatus.CAPTURED));
+        Booking booking = new Booking(1, BookingStatus.REQUESTED)
+                .attachDeposit(new Payment(1, PaymentStatus.CAPTURED));
         UnreadableMessage failure = new UnreadableMessage();
         billing.depositOf = (Booking entered) -> {
             throw failure;
@@ -370,8 +363,8 @@ class UnprintableFailureMessageTest {
     @Test
     void aParentOfWithAnUnreadableFailureIsTheCauseOfItsAbort() {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         UnreadableMessage failure = new UnreadableMessage();
         billing.bookingOf = (Payment payment) -> {
             throw failure;
@@ -386,8 +379,8 @@ class UnprintableFailureMessageTest {
     @Test
     void aChildOfWithAnUnreadableFailureDuringTheCheckIsTheCauseOfItsAbort() {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         UnreadableMessage failure = new UnreadableMessage();
         billing.depositOf = (Booking booking) -> {
             throw failure;
@@ -402,8 +395,8 @@ class UnprintableFailureMessageTest {
     @Test
     void aParentIdentityWithAnUnreadableFailureIsTheCauseOfItsAbort() {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         UnreadableMessage failure = new UnreadableMessage();
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(billing.bookings).state(Booking::status, Booking::setStatus)
@@ -420,8 +413,8 @@ class UnprintableFailureMessageTest {
     @Test
     void anUnreadableFailureToReadTheParentIsTheCauseOfItsAbort() {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         UnreadableMessage failure = new UnreadableMessage();
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(billing.bookings).state((Booking booking) -> {
@@ -437,8 +430,8 @@ class UnprintableFailureMessageTest {
     @Test
     void anUnreadableFailureToReadTheChildAtTheEntryIsTheCauseOfItsAbort() {
         Billing billing = new Billing();
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED)
-                .attachDeposit(new Payment("d1", PaymentStatus.AUTHORIZING));
+        Booking booking = new Booking(1, BookingStatus.REQUESTED)
+                .attachDeposit(new Payment(1, PaymentStatus.AUTHORIZING));
         UnreadableMessage failure = new UnreadableMessage();
         try (MachineRegistry registry = MachineRegistry.builder().add(billing.bookingMachine())
                 .add(StateMachines.from(billing.payments).state((Payment payment) -> {

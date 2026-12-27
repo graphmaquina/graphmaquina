@@ -6,6 +6,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.net.URI;
+import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.file.AccessMode;
 import java.nio.file.CopyOption;
@@ -15,23 +16,21 @@ import java.nio.file.FileSystem;
 import java.nio.file.LinkOption;
 import java.nio.file.OpenOption;
 import java.nio.file.Path;
-import java.nio.file.PathMatcher;
-import java.nio.file.WatchService;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.FileAttributeView;
-import java.nio.file.attribute.UserPrincipalLookupService;
 import java.nio.file.spi.FileSystemProvider;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 
 /**
  * The files of the default file system, read through one that counts the channels opened on them and the ones closed
  * again, so a test can tell whether a jar was read and whether it is still held open, and that can fail to close one.
  * It answers what reading a jar asks; any other request throws {@code UnsupportedOperationException}.
  */
-final class WatchedFileSystem extends FileSystem {
+final class WatchedFileSystem extends UnansweringFileSystem {
 
     private final FileSystemProvider provider = new Provider();
     private final Optional<IOException> closingFailure;
@@ -79,7 +78,7 @@ final class WatchedFileSystem extends FileSystem {
 
         @Override
         public Object invoke(Object proxy, Method method, Object[] arguments) throws Throwable {
-            if (method.getName().equals("getFileSystem")) {
+            if (method.getReturnType() == FileSystem.class) {
                 return files;
             }
             Object[] real = arguments == null ? new Object[0] : arguments.clone();
@@ -91,32 +90,55 @@ final class WatchedFileSystem extends FileSystem {
         }
     }
 
-    /** {@code channel}, counted when it is closed for the first time. */
-    private SeekableByteChannel counted(SeekableByteChannel channel) {
-        opened++;
-        InvocationHandler behaviour = (Object proxy, Method method, Object[] arguments) -> {
-            boolean closing = method.getName().equals("close") && channel.isOpen();
-            Object answer = call(channel, method, arguments);
+    /** A channel that answers as {@code channel} does and is counted when it is closed for the first time. */
+    @RequiredArgsConstructor
+    private final class CountedChannel implements SeekableByteChannel {
+
+        private final SeekableByteChannel channel;
+
+        @Override
+        public int read(ByteBuffer target) throws IOException { return channel.read(target); }
+
+        @Override
+        public int write(ByteBuffer source) throws IOException { return channel.write(source); }
+
+        @Override
+        public long position() throws IOException { return channel.position(); }
+
+        @Override
+        public SeekableByteChannel position(long position) throws IOException {
+            channel.position(position);
+            return this;
+        }
+
+        @Override
+        public long size() throws IOException { return channel.size(); }
+
+        @Override
+        public SeekableByteChannel truncate(long size) throws IOException {
+            channel.truncate(size);
+            return this;
+        }
+
+        @Override
+        public boolean isOpen() { return channel.isOpen(); }
+
+        @Override
+        public void close() throws IOException {
+            boolean closing = channel.isOpen();
+            channel.close();
             if (closing) {
                 closed++;
                 if (closingFailure.isPresent()) {
                     throw closingFailure.get();
                 }
             }
-            return answer;
-        };
-        return (SeekableByteChannel) Proxy.newProxyInstance(SeekableByteChannel.class.getClassLoader(),
-                new Class<?>[] {SeekableByteChannel.class}, behaviour);
+        }
     }
 
     @Override
     public FileSystemProvider provider() {
         return provider;
-    }
-
-    @Override
-    public void close() {
-        throw new UnsupportedOperationException("close");
     }
 
     @Override
@@ -135,38 +157,8 @@ final class WatchedFileSystem extends FileSystem {
     }
 
     @Override
-    public Iterable<Path> getRootDirectories() {
-        throw new UnsupportedOperationException("getRootDirectories");
-    }
-
-    @Override
-    public Iterable<FileStore> getFileStores() {
-        throw new UnsupportedOperationException("getFileStores");
-    }
-
-    @Override
-    public Set<String> supportedFileAttributeViews() {
-        throw new UnsupportedOperationException("supportedFileAttributeViews");
-    }
-
-    @Override
     public Path getPath(String first, String... more) {
         return watch(Path.of(first, more));
-    }
-
-    @Override
-    public PathMatcher getPathMatcher(String syntaxAndPattern) {
-        throw new UnsupportedOperationException("getPathMatcher");
-    }
-
-    @Override
-    public UserPrincipalLookupService getUserPrincipalLookupService() {
-        throw new UnsupportedOperationException("getUserPrincipalLookupService");
-    }
-
-    @Override
-    public WatchService newWatchService() {
-        throw new UnsupportedOperationException("newWatchService");
     }
 
     /** Asks the default provider what reading a file needs, and counts the channels. */
@@ -188,7 +180,8 @@ final class WatchedFileSystem extends FileSystem {
         @Override
         public SeekableByteChannel newByteChannel(Path path, Set<? extends OpenOption> options,
                 FileAttribute<?>... attributes) throws IOException {
-            return counted(defaults(path).newByteChannel(file(path), options, attributes));
+            opened++;
+            return new CountedChannel(defaults(path).newByteChannel(file(path), options, attributes));
         }
 
         @Override
@@ -245,7 +238,7 @@ final class WatchedFileSystem extends FileSystem {
 
         @Override
         public Path getPath(URI uri) {
-            throw new UnsupportedOperationException("getPath");
+            throw new UnsupportedOperationException("getPath(URI)");
         }
 
         @Override

@@ -29,18 +29,6 @@ import java.util.regex.Pattern;
  */
 final class ReferenceSourcePatterns {
 
-    private static final String REGEX = "%regex[";
-    private static final String ANT = "%ant[";
-
-    /** The default excludes of plexus-utils 4.0.2, in its order. */
-    private static final List<String> DEFAULT_EXCLUDES = List.of("**/*~", "**/#*#", "**/.#*", "**/%*%", "**/._*",
-            "**/CVS", "**/CVS/**", "**/.cvsignore", "**/RCS", "**/RCS/**", "**/SCCS", "**/SCCS/**", "**/vssver.scc",
-            "**/project.pj", "**/.svn", "**/.svn/**", "**/.arch-ids", "**/.arch-ids/**", "**/.bzr", "**/.bzr/**",
-            "**/.MySCMServerInfo", "**/.DS_Store", "**/.metadata", "**/.metadata/**", "**/.hg", "**/.hg/**",
-            "**/.git", "**/.git/**", "**/.gitignore", "**/BitKeeper", "**/BitKeeper/**", "**/ChangeSet",
-            "**/ChangeSet/**", "**/_darcs", "**/_darcs/**", "**/.darcsrepo", "**/.darcsrepo/**", "**/-darcs-backup*",
-            "**/.darcs-temp-mail");
-
     private final List<String> includes;
     private final List<String> excludes;
     private final char separator;
@@ -81,7 +69,8 @@ final class ReferenceSourcePatterns {
 
                     @Override
                     public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
-                        if (attributes.isRegularFile() && file.getFileName().toString().endsWith(".java")
+                        if (attributes.isRegularFile()
+                                && file.getFileName().toString().endsWith(MavenFixture.SOURCE_SUFFIX)
                                 && matched(relativePath(root, file))) {
                             selected.add(file);
                         }
@@ -125,7 +114,8 @@ final class ReferenceSourcePatterns {
         boolean included = includes.isEmpty()
                 || includes.stream().anyMatch((String pattern) -> matchesSpelled(pattern, path, separator));
         return included && excludes.stream().noneMatch((String pattern) -> matchesSpelled(pattern, path, separator))
-                && DEFAULT_EXCLUDES.stream().noneMatch((String pattern) -> matchesSpelled(pattern, path, separator));
+                && PlexusScanner.DEFAULTEXCLUDES.stream()
+                        .noneMatch((String pattern) -> matchesSpelled(pattern, path, separator));
     }
 
     /** {@code SourcePatterns.relativePath}. */
@@ -150,8 +140,9 @@ final class ReferenceSourcePatterns {
     /** {@code SourcePatterns.matchesSpelled}. */
     private static boolean matchesSpelled(String pattern, String path, char separator) {
         String normalized = normalized(pattern, separator);
-        if (spelled(normalized, REGEX)) {
-            return path.matches(normalized.substring(REGEX.length(), normalized.length() - 1));
+        if (spelled(normalized, PlexusScanner.REGEX_HANDLER_PREFIX)) {
+            return path.matches(normalized.substring(PlexusScanner.REGEX_HANDLER_PREFIX.length(),
+                    normalized.length() - 1));
         }
         return matches(names(ant(normalized), separator), 0, names(path, separator), 0);
     }
@@ -159,7 +150,7 @@ final class ReferenceSourcePatterns {
     /** {@code SourcePatterns.couldMatchBelow}. */
     private static boolean couldMatchBelow(String pattern, String path, char separator) {
         String normalized = normalized(pattern, separator);
-        if (spelled(normalized, REGEX)) {
+        if (spelled(normalized, PlexusScanner.REGEX_HANDLER_PREFIX)) {
             return true;
         }
         String ant = ant(normalized);
@@ -190,7 +181,7 @@ final class ReferenceSourcePatterns {
     /** {@code SourcePatterns.normalized}. */
     private static String normalized(String pattern, char separator) {
         String normalized = pattern.trim();
-        if (normalized.startsWith(REGEX)) {
+        if (normalized.startsWith(PlexusScanner.REGEX_HANDLER_PREFIX)) {
             return separator == '\\' ? normalized.replace("/", "\\\\") : normalized.replace("\\\\", "/");
         }
         normalized = normalized.replace(separator == '/' ? '\\' : '/', separator);
@@ -199,7 +190,8 @@ final class ReferenceSourcePatterns {
 
     /** {@code SourcePatterns.ant}. */
     private static String ant(String normalized) {
-        return spelled(normalized, ANT) ? normalized.substring(ANT.length(), normalized.length() - 1) : normalized;
+        return spelled(normalized, PlexusScanner.ANT_HANDLER_PREFIX)
+                ? normalized.substring(PlexusScanner.ANT_HANDLER_PREFIX.length(), normalized.length() - 1) : normalized;
     }
 
     /** {@code SourcePatterns.spelled}. */

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -16,36 +17,22 @@ import org.junit.jupiter.api.Test;
  */
 class StatePolicyArrayTest {
 
-    private static final String DEFINITION = """
+    private static final FacadeHeader DEFINITION = new FacadeHeader("""
             @DocsGraph.Definition(initial = DRAFT, terminals = RETIRED,
                 state = DocRefs.Status.class, id = DocRefs.Id.class)
             @DocsGraph.Transition(id = RETIRE, from = PUBLISHED, to = RETIRED)
-            """;
+            """);
 
-    private static final String MEMBERS = """
-                @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-                Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-                @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED)
-                Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-            """;
-
-    private static Map<String, String> sources(String policies) {
-        Map<String, String> sources = TypedFixtures.graph(DEFINITION + policies, MEMBERS);
-        sources.put("fx.DocStatus", """
-                package fx;
-                public enum DocStatus { DRAFT, REVIEW, PUBLISHED, RETIRED }
-                """);
-        sources.put("fx.DocTransition", """
+    private static Map<TypeName, String> sources(String policies) {
+        Map<TypeName, String> sources = TypedFixtures.graph(DEFINITION.with(policies),
+                TypedFixtures.REVIEW_OPERATIONS);
+        sources.put(FxTypes.DOC_STATUS, Fixtures.DOC_STATES_WITH_RETIRED);
+        sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 public enum DocTransition { SUBMIT, PUBLISH, RETIRE }
                 """);
-        sources.put("fx.Library", """
-                package fx;
-                import io.github.graphmaquina.annotation.StateGraphs;
-                import io.github.graphmaquina.api.Machines;
-                @StateGraphs public interface Library extends Machines { Docs docs(); }
-                """);
-        sources.put("fx.Consumer", """
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
+        sources.put(FxTypes.CONSUMER, """
                 package fx;
                 import java.util.List;
                 public final class Consumer {
@@ -70,7 +57,7 @@ class StatePolicyArrayTest {
 
         assertTrue(result.success(), result.describe());
         assertEquals(List.of("a doc in work moves forward", "a doc in work moves forward", "a publication is retired"),
-                result.load("fx.Consumer").getMethod("run").invoke(null));
+                result.run(FxTypes.CONSUMER));
     }
 
     @Test
@@ -92,7 +79,7 @@ class StatePolicyArrayTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG102.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG102), result.describe());
         assertTrue(result.errors().stream().anyMatch(
                 (String error) -> error.contains("the state DRAFT declares two policies")), result.describe());
     }
@@ -105,7 +92,7 @@ class StatePolicyArrayTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG102.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG102), result.describe());
         assertTrue(result.errors().stream().anyMatch(
                 (String error) -> error.contains("the state REVIEW declares two policies")), result.describe());
     }

@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -18,6 +18,9 @@ import org.junit.jupiter.api.Test;
  * module import, so the test runs on JDK 25 or later only.
  */
 class ModuleImportCompilationTest {
+
+    /** The first release of Java whose syntax has the module import. */
+    private static final int RELEASE = 25;
 
     /** The entity, whose identifier is a {@code UUID} reached through the module import. */
     private static final String DOC = """
@@ -64,11 +67,7 @@ class ModuleImportCompilationTest {
             import static fx.DocStatus.*;
             import static fx.DocTransition.*;
             @GenerateGraphApi
-            @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED, allowsCycle = REVIEW,
-                state = DocRefs.Status.class, id = DocRefs.Id.class)
-            @DocsGraph.StatePolicy(state = DRAFT, otherwise = "review first")
-            @DocsGraph.StatePolicy(state = REVIEW, otherwise = "publish or return")
-            @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
+            """ + TypedFixtures.REVIEW_CYCLE_HEADER + """
             public interface Docs extends Machine<Doc, DocStatus, DocTransition> {
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW,
                     guards = DocActionsRefs.Reviewed.class)
@@ -77,14 +76,6 @@ class ModuleImportCompilationTest {
                     action = DocActionsRefs.Archive.class, failsOn = IOException.class, onFailure = RETURN)
                 Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
             }
-            """;
-
-    /** The set the scenario builds the machine from. */
-    private static final String LIBRARY = """
-            package fx;
-            import io.github.graphmaquina.annotation.StateGraphs;
-            import io.github.graphmaquina.api.Machines;
-            @StateGraphs public interface Library extends Machines { Docs docs(); }
             """;
 
     /** Submits a draft and publishes it, and tells how the publication ended. */
@@ -110,25 +101,26 @@ class ModuleImportCompilationTest {
     @Test
     void compilesAndRunsAMachineWhoseHostsReachJdkTypesThroughAModuleImport() throws Exception {
         int feature = Runtime.version().feature();
-        assumeTrue(feature >= 25, "module imports are Java 25 syntax; this test runs on Java " + feature);
+        assumeTrue(feature >= RELEASE,
+                "module imports are Java " + RELEASE + " syntax; this test runs on Java " + feature);
 
-        Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(sources(), 25),
-                List.of("--release", "25"));
+        Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(sources(), RELEASE),
+                Compilation.releaseOption(RELEASE));
 
         assertTrue(result.success(), result::describe);
-        assertEquals("failed by the IOException, DRAFT", result.load("fx.Scenario").getMethod("run").invoke(null));
+        assertEquals("failed by the IOException, DRAFT", result.run(FxTypes.SCENARIO));
     }
 
     /** The enums, then the constants above, each under its qualified name. */
-    private static Map<String, String> sources() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", "package fx;\npublic enum DocStatus { DRAFT, REVIEW, PUBLISHED }\n");
-        sources.put("fx.DocTransition", "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH, RETURN }\n");
-        sources.put("fx.Doc", DOC);
-        sources.put("fx.DocActions", ACTIONS);
-        sources.put("fx.Docs", DOCS);
-        sources.put("fx.Library", LIBRARY);
-        sources.put("fx.Scenario", SCENARIO);
+    private static Map<TypeName, String> sources() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(FxTypes.DOC_STATUS, Fixtures.THREE_DOC_STATES);
+        sources.put(FxTypes.DOC_TRANSITION, Fixtures.REVIEW_TRANSITIONS);
+        sources.put(FxTypes.DOC, DOC);
+        sources.put(FxTypes.DOC_ACTIONS, ACTIONS);
+        sources.put(FxTypes.DOCS, DOCS);
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
+        sources.put(FxTypes.SCENARIO, SCENARIO);
         return sources;
     }
 }

@@ -7,6 +7,8 @@ import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Watch;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.When;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.internal.DiagnosticMessages;
+import io.github.graphmaquina.internal.StateMember;
+import io.github.graphmaquina.internal.Subject;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.Binding;
@@ -122,7 +124,7 @@ final class TypedWatchReader {
         List<AnnotationMirror> declared = values.annotations(Watch.RULES);
         if (declared.isEmpty()) {
             DiagnosticAnchor.of(facade, watch, declaredRules.get()).report(diagnostics, DiagnosticCode.SG404,
-                    "the watch of " + state.get() + " declares no rule");
+                    Subject.of(StateMember.WATCH, state.get()) + " declares no rule");
         }
         List<RuleModel> rules = new ArrayList<>();
         for (AnnotationMirror rule : declared) {

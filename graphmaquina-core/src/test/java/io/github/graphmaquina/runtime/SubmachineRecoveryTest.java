@@ -1,5 +1,6 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.runtime.GivenReasons.SCHEDULER_DOWN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -18,7 +19,9 @@ import io.github.graphmaquina.api.WatchSpec;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.CascadeDepthExceededException;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.graph.DirectedGraph;
+import io.github.graphmaquina.name.ActionName;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,7 +30,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import lombok.AccessLevel;
-import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
@@ -71,11 +73,16 @@ class SubmachineRecoveryTest {
 
     /** A job: its id and its state. */
     @Getter(AccessLevel.PACKAGE)
-    @AllArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Job {
 
         private final String id;
         private JobState state;
+
+        /** Identified by its number, which the id writes after {@code j}. */
+        Job(int number, JobState state) {
+            this.id = "j" + number;
+            this.state = state;
+        }
 
         void setState(JobState state) { this.state = state; }
 
@@ -94,8 +101,9 @@ class SubmachineRecoveryTest {
         private SealState seal = SealState.DONE;
         private Optional<Job> job = Optional.empty();
 
-        Batch(String id, BatchState state) {
-            this.id = id;
+        /** Identified by its number, which the id writes after {@code b}. */
+        Batch(int number, BatchState state) {
+            this.id = "b" + number;
             this.state = state;
         }
 
@@ -108,7 +116,7 @@ class SubmachineRecoveryTest {
     }
 
     /** What the actions of RUN and START throw, and what selects the route of each. */
-    private final IllegalStateException original = new IllegalStateException("the scheduler is down");
+    private final IllegalStateException original = new IllegalStateException(SCHEDULER_DOWN);
     /** The batches that parentOf searches. */
     private final List<Batch> batches = new ArrayList<>();
     /** What the binding of WORKING reaches from a batch: the batch's own job unless replaced. */
@@ -129,11 +137,11 @@ class SubmachineRecoveryTest {
     private GraphDefinition<Job, JobState, JobChange> jobs() {
         return StateGraph.define(JOBS).initial(JobState.WAITING).terminal(JobState.DONE).terminal(JobState.FAILED)
                 .statePolicy(JobState.WAITING, "a job runs, fails or kicks another")
-                .transition(JobChange.RUN, JobState.WAITING, JobState.DONE).action("Run", failing())
+                .transition(JobChange.RUN, JobState.WAITING, JobState.DONE).action(new ActionName("Run"), failing())
                     .failsOn(IllegalStateException.class).onFailure(JobChange.FAIL).endTransition()
                 .transition(JobChange.FAIL, JobState.WAITING, JobState.FAILED).endTransition()
                 .transition(JobChange.KICK, JobState.WAITING, JobState.DONE)
-                    .action("Kick", (TransitionContext<Job, JobState, JobChange> ctx) -> {
+                    .action(new ActionName("Kick"), (TransitionContext<Job, JobState, JobChange> ctx) -> {
                         ctx.cascade(JOBS, ctx.input(Job.class).orElseThrow(), JobChange.RUN);
                         return ActionOutcome.ok();
                     }).endTransition()
@@ -150,11 +158,13 @@ class SubmachineRecoveryTest {
         return StateGraph.define(BATCHES).initial(BatchState.OPEN).terminal(BatchState.COMPLETE)
                 .statePolicy(BatchState.OPEN, "a batch starts or is sealed")
                 .statePolicy(BatchState.WORKING, "a batch ends").statePolicy(BatchState.SEALING, "a batch is sealed")
-                .transition(BatchChange.START, BatchState.OPEN, BatchState.COMPLETE).action("Start", failing())
+                .transition(BatchChange.START, BatchState.OPEN, BatchState.COMPLETE)
+                    .action(CallbackNames.START, failing())
                     .failsOn(IllegalStateException.class).onFailure(BatchChange.RETRY).endTransition()
                 .transition(BatchChange.RETRY, BatchState.OPEN, BatchState.WORKING).endTransition()
                 .transition(BatchChange.END, BatchState.WORKING, BatchState.COMPLETE).endTransition()
-                .transition(BatchChange.SEAL, BatchState.OPEN, BatchState.COMPLETE).action("Seal", failing())
+                .transition(BatchChange.SEAL, BatchState.OPEN, BatchState.COMPLETE)
+                    .action(new ActionName("Seal"), failing())
                     .failsOn(IllegalStateException.class).onFailure(BatchChange.RESEAL).endTransition()
                 .transition(BatchChange.RESEAL, BatchState.OPEN, BatchState.SEALING).endTransition()
                 .transition(BatchChange.SEALED, BatchState.SEALING, BatchState.COMPLETE).endTransition()
@@ -184,7 +194,7 @@ class SubmachineRecoveryTest {
 
     /** A batch in WORKING that holds {@code job}, which parentOf finds. */
     private Batch holding(Job job) {
-        Batch batch = new Batch("b1", BatchState.WORKING);
+        Batch batch = new Batch(1, BatchState.WORKING);
         batch.job = Optional.of(job);
         batches.add(batch);
         return batch;
@@ -203,10 +213,10 @@ class SubmachineRecoveryTest {
         });
         lookups.put("Batch/BatchState entered WORKING with no Job/JobState", (Batch batch) -> Optional.empty());
         lookups.put("reading the sub-machine of Batch/BatchState.WORKING threw ",
-                (Batch batch) -> Optional.of(new Job("j1", null)));
+                (Batch batch) -> Optional.of(new Job(1, null)));
         for (Map.Entry<String, Function<Batch, Optional<Job>>> lookup : lookups.entrySet()) {
             jobOf = lookup.getValue();
-            Batch batch = new Batch("b1", BatchState.OPEN);
+            Batch batch = new Batch(1, BatchState.OPEN);
             try (MachineRegistry registry = registry(batchGraph, 10)) {
                 TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                         () -> registry.of(BATCHES).execute(batch, BatchChange.START), lookup.getKey());
@@ -225,9 +235,9 @@ class SubmachineRecoveryTest {
      */
     @Test
     void anExitBeyondTheDepthLimitAfterARecoveryKeepsTheOriginalFailureAsSuppressed() {
-        Job held = new Job("j1", JobState.WAITING);
+        Job held = new Job(1, JobState.WAITING);
         Batch batch = holding(held);
-        Job kicker = new Job("k1", JobState.WAITING);
+        Job kicker = new Job(11, JobState.WAITING);
         try (MachineRegistry registry = registry(batchGraph, 1)) {
             CascadeDepthExceededException error = assertThrows(CascadeDepthExceededException.class,
                     () -> registry.of(JOBS).execute(kicker, JobChange.KICK, held));
@@ -245,7 +255,7 @@ class SubmachineRecoveryTest {
      */
     @Test
     void aTerminalWithNoExitAfterARecoveryKeepsTheOriginalFailureAsSuppressed() {
-        Job held = new Job("j1", JobState.WAITING);
+        Job held = new Job(1, JobState.WAITING);
         Batch batch = holding(held);
         try (MachineRegistry registry = registry(new WithoutExits(batchGraph), 10)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
@@ -264,7 +274,7 @@ class SubmachineRecoveryTest {
      */
     @Test
     void aStartedTerminalWithNoExitAfterARecoveryKeepsTheOriginalFailureAsSuppressed() {
-        Batch batch = new Batch("b1", BatchState.OPEN);
+        Batch batch = new Batch(1, BatchState.OPEN);
         try (MachineRegistry registry = registry(new WithoutExits(batchGraph), 10)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(BATCHES).execute(batch, BatchChange.SEAL));

@@ -1,0 +1,50 @@
+package consumer;
+
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * The reasons the tests give for a refusal or a failure, and the messages of the exceptions they throw. The library
+ * only carries them, so what a text says never matters, only that the one given is the one read back.
+ */
+@Getter
+@RequiredArgsConstructor
+enum Reason {
+
+    BOOM("boom"),
+    DOWN("down"),
+    AUDIT_DOWN("audit down"),
+    NO_STOCK("no stock"),
+    NOT_READY("not ready"),
+    NOT_PAID("not paid"),
+    DECLINED("declined"),
+    CONTENT_REJECTED("content rejected"),
+    CHANGE_OF_MIND("change of mind"),
+    REFUSED("no"),
+    FORBIDDEN("forbidden"),
+    NOT_YET("not yet"),
+    NOT_HELD("not held"),
+    CHILD_ENDS_IT("only the child ends it"),
+    UNAVAILABLE("unavailable"),
+    CANNOT_DECIDE("cannot decide"),
+    PROVIDER_DOWN("provider down"),
+    ENGINE_DOWN("engine down"),
+    DEEP("deep"),
+    DEEPEST("deepest"),
+    NO_EDGE("no edge"),
+    CHAIN_TOO_LONG("chain too long"),
+    ENTITY_READ_THREW("reading the entity threw"),
+    STATE_MOVED("the state moved"),
+    NOTHING_WRITTEN("nothing written"),
+    SETTER_THREW("a setter threw"),
+    CONDITION_RAN("the condition ran"),
+    MESSAGE_UNREADABLE("the message cannot be read"),
+
+    /** Expected by the assertions that must find another reason. */
+    READY("ready"),
+
+    /** Expected by the assertions that must find another reason and are not about a guard. */
+    OTHER("other");
+
+    private final String text;
+}

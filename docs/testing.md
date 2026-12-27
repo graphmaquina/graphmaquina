@@ -87,12 +87,13 @@ trail entries would need overloads with the same erasure, so each keeps its own 
 `StartsAssert.assertThat`, `JournalAssert.assertThat` and `TrailAssert.assertThat`; inside a chain they are reached as
 `records()`, `reactions()`, `automaticSteps()`, `starts()`, `journal()` and `trail()`. The overload
 is chosen from the subject's static type, and the chain keeps the entity, state and transition types of that
-subject, so the two enums of the machine under test are the only ones the compiler accepts along it:
+subject, so the two enums of the machine under test are the only ones the compiler accepts along it. `ORDER_ID` is the
+`OrderId` that the shop's tests give an order:
 
 ```java
 @Test
 void anIdentifierWithNoEdgeFromTheCurrentStateIsRejectedByTheNodePolicy() {
-    Order order = new Order(new OrderId("o1"));
+    Order order = new Order(ORDER_ID);
 
     assertThat(orders.ship(order)).isRejected()
             .hasReason("cannot ship without payment")
@@ -261,7 +262,7 @@ From [DiagramsTest](../graphmaquina-example/src/test/java/io/github/graphmaquina
 ```java
 @Test
 void orderDiagramMatchesGolden() {
-    GraphGoldens.assertMatches(orderGraph(), "golden/order.dot");
+    GraphGoldens.assertMatches(orderGraph(), Golden.ORDER.resource());
 }
 ```
 
@@ -270,9 +271,12 @@ From [GraphContractsTest](../graphmaquina-example/src/test/java/io/github/graphm
 ```java
 @Test
 void orderContractMatchesSnapshot() {
-    GraphSnapshots.assertMatches(orderGraph(), "contracts/order.graph");
+    GraphSnapshots.assertMatches(orderGraph(), Contract.ORDER.resource());
 }
 ```
+
+`Golden` and `Contract` are enums of the example's tests: `Golden.ORDER.resource()` is `"golden/order.dot"` and
+`Contract.ORDER.resource()` is `"contracts/order.graph"`, two files below its `src/test/resources`.
 
 A mismatch reports the lines that changed, or for a snapshot the field paths that differ — not both files in
 full, and both it and a missing golden end with the flags that rewrite the file. In read mode a stored

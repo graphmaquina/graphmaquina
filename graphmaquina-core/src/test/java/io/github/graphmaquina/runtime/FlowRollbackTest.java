@@ -3,18 +3,32 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocMachines.registry;
+import static io.github.graphmaquina.fixtures.DocParts.ARCHIVE_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.COLLECT_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.FETCH_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.REVIEW_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
+import static io.github.graphmaquina.fixtures.FlowSamples.RESERVED;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.FlowKeys.CHILD;
+import static io.github.graphmaquina.runtime.FlowKeys.CHILD_TEXT;
+import static io.github.graphmaquina.runtime.FlowKeys.LINES;
+import static io.github.graphmaquina.runtime.FlowKeys.PARENT;
+import static io.github.graphmaquina.runtime.FlowKeys.PARENT_TEXT;
+import static io.github.graphmaquina.runtime.FlowKeys.RECOVERED;
+import static io.github.graphmaquina.runtime.FlowKeys.RECOVERED_TEXT;
+import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
+import static io.github.graphmaquina.runtime.GivenReasons.OUT_OF_STOCK;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.CascadePolicy;
-import io.github.graphmaquina.api.FlowKey;
+import io.github.graphmaquina.api.FlowContext;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
@@ -31,6 +45,7 @@ import io.github.graphmaquina.fixtures.Billing.PaymentTransition;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.ActionName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,30 +60,24 @@ import org.junit.jupiter.api.Test;
  */
 class FlowRollbackTest {
 
-    private static final FlowKey<String> PARENT = FlowKey.of("parent", String.class);
-    private static final FlowKey<String> CHILD = FlowKey.of("child", String.class);
-    private static final FlowKey<String> RECOVERED = FlowKey.of("recovered", String.class);
-    @SuppressWarnings("rawtypes")
-    private static final FlowKey<List> LINES = FlowKey.of("lines", List.class);
-
     /** The root's own failure route: the failed action's writes are gone, and the recovery action writes anew. */
     @Test
     void aFailureRouteDropsTheWritesOfTheFailedAction() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         List<Object> recovered = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.flow().put(PARENT, "p");
-                            ctx.flow().put(CHILD, "c");
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                            ctx.flow().put(PARENT, PARENT_TEXT);
+                            ctx.flow().put(CHILD, CHILD_TEXT);
                             ctx.flow().remove(CHILD);
-                            return ActionOutcome.failed("no reviewer");
+                            return ActionOutcome.failed(NO_REVIEWER);
                         })
                         .onFailure(DISCARD),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action("Archive",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             recovered.add(List.copyOf(ctx.flow().keys()));
-                            ctx.flow().put(RECOVERED, "r");
+                            ctx.flow().put(RECOVERED, RECOVERED_TEXT);
                             recovered.add(List.copyOf(ctx.flow().keys()));
                             return ActionOutcome.ok();
                         }));
@@ -85,18 +94,18 @@ class FlowRollbackTest {
      */
     @Test
     void aRolledBackListKeepsWhatWasAddedToIt() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         List<String> lines = new ArrayList<>();
         List<Boolean> recovered = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Reserve", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(new ActionName("Reserve"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(LINES, lines);
-                            lines.add("reserved");
-                            return ActionOutcome.failed("out of stock");
+                            lines.add(RESERVED);
+                            return ActionOutcome.failed(OUT_OF_STOCK);
                         })
                         .onFailure(DISCARD),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action("Archive",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             recovered.add(ctx.flow().get(LINES).isPresent());
                             return ActionOutcome.ok();
@@ -115,20 +124,20 @@ class FlowRollbackTest {
      */
     @Test
     void aCollectElementThatAbortsKeepsTheWriteItsParentMadeBefore() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc failing = new Doc("2", DRAFT);
-        Doc passing = new Doc("3", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc failing = new Doc(2, DRAFT);
+        Doc passing = new Doc(3, DRAFT);
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Review",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(ctx.entity() + " sees " + ctx.flow().keys());
                             ctx.flow().put(CHILD, ctx.entity().id());
-                            return ctx.entity() == failing ? ActionOutcome.failed("no reviewer") : ActionOutcome.ok();
+                            return ctx.entity() == failing ? ActionOutcome.failed(NO_REVIEWER) : ActionOutcome.ok();
                         }),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action("Collect",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.flow().put(PARENT, "p");
+                            ctx.flow().put(PARENT, PARENT_TEXT);
                             try {
                                 ctx.cascadeAll(DOCS, List.of(failing, passing), SUBMIT, CascadePolicy.COLLECT);
                             } catch (CascadeException collected) {
@@ -151,24 +160,24 @@ class FlowRollbackTest {
      */
     @Test
     void aCascadedStepsRouteKeepsTheWriteItsParentMadeBefore() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.flow().put(CHILD, "c");
-                            return ActionOutcome.failed("no reviewer");
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                            ctx.flow().put(CHILD, CHILD_TEXT);
+                            return ActionOutcome.failed(NO_REVIEWER);
                         })
                         .onFailure(DISCARD),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action("Collect",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == child) {
-                                seen.add("recovery sees " + ctx.flow().keys());
-                                ctx.flow().put(RECOVERED, "r");
+                                seen.add(recoverySees(ctx.flow()));
+                                ctx.flow().put(RECOVERED, RECOVERED_TEXT);
                                 return ActionOutcome.ok();
                             }
-                            ctx.flow().put(PARENT, "p");
+                            ctx.flow().put(PARENT, PARENT_TEXT);
                             Outcome<Doc, DocStatus, DocTransition> cascaded = ctx.cascade(DOCS, child, SUBMIT);
                             seen.add(cascaded.code());
                             seen.add("parent sees " + ctx.flow().keys());
@@ -182,28 +191,33 @@ class FlowRollbackTest {
         assertEquals(ARCHIVED, child.status());
     }
 
+    /** What a recovery notes of the keys it finds in {@code flow}. */
+    private static String recoverySees(FlowContext flow) {
+        return "recovery sees " + flow.keys();
+    }
+
     /** The root's failure route also drops what the steps its failed action cascaded to wrote. */
     @Test
     void aFailureRouteDropsTheWritesOfTheCascadesItsActionRan() {
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", DRAFT);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, DRAFT);
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == child) {
-                                ctx.flow().put(CHILD, "c");
+                                ctx.flow().put(CHILD, CHILD_TEXT);
                                 return ActionOutcome.ok();
                             }
-                            ctx.flow().put(PARENT, "p");
+                            ctx.flow().put(PARENT, PARENT_TEXT);
                             ctx.cascade(DOCS, child, SUBMIT);
                             seen.add("failing sees " + ctx.flow().keys());
-                            return ActionOutcome.failed("no reviewer");
+                            return ActionOutcome.failed(NO_REVIEWER);
                         })
                         .onFailure(DISCARD),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action("Archive",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            seen.add("recovery sees " + ctx.flow().keys());
+                            seen.add(recoverySees(ctx.flow()));
                             return ActionOutcome.ok();
                         }));
         try (MachineRegistry registry = registry(graph, Duration.ofSeconds(5))) {
@@ -221,9 +235,9 @@ class FlowRollbackTest {
     @Test
     void theRouteOfASubmachineExitKeepsTheWriteOfTheStepThatEndedTheChild() {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment balance = new Payment("p2", PaymentStatus.CAPTURED);
-        Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment balance = new Payment(2, PaymentStatus.CAPTURED);
+        Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
         List<String> seen = new ArrayList<>();
         billing.paymentActions.behaviour = (TransitionContext<Payment, PaymentStatus, PaymentTransition> ctx) -> {
             ctx.flow().put(CHILD, "captured");
@@ -253,16 +267,16 @@ class FlowRollbackTest {
      */
     @Test
     void aFailureRouteDropsTheWritesOfAnAsyncAction() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         List<Object> recovered = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .asyncAction("Fetch", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .asyncAction(FETCH_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(PARENT, "requested");
                             return CompletableFuture.supplyAsync(() -> ActionOutcome.failed("the service declined"));
                         })
                         .onFailure(DISCARD),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action("Archive",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             recovered.add(ctx.flow().get(PARENT));
                             return ActionOutcome.ok();

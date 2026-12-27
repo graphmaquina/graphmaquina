@@ -1,9 +1,17 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocGraphs.plain;
 import static io.github.graphmaquina.fixtures.DocMachines.registry;
+import static io.github.graphmaquina.fixtures.DocParts.ALWAYS;
+import static io.github.graphmaquina.fixtures.DocParts.ARCHIVE_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.COLLECT_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.NOTIFY_HOOK;
+import static io.github.graphmaquina.fixtures.DocParts.READY_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.REVIEW_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -17,6 +25,17 @@ import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
 import static io.github.graphmaquina.fixtures.LogLines.budgets;
 import static io.github.graphmaquina.fixtures.LogLines.lines;
+import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
+import static io.github.graphmaquina.runtime.GivenReasons.BOOKING_ROW_LOCKED;
+import static io.github.graphmaquina.runtime.GivenReasons.DISK_FULL;
+import static io.github.graphmaquina.runtime.GivenReasons.MESSAGE_UNREADABLE;
+import static io.github.graphmaquina.runtime.GivenReasons.NO_OWNER_INDEX;
+import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
+import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER_LIST;
+import static io.github.graphmaquina.runtime.GivenReasons.OUT_OF_REVIEWERS;
+import static io.github.graphmaquina.runtime.GivenReasons.REVIEWER_AWAY;
+import static io.github.graphmaquina.runtime.GivenReasons.ROW_LOCKED;
+import static io.github.graphmaquina.runtime.Role.OWNER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -60,6 +79,8 @@ import io.github.graphmaquina.fixtures.Item;
 import io.github.graphmaquina.fixtures.ItemStatus;
 import io.github.graphmaquina.fixtures.ItemTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.fixtures.LogLines;
+import io.github.graphmaquina.fixtures.LogMark;
 import io.github.graphmaquina.fixtures.Order;
 import io.github.graphmaquina.fixtures.OrderMachines;
 import io.github.graphmaquina.fixtures.OrderStatus;
@@ -102,7 +123,7 @@ class RuntimeLogTraceTest {
         @Override
         public String getMessage() {
             reads++;
-            throw new IllegalStateException("the message of this failure cannot be read");
+            throw new IllegalStateException(MESSAGE_UNREADABLE);
         }
     }
 
@@ -116,14 +137,6 @@ class RuntimeLogTraceTest {
         @Override
         public String toString() {
             return id;
-        }
-    }
-
-    /** An identity value whose {@code toString()} throws. */
-    private record BrokenId(String id) {
-        @Override
-        public String toString() {
-            throw new IllegalStateException("no text for " + id);
         }
     }
 
@@ -183,13 +196,14 @@ class RuntimeLogTraceTest {
 
     @Test
     void anAppliedCallTracesItsStepItsCommitAndItsHook() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> reviewed = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard("Ready", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .guard(READY_GUARD,
+                                (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 ActionOutcome.ok())
-                        .afterCommit("Notify", (Doc target) -> { }));
+                        .afterCommit(NOTIFY_HOOK, (Doc target) -> { }));
         try (MachineRegistry registry = registry(reviewed); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             registry.of(DOCS).execute(doc, SUBMIT);
             assertEquals(List.of(
@@ -209,11 +223,11 @@ class RuntimeLogTraceTest {
 
     @Test
     void aMissingEdgeAndARejectingGuardAreTraced() {
-        Doc reviewed = new Doc("1", REVIEW);
-        Doc draft = new Doc("2", DRAFT);
+        Doc reviewed = new Doc(1, REVIEW);
+        Doc draft = new Doc(2, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> guarded = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard("Ready",
-                        (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject("no reviewer")));
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
+                        (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(NO_REVIEWER)));
         try (MachineRegistry registry = registry(guarded); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             registry.of(DOCS).execute(reviewed, SUBMIT);
             registry.of(DOCS).execute(draft, SUBMIT);
@@ -233,16 +247,16 @@ class RuntimeLogTraceTest {
     /** A returned failure with a kind and one without, each routed, and the recovery action of their route. */
     @Test
     void aFailedActionTracesItsKindItsRouteAndTheRecoveryAction() {
-        Doc busy = new Doc("1", DRAFT);
-        Doc away = new Doc("2", DRAFT);
+        Doc busy = new Doc(1, DRAFT);
+        Doc away = new Doc(2, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> refusing = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 ctx.entity() == busy
                                         ? ActionOutcome.failed(Busy.class, "the reviewer is busy")
-                                        : ActionOutcome.failed("the reviewer is away"))
+                                        : ActionOutcome.failed(REVIEWER_AWAY))
                         .recover(Busy.class, DISCARD).onFailure(DISCARD),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action("Archive",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok()));
         try (MachineRegistry registry = registry(refusing); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             assertEquals(OutcomeCode.FAILURE_ROUTED, registry.of(DOCS).execute(busy, SUBMIT).code());
@@ -280,11 +294,11 @@ class RuntimeLogTraceTest {
 
     @Test
     void aFailureWithoutARouteIsTracedAsUnhandled() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> unrouted = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Review",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
-                                ActionOutcome.failed("the reviewer is away")));
+                                ActionOutcome.failed(REVIEWER_AWAY)));
         try (MachineRegistry registry = registry(unrouted); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             UnhandledFailureException error = assertThrows(UnhandledFailureException.class,
                     () -> registry.of(DOCS).execute(doc, SUBMIT));
@@ -305,15 +319,15 @@ class RuntimeLogTraceTest {
      */
     @Test
     void aThrowingActionIsTracedWhetherItsThrowableIsRoutedOrNot() {
-        Doc routed = new Doc("1", DRAFT);
-        Doc aborted = new Doc("2", DRAFT);
+        Doc routed = new Doc(1, DRAFT);
+        Doc aborted = new Doc(2, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> throwing = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == routed) {
                                 throw new GatewayException("the gateway is down");
                             }
-                            throw new IllegalStateException("no reviewer list");
+                            throw new IllegalStateException(NO_REVIEWER_LIST);
                         })
                         .failsOn(GatewayException.class).onFailure(DISCARD));
         try (MachineRegistry registry = registry(throwing); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
@@ -348,12 +362,12 @@ class RuntimeLogTraceTest {
      */
     @Test
     void theThrewLineNeverReadsTheMessageOfWhatTheActionThrew() {
-        Doc doc = new Doc("1", DRAFT);
-        Doc reviewed = new Doc("2", REVIEW);
+        Doc doc = new Doc(1, DRAFT);
+        Doc reviewed = new Doc(2, REVIEW);
         UnreadableFailure unreadable = new UnreadableFailure();
         GraphDefinition<Doc, DocStatus, DocTransition> poisoned = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             try {
                                 ctx.cascade(DOCS, reviewed, SUBMIT);
                             } catch (TransitionAbortedException failure) {
@@ -386,15 +400,15 @@ class RuntimeLogTraceTest {
      */
     @Test
     void anAsyncActionTracesItsBudgetAndHowItsWaitEnded() {
-        Doc unbounded = new Doc("1", DRAFT);
-        Doc bounded = new Doc("2", DRAFT);
+        Doc unbounded = new Doc(1, DRAFT);
+        Doc bounded = new Doc(2, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> answering = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction("Review",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(REVIEW_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.completedFuture(ActionOutcome.ok())));
         GraphDefinition<Doc, DocStatus, DocTransition> silent = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .asyncAction("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .asyncAction(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 new CompletableFuture<ActionOutcome>())
                         .timeout(Duration.ofMillis(20)));
         try (MachineRegistry fast = registry(answering, Duration.ofNanos(Long.MAX_VALUE));
@@ -430,8 +444,8 @@ class RuntimeLogTraceTest {
     /** Each cascade is traced by the step that asks for it, at that step's depth, around the steps it runs. */
     @Test
     void aCascadeTracesItsPeerTheStepItRunsAndItsResult() {
-        Order order = new Order("o1", OrderStatus.NEW);
-        new Item("i1", ItemStatus.PENDING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.NEW);
+        new Item(1, ItemStatus.PENDING, Optional.of(order));
         Probe<Order, OrderStatus, OrderTransition> cancel = new Probe<>();
         cancel.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
             Item item = ctx.entity().items().get(0);
@@ -472,10 +486,10 @@ class RuntimeLogTraceTest {
      */
     @Test
     void eachSetterLineCountsTheEntriesOfItsOwnEntityWhereverTheyStandInTheLog() {
-        Order order = new Order("o1", OrderStatus.NEW);
-        Item first = new Item("i1", ItemStatus.PENDING, Optional.of(order));
-        Item second = new Item("i2", ItemStatus.PENDING, Optional.of(order));
-        Item third = new Item("i3", ItemStatus.PENDING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.NEW);
+        Item first = new Item(1, ItemStatus.PENDING, Optional.of(order));
+        Item second = new Item(2, ItemStatus.PENDING, Optional.of(order));
+        Item third = new Item(3, ItemStatus.PENDING, Optional.of(order));
         Probe<Order, OrderStatus, OrderTransition> cancel = new Probe<>();
         cancel.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
             ctx.cascade(ITEMS, first, ItemTransition.START_PACKING);
@@ -489,7 +503,7 @@ class RuntimeLogTraceTest {
             registry.of(ORDERS).execute(order, OrderTransition.CANCEL);
             List<String> commit = new ArrayList<>();
             for (String line : lines(log)) {
-                if (line.contains(" commit-check ") || line.contains(" setter ")) {
+                if (LogMark.COMMIT_CHECK.isIn(line) || LogMark.SETTER.isIn(line)) {
                     commit.add(line);
                 }
             }
@@ -504,9 +518,9 @@ class RuntimeLogTraceTest {
 
     @Test
     void cascadeAllTracesItsPolicyForEachElement() {
-        Order order = new Order("o1", OrderStatus.NEW);
-        new Item("i1", ItemStatus.PENDING, Optional.of(order));
-        new Item("i2", ItemStatus.PENDING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.NEW);
+        new Item(1, ItemStatus.PENDING, Optional.of(order));
+        new Item(2, ItemStatus.PENDING, Optional.of(order));
         Probe<Order, OrderStatus, OrderTransition> cancel = new Probe<>();
         cancel.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
             ctx.cascadeAll(ITEMS, ctx.entity().items(), ItemTransition.CANCEL, CascadePolicy.FAIL_FAST);
@@ -545,10 +559,10 @@ class RuntimeLogTraceTest {
      */
     @Test
     void collectTracesTheRollbackOfEachFailedElementAndTheAggregatePoison() {
-        Order order = new Order("o1", OrderStatus.NEW);
-        new Item("i1", ItemStatus.PENDING, Optional.of(order));
-        new Item("i2", ItemStatus.PACKED, Optional.of(order));
-        new Item("i3", ItemStatus.PENDING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.NEW);
+        new Item(1, ItemStatus.PENDING, Optional.of(order));
+        new Item(2, ItemStatus.PACKED, Optional.of(order));
+        new Item(3, ItemStatus.PENDING, Optional.of(order));
         Probe<Order, OrderStatus, OrderTransition> cancel = new Probe<>();
         cancel.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
             ctx.cascadeAll(ITEMS, ctx.entity().items(), ItemTransition.CANCEL, CascadePolicy.COLLECT);
@@ -587,7 +601,7 @@ class RuntimeLogTraceTest {
     private static GraphDefinition<Doc, DocStatus, DocTransition> collectingWhatCannotStart(Doc cyclic, Doc root,
                                                                                             Doc middle, Doc deep) {
         return docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == cyclic) {
                                 ctx.cascadeAll(DOCS, List.of(cyclic), SUBMIT, CascadePolicy.COLLECT);
@@ -607,10 +621,10 @@ class RuntimeLogTraceTest {
      */
     @Test
     void aCollectElementThatCannotStartTracesItsPoisonBeforeItsRollback() {
-        Doc cyclic = new Doc("c", DRAFT);
-        Doc root = new Doc("r", DRAFT);
-        Doc middle = new Doc("m", DRAFT);
-        Doc deep = new Doc("d", DRAFT);
+        Doc cyclic = new Doc(3, DRAFT);
+        Doc root = new Doc(4, DRAFT);
+        Doc middle = new Doc(5, DRAFT);
+        Doc deep = new Doc(6, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = collectingWhatCannotStart(cyclic, root, middle, deep);
         try (MachineRegistry registry = MachineRegistry.builder().maxCascadeDepth(1)
                 .add(StateMachines.from(graph).state(Doc::status, Doc::setStatus).identity(Doc::id)).build();
@@ -623,31 +637,31 @@ class RuntimeLogTraceTest {
             TransitionAbortedException depth = depthAggregate.errors().get(0);
             assertEquals(List.of(
                     "FINE call=A start Doc/DocStatus SUBMIT",
-                    "FINER call=A depth=0 resolved Doc/DocStatus#c DRAFT -SUBMIT-> REVIEW kind=ACTION",
+                    "FINER call=A depth=0 resolved Doc/DocStatus#3 DRAFT -SUBMIT-> REVIEW kind=ACTION",
                     "FINER call=A depth=0 action Submit start mode=sync",
-                    "FINER call=A depth=0 cascade Doc/DocStatus#c SUBMIT policy=COLLECT",
+                    "FINER call=A depth=0 cascade Doc/DocStatus#3 SUBMIT policy=COLLECT",
                     "FINER call=A depth=0 poison error=" + cycle,
-                    "FINER call=A depth=0 collect-rollback Doc/DocStatus#c SUBMIT error=" + cycle,
+                    "FINER call=A depth=0 collect-rollback Doc/DocStatus#3 SUBMIT error=" + cycle,
                     "FINER call=A depth=0 poison error=" + cycleAggregate,
                     "FINER call=A depth=0 action Submit THREW error=" + cycleAggregate.getClass().getName()
                             + " elapsed=<us>",
-                    "FINE call=A failed phase=ACTION written=NONE entity=Doc/DocStatus#c error=" + cycleAggregate
+                    "FINE call=A failed phase=ACTION written=NONE entity=Doc/DocStatus#3 error=" + cycleAggregate
                             + " elapsed=<us>",
                     "FINE call=B start Doc/DocStatus SUBMIT",
-                    "FINER call=B depth=0 resolved Doc/DocStatus#r DRAFT -SUBMIT-> REVIEW kind=ACTION",
+                    "FINER call=B depth=0 resolved Doc/DocStatus#4 DRAFT -SUBMIT-> REVIEW kind=ACTION",
                     "FINER call=B depth=0 action Submit start mode=sync",
-                    "FINER call=B depth=0 cascade Doc/DocStatus#m SUBMIT",
-                    "FINER call=B depth=1 resolved Doc/DocStatus#m DRAFT -SUBMIT-> REVIEW kind=ACTION",
+                    "FINER call=B depth=0 cascade Doc/DocStatus#5 SUBMIT",
+                    "FINER call=B depth=1 resolved Doc/DocStatus#5 DRAFT -SUBMIT-> REVIEW kind=ACTION",
                     "FINER call=B depth=1 action Submit start mode=sync",
-                    "FINER call=B depth=1 cascade Doc/DocStatus#d SUBMIT policy=COLLECT",
+                    "FINER call=B depth=1 cascade Doc/DocStatus#6 SUBMIT policy=COLLECT",
                     "FINER call=B depth=1 poison error=" + depth,
-                    "FINER call=B depth=1 collect-rollback Doc/DocStatus#d SUBMIT error=" + depth,
+                    "FINER call=B depth=1 collect-rollback Doc/DocStatus#6 SUBMIT error=" + depth,
                     "FINER call=B depth=1 poison error=" + depthAggregate,
                     "FINER call=B depth=1 action Submit THREW error=" + depthAggregate.getClass().getName()
                             + " elapsed=<us>",
                     "FINER call=B depth=0 action Submit THREW error=" + depthAggregate.getClass().getName()
                             + " elapsed=<us>",
-                    "FINE call=B failed phase=ACTION written=NONE entity=Doc/DocStatus#r error=" + depthAggregate
+                    "FINE call=B failed phase=ACTION written=NONE entity=Doc/DocStatus#4 error=" + depthAggregate
                             + " elapsed=<us>"), lines(log));
         }
     }
@@ -658,15 +672,15 @@ class RuntimeLogTraceTest {
      */
     @Test
     void aNestedAbortAndACascadeThatCannotStartTraceThePoison() {
-        Order nested = new Order("o1", OrderStatus.NEW);
-        new Item("i1", ItemStatus.PACKED, Optional.of(nested));
-        Order foreign = new Order("o2", OrderStatus.NEW);
+        Order nested = new Order(1, OrderStatus.NEW);
+        new Item(1, ItemStatus.PACKED, Optional.of(nested));
+        Order foreign = new Order(2, OrderStatus.NEW);
         Probe<Order, OrderStatus, OrderTransition> cancel = new Probe<>();
         cancel.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
             if (ctx.entity() == nested) {
                 ctx.cascade(ITEMS, ctx.entity().items().get(0), ItemTransition.CANCEL);
             } else {
-                ctx.cascade(DOCS, new Doc("9", DRAFT), SUBMIT);
+                ctx.cascade(DOCS, new Doc(9, DRAFT), SUBMIT);
             }
             return ActionOutcome.ok();
         };
@@ -705,11 +719,11 @@ class RuntimeLogTraceTest {
     @Test
     void aRootStepThatCannotReadItsParentTracesNoPoison() {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         MachineRegistry.Builder builder = MachineRegistry.builder()
                 .add(StateMachines.from(billing.bookings).state((Booking booking) -> {
-                    throw new IllegalStateException("the booking row is locked");
+                    throw new IllegalStateException(BOOKING_ROW_LOCKED);
                 }, Booking::setStatus).identity(Booking::id))
                 .add(billing.paymentMachine());
         try (MachineRegistry registry = builder.build(); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
@@ -729,9 +743,9 @@ class RuntimeLogTraceTest {
     @Test
     void aSubmachineChildTracesItsBindingItsExitAndTheStartThatFollows() {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        Payment balance = new Payment("p2", PaymentStatus.CAPTURED);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        Payment balance = new Payment(2, PaymentStatus.CAPTURED);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
         try (MachineRegistry registry = billing.registry(); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             registry.of(PAYMENTS).execute(deposit, PaymentTransition.CAPTURE);
             assertEquals(List.of(
@@ -747,22 +761,22 @@ class RuntimeLogTraceTest {
                     "FINER call=A depth=1 resolved Booking/BookingStatus#b1 DEPOSIT -DEPOSIT_PAID-> BALANCE"
                             + " kind=ACTION exit-of=Payment/PaymentStatus#d1",
                     "FINER call=A depth=1 guard Settled PASS elapsed=<us>",
-                    "FINER call=A depth=1 submachine-start Payment/PaymentStatus#p2 CAPTURED -> AUTHORIZING"
+                    "FINER call=A depth=1 submachine-start Payment/PaymentStatus#d2 CAPTURED -> AUTHORIZING"
                             + " parent=Booking/BookingStatus#b1 node=BALANCE",
                     "FINER call=A depth=1 action Settle start mode=sync",
                     "FINER call=A depth=1 action Settle OK elapsed=<us>",
                     "FINER call=A commit-check entities=3 hops=2",
                     "FINER call=A setter Payment/PaymentStatus#d1 AUTHORIZING -> CAPTURED entries=1",
                     "FINER call=A setter Booking/BookingStatus#b1 DEPOSIT -> BALANCE entries=1",
-                    "FINER call=A setter Payment/PaymentStatus#p2 CAPTURED -> AUTHORIZING entries=1",
+                    "FINER call=A setter Payment/PaymentStatus#d2 CAPTURED -> AUTHORIZING entries=1",
                     "FINE call=A committed Payment/PaymentStatus#d1 AUTHORIZING -CAPTURE-> CAPTURED depth=0",
                     "FINE call=A committed Booking/BookingStatus#b1 DEPOSIT -DEPOSIT_PAID-> BALANCE depth=1",
-                    "FINE call=A started Payment/PaymentStatus#p2 CAPTURED -> AUTHORIZING"
+                    "FINE call=A started Payment/PaymentStatus#d2 CAPTURED -> AUTHORIZING"
                             + " parent=Booking/BookingStatus#b1 node=BALANCE depth=1",
                     "FINER call=A hook Audit Payment/PaymentStatus#d1 CAPTURE",
                     "FINER call=A hook Audit Booking/BookingStatus#b1 DEPOSIT_PAID",
                     "FINER call=A watch watcher=Booking/BookingStatus moved=Payment/PaymentStatus#d1 owner=none",
-                    "FINER call=A watch watcher=Booking/BookingStatus moved=Payment/PaymentStatus#p2 owner=none",
+                    "FINER call=A watch watcher=Booking/BookingStatus moved=Payment/PaymentStatus#d2 owner=none",
                     "FINE call=A end code=APPLIED state=CAPTURED entity=Payment/PaymentStatus#d1 records=2 starts=1"
                             + " reactions=0 aborted=0 automatic=0 elapsed=<us>"), lines(log));
         }
@@ -771,8 +785,8 @@ class RuntimeLogTraceTest {
     @Test
     void aDetachedChildIsTraced() {
         Billing billing = new Billing();
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.CANCELLED).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.CANCELLED).attachDeposit(deposit);
         try (MachineRegistry registry = billing.registry(); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             assertEquals(OutcomeCode.DETACHED,
                     registry.of(PAYMENTS).execute(deposit, PaymentTransition.CAPTURE).code());
@@ -796,9 +810,9 @@ class RuntimeLogTraceTest {
         StateMachine<Account, AccountStatus, AccountTransition> accounts =
                 AccountGraphs.machine(AccountGraphs.onboarding(new AccountGraphs.AddressVerifier()));
         try (LibraryLog log = LibraryLog.runtime(Level.FINER)) {
-            accounts.advance(new Account("a1", AccountStatus.ADDRESS_SET));
-            accounts.advance(new Account("a2", AccountStatus.INFO_SET));
-            accounts.advance(new Account("a3", AccountStatus.REVIEW));
+            accounts.advance(new Account(1, AccountStatus.ADDRESS_SET));
+            accounts.advance(new Account(2, AccountStatus.INFO_SET));
+            accounts.advance(new Account(3, AccountStatus.REVIEW));
             assertEquals(List.of(
                     "FINE call=A start Account/AccountStatus advance",
                     "FINER call=A depth=0 resolved Account/AccountStatus#a1 ADDRESS_SET -ACTIVATE_PREMIUM-> PREMIUM"
@@ -831,9 +845,9 @@ class RuntimeLogTraceTest {
 
     @Test
     void aCommitConflictIsTraced() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> meddling = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Review",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.entity().setStatus(PUBLISHED);
                             return ActionOutcome.ok();
@@ -865,8 +879,9 @@ class RuntimeLogTraceTest {
         AtomicInteger reads = new AtomicInteger();
         GraphDefinition<Doc, DocStatus, DocTransition> reviewed = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard("Ready", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .guard(READY_GUARD,
+                                (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 ActionOutcome.ok()));
         List<Integer> counts = new ArrayList<>();
         try (MachineRegistry registry = MachineRegistry.builder()
@@ -880,11 +895,11 @@ class RuntimeLogTraceTest {
                             return target.id();
                         }))
                 .build()) {
-            registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
+            registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT);
             counts.add(identities.getAndSet(0));
             counts.add(reads.getAndSet(0));
             try (LibraryLog log = LibraryLog.runtime(Level.FINER)) {
-                registry.of(DOCS).execute(new Doc("2", DRAFT), SUBMIT);
+                registry.of(DOCS).execute(new Doc(2, DRAFT), SUBMIT);
                 assertEquals(9, log.records().size());
             }
             counts.add(identities.get());
@@ -897,8 +912,8 @@ class RuntimeLogTraceTest {
     /** The setter line is logged before the setter runs: a setter that throws leaves it, then the failed line. */
     @Test
     void theSetterLineIsLoggedBeforeTheSetterRuns() {
-        Doc doc = new Doc("1", DRAFT);
-        IllegalStateException locked = new IllegalStateException("the row is locked");
+        Doc doc = new Doc(1, DRAFT);
+        IllegalStateException locked = new IllegalStateException(ROW_LOCKED);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(plain()).state(Doc::status, (Doc target, DocStatus status) -> {
                     throw locked;
@@ -922,18 +937,18 @@ class RuntimeLogTraceTest {
      */
     @Test
     void aGuardThatThrowsAndAnActionsErrorLogNoVerdict() {
-        Doc guarded = new Doc("1", DRAFT);
-        Doc fatal = new Doc("2", DRAFT);
+        Doc guarded = new Doc(1, DRAFT);
+        Doc fatal = new Doc(2, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard("Ready", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(READY_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == guarded) {
-                                throw new IllegalStateException("no reviewer list");
+                                throw new IllegalStateException(NO_REVIEWER_LIST);
                             }
                             return GuardResult.pass();
                         })
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            throw new Fatal("out of reviewers");
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                            throw new Fatal(OUT_OF_REVIEWERS);
                         }));
         try (MachineRegistry registry = registry(graph); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
@@ -957,17 +972,17 @@ class RuntimeLogTraceTest {
      */
     @Test
     void anErrorThatLeavesACascadeLogsNoPoison() {
-        Doc single = new Doc("p1", DRAFT);
-        Doc collecting = new Doc("p2", DRAFT);
-        Doc first = new Doc("c1", DRAFT);
-        Doc second = new Doc("c2", DRAFT);
+        Doc single = new Doc(11, DRAFT);
+        Doc collecting = new Doc(12, DRAFT);
+        Doc first = new Doc(21, DRAFT);
+        Doc second = new Doc(22, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            throw new Fatal("out of reviewers");
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                            throw new Fatal(OUT_OF_REVIEWERS);
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .action("Collect", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == single) {
                                 ctx.cascade(DOCS, first, SUBMIT);
                             } else {
@@ -980,16 +995,16 @@ class RuntimeLogTraceTest {
             assertThrows(Fatal.class, () -> registry.of(DOCS).execute(collecting, DISCARD));
             assertEquals(List.of(
                     "FINE call=A start Doc/DocStatus DISCARD",
-                    "FINER call=A depth=0 resolved Doc/DocStatus#p1 DRAFT -DISCARD-> ARCHIVED kind=ACTION",
+                    "FINER call=A depth=0 resolved Doc/DocStatus#11 DRAFT -DISCARD-> ARCHIVED kind=ACTION",
                     "FINER call=A depth=0 action Collect start mode=sync",
-                    "FINER call=A depth=0 cascade Doc/DocStatus#c1 SUBMIT",
-                    "FINER call=A depth=1 resolved Doc/DocStatus#c1 DRAFT -SUBMIT-> REVIEW kind=ACTION",
+                    "FINER call=A depth=0 cascade Doc/DocStatus#21 SUBMIT",
+                    "FINER call=A depth=1 resolved Doc/DocStatus#21 DRAFT -SUBMIT-> REVIEW kind=ACTION",
                     "FINER call=A depth=1 action Review start mode=sync",
                     "FINE call=B start Doc/DocStatus DISCARD",
-                    "FINER call=B depth=0 resolved Doc/DocStatus#p2 DRAFT -DISCARD-> ARCHIVED kind=ACTION",
+                    "FINER call=B depth=0 resolved Doc/DocStatus#12 DRAFT -DISCARD-> ARCHIVED kind=ACTION",
                     "FINER call=B depth=0 action Collect start mode=sync",
-                    "FINER call=B depth=0 cascade Doc/DocStatus#c2 SUBMIT policy=COLLECT",
-                    "FINER call=B depth=1 resolved Doc/DocStatus#c2 DRAFT -SUBMIT-> REVIEW kind=ACTION",
+                    "FINER call=B depth=0 cascade Doc/DocStatus#22 SUBMIT policy=COLLECT",
+                    "FINER call=B depth=1 resolved Doc/DocStatus#22 DRAFT -SUBMIT-> REVIEW kind=ACTION",
                     "FINER call=B depth=1 action Review start mode=sync"), lines(log));
         }
     }
@@ -1000,14 +1015,14 @@ class RuntimeLogTraceTest {
      */
     @Test
     void aWatchTellsAnOwnerOutsideTheWatchedStateFromNoOwner() {
-        Item owned = new Item("i1", ItemStatus.PENDING, Optional.of(new Order("o1", OrderStatus.NEW)));
-        Item orphan = new Item("i2", ItemStatus.PENDING, Optional.empty());
+        Item owned = new Item(1, ItemStatus.PENDING, Optional.of(new Order(1, OrderStatus.NEW)));
+        Item orphan = new Item(2, ItemStatus.PENDING, Optional.empty());
         try (MachineRegistry registry = orders(new Probe<>()); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             registry.of(ITEMS).execute(owned, ItemTransition.START_PACKING);
             registry.of(ITEMS).execute(orphan, ItemTransition.START_PACKING);
             List<String> watch = new ArrayList<>();
             for (String line : lines(log)) {
-                if (line.contains(" watch ")) {
+                if (LogMark.WATCH.isIn(line)) {
                     watch.add(line);
                 }
             }
@@ -1020,9 +1035,9 @@ class RuntimeLogTraceTest {
     /** The watch names the owner its lookup found, and the reaction it runs is a call of its own. */
     @Test
     void aWatchTracesTheOwnerItFound() {
-        Order order = new Order("o1", OrderStatus.PAID);
-        new Item("i1", ItemStatus.PACKED, Optional.of(order));
-        Item last = new Item("i2", ItemStatus.PACKING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.PAID);
+        new Item(1, ItemStatus.PACKED, Optional.of(order));
+        Item last = new Item(2, ItemStatus.PACKING, Optional.of(order));
         try (MachineRegistry registry = orders(new Probe<>()); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             registry.of(ITEMS).execute(last, ItemTransition.PACK);
             assertEquals(List.of(
@@ -1052,18 +1067,15 @@ class RuntimeLogTraceTest {
 
     @Test
     void aWatchLookupThatThrowsIsTraced() {
-        Doc doc = new Doc("1", DRAFT);
-        GraphDefinition<Doc, DocStatus, DocTransition> watching = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        Doc doc = new Doc(1, DRAFT);
+        GraphDefinition<Doc, DocStatus, DocTransition> watching = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> {
-                    throw new IllegalStateException("no owner index");
+                    throw new IllegalStateException(NO_OWNER_INDEX);
                 })
-                    .when("always", (Doc owner, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true)
                         .execute(SUBMIT)
                     .endWatch()
@@ -1089,23 +1101,20 @@ class RuntimeLogTraceTest {
      */
     @Test
     void aWatchLookupThatThrowsACheckedExceptionIsTracedWithIt() {
-        GraphDefinition<Doc, DocStatus, DocTransition> watching = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> watching = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> {
-                    throw Sneaky.raise(new IOException("no owner index"));
+                    throw Sneaky.raise(new IOException(NO_OWNER_INDEX));
                 })
-                    .when("always", (Doc owner, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true)
                         .execute(SUBMIT)
                     .endWatch()
                 .build();
         try (MachineRegistry registry = registry(watching); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
-            registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
+            registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT);
             assertEquals("FINER call=A watch-lookup-threw watcher=Doc/DocStatus moved=Doc/DocStatus#1"
                     + " error=java.io.IOException: no owner index", lines(log).get(5));
         }
@@ -1117,24 +1126,21 @@ class RuntimeLogTraceTest {
      */
     @Test
     void aWatchLookupWhoseOwnerCannotBeHashedIsTracedOnceAsOneThatThrew() {
-        Doc doc = new Doc("1", DRAFT);
-        Doc owner = new Doc("owner", DRAFT);
-        GraphDefinition<Doc, DocStatus, DocTransition> watching = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        Doc doc = new Doc(1, DRAFT);
+        Doc owner = OWNER.doc(DRAFT);
+        GraphDefinition<Doc, DocStatus, DocTransition> watching = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc watcher) -> List.of(doc), (Doc moved) -> Optional.of(owner))
-                    .when("always", (Doc watcher, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc watcher, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true)
                         .execute(SUBMIT)
                     .endWatch()
                 .build();
         try (MachineRegistry registry = MachineRegistry.builder().add(StateMachines.from(watching)
                 .state(Doc::status, Doc::setStatus)
-                .identity((Doc target) -> target == owner ? new UnhashableId("owner") : target.id())).build();
+                .identity((Doc target) -> target == owner ? new UnhashableId(OWNER.id()) : target.id())).build();
              LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             Outcome<Doc, DocStatus, DocTransition> outcome = registry.of(DOCS).execute(doc, SUBMIT);
             assertInstanceOf(Reaction.Aborted.class, outcome.reactions().get(0));
@@ -1158,12 +1164,13 @@ class RuntimeLogTraceTest {
     @Test
     void withTheLoggerAtDebugOnlyNoTraceLineIsBuilt() {
         AtomicInteger printed = new AtomicInteger();
-        Doc debugged = new Doc("1", DRAFT);
-        Doc traced = new Doc("2", DRAFT);
+        Doc debugged = new Doc(1, DRAFT);
+        Doc traced = new Doc(2, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> reviewed = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard("Ready", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .guard(READY_GUARD,
+                                (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 ActionOutcome.ok()));
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(reviewed).state(Doc::status, Doc::setStatus)
@@ -1214,14 +1221,14 @@ class RuntimeLogTraceTest {
 
     @Test
     void anIdentityWhoseToStringThrowsPrintsAMarkerInTraceLinesToo() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(plain()).state(Doc::status, Doc::setStatus)
                         .identity((Doc target) -> new BrokenId(target.id())))
                 .build();
              LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             assertEquals(OutcomeCode.APPLIED, registry.of(DOCS).execute(doc, SUBMIT).code());
-            String marker = "Doc/DocStatus#<toString threw java.lang.IllegalStateException>";
+            String marker = LogLines.DOC + toStringThrew(IllegalStateException.class);
             assertEquals(List.of(
                     "FINE call=A start Doc/DocStatus SUBMIT",
                     "FINER call=A depth=0 resolved " + marker + " DRAFT -SUBMIT-> REVIEW kind=MOVE",
@@ -1235,12 +1242,12 @@ class RuntimeLogTraceTest {
 
     @Test
     void aBackendThatThrowsAtTraceChangesNothing() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         Handler failing = new Handler() {
             @Override
             public void publish(LogRecord record) {
                 if (record.getLevel() == Level.FINER) {
-                    throw new IllegalStateException("disk full");
+                    throw new IllegalStateException(DISK_FULL);
                 }
             }
 

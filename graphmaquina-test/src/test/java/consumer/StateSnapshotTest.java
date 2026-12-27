@@ -1,5 +1,6 @@
 package consumer;
 
+import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -9,6 +10,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.StateChange;
 import io.github.graphmaquina.test.StateSnapshot;
+import io.github.graphmaquina.test.fixtures.EntityId;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.State;
@@ -32,8 +34,8 @@ class StateSnapshotTest {
 
     @Test
     void snapshotReportsOnlyTrackedStateChanges() {
-        Entity first = new Entity("first", State.NEW);
-        Entity second = new Entity("second", State.NEW);
+        Entity first = new Entity(EntityId.FIRST, State.NEW);
+        Entity second = new Entity(EntityId.SECOND, State.NEW);
         StateSnapshot snapshot = StateSnapshot.builder()
                 .track(TestDomain.KEY, first, Entity::state)
                 .track(TestDomain.KEY, second, Entity::state)
@@ -46,8 +48,8 @@ class StateSnapshotTest {
 
     @Test
     void anEntityThatWasNeverTrackedIsInvisible() {
-        Entity tracked = new Entity("tracked", State.NEW);
-        Entity untracked = new Entity("untracked", State.NEW);
+        Entity tracked = new Entity(new EntityId("tracked"), State.NEW);
+        Entity untracked = new Entity(new EntityId("untracked"), State.NEW);
         StateSnapshot snapshot = StateSnapshot.builder()
                 .track(TestDomain.KEY, tracked, Entity::state).capture();
         untracked.setState(State.READY);
@@ -59,7 +61,7 @@ class StateSnapshotTest {
 
     @Test
     void everyCallReadsTheEntityAgain() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         StateSnapshot snapshot = StateSnapshot.builder()
                 .track(TestDomain.KEY, entity, Entity::state).capture();
         assertEquals(List.of(), snapshot.changes());
@@ -73,7 +75,7 @@ class StateSnapshotTest {
 
     @Test
     void captureFreezesTheValueItRead() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         StateSnapshot before = StateSnapshot.builder()
                 .track(TestDomain.KEY, entity, Entity::state).capture();
         entity.setState(State.READY);
@@ -86,8 +88,8 @@ class StateSnapshotTest {
 
     @Test
     void captureFreezesTheMembershipItWasGiven() {
-        Entity first = new Entity("first", State.NEW);
-        Entity second = new Entity("second", State.NEW);
+        Entity first = new Entity(EntityId.FIRST, State.NEW);
+        Entity second = new Entity(EntityId.SECOND, State.NEW);
         StateSnapshot.Builder builder = StateSnapshot.builder().track(TestDomain.KEY, first, Entity::state);
         StateSnapshot one = builder.capture();
         StateSnapshot two = builder.track(TestDomain.KEY, second, Entity::state).capture();
@@ -99,8 +101,8 @@ class StateSnapshotTest {
 
     @Test
     void changesAreImmutableAndInTrackingOrder() {
-        Entity first = new Entity("first", State.NEW);
-        Entity second = new Entity("second", State.NEW);
+        Entity first = new Entity(EntityId.FIRST, State.NEW);
+        Entity second = new Entity(EntityId.SECOND, State.NEW);
         StateSnapshot snapshot = StateSnapshot.builder()
                 .track(TestDomain.KEY, second, Entity::state)
                 .track(TestDomain.KEY, first, Entity::state)
@@ -119,7 +121,7 @@ class StateSnapshotTest {
 
     @Test
     void aStateThatAppearsIsAChangeFromNoState() {
-        Entity entity = new Entity("e", null);
+        Entity entity = entity(null);
         StateSnapshot snapshot = StateSnapshot.builder()
                 .track(TestDomain.KEY, entity, Entity::state).capture();
         assertEquals(List.of(), snapshot.changes());
@@ -130,8 +132,8 @@ class StateSnapshotTest {
 
     @Test
     void aStateThatAppearsOrDisappearsIsReportedAsEmptyNeverAsNull() {
-        Entity appearing = new Entity("appearing", null);
-        Entity disappearing = new Entity("disappearing", State.READY);
+        Entity appearing = new Entity(new EntityId("appearing"), null);
+        Entity disappearing = new Entity(new EntityId("disappearing"), State.READY);
         StateSnapshot snapshot = StateSnapshot.builder()
                 .track(TestDomain.KEY, appearing, Entity::state)
                 .track(TestDomain.KEY, disappearing, Entity::state)
@@ -147,7 +149,7 @@ class StateSnapshotTest {
 
     @Test
     void aStateThatDisappearsIsAChangeToNoState() {
-        Entity entity = new Entity("e", State.READY);
+        Entity entity = entity(State.READY);
         StateSnapshot snapshot = StateSnapshot.builder()
                 .track(TestDomain.KEY, entity, Entity::state).capture();
         entity.setState(null);
@@ -160,9 +162,9 @@ class StateSnapshotTest {
 
     @Test
     void assertUnchangedReportsEveryEntityThatMoved() {
-        Entity first = new Entity("first", State.NEW);
-        Entity second = new Entity("second", State.NEW);
-        Entity still = new Entity("still", State.NEW);
+        Entity first = new Entity(EntityId.FIRST, State.NEW);
+        Entity second = new Entity(EntityId.SECOND, State.NEW);
+        Entity still = new Entity(new EntityId("still"), State.NEW);
         StateSnapshot snapshot = StateSnapshot.builder()
                 .track(TestDomain.KEY, first, Entity::state)
                 .track(TestDomain.KEY, still, Entity::state)
@@ -171,8 +173,8 @@ class StateSnapshotTest {
         first.setState(State.READY);
         second.setState(State.DONE);
         GraphAssertionError error = assertThrows(GraphAssertionError.class, snapshot::assertUnchanged);
-        assertEquals("state snapshot", error.context().value());
-        assertEquals("changes", error.property().label());
+        assertEquals(Context.STATE_SNAPSHOT.text(), error.context().value());
+        assertEquals(Property.CHANGES.text(), error.property().label());
         assertEquals(List.of(), error.expected());
         assertEquals(List.of(
                 new StateChange(TestDomain.KEY, first, Optional.of(State.NEW), Optional.of(State.READY)),
@@ -184,7 +186,7 @@ class StateSnapshotTest {
 
     @Test
     void oneEntityIsTrackedOncePerMachineAndOnceOnly() {
-        Box box = new Box("b", Flag.OFF, Shelf.OUT);
+        Box box = new Box(EntityId.BOX, Flag.OFF, Shelf.OUT);
         StateSnapshot snapshot = StateSnapshot.builder()
                 .track(FLAGS, box, Box::flag)
                 .track(SHELVES, box, Box::shelf)
@@ -204,8 +206,8 @@ class StateSnapshotTest {
 
     @Test
     void twoEntitiesThatCompareEqualAreTrackedSeparately() {
-        Box one = new Box("same", Flag.OFF, Shelf.OUT);
-        Box other = new Box("same", Flag.OFF, Shelf.OUT);
+        Box one = new Box(EntityId.SAME, Flag.OFF, Shelf.OUT);
+        Box other = new Box(EntityId.SAME, Flag.OFF, Shelf.OUT);
         assertEquals(one, other);
         StateSnapshot snapshot = StateSnapshot.builder()
                 .track(FLAGS, one, Box::flag).track(FLAGS, other, Box::flag).capture();
@@ -220,7 +222,7 @@ class StateSnapshotTest {
 
     @Test
     void nullConfigurationIsRejected() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         StateSnapshot.Builder builder = StateSnapshot.builder();
         assertThrows(NullPointerException.class, () -> builder.track(null, entity, Entity::state));
         assertThrows(NullPointerException.class, () -> builder.track(TestDomain.KEY, null, Entity::state));
@@ -230,7 +232,7 @@ class StateSnapshotTest {
 
     @Test
     void aChangeRequiresEveryComponentAndTakesNoStateAsEmpty() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         assertThrows(NullPointerException.class,
                 () -> new StateChange(null, entity, Optional.of(State.NEW), Optional.of(State.READY)));
         assertThrows(NullPointerException.class,
@@ -277,7 +279,7 @@ class StateSnapshotTest {
     @AllArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Box {
 
-        private final String id;
+        private final EntityId id;
         @Getter(AccessLevel.PACKAGE)
         private Flag flag;
         @Getter(AccessLevel.PACKAGE)

@@ -50,13 +50,13 @@ public final class ActionProbe<E, S extends Enum<S>, T extends Enum<T>> implemen
     }
 
     /**
-     * The trace reports {@code label} exactly as given and nothing checks it against the graph, so pass the name
+     * The trace reports {@code name} exactly as given and nothing checks it against the graph, so pass the name
      * the graph gives this action if the trace is to read like the graph. A null argument raises
-     * {@link NullPointerException} and a blank label {@link IllegalArgumentException}.
+     * {@link NullPointerException}.
      */
-    public static <E, S extends Enum<S>, T extends Enum<T>> ActionProbe<E, S, T> create(@NonNull String label,
+    public static <E, S extends Enum<S>, T extends Enum<T>> ActionProbe<E, S, T> create(@NonNull ActionName name,
             @NonNull CallTrace trace) {
-        return new ActionProbe<>(new ActionName(label), trace);
+        return new ActionProbe<>(name, trace);
     }
 
     /** Queues one outcome, answered after every response queued before it. */

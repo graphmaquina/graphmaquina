@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -112,6 +113,10 @@ class TypedRecoveryRuntimeTest {
             }
             """;
 
+    /** What {@link #SCENARIO} tells of a publication that the rule of {@code Unavailable} ended for a thrown type. */
+    private static final String RETRIED_WITH_ITS_CAUSE =
+            "SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING";
+
     /** The companion the base of this change generates for {@link Fixtures#validDocs()}, which declares no rule. */
     private static final String VALID_DOCS_COMPANION = """
             package fx;
@@ -129,6 +134,9 @@ class TypedRecoveryRuntimeTest {
             import io.github.graphmaquina.annotation.internal.GeneratedCompanion;
             import io.github.graphmaquina.api.Eligibility;
             import java.time.Duration;
+            import io.github.graphmaquina.name.ActionName;
+            import io.github.graphmaquina.name.GuardName;
+            import io.github.graphmaquina.name.HookName;
             import io.github.graphmaquina.annotation.internal.UnboundCollaborator;
 
             /** Generated companion of {@link Docs}: builds its graph and implements its facade. Do not edit. */
@@ -170,11 +178,13 @@ class TypedRecoveryRuntimeTest {
                     graph = graph.transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT).endTransition();
                     graph = graph.transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).endTransition();
                     graph = graph.transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)\
-            .action("publish", (context) -> docActions.publish(context)).guard("approved", (context) -> \
-            docActions.approved(context)).onFailure(DocTransition.RETURN).afterCommit("notify", (doc) -> \
+            .action(new ActionName("publish"), (context) -> docActions.publish(context))\
+            .guard(new GuardName("approved"), (context) -> \
+            docActions.approved(context)).onFailure(DocTransition.RETURN).afterCommit(new HookName("notify"), (doc) -> \
             docActions.notify(doc)).endTransition();
                     graph = graph.transition(DocTransition.ARCHIVE, DocStatus.PUBLISHED, DocStatus.ARCHIVED)\
-            .asyncAction("archive", (context) -> docActions.archiveAsync(context)).timeout(Duration.parse("PT2S"))\
+            .asyncAction(new ActionName("archive"), (context) -> docActions.archiveAsync(context))\
+            .timeout(Duration.parse("PT2S"))\
             .endTransition();
                     return graph.build();
                 }
@@ -199,13 +209,16 @@ class TypedRecoveryRuntimeTest {
                     graph = graph.transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT).endTransition();
                     graph = graph.transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).endTransition();
                     graph = graph.transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)\
-            .action("publish", (context) -> UnboundCollaborator.<DocActions>of("fx.DocActions", "fx.DocsRuntime")\
-            .publish(context)).guard("approved", (context) -> UnboundCollaborator.<DocActions>of("fx.DocActions", \
-            "fx.DocsRuntime").approved(context)).onFailure(DocTransition.RETURN).afterCommit("notify", (doc) -> \
-            UnboundCollaborator.<DocActions>of("fx.DocActions", "fx.DocsRuntime").notify(doc)).endTransition();
+            .action(new ActionName("publish"), (context) -> \
+            UnboundCollaborator.of(DocActions.class, DocsRuntime.class).publish(context))\
+            .guard(new GuardName("approved"), (context) -> \
+            UnboundCollaborator.of(DocActions.class, DocsRuntime.class).approved(context))\
+            .onFailure(DocTransition.RETURN).afterCommit(new HookName("notify"), (doc) -> \
+            UnboundCollaborator.of(DocActions.class, DocsRuntime.class).notify(doc)).endTransition();
                     graph = graph.transition(DocTransition.ARCHIVE, DocStatus.PUBLISHED, DocStatus.ARCHIVED)\
-            .asyncAction("archive", (context) -> UnboundCollaborator.<DocActions>of("fx.DocActions", \
-            "fx.DocsRuntime").archiveAsync(context)).timeout(Duration.parse("PT2S")).endTransition();
+            .asyncAction(new ActionName("archive"), (context) -> \
+            UnboundCollaborator.of(DocActions.class, DocsRuntime.class).archiveAsync(context))\
+            .timeout(Duration.parse("PT2S")).endTransition();
                     return graph.build();
                 }
 
@@ -347,7 +360,7 @@ class TypedRecoveryRuntimeTest {
                 return ends;
                 """);
 
-        String tickets = result.generated("fx.TicketsRuntime");
+        String tickets = result.generated(FxTypes.TICKETS_RUNTIME);
         assertTrue(tickets.contains(".onFailure(TicketChange.MARK_INTEGRATION_FAILED)"
                 + ".failsOn(fx.InvalidResponseException.class)"
                 + ".recover(fx.PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,"
@@ -357,7 +370,7 @@ class TypedRecoveryRuntimeTest {
                 + ".endTransition()"), tickets);
         assertFalse(tickets.contains("java.util.List") || tickets.contains("List.of("), tickets);
         assertEquals(List.of("SCHEDULE_RETRY to RETRY_PENDING, Unavailable, no cause, RETRY_PENDING",
-                "SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING",
+                RETRIED_WITH_ITS_CAUSE,
                 "RECORD_REJECTION to REJECTED_BY_PROVIDER, Rejected, no cause, REJECTED_BY_PROVIDER",
                 "RECORD_REJECTION to REJECTED_BY_PROVIDER, Rejected, its cause, REJECTED_BY_PROVIDER",
                 "MARK_INTEGRATION_FAILED to INTEGRATION_FAILED, no kind, no cause, INTEGRATION_FAILED",
@@ -401,17 +414,17 @@ class TypedRecoveryRuntimeTest {
                 return ends;
                 """);
 
-        String tickets = result.generated("fx.TicketsRuntime");
+        String tickets = result.generated(FxTypes.TICKETS_RUNTIME);
         assertTrue(tickets.contains("import java.util.List;"), tickets);
         assertTrue(tickets.contains(".onFailure(TicketChange.MARK_INTEGRATION_FAILED)"
                 + ".failsOn(fx.InvalidResponseException.class)"
                 + ".recover(fx.PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,"
                 + " List.of(fx.ServiceUnavailableException.class, java.io.UncheckedIOException.class))"
                 + ".recover(fx.PublicationFailures.Rejected.class, TicketChange.RECORD_REJECTION)"
-                + ".afterCommit(\"published\", (ticket) -> ticketActions.published(ticket))"
+                + ".afterCommit(new HookName(\"published\"), (ticket) -> ticketActions.published(ticket))"
                 + ".endTransition()"), tickets);
-        assertEquals(List.of("SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING",
-                "SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING",
+        assertEquals(List.of(RETRIED_WITH_ITS_CAUSE,
+                RETRIED_WITH_ITS_CAUSE,
                 "RECORD_REJECTION to REJECTED_BY_PROVIDER, Rejected, no cause, REJECTED_BY_PROVIDER",
                 "aborted by it, READY"), run(result));
     }
@@ -439,29 +452,29 @@ class TypedRecoveryRuntimeTest {
                     return throwing(desk.tickets(), actions, new ServiceUnavailableException("provider unavailable"));
                 }
                 """;
-        Map<String, String> packageClass = RecoveryFixtures.sources(rule);
-        packageClass.put("fx.List", """
+        Map<TypeName, String> packageClass = RecoveryFixtures.sources(rule);
+        packageClass.put(new TypeName("fx.List"), """
                 package fx;
                 /** A top-level class of the facade's package that takes the simple name List. */
                 public final class List { }
                 """);
-        Map<String, String> memberType = RecoveryFixtures.sources("""
+        Map<TypeName, String> memberType = RecoveryFixtures.sources("""
                     /** A member type of the facade that takes the simple name List. */
                     interface List { }
                 """ + rule);
         Compilation.Result imported = compile(packageClass, body);
-        String importing = imported.generated("fx.TicketsRuntime");
+        String importing = imported.generated(FxTypes.TICKETS_RUNTIME);
         assertTrue(importing.contains("import java.util.List;"), importing);
         assertTrue(importing.contains(" List.of(fx.ServiceUnavailableException.class,"
                 + " java.io.UncheckedIOException.class))"), importing);
-        assertEquals("SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING", run(imported));
+        assertEquals(RETRIED_WITH_ITS_CAUSE, run(imported));
         Compilation.Result qualified = compile(memberType, body);
-        String qualifying = qualified.generated("fx.TicketsRuntime");
+        String qualifying = qualified.generated(FxTypes.TICKETS_RUNTIME);
         assertTrue(qualifying.contains(" java.util.List.of(fx.ServiceUnavailableException.class,"
                 + " java.io.UncheckedIOException.class))"), qualifying);
         assertFalse(qualifying.contains("import java.util.List;"), qualifying);
         assertFalse(qualifying.contains(" List.of("), qualifying);
-        assertEquals("SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING", run(qualified));
+        assertEquals(RETRIED_WITH_ITS_CAUSE, run(qualified));
     }
 
     /**
@@ -507,15 +520,15 @@ class TypedRecoveryRuntimeTest {
                 + " fx.RateLimitedException.class)";
         List<String> routed = List.of(
                 "RECORD_REJECTION to REJECTED_BY_PROVIDER, Rejected, its cause, REJECTED_BY_PROVIDER",
-                "SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING");
+                RETRIED_WITH_ITS_CAUSE);
 
         Compilation.Result superclass = compile(RecoveryFixtures.sources(superclassFirst), body);
         Compilation.Result subclass = compile(RecoveryFixtures.sources(subclassFirst), body);
 
-        assertTrue(superclass.generated("fx.TicketsRuntime").contains(unavailableCall + rejectedCall),
-                superclass.generated("fx.TicketsRuntime"));
-        assertTrue(subclass.generated("fx.TicketsRuntime").contains(rejectedCall + unavailableCall),
-                subclass.generated("fx.TicketsRuntime"));
+        assertTrue(superclass.generated(FxTypes.TICKETS_RUNTIME).contains(unavailableCall + rejectedCall),
+                superclass.generated(FxTypes.TICKETS_RUNTIME));
+        assertTrue(subclass.generated(FxTypes.TICKETS_RUNTIME).contains(rejectedCall + unavailableCall),
+                subclass.generated(FxTypes.TICKETS_RUNTIME));
         assertEquals(routed, run(superclass));
         assertEquals(routed, run(subclass));
     }
@@ -540,11 +553,11 @@ class TypedRecoveryRuntimeTest {
                 }
                 """);
 
-        String tickets = result.generated("fx.TicketsRuntime");
+        String tickets = result.generated(FxTypes.TICKETS_RUNTIME);
         assertTrue(tickets.contains("catch (Exception failure) { throw rethrow(failure); }"), tickets);
         assertTrue(tickets.contains(".recover(fx.PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,"
                 + " java.io.IOException.class)"), tickets);
-        assertEquals("SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING", run(result));
+        assertEquals(RETRIED_WITH_ITS_CAUSE, run(result));
     }
 
     /**
@@ -581,18 +594,18 @@ class TypedRecoveryRuntimeTest {
                 ServiceUnavailableException unavailable = new ServiceUnavailableException("provider unavailable");
                 List<String> ends = new ArrayList<>();
                 """;
-        Compilation.Result synchronous = compile(RecoveryFixtures.example(), opening
-                + "try (Desk desk = DeskRuntime.builder(actions).build()) {\n" + calls + "}\nreturn ends;\n");
+        String scenario = "%stry (Desk desk = DeskRuntime.builder(%s).build()) {\n%s}\nreturn ends;\n";
+        Compilation.Result synchronous = compile(RecoveryFixtures.example(),
+                scenario.formatted(opening, "actions", calls));
         Compilation.Result asynchronous = compile(RecoveryFixtures.sources(RecoveryFixtures.EXAMPLE_PUBLISH.replace(
-                "TicketActionsRefs.Publish.class", "TicketActionsRefs.PublishAsync.class")), opening
-                + "try (Desk desk = DeskRuntime.builder(Duration.ofSeconds(5), actions).build()) {\n" + calls
-                + "}\nreturn ends;\n");
+                "TicketActionsRefs.Publish.class", "TicketActionsRefs.PublishAsync.class")),
+                scenario.formatted(opening, "Duration.ofSeconds(5), actions", calls));
 
         List<String> routed = List.of(
                 "RECORD_REJECTION to REJECTED_BY_PROVIDER, Rejected, no cause, REJECTED_BY_PROVIDER",
-                "SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING");
-        assertTrue(asynchronous.generated("fx.TicketsRuntime").contains(".asyncAction(\"publish\""),
-                asynchronous.generated("fx.TicketsRuntime"));
+                RETRIED_WITH_ITS_CAUSE);
+        assertTrue(asynchronous.generated(FxTypes.TICKETS_RUNTIME).contains(".asyncAction(new ActionName(\"publish\")"),
+                asynchronous.generated(FxTypes.TICKETS_RUNTIME));
         assertEquals(routed, run(synchronous));
         assertEquals(routed, run(asynchronous));
     }
@@ -603,16 +616,16 @@ class TypedRecoveryRuntimeTest {
      */
     @Test
     void theRecoveryActionReceivesTheInputOfTheCall() throws Exception {
-        Map<String, String> sources = RecoveryFixtures.sources(RecoveryFixtures.EXAMPLE_PUBLISH.replace(
+        Map<TypeName, String> sources = RecoveryFixtures.sources(RecoveryFixtures.EXAMPLE_PUBLISH.replace(
                 "publish(Ticket ticket);", "publish(Ticket ticket, Attempt attempt);"));
-        sources.put("fx.Tickets", sources.get("fx.Tickets").replace(
+        sources.put(FxTypes.TICKETS, sources.get(FxTypes.TICKETS).replace(
                 "@TicketsGraph.Transition(id = SCHEDULE_RETRY, from = READY, to = RETRY_PENDING)",
                 "@TicketsGraph.Transition(id = SCHEDULE_RETRY, from = READY, to = RETRY_PENDING,\n"
                         + "    action = TicketActionsRefs.ScheduleRetry.class)"));
-        sources.put("fx.Attempt",
+        sources.put(new TypeName("fx.Attempt"),
                 "package fx;\n/** Input shared by publication and recovery. */ public final class Attempt { }\n");
-        sources.put("fx.Desk", DESK);
-        sources.put("fx.Scenario", """
+        sources.put(FxTypes.DESK, DESK);
+        sources.put(FxTypes.SCENARIO, """
                 package fx;
                 import io.github.graphmaquina.api.ActionOutcome;
                 import io.github.graphmaquina.api.Outcome;
@@ -654,16 +667,16 @@ class TypedRecoveryRuntimeTest {
     void aMachineWithoutRulesGetsTheCompanionItGotBefore() {
         Compilation.Result valid = Compilation.compileTyped(Fixtures.validDocs());
         Compilation.Result twoTypes = Compilation.compileTyped(Fixtures.withDocs(Fixtures.DOCS_HEADER,
-                Fixtures.DOCS_BODY.replace("onFailure = RETURN,", "onFailure = RETURN,"
+                Fixtures.DOCS_BODY.replace(FacadeTexts.RETURN_ROUTE, FacadeTexts.RETURN_ROUTE
                         + " failsOn = {IllegalStateException.class, java.io.UncheckedIOException.class},")));
 
         assertTrue(valid.success(), valid.describe());
-        assertEquals(VALID_DOCS_COMPANION, valid.generated("fx.DocsRuntime"));
+        assertEquals(VALID_DOCS_COMPANION, valid.generated(FxTypes.DOCS_RUNTIME));
         assertTrue(twoTypes.success(), twoTypes.describe());
         assertEquals(VALID_DOCS_COMPANION.replace(".onFailure(DocTransition.RETURN).afterCommit(",
                 ".onFailure(DocTransition.RETURN).failsOn(java.lang.IllegalStateException.class)"
                         + ".failsOn(java.io.UncheckedIOException.class).afterCommit("),
-                twoTypes.generated("fx.DocsRuntime"));
+                twoTypes.generated(FxTypes.DOCS_RUNTIME));
     }
 
     /**
@@ -695,12 +708,12 @@ class TypedRecoveryRuntimeTest {
                 + "] the companion TicketsRuntime of fx.Tickets writes billing.Outages.Unavailable,"
                 + " but in its scope billing names the type fx.billing, not a package: rename that type or the package"
                 + " billing"), byKind.errors(), byKind.describe());
-        assertFalse(byKind.hasGenerated("fx.TicketsRuntime"), byKind.describe());
+        assertFalse(byKind.hasGenerated(FxTypes.TICKETS_RUNTIME), byKind.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG603
                 + "] the companion TicketsRuntime of fx.Tickets writes billing.Outages.DownException,"
                 + " but in its scope billing names the type fx.billing, not a package: rename that type or the package"
                 + " billing"), byType.errors(), byType.describe());
-        assertFalse(byType.hasGenerated("fx.TicketsRuntime"), byType.describe());
+        assertFalse(byType.hasGenerated(FxTypes.TICKETS_RUNTIME), byType.describe());
     }
 
     /**
@@ -710,8 +723,8 @@ class TypedRecoveryRuntimeTest {
     @Test
     void theVocabularyDocumentsHowARuleIsSelectedAndResolved() throws IOException {
         Compilation.Prepared prepared = Compilation.prepare(RecoveryFixtures.example());
-        String vocabulary = Files.readString(prepared.request().sourcesOutput().resolve("fx/TicketsGraph.java"),
-                StandardCharsets.UTF_8);
+        String vocabulary = Files.readString(Compilation.sourceFile(prepared.request().sourcesOutput(),
+                new TypeName("fx.TicketsGraph")), StandardCharsets.UTF_8);
 
         assertTrue(vocabulary.contains(RECOVERY_DOC + "    @io.github.graphmaquina.annotation.internal"
                 + ".GeneratedVocabulary(machine = fx.Tickets.class,"
@@ -721,13 +734,14 @@ class TypedRecoveryRuntimeTest {
     }
 
     /** The fixture with {@code publish} declared as given, a class {@code fx.billing}, and the package billing. */
-    private static Map<String, String> besideBilling(String publish) {
-        Map<String, String> sources = RecoveryFixtures.sources(publish);
-        sources.put("fx.Tickets", sources.get("fx.Tickets").replace("import io.github.graphmaquina.api.Outcome;\n",
+    private static Map<TypeName, String> besideBilling(String publish) {
+        Map<TypeName, String> sources = RecoveryFixtures.sources(publish);
+        sources.put(FxTypes.TICKETS, sources.get(FxTypes.TICKETS)
+                .replace("import io.github.graphmaquina.api.Outcome;\n",
                 "import io.github.graphmaquina.api.Outcome;\nimport billing.Outages;\n"));
-        sources.put("fx.billing",
+        sources.put(new TypeName("fx.billing"),
                 "package fx;\n/** Deliberate type shadowing the billing package. */ public final class billing { }\n");
-        sources.put("billing.Outages", """
+        sources.put(new TypeName("billing.Outages"), """
                 package billing;
                 import io.github.graphmaquina.api.FailureKind;
                 /** Failure declarations used to probe package shadowing. */ public final class Outages {
@@ -745,9 +759,9 @@ class TypedRecoveryRuntimeTest {
     }
 
     /** Compiles {@code sources} with the desk and a scenario whose {@code run()} has {@code body}; it must succeed. */
-    private static Compilation.Result compile(Map<String, String> sources, String body) {
-        sources.put("fx.Desk", DESK);
-        sources.put("fx.Scenario", SCENARIO.formatted(body));
+    private static Compilation.Result compile(Map<TypeName, String> sources, String body) {
+        sources.put(FxTypes.DESK, DESK);
+        sources.put(FxTypes.SCENARIO, SCENARIO.formatted(body));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result::describe);
         return result;
@@ -760,7 +774,7 @@ class TypedRecoveryRuntimeTest {
             thread.setDaemon(true);
             return thread;
         });
-        Future<Object> invocation = worker.submit(() -> result.load("fx.Scenario").getMethod("run").invoke(null));
+        Future<Object> invocation = worker.submit(() -> result.run(FxTypes.SCENARIO));
         try {
             return invocation.get(30, TimeUnit.SECONDS);
         } catch (ExecutionException failure) {

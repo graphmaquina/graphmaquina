@@ -1,5 +1,8 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocParts.REMOTE_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -8,6 +11,8 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.Role.PEER;
+import static io.github.graphmaquina.runtime.ThrownNames.withCause;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -21,14 +26,12 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.EligibilityCheckException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
-import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -129,8 +132,7 @@ class ForkJoinWaitTest {
         try {
             how = call.get().status().name();
         } catch (RuntimeException e) {
-            how = e.getClass().getSimpleName()
-                    + (e.getCause() == null ? "" : " caused by " + e.getCause().getClass().getSimpleName());
+            how = withCause(e);
         }
         return new End(how, (System.nanoTime() - start) / 1_000_000L);
     }
@@ -178,10 +180,8 @@ class ForkJoinWaitTest {
     private static StateMachine<Doc, DocStatus, DocTransition> machine(
             AsyncTransitionAction<Doc, DocStatus, DocTransition> submit, Optional<Duration> timeout,
             Duration asyncTimeout) {
-        TransitionBuilder<Doc, DocStatus, DocTransition> submitting = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
-                .transition(SUBMIT, DRAFT, REVIEW).asyncAction("Submit", submit);
+        TransitionBuilder<Doc, DocStatus, DocTransition> submitting = docStates()
+                .transition(SUBMIT, DRAFT, REVIEW).asyncAction(SUBMIT_ACTION, submit);
         if (timeout.isPresent()) {
             submitting = submitting.timeout(timeout.get());
         }
@@ -200,7 +200,7 @@ class ForkJoinWaitTest {
      */
     @Test
     void anIndependentRootQueuedOnTheWaitingWorkerRunsOnceTheWaitIsOver() throws Exception {
-        Doc b = new Doc("b", REVIEW);
+        Doc b = new Doc(1, REVIEW);
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         AtomicReference<CompletableFuture<End>> second = new AtomicReference<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(
@@ -210,7 +210,7 @@ class ForkJoinWaitTest {
                     return soon();
                 }, Optional.empty());
         self.set(machine);
-        Doc a = new Doc("a", DRAFT);
+        Doc a = new Doc(2, DRAFT);
         String first;
         try (OneFreeWorker pool = new OneFreeWorker()) {
             first = endOf(pool.run(() -> end(() -> machine.execute(a, SUBMIT))), 3_000);
@@ -235,7 +235,7 @@ class ForkJoinWaitTest {
                     task.set(CompletableFuture.runAsync(() -> hold(held), ForkJoinPool.commonPool()));
                     return late();
                 }, Optional.of(Duration.ofMillis(100)));
-        Doc a = new Doc("a", DRAFT);
+        Doc a = new Doc(2, DRAFT);
         String end;
         try (OneFreeWorker pool = new OneFreeWorker()) {
             try {
@@ -257,7 +257,7 @@ class ForkJoinWaitTest {
      */
     @Test
     void aContextUsedFromATaskQueuedOnTheWaitingWorkerIsRefused() throws Exception {
-        Doc peer = new Doc("peer", REVIEW);
+        Doc peer = PEER.doc(REVIEW);
         AtomicReference<CompletableFuture<String>> task = new AtomicReference<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -271,7 +271,7 @@ class ForkJoinWaitTest {
                     }, ForkJoinPool.commonPool()));
                     return soon();
                 }, Optional.empty());
-        Doc a = new Doc("a", DRAFT);
+        Doc a = new Doc(2, DRAFT);
         String end;
         try (OneFreeWorker pool = new OneFreeWorker()) {
             end = endOf(pool.run(() -> end(() -> machine.execute(a, SUBMIT))), 3_000);
@@ -291,7 +291,7 @@ class ForkJoinWaitTest {
      */
     @Test
     void aWaitingWorkerLetsItsPoolStartASpareWorker() throws Exception {
-        Doc a = new Doc("a", DRAFT);
+        Doc a = new Doc(2, DRAFT);
         String end;
         try (ForkJoinPool pool = new ForkJoinPool(1)) {
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(
@@ -310,7 +310,7 @@ class ForkJoinWaitTest {
      */
     @Test
     void anInterruptedWaitOnAPoolThatCannotStartASpareWorkerAborts() throws Exception {
-        Doc a = new Doc("a", DRAFT);
+        Doc a = new Doc(2, DRAFT);
         String end;
         try (ForkJoinPool pool = capped()) {
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(
@@ -333,7 +333,7 @@ class ForkJoinWaitTest {
      */
     @Test
     void aWaitThatThePoolRefusesToLetBlockAborts() throws Exception {
-        Doc a = new Doc("a", DRAFT);
+        Doc a = new Doc(2, DRAFT);
         String end;
         try (ForkJoinPool pool = capped()) {
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(
@@ -351,11 +351,11 @@ class ForkJoinWaitTest {
      */
     @Test
     void aCheckWhoseWaitThePoolRefusesToLetBlockFails() throws Exception {
-        Doc a = new Doc("a", DRAFT);
+        Doc a = new Doc(2, DRAFT);
         EligibilityCheckException error;
         try (ForkJoinPool pool = capped()) {
             StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(DocGraphs.docs(
-                    (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard("remote",
+                    (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(REMOTE_GUARD,
                             (GuardContext<Doc, DocStatus, DocTransition> ctx) -> new CompletableFuture<GuardResult>()
                                     .completeOnTimeout(GuardResult.pass(), 5, TimeUnit.SECONDS))))
                     .state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofSeconds(10)).build();
@@ -363,7 +363,7 @@ class ForkJoinWaitTest {
                     () -> machine.eligibility(a, SUBMIT)), pool).get(5, TimeUnit.SECONDS);
         }
         assertInstanceOf(RejectedExecutionException.class, error.getCause());
-        assertEquals(Optional.of(new GuardName("remote")), error.guard());
+        assertEquals(Optional.of(REMOTE_GUARD), error.guard());
         assertEquals(Optional.of(DRAFT), error.from());
         assertEquals(DRAFT, a.status());
     }
@@ -376,7 +376,7 @@ class ForkJoinWaitTest {
      */
     @Test
     void aSpentBudgetNeverAsksThePoolForASpareWorker() throws Exception {
-        Doc a = new Doc("a", DRAFT);
+        Doc a = new Doc(2, DRAFT);
         String end;
         try (ForkJoinPool pool = capped()) {
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(
@@ -404,7 +404,7 @@ class ForkJoinWaitTest {
             }
             return ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(owner);
         };
-        Doc a = new Doc("a", DRAFT);
+        Doc a = new Doc(2, DRAFT);
         String end;
         try (ForkJoinPool pool = new ForkJoinPool(1, slowSpares, null, false)) {
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(

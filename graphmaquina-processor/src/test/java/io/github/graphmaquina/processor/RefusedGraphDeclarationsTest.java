@@ -14,18 +14,19 @@ import org.junit.jupiter.api.Test;
 class RefusedGraphDeclarationsTest {
 
     /** What {@link Fixtures#DOCS_BODY} opens with, the operation that takes a draft to review. */
-    private static final String SUBMIT = "    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n";
+    private static final String SUBMIT = "    " + FacadeTexts.SUBMIT_EDGE + "\n";
 
     @Test
     void sg502AFacadeWithoutItsDefinition() {
-        assertErrors(Compilation.compileTyped(Fixtures.withDocs("", "")), "[" + DiagnosticCode.SG502
+        assertErrors(Compilation.compileTyped(Fixtures.withDocs(new FacadeHeader(""), new FacadeMembers(""))),
+                "[" + DiagnosticCode.SG502
                 + "] Docs declares no graph: apply the Definition generated for it, which is the vocabulary its own"
                 + " name, states and transitions belong to");
     }
 
     @Test
     void sg102AnEdgeTheFacadeAndAnOperationBothDeclare() {
-        assertErrors(header("@DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n"),
+        assertErrors(header(FacadeTexts.SUBMIT_EDGE + "\n"),
                 "[" + DiagnosticCode.SG102 + "] the transition SUBMIT leaves DRAFT twice");
     }
 
@@ -49,21 +50,22 @@ class RefusedGraphDeclarationsTest {
         Compilation.Result result = header("@DocsGraph.Transition(id = ARCHIVE, from = {}, to = ARCHIVED)\n");
 
         assertEquals(1, result.errors().size(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG507.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG507), result.describe());
     }
 
     /** The second method is no operation, so the edge it repeats is not counted as declared twice. */
     @Test
     void sg703AnIdentifierTwoOperationsExecuteFromOneState() {
-        assertErrors(Compilation.compileTyped(Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY + SUBMIT
-                + "    Outcome<Doc, DocStatus, DocTransition> resubmit(Doc doc);\n")),
+        assertErrors(Compilation.compileTyped(Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY.with(SUBMIT
+                + "    " + FacadeTexts.OUTCOME + " resubmit(Doc doc);\n"))),
                 "[" + DiagnosticCode.SG703 + "] the transition SUBMIT is already executed by submit: one identifier"
                         + " belongs to one operation");
     }
 
     /** The valid machine of {@link Fixtures} with {@code declarations} added to its header. */
     private static Compilation.Result header(String declarations) {
-        return Compilation.compileTyped(Fixtures.withDocs(Fixtures.DOCS_HEADER + declarations, Fixtures.DOCS_BODY));
+        return Compilation.compileTyped(Fixtures.withDocs(Fixtures.DOCS_HEADER.with(declarations),
+                Fixtures.DOCS_BODY));
     }
 
     private static void assertErrors(Compilation.Result result, String... errors) {

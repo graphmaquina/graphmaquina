@@ -2,6 +2,7 @@ package io.github.graphmaquina.codegen.source;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.name.MemberName;
 import org.junit.jupiter.api.Test;
 
@@ -10,10 +11,10 @@ class PropertyNamesTest {
 
     @Test
     void getterNamesPreserveJavaBeansAcronyms() {
-        assertEquals(new MemberName("status"), PropertyNames.fromGetter(new MemberName("getStatus")));
+        assertEquals(Fx.STATUS_PROPERTY, PropertyNames.fromGetter(new MemberName("getStatus")));
         assertEquals(new MemberName("ready"), PropertyNames.fromGetter(new MemberName("isReady")));
         assertEquals(new MemberName("URL"), PropertyNames.fromGetter(new MemberName("getURL")));
-        assertEquals(new MemberName("status"), PropertyNames.fromGetter(new MemberName("status")));
+        assertEquals(Fx.STATUS_PROPERTY, PropertyNames.fromGetter(Fx.STATUS_PROPERTY));
     }
 
     @Test

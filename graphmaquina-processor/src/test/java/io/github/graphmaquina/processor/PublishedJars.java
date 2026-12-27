@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -31,17 +32,25 @@ final class PublishedJars {
     /** Where a published jar, and a directory of classes, carries its export index. */
     static final String PUBLISHED = "META-INF/graphmaquina/exports.json";
 
+    /** What the name of a class file ends with. */
+    static final String CLASS_SUFFIX = ".class";
+    /** The jar of the producer of a test that packs one alone. */
+    static final Path PRODUCER = Path.of("producer.jar");
+
+    /** Where the processor leaves that index until the completion step publishes it. */
+    static final String PENDING = "META-INF/graphmaquina/pending-exports.json";
+
     /**
      * A producer compiled on its own, packaged with the index its completion step published after {@code index}
      * rewrote it.
      */
-    static Path publish(Map<String, String> sources, Path jar, UnaryOperator<String> index)
+    static Path publish(Map<TypeName, String> sources, Path jar, UnaryOperator<String> index)
             throws IOException {
         return publish(sources, List.of(), jar, index);
     }
 
     /** The same, for a producer compiled over {@code classpath}, as a module that depends on another jar is. */
-    static Path publish(Map<String, String> sources, List<Path> classpath, Path jar, UnaryOperator<String> index)
+    static Path publish(Map<TypeName, String> sources, List<Path> classpath, Path jar, UnaryOperator<String> index)
             throws IOException {
         Path classes = classes(sources, classpath);
         String published = Files.readString(classes.resolve(PUBLISHED), StandardCharsets.UTF_8);
@@ -65,7 +74,7 @@ final class PublishedJars {
     }
 
     /** The export index a compilation of {@code sources} publishes. */
-    static String publishedIndex(Map<String, String> sources) throws IOException {
+    static String publishedIndex(Map<TypeName, String> sources) throws IOException {
         return Files.readString(classes(sources, List.of()).resolve(PUBLISHED), StandardCharsets.UTF_8);
     }
 
@@ -74,7 +83,7 @@ final class PublishedJars {
      * carries the export index its completion step published, as a multi-project build hands a project dependency's
      * classes to the projects that depend on it.
      */
-    static Path classes(Map<String, String> sources, List<Path> classpath) {
+    static Path classes(Map<TypeName, String> sources, List<Path> classpath) {
         Compilation.Prepared prepared = Compilation.prepare(sources, classpath);
         Compilation.Result result = Compilation.compilePrepared(prepared);
         assertTrue(result.success(), result.describe());
@@ -89,18 +98,29 @@ final class PublishedJars {
     }
 
     /**
-     * Moves the class file {@code entry} out of the jar {@code jar} into a new jar at {@code into}, as a build that
-     * keeps that type in a module of its own packs it, and returns {@code into}.
+     * Moves the class file of {@code type}, a top-level type, out of the jar {@code jar} into a new jar at
+     * {@code into}, as a build that keeps that type in a module of its own packs it, and returns {@code into}.
      */
-    static Path moved(Path jar, String entry, Path into) throws IOException {
+    static Path moved(Path jar, TypeName type, Path into) throws IOException {
+        String entry = classFile(type);
         try (FileSystem source = FileSystems.newFileSystem(jar);
-                FileSystem target = FileSystems.newFileSystem(into, Map.of("create", "true"))) {
+                FileSystem target = created(into)) {
             Path moved = target.getPath(entry);
             Files.createDirectories(moved.getParent());
             Files.copy(source.getPath(entry), moved);
             Files.delete(source.getPath(entry));
         }
         return into;
+    }
+
+    /** The files of a new jar at {@code jar}, which is written when they are closed. */
+    static FileSystem created(Path jar) throws IOException {
+        return FileSystems.newFileSystem(jar, Map.of("create", "true"));
+    }
+
+    /** Where the class file of {@code type}, a top-level type, stands in a jar and in a class output. */
+    static String classFile(TypeName type) {
+        return type.value().replace('.', '/') + CLASS_SUFFIX;
     }
 
     /** Every file under {@code root}, in a stable order. */

@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -29,16 +30,6 @@ class RoundDeclarationOrderTest {
             }
             """;
 
-    private static final String SHELF = """
-            package fx;
-            import io.github.graphmaquina.annotation.StateGraphs;
-            import io.github.graphmaquina.api.Machines;
-            @StateGraphs
-            public interface Shelf extends Machines {
-                String label();
-            }
-            """;
-
     /**
      * Two machines and four sets of one round: {@code Pages} is refused, its companion name taken by a type, before
      * any set reserves a name, and {@code Library} reserves its companion's name before {@code _Library} claims it;
@@ -48,13 +39,14 @@ class RoundDeclarationOrderTest {
      */
     @Test
     void reservesAndBuildsTheFacadesThenTheSetsOfARoundInTheOrderOfTheirSources() throws IOException {
-        Map<String, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY,
+        Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY);
-        sources.put("fx.Pages", Fixtures.PAGES.replace("otherwise = \"a page is finished\"", "otherwise = \" \""));
-        sources.put("fx.Archive", ARCHIVE);
-        sources.put("fx._Library", Fixtures.LIBRARY.replace("interface Library ", "interface _Library "));
-        sources.put("fx.PagesRuntime", "package fx;\npublic final class PagesRuntime { }\n");
-        sources.put("fx.Shelf", SHELF);
+        sources.put(FxTypes.PAGES, Fixtures.PAGES_WITH_A_BLANK_REASON);
+        sources.put(new TypeName("fx.Archive"), ARCHIVE);
+        sources.put(FxTypes.UNDERSCORE_LIBRARY,
+                Fixtures.libraryNamed(FxTypes.UNDERSCORE_LIBRARY.simpleName(), Fixtures.LIBRARY));
+        sources.put(FxTypes.PAGES_RUNTIME, Fixtures.WRITTEN_PAGES_RUNTIME);
+        sources.put(FxTypes.SHELF, Fixtures.SHELF);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -67,14 +59,14 @@ class RoundDeclarationOrderTest {
                 "ERROR Shelf.java:6:12 [" + DiagnosticCode.SG510 + "] label must be a no-argument accessor returning"
                         + " a @GenerateGraphApi interface"),
                 result.located(), result.describe());
-        assertEquals(List.of("fx.ArchiveRuntime.java", "fx.DocsRuntime.java"), generated(result));
+        assertEquals(List.of(new TypeName("fx.ArchiveRuntime"), FxTypes.DOCS_RUNTIME), generated(result));
     }
 
-    /** The qualified names of the sources the processor wrote, sorted. */
-    private static List<String> generated(Compilation.Result result) throws IOException {
+    /** The types whose sources the processor wrote, sorted. */
+    private static List<TypeName> generated(Compilation.Result result) throws IOException {
         try (Stream<Path> walk = Files.walk(result.output())) {
             return walk.filter(Files::isRegularFile)
-                    .map((Path file) -> result.output().relativize(file).toString().replace('/', '.'))
+                    .map((Path file) -> FixtureSources.declaredAt(result.output().relativize(file)))
                     .sorted()
                     .toList();
         }

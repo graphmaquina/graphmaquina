@@ -1,5 +1,6 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -9,6 +10,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.UNREACHED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -18,10 +20,11 @@ import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.HookName;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -42,6 +45,9 @@ import org.junit.jupiter.api.Test;
  */
 class CloseFromOwnTaskTest {
 
+    /** What a task that an executor accepts returns. */
+    private static final String RUNS = "runs";
+
     private static final String REFUSAL = "close() was called from a task of the default executor of Doc/DocStatus,"
             + " which it would wait for forever: close the registry from another thread";
 
@@ -51,11 +57,9 @@ class CloseFromOwnTaskTest {
      */
     private static GraphDefinition<Doc, DocStatus, DocTransition> closingDocs(AtomicReference<MachineRegistry> registry,
                                                                              List<Throwable> refusals) {
-        return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action("CloseRegistry", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(new ActionName("CloseRegistry"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         try {
                             registry.get().close();
                         } catch (RuntimeException e) {
@@ -65,7 +69,8 @@ class CloseFromOwnTaskTest {
                     })
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED)
-                    .afterCommit("SubmitAnother", (Doc doc) -> registry.get().of(DOCS).execute(new Doc("another",
+                    .afterCommit(new HookName("SubmitAnother"),
+                            (Doc doc) -> registry.get().of(DOCS).execute(new Doc("another",
                             DRAFT), SUBMIT))
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -81,7 +86,7 @@ class CloseFromOwnTaskTest {
     /** Asserts that the default executor of {@code registry} still accepts and runs a task. */
     private static void assertOpen(MachineRegistry registry)
             throws InterruptedException, ExecutionException, TimeoutException {
-        assertEquals("runs", registry.of(DOCS).supplyAsync(() -> "runs").get(5, TimeUnit.SECONDS));
+        assertEquals(RUNS, registry.of(DOCS).supplyAsync(() -> RUNS).get(5, TimeUnit.SECONDS));
     }
 
     @Test
@@ -90,7 +95,7 @@ class CloseFromOwnTaskTest {
         List<Throwable> refusals = new CopyOnWriteArrayList<>();
         MachineRegistry registry = registry(closingDocs(holder, refusals));
         holder.set(registry);
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         assertInstanceOf(Outcome.Applied.class,
                 registry.of(DOCS).async().execute(doc, SUBMIT).get(5, TimeUnit.SECONDS));
         assertEquals(1, refusals.size());
@@ -107,7 +112,7 @@ class CloseFromOwnTaskTest {
         MachineRegistry registry = registry(closingDocs(holder, refusals));
         holder.set(registry);
         assertInstanceOf(Outcome.Applied.class,
-                registry.of(DOCS).async().execute(new Doc("1", DRAFT), DISCARD).get(5, TimeUnit.SECONDS));
+                registry.of(DOCS).async().execute(new Doc(1, DRAFT), DISCARD).get(5, TimeUnit.SECONDS));
         assertEquals(1, refusals.size());
         assertEquals(REFUSAL, assertInstanceOf(IllegalStateException.class, refusals.get(0)).getMessage());
         assertOpen(registry);
@@ -119,7 +124,7 @@ class CloseFromOwnTaskTest {
         MachineRegistry registry = registry(closingDocs(new AtomicReference<>(), new CopyOnWriteArrayList<>()));
         CompletableFuture<String> closing = registry.of(DOCS).supplyAsync(() -> {
             registry.close();
-            return "closed";
+            return UNREACHED;
         });
         ExecutionException error = assertThrows(ExecutionException.class, () -> closing.get(5, TimeUnit.SECONDS));
         assertEquals(REFUSAL, assertInstanceOf(IllegalStateException.class, error.getCause()).getMessage());
@@ -131,11 +136,9 @@ class CloseFromOwnTaskTest {
     @Test
     void aCloseFromADependentThatTheTaskRunsOnCompletingItsFutureIsRefused() throws Exception {
         CountDownLatch registered = new CountDownLatch(1);
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action("Wait", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(new ActionName("Wait"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         try {
                             assertTrue(registered.await(5, TimeUnit.SECONDS), "the dependent was not registered");
                         } catch (InterruptedException e) {
@@ -149,10 +152,10 @@ class CloseFromOwnTaskTest {
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
         MachineRegistry registry = registry(graph);
-        CompletableFuture<String> closing = registry.of(DOCS).async().execute(new Doc("1", DRAFT), SUBMIT)
+        CompletableFuture<String> closing = registry.of(DOCS).async().execute(new Doc(1, DRAFT), SUBMIT)
                 .thenApply((Outcome<Doc, DocStatus, DocTransition> outcome) -> {
                     registry.close();
-                    return "closed";
+                    return UNREACHED;
                 });
         registered.countDown();
         ExecutionException error = assertThrows(ExecutionException.class, () -> closing.get(5, TimeUnit.SECONDS));
@@ -171,9 +174,9 @@ class CloseFromOwnTaskTest {
         List<Throwable> refusals = new CopyOnWriteArrayList<>();
         MachineRegistry closedByItsOwnCall = registry(closingDocs(holder, refusals));
         holder.set(closedByItsOwnCall);
-        assertInstanceOf(Outcome.Applied.class, closedByItsOwnCall.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+        assertInstanceOf(Outcome.Applied.class, closedByItsOwnCall.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT));
         ExecutionException rejected = assertThrows(ExecutionException.class,
-                () -> closedByItsOwnCall.of(DOCS).supplyAsync(() -> "runs").get(5, TimeUnit.SECONDS));
+                () -> closedByItsOwnCall.of(DOCS).supplyAsync(() -> RUNS).get(5, TimeUnit.SECONDS));
         assertInstanceOf(RejectedExecutionException.class, rejected.getCause());
 
         AtomicReference<MachineRegistry> other = new AtomicReference<>();
@@ -181,9 +184,9 @@ class CloseFromOwnTaskTest {
         other.set(closedByAnother);
         MachineRegistry closing = registry(closingDocs(other, refusals));
         assertInstanceOf(Outcome.Applied.class,
-                closing.of(DOCS).async().execute(new Doc("2", DRAFT), SUBMIT).get(5, TimeUnit.SECONDS));
+                closing.of(DOCS).async().execute(new Doc(2, DRAFT), SUBMIT).get(5, TimeUnit.SECONDS));
         ExecutionException closed = assertThrows(ExecutionException.class,
-                () -> closedByAnother.of(DOCS).supplyAsync(() -> "runs").get(5, TimeUnit.SECONDS));
+                () -> closedByAnother.of(DOCS).supplyAsync(() -> RUNS).get(5, TimeUnit.SECONDS));
         assertInstanceOf(RejectedExecutionException.class, closed.getCause());
         assertEquals(List.of(), refusals);
         assertOpen(closing);

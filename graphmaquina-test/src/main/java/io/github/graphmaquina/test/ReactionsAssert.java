@@ -4,6 +4,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.Reaction;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.Wording.Wanted;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -27,7 +28,7 @@ import lombok.NonNull;
  */
 public final class ReactionsAssert {
 
-    private static final ViewContext ROOT = new ViewContext("reactions");
+    private static final ViewContext ROOT = ViewContext.root(ViewPart.REACTIONS);
 
     private final ViewContext context;
     private final List<Reaction> actual;
@@ -60,10 +61,10 @@ public final class ReactionsAssert {
      * The failure names the position that aborted and carries its cause as the actual value.
      */
     public ReactionsAssert hasNoAborted() {
-        List<Reaction> reactions = Checks.subject(context, FixedProperty.ABORTED_REACTION, Checks.NONE_TEXT, actual);
+        List<Reaction> reactions = Checks.subject(context, FixedProperty.ABORTED_REACTION, Wanted.NONE, actual);
         for (int index = 0; index < reactions.size(); index++) {
             if (reactions.get(index) instanceof Reaction.Aborted aborted) {
-                Checks.fail(context.at(index), FixedProperty.ABORTED_REACTION, Checks.NONE_TEXT, aborted.cause());
+                Checks.fail(context.at(index), FixedProperty.ABORTED_REACTION, Wanted.NONE, aborted.cause());
             }
         }
         return this;
@@ -77,7 +78,7 @@ public final class ReactionsAssert {
      * with the name of that view. An outcome shared by several reactions is descended into once.
      */
     public ReactionsAssert hasNoAbortedRecursively() {
-        List<Reaction> reactions = Checks.subject(context, FixedProperty.ABORTED_REACTION, Checks.NONE_TEXT, actual);
+        List<Reaction> reactions = Checks.subject(context, FixedProperty.ABORTED_REACTION, Wanted.NONE, actual);
         Set<Outcome<?, ?, ?>> visited =
                 Collections.newSetFromMap(new IdentityHashMap<Outcome<?, ?, ?>, Boolean>());
         Deque<Level> pending = new ArrayDeque<>();
@@ -89,7 +90,7 @@ public final class ReactionsAssert {
                 switch (level.reactions().get(index)) {
                     case null -> { }
                     case Reaction.Aborted aborted ->
-                            Checks.fail(path, FixedProperty.ABORTED_REACTION, Checks.NONE_TEXT, aborted.cause());
+                            Checks.fail(path, FixedProperty.ABORTED_REACTION, Wanted.NONE, aborted.cause());
                     case Reaction.Done done -> {
                         if (visited.add(done.outcome())) {
                             pending.addLast(new Level(nested(done),

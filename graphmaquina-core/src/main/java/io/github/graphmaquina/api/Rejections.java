@@ -23,7 +23,8 @@ final class Rejections {
             throw new IllegalArgumentException("a " + kind + " rejection carries no guard");
         }
         if (kind == RejectionKind.GUARD && guard.isEmpty()) {
-            throw new IllegalArgumentException("a GUARD rejection names the guard that rejected");
+            throw new IllegalArgumentException("a " + RejectionKind.GUARD
+                    + " rejection names the guard that rejected");
         }
     }
 }

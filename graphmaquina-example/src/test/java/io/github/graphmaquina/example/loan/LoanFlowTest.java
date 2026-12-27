@@ -30,7 +30,8 @@ import org.junit.jupiter.api.Test;
  */
 class LoanFlowTest {
 
-    private static final Instant DUE = Instant.parse("2026-12-01T00:00:00Z");
+    /** When every loan of these tests is due. */
+    static final Instant DUE = Instant.parse("2026-12-01T00:00:00Z");
 
     private final FakeReservations reservations = new FakeReservations();
     private LoanMachines machines = machinesAt(DUE.minusSeconds(3600));

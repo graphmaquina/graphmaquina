@@ -9,6 +9,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.SUBMIT_EDGE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -25,7 +26,9 @@ import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
+import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import java.util.List;
@@ -38,7 +41,6 @@ import org.junit.jupiter.api.Test;
  */
 class AutomaticDslTest {
 
-    private static final String WHERE = "DRAFT -SUBMIT-> REVIEW";
 
     private static final TransitionAction<Doc, DocStatus, DocTransition> SUCCEEDS =
             (TransitionContext<Doc, DocStatus, DocTransition> context) -> ActionOutcome.ok();
@@ -63,9 +65,9 @@ class AutomaticDslTest {
             UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> publish,
             List<DocTransition> order) {
         GraphBuilder<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived");
+                .statePolicy(DRAFT, DocReasons.DRAFT_SUBMITTED_OR_DISCARDED)
+                .statePolicy(REVIEW, DocReasons.REVIEW_PUBLISHED)
+                .statePolicy(PUBLISHED, DocReasons.PUBLICATION_ARCHIVED);
         graph = submit.apply(graph.transition(SUBMIT, DRAFT, REVIEW)).endTransition();
         graph = discard.apply(graph.transition(DISCARD, DRAFT, REVIEW)).endTransition();
         if (!order.isEmpty()) {
@@ -82,6 +84,12 @@ class AutomaticDslTest {
         return docs(submit, discard, AutomaticDslTest::plain, order);
     }
 
+    /** {@code edge} with an action, which succeeds. */
+    private static TransitionBuilder<Doc, DocStatus, DocTransition> withAction(
+            TransitionBuilder<Doc, DocStatus, DocTransition> edge) {
+        return edge.action(CallbackNames.SUBMIT, SUCCEEDS);
+    }
+
     private static TransitionBuilder<Doc, DocStatus, DocTransition> plain(
             TransitionBuilder<Doc, DocStatus, DocTransition> edge) {
         return edge;
@@ -95,7 +103,8 @@ class AutomaticDslTest {
     private static TransitionBuilder<Doc, DocStatus, DocTransition> guardedAutomatic(
             TransitionBuilder<Doc, DocStatus, DocTransition> edge) {
         return edge.automatic()
-                .guard("open", (GuardContext<Doc, DocStatus, DocTransition> context) -> GuardResult.pass());
+                .guard(CallbackNames.OPEN,
+                        (GuardContext<Doc, DocStatus, DocTransition> context) -> GuardResult.pass());
     }
 
     private static InvalidGraphException refused(
@@ -117,13 +126,13 @@ class AutomaticDslTest {
         InvalidGraphException error = refused(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.automatic().automatic());
         assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG507,
-                WHERE + " declares 2 automatic marks, but an edge has at most one")), error.problems());
+                SUBMIT_EDGE + " declares 2 automatic marks, but an edge has at most one")), error.problems());
     }
 
     @Test
     void onFailureAndContinueIsTheOnFailure() {
         TransitionSpec<Doc, DocStatus, DocTransition> submit = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> edge) -> edge.action("submit", SUCCEEDS)
+                (TransitionBuilder<Doc, DocStatus, DocTransition> edge) -> withAction(edge)
                         .onFailureAndContinue(DISCARD),
                 AutomaticDslTest::plain, AutomaticDslTest::automatic, List.of())
                 .findTransition(DRAFT, SUBMIT).orElseThrow();
@@ -134,16 +143,16 @@ class AutomaticDslTest {
     @Test
     void sg507OnFailureAndContinueCombinedWithOnFailure() {
         InvalidGraphException error = refused(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> edge) -> edge.action("submit", SUCCEEDS)
+                (TransitionBuilder<Doc, DocStatus, DocTransition> edge) -> withAction(edge)
                         .onFailure(DISCARD).onFailureAndContinue(DISCARD));
         assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG507,
-                WHERE + " declares 2 onFailure routes, but an edge has at most one")), error.problems());
+                SUBMIT_EDGE + " declares 2 onFailure routes, but an edge has at most one")), error.problems());
     }
 
     @Test
     void recoverAndContinueMarksTheRule() {
         TransitionSpec<Doc, DocStatus, DocTransition> submit = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> edge) -> edge.action("submit", SUCCEEDS)
+                (TransitionBuilder<Doc, DocStatus, DocTransition> edge) -> withAction(edge)
                         .recover(Declined.class, DISCARD)
                         .recoverAndContinue(Declined2.class, DISCARD)
                         .recoverAndContinue(Declined3.class, DISCARD, List.of(IllegalStateException.class)),
@@ -160,7 +169,7 @@ class AutomaticDslTest {
     @Test
     void recoverAndContinueWithOneThrowableTypeListsThatType() {
         TransitionSpec<Doc, DocStatus, DocTransition> submit = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> edge) -> edge.action("submit", SUCCEEDS)
+                (TransitionBuilder<Doc, DocStatus, DocTransition> edge) -> withAction(edge)
                         .recoverAndContinue(Declined.class, DISCARD, IllegalStateException.class),
                 AutomaticDslTest::plain, AutomaticDslTest::automatic, List.of())
                 .findTransition(DRAFT, SUBMIT).orElseThrow();

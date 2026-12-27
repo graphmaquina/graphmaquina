@@ -3,6 +3,7 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
+import static io.github.graphmaquina.runtime.Role.PEER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.api.GuardContext;
@@ -12,6 +13,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.GuardName;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.List;
@@ -44,28 +46,31 @@ class CheckRequestScopeCharacterizationTest {
     void everyClockReadOfAnEligibilityCheckKeepsItsRequest() {
         StringBuilder log = new StringBuilder();
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
-        Doc peer = new Doc("peer", DRAFT);
+        Doc peer = PEER.doc(DRAFT);
+        Doc refused = new Doc(3, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(DocGraphs.docs(
-                submit -> submit.guard("nested", (GuardContext<Doc, DocStatus, DocTransition> context) -> {
+                submit -> submit.guard(new GuardName("nested"),
+                        (GuardContext<Doc, DocStatus, DocTransition> context) -> {
                     log.append("submit:").append(context.now().getEpochSecond()).append(' ');
                     if (context.entity() != peer) {
                         self.get().eligibility(peer, DISCARD);
                     }
                     return GuardResult.pass();
                 }),
-                discard -> discard.guard("plain", (GuardContext<Doc, DocStatus, DocTransition> context) -> {
+                discard -> discard.guard(new GuardName("plain"),
+                        (GuardContext<Doc, DocStatus, DocTransition> context) -> {
                     log.append("discard:").append(context.now().getEpochSecond()).append(' ');
-                    return context.entity().id().equals("3") ? GuardResult.reject("not this one") : GuardResult.pass();
+                    return context.entity() == refused ? GuardResult.reject("not this one") : GuardResult.pass();
                 })))
                 .state(Doc::status, Doc::setStatus).clock(new CountingClock(log)).build();
         self.set(machine);
         machine.eligibility(peer, DISCARD);
         String own = drain(log);
-        machine.execute(new Doc("1", DRAFT), SUBMIT);
+        machine.execute(new Doc(1, DRAFT), SUBMIT);
         String fromCall = drain(log);
-        machine.eligibility(new Doc("2", DRAFT), SUBMIT);
+        machine.eligibility(new Doc(2, DRAFT), SUBMIT);
         String fromCheck = drain(log);
-        machine.chooseEligibility(new Doc("3", DRAFT), List.of(DISCARD, SUBMIT));
+        machine.chooseEligibility(refused, List.of(DISCARD, SUBMIT));
         String choice = drain(log);
         assertEquals("discard:clock1 1 ", own);
         assertEquals("submit:clock2 2 discard:2 ", fromCall);

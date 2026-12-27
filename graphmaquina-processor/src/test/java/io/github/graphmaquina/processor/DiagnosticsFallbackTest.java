@@ -25,34 +25,22 @@ import org.junit.jupiter.api.Test;
  */
 class DiagnosticsFallbackTest {
 
-    private static final String FORBIDDEN_RULE = """
-            @TicketsGraph.Transition(id = PUBLISH, from = READY, to = PUBLISHED,
-                action = TicketActionsRefs.Publish.class,
-                recoveries = @TicketsGraph.Recovery(kind = PublicationFailures.Unavailable.class,
-                    transition = SCHEDULE_RETRY, failsOn = RuntimeException.class))
-            Outcome<Ticket, TicketState, TicketChange> publish(Ticket ticket);
-            """;
-
     /** The wrapped environment starts the processor, which still reports SG302, now through Messager alone. */
     @Test
     void aWrappedEnvironmentStartsTheProcessorAndReportsThroughMessager() {
-        Compilation.Prepared prepared = Compilation.prepare(RecoveryFixtures.sources(FORBIDDEN_RULE));
-        Compilation.Result wrapped = Compilation.compilePrepared(prepared, List.of("-processor",
-                Wrapping.class.getName()));
-        Compilation.Result plain = Compilation.compileTyped(RecoveryFixtures.sources(FORBIDDEN_RULE));
+        Compilation.Prepared prepared = Compilation.prepare(RecoveryFixtures.sources(RecoveryFixtures.FORBIDDEN_RULE));
+        Compilation.Result wrapped = Compilation.compilePrepared(prepared,
+                Compilation.processors(Wrapping.class));
+        Compilation.Result plain = Compilation.compileTyped(RecoveryFixtures.sources(RecoveryFixtures.FORBIDDEN_RULE));
 
         assertFalse(wrapped.success(), wrapped.describe());
         assertEquals(plain.errors(), wrapped.errors(), wrapped.describe());
-        assertEquals(1, wrapped.countError(DiagnosticCode.SG302.name()), wrapped.describe());
-        String source = RecoveryFixtures.sources(FORBIDDEN_RULE).get("fx.Tickets");
-        String literal = "RuntimeException.class";
+        assertEquals(1, wrapped.countError(DiagnosticCode.SG302), wrapped.describe());
+        String source = RecoveryFixtures.sources(RecoveryFixtures.FORBIDDEN_RULE).get(FxTypes.TICKETS);
+        String literal = RecoveryFixtures.FORBIDDEN_TYPE;
         long start = source.indexOf(literal);
         for (Compilation.Result result : List.of(wrapped, plain)) {
-            Diagnostic<? extends JavaFileObject> diagnostic = result.diagnostics().stream()
-                    .filter((Diagnostic<? extends JavaFileObject> candidate) ->
-                            candidate.getKind() == Diagnostic.Kind.ERROR
-                            && candidate.getMessage(null).startsWith("[" + DiagnosticCode.SG302 + "]"))
-                    .findFirst().orElseThrow();
+            Diagnostic<? extends JavaFileObject> diagnostic = result.diagnostics(DiagnosticCode.SG302).get(0);
             assertEquals(start, diagnostic.getStartPosition(), result.describe());
             assertEquals(start + literal.length(), diagnostic.getEndPosition(), result.describe());
         }

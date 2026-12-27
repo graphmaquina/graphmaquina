@@ -4,7 +4,7 @@ import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.AsyncTransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.test.GraphAssertionError;
-import io.github.graphmaquina.test.ViewContext;
+import io.github.graphmaquina.test.internal.RootView;
 import io.github.graphmaquina.test.internal.Waits;
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -49,7 +49,7 @@ public final class ControlledAsyncAction<E, S extends Enum<S>, T extends Enum<T>
         implements AsyncTransitionAction<E, S, T>, AutoCloseable {
 
     private static final InvocationFailures FAILURES =
-            new InvocationFailures(new ViewContext("controlled async action"));
+            new InvocationFailures(RootView.CONTROLLED_ASYNC_ACTION.context());
 
     private final List<PendingInvocation<ActionCall<E, S, T>, ActionOutcome>> invocations = new ArrayList<>();
     // The handles published and not yet taken, and the flag below, are guarded by the monitor of invocations,

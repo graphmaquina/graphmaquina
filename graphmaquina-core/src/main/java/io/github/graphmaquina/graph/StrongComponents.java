@@ -123,7 +123,11 @@ public final class StrongComponents {
                 return witness.get();
             }
         }
-        throw new IllegalArgumentException("the component " + component + " holds no cycle");
+        throw new IllegalArgumentException(describe(component) + " holds no cycle");
+    }
+
+    private static String describe(Set<?> component) {
+        return "the component " + component;
     }
 
     /**
@@ -134,7 +138,7 @@ public final class StrongComponents {
         List<Member<N>> roots = new ArrayList<>();
         for (N node : component) {
             if (!graph.nodes().contains(node)) {
-                throw new IllegalArgumentException("the component " + component + " holds a node outside the graph");
+                throw new IllegalArgumentException(describe(component) + " holds a node outside the graph");
             }
             members.add(node);
             roots.add(new Member<>(graph.declarationIndex(node), graph.declaredNode(node)));

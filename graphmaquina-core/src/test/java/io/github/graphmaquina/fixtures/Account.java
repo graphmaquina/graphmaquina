@@ -15,8 +15,9 @@ public final class Account {
     private boolean addressComplete;
     private boolean premium;
 
-    public Account(String id, AccountStatus status) {
-        this.id = id;
+    /** Identified by its number, which the id writes after {@code a}. */
+    public Account(int number, AccountStatus status) {
+        this.id = "a" + number;
         this.status = status;
     }
 

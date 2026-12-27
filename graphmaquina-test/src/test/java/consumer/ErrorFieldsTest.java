@@ -146,7 +146,7 @@ class ErrorFieldsTest {
         assertPrints("path[2]", new CheckedProperty.PathStep(2));
         assertPrints("value of " + key, new CheckedProperty.FlowValue(key));
         assertPrints("exit DONE", new CheckedProperty.Exit(State.DONE));
-        assertPrints("recovery continues for " + Declined.class.getName(),
+        assertPrints(Reported.RECOVERY_CONTINUES_FOR + Declined.class.getName(),
                 new CheckedProperty.RecoveryContinues(Declined.class));
         assertPrints("scripted response for call 4", new CheckedProperty.ScriptedResponse(4));
         assertNotEquals(new CheckedProperty.IndexPresent(1), new CheckedProperty.IndexPresent(2));
@@ -160,8 +160,8 @@ class ErrorFieldsTest {
                 () -> OutcomeAssert.assertThat(outcome).isApplied().movedTo(State.DONE));
         assertEquals(FixedProperty.MOVED_TO, error.property());
         assertNotEquals(FixedProperty.TARGET, error.property());
-        assertEquals(new ViewContext("applied outcome"), error.context());
-        assertNotEquals(new ViewContext("outcome"), error.context());
+        assertEquals(new ViewContext(Context.APPLIED_OUTCOME.text()), error.context());
+        assertNotEquals(new ViewContext(Context.OUTCOME.text()), error.context());
     }
 
     /** A helper names a property of its own by its label, whatever the type prints, and gives the view any name. */
@@ -174,9 +174,9 @@ class ErrorFieldsTest {
 
     @Test
     void aFailureNeedsAContextAndAProperty() {
-        assertEquals("context is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_CONTEXT.message(), assertThrows(NullPointerException.class,
                 () -> new GraphAssertionError(null, FixedProperty.SIZE, 1, 2)).getMessage());
-        assertEquals("property is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_PROPERTY.message(), assertThrows(NullPointerException.class,
                 () -> new GraphAssertionError(new ViewContext("list"), null, 1, 2)).getMessage());
         assertThrows(NullPointerException.class, () -> new ViewContext(null));
     }

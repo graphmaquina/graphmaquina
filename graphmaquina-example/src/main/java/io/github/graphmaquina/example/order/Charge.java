@@ -8,7 +8,7 @@ import lombok.NonNull;
  */
 public record Charge(boolean declined, @NonNull String codeText) {
 
-    public static Charge accepted() { return new Charge(false, "OK"); }
+    public static Charge accepted() { return new Charge(false, "accepted"); }
 
     public static Charge declined(String codeText) { return new Charge(true, codeText); }
 }

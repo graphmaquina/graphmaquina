@@ -24,7 +24,9 @@ import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
+import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import java.util.List;
@@ -36,6 +38,13 @@ import org.junit.jupiter.api.Test;
  * problem the build reports. The rule about sub-machines (SG807) is in {@link AutomaticSubmachineValidationTest}.
  */
 class AutomaticValidationTest {
+
+    private static final String ORDER_NAMES_RETOUCH =
+            "the automaticOrder of DRAFT names RETOUCH, which is not an automatic transition from DRAFT";
+    private static final String ORDER_LEAVES_OUT_DISCARD = "the automaticOrder of DRAFT does not name DISCARD";
+    private static final String ORDER_OF_LESS_THAN_TWO =
+            "state DRAFT declares an automaticOrder but has fewer than two automatic transitions";
+    private static final String DRAFT_REVIEW_CYCLE = "the automatic transitions form a cycle: [DRAFT, REVIEW, DRAFT]";
 
     /** A failure kind of this test's own. */
     record Declined() implements FailureKind { }
@@ -49,9 +58,9 @@ class AutomaticValidationTest {
     /** DRAFT is initial, ARCHIVED terminal, and the three other states reject by policy. */
     private static GraphBuilder<Doc, DocStatus, DocTransition> docs() {
         return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded")
-                .statePolicy(REVIEW, "a review is published or sent back")
-                .statePolicy(PUBLISHED, "a publication is archived");
+                .statePolicy(DRAFT, DocReasons.DRAFT_SUBMITTED_OR_DISCARDED)
+                .statePolicy(REVIEW, DocReasons.REVIEW_PUBLISHED_OR_SENT_BACK)
+                .statePolicy(PUBLISHED, DocReasons.PUBLICATION_ARCHIVED);
     }
 
     /**
@@ -84,8 +93,7 @@ class AutomaticValidationTest {
 
     @Test
     void sg108OrderNamesAManualTransition() {
-        assertEquals(only(DiagnosticCode.SG108,
-                "the automaticOrder of DRAFT names RETOUCH, which is not an automatic transition from DRAFT"),
+        assertEquals(only(DiagnosticCode.SG108, ORDER_NAMES_RETOUCH),
                 problems(twoAutomaticFromDraft().automaticOrder(DRAFT, List.of(SUBMIT, RETOUCH, DISCARD))));
     }
 
@@ -98,7 +106,7 @@ class AutomaticValidationTest {
 
     @Test
     void sg108OrderLeavesOutAnAutomaticTransition() {
-        assertEquals(only(DiagnosticCode.SG108, "the automaticOrder of DRAFT does not name DISCARD"),
+        assertEquals(only(DiagnosticCode.SG108, ORDER_LEAVES_OUT_DISCARD),
                 problems(twoAutomaticFromDraft().automaticOrder(DRAFT, List.of(SUBMIT))));
     }
 
@@ -115,18 +123,14 @@ class AutomaticValidationTest {
     @Test
     void sg108OneOrderReportsEachWayItBreaksTheRule() {
         assertEquals(List.of(
-                new InvalidGraphException.Problem(DiagnosticCode.SG108,
-                        "the automaticOrder of DRAFT names RETOUCH, which is not an automatic transition from DRAFT"),
-                new InvalidGraphException.Problem(DiagnosticCode.SG108,
-                        "the automaticOrder of DRAFT does not name DISCARD"),
+                new InvalidGraphException.Problem(DiagnosticCode.SG108, ORDER_NAMES_RETOUCH),
+                new InvalidGraphException.Problem(DiagnosticCode.SG108, ORDER_LEAVES_OUT_DISCARD),
                 new InvalidGraphException.Problem(DiagnosticCode.SG108,
                         "the automaticOrder of DRAFT names SUBMIT twice")),
                 problems(twoAutomaticFromDraft().automaticOrder(DRAFT, List.of(SUBMIT, RETOUCH, SUBMIT))));
         assertEquals(List.of(
-                new InvalidGraphException.Problem(DiagnosticCode.SG108,
-                        "the automaticOrder of DRAFT names RETOUCH, which is not an automatic transition from DRAFT"),
-                new InvalidGraphException.Problem(DiagnosticCode.SG108,
-                        "the automaticOrder of DRAFT does not name DISCARD")),
+                new InvalidGraphException.Problem(DiagnosticCode.SG108, ORDER_NAMES_RETOUCH),
+                new InvalidGraphException.Problem(DiagnosticCode.SG108, ORDER_LEAVES_OUT_DISCARD)),
                 problems(twoAutomaticFromDraft().automaticOrder(DRAFT, List.of(SUBMIT, RETOUCH))));
     }
 
@@ -138,8 +142,7 @@ class AutomaticValidationTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .automaticOrder(DRAFT, List.of(SUBMIT));
-        assertEquals(only(DiagnosticCode.SG108,
-                "state DRAFT declares an automaticOrder but has fewer than two automatic transitions"),
+        assertEquals(only(DiagnosticCode.SG108, ORDER_OF_LESS_THAN_TWO),
                 problems(graph));
     }
 
@@ -151,8 +154,7 @@ class AutomaticValidationTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .automaticOrder(DRAFT, List.of(SUBMIT, DISCARD));
-        assertEquals(only(DiagnosticCode.SG108,
-                "state DRAFT declares an automaticOrder but has fewer than two automatic transitions"),
+        assertEquals(only(DiagnosticCode.SG108, ORDER_OF_LESS_THAN_TWO),
                 problems(graph));
     }
 
@@ -165,8 +167,7 @@ class AutomaticValidationTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .automaticOrder(DRAFT, List.of(DISCARD));
-        assertEquals(only(DiagnosticCode.SG108,
-                "state DRAFT declares an automaticOrder but has fewer than two automatic transitions"),
+        assertEquals(only(DiagnosticCode.SG108, ORDER_OF_LESS_THAN_TWO),
                 problems(graph));
     }
 
@@ -195,7 +196,8 @@ class AutomaticValidationTest {
     private static GraphBuilder<Doc, DocStatus, DocTransition> oneGuardedOneNot(List<DocTransition> order) {
         return docs()
                 .transition(SUBMIT, DRAFT, REVIEW).automatic().endTransition()
-                .transition(DISCARD, DRAFT, ARCHIVED).automatic().guard("open", OPEN).endTransition()
+                .transition(DISCARD, DRAFT, ARCHIVED).automatic().guard(CallbackNames.OPEN, OPEN)
+                        .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .automaticOrder(DRAFT, order);
@@ -246,7 +248,7 @@ class AutomaticValidationTest {
                 .transition(SEND_BACK, REVIEW, DRAFT).automatic().endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition();
-        assertEquals(only(DiagnosticCode.SG206, "the automatic transitions form a cycle: [DRAFT, REVIEW, DRAFT]"),
+        assertEquals(only(DiagnosticCode.SG206, DRAFT_REVIEW_CYCLE),
                 problems(graph));
     }
 
@@ -256,7 +258,7 @@ class AutomaticValidationTest {
      */
     private static GraphBuilder<Doc, DocStatus, DocTransition> routeBackToDraft() {
         return docs().allowsCycle(DRAFT).terminal(PUBLISHED)
-                .transition(SUBMIT, DRAFT, ARCHIVED).automatic().action("submit", SUCCEEDS)
+                .transition(SUBMIT, DRAFT, ARCHIVED).automatic().action(CallbackNames.SUBMIT, SUCCEEDS)
                         .recoverAndContinue(Declined.class, DISCARD).endTransition()
                 .transition(DISCARD, DRAFT, REVIEW).endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT).automatic().endTransition()
@@ -265,26 +267,26 @@ class AutomaticValidationTest {
 
     @Test
     void sg206CycleClosedByAContinuingRoute() {
-        assertEquals(only(DiagnosticCode.SG206, "the automatic transitions form a cycle: [DRAFT, REVIEW, DRAFT]"),
+        assertEquals(only(DiagnosticCode.SG206, DRAFT_REVIEW_CYCLE),
                 problems(routeBackToDraft()));
     }
 
     @Test
     void sg206CycleClosedByAContinuingOnFailure() {
         GraphBuilder<Doc, DocStatus, DocTransition> graph = docs().allowsCycle(DRAFT).terminal(PUBLISHED)
-                .transition(SUBMIT, DRAFT, ARCHIVED).automatic().action("submit", SUCCEEDS)
+                .transition(SUBMIT, DRAFT, ARCHIVED).automatic().action(CallbackNames.SUBMIT, SUCCEEDS)
                         .onFailureAndContinue(DISCARD).endTransition()
                 .transition(DISCARD, DRAFT, REVIEW).endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT).automatic().endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition();
-        assertEquals(only(DiagnosticCode.SG206, "the automatic transitions form a cycle: [DRAFT, REVIEW, DRAFT]"),
+        assertEquals(only(DiagnosticCode.SG206, DRAFT_REVIEW_CYCLE),
                 problems(graph));
     }
 
     @Test
     void aRouteThatDoesNotContinueClosesNoAutomaticCycle() {
         GraphBuilder<Doc, DocStatus, DocTransition> graph = docs().allowsCycle(DRAFT).terminal(PUBLISHED)
-                .transition(SUBMIT, DRAFT, ARCHIVED).automatic().action("submit", SUCCEEDS)
+                .transition(SUBMIT, DRAFT, ARCHIVED).automatic().action(CallbackNames.SUBMIT, SUCCEEDS)
                         .recover(Declined.class, DISCARD).endTransition()
                 .transition(DISCARD, DRAFT, REVIEW).endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT).automatic().endTransition()
@@ -312,7 +314,7 @@ class AutomaticValidationTest {
     @Test
     void sg305ContinuingRuleIntoAStateWithoutAutomatic() {
         GraphBuilder<Doc, DocStatus, DocTransition> graph = docs()
-                .transition(SUBMIT, DRAFT, REVIEW).action("submit", SUCCEEDS)
+                .transition(SUBMIT, DRAFT, REVIEW).action(CallbackNames.SUBMIT, SUCCEEDS)
                         .recoverAndContinue(Declined.class, DISCARD).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -324,7 +326,7 @@ class AutomaticValidationTest {
     @Test
     void sg305ContinuingOnFailureIntoAStateWithoutAutomatic() {
         GraphBuilder<Doc, DocStatus, DocTransition> graph = docs()
-                .transition(SUBMIT, DRAFT, REVIEW).action("submit", SUCCEEDS)
+                .transition(SUBMIT, DRAFT, REVIEW).action(CallbackNames.SUBMIT, SUCCEEDS)
                         .onFailureAndContinue(DISCARD).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -336,7 +338,7 @@ class AutomaticValidationTest {
     @Test
     void aContinuingRouteIntoAnAutomaticStateIsFine() {
         GraphBuilder<Doc, DocStatus, DocTransition> graph = docs()
-                .transition(SUBMIT, DRAFT, REVIEW).action("submit", SUCCEEDS)
+                .transition(SUBMIT, DRAFT, REVIEW).action(CallbackNames.SUBMIT, SUCCEEDS)
                         .recoverAndContinue(Declined.class, DISCARD).endTransition()
                 .transition(DISCARD, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).automatic().endTransition()
@@ -347,7 +349,7 @@ class AutomaticValidationTest {
     @Test
     void aRouteThatDoesNotContinueNeedsNoAutomaticEdgeAtItsDestination() {
         GraphBuilder<Doc, DocStatus, DocTransition> graph = docs()
-                .transition(SUBMIT, DRAFT, REVIEW).action("submit", SUCCEEDS)
+                .transition(SUBMIT, DRAFT, REVIEW).action(CallbackNames.SUBMIT, SUCCEEDS)
                         .recover(Declined.class, DISCARD).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()

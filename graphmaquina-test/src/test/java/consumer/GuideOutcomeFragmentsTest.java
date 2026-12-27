@@ -1,22 +1,15 @@
 package consumer;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
-import javax.tools.Diagnostic;
-import javax.tools.DiagnosticCollector;
-import javax.tools.JavaCompiler;
-import javax.tools.JavaFileObject;
-import javax.tools.StandardJavaFileManager;
-import javax.tools.ToolProvider;
+import java.util.Locale;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -41,6 +34,20 @@ import org.junit.jupiter.api.io.TempDir;
  * system properties that {@code publishedArtifactTest} sets.
  */
 class GuideOutcomeFragmentsTest {
+
+    /** The fragments that one test compiles, with the page they come from and the public class that holds them. */
+    @RequiredArgsConstructor
+    private enum Fragments {
+
+        OUTCOME(GuidePage.OUTCOMES, new ClassName("GuideFragments")),
+        RECOVERY(GuidePage.ACTIONS_AND_FAILURES, new ClassName("GuideRecoveryFragments")),
+        COMPOSITION(GuidePage.COMPOSITION, new ClassName("GuideCompositionFragments")),
+        FLOW(GuidePage.CALL_FLOW, new ClassName("GuideFlowFragments")),
+        ELIGIBILITY(GuidePage.ELIGIBILITY, new ClassName("GuideEligibilityFragments"));
+
+        private final GuidePage page;
+        private final ClassName mainClass;
+    }
 
     private static final String SECTION_HEADING = "# Handle transition outcomes";
     private static final String RECOVERY_HEADING = "## Recover by failure kind and exception type";
@@ -117,6 +124,7 @@ class GuideOutcomeFragmentsTest {
             import io.github.graphmaquina.api.TransitionContext;
             import io.github.graphmaquina.dsl.StateGraph;
             import io.github.graphmaquina.dsl.TransitionBuilder;
+            import io.github.graphmaquina.name.ActionName;
             import io.github.graphmaquina.symbol.ActionSymbol;
             import io.github.graphmaquina.symbol.GuardSymbol;
             import io.github.graphmaquina.symbol.HookSymbol;
@@ -277,6 +285,7 @@ class GuideOutcomeFragmentsTest {
 
                 /** Payment facade stand-in. */
                 interface Payments extends Machine<Payment, PaymentStatus, PaymentTransition> {
+                    String AUTHORIZING_REASON = "an authorization is captured, declined or voided";
                     Outcome<Payment, PaymentStatus, PaymentTransition> capture(Payment payment);
                 }
                 /** The port the asynchronous exit asks for a room. */
@@ -567,8 +576,7 @@ class GuideOutcomeFragmentsTest {
 
     @Test
     void everyOutcomeFragmentOfTheGuideCompilesAgainstThePublishedCore(@TempDir Path workDir) throws IOException {
-        List<String> guide = page("outcomes.md");
-        Path coreJar = publishedCoreJar();
+        List<String> guide = Fragments.OUTCOME.page.lines();
 
         assertJavaBlockCount(guide, SECTION_HEADING, 5);
 
@@ -585,21 +593,19 @@ class GuideOutcomeFragmentsTest {
         source.append(blockAfter(guide, SECTION_HEADING, 5)).append('\n');
         source.append("    // --- the async completion callback block, wrapped in a method\n").append(STUBS);
         source.append("    static void handle(StubTickets tickets, Ticket ticket) {\n");
-        source.append(blockStarting(page("async.md"), FUTURE_PREFIX)).append("    }\n\n");
+        source.append(blockStarting(GuidePage.ASYNC.lines(), FUTURE_PREFIX)).append("    }\n\n");
         source.append("    // --- the observer example, wrapped in a method\n");
         source.append("    static void observeTheSet() {\n");
-        source.append(blockStarting(page("commit-and-persistence.md"), OBSERVER_PREFIX)).append("    }\n}\n");
+        source.append(blockStarting(GuidePage.COMMIT_AND_PERSISTENCE.lines(), OBSERVER_PREFIX))
+                .append("    }\n}\n");
 
-        List<String> diagnostics = compile(workDir, "GuideFragments", source.toString(), coreJar);
-        assertTrue(diagnostics.isEmpty(), "the guide's outcome fragments must compile against the published core:\n"
-                + String.join("\n", diagnostics) + "\n--- generated GuideFragments.java ---\n" + source);
+        assertCompile(workDir, Fragments.OUTCOME, source);
     }
 
     /** Compiles the recovery section's five Java blocks against the staged core jar. */
     @Test
     void everyRecoveryFragmentOfTheGuideCompilesAgainstThePublishedCore(@TempDir Path workDir) throws IOException {
-        List<String> guide = page("actions-and-failures.md");
-        Path coreJar = publishedCoreJar();
+        List<String> guide = Fragments.RECOVERY.page.lines();
 
         assertJavaBlockCount(guide, RECOVERY_HEADING, 5);
 
@@ -622,16 +628,13 @@ class GuideOutcomeFragmentsTest {
         source.append("            Publication publication) {\n");
         source.append(blockAfter(guide, RECOVERY_HEADING, 5)).append("    }\n}\n");
 
-        List<String> diagnostics = compile(workDir, "GuideRecoveryFragments", source.toString(), coreJar);
-        assertTrue(diagnostics.isEmpty(), "the guide's recovery fragments must compile against the published core:\n"
-                + String.join("\n", diagnostics) + "\n--- generated GuideRecoveryFragments.java ---\n" + source);
+        assertCompile(workDir, Fragments.RECOVERY, source);
     }
 
     /** Compiles the composition section's eight Java blocks against the staged core jar. */
     @Test
     void everyCompositionFragmentOfTheGuideCompilesAgainstThePublishedCore(@TempDir Path workDir) throws IOException {
-        List<String> guide = page("composition.md");
-        Path coreJar = publishedCoreJar();
+        List<String> guide = Fragments.COMPOSITION.page.lines();
 
         assertJavaBlockCount(guide, COMPOSITION_HEADING, 8);
 
@@ -656,9 +659,7 @@ class GuideOutcomeFragmentsTest {
         source.append(blockAfter(guide, COMPOSITION_HEADING, 5)).append("    }\n\n");
         appendSecondParentAndSameEntityBlocks(source, guide);
 
-        List<String> diagnostics = compile(workDir, "GuideCompositionFragments", source.toString(), coreJar);
-        assertTrue(diagnostics.isEmpty(), "the guide's composition fragments must compile against the published core:\n"
-                + String.join("\n", diagnostics) + "\n--- generated GuideCompositionFragments.java ---\n" + source);
+        assertCompile(workDir, Fragments.COMPOSITION, source);
     }
 
     /** Appends the composition section's blocks 6 to 8 and closes the generated class. */
@@ -677,8 +678,7 @@ class GuideOutcomeFragmentsTest {
     /** Compiles the flow section's seven Java blocks against the staged core jar. */
     @Test
     void everyFlowFragmentOfTheGuideCompilesAgainstThePublishedCore(@TempDir Path workDir) throws IOException {
-        List<String> guide = page("call-flow.md");
-        Path coreJar = publishedCoreJar();
+        List<String> guide = Fragments.FLOW.page.lines();
 
         assertJavaBlockCount(guide, FLOW_HEADING, 7);
 
@@ -706,9 +706,7 @@ class GuideOutcomeFragmentsTest {
         source.append("    static final class Timeline {\n");
         source.append(blockAfter(guide, FLOW_HEADING, 7)).append("    }\n}\n");
 
-        List<String> diagnostics = compile(workDir, "GuideFlowFragments", source.toString(), coreJar);
-        assertTrue(diagnostics.isEmpty(), "the guide's flow fragments must compile against the published core:\n"
-                + String.join("\n", diagnostics) + "\n--- generated GuideFlowFragments.java ---\n" + source);
+        assertCompile(workDir, Fragments.FLOW, source);
     }
 
     /**
@@ -720,10 +718,9 @@ class GuideOutcomeFragmentsTest {
     @Test
     void everyEligibilityFragmentOfTheGuideCompilesAgainstThePublishedCore(@TempDir Path workDir)
             throws IOException {
-        List<String> guide = page("eligibility.md");
-        Path coreJar = publishedCoreJar();
+        List<String> guide = Fragments.ELIGIBILITY.page.lines();
 
-        assertEquals(ELIGIBILITY_BLOCKS, MarkdownPage.allBlocks(guide, "java").size(), "the eligibility page's"
+        assertEquals(ELIGIBILITY_BLOCKS, MarkdownPage.allBlocks(guide, Language.JAVA).size(), "the eligibility page's"
                 + " Java blocks are the ones this test and GuideCopiesTest read: update both to match the page");
         assertJavaBlockCount(guide, ELIGIBILITY_DSL_HEADING, 1);
         assertJavaBlockCount(guide, ELIGIBILITY_ANSWER_HEADING, 1);
@@ -741,10 +738,7 @@ class GuideOutcomeFragmentsTest {
         source.append("            Order order) {\n");
         source.append(blockAfter(guide, ELIGIBILITY_ASYNC_HEADING, 1)).append("    }\n}\n");
 
-        List<String> diagnostics = compile(workDir, "GuideEligibilityFragments", source.toString(), coreJar);
-        assertTrue(diagnostics.isEmpty(), "the guide's eligibility fragments must compile against the published"
-                + " core:\n" + String.join("\n", diagnostics) + "\n--- generated GuideEligibilityFragments.java ---\n"
-                + source);
+        assertCompile(workDir, Fragments.ELIGIBILITY, source);
     }
 
     /**
@@ -752,9 +746,7 @@ class GuideOutcomeFragmentsTest {
      * level or higher. Headings are matched outside code fences only.
      */
     private static void assertJavaBlockCount(List<String> guide, String heading, int expected) {
-        int count = javaBlocksAfter(guide, heading).size();
-        assertEquals(expected, count, "the guide's section '" + heading + "' has " + count
-                + " java blocks; this test covers exactly " + expected + ": update the test to match the section");
+        MarkdownPage.assertJavaBlocks(guide, heading, expected, MarkdownPage.Title.GUIDE);
     }
 
     /**
@@ -762,29 +754,12 @@ class GuideOutcomeFragmentsTest {
      * Headings are matched outside code fences only. Fails when the block is missing or blank.
      */
     private static String blockAfter(List<String> guide, String heading, int n) {
-        List<MarkdownPage.Block> blocks = javaBlocksAfter(guide, heading);
-        String block = n <= blocks.size() ? blocks.get(n - 1).content() : "";
-        assertFalse(block.isBlank(), "no non-blank java block number " + n + " after the heading '"
-                + heading + "' of the guide");
-        return block;
-    }
-
-    /**
-     * Returns the java blocks after {@code heading} and before the next heading of its level or higher. Headings
-     * are matched outside code fences only.
-     */
-    private static List<MarkdownPage.Block> javaBlocksAfter(List<String> guide, String heading) {
-        return MarkdownPage.sectionBlocks(guide, heading, "java");
-    }
-
-    /** Reads the guide's page {@code name} from the directory the {@code docsPath} property names. */
-    private static List<String> page(String name) throws IOException {
-        return MarkdownPage.read(Path.of(property("docsPath")), name);
+        return MarkdownPage.javaBlock(guide, heading, n, MarkdownPage.Title.GUIDE);
     }
 
     /** Returns the first java block whose first line starts with the prefix. Fails when there is none. */
     private static String blockStarting(List<String> guide, String prefix) {
-        String block = MarkdownPage.allBlocks(guide, "java").stream()
+        String block = MarkdownPage.allBlocks(guide, Language.JAVA).stream()
                 .map(MarkdownPage.Block::content)
                 .filter((String content) -> content.startsWith(prefix))
                 .findFirst().orElse("");
@@ -792,42 +767,18 @@ class GuideOutcomeFragmentsTest {
         return block;
     }
 
-    private static List<String> compile(Path workDir, String className, String content, Path coreJar)
-            throws IOException {
-        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-        assertNotNull(compiler, "this test needs a JDK compiler, not a JRE");
-        Path source = Files.writeString(workDir.resolve(className + ".java"), content);
-        Path classes = Files.createDirectories(workDir.resolve("classes"));
-        DiagnosticCollector<JavaFileObject> collector = new DiagnosticCollector<>();
-        try (StandardJavaFileManager manager = compiler.getStandardFileManager(collector, null, UTF_8)) {
-            Iterable<? extends JavaFileObject> units = manager.getJavaFileObjectsFromPaths(List.of(source));
-            List<String> options = List.of("--release", "21", "-proc:none", "-Xlint:all,-serial", "-Werror",
-                    "-classpath", coreJar.toString(), "-d", classes.toString());
-            boolean succeeded = compiler.getTask(null, manager, collector, options, null, units).call();
-            List<String> reported = new ArrayList<>();
-            for (Diagnostic<? extends JavaFileObject> diagnostic : collector.getDiagnostics()) {
-                reported.add(diagnostic.getKind() + " at line " + diagnostic.getLineNumber() + ": "
-                        + diagnostic.getMessage(null));
-            }
-            if (reported.isEmpty() && !succeeded) {
-                reported.add("javac produced no classes and no diagnostic");
-            }
-            return reported;
-        }
+    /** Fails unless {@code source}, which holds {@code fragments}, compiles against the published core alone. */
+    private static void assertCompile(Path workDir, Fragments fragments, StringBuilder source) throws IOException {
+        List<String> diagnostics = Javac.compile(fragments.mainClass.write(workDir, source), publishedCore()).report();
+        assertTrue(diagnostics.isEmpty(), "the guide's " + fragments.name().toLowerCase(Locale.ROOT)
+                + " fragments must compile against the published core:\n" + String.join("\n", diagnostics)
+                + "\n--- generated " + fragments.mainClass.sourceFile() + " ---\n" + source);
     }
 
     /** Resolves the staged core jar shared by every fragment compilation. */
-    private static Path publishedCoreJar() {
-        String version = property("artifactVersion");
-        Path coreJar = Path.of(property("artifactRepository"), "io/github/graphmaquina/graphmaquina-core", version,
-                "graphmaquina-core-" + version + ".jar");
+    private static ClassPath publishedCore() {
+        Path coreJar = PublishedModule.CORE.file(Artifact.JAR);
         assertTrue(Files.isRegularFile(coreJar), "the published core jar is missing: " + coreJar);
-        return coreJar;
-    }
-
-    private static String property(String name) {
-        String value = System.getProperty(name);
-        assertNotNull(value, "run this test through :graphmaquina-test:publishedArtifactTest; missing " + name);
-        return value;
+        return ClassPath.of(coreJar);
     }
 }

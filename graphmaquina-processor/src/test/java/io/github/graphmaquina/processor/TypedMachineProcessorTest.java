@@ -1,9 +1,12 @@
 package io.github.graphmaquina.processor;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -14,22 +17,8 @@ import org.junit.jupiter.api.Test;
  */
 class TypedMachineProcessorTest {
 
-    /** The header of the fixture every negative case varies: three states, two policies, one terminal. */
-    private static final String HEADER = """
-            @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
-                state = DocRefs.Status.class, id = DocRefs.Id.class)
-            @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
-            @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published")
-            """;
-
     /** The operations of that fixture: a move into the review and the action that publishes it. */
-    private static final String OPERATIONS = """
-                @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-                Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-                @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
-            action = DocActionsRefs.Publish.class)
-                Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-            """;
+    private static final FacadeMembers OPERATIONS = TypedFixtures.operations(EdgeElements.NONE);
 
     /**
      * The companion keeps the operations of the facade and implements the selector every facade inherits,
@@ -41,43 +30,36 @@ class TypedMachineProcessorTest {
     void compilesMachineAndPreservesFacade() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal());
         assertTrue(result.success(), result.describe());
-        assertTrue(result.hasGenerated("fx.DocsRuntime"));
-        String companion = result.generated("fx.DocsRuntime");
+        assertTrue(result.hasGenerated(FxTypes.DOCS_RUNTIME));
+        String companion = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(companion.contains("public Outcome<Doc, DocStatus, DocTransition> publish(Doc doc)"), companion);
         assertTrue(companion.contains(
                 "public Outcome<Doc, DocStatus, DocTransition> execute(Doc entity, DocTransition transition)"),
                 companion);
-        assertTrue(companion.contains(".action(\"publish\", (context) -> docActions.publish(context))"), companion);
+        assertTrue(companion.contains(".action(new ActionName(\"publish\"), (context) -> docActions.publish(context))"),
+                companion);
     }
 
     @Test
     void reportsMoreThanOneFailureTargetAsInvalidCardinality() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER, """
-                    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-                    Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-                    @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
-                action = DocActionsRefs.Publish.class,
-                        onFailure = {SUBMIT, RETURN})
-                    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """));
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
+                TypedFixtures.operations(EdgeElements.TWO_FAILURE_ROUTES)));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG607.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG607), result.describe());
     }
 
     @Test
     void leavesAStateOfAnotherMachineToJavac() {
-        Map<String, String> sources = TypedFixtures.graph(
-                HEADER.replace("initial = DRAFT", "initial = PageStatus.OPEN"), OPERATIONS);
-        sources.put("fx.PageStatus", """
-                package fx;
-                public enum PageStatus { OPEN, DONE }
-                """);
+        Map<TypeName, String> sources = TypedFixtures.graph(
+                TypedFixtures.REVIEW_HEADER.replace(FacadeTexts.STARTS_AT_DRAFT, "initial = PageStatus.OPEN"),
+                OPERATIONS);
+        sources.put(FxTypes.PAGE_STATUS, Fixtures.PAGE_STATUS);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertFalse(result.success(), result.describe());
-        assertFalse(result.errors().stream().anyMatch(error -> error.contains("[SG")), result.describe());
+        assertEquals(List.of(), result.codedErrors(), result.describe());
         assertTrue(result.errors().stream().anyMatch(error ->
                 error.contains("incompatible types: fx.PageStatus cannot be converted to fx.DocStatus")),
                 result.describe());
@@ -85,10 +67,10 @@ class TypedMachineProcessorTest {
 
     @Test
     void refusesTheVocabularyOfAnotherMachine() {
-        Map<String, String> sources = TypedFixtures.graph(HEADER
-                + "@DraftsGraph.StatePolicy(state = PUBLISHED, otherwise = \"borrowed from another machine\")\n",
+        Map<TypeName, String> sources = TypedFixtures.graph(TypedFixtures.REVIEW_HEADER.with(
+                "@DraftsGraph.StatePolicy(state = PUBLISHED, otherwise = \"borrowed from another machine\")\n"),
                 OPERATIONS);
-        sources.put("fx.Drafts", """
+        sources.put(FxTypes.DRAFTS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -112,7 +94,7 @@ class TypedMachineProcessorTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG606.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG606), result.describe());
     }
 
     /**
@@ -121,152 +103,136 @@ class TypedMachineProcessorTest {
      */
     @Test
     void leavesATransitionWithoutItsIdentifierToJavac() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
+                new FacadeMembers("""
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                     @DocsGraph.Transition(from = REVIEW, to = PUBLISHED, action = DocActionsRefs.Publish.class)
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """));
+                """)));
 
         assertFalse(result.success(), result.describe());
-        assertFalse(result.errors().stream().anyMatch(error -> error.contains("[SG")), result.describe());
+        assertEquals(List.of(), result.codedErrors(), result.describe());
         assertTrue(result.errors().stream().anyMatch(error ->
                 error.contains("is missing a default value for the element 'id'")), result.describe());
     }
 
     @Test
     void readsATransitionWithoutAnActionAsAMove() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph("""
-                @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED, allowsCycle = REVIEW,
-                    state = DocRefs.Status.class, id = DocRefs.Id.class)
-                @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
-                @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published or sent back")
-                @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
-                """, OPERATIONS));
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(
+                TypedFixtures.REVIEW_CYCLE_HEADER, OPERATIONS));
 
         assertTrue(result.success(), result.describe());
-        assertTrue(result.generated("fx.DocsRuntime")
+        assertTrue(result.generated(FxTypes.DOCS_RUNTIME)
                 .contains(".transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT).endTransition()"),
-                result.generated("fx.DocsRuntime"));
+                result.generated(FxTypes.DOCS_RUNTIME));
     }
 
     @Test
     void keepsTheOriginalNamesOfTheMembersItCalls() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER, """
-                    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-                    Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-                    @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
-                action = DocActionsRefs.Publish.class,
-                        guards = DocActionsRefs.Approved.class, afterCommit = DocActionsRefs.Notified.class)
-                    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """));
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
+                TypedFixtures.operations(EdgeElements.GUARD_AND_NOTIFIED)));
 
         assertTrue(result.success(), result.describe());
-        String companion = result.generated("fx.DocsRuntime");
-        assertTrue(companion.contains(".guard(\"approved\", (context) -> docActions.approved(context))"), companion);
-        assertTrue(companion.contains(".afterCommit(\"notified\", (doc) -> docActions.notified(doc))"), companion);
+        String companion = result.generated(FxTypes.DOCS_RUNTIME);
+        assertTrue(companion.contains(".guard(new GuardName(\"approved\"), (context) -> docActions.approved(context))"),
+                companion);
+        assertTrue(companion.contains(".afterCommit(new HookName(\"notified\"), (doc) -> docActions.notified(doc))"),
+                companion);
     }
 
     @Test
     void reportsAGuardAskedTwice() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER, """
-                    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-                    Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-                    @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
-                action = DocActionsRefs.Publish.class,
-                        guards = {DocActionsRefs.Approved.class, DocActionsRefs.Approved.class})
-                    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """));
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
+                TypedFixtures.operations(EdgeElements.GUARD_TWICE)));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG105.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG105), result.describe());
     }
 
     @Test
     void keepsTheFailsOnRestrictions() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER, """
-                    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-                    Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-                    @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
-                action = DocActionsRefs.Publish.class,
-                        failsOn = RuntimeException.class)
-                    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """));
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
+                TypedFixtures.operations(EdgeElements.FAILS_ON_RUNTIME_EXCEPTION)));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG302.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG302), result.describe());
     }
 
     @Test
     void reportsAStateWithoutAPolicy() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph("""
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(new FacadeHeader("""
                 @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                     state = DocRefs.Status.class, id = DocRefs.Id.class)
                 @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
-                """, OPERATIONS));
+                """), OPERATIONS));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG701.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG701), result.describe());
     }
 
     @Test
     void reportsABlankReason() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(
-                HEADER.replace("\"a review is published\"", "\"\""), OPERATIONS));
+                TypedFixtures.REVIEW_HEADER.replace("\"a review is published\"", "\"\""), OPERATIONS));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG103.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG103), result.describe());
     }
 
     /** A self-loop is a real edge now; only the cycle it takes part in has to be authorised. */
     @Test
     void reportsAnUnauthorisedSelfLoop() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
                 OPERATIONS.replace("from = REVIEW, to = PUBLISHED", "from = REVIEW, to = REVIEW")));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG204.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG204), result.describe());
     }
 
     @Test
     void reportsATerminalStateThatStillExits() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(
-                HEADER.replace("terminals = PUBLISHED", "terminals = {REVIEW, PUBLISHED}"), OPERATIONS));
+                TypedFixtures.REVIEW_HEADER.replace(FacadeTexts.ENDS_PUBLISHED, "terminals = {REVIEW, PUBLISHED}"),
+                OPERATIONS));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG202.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG202), result.describe());
     }
 
     @Test
     void reportsARejectionOfAnIdentifierThatIsAlsoDeclared() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(
-                HEADER + "@DocsGraph.Reject(from = DRAFT, transition = SUBMIT, reason = \"already a move\")\n",
+                TypedFixtures.REVIEW_HEADER.with(
+                        "@DocsGraph.Reject(from = DRAFT, transition = SUBMIT, reason = \"already a move\")\n"),
                 OPERATIONS));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG702.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG702), result.describe());
     }
 
     @Test
     void reportsAnUnreachableState() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
+                new FacadeMembers("""
                     @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
                 action = DocActionsRefs.Publish.class)
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """));
+                """)));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG203.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG203), result.describe());
     }
 
     @Test
     void reportsAnUndeclaredCycle() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER, OPERATIONS + """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
+                OPERATIONS.with("""
                     @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
                     Outcome<Doc, DocStatus, DocTransition> reject(Doc doc);
-                """));
+                """)));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG204.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG204), result.describe());
     }
 }

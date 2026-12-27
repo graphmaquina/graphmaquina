@@ -3,6 +3,8 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.processor.DefaultHookFixtures.DefaultHook;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -11,11 +13,19 @@ import org.junit.jupiter.api.Test;
  * Compiles the generated facade of a default after-commit hook and runs it, asserting its observable runtime behavior.
  */
 class DefaultAfterCommitRuntimeTest {
-    private static Map<String, String> sources() {
-        Map<String, String> sources = DefaultHookFixtures.sources(
-            ", afterCommit = RecorderRefs.Persist.class",
-            ", afterCommit = DocActionsRefs.Notified.class, onFailure = RETURN");
-        sources.put("fx.Recorder", """
+
+    private static final TypeName WATCH_SCENARIO = new TypeName("fx.WatchScenario");
+
+    /** The body of the action {@code publish} of the fixture. */
+    private static final String ACTION_DONE = "return ActionOutcome.ok();";
+
+    /** The hook {@code notified} of the fixture, which does nothing. */
+    private static final String IDLE_HOOK = "public void notified(Doc doc) { }";
+
+    private static Map<TypeName, String> sources() {
+        Map<TypeName, String> sources = DefaultHookFixtures.sources(
+            DefaultHook.PERSIST, EdgeElements.NOTIFIED_AND_FAILURE_ROUTE);
+        sources.put(FxTypes.RECORDER, """
             package fx;
             import io.github.graphmaquina.annotation.GraphHook;
             import java.util.ArrayList;
@@ -31,17 +41,17 @@ class DefaultAfterCommitRuntimeTest {
                 }
             }
             """);
-        sources.compute("fx.DocActions", (key, text) -> text
-            .replace("public final class DocActions {",
-                "public final class DocActions { public boolean fail; public int notified;")
-            .replace("return ActionOutcome.ok();",
+        sources.compute(FxTypes.DOC_ACTIONS, (key, text) -> text
+            .replace(Fixtures.HOST_DECLARATION,
+                Fixtures.HOST_DECLARATION + " public boolean fail; public int notified;")
+            .replace(ACTION_DONE,
                 "return fail ? ActionOutcome.failed(\"declined\") : ActionOutcome.ok();")
-            .replace("public void notified(Doc doc) { }", "public void notified(Doc doc) { notified++; }"));
+            .replace(IDLE_HOOK, "public void notified(Doc doc) { notified++; }"));
         return sources;
     }
 
-    private static Object execute(Map<String, String> sources, String body) throws Exception {
-        sources.put("fx.Scenario", """
+    private static Object execute(Map<TypeName, String> sources, String body) throws Exception {
+        sources.put(FxTypes.SCENARIO, """
             package fx;
             import io.github.graphmaquina.api.Outcome;
             import io.github.graphmaquina.error.AfterCommitException;
@@ -67,7 +77,7 @@ class DefaultAfterCommitRuntimeTest {
             """.formatted(body));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result::describe);
-        return result.load("fx.Scenario").getMethod("run").invoke(null);
+        return result.run(FxTypes.SCENARIO);
     }
 
     @Test void hookSeesCommittedStateOnCallingThreadBeforeTheObservers() throws Exception {
@@ -91,9 +101,9 @@ class DefaultAfterCommitRuntimeTest {
     }
 
     @Test void actionWithoutOverrideRunsDefault() throws Exception {
-        Map<String, String> fixture = sources();
-        fixture.compute("fx.Docs", (key, text) -> text.replace(
-            ", afterCommit = DocActionsRefs.Notified.class", ""));
+        Map<TypeName, String> fixture = sources();
+        fixture.compute(FxTypes.DOCS, (key, text) -> text.replace(
+            EdgeElements.NOTIFIED.elements(), ""));
         assertEquals(Boolean.TRUE, execute(fixture, """
             library.docs().submit(doc);
             recorder.events.clear();
@@ -119,8 +129,8 @@ class DefaultAfterCommitRuntimeTest {
     }
 
     @Test void contextualDefaultReceivesMoveAndAsyncActionMetadata() throws Exception {
-        Map<String, String> sources = DefaultHookFixtures.sources(", afterCommit = RecorderRefs.Persist.class", "");
-        sources.put("fx.Recorder", """
+        Map<TypeName, String> sources = DefaultHookFixtures.sources(DefaultHook.PERSIST, EdgeElements.NONE);
+        sources.put(FxTypes.RECORDER, """
             package fx;
             import io.github.graphmaquina.annotation.GraphHook;
             import io.github.graphmaquina.api.CommitContext;
@@ -134,9 +144,9 @@ class DefaultAfterCommitRuntimeTest {
                 }
             }
             """);
-        sources.compute("fx.Docs", (key, text) -> text.replace(
-            "action = DocActionsRefs.Publish.class", "action = DocActionsRefs.Archive.class"));
-        sources.put("fx.Scenario", """
+        sources.compute(FxTypes.DOCS, (key, text) -> text.replace(
+            FacadeTexts.PUBLISH_ACTION, FacadeTexts.ARCHIVE_ACTION));
+        sources.put(FxTypes.SCENARIO, """
             package fx;
             import java.time.Duration;
             import java.util.List;
@@ -156,16 +166,16 @@ class DefaultAfterCommitRuntimeTest {
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result::describe);
         assertEquals(List.of("DRAFT:REVIEW:MOVE:false:REVIEW", "REVIEW:PUBLISHED:ACTION:true:PUBLISHED"),
-            result.load("fx.Scenario").getMethod("run").invoke(null));
+            result.run(FxTypes.SCENARIO));
     }
 
     @Test void defaultAndActionShareOneInjectedHost() throws Exception {
-        Map<String, String> sources = DefaultHookFixtures.sources(", afterCommit = DocActionsRefs.Notified.class", "");
-        sources.compute("fx.DocActions", (key, text) -> text
-            .replace("public final class DocActions {", "public final class DocActions { public int calls;")
-            .replace("return ActionOutcome.ok();", "calls++; return ActionOutcome.ok();")
-            .replace("public void notified(Doc doc) { }", "public void notified(Doc doc) { calls++; }"));
-        sources.put("fx.Scenario", """
+        Map<TypeName, String> sources = DefaultHookFixtures.sources(DefaultHook.NOTIFIED, EdgeElements.NONE);
+        sources.compute(FxTypes.DOC_ACTIONS, (key, text) -> text
+            .replace(Fixtures.HOST_DECLARATION, Fixtures.HOST_DECLARATION + " public int calls;")
+            .replace(ACTION_DONE, "calls++; " + ACTION_DONE)
+            .replace(IDLE_HOOK, "public void notified(Doc doc) { calls++; }"));
+        sources.put(FxTypes.SCENARIO, """
             package fx;
             public final class Scenario {
                 public static int run() {
@@ -182,7 +192,7 @@ class DefaultAfterCommitRuntimeTest {
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result::describe);
         // Both committed hops invoke the default, and publishing invokes the action on the same instance.
-        assertEquals(3, result.load("fx.Scenario").getMethod("run").invoke(null));
+        assertEquals(3, result.run(FxTypes.SCENARIO));
     }
 
     /**
@@ -190,13 +200,13 @@ class DefaultAfterCommitRuntimeTest {
      * runs the one hook in force on it exactly once.
      */
     @Test void explicitSelfLoopCommitsAppliedAndRunsItsOneEffectiveHook() throws Exception {
-        Map<String, String> sources = sources();
-        sources.compute("fx.Docs", (key, text) -> text
-            .replace("@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)\n", "")
-            .replace("    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n",
-                "    @DocsGraph.Transition(id = RETURN, from = REVIEW, to = REVIEW)\n"
-                + "    Outcome<Doc, DocStatus, DocTransition> retouch(Doc doc);\n"
-                + "    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n"));
+        Map<TypeName, String> sources = sources();
+        sources.compute(FxTypes.DOCS, (key, text) -> text
+            .replace(FacadeTexts.RETURN_EDGE + "\n", "")
+            .replace(FacadeTexts.SUBMIT_EDGE,
+                FacadeTexts.SELF_LOOP_EDGE + "\n"
+                + "    " + FacadeTexts.OUTCOME + " retouch(Doc doc);\n"
+                + "    " + FacadeTexts.SUBMIT_EDGE));
         assertEquals(Boolean.TRUE, execute(sources, """
             library.docs().submit(doc);
             recorder.events.clear();
@@ -245,13 +255,13 @@ class DefaultAfterCommitRuntimeTest {
     }
 
     @Test void defaultIsAppliedWhenAWatchTriggersTheOwnerAction() throws Exception {
-        Map<String, String> sources = TypedFixtures.watching();
-        sources.compute("fx.Docs", (key, text) -> text.replace("id = DocRefs.Id.class)",
-            "id = DocRefs.Id.class, afterCommit = DocActionsRefs.Persist.class)"));
-        sources.compute("fx.DocActions", (key, text) -> text.replace("public String selected",
+        Map<TypeName, String> sources = TypedFixtures.watching();
+        sources.compute(FxTypes.DOCS, (key, text) -> text.replace(FacadeTexts.ID_PROPERTY + ")",
+            FacadeTexts.ID_PROPERTY + ", afterCommit = DocActionsRefs.Persist.class)"));
+        sources.compute(FxTypes.DOC_ACTIONS, (key, text) -> text.replace("public String selected",
             "public int commits; @io.github.graphmaquina.annotation.GraphHook "
             + "public void persist(Doc doc) { commits++; } public String selected"));
-        sources.put("fx.WatchScenario", """
+        sources.put(WATCH_SCENARIO, """
             package fx;
             public final class WatchScenario {
                 public static int run() {
@@ -268,6 +278,6 @@ class DefaultAfterCommitRuntimeTest {
             """);
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result::describe);
-        assertEquals(2, result.load("fx.WatchScenario").getMethod("run").invoke(null));
+        assertEquals(2, result.run(WATCH_SCENARIO));
     }
 }

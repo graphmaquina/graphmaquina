@@ -29,21 +29,21 @@ class MarkdownFenceTest {
 
     @Test
     void theLanguageIsTheFirstWordOfTheInfoString() {
-        assertTrue(open("```java").language("java"), "```java");
-        assertTrue(open("```java title=x").language("java"), "```java title=x");
-        assertTrue(open("~~~java").language("java"), "~~~java");
-        assertTrue(open("```  java").language("java"), "```  java");
-        assertFalse(open("```javascript").language("java"), "```javascript");
-        assertFalse(open("```").language("java"), "```");
-        assertFalse(open("```text java").language("java"), "```text java");
-        assertTrue(open("```kotlin").language("kotlin"), "```kotlin");
-        assertFalse(open("```kotlin").language("java"), "```kotlin as java");
+        assertTrue(open("```java").language(Language.JAVA), "```java");
+        assertTrue(open("```java title=x").language(Language.JAVA), "```java title=x");
+        assertTrue(open("~~~java").language(Language.JAVA), "~~~java");
+        assertTrue(open("```  java").language(Language.JAVA), "```  java");
+        assertFalse(open("```javascript").language(Language.JAVA), "```javascript");
+        assertFalse(open("```").language(Language.JAVA), "```");
+        assertFalse(open("```text java").language(Language.JAVA), "```text java");
+        assertTrue(open("```kotlin").language(Language.KOTLIN), "```kotlin");
+        assertFalse(open("```kotlin").language(Language.JAVA), "```kotlin as java");
     }
 
     @Test
     void aBacktickInABacktickInfoStringIsNotAFence() {
         assertTrue(MarkdownFence.opening("```java `x`").isEmpty(), "```java `x`");
-        assertTrue(open("~~~java `x`").language("java"), "~~~java `x`");
+        assertTrue(open("~~~java `x`").language(Language.JAVA), "~~~java `x`");
     }
 
     @Test

@@ -3,6 +3,7 @@ package consumer;
 import static consumer.GraphAssertionErrors.assertFailure;
 import static io.github.graphmaquina.test.GraphAssertions.assertThat;
 import static io.github.graphmaquina.test.GraphAssertions.captureFailure;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.AUDIT_HOOK;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -11,7 +12,6 @@ import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.StatesWritten;
-import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.RejectedOutcomeAssert;
@@ -22,6 +22,7 @@ import io.github.graphmaquina.test.fixtures.Checkout.OrderState;
 import io.github.graphmaquina.test.fixtures.Checkout.Payment;
 import io.github.graphmaquina.test.fixtures.Checkout.PaymentChange;
 import io.github.graphmaquina.test.fixtures.Checkout.PaymentState;
+import io.github.graphmaquina.test.fixtures.EntityId;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -32,8 +33,8 @@ import org.junit.jupiter.api.Test;
 class SubmachineOutcomeAssertionsTest {
 
     private final Checkout checkout = new Checkout();
-    private final Payment payment = new Payment("p1", PaymentState.DECLINED);
-    private final Order order = new Order("o1", payment);
+    private final Payment payment = new Payment(EntityId.PARCEL, PaymentState.DECLINED);
+    private final Order order = new Order(EntityId.ORDER, payment);
 
     @Test
     void aCallThatEntersTheBoundStateCarriesTheStartOfTheChild() {
@@ -61,30 +62,31 @@ class SubmachineOutcomeAssertionsTest {
             assertThat(captured).records().forEntity(Checkout.ORDERS, order).single()
                     .from(OrderState.PAYING).hasTransition(OrderChange.PAY).to(OrderState.PAID).hasDepth(1);
             assertFailure(assertThrows(GraphAssertionError.class, () -> assertThat(captured).starts().hasSize(1)),
-                    "outcome.starts", "size", 1, 0);
+                    Context.OUTCOME.then(Part.STARTS), Property.SIZE, 1, 0);
         }
     }
 
     /** A hook that throws after the commit leaves every state written, and the failure keeps the starts of the call. */
     @Test
     void anAfterCommitFailureCarriesTheStartsOfItsCall() {
-        IllegalStateException down = new IllegalStateException("audit down");
+        IllegalStateException down = new IllegalStateException(Reason.AUDIT_DOWN.text());
         checkout.audit = (Order audited) -> {
             throw down;
         };
         try (MachineRegistry registry = checkout.registry()) {
             assertThat(captureFailure(() -> registry.of(Checkout.ORDERS).execute(order, OrderChange.CHECKOUT)))
-                    .isAfterCommit().hasHookNamed(new HookName("audit")).hasCauseSameAs(down)
+                    .isAfterCommit().hasHookNamed(AUDIT_HOOK).hasCauseSameAs(down)
                     .hasPhase(CallPhase.HOOK).hasStatesWritten(StatesWritten.ALL)
                     .starts().hasSize(1)
                     .forChild(Checkout.PAYMENTS, payment).single()
                     .startedAt(PaymentState.AUTHORIZING)
                     .byParent(Checkout.ORDERS, order, OrderState.PAYING);
             assertFailure(assertThrows(GraphAssertionError.class, () -> assertThat(captureFailure(
-                            () -> registry.of(Checkout.ORDERS).execute(new Order("o2",
-                                    new Payment("p2", PaymentState.AUTHORIZING)), OrderChange.CHECKOUT)))
+                            () -> registry.of(Checkout.ORDERS).execute(new Order(EntityId.OTHER_ORDER,
+                                    new Payment(EntityId.OTHER_PARCEL, PaymentState.AUTHORIZING)),
+                                    OrderChange.CHECKOUT)))
                             .isAfterCommit().starts().isEmpty()),
-                    "after-commit failure.starts", "size", 0, 1);
+                    Context.AFTER_COMMIT_FAILURE.then(Part.STARTS), Property.SIZE, 0, 1);
         }
     }
 
@@ -98,9 +100,9 @@ class SubmachineOutcomeAssertionsTest {
             assertSame(view, view.isDetached());
             view.hasReason("no parent holds it in PAYING");
             assertFailure(assertThrows(GraphAssertionError.class, view::isReservedExit),
-                    "rejected outcome", "kind", RejectionKind.RESERVED_EXIT, RejectionKind.DETACHED);
+                    Context.REJECTED_OUTCOME, Property.KIND, RejectionKind.RESERVED_EXIT, RejectionKind.DETACHED);
             assertFailure(assertThrows(GraphAssertionError.class, view::hasNoTransition),
-                    "rejected outcome", "kind", RejectionKind.NO_TRANSITION, RejectionKind.DETACHED);
+                    Context.REJECTED_OUTCOME, Property.KIND, RejectionKind.NO_TRANSITION, RejectionKind.DETACHED);
             assertEquals(PaymentState.AUTHORIZING, payment.state());
         }
     }
@@ -114,7 +116,7 @@ class SubmachineOutcomeAssertionsTest {
             assertSame(view, view.isReservedExit());
             view.hasReason("PAY leaves PAYING only when its sub-machine ends");
             assertFailure(assertThrows(GraphAssertionError.class, view::isDetached),
-                    "rejected outcome", "kind", RejectionKind.DETACHED, RejectionKind.RESERVED_EXIT);
+                    Context.REJECTED_OUTCOME, Property.KIND, RejectionKind.DETACHED, RejectionKind.RESERVED_EXIT);
             assertEquals(OrderState.PAYING, order.state());
         }
     }
@@ -126,9 +128,9 @@ class SubmachineOutcomeAssertionsTest {
                     assertThat(registry.of(Checkout.ORDERS).execute(order, OrderChange.PAY)).isRejected();
             view.hasNoTransition();
             assertFailure(assertThrows(GraphAssertionError.class, view::isDetached),
-                    "rejected outcome", "kind", RejectionKind.DETACHED, RejectionKind.NO_TRANSITION);
+                    Context.REJECTED_OUTCOME, Property.KIND, RejectionKind.DETACHED, RejectionKind.NO_TRANSITION);
             assertFailure(assertThrows(GraphAssertionError.class, view::isReservedExit),
-                    "rejected outcome", "kind", RejectionKind.RESERVED_EXIT, RejectionKind.NO_TRANSITION);
+                    Context.REJECTED_OUTCOME, Property.KIND, RejectionKind.RESERVED_EXIT, RejectionKind.NO_TRANSITION);
         }
     }
 }

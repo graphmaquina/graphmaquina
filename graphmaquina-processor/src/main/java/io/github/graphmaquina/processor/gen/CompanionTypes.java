@@ -13,6 +13,10 @@ import io.github.graphmaquina.codegen.SharedTypeNames;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.ConditionName;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import java.time.Duration;
@@ -31,15 +35,19 @@ import java.util.function.Supplier;
  */
 final class CompanionTypes {
 
+    static final TypeName ACTION_NAME = TypeName.of(ActionName.class);
     static final TypeName CHOICE_ELIGIBILITY = TypeName.of(ChoiceEligibility.class);
     static final TypeName CLASS = TypeName.of(Class.class);
     static final TypeName COMPLETABLE_FUTURE = TypeName.of(CompletableFuture.class);
+    static final TypeName CONDITION_NAME = TypeName.of(ConditionName.class);
     static final TypeName DURATION = TypeName.of(Duration.class);
     static final TypeName ELIGIBILITY = TypeName.of(Eligibility.class);
     static final TypeName EXCEPTION = TypeName.of(Exception.class);
     static final TypeName EXECUTOR = TypeName.of(Executor.class);
     static final TypeName GRAPH_BUILDER = TypeName.of(GraphBuilder.class);
     static final TypeName GRAPH_DEFINITION = TypeName.of(GraphDefinition.class);
+    static final TypeName GUARD_NAME = TypeName.of(GuardName.class);
+    static final TypeName HOOK_NAME = TypeName.of(HookName.class);
     static final TypeName ILLEGAL_ARGUMENT = TypeName.of(IllegalArgumentException.class);
     static final TypeName ILLEGAL_STATE = TypeName.of(IllegalStateException.class);
     static final TypeName INSTANT_SOURCE = TypeName.of(InstantSource.class);

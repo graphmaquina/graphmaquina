@@ -15,13 +15,14 @@ public final class StepTexts {
      * ran when it ran one, or as {@code Aborted <simple class name of the cause>}.
      */
     public static String describe(AutomaticStep step) {
+        String kind = step.getClass().getSimpleName() + " ";
         if (step instanceof AutomaticStep.Done done) {
             Outcome<?, ?, ?> outcome = done.outcome();
             String ran = outcome.requestedTransition().isPresent()
                     ? " " + outcome.requestedTransition().get().name() : "";
-            return "Done " + outcome.code() + ran + " " + outcome.recordedState().name();
+            return kind + outcome.code() + ran + " " + outcome.recordedState().name();
         }
-        return "Aborted " + ((AutomaticStep.Aborted) step).cause().getClass().getSimpleName();
+        return kind + ((AutomaticStep.Aborted) step).cause().getClass().getSimpleName();
     }
 
     /** Each step as {@link #describe} writes it, in order. */

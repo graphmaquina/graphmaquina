@@ -11,6 +11,11 @@ public final class Doc {
     private final String id;
     private DocStatus status;
 
+    /** Identified by its number. */
+    public Doc(int number, DocStatus status) {
+        this(String.valueOf(number), status);
+    }
+
     public void setStatus(DocStatus status) { this.status = status; }
 
     @Override

@@ -1,6 +1,10 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.plain;
+import static io.github.graphmaquina.fixtures.DocParts.AUDIT_HOOK;
+import static io.github.graphmaquina.fixtures.DocParts.RULE;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -10,6 +14,16 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.DRAFT_FOUND_PUBLISHED;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_DOC_IDENTITY;
+import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
+import static io.github.graphmaquina.runtime.GivenReasons.HASH_CODE_FAILED;
+import static io.github.graphmaquina.runtime.GivenReasons.NO_ID;
+import static io.github.graphmaquina.runtime.GivenReasons.OTHER_CALL_FAILED;
+import static io.github.graphmaquina.runtime.GivenReasons.ROW_LOCKED;
+import static io.github.graphmaquina.runtime.Role.OTHER;
+import static io.github.graphmaquina.runtime.Role.PEER;
+import static io.github.graphmaquina.runtime.Role.ROOT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -31,10 +45,12 @@ import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.CommitFailedException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.error.UninitializedStateException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
-import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.ConditionName;
+import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -53,22 +69,24 @@ import org.junit.jupiter.api.Test;
  */
 class ResolveFailureTest {
 
+    /** The functions of a machine and of its watch that a reevaluation runs, in that order. */
+    private enum Lookup { GETTER, PEERS_OF, CONDITION }
+
     /** A doc in PUBLISHED watches itself and archives itself when its rule holds; {@code failing} picks what throws. */
-    private static StateMachine<Doc, DocStatus, DocTransition> watching(String failing, RuntimeException boom) {
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+    private static StateMachine<Doc, DocStatus, DocTransition> watching(Lookup failing, RuntimeException boom) {
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(PUBLISHED, DOCS, (Doc doc) -> {
-                    if (failing.equals("peersOf")) {
+                    if (failing == Lookup.PEERS_OF) {
                         throw boom;
                     }
                     return List.of(doc);
                 }, (Doc moved) -> Optional.<Doc>empty())
-                    .when("rule", (Doc doc, Collection<? extends Doc> peers,
+                    .when(RULE, (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> {
-                        if (failing.equals("condition")) {
+                        if (failing == Lookup.CONDITION) {
                             throw boom;
                         }
                         return false;
@@ -76,7 +94,7 @@ class ResolveFailureTest {
                     .endWatch()
                 .build();
         return StateMachines.from(graph).state((Doc doc) -> {
-            if (failing.equals("getter")) {
+            if (failing == Lookup.GETTER) {
                 throw boom;
             }
             return doc.status();
@@ -85,7 +103,7 @@ class ResolveFailureTest {
 
     @Test
     void anIdentityThatThrowsOrReturnsNullAbortsTheCallBeforeItsStateIsRead() {
-        IllegalStateException boom = new IllegalStateException("no id");
+        IllegalStateException boom = new IllegalStateException(NO_ID);
         AtomicBoolean nullIdentity = new AtomicBoolean();
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(plain()).state(Doc::status, Doc::setStatus).identity((Doc doc) -> {
@@ -95,7 +113,7 @@ class ResolveFailureTest {
                     throw boom;
                 }))
                 .build()) {
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(DOCS).execute(doc, SUBMIT));
             assertSame(boom, thrown.getCause());
@@ -110,28 +128,28 @@ class ResolveFailureTest {
             TransitionAbortedException absent = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(DOCS).execute(doc, SUBMIT));
             NullPointerException cause = assertInstanceOf(NullPointerException.class, absent.getCause());
-            assertEquals("identity of Doc/DocStatus returned null", cause.getMessage());
+            assertEquals(NULL_DOC_IDENTITY, cause.getMessage());
             assertEquals(DRAFT, doc.status());
         }
     }
 
     @Test
     void aGetterThatThrowsOrANullStateAbortsTheCallBeforeItsStateIsRead() {
-        IllegalStateException boom = new IllegalStateException("row locked");
+        IllegalStateException boom = new IllegalStateException(ROW_LOCKED);
         StateMachine<Doc, DocStatus, DocTransition> throwing = StateMachines.from(plain())
                 .state((Doc doc) -> {
                     throw boom;
                 }, Doc::setStatus)
                 .build();
         TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
-                () -> throwing.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> throwing.execute(new Doc(1, DRAFT), SUBMIT));
         assertSame(boom, thrown.getCause());
         assertEquals(CallPhase.RESOLVE, thrown.phase());
         assertEquals(Optional.empty(), thrown.from());
         StateMachine<Doc, DocStatus, DocTransition> machine =
                 StateMachines.from(plain()).state(Doc::status, Doc::setStatus).build();
         TransitionAbortedException uninitialized = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("2", null), SUBMIT));
+                () -> machine.execute(new Doc(2, null), SUBMIT));
         assertInstanceOf(UninitializedStateException.class, uninitialized.getCause());
         assertEquals(CallPhase.RESOLVE, uninitialized.phase());
     }
@@ -140,30 +158,28 @@ class ResolveFailureTest {
     void aReevaluationThatCannotReadItsStateOrEvaluateItsWatchAbortsInResolve() {
         IllegalStateException boom = new IllegalStateException("index down");
         List<String> ends = new ArrayList<>();
-        for (String failing : List.of("getter", "peersOf", "condition")) {
+        for (Lookup failing : Lookup.values()) {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                    () -> watching(failing, boom).reevaluate(new Doc("1", PUBLISHED)));
+                    () -> watching(failing, boom).reevaluate(new Doc(1, PUBLISHED)));
             assertSame(boom, error.getCause());
             assertEquals(Optional.empty(), error.call().transition());
             ends.add(failing + ": " + error.phase() + ", from " + error.from() + ", " + error.statesWritten() + ", "
                     + error.getMessage().substring(0, error.getMessage().indexOf(':')));
         }
         assertEquals(List.of(
-                "getter: RESOLVE, from Optional.empty, NONE, transition aborted in Doc/DocStatus ?",
-                "peersOf: RESOLVE, from Optional[PUBLISHED], NONE, transition aborted in Doc/DocStatus PUBLISHED",
-                "condition: RESOLVE, from Optional[PUBLISHED], NONE, transition aborted in Doc/DocStatus PUBLISHED"),
+                "GETTER: RESOLVE, from Optional.empty, NONE, transition aborted in Doc/DocStatus ?",
+                "PEERS_OF: RESOLVE, from Optional[PUBLISHED], NONE, transition aborted in Doc/DocStatus PUBLISHED",
+                "CONDITION: RESOLVE, from Optional[PUBLISHED], NONE, transition aborted in Doc/DocStatus PUBLISHED"),
                 ends);
     }
 
     /** A condition that joins another machine's failing call aborts the reevaluation in RESOLVE. */
     @Test
     void aConditionThatJoinsAFailingCallAbortsTheReevaluationInResolve() {
-        IllegalStateException boom = new IllegalStateException("the other call failed");
-        GraphDefinition<Doc, DocStatus, DocTransition> failingSubmit = StateGraph.define(DOCS).initial(DRAFT)
-                .terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+        IllegalStateException boom = new IllegalStateException(OTHER_CALL_FAILED);
+        GraphDefinition<Doc, DocStatus, DocTransition> failingSubmit = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         throw boom;
                     })
                     .endTransition()
@@ -173,14 +189,13 @@ class ResolveFailureTest {
                 .build();
         StateMachine<Doc, DocStatus, DocTransition> other =
                 StateMachines.from(failingSubmit).state(Doc::status, Doc::setStatus).build();
-        Doc elsewhere = new Doc("other", DRAFT);
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+        Doc elsewhere = OTHER.doc(DRAFT);
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(PUBLISHED, DOCS, (Doc doc) -> List.of(doc), (Doc moved) -> Optional.<Doc>empty())
-                    .when("joins", (Doc doc, Collection<? extends Doc> peers,
+                    .when(new ConditionName("joins"), (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> {
                         other.async().execute(elsewhere, SUBMIT).join();
                         return true;
@@ -189,7 +204,7 @@ class ResolveFailureTest {
                 .build();
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(graph)
                 .state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofSeconds(5)).build();
-        Doc doc = new Doc("1", PUBLISHED);
+        Doc doc = new Doc(1, PUBLISHED);
         TransitionAbortedException error =
                 assertThrows(TransitionAbortedException.class, () -> machine.reevaluate(doc));
         assertEquals(CallPhase.RESOLVE, error.phase());
@@ -201,7 +216,7 @@ class ResolveFailureTest {
 
     @Test
     void aGetterThatThrowsBeforeTheFirstSetterWritesNothingAndListsEveryEntityAsPending() {
-        IllegalStateException boom = new IllegalStateException("row locked");
+        IllegalStateException boom = new IllegalStateException(ROW_LOCKED);
         AtomicInteger reads = new AtomicInteger();
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(plain()).state((Doc doc) -> {
             if (reads.incrementAndGet() == 2) {
@@ -209,7 +224,7 @@ class ResolveFailureTest {
             }
             return doc.status();
         }, Doc::setStatus).build();
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         CommitFailedException error = assertThrows(CommitFailedException.class, () -> machine.execute(doc, SUBMIT));
         assertSame(boom, error.getCause());
         assertEquals(CallPhase.COMMIT, error.phase());
@@ -248,10 +263,9 @@ class ResolveFailureTest {
      * fails does so only once the commit starts to prepare.
      */
     private static GraphDefinition<Doc, DocStatus, DocTransition> threeEntities(Doc a, Doc b, AtomicBoolean armed) {
-        return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+        return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ctx.cascade(DOCS, a, PUBLISH);
                         ctx.cascade(DOCS, a, ARCHIVE);
                         ctx.cascade(DOCS, b, PUBLISH);
@@ -271,11 +285,11 @@ class ResolveFailureTest {
      */
     @Test
     void aGroupingThatFailsListsEveryPlannedEntityOnceInOrderOfFirstAppearance() {
-        IllegalStateException boom = new IllegalStateException("hashCode failed");
+        IllegalStateException boom = new IllegalStateException(HASH_CODE_FAILED);
         AtomicBoolean armed = new AtomicBoolean();
-        Doc root = new Doc("root", DRAFT);
-        Doc a = new Doc("a", REVIEW);
-        Doc b = new Doc("b", REVIEW);
+        Doc root = ROOT.doc(DRAFT);
+        Doc a = new Doc(3, REVIEW);
+        Doc b = new Doc(4, REVIEW);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(threeEntities(a, b, armed)).state(Doc::status, Doc::setStatus)
                         .identity((Doc doc) -> new Key(doc.id(), armed, boom)))
@@ -297,11 +311,11 @@ class ResolveFailureTest {
     /** The same three entities when the state read of the check fails instead: pending, by reference, in order. */
     @Test
     void aCheckThatFailsListsEveryPlannedEntityOnceInOrderOfFirstAppearance() {
-        IllegalStateException boom = new IllegalStateException("row locked");
+        IllegalStateException boom = new IllegalStateException(ROW_LOCKED);
         AtomicBoolean armed = new AtomicBoolean();
-        Doc root = new Doc("root", DRAFT);
-        Doc a = new Doc("a", REVIEW);
-        Doc b = new Doc("b", REVIEW);
+        Doc root = ROOT.doc(DRAFT);
+        Doc a = new Doc(3, REVIEW);
+        Doc b = new Doc(4, REVIEW);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(threeEntities(a, b, armed)).state((Doc doc) -> {
                     if (armed.get()) {
@@ -337,12 +351,16 @@ class ResolveFailureTest {
     enum ReviewStep { APPROVE }
 
     /** An entity two machines govern, one its stage and one its review, whose equals and hashCode throw. */
-    @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     private static final class Ticket {
 
         private final String id;
         private Stage stage = Stage.OPEN;
         private Review review = Review.PENDING;
+
+        /** Identified by its number, which the id writes after {@code t}. */
+        Ticket(int number) {
+            this.id = "t" + number;
+        }
 
         @Override
         public boolean equals(Object other) {
@@ -367,16 +385,16 @@ class ResolveFailureTest {
      */
     @Test
     void aCheckThatFailsListsEachEntityOnceForEachMachineThatMovesItWithoutComparingIt() {
-        IllegalStateException boom = new IllegalStateException("row locked");
+        IllegalStateException boom = new IllegalStateException(ROW_LOCKED);
         AtomicBoolean armed = new AtomicBoolean();
         MachineKey<Ticket, Stage, StageStep> stages = MachineKey.of(Ticket.class, Stage.class, StageStep.class);
         MachineKey<Ticket, Review, ReviewStep> reviews = MachineKey.of(Ticket.class, Review.class, ReviewStep.class);
-        Ticket root = new Ticket("t1");
-        Ticket peer = new Ticket("t2");
+        Ticket root = new Ticket(1);
+        Ticket peer = new Ticket(2);
         GraphDefinition<Ticket, Stage, StageStep> stageGraph = stageGraphWhoseRootCascadesToBothMachines(stages,
                 reviews, root, peer, armed);
         GraphDefinition<Ticket, Review, ReviewStep> reviewGraph = StateGraph.define(reviews).initial(Review.PENDING)
-                .terminal(Review.DONE).statePolicy(Review.PENDING, "x")
+                .terminal(Review.DONE).statePolicy(Review.PENDING, WHY)
                 .transition(ReviewStep.APPROVE, Review.PENDING, Review.DONE).endTransition()
                 .build();
         try (MachineRegistry registry = MachineRegistry.builder()
@@ -411,9 +429,9 @@ class ResolveFailureTest {
             MachineKey<Ticket, Stage, StageStep> stages, MachineKey<Ticket, Review, ReviewStep> reviews,
             Ticket root, Ticket peer, AtomicBoolean armed) {
         return StateGraph.define(stages).initial(Stage.OPEN)
-                .terminal(Stage.CLOSED).statePolicy(Stage.OPEN, "x").statePolicy(Stage.WORKING, "x")
+                .terminal(Stage.CLOSED).statePolicy(Stage.OPEN, WHY).statePolicy(Stage.WORKING, WHY)
                 .transition(StageStep.START, Stage.OPEN, Stage.WORKING)
-                    .action("Start", (TransitionContext<Ticket, Stage, StageStep> ctx) -> {
+                    .action(CallbackNames.START, (TransitionContext<Ticket, Stage, StageStep> ctx) -> {
                         if (ctx.entity() == root) {
                             ctx.cascade(stages, peer, StageStep.START);
                             ctx.cascade(reviews, root, ReviewStep.APPROVE);
@@ -430,14 +448,13 @@ class ResolveFailureTest {
 
     /** A passing guard arms the grouping callback without adding an action to the journal. */
     private static GraphDefinition<Doc, DocStatus, DocTransition> guardArmed(Runnable arm, AtomicInteger hooks) {
-        return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+        return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .guard("Arm", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .guard(new GuardName("Arm"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                         arm.run();
                         return GuardResult.pass();
                     })
-                    .afterCommit("Audit", (Doc doc) -> hooks.incrementAndGet())
+                    .afterCommit(AUDIT_HOOK, (Doc doc) -> hooks.incrementAndGet())
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -452,7 +469,7 @@ class ResolveFailureTest {
         AtomicBoolean armed = new AtomicBoolean();
         AtomicInteger writes = new AtomicInteger();
         AtomicInteger hooks = new AtomicInteger();
-        Doc root = new Doc("root", DRAFT);
+        Doc root = ROOT.doc(DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines
                 .from(guardArmed(() -> armed.set(true), hooks))
                 .state(Doc::status, (Doc doc, DocStatus state) -> {
@@ -501,10 +518,10 @@ class ResolveFailureTest {
     @Test
     void aGuardArmedGroupingHashErrorPropagatesBeforeAnyWrite() {
         AssertionError boom = new AssertionError("grouping hash broken");
-        HashCallbackKey identity = new HashCallbackKey("root");
+        HashCallbackKey identity = new HashCallbackKey(ROOT.id());
         AtomicInteger writes = new AtomicInteger();
         AtomicInteger hooks = new AtomicInteger();
-        Doc root = new Doc("root", DRAFT);
+        Doc root = ROOT.doc(DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(guardArmed(() -> {
             identity.onHash = () -> { throw boom; };
         }, hooks)).state(Doc::status, (Doc doc, DocStatus state) -> {
@@ -520,10 +537,10 @@ class ResolveFailureTest {
     /** The grouping hash runs before the conflict read, so its domain mutation is refused before setters. */
     @Test
     void aGuardArmedGroupingHashStateMutationIsSeenByTheConflictCheck() {
-        HashCallbackKey identity = new HashCallbackKey("root");
+        HashCallbackKey identity = new HashCallbackKey(ROOT.id());
         AtomicInteger writes = new AtomicInteger();
         AtomicInteger hooks = new AtomicInteger();
-        Doc root = new Doc("root", DRAFT);
+        Doc root = ROOT.doc(DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(guardArmed(() -> {
             identity.onHash = () -> root.setStatus(PUBLISHED);
         }, hooks)).state(Doc::status, (Doc doc, DocStatus state) -> {
@@ -534,7 +551,7 @@ class ResolveFailureTest {
         assertEquals(CallPhase.COMMIT, error.phase());
         assertEquals(StatesWritten.NONE, error.statesWritten());
         assertEquals(Optional.empty(), Optional.ofNullable(error.getCause()));
-        assertTrue(error.getMessage().contains("expected DRAFT but is PUBLISHED"), error.getMessage());
+        assertTrue(error.getMessage().contains(DRAFT_FOUND_PUBLISHED), error.getMessage());
         assertEquals(List.of(), error.journal());
         assertEquals(List.of(), error.applied());
         assertEquals(Optional.empty(), error.failedEntity());
@@ -548,23 +565,22 @@ class ResolveFailureTest {
     /** Grouping refuses a retained context's cascade before it can add a peer to the planned changes. */
     @Test
     void anActionArmedGroupingHashCascadeIsRefusedBeforeItStagesThePeer() {
-        HashCallbackKey identity = new HashCallbackKey("root");
+        HashCallbackKey identity = new HashCallbackKey(ROOT.id());
         AtomicInteger writes = new AtomicInteger();
         AtomicInteger hooks = new AtomicInteger();
-        Doc root = new Doc("root", DRAFT);
-        Doc peer = new Doc("peer", REVIEW);
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+        Doc root = ROOT.doc(DRAFT);
+        Doc peer = PEER.doc(REVIEW);
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         identity.onHash = () -> ctx.cascade(DOCS, peer, PUBLISH);
                         return ActionOutcome.ok();
                     })
-                    .afterCommit("Audit", (Doc doc) -> hooks.incrementAndGet())
+                    .afterCommit(AUDIT_HOOK, (Doc doc) -> hooks.incrementAndGet())
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .afterCommit("Audit", (Doc doc) -> hooks.incrementAndGet()).endTransition()
+                    .afterCommit(AUDIT_HOOK, (Doc doc) -> hooks.incrementAndGet()).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
         try (MachineRegistry registry = MachineRegistry.builder()
@@ -583,7 +599,7 @@ class ResolveFailureTest {
             assertEquals(1, error.pending().size());
             assertSame(root, error.pending().get(0));
             assertEquals(1, error.journal().size());
-            assertEquals(new ActionName("Submit"), error.journal().get(0).action());
+            assertEquals(SUBMIT_ACTION, error.journal().get(0).action());
             assertEquals(ActionStatus.OK, error.journal().get(0).status());
         }
         assertEquals(DRAFT, root.status());

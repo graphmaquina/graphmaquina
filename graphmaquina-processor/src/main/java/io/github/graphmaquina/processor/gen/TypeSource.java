@@ -1,6 +1,8 @@
 package io.github.graphmaquina.processor.gen;
 
+import io.github.graphmaquina.codegen.internal.JavaSyntax;
 import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.processor.model.ElementNames;
 import java.util.ArrayList;
@@ -40,6 +42,15 @@ final class TypeSource {
 
     static String render(TypeMirror type) {
         return new TypeSource().source(type);
+    }
+
+    /** The class literal of {@code type}, as {@link #render} writes the type. */
+    static String renderClassLiteral(TypeMirror type) {
+        return renderClassLiteral(render(type));
+    }
+
+    private static String renderClassLiteral(String typeSource) {
+        return JavaSyntax.renderClassLiteral(new SpelledName(typeSource));
     }
 
     /**
@@ -133,7 +144,7 @@ final class TypeSource {
         return switch (value.getValue()) {
             case VariableElement constant -> read((TypeElement) constant.getEnclosingElement()) + "."
                     + constant.getSimpleName();
-            case TypeMirror type -> source(type) + ".class";
+            case TypeMirror type -> renderClassLiteral(source(type));
             case AnnotationMirror annotation -> annotation(annotation);
             case List<?> values -> "{" + String.join(", ", values.stream()
                     .map(item -> value((AnnotationValue) item)).toList()) + "}";

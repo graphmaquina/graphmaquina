@@ -1,9 +1,10 @@
 package io.github.graphmaquina.processor;
 
+import static io.github.graphmaquina.processor.FixtureSources.replaced;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -19,11 +20,6 @@ import org.junit.jupiter.api.Test;
  */
 class WatchOwnerDiagnosticsTest {
 
-    private static final String RESOURCES = "/watch-owner";
-
-    /** The owner line of the fixture's watch, which each test replaces with the one it is about. */
-    private static final String OWNER = "ownerLookup = OrderLookupsRefs.OrderOf.class,";
-
     private static final String NEITHER = "[" + DiagnosticCode.SG405 + "] the watch of PAID declares neither owner"
             + " nor ownerLookup: it declares exactly one of them";
 
@@ -33,43 +29,41 @@ class WatchOwnerDiagnosticsTest {
     /** The refusal names the watch, at the line that opens it. */
     @Test
     void neitherOwnerNorLookupIsRefusedAtTheWatch() {
-        Map<String, String> sources = sources("");
+        Map<TypeName, String> sources = OwnerElements.NEITHER.sources();
         Compilation.Result result = compile(sources);
 
         assertErrors(List.of(NEITHER), result);
-        assertEquals(lineOf(sources.get("shop.Orders"), "@OrdersItems.Watch("),
-                result.lineOf(DiagnosticCode.SG405.name()), result::describe);
+        assertEquals(FixtureSources.lineOf(sources.get(ShopTypes.ORDERS), "@OrdersItems.Watch("),
+                result.lineOf(DiagnosticCode.SG405), result::describe);
     }
 
     /** Both elements resolve on their own, yet the watch reports only that it declares both. */
     @Test
     void bothOwnerAndLookupAreRefusedWithNothingElse() {
-        assertErrors(List.of(BOTH),
-                compile(sources("owner = ItemRefs.Order.class, ownerLookup = OrderLookupsRefs.OrderOf.class,")));
+        assertErrors(List.of(BOTH), compile(OwnerElements.ORDER_AND_ORDER_OF.sources()));
     }
 
     /** {@code owner} names a property of the order, not of the item, which is never resolved once both are declared. */
     @Test
     void bothWithAWrongOwnerAreStillRefusedWithNothingElse() {
-        assertErrors(List.of(BOTH),
-                compile(sources("owner = OrderRefs.Id.class, ownerLookup = OrderLookupsRefs.OrderOf.class,")));
+        assertErrors(List.of(BOTH), compile(OwnerElements.WRONG_OWNER_AND_ORDER_OF.sources()));
     }
 
     @Test
     void anEmptyOwnerArrayIsNoOwner() {
-        assertErrors(List.of(NEITHER), compile(sources("owner = {},")));
+        assertErrors(List.of(NEITHER), compile(OwnerElements.EMPTY_OWNER.sources()));
     }
 
     @Test
     void twoLookupsAreTooManyValues() {
         assertErrors(List.of("[" + DiagnosticCode.SG607 + "] ownerLookup declares 2 values but holds one at most"),
-                compile(sources("ownerLookup = {OrderLookupsRefs.OrderOf.class, OrderLookupsRefs.NoOrder.class},")));
+                compile(OwnerElements.TWO_LOOKUPS.sources()));
     }
 
     @Test
     void twoOwnerPropertiesAreTooManyValues() {
         assertErrors(List.of("[" + DiagnosticCode.SG607 + "] owner declares 2 values but holds one at most"),
-                compile(sources("owner = {ItemRefs.Order.class, ItemRefs.PlacedIn.class},")));
+                compile(OwnerElements.TWO_OWNERS.sources()));
     }
 
     /** {@code unrelated} takes the order rather than the item, so it is no lookup of an item's owner. */
@@ -77,14 +71,14 @@ class WatchOwnerDiagnosticsTest {
     void aLookupWithTheWrongSignatureNamesTheOneItNeeds() {
         assertErrors(List.of("[" + DiagnosticCode.SG505 + "] no exported lookup named unrelated on shop.OrderLookups"
                 + " has the signature this machine needs; expected Optional<Order> unrelated(Item)"),
-                compile(sources("ownerLookup = OrderLookupsRefs.Unrelated.class,")));
+                compile(OwnerElements.UNRELATED.sources()));
     }
 
     /** A watch with no owner still has its rules read, and a watch without rules is reported as one. */
     @Test
     void theRestOfAWatchWithoutAnOwnerIsStillRead() {
-        Map<String, String> sources = sources("");
-        sources.put("shop.Orders", replaced(sources.get("shop.Orders"),
+        Map<TypeName, String> sources = OwnerElements.NEITHER.sources();
+        sources.put(ShopTypes.ORDERS, replaced(sources.get(ShopTypes.ORDERS),
                 "rules = @OrdersItems.When(allIn = ItemStatus.PACKED, transition = SHIP)", "rules = {}"));
 
         assertErrors(List.of(NEITHER, "[" + DiagnosticCode.SG404 + "] the watch of PAID declares no rule"),
@@ -96,26 +90,7 @@ class WatchOwnerDiagnosticsTest {
         assertEquals(expected, result.errors(), result.describe());
     }
 
-    private static Compilation.Result compile(Map<String, String> sources) {
+    private static Compilation.Result compile(Map<TypeName, String> sources) {
         return Compilation.compileTyped(sources);
-    }
-
-    /** The fixture, whose watch declares {@code owner} in place of its owner line. */
-    private static Map<String, String> sources(String owner) {
-        Map<String, String> sources = FixtureSources.resource(RESOURCES);
-        sources.put("shop.Orders", replaced(sources.get("shop.Orders"), OWNER, owner));
-        return sources;
-    }
-
-    /** The line of {@code source}, counted from 1, on which {@code text} starts. */
-    private static long lineOf(String source, String text) {
-        assertTrue(source.contains(text), () -> "the fixture no longer contains " + text);
-        return source.substring(0, source.indexOf(text)).split("\n", -1).length;
-    }
-
-    /** {@code text} with {@code target}, which it must contain, replaced by {@code replacement}. */
-    private static String replaced(String text, String target, String replacement) {
-        assertTrue(text.contains(target), () -> "the fixture no longer contains " + target);
-        return text.replace(target, replacement);
     }
 }

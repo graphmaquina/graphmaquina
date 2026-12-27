@@ -53,32 +53,32 @@ class DiagramsTest {
 
     @Test
     void orderDiagramMatchesGolden() {
-        GraphGoldens.assertMatches(orderGraph(), "golden/order.dot");
+        GraphGoldens.assertMatches(orderGraph(), Golden.ORDER.resource());
     }
 
     @Test
     void itemDiagramMatchesGolden() {
-        GraphGoldens.assertMatches(itemGraph(), "golden/item.dot");
+        GraphGoldens.assertMatches(itemGraph(), Golden.ITEM.resource());
     }
 
     @Test
     void accountDiagramMatchesGolden() {
-        GraphGoldens.assertMatches(accountGraph(), "golden/account.dot");
+        GraphGoldens.assertMatches(accountGraph(), Golden.ACCOUNT.resource());
     }
 
     @Test
     void orderStructureMatchesGolden() {
-        GraphGoldens.assertMatches(OrdersRuntime.structure(), "golden/order.dot");
+        GraphGoldens.assertMatches(OrdersRuntime.structure(), Golden.ORDER.resource());
     }
 
     @Test
     void itemStructureMatchesGolden() {
-        GraphGoldens.assertMatches(ItemsRuntime.structure(), "golden/item.dot");
+        GraphGoldens.assertMatches(ItemsRuntime.structure(), Golden.ITEM.resource());
     }
 
     @Test
     void accountStructureMatchesGolden() {
-        GraphGoldens.assertMatches(AccountsRuntime.structure(), "golden/account.dot");
+        GraphGoldens.assertMatches(AccountsRuntime.structure(), Golden.ACCOUNT.resource());
     }
 
     /**

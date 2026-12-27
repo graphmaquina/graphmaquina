@@ -1,8 +1,14 @@
 package io.github.graphmaquina.graph;
 
+import static io.github.graphmaquina.fixtures.Letters.A;
+import static io.github.graphmaquina.fixtures.Letters.B;
+import static io.github.graphmaquina.fixtures.Letters.C;
+import static io.github.graphmaquina.fixtures.Letters.Z;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -16,73 +22,76 @@ import org.junit.jupiter.api.Test;
  */
 class DirectedGraphTest {
 
+    private static final TransitionName GO = new TransitionName("go");
+
     @Test void retainsParallelEdgesAndIsolatedNodes() {
-        DirectedEdge<String,String> first = new DirectedEdge<>("A", "manual", "B");
-        DirectedEdge<String,String> second = new DirectedEdge<>("A", "automatic", "B");
-        DirectedEdge<String,String> loop = new DirectedEdge<>("B", "touch", "B");
-        DirectedGraph<String,String> graph = DirectedGraph.of(List.of("A", "B", "C"), List.of(first, second, loop));
-        assertEquals(List.of(first, second), graph.outgoing("A"));
-        assertEquals(List.of(first, second, loop), graph.incoming("B"));
-        assertEquals(List.of("A", "B", "C"), graph.nodes());
-        assertEquals(Set.of("B"), graph.topology().successors("A"));
+        DirectedEdge<StateName, TransitionName> first = new DirectedEdge<>(A, new TransitionName("manual"), B);
+        DirectedEdge<StateName, TransitionName> second = new DirectedEdge<>(A, new TransitionName("automatic"), B);
+        DirectedEdge<StateName, TransitionName> loop = new DirectedEdge<>(B, new TransitionName("touch"), B);
+        DirectedGraph<StateName, TransitionName> graph =
+                DirectedGraph.of(List.of(A, B, C), List.of(first, second, loop));
+        assertEquals(List.of(first, second), graph.outgoing(A));
+        assertEquals(List.of(first, second, loop), graph.incoming(B));
+        assertEquals(List.of(A, B, C), graph.nodes());
+        assertEquals(Set.of(B), graph.topology().successors(A));
         assertEquals(3, graph.edges().size());
     }
 
     @Test void rejectsEdgeWithUnknownEndpoint() {
-        DirectedEdge<String, String> edge = new DirectedEdge<>("A", "go", "Z");
-        assertThrows(IllegalArgumentException.class, () -> DirectedGraph.of(List.of("A", "B"), List.of(edge)));
+        DirectedEdge<StateName, TransitionName> edge = new DirectedEdge<>(A, GO, Z);
+        assertThrows(IllegalArgumentException.class, () -> DirectedGraph.of(List.of(A, B), List.of(edge)));
     }
 
     @Test void rejectsDuplicateNode() {
-        List<DirectedEdge<String, String>> noEdges = List.of();
-        assertThrows(IllegalArgumentException.class, () -> DirectedGraph.of(List.of("A", "A"), noEdges));
+        List<DirectedEdge<StateName, TransitionName>> noEdges = List.of();
+        assertThrows(IllegalArgumentException.class, () -> DirectedGraph.of(List.of(A, A), noEdges));
     }
 
     @Test void rejectsDuplicateIdenticalEdge() {
-        DirectedEdge<String, String> edge = new DirectedEdge<>("A", "go", "B");
-        DirectedEdge<String, String> repeated = new DirectedEdge<>("A", "go", "B");
+        DirectedEdge<StateName, TransitionName> edge = new DirectedEdge<>(A, GO, B);
+        DirectedEdge<StateName, TransitionName> repeated = new DirectedEdge<>(A, GO, B);
         assertThrows(IllegalArgumentException.class,
-                () -> DirectedGraph.of(List.of("A", "B"), List.of(edge, repeated)));
+                () -> DirectedGraph.of(List.of(A, B), List.of(edge, repeated)));
     }
 
     @Test void preservesEdgesSharingFromAndLabelWithDifferentTargets() {
-        DirectedEdge<String, String> toB = new DirectedEdge<>("A", "go", "B");
-        DirectedEdge<String, String> toC = new DirectedEdge<>("A", "go", "C");
-        DirectedGraph<String, String> graph = DirectedGraph.of(List.of("A", "B", "C"), List.of(toB, toC));
-        assertEquals(List.of(toB, toC), graph.outgoing("A"));
+        DirectedEdge<StateName, TransitionName> toB = new DirectedEdge<>(A, GO, B);
+        DirectedEdge<StateName, TransitionName> toC = new DirectedEdge<>(A, GO, C);
+        DirectedGraph<StateName, TransitionName> graph = DirectedGraph.of(List.of(A, B, C), List.of(toB, toC));
+        assertEquals(List.of(toB, toC), graph.outgoing(A));
     }
 
     @Test void rejectsNullNode() {
-        List<DirectedEdge<String, String>> noEdges = List.of();
-        List<String> nodesWithNull = Arrays.asList("A", null);
+        List<DirectedEdge<StateName, TransitionName>> noEdges = List.of();
+        List<StateName> nodesWithNull = Arrays.asList(A, null);
         assertThrows(NullPointerException.class, () -> DirectedGraph.of(nodesWithNull, noEdges));
     }
 
     @Test void rejectsNullLabel() {
-        assertThrows(NullPointerException.class, () -> new DirectedEdge<String, String>("A", null, "B"));
+        assertThrows(NullPointerException.class, () -> new DirectedEdge<StateName, TransitionName>(A, null, B));
     }
 
     @Test void rejectsNullFrom() {
-        assertThrows(NullPointerException.class, () -> new DirectedEdge<String, String>(null, "go", "B"));
+        assertThrows(NullPointerException.class, () -> new DirectedEdge<StateName, TransitionName>(null, GO, B));
     }
 
     @Test void rejectsNullTo() {
-        assertThrows(NullPointerException.class, () -> new DirectedEdge<String, String>("A", "go", null));
+        assertThrows(NullPointerException.class, () -> new DirectedEdge<StateName, TransitionName>(A, GO, null));
     }
 
     @Test void collectionsAreUnmodifiable() {
-        DirectedEdge<String, String> edge = new DirectedEdge<>("A", "go", "B");
-        DirectedGraph<String, String> graph = DirectedGraph.of(List.of("A", "B"), List.of(edge));
-        assertThrows(UnsupportedOperationException.class, () -> graph.nodes().add("Z"));
+        DirectedEdge<StateName, TransitionName> edge = new DirectedEdge<>(A, GO, B);
+        DirectedGraph<StateName, TransitionName> graph = DirectedGraph.of(List.of(A, B), List.of(edge));
+        assertThrows(UnsupportedOperationException.class, () -> graph.nodes().add(Z));
         assertThrows(UnsupportedOperationException.class, () -> graph.edges().add(edge));
-        assertThrows(UnsupportedOperationException.class, () -> graph.outgoing("A").add(edge));
-        assertThrows(UnsupportedOperationException.class, () -> graph.incoming("B").add(edge));
+        assertThrows(UnsupportedOperationException.class, () -> graph.outgoing(A).add(edge));
+        assertThrows(UnsupportedOperationException.class, () -> graph.incoming(B).add(edge));
     }
 
     @Test void outgoingAndIncomingOfUnknownNodeThrow() {
-        DirectedGraph<String, String> graph = DirectedGraph.of(List.of("A"), List.of());
-        assertThrows(IllegalArgumentException.class, () -> graph.outgoing("Z"));
-        assertThrows(IllegalArgumentException.class, () -> graph.incoming("Z"));
+        DirectedGraph<StateName, TransitionName> graph = DirectedGraph.of(List.of(A), List.of());
+        assertThrows(IllegalArgumentException.class, () -> graph.outgoing(Z));
+        assertThrows(IllegalArgumentException.class, () -> graph.incoming(Z));
         assertEquals("unknown node: null",
                 assertThrows(IllegalArgumentException.class, () -> graph.outgoing(null)).getMessage());
     }
@@ -110,8 +119,8 @@ class DirectedGraphTest {
     }
 
     @Test void printsItsEdgesWithTheirLabelsInDeclarationOrder() {
-        DirectedGraph<String, String> graph = DirectedGraph.of(List.of("A", "B"),
-                List.of(new DirectedEdge<>("B", "back", "A"), new DirectedEdge<>("A", "go", "B")));
+        DirectedGraph<StateName, TransitionName> graph = DirectedGraph.of(List.of(A, B),
+                List.of(new DirectedEdge<>(B, new TransitionName("back"), A), new DirectedEdge<>(A, GO, B)));
         assertEquals("DirectedGraph[DirectedEdge[from=B, transition=back, to=A], "
                 + "DirectedEdge[from=A, transition=go, to=B]]", graph.toString());
     }

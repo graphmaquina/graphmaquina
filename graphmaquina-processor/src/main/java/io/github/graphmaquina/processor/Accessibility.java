@@ -62,7 +62,7 @@ final class Accessibility {
 
     /** The same for the companion of {@code facade}, which the refusal has not named yet. */
     static String describeInaccessible(Set<TypeName> inaccessible, PackageName packageName, TypeElement facade) {
-        return describe(inaccessible, packageName, "the companion of " + facade.getSimpleName());
+        return describe(inaccessible, packageName, Refusals.describeCompanionOf(ElementNames.simple(facade)));
     }
 
     private static String describe(Set<TypeName> inaccessible, PackageName packageName, String companionText) {

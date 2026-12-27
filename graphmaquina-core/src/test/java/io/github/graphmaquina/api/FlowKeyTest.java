@@ -16,36 +16,42 @@ import org.junit.jupiter.api.Test;
  */
 class FlowKeyTest {
 
+    private static final String BATCH = "batch";
+    private static final String COUNT = "count";
+
+    /** How the key of a String named {@link #BATCH} prints. */
+    private static final String PRINTED_BATCH = "batch:String";
+
     @Test
     void aKeyKeepsItsNameItsTypeAndWhetherItIsVisible() {
-        FlowKey<String> hidden = FlowKey.of("batch", String.class);
-        FlowKey<String> shown = FlowKey.visible("batch", String.class);
-        assertEquals("batch", hidden.name());
+        FlowKey<String> hidden = FlowKey.of(BATCH, String.class);
+        FlowKey<String> shown = FlowKey.visible(BATCH, String.class);
+        assertEquals(BATCH, hidden.name());
         assertSame(String.class, hidden.type());
         assertFalse(hidden.visible());
-        assertEquals("batch", shown.name());
+        assertEquals(BATCH, shown.name());
         assertSame(String.class, shown.type());
         assertTrue(shown.visible());
     }
 
     @Test
     void twoKeysAreEqualByNameAndTypeWhateverTheirVisibility() {
-        FlowKey<String> hidden = FlowKey.of("batch", String.class);
-        FlowKey<String> shown = FlowKey.visible("batch", String.class);
+        FlowKey<String> hidden = FlowKey.of(BATCH, String.class);
+        FlowKey<String> shown = FlowKey.visible(BATCH, String.class);
         assertEquals(hidden, shown);
         assertEquals(shown, hidden);
         assertEquals(hidden.hashCode(), shown.hashCode());
-        assertEquals(hidden, FlowKey.of("batch", String.class));
+        assertEquals(hidden, FlowKey.of(BATCH, String.class));
         assertNotEquals(hidden, FlowKey.of("lot", String.class));
-        assertNotEquals(hidden, FlowKey.of("batch", CharSequence.class));
-        assertNotEquals(FlowKey.of("count", Integer.class), FlowKey.of("count", Long.class));
-        assertNotEquals(hidden, "batch:String");
+        assertNotEquals(hidden, FlowKey.of(BATCH, CharSequence.class));
+        assertNotEquals(FlowKey.of(COUNT, Integer.class), FlowKey.of(COUNT, Long.class));
+        assertNotEquals(hidden, PRINTED_BATCH);
     }
 
     @Test
     void aKeyPrintsItsNameAndTheSimpleNameOfItsType() {
-        assertEquals("batch:String", FlowKey.of("batch", String.class).toString());
-        assertEquals("batch:String", FlowKey.visible("batch", String.class).toString());
+        assertEquals(PRINTED_BATCH, FlowKey.of(BATCH, String.class).toString());
+        assertEquals(PRINTED_BATCH, FlowKey.visible(BATCH, String.class).toString());
         assertEquals("lines:List", FlowKey.of("lines", List.class).toString());
     }
 
@@ -54,11 +60,11 @@ class FlowKeyTest {
         assertEquals("name is marked non-null but is null", assertThrows(NullPointerException.class,
                 () -> FlowKey.of(null, String.class)).getMessage());
         assertEquals("type is marked non-null but is null", assertThrows(NullPointerException.class,
-                () -> FlowKey.of("batch", null)).getMessage());
+                () -> FlowKey.of(BATCH, null)).getMessage());
         assertEquals("name is marked non-null but is null", assertThrows(NullPointerException.class,
                 () -> FlowKey.visible(null, String.class)).getMessage());
         assertEquals("type is marked non-null but is null", assertThrows(NullPointerException.class,
-                () -> FlowKey.visible("batch", null)).getMessage());
+                () -> FlowKey.visible(BATCH, null)).getMessage());
     }
 
     @Test
@@ -74,9 +80,9 @@ class FlowKeyTest {
     @Test
     void aPrimitiveClassTokenIsRefused() {
         assertEquals("flow key type must be a reference type; use its wrapper class",
-                assertThrows(IllegalArgumentException.class, () -> FlowKey.of("count", int.class)).getMessage());
+                assertThrows(IllegalArgumentException.class, () -> FlowKey.of(COUNT, int.class)).getMessage());
         assertEquals("flow key type must be a reference type; use its wrapper class",
                 assertThrows(IllegalArgumentException.class, () -> FlowKey.visible("done", void.class)).getMessage());
-        assertEquals(Integer.class, FlowKey.of("count", Integer.class).type());
+        assertEquals(Integer.class, FlowKey.of(COUNT, Integer.class).type());
     }
 }

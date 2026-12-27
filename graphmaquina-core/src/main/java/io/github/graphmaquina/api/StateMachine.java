@@ -1,6 +1,6 @@
 package io.github.graphmaquina.api;
 
-import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.internal.Capability;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -140,7 +140,7 @@ public interface StateMachine<E, S extends Enum<S>, T extends Enum<T>> {
      * @throws UnsupportedOperationException if this machine does not support operation input
      */
     default Outcome<E, S, T> execute(@NonNull E entity, @NonNull T transition, @NonNull Object input) {
-        throw new UnsupportedOperationException("this StateMachine" + Messages.NO_INPUT_SUFFIX);
+        throw new UnsupportedOperationException(Capability.OPERATION_INPUT.describeMissing(StateMachine.class));
     }
 
     /**
@@ -177,7 +177,7 @@ public interface StateMachine<E, S extends Enum<S>, T extends Enum<T>> {
      * @throws UnsupportedOperationException if this machine does not support eligibility checks
      */
     default Eligibility<E, S, T> eligibility(@NonNull E entity, @NonNull T transition) {
-        throw new UnsupportedOperationException("this StateMachine does not support eligibility checks");
+        throw new UnsupportedOperationException(Capability.ELIGIBILITY_CHECKS.describeMissing(StateMachine.class));
     }
 
     /**
@@ -194,7 +194,7 @@ public interface StateMachine<E, S extends Enum<S>, T extends Enum<T>> {
      * @throws UnsupportedOperationException if this machine does not support eligibility checks
      */
     default Eligibility<E, S, T> eligibility(@NonNull E entity, @NonNull T transition, @NonNull Object input) {
-        throw new UnsupportedOperationException("this StateMachine does not support eligibility checks");
+        throw new UnsupportedOperationException(Capability.ELIGIBILITY_CHECKS.describeMissing(StateMachine.class));
     }
 
     /**
@@ -232,7 +232,7 @@ public interface StateMachine<E, S extends Enum<S>, T extends Enum<T>> {
      * @throws UnsupportedOperationException if this machine does not support choices
      */
     default Outcome<E, S, T> choose(@NonNull E entity, @NonNull List<T> candidates) {
-        throw new UnsupportedOperationException("this StateMachine does not support choices");
+        throw new UnsupportedOperationException(Capability.CHOICES.describeMissing(StateMachine.class));
     }
 
     /**
@@ -249,7 +249,7 @@ public interface StateMachine<E, S extends Enum<S>, T extends Enum<T>> {
      * @throws UnsupportedOperationException if this machine does not support choices
      */
     default Outcome<E, S, T> choose(@NonNull E entity, @NonNull List<T> candidates, @NonNull Object input) {
-        throw new UnsupportedOperationException("this StateMachine does not support choices");
+        throw new UnsupportedOperationException(Capability.CHOICES.describeMissing(StateMachine.class));
     }
 
     /**
@@ -277,7 +277,7 @@ public interface StateMachine<E, S extends Enum<S>, T extends Enum<T>> {
      * @throws UnsupportedOperationException if this machine does not support choice checks
      */
     default ChoiceEligibility<E, S, T> chooseEligibility(@NonNull E entity, @NonNull List<T> candidates) {
-        throw new UnsupportedOperationException("this StateMachine does not support choice checks");
+        throw new UnsupportedOperationException(Capability.CHOICE_CHECKS.describeMissing(StateMachine.class));
     }
 
     /**
@@ -296,6 +296,6 @@ public interface StateMachine<E, S extends Enum<S>, T extends Enum<T>> {
      */
     default ChoiceEligibility<E, S, T> chooseEligibility(@NonNull E entity, @NonNull List<T> candidates,
                                                          @NonNull Object input) {
-        throw new UnsupportedOperationException("this StateMachine does not support choice checks");
+        throw new UnsupportedOperationException(Capability.CHOICE_CHECKS.describeMissing(StateMachine.class));
     }
 }

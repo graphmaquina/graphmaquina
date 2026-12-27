@@ -1,12 +1,15 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocParts.CASCADES_ACTION;
+import static io.github.graphmaquina.runtime.GivenReasons.CHILD_ONLY_GOES;
+import static io.github.graphmaquina.runtime.GivenReasons.PARENT_ONLY_COMPLETES;
+import static io.github.graphmaquina.runtime.Role.PARENT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.CascadePolicy;
-import io.github.graphmaquina.api.Eligibility;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
@@ -16,9 +19,11 @@ import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.CallFailedException;
-import io.github.graphmaquina.error.ReentrantTransitionException;
+import io.github.graphmaquina.fixtures.CallbackNames;
+import io.github.graphmaquina.name.ActionName;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
@@ -41,6 +46,17 @@ class HeldEntityLookupTest {
 
     /** The one identifier of the parent machine. */
     enum ParentStep { COMPLETE }
+
+    /** What the checks that the guard of the child {@code at} asks for answer: the peer's and each sibling's. */
+    private record Answers(int at, CheckAnswer peer, Optional<CheckAnswer> previous, Optional<CheckAnswer> next) {
+
+        @Override
+        public String toString() {
+            return "c" + at + " peer=" + peer
+                    + previous.map((CheckAnswer answer) -> " previous=" + answer).orElse("")
+                    + next.map((CheckAnswer answer) -> " next=" + answer).orElse("");
+        }
+    }
 
     /** Counts the calls of the equals and hashCode of the identities that share it. */
     static final class Calls {
@@ -135,10 +151,10 @@ class HeldEntityLookupTest {
         Outcome<Parent, ParentStatus, ParentStep> outcome = fixture.run();
         assertInstanceOf(Outcome.Applied.class, outcome);
         assertEquals(List.of(
-                "c0 peer=Eligible next=Eligible",
-                "c1 peer=Eligible previous=HELD_CHECK next=Eligible",
-                "c2 peer=Eligible previous=HELD_CHECK next=Eligible",
-                "c3 peer=Eligible previous=HELD_CHECK"), seen);
+                "c0 peer=ELIGIBLE next=ELIGIBLE",
+                "c1 peer=ELIGIBLE previous=HELD next=ELIGIBLE",
+                "c2 peer=ELIGIBLE previous=HELD next=ELIGIBLE",
+                "c3 peer=ELIGIBLE previous=HELD"), seen);
         assertEquals(List.of(EQUALS_COMMIT, HASH_COMMIT, 0, PEER_HASH),
                 List.of(childCalls.equals, childCalls.hashCode, peerCalls.equals, peerCalls.hashCode));
     }
@@ -148,10 +164,10 @@ class HeldEntityLookupTest {
         Fixture fixture = new Fixture(4, CascadePolicy.COLLECT, 1);
         assertThrows(CallFailedException.class, fixture::run);
         assertEquals(List.of(
-                "c0 peer=Eligible next=Eligible",
-                "c1 peer=Eligible previous=HELD_CHECK next=Eligible",
-                "c2 peer=Eligible previous=Eligible next=Eligible",
-                "c3 peer=Eligible previous=HELD_CHECK"), seen);
+                "c0 peer=ELIGIBLE next=ELIGIBLE",
+                "c1 peer=ELIGIBLE previous=HELD next=ELIGIBLE",
+                "c2 peer=ELIGIBLE previous=ELIGIBLE next=ELIGIBLE",
+                "c3 peer=ELIGIBLE previous=HELD"), seen);
         assertEquals(List.of(EQUALS_COLLECT, HASH_COLLECT, 0, PEER_HASH),
                 List.of(childCalls.equals, childCalls.hashCode, peerCalls.equals, peerCalls.hashCode));
     }
@@ -183,14 +199,10 @@ class HeldEntityLookupTest {
     private static List<String> expectedLines(int size, int rolledBack) {
         List<String> lines = new ArrayList<>();
         for (int at = 0; at < size; at++) {
-            StringBuilder line = new StringBuilder("c" + at + " peer=Eligible");
-            if (at > 0) {
-                line.append(" previous=").append(at - 1 == rolledBack ? "Eligible" : "HELD_CHECK");
-            }
-            if (at < size - 1) {
-                line.append(" next=Eligible");
-            }
-            lines.add(line.toString());
+            Optional<CheckAnswer> previous = at == 0 ? Optional.empty()
+                    : Optional.of(at - 1 == rolledBack ? CheckAnswer.ELIGIBLE : CheckAnswer.HELD);
+            Optional<CheckAnswer> next = at == size - 1 ? Optional.empty() : Optional.of(CheckAnswer.ELIGIBLE);
+            lines.add(new Answers(at, CheckAnswer.ELIGIBLE, previous, next).toString());
         }
         return lines;
     }
@@ -212,9 +224,9 @@ class HeldEntityLookupTest {
                     .transition(Step.GO, Status.A, Status.B).endTransition().build();
             GraphDefinition<Parent, ParentStatus, ParentStep> parentGraph = StateGraph.define(PARENTS)
                     .initial(ParentStatus.OPEN).terminal(ParentStatus.DONE)
-                    .statePolicy(ParentStatus.OPEN, "a parent only completes")
+                    .statePolicy(ParentStatus.OPEN, PARENT_ONLY_COMPLETES)
                     .transition(ParentStep.COMPLETE, ParentStatus.OPEN, ParentStatus.DONE)
-                    .action("cascades", (TransitionContext<Parent, ParentStatus, ParentStep> ctx) -> {
+                    .action(CASCADES_ACTION, (TransitionContext<Parent, ParentStatus, ParentStep> ctx) -> {
                         ctx.cascadeAll(CHILDREN, List.copyOf(ctx.entity().children.stream()
                                 .map((Node node) -> (Child) node).toList()), Step.GO, policy);
                         return ActionOutcome.ok();
@@ -228,7 +240,7 @@ class HeldEntityLookupTest {
                             .identity((PeerNode p) -> p.id))
                     .add(StateMachines.from(parentGraph)
                             .state((Parent p) -> p.status, (Parent p, ParentStatus s) -> p.status = s)
-                            .identity((Parent p) -> "parent"))
+                            .identity((Parent p) -> PARENT.id()))
                     .build());
             parents = registry.get().of(PARENTS);
         }
@@ -237,9 +249,9 @@ class HeldEntityLookupTest {
         private GraphDefinition<Child, Status, Step> childGraph(AtomicReference<MachineRegistry> registry,
                                                                 int throwing) {
             return StateGraph.define(CHILDREN).initial(Status.A)
-                    .terminal(Status.B).statePolicy(Status.A, "a child only goes")
+                    .terminal(Status.B).statePolicy(Status.A, CHILD_ONLY_GOES)
                     .transition(Step.GO, Status.A, Status.B)
-                    .guard("checks", (GuardContext<Child, Status, Step> ctx) -> {
+                    .guard(CallbackNames.CHECKS, (GuardContext<Child, Status, Step> ctx) -> {
                         if (!checking) {
                             checking = true;
                             try {
@@ -250,7 +262,7 @@ class HeldEntityLookupTest {
                         }
                         return GuardResult.pass();
                     })
-                    .action("maybeThrows", (TransitionContext<Child, Status, Step> ctx) -> {
+                    .action(new ActionName("maybeThrows"), (TransitionContext<Child, Status, Step> ctx) -> {
                         if (ctx.entity().id.value == throwing) {
                             throw new IllegalStateException("child " + throwing + " fails");
                         }
@@ -266,26 +278,16 @@ class HeldEntityLookupTest {
         /** What the checks of the peer, of the previous child and of the next child answer from {@code child}'s guard. */
         private String checks(MachineRegistry registry, Child child) {
             int at = child.id.value;
-            StringBuilder line = new StringBuilder("c" + at);
-            line.append(" peer=").append(answer(registry.of(PEERS), peer));
-            if (at > 0) {
-                line.append(" previous=").append(answer(registry.of(CHILDREN), (Child) parent.children.get(at - 1)));
-            }
-            if (at < parent.children.size() - 1) {
-                line.append(" next=").append(answer(registry.of(CHILDREN), (Child) parent.children.get(at + 1)));
-            }
-            return line.toString();
+            CheckAnswer ofPeer = CheckAnswer.of(registry.of(PEERS), peer, Step.GO);
+            Optional<CheckAnswer> previous = at > 0 ? Optional.of(checkOf(registry, at - 1)) : Optional.empty();
+            Optional<CheckAnswer> next = at < parent.children.size() - 1
+                    ? Optional.of(checkOf(registry, at + 1)) : Optional.empty();
+            return new Answers(at, ofPeer, previous, next).toString();
         }
-    }
 
-    /** The simple answer of a check of {@code entity}: the eligibility's kind, or the refusal that stopped it. */
-    private static <E> String answer(StateMachine<E, Status, Step> machine, E entity) {
-        try {
-            Eligibility<E, Status, Step> eligibility = machine.eligibility(entity, Step.GO);
-            return eligibility.getClass().getSimpleName();
-        } catch (ReentrantTransitionException refused) {
-            return refused.getMessage().contains("of an entity that an enclosing call or check holds")
-                    ? "HELD_CHECK" : refused.getMessage();
+        /** What the check of the child at {@code at} answers. */
+        private CheckAnswer checkOf(MachineRegistry registry, int at) {
+            return CheckAnswer.of(registry.of(CHILDREN), (Child) parent.children.get(at), Step.GO);
         }
     }
 }

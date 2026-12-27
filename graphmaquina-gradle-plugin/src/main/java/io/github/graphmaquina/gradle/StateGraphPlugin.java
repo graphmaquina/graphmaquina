@@ -98,8 +98,8 @@ public final class StateGraphPlugin implements Plugin<Project> {
     /** Name of the resolvable, non-consumable configuration carrying the generator's runtime classpath. */
     public static final String GENERATOR_CONFIGURATION_NAME = "graphmaquinaGenerator";
 
-    /** The heading {@code gradle tasks} lists the tasks of the plugin under. */
-    static final String TASK_GROUP_LABEL = "graphmaquina";
+    /** The name of what the plugin adds to a build: its extension, its generated sources and the group of its tasks. */
+    static final String LABEL = "graphmaquina";
 
     /**
      * The sources of the package the generator emits the carrier of every compilation into. That package is a copy:
@@ -114,7 +114,7 @@ public final class StateGraphPlugin implements Plugin<Project> {
     }
 
     private void configure(Project project) {
-        StateGraphExtension extension = project.getExtensions().create("graphmaquina", StateGraphExtension.class);
+        StateGraphExtension extension = project.getExtensions().create(LABEL, StateGraphExtension.class);
         extension.getGeneratorVersion().convention(PluginVersion.own().toString());
 
         project.getConfigurations().register(GENERATOR_CONFIGURATION_NAME, configuration -> {
@@ -158,10 +158,8 @@ public final class StateGraphPlugin implements Plugin<Project> {
                 project.getConfigurations().named(GENERATOR_CONFIGURATION_NAME);
 
         return project.getTasks().register(
-                sourceSet.getTaskName("generate", "StateGraphApi"), GenerateGraphApi.class, task -> {
-            task.setGroup(TASK_GROUP_LABEL);
-            task.setDescription("Generates the StateGraph API sources for the '" + sourceSet.getName()
-                    + "' source set.");
+                SourceSetTask.GENERATE.in(sourceSet).toString(), GenerateGraphApi.class, task -> {
+            SourceSetTask.GENERATE.describe(task, sourceSet);
             task.getParticipates().convention(participates);
             task.onlyIf(ProcessorDeclarations.participationReason(sourceSet), new Participation());
             setConventions(task, project, sourceSet, compile);
@@ -235,15 +233,13 @@ public final class StateGraphPlugin implements Plugin<Project> {
             Provider<Directory> classesOutput, Provider<Directory> processorSourcesOutput) {
         // Locations the task only names: javac's own outputs, which a build moves on the compilation, and the
         // manifest the generator always writes into the work directory, whatever this task says.
-        derivedOnly(task, "processorSourcesOutput", task.getProcessorSourcesOutput(), processorSourcesOutput,
-                "it follows options.generatedSourceOutputDirectory of " + compile.getName()
-                        + ", which is where a build moves it");
-        derivedOnly(task, "classesOutput", task.getClassesOutput(), classesOutput,
-                "it follows the destinationDirectory of " + compile.getName()
-                        + ", which is where a build moves it");
-        derivedOnly(task, "annotationManifest", task.getAnnotationManifest(),
+        derivedOnly(task, DerivedProperty.PROCESSOR_SOURCES_OUTPUT, task.getProcessorSourcesOutput(),
+                processorSourcesOutput, "it follows options.generatedSourceOutputDirectory of " + compile.getName());
+        derivedOnly(task, DerivedProperty.CLASSES_OUTPUT, task.getClassesOutput(), classesOutput,
+                "it follows the destinationDirectory of " + compile.getName());
+        derivedOnly(task, DerivedProperty.ANNOTATION_MANIFEST, task.getAnnotationManifest(),
                 task.getWorkDirectory().file(WorkFile.ANNOTATION_MANIFEST.toString()),
-                "the generator writes it into the workDirectory of this task, which is where a build moves it");
+                "the generator writes it into the workDirectory of this task");
         task.getCompilationOutputLocations().convention(locations(classesOutput, processorSourcesOutput));
     }
 
@@ -266,7 +262,7 @@ public final class StateGraphPlugin implements Plugin<Project> {
         FileCollection none = objects.fileCollection();
         ConfigurableFileCollection generated = objects.fileCollection();
         generated.from(project.provider(() -> Boolean.TRUE.equals(participates.get()) ? produced : none));
-        SourceDirectorySet generatedJava = objects.sourceDirectorySet("graphmaquina",
+        SourceDirectorySet generatedJava = objects.sourceDirectorySet(LABEL,
                 sourceSet.getName() + " StateGraph source");
         generatedJava.srcDir(generated);
         sourceSet.getJava().source(generatedJava);
@@ -380,15 +376,16 @@ public final class StateGraphPlugin implements Plugin<Project> {
      * Gives {@code property} of {@code task} the value this plugin derives for it, and refuses any other whenever
      * a build sets one: a value set before this configuration ran — by a block configuring every generation task
      * ahead of a source set that did not exist yet — is refused here, and one set afterwards is refused by Gradle,
-     * since the property then disallows changes.
+     * since the property then disallows changes. {@code reason} says what the value follows, ending with the place a
+     * build moves it at.
      *
      * @throws GradleException if a build already set the property
      */
-    private static <T> void derivedOnly(Task task, String propertyLabel, Property<T> property,
+    private static <T> void derivedOnly(Task task, DerivedProperty name, Property<T> property,
             Provider<? extends T> value, String reason) {
         if (property.isPresent()) {
-            throw new GradleException("The value for " + task + " property '" + propertyLabel + "' cannot be changed: "
-                    + reason + ".");
+            throw new GradleException("The value for " + task + " property '" + name + "' cannot be changed: "
+                    + reason + ", which is where a build moves it.");
         }
         property.set(value);
         property.disallowChanges();
@@ -428,6 +425,17 @@ public final class StateGraphPlugin implements Plugin<Project> {
                 .getBuildDependencies().getDependencies(generation));
         producers.remove(generation);
         return producers;
+    }
+
+    /** The properties of a generation task that this plugin alone sets, each named as its getter names it. */
+    private enum DerivedProperty {
+
+        PROCESSOR_SOURCES_OUTPUT, CLASSES_OUTPUT, ANNOTATION_MANIFEST;
+
+        @Override
+        public String toString() {
+            return Spelling.camelCase(this).toString();
+        }
     }
 
     /**

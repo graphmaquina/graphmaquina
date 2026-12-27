@@ -1,5 +1,7 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocReasons.REVIEW_PUBLISHED;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -8,6 +10,9 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.BROKEN_TO_STRING;
+import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
+import static io.github.graphmaquina.runtime.GivenReasons.DISK_FULL;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -19,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.api.AutomaticStep;
 import io.github.graphmaquina.api.CallFailure;
 import io.github.graphmaquina.api.CallPhase;
+import io.github.graphmaquina.api.CallRequest;
 import io.github.graphmaquina.api.FlowView;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.IgnoreReason;
@@ -28,10 +34,11 @@ import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionRecord;
 import io.github.graphmaquina.api.TransitionSpec;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.fixtures.LogLines;
+import io.github.graphmaquina.internal.Texts;
 import java.lang.System.Logger.Level;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -49,6 +56,18 @@ import org.junit.jupiter.api.Test;
  * the call, while an Error does.
  */
 class CallLogTest {
+
+    /** Lines given to a log; the lines expected from it are written out, whole. */
+    private static final String HOOK_LINE = "hook Notify";
+    private static final String GUARD_LINE = "guard Ready PASS elapsed=1us";
+    private static final String ACTION_LINE = "action Send OK elapsed=1us";
+    private static final String COMMITTED_LINE = "committed";
+
+    /** What a backend says that cannot tell its levels. */
+    private static final String NO_CONFIGURATION = "no configuration";
+
+    /** What the Error of a backend says. */
+    private static final String BACKEND_BROKEN = "backend invariant";
 
     /** A System.Logger with the levels a test enables, which records each line and can be made to throw. */
     static final class Backend implements System.Logger {
@@ -96,19 +115,9 @@ class CallLogTest {
         }
     }
 
-    /** An identity value whose {@code toString()} throws. */
-    private record BrokenId(String id) {
-        @Override
-        public String toString() {
-            throw new IllegalStateException("no text for " + id);
-        }
-    }
-
     /** DRAFT -SUBMIT-> REVIEW -PUBLISH-> PUBLISHED -ARCHIVE-> ARCHIVED. */
     private static GraphDefinition<Doc, DocStatus, DocTransition> graph() {
-        return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
@@ -143,9 +152,9 @@ class CallLogTest {
         assertFalse(log.trace());
         assertEquals(0, log.id());
         assertEquals(0, log.startNanos());
-        log.debug("start Doc/DocStatus SUBMIT");
-        log.trace(0, "guard Ready PASS elapsed=1us");
-        log.trace("hook Notify");
+        log.debug(LogLines.START);
+        log.trace(0, GUARD_LINE);
+        log.trace(HOOK_LINE);
         assertEquals(List.of(), off.lines);
         assertEquals(List.of(), debugOn.lines);
     }
@@ -157,9 +166,9 @@ class CallLogTest {
         assertTrue(log.debug());
         assertTrue(log.trace());
         assertTrue(log.id() > 0);
-        log.debug("start Doc/DocStatus SUBMIT");
-        log.trace(2, "guard Ready PASS elapsed=1us");
-        log.trace("hook Notify");
+        log.debug(LogLines.START);
+        log.trace(2, GUARD_LINE);
+        log.trace(HOOK_LINE);
         assertEquals(List.of(
                 "DEBUG call=" + log.id() + " start Doc/DocStatus SUBMIT",
                 "TRACE call=" + log.id() + " depth=2 guard Ready PASS elapsed=1us",
@@ -170,15 +179,15 @@ class CallLogTest {
     void aLevelThatIsOffEmitsNothing() {
         Backend debugOnly = new Backend(Level.DEBUG);
         CallLog debug = CallLog.open(debugOnly, Optional.empty());
-        debug.trace(1, "action Send OK elapsed=1us");
-        debug.trace("hook Notify");
+        debug.trace(1, ACTION_LINE);
+        debug.trace(HOOK_LINE);
         assertEquals(List.of(), debugOnly.lines);
         Backend traceOnly = new Backend(Level.TRACE);
         CallLog trace = CallLog.open(traceOnly, Optional.empty());
         assertNotSame(CallLog.OFF, trace);
         assertFalse(trace.debug());
-        trace.debug("start Doc/DocStatus SUBMIT");
-        trace.trace(1, "action Send OK elapsed=1us");
+        trace.debug(LogLines.START);
+        trace.trace(1, ACTION_LINE);
         assertEquals(List.of("TRACE call=" + trace.id() + " depth=1 action Send OK elapsed=1us"), traceOnly.lines);
     }
 
@@ -204,21 +213,21 @@ class CallLogTest {
         CallLog off = CallLog.open(later, Optional.empty());
         backend.enabled.clear();
         later.enabled.add(Level.DEBUG);
-        open.debug("committed");
-        off.debug("committed");
+        open.debug(COMMITTED_LINE);
+        off.debug(COMMITTED_LINE);
         assertEquals(List.of("DEBUG call=" + open.id() + " committed"), backend.lines);
         assertEquals(List.of(), later.lines);
     }
 
     @Test
     void showPrintsTheValueOrAMarkerWhenItsToStringThrows() {
-        assertEquals("Doc/DocStatus#7", CallLog.show(new EntityRef(DOCS, "7", new Doc("7", DRAFT))));
-        assertEquals("Doc/DocStatus#<toString threw java.lang.IllegalStateException>",
-                CallLog.show(new EntityRef(DOCS, new BrokenId("7"), new Doc("7", DRAFT))));
+        assertEquals("Doc/DocStatus#7", CallLog.show(new EntityRef(DOCS, "7", new Doc(7, DRAFT))));
+        assertEquals("Doc/DocStatus#" + toStringThrew(IllegalStateException.class),
+                CallLog.show(new EntityRef(DOCS, new BrokenId(7), new Doc(7, DRAFT))));
         Object fatal = new Object() {
             @Override
             public String toString() {
-                throw new AssertionError("broken toString");
+                throw new AssertionError(BROKEN_TO_STRING);
             }
         };
         assertThrows(AssertionError.class, () -> CallLog.show(fatal));
@@ -248,11 +257,11 @@ class CallLogTest {
     void aBackendRuntimeExceptionIsContained() {
         Backend backend = new Backend(Level.DEBUG, Level.TRACE);
         CallLog log = CallLog.open(backend, Optional.empty());
-        backend.failsOnLog = Optional.of(new IllegalStateException("disk full"));
-        assertDoesNotThrow(() -> log.debug("start Doc/DocStatus SUBMIT"));
-        assertDoesNotThrow(() -> log.trace(0, "no-edge"));
-        assertDoesNotThrow(() -> log.trace("hook Notify"));
-        backend.failsOnCheck = Optional.of(new IllegalStateException("no configuration"));
+        backend.failsOnLog = Optional.of(new IllegalStateException(DISK_FULL));
+        assertDoesNotThrow(() -> log.debug(LogLines.START));
+        assertDoesNotThrow(() -> log.trace(0, GUARD_LINE));
+        assertDoesNotThrow(() -> log.trace(HOOK_LINE));
+        backend.failsOnCheck = Optional.of(new IllegalStateException(NO_CONFIGURATION));
         assertSame(CallLog.OFF, CallLog.open(backend, Optional.empty()));
     }
 
@@ -263,9 +272,9 @@ class CallLogTest {
     @Test
     void aCheckWhoseLevelsCannotBeReadGetsTheOffLog() {
         Backend backend = new Backend(Level.DEBUG, Level.TRACE);
-        backend.failsOnCheck = Optional.of(new IllegalStateException("no configuration"));
+        backend.failsOnCheck = Optional.of(new IllegalStateException(NO_CONFIGURATION));
         assertSame(CallLog.OFF, CallLog.openCheck(backend));
-        AssertionError broken = new AssertionError("backend invariant");
+        AssertionError broken = new AssertionError(BACKEND_BROKEN);
         backend.failsOnCheck = Optional.of(broken);
         assertSame(broken, assertThrows(AssertionError.class, () -> CallLog.openCheck(backend)));
     }
@@ -274,11 +283,11 @@ class CallLogTest {
     void aBackendErrorPropagates() {
         Backend backend = new Backend(Level.DEBUG, Level.TRACE);
         CallLog log = CallLog.open(backend, Optional.empty());
-        AssertionError broken = new AssertionError("backend invariant");
+        AssertionError broken = new AssertionError(BACKEND_BROKEN);
         backend.failsOnLog = Optional.of(broken);
-        assertSame(broken, assertThrows(AssertionError.class, () -> log.debug("start Doc/DocStatus SUBMIT")));
-        assertSame(broken, assertThrows(AssertionError.class, () -> log.trace(0, "no-edge")));
-        assertSame(broken, assertThrows(AssertionError.class, () -> log.trace("hook Notify")));
+        assertSame(broken, assertThrows(AssertionError.class, () -> log.debug(LogLines.START)));
+        assertSame(broken, assertThrows(AssertionError.class, () -> log.trace(0, GUARD_LINE)));
+        assertSame(broken, assertThrows(AssertionError.class, () -> log.trace(HOOK_LINE)));
         backend.failsOnCheck = Optional.of(broken);
         assertSame(broken, assertThrows(AssertionError.class, () -> CallLog.open(backend, Optional.empty())));
     }
@@ -288,8 +297,8 @@ class CallLogTest {
         Backend backend = new Backend(Level.DEBUG);
         CallLog call = CallLog.open(backend, Optional.empty());
         CallLog reaction = CallLog.open(backend, Optional.of(call.id()));
-        call.start(DOCS, "SUBMIT");
-        reaction.start(DOCS, "reevaluate");
+        call.start(DOCS, SUBMIT.name());
+        reaction.start(DOCS, Texts.describe(CallRequest.REEVALUATE));
         assertEquals(List.of(
                 "DEBUG call=" + call.id() + " start Doc/DocStatus SUBMIT",
                 "DEBUG call=" + reaction.id() + " start Doc/DocStatus reevaluate trigger=" + call.id()),
@@ -300,8 +309,8 @@ class CallLogTest {
     void theCommittedAndStartedLinesFollowTheLogInOrder() {
         Backend backend = new Backend(Level.DEBUG);
         CallLog log = CallLog.open(backend, Optional.empty());
-        Doc parent = new Doc("1", DRAFT);
-        Doc child = new Doc("2", ARCHIVED);
+        Doc parent = new Doc(1, DRAFT);
+        Doc child = new Doc(2, ARCHIVED);
         TransitionSpec<Doc, DocStatus, DocTransition> submit = graph().findTransition(DRAFT, SUBMIT).orElseThrow();
         log.committed(List.of(new LogEntry.Hop(ref(parent), submit, 0, false),
                 new LogEntry.Start(ref(child), ARCHIVED, DRAFT, ref(parent), REVIEW, 1)));
@@ -314,9 +323,9 @@ class CallLogTest {
     @Test
     void theEndLineCountsWhatTheOutcomeCarriesAndQuotesItsExplanation() {
         Backend backend = new Backend(Level.DEBUG);
-        Doc doc = new Doc("1", REVIEW);
+        Doc doc = new Doc(1, REVIEW);
         CallLog rejected = CallLog.open(backend, Optional.empty());
-        rejected.end(new Outcome.Rejected<>(doc, REVIEW, SUBMIT, "a review is published", RejectionKind.NO_TRANSITION,
+        rejected.end(new Outcome.Rejected<>(doc, REVIEW, SUBMIT, REVIEW_PUBLISHED, RejectionKind.NO_TRANSITION,
                 Optional.empty()));
         CallLog applied = CallLog.open(backend, Optional.empty());
         applied.entity(ref(doc));
@@ -340,8 +349,8 @@ class CallLogTest {
     void theFailedLineNamesThePhaseTheStatesWrittenAndTheError() {
         Backend backend = new Backend(Level.DEBUG);
         CallLog log = CallLog.open(backend, Optional.empty());
-        log.entity(new EntityRef(DOCS, new BrokenId("1"), new Doc("1", DRAFT)));
-        log.failed(new CallFailure(CallPhase.COMMIT, StatesWritten.PARTIAL, new IllegalStateException("disk full")));
+        log.entity(new EntityRef(DOCS, new BrokenId(1), new Doc(1, DRAFT)));
+        log.failed(new CallFailure(CallPhase.COMMIT, StatesWritten.PARTIAL, new IllegalStateException(DISK_FULL)));
         assertEquals(List.of("DEBUG call=" + log.id() + " failed phase=COMMIT written=PARTIAL"
                         + " entity=Doc/DocStatus#<toString threw java.lang.IllegalStateException>"
                         + " error=java.lang.IllegalStateException: disk full"),

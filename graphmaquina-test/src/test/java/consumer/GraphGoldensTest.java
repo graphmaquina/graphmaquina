@@ -39,7 +39,7 @@ import org.junit.jupiter.api.parallel.Resources;
  */
 class GraphGoldensTest {
 
-    private static final String RESOURCE = "golden/simple.dot";
+    private static final String RESOURCE = Golden.SIMPLE.path();
 
     /**
      * The negative cases name the checked-in fixture with content that deliberately does not match, or a
@@ -48,10 +48,6 @@ class GraphGoldensTest {
      */
     private static final GoldenOptions READ_ONLY =
             GoldenOptions.readOnly(GraphGoldensTest.class.getClassLoader());
-
-    /** Every mismatch names how to regenerate the golden, after the difference it reports. */
-    private static final String REGENERATE = "\nrun with -D" + GoldenOptions.UPDATE_PROPERTY + "=true -D"
-            + GoldenOptions.ROOT_PROPERTY + "=<source root> to regenerate it";
 
     // --- the premise of this task: write once, then read what was written ----------------------------
 
@@ -72,20 +68,20 @@ class GraphGoldensTest {
     @Test
     void updateRejectsAnEscapingParentEvenWhenTheFinalSymlinkReturnsInside(@TempDir Path temp)
             throws Exception {
-        Path root = Files.createDirectory(temp.resolve("root"));
-        Path outside = Files.createDirectory(temp.resolve("outside"));
-        Path inside = Files.writeString(root.resolve("inside.dot"), "old\n");
-        Files.createSymbolicLink(root.resolve("away"), outside);
-        Path external = Files.createSymbolicLink(outside.resolve("x.dot"), inside);
+        Path root = Files.createDirectory(Folder.ROOT.in(temp));
+        Path outside = Files.createDirectory(Folder.OUTSIDE.in(temp));
+        Path inside = Files.writeString(Golden.INSIDE.in(root), Golden.OLD);
+        Files.createSymbolicLink(Folder.AWAY.in(root), outside);
+        Path external = Files.createSymbolicLink(Golden.X.in(outside), inside);
         List<Path> written = new ArrayList<>();
         try (URLClassLoader loader = new URLClassLoader(new URL[] {root.toUri().toURL()}, null)) {
             GoldenOptions update = GoldenOptions.updating(loader, root, written::add);
             assertThrows(IllegalArgumentException.class,
-                    () -> GraphGoldens.assertMatches(SnapshotGraphs.minimalGraph(), "away/x.dot", update));
+                    () -> GraphGoldens.assertMatches(SnapshotGraphs.minimalGraph(), Golden.AWAY_X.path(), update));
         }
         assertTrue(Files.isSymbolicLink(external));
         assertEquals(inside, Files.readSymbolicLink(external));
-        assertEquals("old\n", Files.readString(inside));
+        assertEquals(Golden.OLD, Files.readString(inside));
         assertEquals(List.of(), written);
         try (Stream<Path> entries = Files.list(outside)) {
             assertEquals(List.of(external), entries.toList());
@@ -96,8 +92,8 @@ class GraphGoldensTest {
     void aDiagramSavedWithAByteOrderMarkIsReadLikeAnyOther(@TempDir Path root) throws Exception {
         String checkedIn = Files.readString(
                 Path.of(GraphGoldensTest.class.getClassLoader().getResource(RESOURCE).toURI()));
-        Files.createDirectories(root.resolve("golden"));
-        Files.writeString(root.resolve(RESOURCE), "\uFEFF" + checkedIn);
+        Files.createDirectories(Folder.GOLDEN.in(root));
+        Files.writeString(root.resolve(RESOURCE), Golden.BYTE_ORDER_MARK + checkedIn);
         try (URLClassLoader loader = new URLClassLoader(new URL[] {root.toUri().toURL()}, null)) {
             GraphGoldens.assertMatches(TestDomain.graph(Duration.ofSeconds(1)), RESOURCE,
                     GoldenOptions.readOnly(loader));
@@ -125,7 +121,7 @@ class GraphGoldensTest {
                 + "[onFailure RECOVER]<br align=\"left\"/></font>>"), rendered);
         assertTrue(rendered.contains("label=<<b>RECOVER</b>>"), rendered);
         assertTrue(rendered.contains("label=<<b>FINISH</b>>"), rendered);
-        assertFalse(rendered.contains("ABANDON"), rendered);
+        assertFalse(rendered.contains(Id.ABANDON.name()), rendered);
     }
 
     /**
@@ -136,7 +132,7 @@ class GraphGoldensTest {
      */
     @Test
     void theCheckedInRecoveryDiagramIsTheRenderingOfThePublicationMachine() {
-        GraphGoldens.assertMatches(SnapshotGraphs.publication().build(), "golden/typed-recovery.dot", READ_ONLY);
+        GraphGoldens.assertMatches(SnapshotGraphs.publication().build(), Golden.TYPED_RECOVERY.path(), READ_ONLY);
     }
 
     /**
@@ -147,7 +143,7 @@ class GraphGoldensTest {
      */
     @Test
     void theCheckedInSubmachineDiagramIsTheRenderingOfTheBoundGraph() {
-        GraphGoldens.assertMatches(SnapshotGraphs.submachineGraph(Verdict.DROP), "golden/submachine.dot", READ_ONLY);
+        GraphGoldens.assertMatches(SnapshotGraphs.submachineGraph(Verdict.DROP), Golden.SUBMACHINE.path(), READ_ONLY);
     }
 
     @Test
@@ -189,17 +185,17 @@ class GraphGoldensTest {
                  }
                 """;
         assertEquals(difference, error.actual());
-        assertEquals(RESOURCE + ": content expected <matching golden> but was <" + difference + ">"
-                + REGENERATE, error.getMessage());
+        assertEquals(RESOURCE + Reported.CONTENT_DIFFERS + difference + ">"
+                + Reported.REGENERATE, error.getMessage());
     }
 
     @Test
     void aResourceThatIsNotOnTheClassPathExplainsUpdate() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphGoldens.assertMatches(TestDomain.graph(Duration.ofSeconds(1)),
-                        "golden/absent.dot", READ_ONLY));
-        assertEquals("an existing golden resource", error.expected());
-        assertTrue(String.valueOf(error.actual()).contains(GoldenOptions.UPDATE_PROPERTY),
+                        Golden.GOLDEN_ABSENT.path(), READ_ONLY));
+        assertEquals(Reported.EXISTING_GOLDEN, error.expected());
+        assertTrue(String.valueOf(error.actual()).contains(Reported.UPDATE_PROPERTY),
                 String.valueOf(error.actual()));
     }
 
@@ -211,8 +207,8 @@ class GraphGoldensTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphGoldens.assertMatches(null, RESOURCE));
         assertEquals(RESOURCE, error.context().value());
-        assertEquals("content", error.property().label());
-        assertEquals("matching golden", error.expected());
+        assertEquals(Property.CONTENT.text(), error.property().label());
+        assertEquals(Reported.MATCHING_GOLDEN, error.expected());
         assertNull(error.actual());
     }
 
@@ -224,20 +220,15 @@ class GraphGoldensTest {
     @ResourceLock(Resources.SYSTEM_PROPERTIES)
     void aMalformedNameIsReportedBeforeTheSystemProperties() {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(Duration.ofSeconds(1));
-        String previousUpdate = System.getProperty(GoldenOptions.UPDATE_PROPERTY);
-        String previousRoot = System.getProperty(GoldenOptions.ROOT_PROPERTY);
-        try {
-            System.setProperty(GoldenOptions.UPDATE_PROPERTY, "yes");
+        try (GoldenProperties properties = new GoldenProperties()) {
+            properties.updateSpelled(GoldenProperties.NEITHER_TRUE_NOR_FALSE);
             assertEquals("the resource </abs.dot> must be relative", assertThrows(IllegalArgumentException.class,
                     () -> GraphGoldens.assertMatches(graph, "/abs.dot")).getMessage());
-            System.setProperty(GoldenOptions.UPDATE_PROPERTY, "true");
-            System.clearProperty(GoldenOptions.ROOT_PROPERTY);
+            properties.update(true);
+            properties.clearRoot();
             assertEquals("the resource <../x.dot> carries an empty or relative segment",
                     assertThrows(IllegalArgumentException.class,
                             () -> GraphGoldens.assertMatches(graph, "../x.dot")).getMessage());
-        } finally {
-            restore(GoldenOptions.UPDATE_PROPERTY, previousUpdate);
-            restore(GoldenOptions.ROOT_PROPERTY, previousRoot);
         }
     }
 
@@ -249,15 +240,10 @@ class GraphGoldensTest {
     @ResourceLock(Resources.SYSTEM_PROPERTIES)
     void aRootThatIsNotAPathDoesNotFailAReadModeRun() {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(Duration.ofSeconds(1));
-        String previousUpdate = System.getProperty(GoldenOptions.UPDATE_PROPERTY);
-        String previousRoot = System.getProperty(GoldenOptions.ROOT_PROPERTY);
-        try {
-            System.setProperty(GoldenOptions.UPDATE_PROPERTY, "false");
-            System.setProperty(GoldenOptions.ROOT_PROPERTY, "bad" + (char) 0 + "root");
+        try (GoldenProperties properties = new GoldenProperties()) {
+            properties.update(false);
+            properties.rootSpelled(GoldenProperties.NOT_A_PATH);
             GraphGoldens.assertMatches(graph, RESOURCE);
-        } finally {
-            restore(GoldenOptions.UPDATE_PROPERTY, previousUpdate);
-            restore(GoldenOptions.ROOT_PROPERTY, previousRoot);
         }
     }
 
@@ -266,7 +252,7 @@ class GraphGoldensTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphGoldens.assertMatches(null, RESOURCE, READ_ONLY));
         assertEquals(RESOURCE, error.context().value());
-        assertEquals("content", error.property().label());
+        assertEquals(Property.CONTENT.text(), error.property().label());
         assertNull(error.actual());
     }
 
@@ -281,19 +267,11 @@ class GraphGoldensTest {
     @Test
     void nullArgumentsAreProgrammingErrors() {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(Duration.ofSeconds(1));
-        assertEquals("resource is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_RESOURCE.message(), assertThrows(NullPointerException.class,
                 () -> GraphGoldens.assertMatches(graph, null, READ_ONLY)).getMessage());
-        assertEquals("options", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_OPTIONS.message(), assertThrows(NullPointerException.class,
                 () -> GraphGoldens.assertMatches(graph, RESOURCE, null)).getMessage());
         assertThrows(IllegalArgumentException.class,
                 () -> GraphGoldens.assertMatches(graph, "../escape.dot", READ_ONLY));
-    }
-
-    private static void restore(String key, String value) {
-        if (value == null) {
-            System.clearProperty(key);
-        } else {
-            System.setProperty(key, value);
-        }
     }
 }

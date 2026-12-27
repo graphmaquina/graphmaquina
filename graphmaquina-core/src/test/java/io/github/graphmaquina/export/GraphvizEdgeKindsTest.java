@@ -16,8 +16,10 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocGraphs;
+import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.fixtures.DotEdges;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -26,10 +28,14 @@ import org.junit.jupiter.api.Test;
  */
 class GraphvizEdgeKindsTest {
 
+    private static final String DOTTED = "style=dotted";
+    private static final String GATE_MARK = "[gate]";
+    private static final String EXTERNAL_MARK = "[external]";
+
     private static GraphDefinition<Doc, DocStatus, DocTransition> graph() {
         return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "a review is published")
+                .statePolicy(DRAFT, DocReasons.DRAFT_SUBMITTED)
+                .statePolicy(REVIEW, DocReasons.REVIEW_PUBLISHED)
                 .statePolicy(PUBLISHED, "the archive retires a publication")
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(RETOUCH, REVIEW, REVIEW).gate().endTransition()
@@ -38,32 +44,32 @@ class GraphvizEdgeKindsTest {
                 .build();
     }
 
-    private static String line(String dot, String identifier) {
-        return dot.lines().filter((String line) -> line.contains("<b>" + identifier + "</b>")).findFirst()
+    private static String line(String dot, DocTransition identifier) {
+        return dot.lines().filter((String line) -> line.contains(DotEdges.bold(identifier.name()))).findFirst()
                 .orElseThrow(() -> new AssertionError("no edge " + identifier + " in\n" + dot));
     }
 
     @Test
     void aGateIsDottedAndMarked() {
-        String gate = line(GraphvizExporter.render(GraphView.of(graph())), "RETOUCH");
+        String gate = line(GraphvizExporter.render(GraphView.of(graph())), RETOUCH);
 
-        assertTrue(gate.contains("style=dotted"), gate);
-        assertTrue(gate.contains("[gate]"), gate);
+        assertTrue(gate.contains(DOTTED), gate);
+        assertTrue(gate.contains(GATE_MARK), gate);
     }
 
     @Test
     void anExternalEdgeIsDashedAndMarked() {
-        String external = line(GraphvizExporter.render(GraphView.of(graph())), "ARCHIVE");
+        String external = line(GraphvizExporter.render(GraphView.of(graph())), ARCHIVE);
 
         assertTrue(external.contains("style=dashed"), external);
-        assertTrue(external.contains("[external]"), external);
+        assertTrue(external.contains(EXTERNAL_MARK), external);
     }
 
     @Test
     void aGraphWithNeitherDrawsNoSuchStyle() {
         String dot = GraphvizExporter.render(GraphView.of(DocGraphs.plain()));
 
-        assertFalse(dot.contains("style=dotted"), dot);
-        assertFalse(dot.contains("[gate]") || dot.contains("[external]"), dot);
+        assertFalse(dot.contains(DOTTED), dot);
+        assertFalse(dot.contains(GATE_MARK) || dot.contains(EXTERNAL_MARK), dot);
     }
 }

@@ -4,12 +4,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.internal.JavaSyntax;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.GuardName;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -19,6 +24,9 @@ import org.junit.jupiter.api.Test;
  */
 class GuardPropagatesProcessorTest {
 
+    private static final TypeName KYC_UNAVAILABLE = new TypeName("fx.KycUnavailable");
+    private static final TypeName KYC = new TypeName("fx.Kyc");
+
     private static final String UNAVAILABLE = """
             package fx;
             public final class KycUnavailable extends RuntimeException {
@@ -26,30 +34,21 @@ class GuardPropagatesProcessorTest {
             }
             """;
 
-    private static final String HEADER = """
-            @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED, allowsCycle = REVIEW,
-                state = DocRefs.Status.class, id = DocRefs.Id.class)
-            @DocsGraph.StatePolicy(state = DRAFT, otherwise = "review first")
-            @DocsGraph.StatePolicy(state = REVIEW, otherwise = "publish or return")
-            @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
-            """;
-
-    private static final String MEMBERS = """
+    private static final FacadeMembers MEMBERS = new FacadeMembers("""
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW, guards = KycRefs.KycReady.class)
                 Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                 @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED)
                 Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-            """;
+            """);
 
-    private static final String LIBRARY = """
-            package fx;
-            import io.github.graphmaquina.annotation.StateGraphs;
-            import io.github.graphmaquina.api.Machines;
-            @StateGraphs public interface Library extends Machines { Docs docs(); }
-            """;
-
-    /** The guard host, whose marker carries {@code propagates}, such as {@code (propagates = X.class)}, or nothing. */
-    private static String kyc(String propagates) {
+    /** The guard host, whose marker declares that the guard propagates {@code types}, or nothing when it is empty. */
+    private static String kyc(List<TypeName> types) {
+        String classes = types.stream().map(JavaSyntax::renderClassLiteral).collect(Collectors.joining(", "));
+        String element = switch (types.size()) {
+            case 0 -> "";
+            case 1 -> "(propagates = " + classes + ")";
+            default -> "(propagates = {" + classes + "})";
+        };
         return """
             package fx;
             import io.github.graphmaquina.annotation.GraphGuard;
@@ -62,27 +61,27 @@ class GuardPropagatesProcessorTest {
                     throw new KycUnavailable("kyc unavailable");
                 }
             }
-            """.formatted(propagates);
+            """.formatted(element);
     }
 
-    private static Map<String, String> sources(String propagates) {
-        Map<String, String> sources = TypedFixtures.graph(HEADER, MEMBERS);
-        sources.put("fx.KycUnavailable", UNAVAILABLE);
-        sources.put("fx.Kyc", kyc(propagates));
-        sources.put("fx.Library", LIBRARY);
+    private static Map<TypeName, String> sources(List<TypeName> propagated) {
+        Map<TypeName, String> sources = TypedFixtures.graph(TypedFixtures.REVIEW_CYCLE_HEADER, MEMBERS);
+        sources.put(KYC_UNAVAILABLE, UNAVAILABLE);
+        sources.put(KYC, kyc(propagated));
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         return sources;
     }
 
-    /** The {@code .guard("kycReady", ...)} declaration the companion of {@code result} writes. */
+    /** The {@code .guard(new GuardName("kycReady"), ...)} declaration the companion of {@code result} writes. */
     private static String declaration(Compilation.Result result) {
-        return result.generated("fx.DocsRuntime").lines()
-                .filter((String line) -> line.contains(".guard(\"kycReady\"")).findFirst().orElseThrow();
+        return result.generated(FxTypes.DOCS_RUNTIME).lines()
+                .filter((String line) -> line.contains(".guard(new GuardName(\"kycReady\")")).findFirst().orElseThrow();
     }
 
     @Test
     void theCompanionDeclaresTheGuardWithItsTypes() {
         Compilation.Result result = Compilation.compileTyped(
-                sources("(propagates = {KycUnavailable.class, java.io.UncheckedIOException.class})"));
+                sources(List.of(KYC_UNAVAILABLE, TypeName.of(UncheckedIOException.class))));
 
         assertTrue(result.success(), result.describe());
         String declaration = declaration(result);
@@ -91,7 +90,7 @@ class GuardPropagatesProcessorTest {
 
     @Test
     void aGuardThatPropagatesNothingDeclaresNoTypes() {
-        Compilation.Result result = Compilation.compileTyped(sources(""));
+        Compilation.Result result = Compilation.compileTyped(sources(List.of()));
 
         assertTrue(result.success(), result.describe());
         String declaration = declaration(result);
@@ -100,14 +99,14 @@ class GuardPropagatesProcessorTest {
 
     @Test
     void aGuardOfAJarKeepsItsTypes() throws Exception {
-        Map<String, String> producer = TypedFixtures.domain();
-        producer.put("fx.KycUnavailable", UNAVAILABLE);
-        producer.put("fx.Kyc", kyc("(propagates = KycUnavailable.class)"));
+        Map<TypeName, String> producer = TypedFixtures.domain();
+        producer.put(KYC_UNAVAILABLE, UNAVAILABLE);
+        producer.put(KYC, kyc(List.of(KYC_UNAVAILABLE)));
         Path jar = PublishedJars.publish(producer, Compilation.temporaryDirectory().resolve("kyc.jar"),
                 UnaryOperator.identity());
-        Map<String, String> consumer = new LinkedHashMap<>();
-        consumer.put("fx.Docs", TypedFixtures.docs(HEADER, MEMBERS));
-        consumer.put("fx.Library", LIBRARY);
+        Map<TypeName, String> consumer = new LinkedHashMap<>();
+        consumer.put(FxTypes.DOCS, TypedFixtures.docs(TypedFixtures.REVIEW_CYCLE_HEADER, MEMBERS));
+        consumer.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
 
         Compilation.Result result = Compilation.compileTyped(consumer, List.of(jar));
 
@@ -117,10 +116,10 @@ class GuardPropagatesProcessorTest {
 
     @Test
     void aForbiddenTypeIsSg302() {
-        Compilation.Result result = Compilation.compileTyped(sources("(propagates = RuntimeException.class)"));
+        Compilation.Result result = Compilation.compileTyped(sources(List.of(TypeName.of(RuntimeException.class))));
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG302.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG302), result.describe());
         assertTrue(result.errors().stream().anyMatch((String error) ->
                 error.contains("the guard kycReady propagates java.lang.RuntimeException, which it may not; only"
                         + " throwable types foreign to the library, and never Throwable, Exception, RuntimeException,"

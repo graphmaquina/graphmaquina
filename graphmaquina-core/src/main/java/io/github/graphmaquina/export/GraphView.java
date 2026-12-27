@@ -9,6 +9,7 @@ import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.api.WatchRule;
 import io.github.graphmaquina.api.WatchSpec;
+import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
@@ -82,7 +83,7 @@ public record GraphView(@NonNull MachineName name, @NonNull StateName initial, @
                 terminals.add(StateName.of(state));
             }
         }
-        return new GraphView(new MachineName(definition.key().toString()), StateName.of(definition.initial()),
+        return new GraphView(EdgeTexts.nameOf(definition.key()), StateName.of(definition.initial()),
                 terminals, states, transitions, policies, watches, submachines);
     }
 

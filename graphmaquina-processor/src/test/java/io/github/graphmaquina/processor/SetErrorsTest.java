@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -18,8 +20,21 @@ import org.junit.jupiter.api.Test;
  */
 class SetErrorsTest {
 
+    private static final TypeName DESK_RUNTIME = new TypeName("fx.DeskRuntime");
+
+    /** The two accessors of the shared set, and one that holds the pages under the name of a companion's method. */
+    private static final String DOCS = "Docs docs();";
+    private static final String PAGES = FacadeTexts.PAGES_ACCESSOR.strip();
+    private static final String BUILDER = "Pages builder();";
+
+    /** An accessor that takes a parameter, as none may. */
+    private static final String DOCS_OF_A_NAME = "Docs docs(String name);";
+
+    /** The whole body of the shared set. */
+    private static final String ACCESSORS = "    " + DOCS + "\n" + FacadeTexts.PAGES_ACCESSOR;
+
     private static Compilation.Result library(String source) {
-        return Compilation.compileTyped(Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        return Compilation.compileTyped(Fixtures.withLibrary(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
                 Fixtures.DOCS_BODY, source));
     }
 
@@ -31,16 +46,16 @@ class SetErrorsTest {
 
     @Test
     void sg502NotAnInterfaceOrNotMachines() {
-        assertTrue(library(Fixtures.LIBRARY.replace("public interface Library extends Machines",
-                "public abstract class Library implements Machines")).hasError(DiagnosticCode.SG502.name()));
-        assertTrue(library(Fixtures.LIBRARY.replace(" extends Machines", "")).hasError(DiagnosticCode.SG502.name()));
+        assertTrue(library(Fixtures.LIBRARY.replace(FacadeTexts.LIBRARY_DECLARATION,
+                "public abstract class Library implements Machines")).hasError(DiagnosticCode.SG502));
+        assertTrue(library(Fixtures.LIBRARY.replace(" extends Machines", "")).hasError(DiagnosticCode.SG502));
     }
 
     @Test
     void sg502NestedSetIsRejectedAndGeneratesNothing() {
-        Map<String, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
                 Fixtures.DOCS_BODY);
-        sources.put("fx.Holder", """
+        sources.put(FxTypes.HOLDER, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
@@ -53,8 +68,8 @@ class SetErrorsTest {
                 }
                 """);
         Compilation.Result result = Compilation.compileTyped(sources);
-        assertTrue(result.hasError(DiagnosticCode.SG502.name()), result.describe());
-        assertFalse(result.hasGenerated("fx.LibraryRuntime"), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG502), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.LIBRARY_RUNTIME), result.describe());
     }
 
     /** A set of the wrong shape is refused for its shape alone, not also for holding no machine. */
@@ -62,9 +77,9 @@ class SetErrorsTest {
     void sg502ASetOfTheWrongShapeIsNotAlsoReportedAsEmpty() {
         String set = "@io.github.graphmaquina.annotation.StateGraphs public interface Library";
 
-        Compilation.Result noMachines = Compilation.compileTyped(Map.of("fx.Library",
-                "package fx;\n" + set + " { }\n"));
-        Compilation.Result nested = Compilation.compileTyped(Map.of("fx.Holder",
+        Compilation.Result noMachines = Compilation.compileTyped(Map.of(FxTypes.LIBRARY,
+                Fixtures.PACKAGE + set + " { }\n"));
+        Compilation.Result nested = Compilation.compileTyped(Map.of(FxTypes.HOLDER,
                 "package fx;\npublic final class Holder {\n    " + set
                         + " extends io.github.graphmaquina.api.Machines { }\n}\n"));
 
@@ -76,17 +91,15 @@ class SetErrorsTest {
 
     @Test
     void sg510AccessorShapeDuplicatesAndMissingPeer() {
-        assertTrue(library(Fixtures.LIBRARY.replace("Docs docs();",
-                "Docs docs(String name);")).hasError(DiagnosticCode.SG510.name()));
-        assertTrue(library(Fixtures.LIBRARY.replace("Docs docs();",
-                "String docs();")).hasError(DiagnosticCode.SG510.name()));
-        assertTrue(library(Fixtures.LIBRARY.replace("Pages pages();", "Pages pages();\n    Pages more();"))
-                .hasError(DiagnosticCode.SG510.name()));
-        Compilation.Result missingPeer = library(Fixtures.LIBRARY.replace("    Pages pages();\n", ""));
-        assertTrue(missingPeer.hasError(DiagnosticCode.SG510.name()), missingPeer.describe());
+        assertTrue(library(Fixtures.LIBRARY.replace(DOCS, DOCS_OF_A_NAME))
+                .hasError(DiagnosticCode.SG510));
+        assertTrue(library(Fixtures.LIBRARY.replace(DOCS, "String docs();")).hasError(DiagnosticCode.SG510));
+        assertTrue(library(Fixtures.LIBRARY.replace(PAGES, PAGES + "\n    Pages more();"))
+                .hasError(DiagnosticCode.SG510));
+        Compilation.Result missingPeer = library(Fixtures.LIBRARY.replace(FacadeTexts.PAGES_ACCESSOR, ""));
+        assertTrue(missingPeer.hasError(DiagnosticCode.SG510), missingPeer.describe());
         assertTrue(missingPeer.errors().get(0).contains("Pages"), missingPeer.describe());
-        assertTrue(library(Fixtures.LIBRARY.replace("    Docs docs();\n    Pages pages();\n",
-                "")).hasError(DiagnosticCode.SG510.name()));
+        assertTrue(library(Fixtures.LIBRARY.replace(ACCESSORS, "")).hasError(DiagnosticCode.SG510));
     }
 
     /**
@@ -96,9 +109,10 @@ class SetErrorsTest {
      */
     @Test
     void sg510TwoMachinesWritingTheSameEntityAndStateEnum() {
-        Map<String, String> catalogues = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
-        catalogues.put("fx.ReviewTransition", "package fx;\npublic enum ReviewTransition { SEND, ACCEPT, SHELVE }\n");
-        catalogues.put("fx.Reviews", """
+        Map<TypeName, String> catalogues = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
+        catalogues.put(FxTypes.REVIEW_TRANSITION,
+                "package fx;\npublic enum ReviewTransition { SEND, ACCEPT, SHELVE }\n");
+        catalogues.put(FxTypes.REVIEWS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -120,7 +134,7 @@ class SetErrorsTest {
                     Outcome<Doc, DocStatus, ReviewTransition> shelve(Doc doc);
                 }
                 """);
-        catalogues.put("fx.Desk", """
+        catalogues.put(FxTypes.DESK, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
@@ -131,18 +145,19 @@ class SetErrorsTest {
                 }
                 """);
         Compilation.Result different = Compilation.compileTyped(catalogues);
-        assertEquals(1, different.countError(DiagnosticCode.SG510.name()), different.describe());
+        assertEquals(1, different.countError(DiagnosticCode.SG510), different.describe());
         assertTrue(different.errors().get(0).contains("reviews") && different.errors().get(0).contains("docs"),
                 different.describe());
-        assertFalse(different.hasGenerated("fx.DeskRuntime"), different.describe());
+        assertFalse(different.hasGenerated(DESK_RUNTIME), different.describe());
 
-        Map<String, String> same = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
-        same.put("fx.Copies", Fixtures.docs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY)
-                .replace("DocsGraph", "CopiesGraph").replace("interface Docs ", "interface Copies "));
-        same.put("fx.Desk", catalogues.get("fx.Desk").replace("Reviews reviews();", "Copies copies();"));
+        Map<TypeName, String> same = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
+        same.put(new TypeName("fx.Copies"), Fixtures.docsNamed(new SimpleName("Copies"), same.get(FxTypes.DOCS))
+                .replace("DocsGraph", "CopiesGraph"));
+        same.put(FxTypes.DESK, catalogues.get(FxTypes.DESK)
+                .replace(FacadeTexts.REVIEWS_ACCESSOR.strip(), "Copies copies();"));
         Compilation.Result identical = Compilation.compileTyped(same);
-        assertEquals(1, identical.countError(DiagnosticCode.SG510.name()), identical.describe());
-        assertFalse(identical.hasGenerated("fx.DeskRuntime"), identical.describe());
+        assertEquals(1, identical.countError(DiagnosticCode.SG510), identical.describe());
+        assertFalse(identical.hasGenerated(DESK_RUNTIME), identical.describe());
     }
 
     /**
@@ -151,8 +166,8 @@ class SetErrorsTest {
      */
     @Test
     void sg510ASecondMachineOverTheSameStateIsNotAskedForItsPeers() {
-        Map<String, String> sources = TypedFixtures.watching();
-        sources.put("fx.Drafts", """
+        Map<TypeName, String> sources = TypedFixtures.watching();
+        sources.put(FxTypes.DRAFTS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -171,7 +186,7 @@ class SetErrorsTest {
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
                 }
                 """);
-        sources.put("fx.Library", Fixtures.LIBRARY.replace("    Docs docs();\n    Pages pages();\n",
+        sources.put(FxTypes.LIBRARY, Fixtures.LIBRARY.replace(ACCESSORS,
                 "    Drafts drafts();\n    Docs docs();\n"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -189,26 +204,26 @@ class SetErrorsTest {
      */
     @Test
     void sg510AnAccessorCollidingWithTheCompanionsBuilderAndRenamedFieldsOtherwise() {
-        Compilation.Result builder = synchronousLibrary("Pages builder();");
+        Compilation.Result builder = synchronousLibrary(BUILDER);
         assertFalse(builder.success(), builder.describe());
-        assertEquals(1, builder.countError(DiagnosticCode.SG510.name()), builder.describe());
+        assertEquals(1, builder.countError(DiagnosticCode.SG510), builder.describe());
         assertTrue(builder.errors().get(0).contains("[" + DiagnosticCode.SG510
                 + "] builder() is the static builder() the generated"
                 + " LibraryRuntime declares"), builder.describe());
-        assertFalse(builder.hasGenerated("fx.LibraryRuntime"), builder.describe());
+        assertFalse(builder.hasGenerated(FxTypes.LIBRARY_RUNTIME), builder.describe());
 
         Compilation.Result registry = synchronousLibrary("Pages machineRegistry();");
         assertTrue(registry.success(), registry.describe());
 
-        Compilation.Result overload = library(Fixtures.LIBRARY.replace("Pages pages();", "Pages builder();"));
+        Compilation.Result overload = library(Fixtures.LIBRARY.replace(PAGES, BUILDER));
         assertTrue(overload.success(), overload.describe());
     }
 
     /** A set holding only Pages, a synchronous machine without dependencies, under {@code accessor}. */
     private static Compilation.Result synchronousLibrary(String accessor) {
-        Map<String, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
-        sources.put("fx.Library",
-                Fixtures.LIBRARY.replace("    Docs docs();\n    Pages pages();\n", "    " + accessor + "\n"));
+        Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
+        sources.put(FxTypes.LIBRARY,
+                Fixtures.LIBRARY.replace(ACCESSORS, "    " + accessor + "\n"));
         return Compilation.compileTyped(sources);
     }
 
@@ -219,17 +234,17 @@ class SetErrorsTest {
      */
     @Test
     void aMachineWithErrorsDoesNotAddSetErrors() {
-        String blankPolicy = Fixtures.DOCS_HEADER
-                .replace("otherwise = \"a draft is sent to review\"", "otherwise = \" \"");
-        Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(blankPolicy + Fixtures.DOCS_WATCH,
-                Fixtures.DOCS_BODY, Fixtures.LIBRARY));
+        Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
+                Fixtures.DOCS_HEADER_WITH_A_BLANK_REASON.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
+                Fixtures.LIBRARY));
         assertEquals(1, result.errors().size(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG103.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG103), result.describe());
 
-        Compilation.Result builder = Compilation.compileTyped(Fixtures.withLibrary(blankPolicy, Fixtures.DOCS_BODY,
-                Fixtures.LIBRARY.replace("Pages pages();", "Pages builder();")));
+        Compilation.Result builder = Compilation.compileTyped(Fixtures.withLibrary(
+                Fixtures.DOCS_HEADER_WITH_A_BLANK_REASON, Fixtures.DOCS_BODY,
+                Fixtures.LIBRARY.replace(PAGES, BUILDER)));
         assertEquals(1, builder.errors().size(), builder.describe());
-        assertTrue(builder.hasError(DiagnosticCode.SG103.name()), builder.describe());
+        assertTrue(builder.hasError(DiagnosticCode.SG103), builder.describe());
     }
 
     /**
@@ -239,8 +254,8 @@ class SetErrorsTest {
      */
     @Test
     void aBuilderAccessorIsNotReportedBesideAnotherErrorOfTheSet() {
-        Compilation.Result result = library(Fixtures.LIBRARY.replace("Docs docs();", "Docs docs(String name);")
-                .replace("Pages pages();", "Pages builder();"));
+        Compilation.Result result = library(Fixtures.LIBRARY.replace(DOCS, DOCS_OF_A_NAME)
+                .replace(PAGES, BUILDER));
 
         assertEquals(1, result.errors().size(), result.describe());
         assertTrue(result.errors().get(0).contains("[" + DiagnosticCode.SG510

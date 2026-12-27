@@ -9,15 +9,14 @@ import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.api.TransitionSpec;
-import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
+import io.github.graphmaquina.fixtures.DocGraphs;
+import io.github.graphmaquina.fixtures.DocNames;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
-import io.github.graphmaquina.fixtures.Keys;
-import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.fixtures.HandWrittenGraph;
 import io.github.graphmaquina.name.TransitionName;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -33,13 +32,10 @@ class GraphViewAutomaticTest {
 
     /** DRAFT holds two automatic edges, SUBMIT before DISCARD, and a manual one; REVIEW publishes. */
     private static GraphDefinition<Doc, DocStatus, DocTransition> docs() {
-        return StateGraph.define(Keys.DOCS).initial(DocStatus.DRAFT).terminal(DocStatus.ARCHIVED)
-                .statePolicy(DocStatus.DRAFT, "a draft is submitted or discarded")
-                .statePolicy(DocStatus.REVIEW, "a review is published")
-                .statePolicy(DocStatus.PUBLISHED, "a publication is archived")
+        return DocGraphs.docStates()
                 .transition(DocTransition.DISCARD, DocStatus.DRAFT, DocStatus.ARCHIVED).automatic().endTransition()
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).automatic()
-                    .guard("open", OPEN).endTransition()
+                    .guard(CallbackNames.OPEN, OPEN).endTransition()
                 .transition(DocTransition.RETOUCH, DocStatus.DRAFT, DocStatus.PUBLISHED).endTransition()
                 .transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED).endTransition()
                 .transition(DocTransition.ARCHIVE, DocStatus.PUBLISHED, DocStatus.ARCHIVED).endTransition()
@@ -48,18 +44,15 @@ class GraphViewAutomaticTest {
     }
 
     /** The definition with the automatic edges of DRAFT answered by {@code listed}, whatever the graph declares. */
-    @SuppressWarnings("unchecked")
     private static GraphDefinition<Doc, DocStatus, DocTransition> listing(
             GraphDefinition<Doc, DocStatus, DocTransition> real,
             List<TransitionSpec<Doc, DocStatus, DocTransition>> listed) {
-        return (GraphDefinition<Doc, DocStatus, DocTransition>) Proxy.newProxyInstance(
-                GraphViewAutomaticTest.class.getClassLoader(), new Class<?>[] {GraphDefinition.class},
-                (Object proxy, Method method, Object[] args) -> {
-                    if (method.getName().equals("automaticFrom") && args[0] == DocStatus.DRAFT) {
-                        return listed;
-                    }
-                    return method.invoke(real, args);
-                });
+        return new HandWrittenGraph<>(real) {
+            @Override
+            public List<TransitionSpec<Doc, DocStatus, DocTransition>> automaticFrom(DocStatus state) {
+                return state == DocStatus.DRAFT ? listed : super.automaticFrom(state);
+            }
+        };
     }
 
     /** An edge equal to {@code spec} in everything but its destination, so it is another instance, not equal to it. */
@@ -72,10 +65,10 @@ class GraphViewAutomaticTest {
                 spec.automatic(), spec.onFailureContinues());
     }
 
-    private static TransitionView edge(GraphView view, String transition) {
+    private static TransitionView edge(GraphView view, TransitionName transition) {
         return view.transitions().stream()
-                .filter((TransitionView candidate) -> candidate.from().equals(StateName.of(DocStatus.DRAFT))
-                        && candidate.transition().equals(new TransitionName(transition)))
+                .filter((TransitionView candidate) -> candidate.from().equals(DocNames.DRAFT)
+                        && candidate.transition().equals(transition))
                 .findFirst().orElseThrow();
     }
 
@@ -85,8 +78,8 @@ class GraphViewAutomaticTest {
         TransitionSpec<Doc, DocStatus, DocTransition> submit = lookalike(real, DocTransition.SUBMIT);
         assertFalse(submit.equals(real.findTransition(DocStatus.DRAFT, DocTransition.SUBMIT).orElseThrow()));
         GraphView view = GraphView.of(listing(real, List.of(submit, lookalike(real, DocTransition.DISCARD))));
-        assertEquals(Optional.of(1), edge(view, "SUBMIT").automaticPosition());
-        assertEquals(Optional.of(2), edge(view, "DISCARD").automaticPosition());
+        assertEquals(Optional.of(1), edge(view, DocNames.SUBMIT).automaticPosition());
+        assertEquals(Optional.of(2), edge(view, DocNames.DISCARD).automaticPosition());
     }
 
     @Test
@@ -94,12 +87,12 @@ class GraphViewAutomaticTest {
         GraphDefinition<Doc, DocStatus, DocTransition> real = docs();
         GraphView view = GraphView.of(listing(real,
                 List.of(lookalike(real, DocTransition.SUBMIT), lookalike(real, DocTransition.RETOUCH))));
-        assertEquals(Optional.of(1), edge(view, "SUBMIT").automaticPosition());
-        assertEquals(Optional.empty(), edge(view, "DISCARD").automaticPosition());
-        assertTrue(edge(view, "DISCARD").automatic());
+        assertEquals(Optional.of(1), edge(view, DocNames.SUBMIT).automaticPosition());
+        assertEquals(Optional.empty(), edge(view, DocNames.DISCARD).automaticPosition());
+        assertTrue(edge(view, DocNames.DISCARD).automatic());
         String rendered = GraphvizExporter.render(view);
-        assertTrue(rendered.contains("[label=" + GraphvizExporterTest.html("DISCARD", "[auto]")
-                + GraphvizExporterTest.AUTOMATIC + "]"), rendered);
+        assertTrue(rendered.contains(
+                GraphvizExporterTest.automaticEdge(DocTransition.DISCARD, GraphvizExporterTest.AUTO)), rendered);
         assertFalse(rendered.contains("[auto 0]"), rendered);
     }
 }

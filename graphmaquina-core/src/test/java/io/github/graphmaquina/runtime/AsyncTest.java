@@ -1,5 +1,7 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocParts.REVIEW_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -10,6 +12,10 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
+import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
+import static io.github.graphmaquina.runtime.GivenReasons.DOWN;
+import static io.github.graphmaquina.runtime.Role.FAILING;
+import static io.github.graphmaquina.runtime.ThrownNames.ABORTED_BY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -32,7 +38,9 @@ import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.StaleContextException;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
+import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GuardProbe;
@@ -44,12 +52,10 @@ import io.github.graphmaquina.fixtures.OrderGraphs;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import io.github.graphmaquina.fixtures.Probe;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import java.io.IOException;
 import java.time.Duration;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -69,6 +75,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.BiFunction;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -78,6 +86,26 @@ import org.junit.jupiter.api.Test;
  * over, and what the facade does once the registry is closed.
  */
 class AsyncTest {
+
+    private static final ActionName CHARGE_ACTION = new ActionName("Charge");
+    private static final ActionName INTERRUPTING_ACTION = new ActionName("Interrupting");
+    private static final GuardName SLOW_GUARD = new GuardName("Slow");
+
+    /** The stage that an action which interrupted its own thread returns. */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+    private enum InterruptedStage {
+        PENDING("pending"),
+        PENDING_WITH_A_SPENT_BUDGET("pending with a spent budget"),
+        COMPLETE("complete");
+
+        private final String label;
+    }
+
+    /** Which completed callback answers null instead of its result, if any. */
+    private enum NullResult { NONE, ACTION, GUARD }
+
+    /** How the stage of an action fails. */
+    private enum StageFailure { FAILED, CANCELLED, REGISTRATION }
 
     /** An asynchronous action whose {@code behaviour} defaults to a stage already completed with ok. */
     static final class AsyncProbe implements AsyncTransitionAction<Order, OrderStatus, OrderTransition> {
@@ -123,7 +151,7 @@ class AsyncTest {
                     sleep(50);
                     return ActionOutcome.ok();
                 }, virtual);
-        Order order = new Order("o1", OrderStatus.NEW);
+        Order order = new Order(1, OrderStatus.NEW);
         Outcome<Order, OrderStatus, OrderTransition> outcome =
                 registry(Duration.ofSeconds(5)).of(ORDERS).execute(order, OrderTransition.CHARGE);
         assertInstanceOf(Outcome.Applied.class, outcome);
@@ -139,8 +167,8 @@ class AsyncTest {
                 return ActionOutcome.ok();
             }, virtual);
         };
-        Order order = new Order("o1", OrderStatus.NEW);
-        Item item = new Item("i1", ItemStatus.PENDING, Optional.of(order));
+        Order order = new Order(1, OrderStatus.NEW);
+        Item item = new Item(1, ItemStatus.PENDING, Optional.of(order));
         StateMachine<Order, OrderStatus, OrderTransition> orders = registry(Duration.ofSeconds(5)).of(ORDERS);
         Outcome<Order, OrderStatus, OrderTransition> outcome = assertTimeoutPreemptively(Duration.ofSeconds(10),
                 () -> orders.async().execute(order, OrderTransition.CHARGE).join());
@@ -153,7 +181,7 @@ class AsyncTest {
     void stageThatNeverCompletesAbortsAndIsLeftAlive() {
         CompletableFuture<ActionOutcome> never = new CompletableFuture<>();
         chargeCard.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> never;
-        Order order = new Order("o1", OrderStatus.NEW);
+        Order order = new Order(1, OrderStatus.NEW);
         StateMachine<Order, OrderStatus, OrderTransition> orders = registry(Duration.ofMillis(300)).of(ORDERS);
         long start = System.nanoTime();
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
@@ -173,7 +201,7 @@ class AsyncTest {
         chargeCard.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) ->
                 CompletableFuture.failedFuture(
                         new CompletionException(new ExecutionException(new IOException("gateway down"))));
-        Order order = new Order("o1", OrderStatus.NEW);
+        Order order = new Order(1, OrderStatus.NEW);
         Outcome<Order, OrderStatus, OrderTransition> outcome =
                 registry(Duration.ofSeconds(5)).of(ORDERS).execute(order, OrderTransition.CHARGE);
         assertInstanceOf(Outcome.Failed.class, outcome);
@@ -187,9 +215,9 @@ class AsyncTest {
     @Test
     void aSynchronousThrowBeforeTheStageIsUnwrappedBeforeFailsOn() {
         chargeCard.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
-            throw new CompletionException(new IOException("down"));
+            throw new CompletionException(new IOException(DOWN));
         };
-        Order order = new Order("o1", OrderStatus.NEW);
+        Order order = new Order(1, OrderStatus.NEW);
         Outcome<Order, OrderStatus, OrderTransition> outcome =
                 registry(Duration.ofSeconds(5)).of(ORDERS).execute(order, OrderTransition.CHARGE);
         assertInstanceOf(Outcome.Failed.class, outcome);
@@ -207,7 +235,7 @@ class AsyncTest {
             cancelled.cancel(true);
             return cancelled;
         };
-        Order order = new Order("o1", OrderStatus.NEW);
+        Order order = new Order(1, OrderStatus.NEW);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> registry(Duration.ofSeconds(5)).of(ORDERS).execute(order, OrderTransition.CHARGE));
         assertInstanceOf(CancellationException.class, error.getCause());
@@ -222,7 +250,7 @@ class AsyncTest {
                     ctx.peer(ITEMS);
                     return outcome;
                 });
-        Order order = new Order("o1", OrderStatus.NEW);
+        Order order = new Order(1, OrderStatus.NEW);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> registry(Duration.ofSeconds(5)).of(ORDERS).execute(order, OrderTransition.CHARGE));
         assertInstanceOf(WrongThreadException.class, error.getCause());
@@ -235,7 +263,7 @@ class AsyncTest {
             captured.set(ctx);
             return new CompletableFuture<>();
         };
-        Order order = new Order("o1", OrderStatus.NEW);
+        Order order = new Order(1, OrderStatus.NEW);
         assertThrows(TransitionAbortedException.class,
                 () -> registry(Duration.ofMillis(200)).of(ORDERS).execute(order, OrderTransition.CHARGE));
         assertThrows(StaleContextException.class, () -> captured.get().peer(ITEMS));
@@ -248,7 +276,7 @@ class AsyncTest {
             seen.set(Thread.currentThread());
             return CompletableFuture.completedFuture(ActionOutcome.ok());
         };
-        Order order = new Order("o1", OrderStatus.NEW);
+        Order order = new Order(1, OrderStatus.NEW);
         Outcome<Order, OrderStatus, OrderTransition> outcome =
                 registry(Duration.ofSeconds(5)).of(ORDERS).async().execute(order, OrderTransition.CHARGE).join();
         assertInstanceOf(Outcome.Applied.class, outcome);
@@ -262,7 +290,7 @@ class AsyncTest {
         StateMachine<Order, OrderStatus, OrderTransition> orders = closed.of(ORDERS);
         closed.close();
         CompletableFuture<Outcome<Order, OrderStatus, OrderTransition>> future =
-                orders.async().execute(new Order("o1", OrderStatus.NEW), OrderTransition.CHARGE);
+                orders.async().execute(new Order(1, OrderStatus.NEW), OrderTransition.CHARGE);
         assertTrue(future.isCompletedExceptionally());
         CompletionException error = assertThrows(CompletionException.class, future::join);
         assertInstanceOf(RejectedExecutionException.class, error.getCause());
@@ -295,8 +323,8 @@ class AsyncTest {
         closer.setDaemon(true);
         try {
             List<CompletableFuture<? extends Outcome<?, ?, ?>>> calls = List.of(
-                    registry.of(ORDERS).async().execute(new Order("o1", OrderStatus.NEW), OrderTransition.CHARGE),
-                    registry.of(DOCS).async().execute(new Doc("d1", DRAFT), SUBMIT));
+                    registry.of(ORDERS).async().execute(new Order(1, OrderStatus.NEW), OrderTransition.CHARGE),
+                    registry.of(DOCS).async().execute(new Doc(11, DRAFT), SUBMIT));
             assertTrue(entered.await(10, TimeUnit.SECONDS), "the calls did not start");
             closer.start();
             awaitAndAssertCloseWaitingOnTheOrderCall(closer);
@@ -316,8 +344,9 @@ class AsyncTest {
         return StateGraph.define(ORDERS)
                 .initial(OrderStatus.NEW).terminal(OrderStatus.SHIPPED).terminal(OrderStatus.CANCELLED)
                 .terminal(OrderStatus.PAID).terminal(OrderStatus.PAYMENT_DECLINED)
-                .statePolicy(OrderStatus.NEW, "x")
-                .transition(OrderTransition.CHARGE, OrderStatus.NEW, OrderStatus.PAID).asyncAction("Charge",
+                .statePolicy(OrderStatus.NEW, WHY)
+                .transition(OrderTransition.CHARGE, OrderStatus.NEW, OrderStatus.PAID)
+                    .asyncAction(CHARGE_ACTION,
                         (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
                             entered.countDown();
                             return never;
@@ -330,10 +359,8 @@ class AsyncTest {
 
     private static GraphDefinition<Doc, DocStatus, DocTransition> docsBlockedOnReview(
             CompletableFuture<ActionOutcome> never, CountDownLatch entered) {
-        return StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
-                .transition(SUBMIT, DRAFT, REVIEW).asyncAction("Review",
+        return docStates()
+                .transition(SUBMIT, DRAFT, REVIEW).asyncAction(REVIEW_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             entered.countDown();
                             return never;
@@ -358,7 +385,7 @@ class AsyncTest {
      */
     private static List<String> endsOfTheCalls(
             List<CompletableFuture<? extends Outcome<?, ?, ?>>> calls) throws Exception {
-        List<String> actions = List.of("Charge", "Review");
+        List<ActionName> actions = List.of(CHARGE_ACTION, REVIEW_ACTION);
         List<String> ends = new ArrayList<>();
         for (int call = 0; call < calls.size(); call++) {
             try {
@@ -377,7 +404,7 @@ class AsyncTest {
      */
     @Test
     void aRootWithoutAnAsyncTimeoutSetsNoLimitOnWhatItCascades() throws Exception {
-        Order order = new Order("o1", OrderStatus.NEW);
+        Order order = new Order(1, OrderStatus.NEW);
         CompletableFuture<ActionOutcome> charge = new CompletableFuture<>();
         Thread caller = Thread.currentThread();
         AtomicBoolean ended = new AtomicBoolean();
@@ -396,7 +423,7 @@ class AsyncTest {
             return ActionOutcome.ok();
         };
         try (MachineRegistry registry = registry(Duration.ofSeconds(30))) {
-            Item item = new Item("i1", ItemStatus.PACKING, Optional.empty());
+            Item item = new Item(1, ItemStatus.PACKING, Optional.empty());
             Outcome<Item, ItemStatus, ItemTransition> outcome = registry.of(ITEMS).execute(item, ItemTransition.PACK);
             assertInstanceOf(Outcome.Applied.class, outcome);
         } finally {
@@ -407,40 +434,36 @@ class AsyncTest {
     }
 
     /** The abort's cause, with its message only when it is not the interrupt of the wait for {@code action}. */
-    private static String describeAbort(TransitionAbortedException aborted, String action) {
-        return "aborted by " + aborted.getCause().getClass().getSimpleName()
+    private static String describeAbort(TransitionAbortedException aborted, ActionName action) {
+        return ABORTED_BY + aborted.getCause().getClass().getSimpleName()
                 + (aborted.getMessage().contains("interrupted while waiting for the action " + action)
                         ? "" : ": " + aborted.getMessage());
     }
 
     @Test
     void asyncGuardIsAwaited() {
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .asyncGuard("Slow", (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
-                            CompletableFuture.supplyAsync(() -> GuardResult.reject("not yet"), virtual))
+                    .asyncGuard(SLOW_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                            CompletableFuture.supplyAsync(() -> GuardResult.reject(DocReasons.NOT_YET), virtual))
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
         StateMachine<Doc, DocStatus, DocTransition> docs = StateMachines.from(graph)
                 .state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofSeconds(2)).build();
-        Outcome<Doc, DocStatus, DocTransition> outcome = docs.execute(new Doc("1", DRAFT), SUBMIT);
+        Outcome<Doc, DocStatus, DocTransition> outcome = docs.execute(new Doc(1, DRAFT), SUBMIT);
         assertInstanceOf(Outcome.Rejected.class, outcome);
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
                 (Outcome.Rejected<Doc, DocStatus, DocTransition>) outcome;
-        assertEquals(Optional.of(new GuardName("Slow")), rejected.guard());
+        assertEquals(Optional.of(SLOW_GUARD), rejected.guard());
     }
 
     @Test
     void anEdgeTimeoutOnlyShortensTheDeadline() {
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .asyncAction("Slow",
+                    .asyncAction(CallbackNames.SLOW,
                             (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> new CompletableFuture<>())
                     .timeout(Duration.ofMillis(200)).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -450,7 +473,7 @@ class AsyncTest {
                 .state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofSeconds(30)).build();
         long start = System.nanoTime();
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                () -> docs.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> docs.execute(new Doc(1, DRAFT), SUBMIT));
         long elapsedMillis = (System.nanoTime() - start) / 1_000_000L;
         assertTrue(elapsedMillis < 5_000, "took " + elapsedMillis + " ms");
         assertInstanceOf(TimeoutException.class, error.getCause());
@@ -465,17 +488,16 @@ class AsyncTest {
     @Test
     void anInterruptedWaitAbortsUnlessTheStageIsAlreadyComplete() throws Exception {
         List<String> ends = new ArrayList<>();
-        for (String stage : List.of("pending", "pending with a spent budget", "complete")) {
-            TransitionBuilder<Doc, DocStatus, DocTransition> submitting = StateGraph.define(DOCS)
-                    .initial(DRAFT).terminal(ARCHIVED)
-                    .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
-                    .transition(SUBMIT, DRAFT, REVIEW).asyncAction("Interrupting",
+        for (InterruptedStage stage : InterruptedStage.values()) {
+            TransitionBuilder<Doc, DocStatus, DocTransition> submitting = docStates()
+                    .transition(SUBMIT, DRAFT, REVIEW).asyncAction(INTERRUPTING_ACTION,
                             (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                                 Thread.currentThread().interrupt();
-                                return stage.equals("complete") ? CompletableFuture.completedFuture(ActionOutcome.ok())
+                                return stage == InterruptedStage.COMPLETE
+                                        ? CompletableFuture.completedFuture(ActionOutcome.ok())
                                         : new CompletableFuture<ActionOutcome>();
                             });
-            if (stage.endsWith("spent budget")) {
+            if (stage == InterruptedStage.PENDING_WITH_A_SPENT_BUDGET) {
                 submitting = submitting.timeout(Duration.ofNanos(1));
             }
             GraphDefinition<Doc, DocStatus, DocTransition> graph = submitting.endTransition()
@@ -484,18 +506,18 @@ class AsyncTest {
                     .build();
             StateMachine<Doc, DocStatus, DocTransition> docs = StateMachines.from(graph)
                     .state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofSeconds(5)).build();
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             try (ExecutorService thread = Executors.newSingleThreadExecutor()) {
                 String end = thread.submit(() -> {
                     String how;
                     try {
                         how = docs.execute(doc, SUBMIT).status().name();
                     } catch (TransitionAbortedException e) {
-                        how = describeAbort(e, "Interrupting");
+                        how = describeAbort(e, INTERRUPTING_ACTION);
                     }
                     return how + ", interrupted " + Thread.interrupted();
                 }).get(10, TimeUnit.SECONDS);
-                ends.add(stage + ": " + end + ", " + doc.status());
+                ends.add(stage.label + ": " + end + ", " + doc.status());
             }
         }
         assertEquals(List.of(
@@ -514,14 +536,14 @@ class AsyncTest {
         };
         try (MachineRegistry r = registry(Duration.ofMillis(200))) {
             assertThrows(TransitionAbortedException.class,
-                    () -> r.of(ORDERS).execute(new Order("a", OrderStatus.NEW), OrderTransition.CHARGE, value));
+                    () -> r.of(ORDERS).execute(new Order(2, OrderStatus.NEW), OrderTransition.CHARGE, value));
             assertSame(value, captured.get().input().orElseThrow());
             assertThrows(StaleContextException.class, () -> captured.get().peer(ITEMS));
             chargeCard.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
                 assertTrue(ctx.input().isEmpty());
                 return CompletableFuture.completedFuture(ActionOutcome.ok());
             };
-            r.of(ORDERS).execute(new Order("b", OrderStatus.NEW), OrderTransition.CHARGE);
+            r.of(ORDERS).execute(new Order(3, OrderStatus.NEW), OrderTransition.CHARGE);
         }
     }
 
@@ -531,7 +553,7 @@ class AsyncTest {
         StateMachine<Order, OrderStatus, OrderTransition> m = r.of(ORDERS);
         r.close();
         CompletableFuture<Outcome<Order, OrderStatus, OrderTransition>> future =
-                m.async().execute(new Order("a", OrderStatus.NEW), OrderTransition.CHARGE, new Object());
+                m.async().execute(new Order(2, OrderStatus.NEW), OrderTransition.CHARGE, new Object());
         assertInstanceOf(RejectedExecutionException.class,
                 assertThrows(CompletionException.class, future::join).getCause());
     }
@@ -562,30 +584,13 @@ class AsyncTest {
         }
     }
 
-    /** An arbitrary stage exposing handle while refusing conversion; only its own stage API is intercepted. */
-    private static final class OpaqueStage<T> implements InvocationHandler {
-        private final CompletableFuture<T> delegate;
-        private int registrations;
-
-        private OpaqueStage(T value) { delegate = CompletableFuture.completedFuture(value); }
-
-        @SuppressWarnings("unchecked")
-        private CompletionStage<T> stage() {
-            return (CompletionStage<T>) Proxy.newProxyInstance(CompletionStage.class.getClassLoader(),
-                    new Class<?>[] {CompletionStage.class}, this);
-        }
+    /** An opaque stage that refuses the conversion with the exception the interface allows. */
+    private static final class UnconvertibleStage<T> extends OpaqueStage<T> {
+        private UnconvertibleStage(T value) { super(CompletableFuture.completedFuture(value)); }
 
         @Override
-        @SuppressWarnings("unchecked")
-        public Object invoke(Object proxy, Method method, Object[] arguments) {
-            if (method.getName().equals("toCompletableFuture")) {
-                throw new UnsupportedOperationException("conversion is unsupported");
-            }
-            if (method.getName().equals("handle")) {
-                registrations++;
-                return delegate.handle((BiFunction<? super T, Throwable, ?>) arguments[0]);
-            }
-            throw new AssertionError("unexpected stage method " + method.getName());
+        public CompletableFuture<T> toCompletableFuture() {
+            throw new UnsupportedOperationException("conversion is unsupported");
         }
     }
 
@@ -593,12 +598,10 @@ class AsyncTest {
     private static StateMachine<Doc, DocStatus, DocTransition> completedMachine(
             Function<GuardContext<Doc, DocStatus, DocTransition>, CompletionStage<GuardResult>> guard,
             CompletionStage<ActionOutcome> action, Duration budget) {
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .asyncGuard("CompletedGuard", guard::apply)
-                    .asyncAction("CompletedAction",
+                    .asyncGuard(new GuardName("CompletedGuard"), guard::apply)
+                    .asyncAction(new ActionName("CompletedAction"),
                             (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> action).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition().build();
@@ -608,19 +611,19 @@ class AsyncTest {
 
     @Test
     void completedPlainCallbacksApplyOrRefuseTheirNullResults() {
-        for (String scenario : List.of("success", "null action", "null guard")) {
+        for (NullResult nullResult : NullResult.values()) {
             CompletionStage<GuardResult> guard = CompletableFuture.completedFuture(
-                    scenario.equals("null guard") ? null : GuardResult.pass());
+                    nullResult == NullResult.GUARD ? null : GuardResult.pass());
             CompletionStage<ActionOutcome> action = CompletableFuture.completedFuture(
-                    scenario.equals("null action") ? null : ActionOutcome.ok());
+                    nullResult == NullResult.ACTION ? null : ActionOutcome.ok());
             StateMachine<Doc, DocStatus, DocTransition> docs = completedMachine(
                     (GuardContext<Doc, DocStatus, DocTransition> ctx) -> guard, action, Duration.ofSeconds(5));
             Doc doc = new Doc("completed", DRAFT);
-            if (scenario.equals("success")) {
+            if (nullResult == NullResult.NONE) {
                 assertInstanceOf(Outcome.Applied.class, docs.execute(doc, SUBMIT));
                 assertEquals(REVIEW, doc.status());
             } else {
-                assertNullResultAbortsTheCall(docs, doc, scenario.equals("null guard"));
+                assertNullResultAbortsTheCall(docs, doc, nullResult == NullResult.GUARD);
             }
         }
     }
@@ -654,23 +657,23 @@ class AsyncTest {
 
     @Test
     void minimalAndOpaqueStagesPreserveHandleWithoutConversion() {
-        OpaqueStage<GuardResult> opaqueGuard = new OpaqueStage<>(GuardResult.pass());
-        OpaqueStage<ActionOutcome> opaqueAction = new OpaqueStage<>(ActionOutcome.ok());
-        for (String scenario : List.of("minimal", "opaque")) {
-            CompletionStage<GuardResult> guard = scenario.equals("minimal")
-                    ? CompletableFuture.completedFuture(GuardResult.pass()).minimalCompletionStage()
-                    : opaqueGuard.stage();
-            CompletionStage<ActionOutcome> action = scenario.equals("minimal")
-                    ? CompletableFuture.completedFuture(ActionOutcome.ok()).minimalCompletionStage()
-                    : opaqueAction.stage();
+        UnconvertibleStage<GuardResult> opaqueGuard = new UnconvertibleStage<>(GuardResult.pass());
+        UnconvertibleStage<ActionOutcome> opaqueAction = new UnconvertibleStage<>(ActionOutcome.ok());
+        for (boolean opaque : List.of(false, true)) {
+            CompletionStage<GuardResult> guard = opaque
+                    ? opaqueGuard
+                    : CompletableFuture.completedFuture(GuardResult.pass()).minimalCompletionStage();
+            CompletionStage<ActionOutcome> action = opaque
+                    ? opaqueAction
+                    : CompletableFuture.completedFuture(ActionOutcome.ok()).minimalCompletionStage();
             StateMachine<Doc, DocStatus, DocTransition> docs = completedMachine(
                     (GuardContext<Doc, DocStatus, DocTransition> ctx) -> guard, action, Duration.ofSeconds(5));
-            Doc doc = new Doc(scenario, DRAFT);
+            Doc doc = new Doc("foreign", DRAFT);
             assertInstanceOf(Outcome.Applied.class, docs.execute(doc, SUBMIT));
             assertEquals(REVIEW, doc.status());
         }
-        assertEquals(1, opaqueGuard.registrations);
-        assertEquals(1, opaqueAction.registrations);
+        assertEquals(1, opaqueGuard.registrations());
+        assertEquals(1, opaqueAction.registrations());
     }
 
     @Test
@@ -748,11 +751,12 @@ class AsyncTest {
             assertEquals(OrderStatus.PAYMENT_DECLINED, order.status());
             assertEquals(1, routed.registrations);
         }
-        for (String scenario : List.of("failed", "cancelled", "registration")) {
+        for (StageFailure stageFailure : StageFailure.values()) {
             ObservedFuture<ActionOutcome> stage = new ObservedFuture<>();
-            RuntimeException cause = scenario.equals("cancelled") ? new CancellationException("cancelled subclass")
-                    : new IllegalArgumentException(scenario);
-            if (scenario.equals("registration")) {
+            RuntimeException cause = stageFailure == StageFailure.CANCELLED
+                    ? new CancellationException("cancelled subclass")
+                    : new IllegalArgumentException("failed subclass");
+            if (stageFailure == StageFailure.REGISTRATION) {
                 stage.complete(ActionOutcome.ok());
                 stage.registrationFailure = Optional.of(cause);
             } else {
@@ -761,7 +765,7 @@ class AsyncTest {
             StateMachine<Doc, DocStatus, DocTransition> docs = completedMachine(
                     (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                             CompletableFuture.completedFuture(GuardResult.pass()), stage, Duration.ofSeconds(5));
-            Doc doc = new Doc(scenario, DRAFT);
+            Doc doc = FAILING.doc(DRAFT);
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                     () -> docs.execute(doc, SUBMIT));
             assertSame(cause, error.getCause());

@@ -1,7 +1,6 @@
 package io.github.graphmaquina.codegen.output;
 
 import io.github.graphmaquina.codegen.name.BinaryName;
-import io.github.graphmaquina.codegen.name.FileKind;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.RelativePath;
 import io.github.graphmaquina.codegen.name.SimpleName;
@@ -141,17 +140,7 @@ final class OwnedClassFiles {
 
     /** Whether {@code file} is named {@code T.class} or {@code T$….class} for one of {@code simpleNames}. */
     private static boolean namedAfter(Path file, Set<SimpleName> simpleNames) {
-        if (!FileKind.CLASS_FILE.endsNameOf(file)) {
-            return false;
-        }
-        String fileName = file.getFileName().toString();
-        String binaryName = fileName.substring(0, fileName.length() - FileKind.CLASS_FILE.toString().length());
-        for (SimpleName simpleName : simpleNames) {
-            if (binaryName.equals(simpleName.value()) || binaryName.startsWith(simpleName + "$")) {
-                return true;
-            }
-        }
-        return false;
+        return simpleNames.stream().anyMatch(RelativePath.of(file.getFileName())::isClassFileOf);
     }
 
     /**

@@ -11,11 +11,12 @@ import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.error.StateMachineException;
 import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.Interrupts;
-import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.internal.Subject;
 import io.github.graphmaquina.internal.Texts;
 import io.github.graphmaquina.name.GuardName;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
+import lombok.RequiredArgsConstructor;
 
 /**
  * One step of a call, the root's, a cascade's or an exit's: the state read, the edge resolved from it, then, with the
@@ -24,6 +25,17 @@ import java.util.concurrent.CompletionStage;
  * that takes part in a binding are {@link Submachines}'; the action is {@link Actions}'.
  */
 final class Steps {
+
+    /** How a guard ended with a throwable, in the words the message of the abort says it with. */
+    @RequiredArgsConstructor
+    enum GuardEnd {
+        /** Its test call threw. */
+        THREW("threw"),
+        /** The stage it returned completed with it. */
+        COMPLETED("failed:");
+
+        private final String description;
+    }
 
     private Steps() { }
 
@@ -241,13 +253,13 @@ final class Steps {
     private static void traceCheck(Transaction tx, EntityRef ref, int depth, Submachines.BindingCheck check) {
         if (check.detachedReason().isPresent()) {
             if (tx.log().trace()) {
-                tx.log().trace(depth, "detached " + CallLog.show(ref) + LogLabels.REASON_PREFIX
-                        + check.detachedReason().get() + "\"");
+                tx.log().trace(depth, "detached " + CallLog.show(ref)
+                        + LogField.showReason(check.detachedReason().get()));
             }
         } else if (check.holder().isPresent() && tx.log().trace()) {
-            tx.log().trace(depth, "binding " + CallLog.show(ref) + LogLabels.PARENT_PREFIX
-                    + CallLog.show(check.holder().get().parent()) + LogLabels.NODE_PREFIX
-                    + check.holder().get().binding().spec().state().name());
+            tx.log().trace(depth, "binding " + CallLog.show(ref)
+                    + LogField.showParent(check.holder().get().parent())
+                    + LogField.showNode(check.holder().get().binding().spec().state()));
         }
     }
 
@@ -277,7 +289,7 @@ final class Steps {
      */
     private static String resolved(EntityRef ref, TransitionSpec<?, ?, ?> edge, Optional<ExitOf> exitOf) {
         return "resolved " + CallLog.show(ref) + " " + EdgeTexts.describe(edge.from(), edge.transition(), edge.to())
-                + " kind=" + edge.kind().name()
+                + LogField.showKind(edge.kind())
                 + (exitOf.isPresent() ? " exit-of=" + CallLog.show(exitOf.get().child()) : "");
     }
 
@@ -394,13 +406,12 @@ final class Steps {
         if (verdict == null) {
             throw tx.abort(machine, ref, transition.from(), Optional.of(transition.transition()),
                     Optional.of(transition.to()), Optional.empty(), depth,
-                    "the guard " + guard.name() + Messages.NULL_RESULT_SUFFIX, Optional.empty());
+                    Subject.of(guard.name()).describeNull(), Optional.empty());
         }
         if (tx.log().trace()) {
             String said = verdict instanceof GuardResult.Reject reject
-                    ? " REJECT" + LogLabels.REASON_PREFIX + reject.reason() + "\"" : " PASS";
-            tx.log().trace(depth, "guard " + guard.name() + said + LogLabels.ELAPSED_PREFIX
-                    + CallLog.showMicros(System.nanoTime() - started));
+                    ? " REJECT" + LogField.showReason(reject.reason()) : " PASS";
+            tx.log().trace(depth, CallLog.showGuard(guard.name()) + said + LogField.showElapsed(started));
         }
         return verdict;
     }
@@ -441,11 +452,11 @@ final class Steps {
                                                      GuardRef<?, ?, ?> guard, Throwable e) {
         if (e instanceof NullMemoValue nullMemo) {
             return tx.abort(machine, ref, transition.from(), Optional.of(transition.transition()),
-                    Optional.of(transition.to()), Optional.empty(), depth, "the guard " + guard.name()
+                    Optional.of(transition.to()), Optional.empty(), depth, Subject.of(guard.name())
                             + " kept null for the memo key " + nullMemo.key().name(), Optional.empty());
         }
         Interrupts.keep(e);
-        return guardFailure(tx, machine, ref, transition, depth, guard, "threw", Unwrap.unwrap(e));
+        return guardFailure(tx, machine, ref, transition, depth, guard, GuardEnd.THREW, Unwrap.unwrap(e));
     }
 
     /**
@@ -468,20 +479,20 @@ final class Steps {
         }
         if (stage == null) {
             throw tx.abort(machine, ref, transition.from(), id, to, Optional.empty(), depth,
-                    "the guard " + guard.name() + Messages.NULL_STAGE_SUFFIX, Optional.empty());
+                    Subject.of(guard.name()).describeNullStage(), Optional.empty());
         }
         try {
-            Optional<GuardResult> result = Actions.await(tx, machine, ref, transition.from(), id, to, Optional.empty(),
-                    "the guard " + guard.name(), stage, tx.uow().deadlineNanos());
+            Optional<GuardResult> result = Actions.await(tx, machine, ref, transition.from(), id, to, guard.name(),
+                    stage, tx.uow().deadlineNanos());
             if (result.isEmpty()) {
                 throw tx.abort(machine, ref, transition.from(), id, to, Optional.empty(), depth,
-                        "the guard " + guard.name() + Messages.NULL_RESULT_SUFFIX, Optional.empty());
+                        Subject.of(guard.name()).describeNull(), Optional.empty());
             }
             return result.orElseThrow();
         } catch (EngineAbort aborted) {
             throw tx.poisonIfNested(depth, aborted.abort());
         } catch (ActionFailure failure) {
-            throw guardFailure(tx, machine, ref, transition, depth, guard, "failed:", failure.getCause());
+            throw guardFailure(tx, machine, ref, transition, depth, guard, GuardEnd.COMPLETED, failure.getCause());
         }
     }
 
@@ -492,13 +503,13 @@ final class Steps {
      */
     private static StateMachineException guardFailure(Transaction tx, DefaultStateMachine<?, ?, ?> machine,
                                                       EntityRef ref, TransitionSpec<?, ?, ?> transition, int depth,
-                                                      GuardRef<?, ?, ?> guard, String problem, Throwable cause) {
+                                                      GuardRef<?, ?, ?> guard, GuardEnd end, Throwable cause) {
         if (cause instanceof CallFailedException own && tx.owns(own)) {
             return tx.poisonOr(own);
         }
         return tx.guardAbort(machine, ref, transition.from(), Optional.of(transition.transition()),
                 Optional.of(transition.to()), depth,
-                "the guard " + guard.name() + " " + problem + " " + Texts.show(cause), guard.name(), cause);
+                Subject.of(guard.name()) + " " + end.description + " " + Texts.show(cause), guard.name(), cause);
     }
 
     /**
@@ -516,7 +527,7 @@ final class Steps {
         if (kind == RejectionKind.NO_TRANSITION) {
             who = "no such transition";
         } else if (kind == RejectionKind.GUARD) {
-            who = "guard " + guard.orElseThrow();
+            who = CallLog.showGuard(guard.orElseThrow());
         } else if (kind == RejectionKind.DETACHED) {
             who = "detached sub-machine";
         } else {

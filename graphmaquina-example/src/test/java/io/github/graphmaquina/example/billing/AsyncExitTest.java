@@ -26,7 +26,7 @@ class AsyncExitTest {
         Duration testBudget = Duration.ofSeconds(10);
         BillingLookups lookups = new BillingLookups();
         ControlledAsyncAction<Booking, BookingStatus, BookingTransition> holdRoom = ControlledAsyncAction.create();
-        Booking booking = new Booking(new BookingId("b1"),
+        Booking booking = new Booking(BillingData.BOOKING_ID,
                 new Payment(new PaymentId("b1-deposit")), new Payment(new PaymentId("b1-balance")));
         Payment deposit = booking.deposit().orElseThrow();
         lookups.register(booking);

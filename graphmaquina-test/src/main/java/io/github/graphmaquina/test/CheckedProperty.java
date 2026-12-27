@@ -34,7 +34,7 @@ public interface CheckedProperty {
 
         @Override
         public String label() {
-            return "path[" + index + "]";
+            return FixedProperty.PATH + "[" + index + "]";
         }
 
         @Override
@@ -76,7 +76,7 @@ public interface CheckedProperty {
 
         @Override
         public String label() {
-            return "recovery continues for " + kind.getName();
+            return FixedProperty.RECOVERY_CONTINUES + " for " + kind.getName();
         }
 
         @Override

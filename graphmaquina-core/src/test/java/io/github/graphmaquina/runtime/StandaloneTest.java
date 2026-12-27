@@ -1,5 +1,8 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocParts.ALWAYS;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -9,6 +12,8 @@ import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
+import static io.github.graphmaquina.runtime.Role.OBSERVER;
+import static io.github.graphmaquina.runtime.Role.WATCHED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -20,7 +25,6 @@ import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.Reaction;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
@@ -28,6 +32,7 @@ import io.github.graphmaquina.fixtures.Facades;
 import io.github.graphmaquina.fixtures.Item;
 import io.github.graphmaquina.fixtures.ItemStatus;
 import io.github.graphmaquina.fixtures.ItemTransition;
+import io.github.graphmaquina.name.ConditionName;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -42,11 +47,10 @@ class StandaloneTest {
 
     @Test
     void aStandaloneMachineResolvesTheFacadeItDeclares() {
-        Doc peer = new Doc("2", REVIEW);
+        Doc peer = new Doc(2, REVIEW);
         AtomicReference<DocStatus> seen = new AtomicReference<>();
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
-                .transition(SUBMIT, DRAFT, REVIEW).action("Submit",
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
+                .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     ctx.cascade(Facades.Docs.class, peer, PUBLISH);
                     seen.set(ctx.peer(Facades.Docs.class).stateOf(peer));
@@ -57,7 +61,7 @@ class StandaloneTest {
                 .build();
         StateMachine<Doc, DocStatus, DocTransition> machine =
                 StateMachines.from(graph).state(Doc::status, Doc::setStatus).as(Facades.Docs.class).build();
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         assertInstanceOf(Outcome.Applied.class, machine.execute(doc, SUBMIT));
         assertEquals(PUBLISHED, seen.get());
         assertEquals(REVIEW, doc.status());
@@ -67,16 +71,15 @@ class StandaloneTest {
     /** An observer in PUBLISHED watches the docs; a move of the watched one archives the observer after the commit. */
     @Test
     void aStandaloneMachineDispatchesItsOwnWatches() {
-        Doc observer = new Doc("observer", PUBLISHED);
-        Doc watched = new Doc("watched", DRAFT);
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+        Doc observer = OBSERVER.doc(PUBLISHED);
+        Doc watched = WATCHED.doc(DRAFT);
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(PUBLISHED, DOCS, (Doc doc) -> List.of(doc),
                         (Doc moved) -> moved == watched ? Optional.of(observer) : Optional.<Doc>empty())
-                    .when("always", (Doc doc, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(ARCHIVE)
                     .endWatch()
                 .build();
@@ -93,13 +96,12 @@ class StandaloneTest {
     /** The registry refuses a watch on a machine it does not hold; a standalone machine holds only itself. */
     @Test
     void aStandaloneMachineRefusesAWatchOnAMachineItDoesNotHold() {
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(REVIEW, ITEMS, (Doc doc) -> List.<Item>of(), (Item item) -> Optional.<Doc>empty())
-                    .when("packed", (Doc doc, Collection<? extends Item> items,
+                    .when(new ConditionName("packed"), (Doc doc, Collection<? extends Item> items,
                             PeerView<Item, ItemStatus, ItemTransition> view) -> true)
                         .execute(PUBLISH)
                     .endWatch()

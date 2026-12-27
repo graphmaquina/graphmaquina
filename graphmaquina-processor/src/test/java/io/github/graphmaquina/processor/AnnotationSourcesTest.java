@@ -1,13 +1,13 @@
 package io.github.graphmaquina.processor;
 
 import com.sun.source.util.Trees;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Container;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Recovery;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Transition;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.RecoveryModel;
-import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -47,6 +47,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * input.
  */
 class AnnotationSourcesTest {
+
+    private static final TypeName SAMPLE = new TypeName("fx.Sample");
+    private static final TypeName CARRIER = new TypeName("fx.Carrier");
+
+    /** The edge a recovery built here takes, which no source declares. */
+    private static final TransitionName RETRY = new TransitionName("RETRY");
 
     /** Two annotation types of one simple name, used on a field, on a method and on a parameter. */
     private static final String SAME_NAMED_FLAGS = """
@@ -96,7 +102,7 @@ class AnnotationSourcesTest {
         Probe processor = new Probe((ProcessingEnvironment environment) -> {
             AnnotationSources sources = new AnnotationSources(Trees.instance(environment));
             Annotations annotations = new Annotations(environment.getElementUtils());
-            TypeElement sample = environment.getElementUtils().getTypeElement("fx.Sample");
+            TypeElement sample = environment.getElementUtils().getTypeElement(SAMPLE.value());
             int[] found = {0};
             inspect(sample, (Element element) -> {
                 for (AnnotationMirror annotation : element.getAnnotationMirrors()) {
@@ -122,7 +128,7 @@ class AnnotationSourcesTest {
             });
             assertEquals(5, found[0]);
         });
-        Run result = compile("Sample", SAME_NAMED_FLAGS, processor);
+        Run result = compile(SAMPLE, SAME_NAMED_FLAGS, processor);
         assertTrue(result.success(), result.diagnostics().toString());
         assertTrue(processor.visited);
     }
@@ -141,7 +147,7 @@ class AnnotationSourcesTest {
         Probe processor = new Probe((ProcessingEnvironment environment) -> {
             AnnotationSources sources = new AnnotationSources(Trees.instance(environment));
             Annotations annotations = new Annotations(environment.getElementUtils());
-            TypeElement sample = environment.getElementUtils().getTypeElement("fx.Sample");
+            TypeElement sample = environment.getElementUtils().getTypeElement(SAMPLE.value());
             inspect(sample, (Element element) -> {
                 for (AnnotationMirror annotation : element.getAnnotationMirrors()) {
                     for (Map.Entry<? extends ExecutableElement, ? extends AnnotationValue> entry
@@ -155,7 +161,7 @@ class AnnotationSourcesTest {
             assertEquals(source.indexOf("String.class"),
                     sources.find(sample, annotation, readable).orElseThrow().start());
         });
-        Run result = compile("Sample", source, processor);
+        Run result = compile(SAMPLE, source, processor);
         assertFalse(result.success());
         assertTrue(result.diagnostics().stream().anyMatch((Diagnostic<? extends JavaFileObject> diagnostic) ->
                 diagnostic.getKind() == Diagnostic.Kind.ERROR));
@@ -177,7 +183,7 @@ class AnnotationSourcesTest {
         Probe processor = new Probe((ProcessingEnvironment environment) -> {
             Diagnostics diagnostics = new Diagnostics(environment);
             Annotations annotations = new Annotations(environment.getElementUtils());
-            TypeElement sample = environment.getElementUtils().getTypeElement("fx.Sample");
+            TypeElement sample = environment.getElementUtils().getTypeElement(SAMPLE.value());
             inspect(sample, (Element element) -> {
                 for (AnnotationMirror annotation : element.getAnnotationMirrors()) {
                     AnnotationValue value = annotations.<Container>values(annotation).value(Container.VALUE);
@@ -188,7 +194,7 @@ class AnnotationSourcesTest {
             });
             assertEquals(2, diagnostics.errors());
         });
-        Run result = compile("Sample", source, processor);
+        Run result = compile(SAMPLE, source, processor);
         assertFalse(result.success());
         assertEquals(2, result.diagnostics().size(), result.diagnostics().toString());
         Diagnostic<? extends JavaFileObject> explicit = result.diagnostics().getFirst();
@@ -199,19 +205,19 @@ class AnnotationSourcesTest {
 
     @Test
     void classfileAnnotationsHaveNoSourceAndDuplicatesUseRuleThenFallbackOrder() throws IOException {
-        Run library = compile("Carrier", CLASSFILE_CARRIER, null);
+        Run library = compile(CARRIER, CLASSFILE_CARRIER, null);
         assertTrue(library.success(), library.diagnostics().toString());
         Probe processor = new Probe((ProcessingEnvironment environment) -> {
             Diagnostics diagnostics = new Diagnostics(environment);
             Annotations annotations = new Annotations(environment.getElementUtils());
-            TypeElement carrier = environment.getElementUtils().getTypeElement("fx.Carrier");
+            TypeElement carrier = environment.getElementUtils().getTypeElement(CARRIER.value());
             AnnotationMirror edge = carrier.getAnnotationMirrors().getFirst();
             Annotations.Values<Transition> declared = annotations.values(edge);
             List<AnnotationValue> failsOn = declared.array(Transition.FAILS_ON);
             AnnotationMirror rule = declared.annotations(Transition.RECOVERIES).getFirst();
             List<AnnotationValue> ruleValues = annotations.<Recovery>values(rule).array(Recovery.FAILS_ON);
             AnnotationValue kind = annotations.<Recovery>values(rule).value(Recovery.KIND);
-            RecoveryModel recovery = new RecoveryModel((TypeMirror) kind.getValue(), new TransitionName("RETRY"),
+            RecoveryModel recovery = new RecoveryModel((TypeMirror) kind.getValue(), RETRY,
                     classes(ruleValues), rule, kind, ruleValues, false);
             for (AnnotationValue value : ruleValues) {
                 assertTrue(diagnostics.sourceStart(DiagnosticAnchor.of(carrier, rule, value)).isEmpty());
@@ -223,7 +229,7 @@ class AnnotationSourcesTest {
                     .checkRecoveries(List.of(recovery), classes(failsOn), failsOn, carrier, edge);
             assertEquals(2, diagnostics.errors());
         });
-        Run result = compile("Trigger",
+        Run result = compile(new TypeName("fx.Trigger"),
                 "package fx; /** Triggers processing of the classfile carrier. */ public class Trigger {}", processor);
         assertFalse(result.success());
         assertEquals(List.of("[" + DiagnosticCode.SG304 + "] java.lang.IllegalArgumentException",
@@ -258,14 +264,14 @@ class AnnotationSourcesTest {
         Probe processor = new Probe((ProcessingEnvironment environment) -> {
             Diagnostics diagnostics = new Diagnostics(environment);
             Annotations annotations = new Annotations(environment.getElementUtils());
-            TypeElement carrier = environment.getElementUtils().getTypeElement("fx.Carrier");
+            TypeElement carrier = environment.getElementUtils().getTypeElement(CARRIER.value());
             AnnotationMirror edge = carrier.getAnnotationMirrors().getFirst();
             List<RecoveryModel> recoveries = new ArrayList<>();
             Annotations.Values<Transition> declared = annotations.values(edge);
             for (AnnotationMirror rule : declared.annotations(Transition.RECOVERIES)) {
                 Annotations.Values<Recovery> values = annotations.values(rule);
                 AnnotationValue kind = values.value(Recovery.KIND);
-                recoveries.add(new RecoveryModel((TypeMirror) kind.getValue(), new TransitionName("RETRY"),
+                recoveries.add(new RecoveryModel((TypeMirror) kind.getValue(), RETRY,
                         classes(values.array(Recovery.FAILS_ON)), rule, kind, values.array(Recovery.FAILS_ON), false));
             }
             List<AnnotationValue> failsOn = declared.array(Transition.FAILS_ON);
@@ -273,7 +279,7 @@ class AnnotationSourcesTest {
                     .checkRecoveries(recoveries, classes(failsOn), failsOn, carrier, edge);
             assertEquals(1, diagnostics.errors());
         });
-        Run result = compile("Carrier", source, processor);
+        Run result = compile(CARRIER, source, processor);
         assertFalse(result.success());
         assertEquals(1, result.diagnostics().size(), result.diagnostics().toString());
         assertEquals(source.lastIndexOf("IllegalArgumentException.class"),
@@ -294,17 +300,20 @@ class AnnotationSourcesTest {
     /** One real javac invocation, retaining diagnostics after its file manager closes. */
     private record Run(boolean success, List<Diagnostic<? extends JavaFileObject>> diagnostics) { }
 
-    private Run compile(String name, String source, Probe processor) throws IOException {
-        Path file = directory.resolve(name + ".java");
+    private Run compile(TypeName type, String source, Probe processor) throws IOException {
+        Path file = Compilation.sourceFile(directory, type);
+        Files.createDirectories(file.getParent());
         Files.writeString(file, source, StandardCharsets.UTF_8);
-        Path classes = Files.createDirectories(directory.resolve("classes"));
+        Path classes = Files.createDirectories(directory.resolve(Compilation.CLASSES));
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         DiagnosticCollector<JavaFileObject> collector = new DiagnosticCollector<>();
         try (StandardJavaFileManager manager =
                 compiler.getStandardFileManager(collector, null, StandardCharsets.UTF_8)) {
-            List<String> options = new ArrayList<>(List.of("-classpath", System.getProperty("java.class.path")
-                    + File.pathSeparator + classes, "-d", classes.toString()));
-            options.add(processor == null ? "-proc:none" : "-proc:only");
+            List<Path> classpath = new ArrayList<>(Compilation.classpath());
+            classpath.add(classes);
+            List<String> options = new ArrayList<>(Compilation.classpathOption(classpath));
+            options.addAll(Compilation.outputOption(classes));
+            options.add(processor == null ? Compilation.NO_PROCESSING : Compilation.ONLY_PROCESSING);
             JavaCompiler.CompilationTask task = compiler.getTask(null, manager, collector, options, null,
                     manager.getJavaFileObjects(file));
             if (processor != null) {

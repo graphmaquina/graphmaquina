@@ -4,7 +4,7 @@ import io.github.graphmaquina.api.ActionRecord;
 import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.api.StatesWritten;
-import io.github.graphmaquina.internal.Texts;
+import io.github.graphmaquina.internal.Subject;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -47,14 +47,13 @@ public final class CommitFailedException extends CallFailedException {
     public CommitFailedException(MachineCall call, List<ActionRecord> journal, List<?> applied, Object failedEntity,
                                  List<?> pending, Throwable cause) {
         this(call, journal, applied, Optional.of(Objects.requireNonNull(failedEntity, "failedEntity")), pending,
-                "a setter threw " + Texts.show(Objects.requireNonNull(cause, "cause")), Optional.of(cause));
+                describeThrown(Subject.Work.SETTING, cause), Optional.of(cause));
     }
 
     /** Phase 2 stopped before calling any setter because {@code cause} was thrown, by a state read for instance. */
     public CommitFailedException(MachineCall call, List<ActionRecord> journal, List<?> pending, Throwable cause) {
         this(call, journal, List.of(), Optional.empty(), pending,
-                "preparing the commit threw " + Texts.show(Objects.requireNonNull(cause, "cause")),
-                Optional.of(cause));
+                describeThrown(Subject.Work.PREPARING_COMMIT, cause), Optional.of(cause));
     }
 
     private CommitFailedException(MachineCall call, List<ActionRecord> journal, List<?> applied,
@@ -81,6 +80,10 @@ public final class CommitFailedException extends CallFailedException {
     @Override
     public StatesWritten statesWritten() {
         return failedEntity.isPresent() ? StatesWritten.PARTIAL : StatesWritten.NONE;
+    }
+
+    private static String describeThrown(Subject.Work work, Throwable cause) {
+        return Subject.of(work).describeThrown(Objects.requireNonNull(cause, "cause"));
     }
 
     private static String describe(@NonNull List<?> applied, Optional<Object> failedEntity, @NonNull List<?> pending,

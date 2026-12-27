@@ -1,5 +1,7 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.FOREIGN_TRANSITION;
+import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -13,7 +15,10 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
+import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.fixtures.CallbackNames;
+import io.github.graphmaquina.fixtures.DisplayTexts;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -43,7 +48,7 @@ class RegistryConstantNamesTest {
 
         @Override
         public String toString() {
-            return "stage " + name().toLowerCase(Locale.ROOT);
+            return DisplayTexts.stage(this);
         }
     }
 
@@ -53,7 +58,7 @@ class RegistryConstantNamesTest {
 
         @Override
         public String toString() {
-            return "move " + name().toLowerCase(Locale.ROOT);
+            return DisplayTexts.move(this);
         }
     }
 
@@ -98,26 +103,30 @@ class RegistryConstantNamesTest {
     private static final Duration HOUR = Duration.ofHours(1);
 
     private static GraphDefinition<Box, Step, StepMove> steps() {
-        return StateGraph.define(STEPS).initial(Step.RUN).terminal(Step.DONE).statePolicy(Step.RUN, "runs")
+        return StateGraph.define(STEPS).initial(Step.RUN).terminal(Step.DONE).statePolicy(Step.RUN, WHY)
                 .transition(StepMove.ADVANCE, Step.RUN, Step.DONE).endTransition()
                 .build();
+    }
+
+    /** The states of a box, each with its policy, and no edge yet. */
+    private static GraphBuilder<Box, Stage, Move> boxStates() {
+        return StateGraph.define(BOXES).initial(Stage.START).terminal(Stage.END)
+                .statePolicy(Stage.START, "starts").statePolicy(Stage.WAIT, "waits");
     }
 
     /** START -GO-> WAIT, which holds {@code child}, and the exit WAIT -FINISH-> END, asynchronous when asked. */
     private static GraphDefinition<Box, Stage, Move> boxes(GraphDefinition<Box, Step, StepMove> child,
             boolean asyncExit) {
         return asyncExit
-                ? StateGraph.define(BOXES).initial(Stage.START).terminal(Stage.END)
-                        .statePolicy(Stage.START, "starts").statePolicy(Stage.WAIT, "waits")
+                ? boxStates()
                         .transition(Move.GO, Stage.START, Stage.WAIT).endTransition()
                         .transition(Move.FINISH, Stage.WAIT, Stage.END)
-                            .asyncAction("finish", (TransitionContext<Box, Stage, Move> ctx) ->
+                            .asyncAction(CallbackNames.FINISH, (TransitionContext<Box, Stage, Move> ctx) ->
                                     CompletableFuture.completedFuture(ActionOutcome.ok()))
                             .endTransition()
                         .submachine(Stage.WAIT, child).exit(Step.DONE, Move.FINISH).endSubmachine()
                         .build()
-                : StateGraph.define(BOXES).initial(Stage.START).terminal(Stage.END)
-                        .statePolicy(Stage.START, "starts").statePolicy(Stage.WAIT, "waits")
+                : boxStates()
                         .transition(Move.GO, Stage.START, Stage.WAIT).endTransition()
                         .transition(Move.FINISH, Stage.WAIT, Stage.END).endTransition()
                         .submachine(Stage.WAIT, child).exit(Step.DONE, Move.FINISH).endSubmachine()
@@ -136,12 +145,12 @@ class RegistryConstantNamesTest {
 
     @Test
     void aWatchOfAMachineOutsideTheRegistryIsNamedByName() {
-        GraphDefinition<Box, Stage, Move> graph = StateGraph.define(BOXES).initial(Stage.START).terminal(Stage.END)
-                .statePolicy(Stage.START, "starts").statePolicy(Stage.WAIT, "waits")
+        GraphDefinition<Box, Stage, Move> graph = boxStates()
                 .transition(Move.GO, Stage.START, Stage.WAIT).endTransition()
                 .transition(Move.FINISH, Stage.WAIT, Stage.END).endTransition()
                 .watch(Stage.WAIT, STEPS, (Box box) -> List.<Box>of(), (Box peer) -> Optional.<Box>empty())
-                    .when("never", (Box box, Collection<? extends Box> peers, PeerView<Box, Step, StepMove> view)
+                    .when(CallbackNames.NEVER_HOLDS,
+                            (Box box, Collection<? extends Box> peers, PeerView<Box, Step, StepMove> view)
                             -> false)
                     .execute(Move.FINISH)
                     .endWatch()
@@ -178,6 +187,11 @@ class RegistryConstantNamesTest {
                 + " not declare asyncTimeout(...)", error.getMessage());
     }
 
+    /** What refuses {@code foreign} as an identifier of a box: it names the constant, whatever that prints. */
+    private static String refusalOf(Foreign foreign) {
+        return FOREIGN_TRANSITION + Move.class.getName() + ": " + foreign.name();
+    }
+
     @Test
     @SuppressWarnings({"unchecked", "rawtypes"})
     void anIdentifierOfAnotherEnumIsNamedByName() {
@@ -187,7 +201,7 @@ class RegistryConstantNamesTest {
             StateMachine raw = registry.machineFor(BOXES);
             IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                     () -> raw.execute(new Box(), Foreign.ELSEWHERE));
-            assertEquals("transition must belong to " + Move.class.getName() + ": ELSEWHERE", error.getMessage());
+            assertEquals(refusalOf(Foreign.ELSEWHERE), error.getMessage());
         }
     }
 
@@ -200,10 +214,9 @@ class RegistryConstantNamesTest {
     @SuppressWarnings({"unchecked", "rawtypes"})
     void aCascadeOfAnIdentifierOfAnotherEnumIsRefusedByName() {
         List<String> refusals = new ArrayList<>();
-        GraphDefinition<Box, Stage, Move> graph = StateGraph.define(BOXES).initial(Stage.START).terminal(Stage.END)
-                .statePolicy(Stage.START, "starts").statePolicy(Stage.WAIT, "waits")
+        GraphDefinition<Box, Stage, Move> graph = boxStates()
                 .transition(Move.GO, Stage.START, Stage.WAIT)
-                    .action("go", (TransitionContext<Box, Stage, Move> ctx) -> {
+                    .action(CallbackNames.GO, (TransitionContext<Box, Stage, Move> ctx) -> {
                         for (Foreign foreign : Foreign.values()) {
                             try {
                                 ctx.cascade((MachineKey) BOXES, new Box(), (Enum) foreign);
@@ -224,10 +237,10 @@ class RegistryConstantNamesTest {
                 .build();
         Box box = new Box();
         assertEquals(Stage.WAIT, boxMachine(graph).build().execute(box, Move.GO).recordedState());
-        String refusal = IllegalArgumentException.class.getName() + ": transition must belong to "
-                + Move.class.getName() + ": ";
-        assertEquals(List.of("cascade " + refusal + "ELSEWHERE", "cascadeAll " + refusal + "ELSEWHERE",
-                "cascade " + refusal + "UNPRINTABLE", "cascadeAll " + refusal + "UNPRINTABLE"), refusals);
+        String elsewhere = IllegalArgumentException.class.getName() + ": " + refusalOf(Foreign.ELSEWHERE);
+        String unprintable = IllegalArgumentException.class.getName() + ": " + refusalOf(Foreign.UNPRINTABLE);
+        assertEquals(List.of("cascade " + elsewhere, "cascadeAll " + elsewhere,
+                "cascade " + unprintable, "cascadeAll " + unprintable), refusals);
     }
 
     /** A {@code MachineCall} refuses an identifier of another enum by name. */
@@ -239,7 +252,6 @@ class RegistryConstantNamesTest {
                     () -> new MachineCall(BOXES, new Box(),
                             CallRequest.EXECUTE, Optional.of(foreign), CallOrigin.APPLICATION)).getMessage());
         }
-        assertEquals(List.of("transition must belong to " + Move.class.getName() + ": ELSEWHERE",
-                "transition must belong to " + Move.class.getName() + ": UNPRINTABLE"), refusals);
+        assertEquals(List.of(refusalOf(Foreign.ELSEWHERE), refusalOf(Foreign.UNPRINTABLE)), refusals);
     }
 }

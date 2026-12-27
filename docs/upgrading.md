@@ -16,9 +16,8 @@ it, and what no longer compiles.
 
 Names, diagnostic codes, colors and paths that the library took and answered as a `String` have a type of their own, so a
 misspelled or a swapped one no longer compiles. A name is a record of one `value` that prints as the text it holds, and
-is built from it, as in `new ActionName("pay")`. Reasons, explanations and messages are still text, and the DSL still takes
-the name of a callback as text where you declare it. What the library logs, draws and writes in a golden file does not
-change.
+is built from it, as in `new ActionName("pay")`. Reasons, explanations and messages are still text. What the library
+logs, draws and writes in a golden file does not change.
 
 | If your code does this | Use this instead |
 | --- | --- |
@@ -34,6 +33,7 @@ What no longer compiles:
 
 | Where | It was | It is |
 | --- | --- | --- |
+| The name the DSL takes in `action`, `asyncAction`, `guard`, `asyncGuard`, `afterCommit`, `afterCommitWith` and `when`, and the one the `create` of `ActionProbe`, `GuardProbe` and `HookProbe` takes | `String` | `ActionName`, `GuardName`, `HookName` or `ConditionName`, as in `.action(new ActionName("pay"), ...)` |
 | The `NAME` of a guard's symbol; the guard of `GuardRef`, `Outcome.Rejected`, `StepResult.Rejected`, `Eligibility.Ineligible`, `FlowEntry.Rejected`, `AbortDetails`, `TransitionAbortedException`, `EligibilityCheckException` and `TransitionView` | `String` | `GuardName` |
 | The action of `ActionRef`, `ActionRecord`, `TransitionRecord`, `AbortDetails`, `TransitionAbortedException` and `TransitionView` | `String` | `ActionName` |
 | The hook of `HookRef` and `AfterCommitException` | `String` | `HookName` |
@@ -49,6 +49,8 @@ What no longer compiles:
 | `GraphAssertionError.context()` and `property()`, and its constructors | `String` | `ViewContext` and `CheckedProperty` |
 | The paths of `GraphSnapshot` and `GraphDiff.Change` | `String` | `SnapshotPath` |
 
+- A blank name in the DSL is refused when it is built, with `IllegalArgumentException`, so `build()` no longer reports
+  `SG107`, and the code is gone.
 - A guard's `NAME` is no longer a constant expression: it cannot be a `case` label nor the value of an annotation.
 - Renamed: `PolicyOutline.rejections()` and `PolicyView.rejections()` to `rejectionReasons()`, which answers each reason by
   its identifier; `TransitionView.watch()` to `watchText()`; `WatchView.peerMachine()` to `peerEntity()`, which answers the

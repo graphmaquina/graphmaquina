@@ -12,8 +12,10 @@ record ToolchainType(@NonNull String value) {
     /** The type a compilation of Java sources selects, and the generator runs on. */
     static final ToolchainType JDK = new ToolchainType("jdk");
 
-    /** Names, in a message, the toolchain of that type that maven-toolchains-plugin selected. */
-    static final String SELECTED_JDK_TEXT = "the jdk toolchain selected for this build";
+    /** Names, in a message, the toolchain of this type that maven-toolchains-plugin selected. */
+    String describeSelected() {
+        return "the " + value + " toolchain selected for this build";
+    }
 
     @Override
     public String toString() {

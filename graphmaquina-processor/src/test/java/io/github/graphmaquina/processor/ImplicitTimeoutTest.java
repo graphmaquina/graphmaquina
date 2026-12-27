@@ -1,10 +1,20 @@
 package io.github.graphmaquina.processor;
 
+import static io.github.graphmaquina.processor.SmallMachine.BOUND;
+import static io.github.graphmaquina.processor.SmallMachine.DONE;
+import static io.github.graphmaquina.processor.SmallMachine.FINISH;
+import static io.github.graphmaquina.processor.SmallMachine.OPEN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -16,44 +26,52 @@ import org.junit.jupiter.params.provider.EnumSource;
  */
 class ImplicitTimeoutTest {
 
+    private static final StateName HELD = new StateName("HELD");
+    private static final StateName FAILED = new StateName("FAILED");
+    private static final TransitionName EXIT = new TransitionName("EXIT");
+    private static final TransitionName LATER = new TransitionName("LATER");
+
+    /** Where the three machines end when the exit of {@code Parent} fails and the edge {@code LATER} follows it. */
+    private static final String LEFT_BY_THE_LATER_EDGE = "DONE FAILED OPEN";
+
     /** What can follow the exit of {@code Parent}: its graph, and that of {@code Other} where it takes part. */
     private enum Follows {
 
         /** The action of the exit fails, and the edge its {@code onFailure} names is asynchronous. */
-        THE_FAILURE_ROUTE("BOUND, DONE, FAILED", "EXIT, LATER", """
+        THE_FAILURE_ROUTE(List.of(BOUND, DONE, FAILED), List.of(EXIT, LATER), """
                 @GraphPeers(Child.class)
                 @ParentGraph.Definition(initial = BOUND, terminals = {DONE, FAILED}, state = FlowRefs.Parent.class,
                     id = FlowRefs.Id.class)
                 @ParentGraph.Transition(id = EXIT, from = BOUND, to = DONE, action = ActionsRefs.Fail.class,
                     onFailure = LATER)
                 @ParentGraph.Transition(id = LATER, from = BOUND, to = FAILED, action = ActionsRefs.Later.class)
-                """, "", "DONE FAILED OPEN"),
+                """, Optional.empty(), LEFT_BY_THE_LATER_EDGE),
 
         /** The action of the exit fails with a kind whose recovery is asynchronous. */
-        A_RECOVERY("BOUND, DONE, FAILED", "EXIT, LATER", """
+        A_RECOVERY(List.of(BOUND, DONE, FAILED), List.of(EXIT, LATER), """
                 @GraphPeers(Child.class)
                 @ParentGraph.Definition(initial = BOUND, terminals = {DONE, FAILED}, state = FlowRefs.Parent.class,
                     id = FlowRefs.Id.class)
                 @ParentGraph.Transition(id = EXIT, from = BOUND, to = DONE, action = ActionsRefs.Fail.class,
                     recoveries = @ParentGraph.Recovery(kind = Actions.Down.class, transition = LATER))
                 @ParentGraph.Transition(id = LATER, from = BOUND, to = FAILED, action = ActionsRefs.Later.class)
-                """, "", "DONE FAILED OPEN"),
+                """, Optional.empty(), LEFT_BY_THE_LATER_EDGE),
 
         /** The exit finishes {@code Parent}, whose own parent, {@code Other}, leaves by an asynchronous exit. */
-        THE_EXIT_OF_THE_GRANDPARENT("BOUND, DONE", "EXIT", """
+        THE_EXIT_OF_THE_GRANDPARENT(List.of(BOUND, DONE), List.of(EXIT), """
                 @GraphPeers(Child.class)
                 @ParentGraph.Definition(initial = BOUND, terminals = DONE, state = FlowRefs.Parent.class,
                     id = FlowRefs.Id.class)
                 @ParentGraph.Transition(id = EXIT, from = BOUND, to = DONE)
-                """, """
+                """, Optional.of("""
                 @GraphPeers(Parent.class)
                 @OtherGraph.Transition(id = FINISH, from = OPEN, to = DONE, action = ActionsRefs.Close.class)
                 @OtherParent.Submachine(state = OPEN,
                     exits = @OtherParent.Exit(on = ParentState.DONE, transition = FINISH))
-                """, "DONE DONE DONE"),
+                """), "DONE DONE DONE"),
 
         /** The exit enters a state that holds {@code Other}, whose exit is asynchronous. */
-        THE_EXIT_OF_THE_NEXT_CHILD("BOUND, HELD, DONE", "EXIT, LATER", """
+        THE_EXIT_OF_THE_NEXT_CHILD(List.of(BOUND, HELD, DONE), List.of(EXIT, LATER), """
                 @GraphPeers({Child.class, Other.class})
                 @ParentGraph.Definition(initial = BOUND, terminals = DONE, state = FlowRefs.Parent.class,
                     id = FlowRefs.Id.class)
@@ -62,15 +80,16 @@ class ImplicitTimeoutTest {
                 @ParentGraph.Transition(id = LATER, from = HELD, to = DONE, action = ActionsRefs.Later.class)
                 @ParentOther.Submachine(state = HELD,
                     exits = @ParentOther.Exit(on = OtherState.DONE, transition = LATER))
-                """, "@OtherGraph.Transition(id = FINISH, from = OPEN, to = DONE)\n", "DONE HELD OPEN");
+                """, Optional.of("@OtherGraph.Transition(id = FINISH, from = OPEN, to = DONE)\n"), "DONE HELD OPEN");
 
-        private final String parentStates;
-        private final String parentIds;
+        private final List<StateName> parentStates;
+        private final List<TransitionName> parentIds;
         private final String parent;
-        private final String other;
+        private final Optional<String> other;
         private final String left;
 
-        Follows(String parentStates, String parentIds, String parent, String other, String left) {
+        Follows(List<StateName> parentStates, List<TransitionName> parentIds, String parent, Optional<String> other,
+                String left) {
             this.parentStates = parentStates;
             this.parentIds = parentIds;
             this.parent = parent;
@@ -86,12 +105,12 @@ class ImplicitTimeoutTest {
         Compilation.Result result = Compilation.compileTyped(sources(follows));
 
         assertTrue(result.success(), result.describe());
-        assertEquals(follows.left, result.load("fx.Scenario").getMethod("run").invoke(null));
+        assertEquals(follows.left, result.run(FxTypes.SCENARIO));
     }
 
-    private static Map<String, String> sources(Follows follows) {
-        Map<String, String> sources = new LinkedHashMap<>();
-        putMachine(sources, "Child", "OPEN, DONE", "FINISH", """
+    private static Map<TypeName, String> sources(Follows follows) {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        putMachine(sources, new SimpleName("Child"), List.of(OPEN, DONE), List.of(FINISH), """
                 @ChildGraph.Definition(initial = OPEN, terminals = DONE, state = FlowRefs.Child.class,
                     id = FlowRefs.Id.class)
                 @ChildGraph.StatePolicy(state = OPEN, otherwise = "finish")
@@ -99,32 +118,34 @@ class ImplicitTimeoutTest {
                     @ChildGraph.Transition(id = FINISH, from = OPEN, to = DONE)
                     Outcome<Flow, ChildState, ChildId> finish(Flow flow);
                 """);
-        putMachine(sources, "Parent", follows.parentStates, follows.parentIds, """
+        putMachine(sources, new SimpleName("Parent"), follows.parentStates, follows.parentIds, """
                 @ParentGraph.StatePolicy(state = BOUND, otherwise = "the child decides")
                 @ParentChild.Submachine(state = BOUND,
                     exits = @ParentChild.Exit(on = ChildState.DONE, transition = EXIT))
                 """ + follows.parent, "");
-        if (!follows.other.isEmpty()) {
-            putMachine(sources, "Other", "OPEN, DONE", "FINISH", """
+        if (follows.other.isPresent()) {
+            putMachine(sources, new SimpleName("Other"), List.of(OPEN, DONE), List.of(FINISH), """
                     @OtherGraph.Definition(initial = OPEN, terminals = DONE, state = FlowRefs.Other.class,
                         id = FlowRefs.Id.class)
                     @OtherGraph.StatePolicy(state = OPEN, otherwise = "it is finished")
-                    """ + follows.other, "");
+                    """ + follows.other.get(), "");
         } else {
-            sources.put("fx.OtherState", "package fx;\npublic enum OtherState { OPEN, DONE }\n");
-            sources.put("fx.OtherId", "package fx;\npublic enum OtherId { FINISH }\n");
+            sources.put(new TypeName("fx.OtherState"), "package fx;\npublic enum OtherState { OPEN, DONE }\n");
+            sources.put(new TypeName("fx.OtherId"), "package fx;\npublic enum OtherId { FINISH }\n");
         }
         putDomain(sources);
-        putScenario(sources, follows.other.isEmpty() ? "" : "Other other();");
+        putScenario(sources, follows.other.isPresent());
         return sources;
     }
 
     /** The machine {@code name} over the shared entity, with its enums, its {@code graph} and its operations. */
-    private static void putMachine(Map<String, String> sources, String name, String states, String ids, String graph,
-            String operations) {
-        sources.put("fx." + name + "State", "package fx;\npublic enum " + name + "State { " + states + " }\n");
-        sources.put("fx." + name + "Id", "package fx;\npublic enum " + name + "Id { " + ids + " }\n");
-        sources.put("fx." + name, """
+    private static void putMachine(Map<TypeName, String> sources, SimpleName name, List<StateName> states,
+            List<TransitionName> ids, String graph, String operations) {
+        TypeName statesName = Fixtures.FX.type(new SimpleName(name + "State"));
+        sources.put(statesName, EnumSources.states(statesName, states));
+        TypeName idsName = Fixtures.FX.type(new SimpleName(name + "Id"));
+        sources.put(idsName, EnumSources.transitions(idsName, ids));
+        sources.put(Fixtures.FX.type(name), """
                 package fx;
                 import io.github.graphmaquina.annotation.*;
                 import io.github.graphmaquina.api.*;
@@ -137,8 +158,8 @@ class ImplicitTimeoutTest {
     }
 
     /** The entity the machines share, and the actions of the edges that have one. */
-    private static void putDomain(Map<String, String> sources) {
-        sources.put("fx.Flow", """
+    private static void putDomain(Map<TypeName, String> sources) {
+        sources.put(FxTypes.FLOW, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Flow {
@@ -154,7 +175,7 @@ class ImplicitTimeoutTest {
                     public void other(OtherState state) { other = state; }
                 }
                 """);
-        sources.put("fx.Actions", """
+        sources.put(FxTypes.ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.*;
@@ -177,9 +198,9 @@ class ImplicitTimeoutTest {
                 """);
     }
 
-    /** The set, with the accessor {@code other} beside the two it always has, and the call that runs it. */
-    private static void putScenario(Map<String, String> sources, String other) {
-        sources.put("fx.Flows", """
+    /** The set, which holds {@code Other} too if {@code otherTakesPart}, and the call that runs it. */
+    private static void putScenario(Map<TypeName, String> sources, boolean otherTakesPart) {
+        sources.put(FxTypes.FLOWS, """
                 package fx;
                 @io.github.graphmaquina.annotation.StateGraphs
                 public interface Flows extends io.github.graphmaquina.api.Machines {
@@ -187,8 +208,8 @@ class ImplicitTimeoutTest {
                     Parent parent();
                     %s
                 }
-                """.formatted(other));
-        sources.put("fx.Scenario", """
+                """.formatted(otherTakesPart ? "Other other();" : ""));
+        sources.put(FxTypes.SCENARIO, """
                 package fx;
                 import java.time.Duration;
                 import java.util.concurrent.TimeUnit;

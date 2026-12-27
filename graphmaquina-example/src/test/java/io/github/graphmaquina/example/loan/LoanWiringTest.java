@@ -3,7 +3,6 @@ package io.github.graphmaquina.example.loan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -14,7 +13,7 @@ class LoanWiringTest {
 
     @Test
     void theWiringHandsOutTheFacadeAndClosesTheSet() {
-        Loan loan = new Loan(new LoanId("w1"), Instant.parse("2026-12-01T00:00:00Z"));
+        Loan loan = new Loan(new LoanId("w1"), LoanFlowTest.DUE);
 
         try (LoanWiring wiring = new LoanWiring(new FakeReservations())) {
             assertTrue(wiring.loans().returnBook(loan).isApplied());

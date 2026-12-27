@@ -19,10 +19,9 @@ class AnnotationsTest {
     void anElementTheAnnotationDoesNotHaveIsRefusedByName() {
         List<String> refusals = new ArrayList<>();
 
-        Compilation.Result result = Probe.process(Map.of("fx.Marked",
-                "package fx;\n@SuppressWarnings(\"unused\")\npublic final class Marked { }\n"),
+        Compilation.Result result = Probe.process(Map.of(FxTypes.MARKED, Fixtures.MARKED),
                 List.of((ProcessingEnvironment environment) -> {
-                    AnnotationMirror annotation = environment.getElementUtils().getTypeElement("fx.Marked")
+                    AnnotationMirror annotation = environment.getElementUtils().getTypeElement(FxTypes.MARKED.value())
                             .getAnnotationMirrors().get(0);
                     Annotations annotations = new Annotations(environment.getElementUtils());
                     refusals.add(assertThrows(IllegalArgumentException.class,

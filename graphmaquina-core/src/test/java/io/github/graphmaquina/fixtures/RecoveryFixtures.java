@@ -75,10 +75,32 @@ public final class RecoveryFixtures {
         public TicketState state = TicketState.READY;
         public int stateWrites;
         public final List<String> calls = new ArrayList<>();
+
+        /** Identified by its number, which the id writes after {@code T-}. */
+        public Ticket(int number) {
+            this("T-" + number);
+        }
     }
 
     public static final MachineKey<Ticket, TicketState, TicketChange> KEY =
             MachineKey.of(Ticket.class, TicketState.class, TicketChange.class);
+
+    /** The name of the action of PUBLISH. */
+    public static final ActionName PUBLISH_ACTION = CallbackNames.PUBLISH;
+
+    /** What a returned failure of the kind Unavailable says. */
+    public static final String PROVIDER_BUSY = "provider busy";
+
+    /** The states of the publication graph, each with its policy, and no edge yet. */
+    public static GraphBuilder<Ticket, TicketState, TicketChange> states() {
+        return StateGraph.define(KEY)
+                .initial(TicketState.READY).terminal(TicketState.PUBLISHED).terminal(TicketState.CLOSED)
+                .allowsCycle(TicketState.READY)
+                .statePolicy(TicketState.READY, "publish the ticket")
+                .statePolicy(TicketState.RETRY_PENDING, "retry the publication explicitly")
+                .statePolicy(TicketState.REJECTED_BY_PROVIDER, "close the rejected ticket")
+                .statePolicy(TicketState.INTEGRATION_FAILED, "close after manual review");
+    }
 
     /**
      * The publication graph with PUBLISH configured by {@code publish}, which declares the action and every rule,
@@ -86,14 +108,7 @@ public final class RecoveryFixtures {
      */
     public static GraphDefinition<Ticket, TicketState, TicketChange> graph(
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> publish) {
-        GraphBuilder<Ticket, TicketState, TicketChange> builder = StateGraph.define(KEY)
-                .initial(TicketState.READY).terminal(TicketState.PUBLISHED).terminal(TicketState.CLOSED)
-                .allowsCycle(TicketState.READY)
-                .statePolicy(TicketState.READY, "publish the ticket")
-                .statePolicy(TicketState.RETRY_PENDING, "retry the publication explicitly")
-                .statePolicy(TicketState.REJECTED_BY_PROVIDER, "close the rejected ticket")
-                .statePolicy(TicketState.INTEGRATION_FAILED, "close after manual review");
-        return publish.apply(builder.transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED))
+        return publish.apply(states().transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED))
                 .endTransition()
                 .transition(TicketChange.SCHEDULE_RETRY, TicketState.READY, TicketState.RETRY_PENDING).endTransition()
                 .transition(TicketChange.RECORD_REJECTION, TicketState.READY, TicketState.REJECTED_BY_PROVIDER)
@@ -125,14 +140,14 @@ public final class RecoveryFixtures {
     public static GraphDefinition<Ticket, TicketState, TicketChange> exampleGraph(
             TransitionAction<Ticket, TicketState, TicketChange> action) {
         return graph((TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                exampleRules(publish.action("publish", action)));
+                exampleRules(publish.action(PUBLISH_ACTION, action)));
     }
 
     /** The example graph with an asynchronous PUBLISH action named "publish". */
     public static GraphDefinition<Ticket, TicketState, TicketChange> exampleAsyncGraph(
             AsyncTransitionAction<Ticket, TicketState, TicketChange> action) {
         return graph((TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                exampleRules(publish.asyncAction("publish", action)));
+                exampleRules(publish.asyncAction(PUBLISH_ACTION, action)));
     }
 
     /**
@@ -141,9 +156,9 @@ public final class RecoveryFixtures {
      */
     public static UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> unavailable() {
         return (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> exampleRules(
-                publish.action("publish", (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
-                    ctx.entity().calls.add("publish");
-                    return ActionOutcome.failed(PublicationFailures.Unavailable.class, "provider busy");
+                publish.action(PUBLISH_ACTION, (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
+                    ctx.entity().calls.add(PUBLISH_ACTION.value());
+                    return ActionOutcome.failed(PublicationFailures.Unavailable.class, PROVIDER_BUSY);
                 }));
     }
 

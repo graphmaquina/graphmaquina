@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.fixtures.Order;
+import io.github.graphmaquina.fixtures.OrderReasons;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import java.util.List;
@@ -43,9 +44,9 @@ class AutomaticSubmachineValidationTest {
     private static GraphBuilder<Order, OrderStatus, OrderTransition> orders(OrderTransition automatic) {
         GraphBuilder<Order, OrderStatus, OrderTransition> graph = StateGraph.define(ORDERS)
                 .initial(NEW).terminal(SHIPPED).terminal(CANCELLED).allowsCycle(PAYMENT_DECLINED)
-                .statePolicy(NEW, "an order is charged, declined or cancelled")
-                .statePolicy(PAID, "a paid order ships")
-                .statePolicy(PAYMENT_DECLINED, "a declined order is retried or cancelled");
+                .statePolicy(NEW, OrderReasons.NEW_CHARGED)
+                .statePolicy(PAID, OrderReasons.PAID_SHIPS)
+                .statePolicy(PAYMENT_DECLINED, OrderReasons.DECLINED_RETRIED);
         graph = fromNew(fromNew(fromNew(graph, CHARGE, PAID, automatic), DECLINE, PAYMENT_DECLINED, automatic),
                 CANCEL, CANCELLED, automatic);
         graph.transition(SHIP, PAID, SHIPPED).endTransition()

@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.FileSystems;
@@ -19,7 +18,6 @@ import java.nio.file.WatchService;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -28,15 +26,9 @@ import java.util.function.Consumer;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
-import javax.tools.Diagnostic;
-import javax.tools.DiagnosticCollector;
-import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
-import javax.tools.StandardJavaFileManager;
-import javax.tools.ToolProvider;
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -78,6 +70,7 @@ class PublishedArtifactSmokeTest {
             import io.github.graphmaquina.error.AfterCommitException;
             import io.github.graphmaquina.error.CallFailedException;
             import io.github.graphmaquina.name.ActionName;
+            import io.github.graphmaquina.name.GuardName;
             import io.github.graphmaquina.name.HookName;
             import io.github.graphmaquina.runtime.MachineRegistry;
             import io.github.graphmaquina.runtime.StateMachines;
@@ -105,7 +98,7 @@ class PublishedArtifactSmokeTest {
                 private static final MachineKey<Entity, State, Id> KEY =
                         MachineKey.of(Entity.class, State.class, Id.class);
 
-                private static GraphDefinition<Entity, State, Id> graph(String action) {
+                private static GraphDefinition<Entity, State, Id> graph(ActionName action) {
                     return StateGraph.define(KEY).initial(State.NEW).terminal(State.DONE)
                             .statePolicy(State.NEW, "finish first")
                             .transition(Id.FINISH, State.NEW, State.DONE)
@@ -114,7 +107,7 @@ class PublishedArtifactSmokeTest {
                 }
 
                 public static void main(String[] args) throws Exception {
-                    GraphDefinition<Entity, State, Id> definition = graph("finish");
+                    GraphDefinition<Entity, State, Id> definition = graph(new ActionName("finish"));
                     assertThat(definition).hasInitial(State.NEW).hasTerminalsExactly(State.DONE)
                             .hasTransitionsExactly(State.NEW, Id.FINISH)
                             .hasNoTransition(State.NEW, Id.ABANDON)
@@ -127,7 +120,8 @@ class PublishedArtifactSmokeTest {
                         throw new AssertionError(
                                 "the published snapshot must start with the graphmaquina-snapshot-v1 line");
                     }
-                    GraphDiff diff = GraphDiff.compare(snapshot, GraphSnapshot.capture(graph("complete")));
+                    GraphDiff diff = GraphDiff.compare(snapshot,
+                            GraphSnapshot.capture(graph(new ActionName("complete"))));
                     if (!List.of(new GraphDiff.Change(
                             new SnapshotPath("/transitions/NEW/FINISH/action/name"),
                             Optional.of("finish"), Optional.of("complete"))).equals(diff.changes())) {
@@ -149,13 +143,14 @@ class PublishedArtifactSmokeTest {
                             .requestedTransition(Id.FINISH)
                             .hasEntityState(value -> value.state, State.DONE).records().hasSize(1);
                     // No default: this switch compiles only while OutcomeCode holds exactly these ten codes.
-                    String verdict = switch (finished.code()) {
-                        case APPLIED -> "applied";
-                        case NO_TRANSITION, GUARD_REJECTED, DETACHED, RESERVED_EXIT -> "rejected";
-                        case FAILURE_ROUTED -> "failed";
-                        case NO_WATCH, NO_RULE_MATCHED, NO_AUTOMATIC_TRANSITION, NO_CANDIDATE_ADMITTED -> "ignored";
+                    OutcomeStatus verdict = switch (finished.code()) {
+                        case APPLIED -> OutcomeStatus.APPLIED;
+                        case NO_TRANSITION, GUARD_REJECTED, DETACHED, RESERVED_EXIT -> OutcomeStatus.REJECTED;
+                        case FAILURE_ROUTED -> OutcomeStatus.FAILED;
+                        case NO_WATCH, NO_RULE_MATCHED, NO_AUTOMATIC_TRANSITION, NO_CANDIDATE_ADMITTED ->
+                                OutcomeStatus.IGNORED;
                     };
-                    if (!verdict.equals("applied") || finished.status() != OutcomeStatus.APPLIED
+                    if (verdict != OutcomeStatus.APPLIED || finished.status() != OutcomeStatus.APPLIED
                             || finished.explanation().isPresent() || finished.records().size() != 1
                             || finished.asApplied().isEmpty() || finished.asRejected().isPresent()
                             || finished.recordedState() != State.DONE) {
@@ -172,14 +167,16 @@ class PublishedArtifactSmokeTest {
                     }
                     CallTrace trace = CallTrace.create();
                     GuardProbe<Entity, State, Id> guard =
-                            GuardProbe.<Entity, State, Id>create("gate", trace).thenReturn(GuardResult.pass());
+                            GuardProbe.<Entity, State, Id>create(new GuardName("gate"), trace)
+                                    .thenReturn(GuardResult.pass());
                     ActionProbe<Entity, State, Id> action =
-                            ActionProbe.<Entity, State, Id>create("finish", trace).thenReturn(ActionOutcome.ok());
+                            ActionProbe.<Entity, State, Id>create(new ActionName("finish"), trace)
+                                    .thenReturn(ActionOutcome.ok());
                     GraphDefinition<Entity, State, Id> inputGraph = StateGraph.define(KEY)
                             .initial(State.NEW).terminal(State.DONE)
                             .statePolicy(State.NEW, "finish first")
                             .transition(Id.FINISH, State.NEW, State.DONE)
-                            .action("finish", action).guard("gate", guard)
+                            .action(new ActionName("finish"), action).guard(new GuardName("gate"), guard)
                             .endTransition().build();
                     StateMachine<Entity, State, Id> inputMachine = StateMachines.from(inputGraph)
                             .state(value -> value.state, (value, state) -> value.state = state)
@@ -239,7 +236,7 @@ class PublishedArtifactSmokeTest {
                             .terminal(State.DONE)
                             .statePolicy(State.NEW, "finish first")
                             .transition(Id.FINISH, State.NEW, State.DONE)
-                            .afterCommit("audit", (Entity value) -> {
+                            .afterCommit(new HookName("audit"), (Entity value) -> {
                                 throw new IllegalStateException("audit down");
                             })
                             .endTransition().build();
@@ -255,14 +252,11 @@ class PublishedArtifactSmokeTest {
                             throw new AssertionError("the failing hook must fail the call");
                         } catch (CallFailedException failure) {
                             // No default: this switch compiles only while CallPhase holds exactly these seven phases.
-                            String where = switch (failure.phase()) {
-                                case RESOLVE, GUARD, ACTION -> "before the commit";
-                                case COMMIT -> "during the commit";
-                                case HOOK -> "after the commit";
-                                case REACTIONS -> "in a reaction";
-                                case AUTOMATIC_STEPS -> "in an automatic step";
+                            boolean fromTheHook = switch (failure.phase()) {
+                                case HOOK -> true;
+                                case RESOLVE, GUARD, ACTION, COMMIT, REACTIONS, AUTOMATIC_STEPS -> false;
                             };
-                            if (!where.equals("after the commit") || failure.statesWritten() != StatesWritten.ALL
+                            if (!fromTheHook || failure.statesWritten() != StatesWritten.ALL
                                     || !(failure instanceof AfterCommitException after)
                                     || !after.hook().equals(new HookName("audit"))
                                     || after.hop().transition() != Id.FINISH || after.records().size() != 1
@@ -276,7 +270,7 @@ class PublishedArtifactSmokeTest {
                             || calls.get(2) != calls.get(3) || calls.get(0) == calls.get(2)) {
                         throw new AssertionError("the published observer must see each call start and end: " + events);
                     }
-                    System.out.println("PUBLIC_API_OK");
+                    System.out.println("public API ok");
                 }
             }
             """;
@@ -433,7 +427,7 @@ class PublishedArtifactSmokeTest {
                     ProviderRejectedException rejected = new ProviderRejectedException("content rejected");
                     InvalidResponseException invalid = new InvalidResponseException("unreadable response");
                     ActionProbe<Ticket, TicketState, TicketChange> probe =
-                            ActionProbe.<Ticket, TicketState, TicketChange>create("publish", trace)
+                            ActionProbe.<Ticket, TicketState, TicketChange>create(new ActionName("publish"), trace)
                                     .thenReturn(ActionOutcome.failed(PublicationFailures.Unavailable.class,
                                             "provider down"))
                                     .thenThrow(rejected)
@@ -441,7 +435,7 @@ class PublishedArtifactSmokeTest {
                                     .thenThrow(invalid);
                     GraphDefinition<Ticket, TicketState, TicketChange> definition =
                             graph((TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                                    publish.action("publish", probe));
+                                    publish.action(new ActionName("publish"), probe));
 
                     // The declared rules, read back from the definition in declaration order.
                     List<Class<? extends Throwable>> unavailableTypes = List.of(ServiceUnavailableException.class);
@@ -566,7 +560,7 @@ class PublishedArtifactSmokeTest {
                             ControlledAsyncAction.create()) {
                         StateMachine<Ticket, TicketState, TicketChange> asyncMachine =
                                 machine(graph((TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                                        publish.asyncAction("publish", controlled)));
+                                        publish.asyncAction(new ActionName("publish"), controlled)));
                         CompletableFuture<Outcome<Ticket, TicketState, TicketChange>> completion = null;
                         CompletableFuture<Outcome<Ticket, TicketState, TicketChange>> failing = null;
                         PendingInvocation<ActionCall<Ticket, TicketState, TicketChange>, ActionOutcome> pending = null;
@@ -606,7 +600,7 @@ class PublishedArtifactSmokeTest {
                             if (failing != null) failing.cancel(true);
                         }
                     }
-                    System.out.println("TYPED_RECOVERY_OK");
+                    System.out.println("typed recovery ok");
                 }
             }
             """;
@@ -626,6 +620,7 @@ class PublishedArtifactSmokeTest {
             import io.github.graphmaquina.api.GraphDefinition;
             import io.github.graphmaquina.api.MachineKey;
             import io.github.graphmaquina.dsl.StateGraph;
+            import io.github.graphmaquina.name.HookName;
             import io.github.graphmaquina.runtime.MachineRegistry;
             import io.github.graphmaquina.runtime.StateMachines;
             import io.github.graphmaquina.test.StartsAssert;
@@ -688,7 +683,7 @@ class PublishedArtifactSmokeTest {
                             .statePolicy(TicketState.OPEN, "submit the ticket first")
                             .statePolicy(TicketState.REVIEW, "the check decides")
                             .transition(TicketChange.SUBMIT, TicketState.OPEN, TicketState.REVIEW)
-                            .afterCommit("audit", (Ticket ticket) -> audit.run()).endTransition()
+                            .afterCommit(new HookName("audit"), (Ticket ticket) -> audit.run()).endTransition()
                             .transition(TicketChange.ACCEPT, TicketState.REVIEW, TicketState.DONE).endTransition()
                             .transition(TicketChange.REJECT, TicketState.REVIEW, TicketState.DROPPED).endTransition()
                             .transition(TicketChange.DROP, TicketState.REVIEW, TicketState.DROPPED).endTransition()
@@ -746,7 +741,7 @@ class PublishedArtifactSmokeTest {
                                 .byParent(TICKETS, failing, TicketState.REVIEW);
                     }
                     StartsAssert.assertThat(List.of()).isEmpty();
-                    System.out.println("SUBMACHINE_ASSERTIONS_OK");
+                    System.out.println("submachine assertions ok");
                 }
             }
             """;
@@ -773,45 +768,62 @@ class PublishedArtifactSmokeTest {
             }
             """;
 
-    private static final List<String> SUFFIXES = List.of(".jar", ".pom", "-sources.jar", "-javadoc.jar");
+    /** The programs above, each with its public class and the last line that it prints when all of it held. */
+    @RequiredArgsConstructor
+    private enum Program {
+
+        FACADE(new ClassName("PublishedConsumer"), CONSUMER_SOURCE, "public API ok"),
+        RECOVERY(new ClassName("published.recovery.RecoveryConsumer"), RECOVERY_CONSUMER_SOURCE, "typed recovery ok"),
+        SUBMACHINES(new ClassName("published.submachines.SubmachineConsumer"), SUBMACHINE_CONSUMER_SOURCE,
+                "submachine assertions ok"),
+        /** Waits until it is stopped, so it never gets to a last line. */
+        WAITING(new ClassName("published.recovery.WaitingConsumer"), INTERRUPTED_CONSUMER_SOURCE, "never printed");
+
+        private final ClassName mainClass;
+        private final String source;
+        private final String marker;
+    }
+
+    private static final List<Artifact> DOWNLOADED =
+            List.of(Artifact.JAR, Artifact.POM, Artifact.SOURCES, Artifact.JAVADOC);
 
     @Test
     void everyPublishedFileExistsAndCarriesContent() throws IOException {
-        for (String module : PublishedModules.ALL) {
-            for (String suffix : SUFFIXES) {
-                Path artifact = artifact(module, suffix);
-                assertTrue(Files.isRegularFile(artifact), "missing published artifact: " + artifact);
-                assertTrue(Files.size(artifact) > 0L, "empty published artifact: " + artifact);
+        for (PublishedModule module : PublishedModule.values()) {
+            for (Artifact artifact : DOWNLOADED) {
+                Path file = module.file(artifact);
+                assertTrue(Files.isRegularFile(file), "missing published artifact: " + file);
+                assertTrue(Files.size(file) > 0L, "empty published artifact: " + file);
             }
-            assertTrue(carriesAnEntryEndingWith(module, ".jar", ".class"),
-                    module + ": the binary jar must carry compiled classes");
-            assertTrue(carriesAnEntryEndingWith(module, "-sources.jar", ".java"),
-                    module + ": the sources jar must carry sources, not just a manifest");
-            assertTrue(carriesAnEntryEndingWith(module, "-javadoc.jar", ".html"),
-                    module + ": the javadoc jar must carry rendered documentation, not just a manifest");
+            assertTrue(carriesAnEntryOf(module, Artifact.JAR, JavaFileObject.Kind.CLASS),
+                    module.artifactId() + ": the binary jar must carry compiled classes");
+            assertTrue(carriesAnEntryOf(module, Artifact.SOURCES, JavaFileObject.Kind.SOURCE),
+                    module.artifactId() + ": the sources jar must carry sources, not just a manifest");
+            assertTrue(carriesAnEntryOf(module, Artifact.JAVADOC, JavaFileObject.Kind.HTML),
+                    module.artifactId() + ": the javadoc jar must carry rendered documentation, not just a manifest");
         }
-        assertTrue(entries("graphmaquina-test", ".jar").contains("io/github/graphmaquina/test/GraphAssertions.class"),
+        assertTrue(entries(PublishedModule.TEST, Artifact.JAR)
+                        .contains("io/github/graphmaquina/test/GraphAssertions.class"),
                 "the binary jar must carry the compiled facade");
-        assertTrue(entries("graphmaquina-test", "-sources.jar")
+        assertTrue(entries(PublishedModule.TEST, Artifact.SOURCES)
                         .contains("io/github/graphmaquina/test/GraphAssertions.java"),
                 "the sources jar must carry the sources, not just a manifest");
-        assertTrue(entries("graphmaquina-test", "-javadoc.jar")
+        assertTrue(entries(PublishedModule.TEST, Artifact.JAVADOC)
                         .contains("io/github/graphmaquina/test/GraphAssertions.html"),
                 "the javadoc jar must carry the rendered documentation, not just a manifest");
     }
 
     /**
      * The Gradle plugin jar is the one that declares no name, because its build configures no manifest attribute
-     * for it; that is asserted for it instead of leaving the jar out. The test visits the modules listed in
-     * {@code PublishedModules.ALL}: a listed module with no arm in {@code expectedAutomaticModuleName} fails it
-     * with an {@link AssertionError} naming that module, and a module that is published but not listed is not
-     * checked at all.
+     * for it; that is asserted for it instead of leaving the jar out. The test visits the modules of
+     * {@link PublishedModule}, where a module cannot be listed without saying what its jar declares; a module that is
+     * published but not listed is not checked at all.
      */
     @Test
     void everyJarDeclaresItsAutomaticModuleNameExceptTheGradlePluginJarWhichHasNone() throws IOException {
-        for (String module : PublishedModules.ALL) {
-            assertEquals(expectedAutomaticModuleName(module), Optional.ofNullable(automaticModuleName(module)),
-                    module + ": the Automatic-Module-Name of the published jar");
+        for (PublishedModule module : PublishedModule.values()) {
+            assertEquals(module.automaticModuleName(), Optional.ofNullable(automaticModuleName(module)),
+                    module.artifactId() + ": the Automatic-Module-Name of the published jar");
         }
     }
 
@@ -821,31 +833,30 @@ class PublishedArtifactSmokeTest {
      */
     @Test
     void noPublishedModuleCarriesOrNamesLombok() throws IOException {
-        for (String module : PublishedModules.ALL) {
-            assertTrue(entries(module, ".jar").stream().noneMatch(entry -> entry.startsWith("lombok/")),
-                    module + ": the binary jar must not carry Lombok");
-            for (String suffix : List.of(".pom", ".module")) {
-                Path metadata = artifact(module, suffix);
+        for (PublishedModule module : PublishedModule.values()) {
+            assertTrue(entries(module, Artifact.JAR).stream().noneMatch(entry -> entry.startsWith("lombok/")),
+                    module.artifactId() + ": the binary jar must not carry Lombok");
+            for (Artifact artifact : List.of(Artifact.POM, Artifact.GRADLE_METADATA)) {
+                Path metadata = module.file(artifact);
                 assertTrue(Files.isRegularFile(metadata), "missing published metadata: " + metadata);
                 assertFalse(Files.readString(metadata).contains("lombok"),
-                        module + suffix + " must not name Lombok: it is compile-only tooling");
+                        module.artifactId() + artifact.suffix() + " must not name Lombok: it is compile-only tooling");
             }
         }
     }
 
     @Test
     void thePomPullsCoreAloneAtTheSameVersion() throws IOException, ParserConfigurationException, SAXException {
-        assertEquals(List.of("io.github.graphmaquina:graphmaquina-core:" + version() + ":compile"),
-                dependenciesOf(artifact("graphmaquina-test", ".pom")),
+        assertEquals(List.of("io.github.graphmaquina:graphmaquina-core:"
+                        + PublishedProperty.ARTIFACT_VERSION.value() + ":compile"),
+                dependenciesOf(PublishedModule.TEST.file(Artifact.POM)),
                 "a consumer must inherit core and nothing else: no JUnit, AssertJ, Gson, codegen or processor");
     }
 
     @Test
     void aConsumerCompilesAndRunsAgainstThePublishedJarsAlone(@TempDir Path workDir)
             throws IOException, InterruptedException {
-        String jars = artifact("graphmaquina-core", ".jar") + File.pathSeparator
-                + artifact("graphmaquina-test", ".jar");
-        runConsumer(workDir, jars);
+        runConsumer(workDir, publishedJars(), Program.FACADE);
     }
 
     /**
@@ -855,36 +866,28 @@ class PublishedArtifactSmokeTest {
     @Test
     void aRecoveryConsumerCompilesAndRunsAgainstThePublishedJarsAlone(@TempDir Path workDir)
             throws IOException, InterruptedException {
-        String jars = artifact("graphmaquina-core", ".jar") + File.pathSeparator
-                + artifact("graphmaquina-test", ".jar");
-        runConsumer(workDir, jars, "published.recovery.RecoveryConsumer", RECOVERY_CONSUMER_SOURCE,
-                "TYPED_RECOVERY_OK");
+        runConsumer(workDir, publishedJars(), Program.RECOVERY);
     }
 
     /** The sub-machine assertions as the jars promise them, compiled and run against the core and test jars alone. */
     @Test
     void aSubmachineConsumerCompilesAndRunsAgainstThePublishedJarsAlone(@TempDir Path workDir)
             throws IOException, InterruptedException {
-        String jars = artifact("graphmaquina-core", ".jar") + File.pathSeparator
-                + artifact("graphmaquina-test", ".jar");
-        runConsumer(workDir, jars, "published.submachines.SubmachineConsumer", SUBMACHINE_CONSUMER_SOURCE,
-                "SUBMACHINE_ASSERTIONS_OK");
+        runConsumer(workDir, publishedJars(), Program.SUBMACHINES);
     }
 
     /** An interrupted parent must not leave the published consumer JVM alive. */
     @Test
     @Timeout(value = 90, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void interruptedConsumerWaitDestroysItsChild(@TempDir Path workDir) throws Exception {
-        String jars = artifact("graphmaquina-core", ".jar") + File.pathSeparator
-                + artifact("graphmaquina-test", ".jar");
+        ClassPath jars = publishedJars();
         Path pidFile = workDir.resolve("consumer.pid");
         AtomicReference<Throwable> observed = new AtomicReference<>();
         AtomicReference<Process> launched = new AtomicReference<>();
         CountDownLatch launchObserved = new CountDownLatch(1);
         Thread runner = new Thread(() -> {
             try {
-                runConsumer(workDir, jars, "published.recovery.WaitingConsumer",
-                        INTERRUPTED_CONSUMER_SOURCE, "NEVER_PRINTED", (Process child) -> {
+                runConsumer(workDir, jars, Program.WAITING, (Process child) -> {
                             launched.set(child);
                             launchObserved.countDown();
                         });
@@ -942,7 +945,7 @@ class PublishedArtifactSmokeTest {
     void semanticAssertionsRunWithoutAnyGraphicExporter(@TempDir Path workDir)
             throws IOException, InterruptedException {
         Path core = workDir.resolve("core-without-exporters.jar");
-        try (JarFile original = new JarFile(artifact("graphmaquina-core", ".jar").toFile());
+        try (JarFile original = new JarFile(PublishedModule.CORE.file(Artifact.JAR).toFile());
                 JarOutputStream filtered = new JarOutputStream(Files.newOutputStream(core))) {
             Enumeration<JarEntry> entries = original.entries();
             while (entries.hasMoreElements()) {
@@ -957,42 +960,41 @@ class PublishedArtifactSmokeTest {
                 filtered.closeEntry();
             }
         }
-        runConsumer(workDir, core + File.pathSeparator + artifact("graphmaquina-test", ".jar"));
+        runConsumer(workDir, ClassPath.of(core, PublishedModule.TEST.file(Artifact.JAR)), Program.FACADE);
     }
 
-    private static void runConsumer(Path workDir, String jars) throws IOException, InterruptedException {
-        runConsumer(workDir, jars, "PublishedConsumer", CONSUMER_SOURCE, "PUBLIC_API_OK");
+    /** The two jars a consumer of the test library has. */
+    private static ClassPath publishedJars() {
+        return ClassPath.of(PublishedModule.CORE.file(Artifact.JAR), PublishedModule.TEST.file(Artifact.JAR));
     }
 
     /**
-     * Compiles {@code source}, whose public class is {@code mainClass}, against {@code jars} alone, then runs that
-     * class in a separate JVM whose classpath holds the compiled consumer and those jars and nothing else, with
-     * {@code workDir} as its only argument, and expects it to exit normally after printing {@code marker}. The
-     * runner waits at most two minutes; on interruption, timeout or another failure, it attempts to forcibly stop a
-     * live child and waits up to ten seconds to reap it, suppressing cleanup errors onto the original failure.
+     * Compiles {@code program} against {@code jars} alone, then runs its class in a separate JVM whose classpath holds
+     * the compiled consumer and those jars and nothing else, with {@code workDir} as its only argument, and expects it
+     * to exit normally after printing its marker. The runner waits at most two minutes; on interruption, timeout or
+     * another failure, it attempts to forcibly stop a live child and waits up to ten seconds to reap it, suppressing
+     * cleanup errors onto the original failure.
      */
-    private static void runConsumer(Path workDir, String jars, String mainClass, String source, String marker)
+    private static void runConsumer(Path workDir, ClassPath jars, Program program)
             throws IOException, InterruptedException {
-        runConsumer(workDir, jars, mainClass, source, marker, (Process ignored) -> { });
+        runConsumer(workDir, jars, program, (Process ignored) -> { });
     }
 
     /** The same runner, with a test-only callback that observes the exact child {@link Process} after launch. */
-    private static void runConsumer(Path workDir, String jars, String mainClass, String source, String marker,
-            Consumer<Process> onStart) throws IOException, InterruptedException {
-        Path classes = Files.createDirectories(workDir.resolve("classes"));
-        List<String> diagnostics = compile(workDir, jars, classes, mainClass, source);
-        assertEquals(List.of(), diagnostics, "the consumer source must compile against the published jars");
+    private static void runConsumer(Path workDir, ClassPath jars, Program program, Consumer<Process> onStart)
+            throws IOException, InterruptedException {
+        Javac.Compilation compilation = compile(workDir, jars, program);
+        assertEquals(List.of(), compilation.report(), "the consumer source must compile against the published jars");
 
         Path transcript = workDir.resolve("consumer-output.txt");
-        Process process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-classpath", classes + File.pathSeparator + jars, mainClass, workDir.toString())
+        Process process = ChildProcesses.jvm(jars.after(compilation.classes()), program.mainClass, workDir)
                 .redirectErrorStream(true)
                 .redirectOutput(transcript.toFile())
                 .start();
         Optional<Throwable> originalFailure = Optional.empty();
         try {
             onStart.accept(process);
-            assertEndsWithItsMarker(process, transcript, marker);
+            assertEndsWithItsMarker(process, transcript, program.marker);
         } catch (IOException | InterruptedException | RuntimeException | Error failure) {
             originalFailure = Optional.of(failure);
             throw failure;
@@ -1013,43 +1015,15 @@ class PublishedArtifactSmokeTest {
         assertEquals(marker, lastLine, "the consumer did not print its marker on the last line: " + output);
     }
 
-    /**
-     * Compiles {@code source}, written to a file named after the simple name of {@code mainClass}, with the
-     * published jars as its entire classpath; returns what javac reported.
-     */
-    private static List<String> compile(Path workDir, String jars, Path classes, String mainClass, String source)
-            throws IOException {
-        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-        assertNotNull(compiler, "this smoke test needs a JDK compiler, not a JRE");
-        String simpleName = mainClass.substring(mainClass.lastIndexOf('.') + 1);
-        Path file = Files.writeString(workDir.resolve(simpleName + ".java"), source);
-        DiagnosticCollector<JavaFileObject> collector = new DiagnosticCollector<>();
-        try (StandardJavaFileManager manager = compiler.getStandardFileManager(collector, null, UTF_8)) {
-            Iterable<? extends JavaFileObject> units = manager.getJavaFileObjectsFromPaths(List.of(file));
-            List<String> options = List.of("--release", "21", "-proc:none", "-Xlint:all,-serial", "-Werror",
-                    "-classpath", jars, "-d", classes.toString());
-            boolean succeeded = compiler.getTask(null, manager, collector, options, null, units).call();
-            List<String> reported = new ArrayList<>();
-            for (Diagnostic<? extends JavaFileObject> diagnostic : collector.getDiagnostics()) {
-                reported.add(diagnostic.getKind() + " at line " + diagnostic.getLineNumber() + ": "
-                        + diagnostic.getMessage(null));
-            }
-            if (reported.isEmpty() && !succeeded) {
-                reported.add("javac produced no classes and no diagnostic");
-            }
-            return reported;
-        }
+    /** Compiles {@code program}, written to a file named after its class, with the jars as its entire classpath. */
+    private static Javac.Compilation compile(Path workDir, ClassPath jars, Program program) throws IOException {
+        return Javac.compile(program.mainClass.write(workDir, program.source), jars);
     }
 
     /** Each dependency of the POM as {@code group:artifact:version:scope}, in declaration order. */
     private static List<String> dependenciesOf(Path pom)
             throws IOException, ParserConfigurationException, SAXException {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        factory.setXIncludeAware(false);
-        factory.setExpandEntityReferences(false);
-        DocumentBuilder builder = factory.newDocumentBuilder();
-        NodeList declared = builder.parse(pom.toFile()).getDocumentElement().getElementsByTagName("dependency");
+        NodeList declared = XmlFile.root(pom).getElementsByTagName("dependency");
         List<String> dependencies = new ArrayList<>();
         for (int index = 0; index < declared.getLength(); index++) {
             Element dependency = (Element) declared.item(index);
@@ -1065,33 +1039,14 @@ class PublishedArtifactSmokeTest {
         return first == null ? "" : first.getTextContent().trim();
     }
 
-    /**
-     * What the jar of {@code module} has to declare; the Gradle plugin's build configures no name, so it is empty.
-     * A module with no arm here raises an {@link AssertionError} that names it.
-     */
-    private static Optional<String> expectedAutomaticModuleName(String module) {
-        Map<String, Optional<String>> expected = Map.of(
-                "graphmaquina-core", Optional.of("io.github.graphmaquina.core"),
-                "graphmaquina-codegen", Optional.of("io.github.graphmaquina.codegen"),
-                "graphmaquina-processor", Optional.of("io.github.graphmaquina.processor"),
-                "graphmaquina-test", Optional.of("io.github.graphmaquina.test"),
-                "graphmaquina-maven-plugin", Optional.of("io.github.graphmaquina.maven"),
-                "graphmaquina-gradle-plugin", Optional.empty());
-        if (!expected.containsKey(module)) {
-            throw new AssertionError(module + " has no Automatic-Module-Name expectation: list it in "
-                    + "expectedAutomaticModuleName");
-        }
-        return expected.get(module);
-    }
-
-    private static String automaticModuleName(String module) throws IOException {
-        try (JarFile jar = new JarFile(artifact(module, ".jar").toFile())) {
+    private static String automaticModuleName(PublishedModule module) throws IOException {
+        try (JarFile jar = new JarFile(module.file(Artifact.JAR).toFile())) {
             return jar.getManifest().getMainAttributes().getValue("Automatic-Module-Name");
         }
     }
 
-    private static List<String> entries(String module, String suffix) throws IOException {
-        try (JarFile jar = new JarFile(artifact(module, suffix).toFile())) {
+    private static List<String> entries(PublishedModule module, Artifact artifact) throws IOException {
+        try (JarFile jar = new JarFile(module.file(artifact).toFile())) {
             List<String> names = new ArrayList<>();
             Enumeration<JarEntry> found = jar.entries();
             while (found.hasMoreElements()) {
@@ -1101,29 +1056,8 @@ class PublishedArtifactSmokeTest {
         }
     }
 
-    private static boolean carriesAnEntryEndingWith(String module, String suffix, String extension)
+    private static boolean carriesAnEntryOf(PublishedModule module, Artifact artifact, JavaFileObject.Kind kind)
             throws IOException {
-        return entries(module, suffix).stream().anyMatch((String name) -> name.endsWith(extension));
-    }
-
-    private static Path artifact(String module, String suffix) {
-        String release = version();
-        return repository().resolve("io/github/graphmaquina/" + module + "/" + release + "/"
-                + module + "-" + release + suffix);
-    }
-
-    private static Path repository() {
-        return Path.of(property("artifactRepository"));
-    }
-
-    private static String version() {
-        return property("artifactVersion");
-    }
-
-    private static String property(String name) {
-        String value = System.getProperty(name);
-        assertNotNull(value, "this smoke test reads published files and needs the " + name
-                + " system property; run it through :graphmaquina-test:publishedArtifactTest");
-        return value;
+        return entries(module, artifact).stream().anyMatch((String name) -> name.endsWith(kind.extension));
     }
 }

@@ -1,6 +1,7 @@
 package io.github.graphmaquina.test;
 
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.RootView;
 import java.util.function.Function;
 import lombok.AccessLevel;
 import lombok.NonNull;
@@ -17,7 +18,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class EntityStateAssert<E, S extends Enum<S>> {
 
-    private static final ViewContext CONTEXT = new ViewContext("entity");
+    private static final ViewContext CONTEXT = RootView.ENTITY.context();
 
     private final E actual;
     private final Function<? super E, ? extends S> getter;

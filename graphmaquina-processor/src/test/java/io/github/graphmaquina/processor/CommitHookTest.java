@@ -1,12 +1,16 @@
 package io.github.graphmaquina.processor;
 
+import static io.github.graphmaquina.processor.FixtureSources.replaced;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -19,7 +23,28 @@ import org.junit.jupiter.api.Test;
  */
 class CommitHookTest {
 
-    private static final String CONTEXTUAL = "Doc doc, CommitContext<DocStatus, DocTransition> context";
+    private static final TypeName PROBE_NAME = new TypeName("fx.Probe");
+
+    /** The body of a hook that records the name of the state each transition enters. */
+    private static final String RECORDS_THE_DESTINATION = "calls.add(context.to().name());";
+
+    /** What {@link #PROBE} answers when that hook heard both transitions. */
+    private static final String BOTH_DESTINATIONS = "[REVIEW, PUBLISHED]";
+
+    /** The parameters the hook of a fixture declares. */
+    @RequiredArgsConstructor
+    private enum HookParameters {
+
+        ENTITY(FacadeTexts.Parameters.ENTITY.toString()),
+        CONTEXT("Doc doc, CommitContext<DocStatus, DocTransition> context"),
+        CONTEXT_AND_ANOTHER("Doc doc, CommitContext<DocStatus, DocTransition> context, String extra"),
+        CONTEXT_OF_ANOTHER_ENUM("Doc doc, CommitContext<OtherStatus, DocTransition> context"),
+        RAW_CONTEXT("Doc doc, CommitContext context"),
+        WILDCARD_CONTEXT("Doc doc, CommitContext<?, ?> context"),
+        NO_CONTEXT("Doc doc, String context");
+
+        private final String source;
+    }
 
     /** Runs the machine through SUBMIT and PUBLISH and answers the calls the hook recorded. */
     private static final String PROBE = """
@@ -42,29 +67,32 @@ class CommitHookTest {
 
     @Test
     void generatedHooksReceiveEachCommittedTransitionAndItsGraphTerminality() throws Exception {
-        Compilation.Result result = Compilation.compileTyped(fixture(CONTEXTUAL, """
+        Compilation.Result result = Compilation.compileTyped(fixture(HookParameters.CONTEXT, """
                 calls.add(context.from() + ":" + context.to() + ":" + context.kind()
                         + ":" + context.isTerminal() + ":" + doc.status());
                 """));
 
         assertTrue(result.success(), result.describe());
-        assertEquals("[DRAFT:REVIEW:MOVE:false:REVIEW, REVIEW:PUBLISHED:ACTION:true:PUBLISHED]", run(result));
+        assertEquals("[DRAFT:REVIEW:MOVE:false:REVIEW, REVIEW:PUBLISHED:ACTION:true:PUBLISHED]",
+                result.run(PROBE_NAME));
     }
 
     @Test
     void preservesTheEntityOnlySignature() throws Exception {
-        Compilation.Result result = Compilation.compileTyped(fixture("Doc doc", "calls.add(doc.status().toString());"));
+        Compilation.Result result = Compilation.compileTyped(
+                fixture(HookParameters.ENTITY, "calls.add(doc.status().toString());"));
         assertTrue(result.success(), result.describe());
-        String runtime = result.generated("fx.DocsRuntime");
-        assertTrue(runtime.contains(".afterCommit(\"notified\", (doc) -> docActions.notified(doc))"), runtime);
-        assertEquals("[REVIEW, PUBLISHED]", run(result));
+        String runtime = result.generated(FxTypes.DOCS_RUNTIME);
+        assertTrue(runtime.contains(".afterCommit(new HookName(\"notified\"), (doc) -> docActions.notified(doc))"),
+                runtime);
+        assertEquals(BOTH_DESTINATIONS, result.run(PROBE_NAME));
     }
 
     @Test
     void deliversTheContextAfterAnAsynchronousActionCommits() throws Exception {
-        Map<String, String> sources = fixture(CONTEXTUAL,
+        Map<TypeName, String> sources = fixture(HookParameters.CONTEXT,
                 "calls.add(context.to() + \":\" + context.kind() + \":\" + context.isTerminal());");
-        sources.put("fx.DocActions", edit(sources.get("fx.DocActions"),
+        sources.put(FxTypes.DOC_ACTIONS, replaced(sources.get(FxTypes.DOC_ACTIONS),
                 "public ActionOutcome publish(TransitionContext<Doc, DocStatus, DocTransition> context) {"
                         + " return ActionOutcome.ok(); }",
                 "public java.util.concurrent.CompletionStage<ActionOutcome> publish("
@@ -72,128 +100,120 @@ class CommitHookTest {
                         + " return java.util.concurrent.CompletableFuture.completedFuture(ActionOutcome.ok()); }"));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
-        String runtime = result.generated("fx.DocsRuntime");
-        assertTrue(runtime.contains(".asyncAction(\"publish\""), runtime);
-        assertEquals("[REVIEW:MOVE:false, PUBLISHED:ACTION:true]", run(result));
+        String runtime = result.generated(FxTypes.DOCS_RUNTIME);
+        assertTrue(runtime.contains(".asyncAction(new ActionName(\"publish\")"), runtime);
+        assertEquals("[REVIEW:MOVE:false, PUBLISHED:ACTION:true]", result.run(PROBE_NAME));
     }
 
     @Test
     void rejectsAnUnrelatedSecondParameterAtExport() {
-        Compilation.Result result = Compilation.compileTyped(fixture("Doc doc, String context", ""));
+        Compilation.Result result = Compilation.compileTyped(fixture(HookParameters.NO_CONTEXT, ""));
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG604.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG604), result.describe());
     }
 
     @Test
     void rejectsAContextForAnotherStateEnumAtBinding() {
-        Map<String, String> sources = fixture("Doc doc, CommitContext<OtherStatus, DocTransition> context", "");
-        sources.put("fx.OtherStatus", "package fx; public enum OtherStatus { OPEN, CLOSED }");
+        Map<TypeName, String> sources = fixture(HookParameters.CONTEXT_OF_ANOTHER_ENUM, "");
+        sources.put(new TypeName("fx.OtherStatus"), "package fx; public enum OtherStatus { OPEN, CLOSED }");
         Compilation.Result result = Compilation.compileTyped(sources);
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG505.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG505), result.describe());
     }
 
     @Test
     void rejectsAnAmbiguousFamilyWithBothMarkedSignatures() {
-        Map<String, String> sources = fixture(CONTEXTUAL, "");
-        sources.put("fx.DocActions", edit(sources.get("fx.DocActions"), "public final class DocActions {", """
+        Map<TypeName, String> sources = fixture(HookParameters.CONTEXT, "");
+        sources.put(FxTypes.DOC_ACTIONS, replaced(sources.get(FxTypes.DOC_ACTIONS), Fixtures.HOST_DECLARATION, """
                 public final class DocActions {
                     @GraphHook public void notified(Doc doc) { }
                 """));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG505.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG505), result.describe());
     }
 
     @Test
     void resolvesAnInheritedGenericHookAgainstItsConcreteHost() throws Exception {
-        Map<String, String> sources = fixture(CONTEXTUAL, "calls.add(context.to().name());");
-        String base = sources.get("fx.DocActions");
-        base = edit(base, "public final class DocActions {",
+        Map<TypeName, String> sources = fixture(HookParameters.CONTEXT, RECORDS_THE_DESTINATION);
+        String base = sources.get(FxTypes.DOC_ACTIONS);
+        base = replaced(base, Fixtures.HOST_DECLARATION,
                 "public class BaseActions<E, S extends Enum<S>, T extends Enum<T>> {");
-        base = edit(base, "TransitionContext<Doc, DocStatus, DocTransition>", "TransitionContext<E, S, T>");
-        base = edit(base, "Doc doc", "E doc");
-        base = edit(base, "CommitContext<DocStatus, DocTransition>", "CommitContext<S, T>");
-        sources.put("fx.BaseActions", base);
-        sources.put("fx.DocActions", """
+        base = replaced(base, "TransitionContext<Doc, DocStatus, DocTransition>", "TransitionContext<E, S, T>");
+        base = replaced(base, FacadeTexts.Parameters.ENTITY.toString(), "E doc");
+        base = replaced(base, "CommitContext<DocStatus, DocTransition>", "CommitContext<S, T>");
+        sources.put(FxTypes.BASE_ACTIONS, base);
+        sources.put(FxTypes.DOC_ACTIONS, """
                 package fx;
                 @io.github.graphmaquina.annotation.GraphBindings
                 public final class DocActions extends BaseActions<Doc, DocStatus, DocTransition> { }
                 """);
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
-        assertEquals("[REVIEW, PUBLISHED]", run(result));
+        assertEquals(BOTH_DESTINATIONS, result.run(PROBE_NAME));
     }
 
     @Test
     void invokesAStaticHook() throws Exception {
-        Map<String, String> sources = fixture(CONTEXTUAL, "calls.add(context.to().name());");
-        String host = sources.get("fx.DocActions");
-        host = edit(host, "public final List", "public static final List");
-        host = edit(host, "public void notified", "public static void notified");
-        sources.put("fx.DocActions", host);
-        sources.put("fx.Probe", edit(sources.get("fx.Probe"), "actions.calls", "DocActions.calls"));
+        Map<TypeName, String> sources = fixture(HookParameters.CONTEXT, RECORDS_THE_DESTINATION);
+        String host = sources.get(FxTypes.DOC_ACTIONS);
+        host = replaced(host, "public final List", "public static final List");
+        host = replaced(host, "public void notified", "public static void notified");
+        sources.put(FxTypes.DOC_ACTIONS, host);
+        sources.put(PROBE_NAME, replaced(sources.get(PROBE_NAME), "actions.calls", "DocActions.calls"));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
-        assertEquals("[REVIEW, PUBLISHED]", run(result));
+        assertEquals(BOTH_DESTINATIONS, result.run(PROBE_NAME));
     }
 
     @Test
     void disambiguatesTheEntityAndContextLambdaParameterNames() throws Exception {
-        Map<String, String> sources = new LinkedHashMap<>();
-        fixture(CONTEXTUAL, "calls.add(context.to().name());")
-                .forEach((String name, String source) ->
-                        sources.put(name.replace("Doc", "Commit"), source.replace("Doc", "Commit")));
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        fixture(HookParameters.CONTEXT, RECORDS_THE_DESTINATION)
+                .forEach((TypeName name, String source) ->
+                        sources.put(new TypeName(aboutCommits(name.value())), aboutCommits(source)));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
-        String runtime = result.generated("fx.CommitsRuntime");
-        assertTrue(runtime.contains(".afterCommitWith(\"notified\", (commit, commit2) ->"
+        String runtime = result.generated(new TypeName("fx.CommitsRuntime"));
+        assertTrue(runtime.contains(".afterCommitWith(new HookName(\"notified\"), (commit, commit2) ->"
                 + " commitActions.notified(commit, commit2))"), runtime);
-        assertEquals("[REVIEW, PUBLISHED]", run(result));
+        assertEquals(BOTH_DESTINATIONS, result.run(PROBE_NAME));
+    }
+
+    /** {@code text} with each document named a commit. */
+    private static String aboutCommits(String text) {
+        return text.replace("Doc", "Commit");
     }
 
     @Test
     void rejectsRawAndWildcardContextsAtBinding() {
-        for (String parameters : new String[] {"Doc doc, CommitContext context",
-                "Doc doc, CommitContext<?, ?> context"}) {
+        for (HookParameters parameters : List.of(HookParameters.RAW_CONTEXT, HookParameters.WILDCARD_CONTEXT)) {
             Compilation.Result result = Compilation.compileTyped(fixture(parameters, ""));
             assertFalse(result.success(), result.describe());
-            assertTrue(result.hasError(DiagnosticCode.SG505.name()), result.describe());
+            assertTrue(result.hasError(DiagnosticCode.SG505), result.describe());
         }
     }
 
     @Test
     void rejectsNonVoidAndExtraParametersAtExport() {
-        Map<String, String> nonVoid = fixture(CONTEXTUAL, "return true;");
-        nonVoid.put("fx.DocActions", edit(nonVoid.get("fx.DocActions"), "void notified", "boolean notified"));
+        Map<TypeName, String> nonVoid = fixture(HookParameters.CONTEXT, "return true;");
+        nonVoid.put(FxTypes.DOC_ACTIONS,
+                replaced(nonVoid.get(FxTypes.DOC_ACTIONS), "void notified", "boolean notified"));
         Compilation.Result returned = Compilation.compileTyped(nonVoid);
         assertFalse(returned.success(), returned.describe());
-        assertTrue(returned.hasError(DiagnosticCode.SG604.name()), returned.describe());
-        Compilation.Result extra = Compilation.compileTyped(fixture(CONTEXTUAL + ", String extra", ""));
+        assertTrue(returned.hasError(DiagnosticCode.SG604), returned.describe());
+        Compilation.Result extra = Compilation.compileTyped(fixture(HookParameters.CONTEXT_AND_ANOTHER, ""));
         assertFalse(extra.success(), extra.describe());
-        assertTrue(extra.hasError(DiagnosticCode.SG604.name()), extra.describe());
+        assertTrue(extra.hasError(DiagnosticCode.SG604), extra.describe());
     }
 
-    private static String run(Compilation.Result result) throws Exception {
-        return (String) result.load("fx.Probe").getMethod("run").invoke(null);
-    }
-
-    /**
-     * Rewrites a fixture source and fails when the text to replace is no longer there, instead of silently testing
-     * something else.
-     */
-    private static String edit(String source, String target, String replacement) {
-        assertTrue(source.contains(target), "fixture no longer contains: " + target);
-        return source.replace(target, replacement);
-    }
-
-    private static Map<String, String> fixture(String parameters, String body) {
-        Map<String, String> sources = TypedFixtures.graph("""
+    private static Map<TypeName, String> fixture(HookParameters parameters, String body) {
+        Map<TypeName, String> sources = TypedFixtures.graph(new FacadeHeader("""
                 @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                     state = DocRefs.Status.class, id = DocRefs.Id.class)
                 @DocsGraph.StatePolicy(state = DRAFT, otherwise = "submit first")
                 @DocsGraph.StatePolicy(state = REVIEW, otherwise = "publish next")
-                """, """
+                """), new FacadeMembers("""
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW, \
                 afterCommit = DocActionsRefs.Notified.class)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
@@ -201,8 +221,8 @@ class CommitHookTest {
                 action = DocActionsRefs.Publish.class,
                         afterCommit = DocActionsRefs.Notified.class)
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """);
-        sources.put("fx.DocActions", """
+                """));
+        sources.put(FxTypes.DOC_ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.annotation.GraphHook;
@@ -217,8 +237,8 @@ class CommitHookTest {
                 context) { return ActionOutcome.ok(); }
                     @GraphHook public void notified(%s) { %s }
                 }
-                """.formatted(parameters, body));
-        sources.put("fx.Probe", PROBE);
+                """.formatted(parameters.source, body));
+        sources.put(PROBE_NAME, PROBE);
         return sources;
     }
 }

@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -15,8 +16,8 @@ class RefusedShapesTest {
 
     @Test
     void sg507AnEdgeThatLeavesNoState() {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("from = DRAFT", "from = {}"));
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("from = DRAFT", "from = {}"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -27,7 +28,7 @@ class RefusedShapesTest {
     /** A condition is handed a collection of the peers, which no {@code String} parameter can take. */
     @Test
     void sg604AConditionThatCannotTakeTheCollectionOfPeers() {
-        Compilation.Result result = Compilation.compileTyped(Map.of("fx.Conditions", """
+        Compilation.Result result = Compilation.compileTyped(Map.of(FxTypes.CONDITIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphCondition;
                 import io.github.graphmaquina.api.PeerView;
@@ -51,9 +52,9 @@ class RefusedShapesTest {
      */
     @Test
     void sg504AnInheritedRedeclarationWithAnotherPrimitiveResult() {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.Counted", "package fx;\npublic interface Counted { long hashCode(); }\n");
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("extends Machine<", "extends Counted, Machine<"));
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(new TypeName("fx.Counted"), "package fx;\npublic interface Counted { long hashCode(); }\n");
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("extends Machine<", "extends Counted, Machine<"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 

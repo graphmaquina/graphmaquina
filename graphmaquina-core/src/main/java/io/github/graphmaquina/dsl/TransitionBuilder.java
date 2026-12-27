@@ -6,6 +6,9 @@ import io.github.graphmaquina.api.CommitContext;
 import io.github.graphmaquina.api.FailureKind;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionGuard;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -29,31 +32,31 @@ public interface TransitionBuilder<E, S extends Enum<S>, T extends Enum<T>> {
 
     TransitionBuilder<E, S, T> action(TransitionAction<E, S, T> action);
 
-    TransitionBuilder<E, S, T> action(String label, TransitionAction<E, S, T> action);
+    TransitionBuilder<E, S, T> action(ActionName name, TransitionAction<E, S, T> action);
 
     TransitionBuilder<E, S, T> asyncAction(AsyncTransitionAction<E, S, T> action);
 
-    TransitionBuilder<E, S, T> asyncAction(String label, AsyncTransitionAction<E, S, T> action);
+    TransitionBuilder<E, S, T> asyncAction(ActionName name, AsyncTransitionAction<E, S, T> action);
 
     TransitionBuilder<E, S, T> guard(TransitionGuard<E, S, T> guard);
 
-    TransitionBuilder<E, S, T> guard(String label, TransitionGuard<E, S, T> guard);
+    TransitionBuilder<E, S, T> guard(GuardName name, TransitionGuard<E, S, T> guard);
 
     TransitionBuilder<E, S, T> asyncGuard(AsyncTransitionGuard<E, S, T> guard);
 
-    TransitionBuilder<E, S, T> asyncGuard(String label, AsyncTransitionGuard<E, S, T> guard);
+    TransitionBuilder<E, S, T> asyncGuard(GuardName name, AsyncTransitionGuard<E, S, T> guard);
 
     /**
-     * A guard named {@code label} whose throwables of the types {@code propagates} lists reach the caller as themselves,
+     * A guard named {@code name} whose throwables of the types {@code propagates} lists reach the caller as themselves,
      * as {@link io.github.graphmaquina.api.GuardRef} says: on the root step of a call the application makes, and in a
      * check. The list is copied when the guard is declared; a null element is refused at once, and {@code build()}
      * reports a type {@code failsOn} may not list either as SG302.
      */
-    TransitionBuilder<E, S, T> guard(String label, TransitionGuard<E, S, T> guard,
+    TransitionBuilder<E, S, T> guard(GuardName name, TransitionGuard<E, S, T> guard,
                                      List<Class<? extends Throwable>> propagates);
 
-    /** The asynchronous form of {@link #guard(String, TransitionGuard, List)}. */
-    TransitionBuilder<E, S, T> asyncGuard(String label, AsyncTransitionGuard<E, S, T> guard,
+    /** The asynchronous form of {@link #guard(GuardName, TransitionGuard, List)}. */
+    TransitionBuilder<E, S, T> asyncGuard(GuardName name, AsyncTransitionGuard<E, S, T> guard,
                                           List<Class<? extends Throwable>> propagates);
 
     /**
@@ -130,7 +133,7 @@ public interface TransitionBuilder<E, S extends Enum<S>, T extends Enum<T>> {
      */
     default TransitionBuilder<E, S, T> recover(Class<? extends FailureKind> kind, T transition,
                                                Class<? extends Throwable> failsOn) {
-        return recover(kind, transition, List.of(Objects.requireNonNull(failsOn, "failsOn")));
+        return recover(kind, transition, single(failsOn));
     }
 
     /**
@@ -197,7 +200,7 @@ public interface TransitionBuilder<E, S extends Enum<S>, T extends Enum<T>> {
      */
     default TransitionBuilder<E, S, T> recoverAndContinue(Class<? extends FailureKind> kind, T transition,
                                                           Class<? extends Throwable> failsOn) {
-        return recoverAndContinue(kind, transition, List.of(Objects.requireNonNull(failsOn, "failsOn")));
+        return recoverAndContinue(kind, transition, single(failsOn));
     }
 
     /**
@@ -214,14 +217,18 @@ public interface TransitionBuilder<E, S extends Enum<S>, T extends Enum<T>> {
      * Post-commit hook of this edge. At most one per edge: a second one, through either method, throws
      * {@link IllegalStateException} at the call.
      */
-    TransitionBuilder<E, S, T> afterCommit(String label, Consumer<? super E> hook);
+    TransitionBuilder<E, S, T> afterCommit(HookName name, Consumer<? super E> hook);
 
     /**
      * Post-commit hook with the committed edge's metadata, graph-derived terminality and the call's flow, which
      * {@link CommitContext} describes. Counts as the edge's single hook.
      */
-    TransitionBuilder<E, S, T> afterCommitWith(String label, BiConsumer<? super E, ? super CommitContext<S, T>> hook);
+    TransitionBuilder<E, S, T> afterCommitWith(HookName name, BiConsumer<? super E, ? super CommitContext<S, T>> hook);
 
     /** Closes the edge and returns to the graph. */
     GraphBuilder<E, S, T> endTransition();
+
+    private static List<Class<? extends Throwable>> single(Class<? extends Throwable> failsOn) {
+        return List.of(Objects.requireNonNull(failsOn, "failsOn"));
+    }
 }

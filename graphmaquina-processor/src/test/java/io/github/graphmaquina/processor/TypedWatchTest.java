@@ -7,8 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.name.SourcePath;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -26,15 +27,25 @@ import org.junit.jupiter.api.Test;
  */
 class TypedWatchTest {
 
+    /** The owner readers an entity of the peer may mark, each one returning null for a page without its document. */
+    @RequiredArgsConstructor
+    private enum OwnerReader {
+        PLAIN("@GraphProperty public Doc doc() { return orphan ? null : doc; }"),
+        OPTIONAL("@GraphProperty public Optional<Doc> doc() { return orphan ? null : Optional.of(doc); }");
+
+        private final String declaration;
+    }
+
     @Test
     void readsAWatchWithItsRulesInOrder() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.watching());
 
         assertTrue(result.success(), result.describe());
-        String companion = result.generated("fx.DocsRuntime");
+        String companion = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(companion.contains(".watch(DocStatus.REVIEW, MachineKey.of(Page.class, PageStatus.class,"
                 + " PageTransition.class), (Doc doc) -> doc.pages(), (Page page) -> page.doc())"), companion);
-        int condition = companion.indexOf(".when(\"ready\", (doc, peers, view) -> docActions.ready(");
+        int condition = companion.indexOf(
+                ".when(new ConditionName(\"ready\"), (doc, peers, view) -> docActions.ready(");
         int filter = companion.indexOf(".when(WatchCondition.allIn(PageStatus.DONE)).execute(DocTransition.PUBLISH)");
         assertTrue(condition > 0 && filter > condition, companion);
     }
@@ -47,14 +58,12 @@ class TypedWatchTest {
      */
     @Test
     void anOwnerReaderThatReturnsNullIsRefusedWhetherItReturnsAnOptionalOrTheOwner() throws Exception {
-        String plain = "@GraphProperty public Doc doc() { return orphan ? null : doc; }";
-        String optional = "@GraphProperty public Optional<Doc> doc() { return orphan ? null : Optional.of(doc); }";
-        for (String reader : List.of(plain, optional)) {
-            Map<String, String> sources = TypedFixtures.watching();
-            sources.put("fx.Page", sources.get("fx.Page").replace(
-                    "@GraphProperty public Optional<Doc> doc() { return Optional.of(doc); }",
-                    "public boolean orphan;\n    " + reader));
-            sources.put("fx.Scenario", """
+        for (OwnerReader reader : OwnerReader.values()) {
+            Map<TypeName, String> sources = TypedFixtures.watching();
+            sources.put(FxTypes.PAGE, sources.get(FxTypes.PAGE).replace(
+                    TypedFixtures.OWNER_READER,
+                    "public boolean orphan;\n    " + reader.declaration));
+            sources.put(FxTypes.SCENARIO, """
                     package fx;
                     import io.github.graphmaquina.api.Outcome;
                     import io.github.graphmaquina.api.Reaction;
@@ -82,9 +91,9 @@ class TypedWatchTest {
 
             assertTrue(result.success(), result.describe());
             assertEquals("NullPointerException: the ownerOf of Doc/DocStatus.REVIEW returned null, REVIEW",
-                    result.load("fx.Scenario").getMethod("run").invoke(null), reader);
-            if (reader.equals(plain)) {
-                String companion = result.generated("fx.DocsRuntime");
+                    result.run(FxTypes.SCENARIO), reader.declaration);
+            if (reader == OwnerReader.PLAIN) {
+                String companion = result.generated(FxTypes.DOCS_RUNTIME);
                 assertTrue(companion.contains("(Page page) -> Optional.of(Objects.requireNonNull(page.doc(),"
                         + " \"the ownerOf of Doc/DocStatus.REVIEW returned null\"))"), companion);
             }
@@ -93,37 +102,36 @@ class TypedWatchTest {
 
     @Test
     void leavesTheStatesOfTheOtherMachineToJavac() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.PEERS, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.Peers.PAGES, """
                 @DocsPages.Watch(state = PageStatus.OPEN, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class,
                     rules = @DocsPages.When(allIn = DocStatus.PUBLISHED, transition = PUBLISH))
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertFalse(result.errors().stream().anyMatch(error -> error.contains("[SG")), result.describe());
+        assertEquals(List.of(), result.codedErrors(), result.describe());
         assertTrue(result.errors().stream().anyMatch(error ->
                 error.contains("fx.PageStatus cannot be converted to fx.DocStatus")), result.describe());
     }
 
     @Test
     void reportsAPropertyOfAnotherEntity() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.PEERS, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.Peers.PAGES, """
                 @DocsPages.Watch(state = REVIEW, peers = PageRefs.Doc.class, owner = PageRefs.Doc.class,
                     rules = @DocsPages.When(allIn = PageStatus.DONE, transition = PUBLISH))
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG605.name()), result::describe);
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG605 + "]")
-                && error.contains("is a property of fx.Page, not of Doc")), result::describe);
+        assertEquals(1, result.countError(DiagnosticCode.SG605), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG605, "is a property of fx.Page, not of Doc"), result::describe);
     }
 
     @Test
     void reportsAConditionThatDoesNotFitTheMachineAndItsPeer() {
-        Map<String, String> sources = TypedFixtures.watching(TypedFixtures.PEERS, """
+        Map<TypeName, String> sources = TypedFixtures.watching(TypedFixtures.Peers.PAGES, """
                 @DocsPages.Watch(state = REVIEW, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class,
                     rules = @DocsPages.When(condition = DocConditionsRefs.Stale.class, transition = PUBLISH))
                 """);
-        sources.put("fx.DocConditions", """
+        sources.put(new TypeName("fx.DocConditions"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphCondition;
                 import io.github.graphmaquina.api.PeerView;
@@ -140,55 +148,51 @@ class TypedWatchTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG505.name()), result::describe);
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG505 + "]")
-                && error.contains("boolean stale(Doc, Collection<? extends Page>, "
-                        + "PeerView<Page, PageStatus, PageTransition>)")),
-                result::describe);
+        assertEquals(1, result.countError(DiagnosticCode.SG505), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG505, "boolean stale(Doc, Collection<? extends Page>, "
+                + "PeerView<Page, PageStatus, PageTransition>)"), result::describe);
     }
 
     @Test
     void reportsARuleWithNoAlternativeAndOneWithTwo() {
-        Compilation.Result none = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.PEERS, """
+        Compilation.Result none = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.Peers.PAGES, """
                 @DocsPages.Watch(state = REVIEW, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class,
                     rules = @DocsPages.When(transition = PUBLISH))
                 """));
         assertFalse(none.success(), none.describe());
-        assertEquals(1, none.countError(DiagnosticCode.SG508.name()), none::describe);
+        assertEquals(1, none.countError(DiagnosticCode.SG508), none::describe);
 
-        Compilation.Result two = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.PEERS, """
+        Compilation.Result two = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.Peers.PAGES, """
                 @DocsPages.Watch(state = REVIEW, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class,
                     rules = @DocsPages.When(allIn = PageStatus.DONE, noneIn = PageStatus.OPEN, transition = PUBLISH))
                 """));
         assertFalse(two.success(), two.describe());
-        assertEquals(1, two.countError(DiagnosticCode.SG508.name()), two::describe);
+        assertEquals(1, two.countError(DiagnosticCode.SG508), two::describe);
     }
 
     @Test
     void reportsAnAlternativeDeclaredWithMoreThanOneValue() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.PEERS, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.Peers.PAGES, """
                 @DocsPages.Watch(state = REVIEW, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class,
                     rules = @DocsPages.When(allIn = {PageStatus.DONE, PageStatus.OPEN}, transition = PUBLISH))
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG607.name()), result::describe);
+        assertEquals(1, result.countError(DiagnosticCode.SG607), result::describe);
     }
 
     @Test
     void reportsAWatchWithoutRules() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.PEERS, """
-                @DocsPages.Watch(state = REVIEW, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class,
-                    rules = {})
-                """));
+        Compilation.Result result = Compilation.compileTyped(
+                TypedFixtures.watching(TypedFixtures.Peers.PAGES, TypedFixtures.WATCH_WITHOUT_RULES));
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG404.name()), result::describe);
+        assertEquals(1, result.countError(DiagnosticCode.SG404), result::describe);
     }
 
     @Test
     void reportsTwoWatchesOfOneStateEvenInDifferentPairs() {
-        Map<String, String> sources = notes(TypedFixtures.watching("@GraphPeers({Pages.class, Notes.class})\n",
+        Map<TypeName, String> sources = notes(TypedFixtures.watching(TypedFixtures.Peers.PAGES_AND_NOTES,
                 TypedFixtures.WATCH + """
                 @DocsNotes.Watch(state = REVIEW, peers = DocRefs.Notes.class, owner = NoteRefs.Doc.class,
                     rules = @DocsNotes.When(allIn = NoteStatus.FILED, transition = PUBLISH))
@@ -197,17 +201,16 @@ class TypedWatchTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG403.name()), result::describe);
+        assertEquals(1, result.countError(DiagnosticCode.SG403), result::describe);
     }
 
     @Test
     void reportsAPeerNoWatchUses() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.PEERS, ""));
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.Peers.PAGES, ""));
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG608.name()), result::describe);
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG608 + "]")
-                && error.contains("fx.Pages is declared as a peer of Docs")), result::describe);
+        assertEquals(1, result.countError(DiagnosticCode.SG608), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG608, "fx.Pages is declared as a peer of Docs"), result::describe);
     }
 
     /**
@@ -217,7 +220,7 @@ class TypedWatchTest {
      */
     @Test
     void refusesAPeerDeclaredTwiceBeforeJavacRuns() {
-        Map<String, String> sources = TypedFixtures.watching("@GraphPeers({Pages.class, Pages.class})\n",
+        Map<TypeName, String> sources = TypedFixtures.watching(TypedFixtures.Peers.PAGES_TWICE,
                 TypedFixtures.WATCH);
 
         CodegenException failure = assertThrows(CodegenException.class, () -> Compilation.prepare(sources));
@@ -234,32 +237,29 @@ class TypedWatchTest {
     @Test
     void reportsAPeerDeclaredTwice() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.watching());
-        rewrite(prepared, "fx.Docs", TypedFixtures.watching()
-                .get("fx.Docs").replace("@GraphPeers(Pages.class)", "@GraphPeers({Pages.class, Pages.class})"));
+        rewrite(prepared, FxTypes.DOCS, TypedFixtures.watching().get(FxTypes.DOCS)
+                .replace(TypedFixtures.Peers.PAGES.line(), TypedFixtures.Peers.PAGES_TWICE.line()));
 
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG608.name()), result::describe);
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG608 + "]")
-                && error.contains("fx.Pages is declared twice as a peer of Docs")), result::describe);
+        assertEquals(1, result.countError(DiagnosticCode.SG608), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG608, "fx.Pages is declared twice as a peer of Docs"),
+                result::describe);
     }
 
     /**
      * The watching fixture with a second peer machine, over notes of the same documents, so two pairs can watch one
      * state.
      */
-    private static Map<String, String> notes(Map<String, String> sources) {
-        Map<String, String> extended = new LinkedHashMap<>(sources);
-        extended.put("fx.NoteStatus", """
+    private static Map<TypeName, String> notes(Map<TypeName, String> sources) {
+        Map<TypeName, String> extended = new LinkedHashMap<>(sources);
+        extended.put(FxTypes.NOTE_STATUS, """
                 package fx;
                 public enum NoteStatus { OPEN, FILED }
                 """);
-        extended.put("fx.NoteTransition", """
-                package fx;
-                public enum NoteTransition { FILE }
-                """);
-        extended.put("fx.Note", """
+        extended.put(FxTypes.NOTE_TRANSITION, Fixtures.NOTE_TRANSITION);
+        extended.put(FxTypes.NOTE, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 import java.util.Optional;
@@ -274,7 +274,7 @@ class TypedWatchTest {
                     @GraphProperty public Optional<Doc> doc() { return Optional.of(doc); }
                 }
                 """);
-        extended.put("fx.Notes", """
+        extended.put(new TypeName("fx.Notes"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -290,17 +290,16 @@ class TypedWatchTest {
                     Outcome<Note, NoteStatus, NoteTransition> file(Note note);
                 }
                 """);
-        extended.put("fx.Doc", sources.get("fx.Doc").replace("    void attach(Page page)",
-                "    private final List<Note> notes = new ArrayList<>();\n"
-                        + "    @GraphProperty public Collection<Note> notes() { return notes; }\n"
-                        + "    void attach(Page page)"));
+        TypedFixtures.addDocMembers(extended, """
+                    private final List<Note> notes = new ArrayList<>();
+                    @GraphProperty public Collection<Note> notes() { return notes; }
+                """);
         return extended;
     }
 
     /** Replaces one original after the generator has already read it, as an edit between the two stages does. */
-    private static void rewrite(Compilation.Prepared prepared, String qualifiedName, String source) {
-        Path file = prepared.request().sources().get(0)
-                .resolve(qualifiedName.replace('.', File.separatorChar) + ".java");
+    private static void rewrite(Compilation.Prepared prepared, TypeName type, String source) {
+        Path file = Compilation.sourceFile(prepared.request().sources().get(0), type);
         try {
             Files.writeString(file, source, StandardCharsets.UTF_8);
         } catch (IOException failure) {

@@ -65,6 +65,11 @@ final class JavacArguments {
 
     /** One of these arguments as a setting, which a refusal quotes as {@code argumentText}. */
     private static Setting setting(String argumentText, SettingValue value) {
-        return new Setting("the compiler argument " + argumentText, value);
+        return new Setting(describe(argumentText), value);
+    }
+
+    /** Names, in a message, the compiler argument {@code spelled}. */
+    static String describe(Object spelled) {
+        return "the compiler argument " + spelled;
     }
 }

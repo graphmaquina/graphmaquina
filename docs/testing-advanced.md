@@ -27,7 +27,7 @@ without a kind, which the fallback takes:
 ```java
 ServiceUnavailableException down = new ServiceUnavailableException("provider down");
 ActionProbe<Publication, PublicationState, PublicationChange> publish = ActionProbe
-        .<Publication, PublicationState, PublicationChange>create("publish", CallTrace.create())
+        .<Publication, PublicationState, PublicationChange>create(new ActionName("publish"), CallTrace.create())
         .thenReturn(ActionOutcome.failed(PublicationFailures.Rejected.class, "content rejected"))
         .thenThrow(down)
         .thenReturn(ActionOutcome.failed("invalid response"));
@@ -235,20 +235,20 @@ of the second:
 ```java
 CallTrace trace = CallTrace.create();
 GuardProbe<Order, OrderState, OrderChange> inStock = GuardProbe
-        .<Order, OrderState, OrderChange>create("inStock", trace)
+        .<Order, OrderState, OrderChange>create(new GuardName("inStock"), trace)
         .otherwiseReturn(GuardResult.pass());
 ActionProbe<Order, OrderState, OrderChange> confirm = ActionProbe
-        .<Order, OrderState, OrderChange>create("confirm", trace)
+        .<Order, OrderState, OrderChange>create(new ActionName("confirm"), trace)
         .otherwiseReturn(ActionOutcome.ok());
-HookProbe<Order> receipt = HookProbe.<Order>create("receipt", trace).otherwiseSucceed();
+HookProbe<Order> receipt = HookProbe.<Order>create(new HookName("receipt"), trace).otherwiseSucceed();
 TransitionRecorder recorder = TransitionRecorder.create();
 Payment payment = new Payment("p5");
 Order order = new Order("o5", payment);
 try (MachineRegistry registry = registry(
         orders((TransitionBuilder<Order, OrderState, OrderChange> pay) -> pay
-                .guard("inStock", inStock)
-                .action("confirm", confirm)
-                .afterCommit("receipt", receipt)),
+                .guard(new GuardName("inStock"), inStock)
+                .action(new ActionName("confirm"), confirm)
+                .afterCommit(new HookName("receipt"), receipt)),
         recorder)) {
     registry.of(ORDERS).execute(order, OrderChange.CHECKOUT);
     registry.of(PAYMENTS).execute(payment, PaymentChange.CAPTURE);

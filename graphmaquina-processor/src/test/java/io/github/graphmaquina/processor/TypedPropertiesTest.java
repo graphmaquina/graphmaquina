@@ -7,9 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.processor.TypedProcessors.Use;
-import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -29,10 +29,16 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 class TypedPropertiesTest {
 
+    private static final TypeName DOC_REFS = new TypeName("fx.DocRefs");
+    private static final TypeName STATUS = new TypeName("fx.DocRefs.Status");
+    private static final TypeName URL = new TypeName("fx.DocRefs.URL");
+    private static final TypeName DOC_PAGES = new TypeName("fx.DocRefs.Pages");
+    private static final TypeName PAGE_DOC = new TypeName("fx.PageRefs.Doc");
+
     @Test
     void resolvesAMarkedGetterByItsOwnDeclaration() {
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.property("fx.DocRefs.URL", Use.ID, "fx.Doc/fx.DocStatus/fx.DocTransition");
+        TypedProcessors.Resolving.property(URL, Use.ID, TypedProcessors.DOCS);
 
         Compilation.Result result = resolve(entity("""
                 package fx;
@@ -43,13 +49,13 @@ class TypedPropertiesTest {
                 """));
 
         assertTrue(result.success(), result.describe());
-        assertEquals("getURL(): java.lang.String", answer(result, "fx.DocRefs.URL", Use.ID));
+        assertEquals("getURL(): java.lang.String", answer(result, URL, Use.ID));
     }
 
     @Test
     void resolvesAMarkedFieldThroughTheConventionalGetterOfItsExactName() {
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.property("fx.DocRefs.URL", Use.ID, "fx.Doc/fx.DocStatus/fx.DocTransition");
+        TypedProcessors.Resolving.property(URL, Use.ID, TypedProcessors.DOCS);
 
         Compilation.Result result = resolve(entity("""
                 package fx;
@@ -61,13 +67,13 @@ class TypedPropertiesTest {
                 """));
 
         assertTrue(result.success(), result.describe());
-        assertEquals("getURL(): java.lang.String", answer(result, "fx.DocRefs.URL", Use.ID));
+        assertEquals("getURL(): java.lang.String", answer(result, URL, Use.ID));
     }
 
     @Test
     void keepsTheFluentGetterAMarkerNames() {
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.property("fx.DocRefs.Status", Use.STATE, "fx.Doc/fx.DocStatus/fx.DocTransition");
+        TypedProcessors.Resolving.property(STATUS, Use.STATE, TypedProcessors.DOCS);
 
         Compilation.Result result = resolve(entity("""
                 package fx;
@@ -81,7 +87,7 @@ class TypedPropertiesTest {
 
         assertTrue(result.success(), result.describe());
         assertEquals("status(): fx.DocStatus / setStatus(fx.DocStatus): void",
-                answer(result, "fx.DocRefs.Status", Use.STATE));
+                answer(result, STATUS, Use.STATE));
     }
 
     /**
@@ -92,7 +98,7 @@ class TypedPropertiesTest {
     @ValueSource(booleans = {true, false})
     void readsTheMarkedGetterBesideAWriterOfTheSameName(boolean getterFirst) {
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.property("fx.DocRefs.Status", Use.STATE, "fx.Doc/fx.DocStatus/fx.DocTransition");
+        TypedProcessors.Resolving.property(STATUS, Use.STATE, TypedProcessors.DOCS);
         String getter = "    @GraphProperty public DocStatus status() { return status; }\n";
         String writer = "    public void status(DocStatus value) { status = value; }\n";
 
@@ -105,13 +111,13 @@ class TypedPropertiesTest {
 
         assertTrue(result.success(), result.describe());
         assertEquals("status(): fx.DocStatus / status(fx.DocStatus): void",
-                answer(result, "fx.DocRefs.Status", Use.STATE));
+                answer(result, STATUS, Use.STATE));
     }
 
     @Test
     void refusesAStateNoPublicMethodWrites() {
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.property("fx.DocRefs.Status", Use.STATE, "fx.Doc/fx.DocStatus/fx.DocTransition");
+        TypedProcessors.Resolving.property(STATUS, Use.STATE, TypedProcessors.DOCS);
 
         Compilation.Result result = resolve(entity("""
                 package fx;
@@ -131,7 +137,7 @@ class TypedPropertiesTest {
     @Test
     void refusesAPropertySymbolWhoseManifestNamesNoDeclaration() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
-        ManifestEdits.symbol(prepared, "fx.DocRefs.Id", (SymbolDescriptor symbol) -> new SymbolDescriptor(
+        ManifestEdits.symbol(prepared, new TypeName("fx.DocRefs.Id"), (SymbolDescriptor symbol) -> new SymbolDescriptor(
                 symbol.qualifiedName(), symbol.host(), symbol.member(), symbol.kinds(), symbol.candidates(),
                 Optional.empty(), symbol.origin()));
 
@@ -144,7 +150,7 @@ class TypedPropertiesTest {
     @Test
     void doesNotReplaceTheMarkedGetterWithAConventionalOne() {
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.property("fx.DocRefs.Status", Use.STATE, "fx.Doc/fx.DocStatus/fx.DocTransition");
+        TypedProcessors.Resolving.property(STATUS, Use.STATE, TypedProcessors.DOCS);
 
         Compilation.Result result = resolve(entity("""
                 package fx;
@@ -159,14 +165,14 @@ class TypedPropertiesTest {
 
         assertTrue(result.success(), result.describe());
         assertEquals("getStatus(): fx.DocStatus / setStatus(fx.DocStatus): void",
-                answer(result, "fx.DocRefs.Status", Use.STATE));
+                answer(result, STATUS, Use.STATE));
     }
 
     @Test
     void readsAnInheritedAccessorInTheContextOfTheEntityAndExportsItOnce() {
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.property("fx.DocRefs.Status", Use.STATE, "fx.Doc/fx.DocStatus/fx.DocTransition");
-        Map<String, String> sources = entity("""
+        TypedProcessors.Resolving.property(STATUS, Use.STATE, TypedProcessors.DOCS);
+        Map<TypeName, String> sources = entity("""
                 package fx;
                 import io.github.graphmaquina.annotation.GraphBindings;
                 @GraphBindings
@@ -176,7 +182,7 @@ class TypedPropertiesTest {
                     @Override public void setStatus(DocStatus value) { status = value; }
                 }
                 """);
-        sources.put("fx.Base", """
+        sources.put(FxTypes.BASE, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public abstract class Base<S extends Enum<S>> {
@@ -190,15 +196,15 @@ class TypedPropertiesTest {
 
         assertTrue(result.success(), result.describe());
         assertEquals("status(): fx.DocStatus / setStatus(fx.DocStatus): void",
-                answer(result, "fx.DocRefs.Status", Use.STATE));
-        assertEquals(1, occurrences(exported(prepared, "fx.DocRefs"), "class Status"),
-                exported(prepared, "fx.DocRefs"));
+                answer(result, STATUS, Use.STATE));
+        assertEquals(1, CompanionMembers.occurrences(exported(prepared, DOC_REFS), "class Status"),
+                exported(prepared, DOC_REFS));
     }
 
     @Test
     void prefersTheSetterPrefixAndAcceptsASupertypeParameterAndAFluentReturn() {
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.property("fx.DocRefs.Status", Use.STATE, "fx.Doc/fx.DocStatus/fx.DocTransition");
+        TypedProcessors.Resolving.property(STATUS, Use.STATE, TypedProcessors.DOCS);
 
         Compilation.Result result = resolve(entity("""
                 package fx;
@@ -213,13 +219,13 @@ class TypedPropertiesTest {
 
         assertTrue(result.success(), result.describe());
         assertEquals("status(): fx.DocStatus / setStatus(java.lang.Object): fx.Doc",
-                answer(result, "fx.DocRefs.Status", Use.STATE));
+                answer(result, STATUS, Use.STATE));
     }
 
     @Test
     void refusesAMarkedGetterItCouldNotCallInsteadOfSubstitutingAConventionalOne() {
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.property("fx.DocRefs.Status", Use.STATE, "fx.Doc/fx.DocStatus/fx.DocTransition");
+        TypedProcessors.Resolving.property(STATUS, Use.STATE, TypedProcessors.DOCS);
 
         Compilation.Result result = resolve(entity("""
                 package fx;
@@ -233,15 +239,14 @@ class TypedPropertiesTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG503.name()), result::describe);
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG503 + "]")
-                && error.contains("status")), result::describe);
+        assertEquals(1, result.countError(DiagnosticCode.SG503), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG503, "status"), result::describe);
     }
 
     @Test
     void refusesTwoIncomparableWritersOfTheSameAlternative() {
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.property("fx.DocRefs.Status", Use.STATE, "fx.Doc/fx.DocStatus/fx.DocTransition");
+        TypedProcessors.Resolving.property(STATUS, Use.STATE, TypedProcessors.DOCS);
 
         Compilation.Result result = resolve(entity("""
                 package fx;
@@ -256,14 +261,13 @@ class TypedPropertiesTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG503.name()), result::describe);
-        assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG503 + "]")
-                && error.contains("setStatus")), result::describe);
+        assertEquals(1, result.countError(DiagnosticCode.SG503), result::describe);
+        assertTrue(result.hasError(DiagnosticCode.SG503, "setStatus"), result::describe);
     }
 
     @Test
     void refusesAFieldAndAGetterOfTheSamePropertyMarkedTogether() {
-        Map<String, String> sources = entity("""
+        Map<TypeName, String> sources = entity("""
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Doc {
@@ -281,11 +285,9 @@ class TypedPropertiesTest {
     @Test
     void resolvesThePeersOfAnEntityAndTheOwnerOfAPeer() {
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.property("fx.DocRefs.Pages", Use.PEERS, "fx.Doc/fx.DocStatus/fx.DocTransition",
-                "fx.Page/fx.PageStatus/fx.PageTransition");
-        TypedProcessors.Resolving.property("fx.PageRefs.Doc", Use.OWNER, "fx.Doc/fx.DocStatus/fx.DocTransition",
-                "fx.Page/fx.PageStatus/fx.PageTransition");
-        Map<String, String> sources = entity("""
+        TypedProcessors.Resolving.property(DOC_PAGES, Use.PEERS, TypedProcessors.DOCS, TypedProcessors.PAGES);
+        TypedProcessors.Resolving.property(PAGE_DOC, Use.OWNER, TypedProcessors.DOCS, TypedProcessors.PAGES);
+        Map<TypeName, String> sources = entity("""
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 import java.util.ArrayList;
@@ -295,15 +297,9 @@ class TypedPropertiesTest {
                     public List<Page> pages() { return pages; }
                 }
                 """);
-        sources.put("fx.PageStatus", """
-                package fx;
-                public enum PageStatus { OPEN, DONE }
-                """);
-        sources.put("fx.PageTransition", """
-                package fx;
-                public enum PageTransition { FINISH }
-                """);
-        sources.put("fx.Page", """
+        sources.put(FxTypes.PAGE_STATUS, Fixtures.PAGE_STATUS);
+        sources.put(FxTypes.PAGE_TRANSITION, Fixtures.PAGE_TRANSITION);
+        sources.put(FxTypes.PAGE, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 import java.util.Optional;
@@ -316,56 +312,41 @@ class TypedPropertiesTest {
         Compilation.Result result = resolve(sources);
 
         assertTrue(result.success(), result.describe());
-        assertEquals("pages(): java.util.List<fx.Page>", answer(result, "fx.DocRefs.Pages", Use.PEERS));
-        assertEquals("doc(): java.util.Optional<fx.Doc>", answer(result, "fx.PageRefs.Doc", Use.OWNER));
+        assertEquals("pages(): java.util.List<fx.Page>", answer(result, DOC_PAGES, Use.PEERS));
+        assertEquals("doc(): java.util.Optional<fx.Doc>", answer(result, PAGE_DOC, Use.OWNER));
     }
 
     /** What the resolver answered, or an assertion failure carrying every diagnostic of the compilation. */
-    private static String answer(Compilation.Result result, String symbol, Use use) {
+    private static String answer(Compilation.Result result, TypeName symbol, Use use) {
         return TypedProcessors.Resolving.resolved(symbol, use)
                 .orElseThrow(() -> new AssertionError(result.describe()));
     }
 
-    private static Compilation.Result resolve(Map<String, String> sources) {
+    private static Compilation.Result resolve(Map<TypeName, String> sources) {
         return resolve(Compilation.prepare(sources));
     }
 
     /** Compiles a prepared fixture with the resolving processor instead of the real one. */
     private static Compilation.Result resolve(Compilation.Prepared prepared) {
-        return Compilation.compileWithoutLifecycle(prepared,
-                List.of("-processor", TypedProcessors.Resolving.class.getName()));
+        return Compilation.compileWithoutLifecycle(prepared, Compilation.processors(TypedProcessors.Resolving.class));
     }
 
     /** The state and transition enums every fixture needs, and the entity whose properties are under test. */
-    private static Map<String, String> entity(String doc) {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", """
-                package fx;
-                public enum DocStatus { DRAFT, PUBLISHED }
-                """);
-        sources.put("fx.DocTransition", """
-                package fx;
-                public enum DocTransition { PUBLISH }
-                """);
-        sources.put("fx.Doc", doc);
+    private static Map<TypeName, String> entity(String doc) {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(FxTypes.DOC_STATUS, Fixtures.TWO_DOC_STATES);
+        sources.put(FxTypes.DOC_TRANSITION, Fixtures.ONE_DOC_TRANSITION);
+        sources.put(FxTypes.DOC, doc);
         return sources;
     }
 
     /** One source the generator wrote before javac ran, read from the bootstrap output of the fixture. */
-    private static String exported(Compilation.Prepared prepared, String qualifiedName) {
+    private static String exported(Compilation.Prepared prepared, TypeName type) {
         try {
-            return Files.readString(prepared.request().sourcesOutput()
-                    .resolve(qualifiedName.replace('.', File.separatorChar) + ".java"), StandardCharsets.UTF_8);
+            return Files.readString(Compilation.sourceFile(prepared.request().sourcesOutput(), type),
+                    StandardCharsets.UTF_8);
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
-    }
-
-    private static int occurrences(String text, String token) {
-        int count = 0;
-        for (int at = text.indexOf(token); at >= 0; at = text.indexOf(token, at + token.length())) {
-            count++;
-        }
-        return count;
     }
 }

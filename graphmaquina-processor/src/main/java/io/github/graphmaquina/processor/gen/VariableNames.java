@@ -44,6 +44,19 @@ final class VariableNames {
         return unique(prefix, VariableName::new, taken::add);
     }
 
+    /** The same for the variable a companion declares as {@code role}. */
+    static VariableName unique(CompanionVariable role, Set<VariableName> taken) {
+        return unique(role.usualName(), taken);
+    }
+
+    /**
+     * The same for the variable that holds the definition of a machine bound as a sub-machine, named after
+     * {@code child}, what the file calls that machine by.
+     */
+    static VariableName definition(VariableName child, Set<VariableName> taken) {
+        return unique(child + "Graph", taken);
+    }
+
     /** The same for a variable that would take the name {@code wanted}. */
     static VariableName unique(VariableName wanted, Set<VariableName> taken) {
         return unique(wanted.value(), taken);

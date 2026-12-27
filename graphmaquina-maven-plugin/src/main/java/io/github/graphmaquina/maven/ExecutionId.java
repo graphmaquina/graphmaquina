@@ -10,6 +10,11 @@ import lombok.NonNull;
  */
 record ExecutionId(@NonNull String value) {
 
+    /** Names, in a message, the execution of {@code plugin} that has this id. */
+    String describeIn(Coordinates plugin) {
+        return "the " + value + " execution of " + plugin.artifact();
+    }
+
     @Override
     public String toString() {
         return value;

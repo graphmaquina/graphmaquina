@@ -1,5 +1,13 @@
 package consumer;
 
+import static io.github.graphmaquina.test.fixtures.CallbackNames.AUDIT_HOOK;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.FIRST_GUARD;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.GATE_GUARD;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.NOTIFY_HOOK;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.PUBLISH_ACTION;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.SECOND_GUARD;
+import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -7,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.GraphDefinition;
-import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionAction;
@@ -17,12 +24,12 @@ import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.AfterCommitException;
 import io.github.graphmaquina.error.StaleContextException;
 import io.github.graphmaquina.error.TransitionAbortedException;
-import io.github.graphmaquina.name.ActionName;
-import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.GraphAssertions;
+import io.github.graphmaquina.test.fixtures.EntityId;
+import io.github.graphmaquina.test.fixtures.Policy;
 import io.github.graphmaquina.test.fixtures.PublicationFixture;
 import io.github.graphmaquina.test.fixtures.PublicationFixture.PublicationFailures;
 import io.github.graphmaquina.test.fixtures.PublicationFixture.ServiceUnavailableException;
@@ -41,13 +48,9 @@ import io.github.graphmaquina.test.probe.GuardProbe;
 import io.github.graphmaquina.test.probe.HookProbe;
 import io.github.graphmaquina.test.probe.ProbeCalls;
 import io.github.graphmaquina.test.probe.TraceEvent;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -89,22 +92,22 @@ class ProbeTest {
     @Test
     void rejectedGuardPreventsLaterGuardAndActionCalls() {
         CallTrace trace = CallTrace.create();
-        GuardProbe<Entity, State, Id> first = GuardProbe.<Entity, State, Id>create("first", trace)
+        GuardProbe<Entity, State, Id> first = GuardProbe.<Entity, State, Id>create(FIRST_GUARD, trace)
                 .thenReturn(GuardResult.reject("no title"));
-        GuardProbe<Entity, State, Id> second = GuardProbe.<Entity, State, Id>create("second", trace)
+        GuardProbe<Entity, State, Id> second = GuardProbe.<Entity, State, Id>create(SECOND_GUARD, trace)
                 .otherwiseReturn(GuardResult.pass());
-        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create("prepare", trace)
+        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create(PREPARE_ACTION, trace)
                 .otherwiseReturn(ActionOutcome.ok());
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, "x").statePolicy(State.READY, "x")
-                .transition(Id.PREPARE, State.NEW, State.READY).action("prepare", action)
-                    .guard("first", first).guard("second", second).endTransition()
+                .statePolicy(State.NEW, Policy.UNREAD.text()).statePolicy(State.READY, Policy.UNREAD.text())
+                .transition(Id.PREPARE, State.NEW, State.READY).action(PREPARE_ACTION, action)
+                    .guard(FIRST_GUARD, first).guard(SECOND_GUARD, second).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
                 .build();
         try (MachineRegistry registry = TestDomain.registry(graph)) {
-            registry.of(TestDomain.KEY).execute(new Entity("e", State.NEW), Id.PREPARE);
+            registry.of(TestDomain.KEY).execute(entity(State.NEW), Id.PREPARE);
         }
         trace.assertNamesExactly(first.name());
         second.calls().assertCount(0);
@@ -114,14 +117,14 @@ class ProbeTest {
     @Test
     void guardsThenTheActionThenTheHookShareOneOrder() {
         CallTrace trace = CallTrace.create();
-        GuardProbe<Entity, State, Id> first = GuardProbe.<Entity, State, Id>create("first", trace)
+        GuardProbe<Entity, State, Id> first = GuardProbe.<Entity, State, Id>create(FIRST_GUARD, trace)
                 .otherwiseReturn(GuardResult.pass());
-        GuardProbe<Entity, State, Id> second = GuardProbe.<Entity, State, Id>create("second", trace)
+        GuardProbe<Entity, State, Id> second = GuardProbe.<Entity, State, Id>create(SECOND_GUARD, trace)
                 .otherwiseReturn(GuardResult.pass());
-        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create("prepare", trace)
+        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create(PREPARE_ACTION, trace)
                 .otherwiseReturn(ActionOutcome.ok());
-        HookProbe<Entity> hook = HookProbe.<Entity>create("audit", trace).otherwiseSucceed();
-        Entity entity = new Entity("e", State.NEW);
+        HookProbe<Entity> hook = HookProbe.<Entity>create(AUDIT_HOOK, trace).otherwiseSucceed();
+        Entity entity = entity(State.NEW);
         transition(graph(first, second, action, hook), entity);
         trace.assertNamesExactly(first.name(), second.name(), action.name(), hook.name());
         assertEquals(State.READY, entity.state());
@@ -132,12 +135,13 @@ class ProbeTest {
     @Test
     void theTraceRecordsEntryIntoACallbackAndNeitherSuccessNorCommit() {
         CallTrace trace = CallTrace.create();
-        GuardProbe<Entity, State, Id> first = GuardProbe.<Entity, State, Id>create("first", trace)
+        GuardProbe<Entity, State, Id> first = GuardProbe.<Entity, State, Id>create(FIRST_GUARD, trace)
                 .otherwiseReturn(GuardResult.pass());
-        IllegalStateException boom = new IllegalStateException("no stock");
-        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create("prepare", trace).thenThrow(boom);
-        HookProbe<Entity> hook = HookProbe.<Entity>create("audit", trace).otherwiseSucceed();
-        Entity entity = new Entity("e", State.NEW);
+        IllegalStateException boom = new IllegalStateException(Reason.NO_STOCK.text());
+        ActionProbe<Entity, State, Id> action =
+                ActionProbe.<Entity, State, Id>create(PREPARE_ACTION, trace).thenThrow(boom);
+        HookProbe<Entity> hook = HookProbe.<Entity>create(AUDIT_HOOK, trace).otherwiseSucceed();
+        Entity entity = entity(State.NEW);
         TransitionAbortedException aborted = assertThrows(TransitionAbortedException.class,
                 () -> transition(graph(first, PASS_SECOND, action, hook), entity));
         assertSame(boom, aborted.getCause());
@@ -148,21 +152,21 @@ class ProbeTest {
 
     @Test
     void anEarlierHookFailureCanLeaveALaterProbeEmptyAfterBothStatesCommit() {
-        Entity root = new Entity("root", State.NEW);
-        Entity child = new Entity("child", State.NEW);
+        Entity root = new Entity(EntityId.ROOT, State.NEW);
+        Entity child = new Entity(EntityId.CHILD, State.NEW);
         IllegalStateException boom = new IllegalStateException("first hook failed");
-        HookProbe<Entity> later = HookProbe.<Entity>create("hook", CallTrace.create()).otherwiseSucceed();
+        HookProbe<Entity> later = HookProbe.<Entity>create(new HookName("hook"), CallTrace.create()).otherwiseSucceed();
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, "x").statePolicy(State.READY, "x")
+                .statePolicy(State.NEW, Policy.UNREAD.text()).statePolicy(State.READY, Policy.UNREAD.text())
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
-                .transition(Id.PREPARE, State.NEW, State.READY).action("prepare", context -> {
+                .transition(Id.PREPARE, State.NEW, State.READY).action(PREPARE_ACTION, context -> {
                     if (context.entity() == root) {
                         context.cascade(TestDomain.KEY, child, Id.PREPARE);
                     }
                     return ActionOutcome.ok();
-                }).afterCommit("hook", entity -> {
+                }).afterCommit(later.name(), entity -> {
                     if (entity == root) {
                         throw boom;
                     }
@@ -185,13 +189,13 @@ class ProbeTest {
     @Test
     void queuedResponsesAreServedInTheOrderTheyWereScripted() {
         CallTrace trace = CallTrace.create();
-        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create("prepare", trace)
+        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create(PREPARE_ACTION, trace)
                 .thenReturn(ActionOutcome.ok())
-                .thenReturn(ActionOutcome.failed("no stock"));
-        HookProbe<Entity> hook = HookProbe.<Entity>create("audit", trace).otherwiseSucceed();
+                .thenReturn(ActionOutcome.failed(Reason.NO_STOCK.text()));
+        HookProbe<Entity> hook = HookProbe.<Entity>create(AUDIT_HOOK, trace).otherwiseSucceed();
         GraphDefinition<Entity, State, Id> graph = graph(PASS_FIRST, PASS_SECOND, action, hook);
-        Entity moved = new Entity("moved", State.NEW);
-        Entity failed = new Entity("failed", State.NEW);
+        Entity moved = new Entity(new EntityId("moved"), State.NEW);
+        Entity failed = new Entity(new EntityId("failed"), State.NEW);
         try (MachineRegistry registry = TestDomain.registry(graph)) {
             registry.of(TestDomain.KEY).execute(moved, Id.PREPARE);
             registry.of(TestDomain.KEY).execute(failed, Id.PREPARE);
@@ -207,12 +211,12 @@ class ProbeTest {
     @Test
     void theDefaultAnswersEveryCallTheQueueNoLongerCovers() {
         CallTrace trace = CallTrace.create();
-        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create("prepare", trace)
+        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create(PREPARE_ACTION, trace)
                 .thenReturn(ActionOutcome.failed("first try"))
                 .otherwiseReturn(ActionOutcome.ok());
         GraphDefinition<Entity, State, Id> graph = graph(PASS_FIRST, PASS_SECOND, action, NO_HOOK);
-        List<Entity> entities = List.of(new Entity("a", State.NEW), new Entity("b", State.NEW),
-                new Entity("c", State.NEW));
+        List<Entity> entities = List.of(new Entity(EntityId.ELEMENT, State.NEW),
+                new Entity(EntityId.OTHER_ELEMENT, State.NEW), new Entity(new EntityId("c"), State.NEW));
         try (MachineRegistry registry = TestDomain.registry(graph)) {
             for (Entity entity : entities) {
                 registry.of(TestDomain.KEY).execute(entity, Id.PREPARE);
@@ -225,12 +229,12 @@ class ProbeTest {
 
     @Test
     void aCallWithNoScriptedResponseNamesTheProbeAndTheOrdinal() {
-        HookProbe<Entity> hook = HookProbe.<Entity>create("audit", CallTrace.create()).thenSucceed();
-        Entity entity = new Entity("e", State.READY);
+        HookProbe<Entity> hook = HookProbe.<Entity>create(AUDIT_HOOK, CallTrace.create()).thenSucceed();
+        Entity entity = entity(State.READY);
         hook.accept(entity);
         GraphAssertionError error = assertThrows(GraphAssertionError.class, () -> hook.accept(entity));
-        assertEquals("probe audit", error.context().value());
-        assertEquals("scripted response for call 2", error.property().label());
+        assertEquals(Context.probe(AUDIT_HOOK).text(), error.context().value());
+        assertEquals(Property.scriptedResponse(2).text(), error.property().label());
         assertEquals("a scripted response or a default", error.expected());
         assertEquals("no response left", error.actual());
         hook.calls().assertCount(2);
@@ -239,34 +243,35 @@ class ProbeTest {
     @Test
     void anUnscriptedActionFailsTheTestRatherThanTheMachine() {
         CallTrace trace = CallTrace.create();
-        ActionProbe<Entity, State, Id> action = ActionProbe.create("prepare", trace);
-        Entity entity = new Entity("e", State.NEW);
+        ActionProbe<Entity, State, Id> action = ActionProbe.create(PREPARE_ACTION, trace);
+        Entity entity = entity(State.NEW);
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> transition(graph(PASS_FIRST, PASS_SECOND, action, NO_HOOK), entity));
-        assertEquals("probe prepare", error.context().value());
-        assertEquals("scripted response for call 1", error.property().label());
+        assertEquals(Context.probe(PREPARE_ACTION).text(), error.context().value());
+        assertEquals(Property.scriptedResponse(1).text(), error.property().label());
         assertEquals(State.NEW, entity.state());
         trace.assertNamesExactly(action.name());
     }
 
     @Test
     void aThrownResponseIsThrownByIdentity() {
-        IllegalStateException boom = new IllegalStateException("audit is down");
-        HookProbe<Entity> hook = HookProbe.<Entity>create("audit", CallTrace.create()).thenThrow(boom);
+        IllegalStateException boom = new IllegalStateException(Reason.AUDIT_DOWN.text());
+        HookProbe<Entity> hook = HookProbe.<Entity>create(AUDIT_HOOK, CallTrace.create()).thenThrow(boom);
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
-                () -> hook.accept(new Entity("e", State.READY)));
+                () -> hook.accept(entity(State.READY)));
         assertSame(boom, thrown);
     }
 
     @Test
     void aGuardThatThrowsAbortsWithTheVeryExceptionItWasGiven() {
         CallTrace trace = CallTrace.create();
-        IllegalStateException boom = new IllegalStateException("cannot decide");
-        GuardProbe<Entity, State, Id> first = GuardProbe.<Entity, State, Id>create("first", trace).thenThrow(boom);
-        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create("prepare", trace)
+        IllegalStateException boom = new IllegalStateException(Reason.CANNOT_DECIDE.text());
+        GuardProbe<Entity, State, Id> first =
+                GuardProbe.<Entity, State, Id>create(FIRST_GUARD, trace).thenThrow(boom);
+        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create(PREPARE_ACTION, trace)
                 .otherwiseReturn(ActionOutcome.ok());
         TransitionAbortedException aborted = assertThrows(TransitionAbortedException.class,
-                () -> transition(graph(first, PASS_SECOND, action, NO_HOOK), new Entity("e", State.NEW)));
+                () -> transition(graph(first, PASS_SECOND, action, NO_HOOK), entity(State.NEW)));
         assertSame(boom, aborted.getCause());
         action.calls().assertCount(0);
         trace.assertNamesExactly(first.name());
@@ -274,12 +279,12 @@ class ProbeTest {
 
     @Test
     void theSideEffectRunsForAThrowingResponseButNotForAMissingOne() {
-        IllegalStateException boom = new IllegalStateException("audit is down");
+        IllegalStateException boom = new IllegalStateException(Reason.AUDIT_DOWN.text());
         List<Entity> seen = new ArrayList<>();
-        HookProbe<Entity> hook = HookProbe.<Entity>create("audit", CallTrace.create())
+        HookProbe<Entity> hook = HookProbe.<Entity>create(AUDIT_HOOK, CallTrace.create())
                 .thenThrow(boom).onCall(seen::add);
-        Entity first = new Entity("first", State.READY);
-        Entity second = new Entity("second", State.READY);
+        Entity first = new Entity(EntityId.FIRST, State.READY);
+        Entity second = new Entity(EntityId.SECOND, State.READY);
         assertSame(boom, assertThrows(IllegalStateException.class, () -> hook.accept(first)));
         assertThrows(GraphAssertionError.class, () -> hook.accept(second));
         assertEquals(List.of(first), seen);
@@ -289,46 +294,48 @@ class ProbeTest {
     @Test
     void anActionSideEffectRunsForEveryAnsweredCallIncludingAThrowingOne() {
         CallTrace trace = CallTrace.create();
-        IllegalStateException boom = new IllegalStateException("no stock");
-        List<String> seen = new ArrayList<>();
-        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create("prepare", trace)
+        IllegalStateException boom = new IllegalStateException(Reason.NO_STOCK.text());
+        List<Map.Entry<Entity, State>> seen = new ArrayList<>();
+        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create(PREPARE_ACTION, trace)
                 .thenReturn(ActionOutcome.ok())
                 .thenThrow(boom)
-                .onCall(context -> seen.add(context.entity().id() + ":" + context.to()));
+                .onCall(context -> seen.add(Map.entry(context.entity(), context.to())));
         GraphDefinition<Entity, State, Id> graph = graph(PASS_FIRST, PASS_SECOND, action, NO_HOOK);
-        Entity applied = new Entity("applied", State.NEW);
+        Entity applied = new Entity(new EntityId("applied"), State.NEW);
         transition(graph, applied);
         assertEquals(State.READY, applied.state());
+        Entity threw = new Entity(EntityId.THREW, State.NEW);
         TransitionAbortedException aborted = assertThrows(TransitionAbortedException.class,
-                () -> transition(graph, new Entity("threw", State.NEW)));
+                () -> transition(graph, threw));
         assertSame(boom, aborted.getCause());
         assertThrows(GraphAssertionError.class,
-                () -> transition(graph, new Entity("unscripted", State.NEW)));
-        assertEquals(List.of("applied:READY", "threw:READY"), seen);
+                () -> transition(graph, new Entity(EntityId.UNSCRIPTED, State.NEW)));
+        assertEquals(List.of(Map.entry(applied, State.READY), Map.entry(threw, State.READY)), seen);
         action.calls().assertCount(3);
     }
 
     @Test
     void aGuardSideEffectRunsForEveryAnsweredCallIncludingAThrowingOne() {
         CallTrace trace = CallTrace.create();
-        IllegalStateException boom = new IllegalStateException("cannot decide");
-        List<String> seen = new ArrayList<>();
-        GuardProbe<Entity, State, Id> first = GuardProbe.<Entity, State, Id>create("first", trace)
+        IllegalStateException boom = new IllegalStateException(Reason.CANNOT_DECIDE.text());
+        List<Map.Entry<Entity, State>> seen = new ArrayList<>();
+        GuardProbe<Entity, State, Id> first = GuardProbe.<Entity, State, Id>create(FIRST_GUARD, trace)
                 .thenReturn(GuardResult.pass())
                 .thenThrow(boom)
-                .onCall(context -> seen.add(context.entity().id() + ":" + context.from()));
-        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create("prepare", trace)
+                .onCall(context -> seen.add(Map.entry(context.entity(), context.from())));
+        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create(PREPARE_ACTION, trace)
                 .otherwiseReturn(ActionOutcome.ok());
         GraphDefinition<Entity, State, Id> graph = graph(first, PASS_SECOND, action, NO_HOOK);
-        Entity passed = new Entity("passed", State.NEW);
+        Entity passed = new Entity(new EntityId("passed"), State.NEW);
         transition(graph, passed);
         assertEquals(State.READY, passed.state());
+        Entity threw = new Entity(EntityId.THREW, State.NEW);
         TransitionAbortedException aborted = assertThrows(TransitionAbortedException.class,
-                () -> transition(graph, new Entity("threw", State.NEW)));
+                () -> transition(graph, threw));
         assertSame(boom, aborted.getCause());
         assertThrows(GraphAssertionError.class,
-                () -> transition(graph, new Entity("unscripted", State.NEW)));
-        assertEquals(List.of("passed:NEW", "threw:NEW"), seen);
+                () -> transition(graph, new Entity(EntityId.UNSCRIPTED, State.NEW)));
+        assertEquals(List.of(Map.entry(passed, State.NEW), Map.entry(threw, State.NEW)), seen);
         first.calls().assertCount(3);
         action.calls().assertCount(1);
     }
@@ -339,10 +346,10 @@ class ProbeTest {
     void anActionCallKeepsTheValuesReadOnEntryAndNotTheLiveContext() {
         CallTrace trace = CallTrace.create();
         AtomicReference<TransitionContext<Entity, State, Id>> captured = new AtomicReference<>();
-        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create("prepare", trace)
+        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create(PREPARE_ACTION, trace)
                 .otherwiseReturn(ActionOutcome.ok())
                 .onCall(captured::set);
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         transition(graph(PASS_FIRST, PASS_SECOND, action, NO_HOOK), entity);
         ActionCall<Entity, State, Id> call = action.calls().single();
         assertSame(entity, call.entity());
@@ -357,11 +364,11 @@ class ProbeTest {
     @Test
     void aGuardCallKeepsTheEntityAndTheEdgeItWasAskedAbout() {
         CallTrace trace = CallTrace.create();
-        GuardProbe<Entity, State, Id> first = GuardProbe.<Entity, State, Id>create("first", trace)
+        GuardProbe<Entity, State, Id> first = GuardProbe.<Entity, State, Id>create(FIRST_GUARD, trace)
                 .otherwiseReturn(GuardResult.pass());
-        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create("prepare", trace)
+        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create(PREPARE_ACTION, trace)
                 .otherwiseReturn(ActionOutcome.ok());
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         transition(graph(first, PASS_SECOND, action, NO_HOOK), entity);
         GuardCall<Entity, State, Id> call = first.calls().single();
         assertSame(entity, call.entity());
@@ -373,16 +380,16 @@ class ProbeTest {
     @Test
     void theTraceCarriesTheSameCallTheProbeRecorded() {
         CallTrace trace = CallTrace.create();
-        GuardProbe<Entity, State, Id> first = GuardProbe.<Entity, State, Id>create("first", trace)
+        GuardProbe<Entity, State, Id> first = GuardProbe.<Entity, State, Id>create(FIRST_GUARD, trace)
                 .otherwiseReturn(GuardResult.pass());
-        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create("prepare", trace)
+        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create(PREPARE_ACTION, trace)
                 .otherwiseReturn(ActionOutcome.ok());
-        HookProbe<Entity> hook = HookProbe.<Entity>create("audit", trace).otherwiseSucceed();
-        Entity entity = new Entity("e", State.NEW);
+        HookProbe<Entity> hook = HookProbe.<Entity>create(AUDIT_HOOK, trace).otherwiseSucceed();
+        Entity entity = entity(State.NEW);
         transition(graph(first, PASS_SECOND, action, hook), entity);
         List<TraceEvent> events = trace.events();
         assertEquals(List.of(0L, 1L, 2L), events.stream().map(TraceEvent::sequence).toList());
-        assertEquals(List.of(new GuardName("first"), new ActionName("prepare"), new HookName("audit")),
+        assertEquals(List.of(FIRST_GUARD, PREPARE_ACTION, AUDIT_HOOK),
                 events.stream().map(TraceEvent::name).toList());
         assertSame(first.calls().single(), events.get(0).call());
         assertSame(action.calls().single(), events.get(1).call());
@@ -394,9 +401,9 @@ class ProbeTest {
     @Test
     void snapshotsAreImmutableCopiesTakenWhenTheyWereAsked() {
         CallTrace trace = CallTrace.create();
-        HookProbe<Entity> hook = HookProbe.<Entity>create("audit", trace).otherwiseSucceed();
-        Entity first = new Entity("first", State.READY);
-        Entity second = new Entity("second", State.READY);
+        HookProbe<Entity> hook = HookProbe.<Entity>create(AUDIT_HOOK, trace).otherwiseSucceed();
+        Entity first = new Entity(EntityId.FIRST, State.READY);
+        Entity second = new Entity(EntityId.SECOND, State.READY);
         hook.accept(first);
         List<Entity> calls = hook.calls().snapshot();
         List<TraceEvent> events = trace.events();
@@ -411,12 +418,12 @@ class ProbeTest {
 
     @Test
     void assertCountReportsTheCountItSaw() {
-        HookProbe<Entity> hook = HookProbe.<Entity>create("audit", CallTrace.create()).otherwiseSucceed();
-        hook.accept(new Entity("e", State.READY));
+        HookProbe<Entity> hook = HookProbe.<Entity>create(AUDIT_HOOK, CallTrace.create()).otherwiseSucceed();
+        hook.accept(entity(State.READY));
         GraphAssertionError error =
                 assertThrows(GraphAssertionError.class, () -> hook.calls().assertCount(3));
-        assertEquals("probe audit calls", error.context().value());
-        assertEquals("count", error.property().label());
+        assertEquals(Context.probe(AUDIT_HOOK).then(Part.CALLS).text(), error.context().value());
+        assertEquals(Property.COUNT.text(), error.property().label());
         assertEquals(Integer.valueOf(3), error.expected());
         assertEquals(Integer.valueOf(1), error.actual());
         hook.calls().assertCount(1);
@@ -424,16 +431,16 @@ class ProbeTest {
 
     @Test
     void singleReturnsTheOnlyCallAndReportsEveryOtherCount() {
-        HookProbe<Entity> hook = HookProbe.<Entity>create("audit", CallTrace.create()).otherwiseSucceed();
+        HookProbe<Entity> hook = HookProbe.<Entity>create(AUDIT_HOOK, CallTrace.create()).otherwiseSucceed();
         GraphAssertionError empty = assertThrows(GraphAssertionError.class, () -> hook.calls().single());
-        assertEquals("probe audit calls", empty.context().value());
-        assertEquals("count", empty.property().label());
+        assertEquals(Context.probe(AUDIT_HOOK).then(Part.CALLS).text(), empty.context().value());
+        assertEquals(Property.COUNT.text(), empty.property().label());
         assertEquals(Integer.valueOf(1), empty.expected());
         assertEquals(Integer.valueOf(0), empty.actual());
-        Entity first = new Entity("first", State.READY);
+        Entity first = new Entity(EntityId.FIRST, State.READY);
         hook.accept(first);
         assertSame(first, hook.calls().single());
-        hook.accept(new Entity("second", State.READY));
+        hook.accept(new Entity(EntityId.SECOND, State.READY));
         GraphAssertionError many = assertThrows(GraphAssertionError.class, () -> hook.calls().single());
         assertEquals(Integer.valueOf(2), many.actual());
     }
@@ -441,17 +448,17 @@ class ProbeTest {
     @Test
     void assertNamesExactlyReportsTheNamesItSaw() {
         CallTrace trace = CallTrace.create();
-        HookProbe<Entity> audit = HookProbe.<Entity>create("audit", trace).otherwiseSucceed();
-        HookProbe<Entity> notify = HookProbe.<Entity>create("notify", trace).otherwiseSucceed();
-        Entity entity = new Entity("e", State.READY);
+        HookProbe<Entity> audit = HookProbe.<Entity>create(AUDIT_HOOK, trace).otherwiseSucceed();
+        HookProbe<Entity> notify = HookProbe.<Entity>create(NOTIFY_HOOK, trace).otherwiseSucceed();
+        Entity entity = entity(State.READY);
         audit.accept(entity);
         notify.accept(entity);
         audit.accept(entity);
         assertSame(trace, trace.assertNamesExactly(audit.name(), notify.name(), audit.name()));
         GraphAssertionError order = assertThrows(GraphAssertionError.class,
                 () -> trace.assertNamesExactly(notify.name(), audit.name(), audit.name()));
-        assertEquals("call trace", order.context().value());
-        assertEquals("names", order.property().label());
+        assertEquals(Context.CALL_TRACE.text(), order.context().value());
+        assertEquals(Property.NAMES.text(), order.property().label());
         assertEquals(List.of(notify.name(), audit.name(), audit.name()), order.expected());
         assertEquals(List.of(audit.name(), notify.name(), audit.name()), order.actual());
         GraphAssertionError multiplicity = assertThrows(GraphAssertionError.class,
@@ -462,29 +469,27 @@ class ProbeTest {
     // --- fixture configuration errors -----------------------------------------------------------------
 
     @Test
-    void aProbeRejectsAMissingOrBlankName() {
+    void aProbeRejectsAMissingNameOrTrace() {
         CallTrace trace = CallTrace.create();
         assertThrows(NullPointerException.class, () -> ActionProbe.<Entity, State, Id>create(null, trace));
-        assertThrows(NullPointerException.class, () -> GuardProbe.<Entity, State, Id>create("first", null));
-        assertThrows(NullPointerException.class, () -> HookProbe.<Entity>create("audit", null));
-        assertThrows(IllegalArgumentException.class, () -> ActionProbe.<Entity, State, Id>create(" ", trace));
-        assertThrows(IllegalArgumentException.class, () -> GuardProbe.<Entity, State, Id>create("", trace));
-        assertThrows(IllegalArgumentException.class, () -> HookProbe.<Entity>create(" ", trace));
+        assertThrows(NullPointerException.class, () -> GuardProbe.<Entity, State, Id>create(FIRST_GUARD, null));
+        assertThrows(NullPointerException.class, () -> HookProbe.<Entity>create(AUDIT_HOOK, null));
+        assertThrows(NullPointerException.class, () -> HookProbe.<Entity>create(null, trace));
     }
 
     @Test
     void aProbeRejectsANullResponseOrSideEffect() {
         CallTrace trace = CallTrace.create();
-        ActionProbe<Entity, State, Id> action = ActionProbe.create("prepare", trace);
+        ActionProbe<Entity, State, Id> action = ActionProbe.create(PREPARE_ACTION, trace);
         assertThrows(NullPointerException.class, () -> action.thenReturn(null));
         assertThrows(NullPointerException.class, () -> action.thenThrow(null));
         assertThrows(NullPointerException.class, () -> action.otherwiseReturn(null));
         assertThrows(NullPointerException.class, () -> action.onCall(null));
-        GuardProbe<Entity, State, Id> guard = GuardProbe.create("first", trace);
+        GuardProbe<Entity, State, Id> guard = GuardProbe.create(FIRST_GUARD, trace);
         assertThrows(NullPointerException.class, () -> guard.thenReturn(null));
         assertThrows(NullPointerException.class, () -> guard.otherwiseReturn(null));
         assertThrows(NullPointerException.class, () -> guard.onCall(null));
-        HookProbe<Entity> hook = HookProbe.create("audit", trace);
+        HookProbe<Entity> hook = HookProbe.create(AUDIT_HOOK, trace);
         assertThrows(NullPointerException.class, () -> hook.thenThrow(null));
         assertThrows(NullPointerException.class, () -> hook.onCall(null));
     }
@@ -495,11 +500,11 @@ class ProbeTest {
     void concurrentCallsEachWithdrawTheirOwnResponse() throws Exception {
         int total = 2_000;
         CallTrace trace = CallTrace.create();
-        HookProbe<Entity> hook = HookProbe.create("audit", trace);
+        HookProbe<Entity> hook = HookProbe.create(AUDIT_HOOK, trace);
         for (int i = 0; i < total; i++) {
             hook.thenSucceed();
         }
-        Entity entity = new Entity("e", State.READY);
+        Entity entity = entity(State.READY);
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(16);
         try {
@@ -521,7 +526,7 @@ class ProbeTest {
         hook.calls().assertCount(total);
         assertEquals((long) total, trace.events().stream().map(TraceEvent::sequence).distinct().count());
         GraphAssertionError error = assertThrows(GraphAssertionError.class, () -> hook.accept(entity));
-        assertEquals("scripted response for call " + (total + 1), error.property().label());
+        assertEquals(Property.scriptedResponse(total + 1).text(), error.property().label());
     }
 
     /**
@@ -534,7 +539,7 @@ class ProbeTest {
     @Test
     void concurrentHookCallsAreServedTheResponseOfTheirOwnPosition() throws Exception {
         CallTrace trace = CallTrace.create();
-        HookProbe<Entity> hook = HookProbe.create("audit", trace);
+        HookProbe<Entity> hook = HookProbe.create(AUDIT_HOOK, trace);
         for (int ordinal = 1; ordinal <= PAIRED_CALLS; ordinal++) {
             hook.thenThrow(new IllegalStateException(RESPONSE + ordinal));
         }
@@ -549,12 +554,12 @@ class ProbeTest {
     @Test
     void concurrentGuardCallsAreServedTheVerdictOfTheirOwnPosition() throws Exception {
         CallTrace trace = CallTrace.create();
-        GuardProbe<Entity, State, Id> guard = GuardProbe.create("gate", trace);
+        GuardProbe<Entity, State, Id> guard = GuardProbe.create(GATE_GUARD, trace);
         for (int ordinal = 1; ordinal <= PAIRED_CALLS; ordinal++) {
             guard.thenReturn(GuardResult.reject(RESPONSE + ordinal));
         }
         Map<Entity, Integer> served = serveConcurrently((Entity entity) -> {
-            GuardResult.Reject verdict = (GuardResult.Reject) guard.test(guardContext(entity));
+            GuardResult.Reject verdict = (GuardResult.Reject) guard.test(new EntryContext(entity));
             return ordinalOf(verdict.reason());
         });
         assertEveryCallWasServedItsOwnPosition(guard.calls(), trace, GuardCall::entity, served);
@@ -563,12 +568,12 @@ class ProbeTest {
     @Test
     void concurrentActionCallsAreServedTheOutcomeOfTheirOwnPosition() throws Exception {
         CallTrace trace = CallTrace.create();
-        ActionProbe<Entity, State, Id> action = ActionProbe.create("prepare", trace);
+        ActionProbe<Entity, State, Id> action = ActionProbe.create(PREPARE_ACTION, trace);
         for (int ordinal = 1; ordinal <= PAIRED_CALLS; ordinal++) {
             action.thenReturn(ActionOutcome.failed(RESPONSE + ordinal));
         }
         Map<Entity, Integer> served = serveConcurrently((Entity entity) -> {
-            ActionOutcome.Failed outcome = (ActionOutcome.Failed) action.process(actionContext(entity));
+            ActionOutcome.Failed outcome = (ActionOutcome.Failed) action.process(new EntryContext(entity));
             return ordinalOf(outcome.reason());
         });
         assertEveryCallWasServedItsOwnPosition(action.calls(), trace, ActionCall::entity, served);
@@ -584,13 +589,14 @@ class ProbeTest {
     @Test
     void aScriptedFailureKeepsItsKindAndAScriptedExceptionItsIdentity() {
         CallTrace trace = CallTrace.create();
-        ServiceUnavailableException down = new ServiceUnavailableException("provider down");
+        ServiceUnavailableException down = new ServiceUnavailableException(Reason.PROVIDER_DOWN.text());
         ActionProbe<Ticket, TicketState, TicketChange> publish =
-                ActionProbe.<Ticket, TicketState, TicketChange>create("publish", trace)
-                        .thenReturn(ActionOutcome.failed(PublicationFailures.Rejected.class, "content rejected"))
+                ActionProbe.<Ticket, TicketState, TicketChange>create(PUBLISH_ACTION, trace)
+                        .thenReturn(ActionOutcome.failed(PublicationFailures.Rejected.class,
+                                Reason.CONTENT_REJECTED.text()))
                         .thenThrow(down);
-        Ticket rejected = new Ticket("rejected");
-        Ticket unavailable = new Ticket("unavailable");
+        Ticket rejected = new Ticket(new EntityId("rejected"));
+        Ticket unavailable = new Ticket(new EntityId("unavailable"));
         try (MachineRegistry registry = PublicationFixture.registry(PublicationFixture.graph(publish))) {
             StateMachine<Ticket, TicketState, TicketChange> machine = registry.of(PublicationFixture.KEY);
             GraphAssertions.assertThat(machine.execute(rejected, TicketChange.PUBLISH))
@@ -598,7 +604,7 @@ class ProbeTest {
                     .hasFailureKind(PublicationFailures.Rejected.class)
                     .hasFailureTransition(TicketChange.RECORD_REJECTION)
                     .movedTo(TicketState.REJECTED_BY_PROVIDER)
-                    .hasReason("content rejected")
+                    .hasReason(Reason.CONTENT_REJECTED.text())
                     .hasNoCause();
             GraphAssertions.assertThat(machine.execute(unavailable, TicketChange.PUBLISH))
                     .isFailed()
@@ -625,11 +631,11 @@ class ProbeTest {
         try {
             List<Future<?>> workers = new ArrayList<>();
             for (int worker = 0; worker < WORKERS; worker++) {
-                int id = worker;
+                int first = worker * CALLS_PER_WORKER;
                 workers.add(pool.submit(() -> {
                     start.await();
                     for (int index = 0; index < CALLS_PER_WORKER; index++) {
-                        Entity entity = new Entity(id + "/" + index, State.NEW);
+                        Entity entity = new Entity(EntityId.numbered(first + index), State.NEW);
                         served.put(entity, call.applyAsInt(entity));
                     }
                     return null;
@@ -681,30 +687,6 @@ class ProbeTest {
                         "trace entries of this probe that are not at the position of their call"));
     }
 
-    /** A context that answers what a probe reads on entry and refuses everything else. */
-    private static InvocationHandler contextOf(Entity entity) {
-        Map<String, Object> answers = Map.of("entity", entity, "from", State.NEW, "transition", Id.PREPARE,
-                "to", State.READY, "depth", 0, "input", Optional.empty());
-        return (Object proxy, Method method, Object[] arguments) -> {
-            if (!answers.containsKey(method.getName())) {
-                throw new UnsupportedOperationException(method.getName());
-            }
-            return answers.get(method.getName());
-        };
-    }
-
-    @SuppressWarnings("unchecked")
-    private static GuardContext<Entity, State, Id> guardContext(Entity entity) {
-        return (GuardContext<Entity, State, Id>) Proxy.newProxyInstance(ProbeTest.class.getClassLoader(),
-                new Class<?>[] {GuardContext.class}, contextOf(entity));
-    }
-
-    @SuppressWarnings("unchecked")
-    private static TransitionContext<Entity, State, Id> actionContext(Entity entity) {
-        return (TransitionContext<Entity, State, Id>) Proxy.newProxyInstance(ProbeTest.class.getClassLoader(),
-                new Class<?>[] {TransitionContext.class}, contextOf(entity));
-    }
-
     /**
      * NEW moves to READY through the action {@code prepare}, guarded by {@code first} and {@code second} and
      * followed by the hook {@code audit}; a failed outcome routes to FAILED, so the probe can script one
@@ -715,10 +697,10 @@ class ProbeTest {
             Consumer<? super Entity> hook) {
         return StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, "x").statePolicy(State.READY, "x")
-                .transition(Id.PREPARE, State.NEW, State.READY).action("prepare", action)
-                    .guard("first", first).guard("second", second)
-                    .onFailure(Id.RECOVER).afterCommit("audit", hook).endTransition()
+                .statePolicy(State.NEW, Policy.UNREAD.text()).statePolicy(State.READY, Policy.UNREAD.text())
+                .transition(Id.PREPARE, State.NEW, State.READY).action(PREPARE_ACTION, action)
+                    .guard(FIRST_GUARD, first).guard(SECOND_GUARD, second)
+                    .onFailure(Id.RECOVER).afterCommit(AUDIT_HOOK, hook).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
                 .build();

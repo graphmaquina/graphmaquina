@@ -6,7 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.CodegenException;
-import io.github.graphmaquina.codegen.GenerationRequest;
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.FxSources;
+import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.name.CompilationId;
@@ -14,6 +17,7 @@ import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
+import io.github.graphmaquina.codegen.source.SourceFiles.JavacCode;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -40,32 +44,23 @@ class RecoveryVocabularyTest {
     @TempDir
     Path directory;
 
-    private static final Map<String, String> ORIGINALS = originals();
+    private static final Map<TypeName, String> ORIGINALS = originals();
 
-    private static Map<String, String> originals() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", """
+    private static Map<TypeName, String> originals() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Fx.DOC_STATUS, """
             package fx;
             /** State enum used by the generated vocabulary fixture. */ \
             public enum DocStatus { DRAFT, REVIEW, PUBLISHED, RETRY_PENDING, REJECTED, ARCHIVED }
             """);
-        sources.put("fx.DocTransition", """
+        sources.put(Fx.DOC_TRANSITION, """
             package fx;
             /** Transition enum used by the generated vocabulary fixture. */ \
             public enum DocTransition { SUBMIT, PUBLISH, RETRY_LATER, REJECT, ARCHIVE }
             """);
-        sources.put("fx.Doc", """
-            package fx;
-            /** Entity type used by the generated vocabulary fixture. */ public class Doc { }
-            """);
-        sources.put("fx.Docs", """
-            package fx;
-            import io.github.graphmaquina.annotation.GenerateGraphApi;
-            import io.github.graphmaquina.api.Machine;
-            /** The Docs machine, whose vocabulary the tests generate. */ @GenerateGraphApi
-            public interface Docs extends Machine<Doc, DocStatus, DocTransition> {}
-            """);
-        sources.put("fx.DocActions", """
+        sources.put(Fx.DOC, FxSources.DOCUMENTED_DOC);
+        sources.put(Fx.DOCS, FxSources.DOCUMENTED_DOCS);
+        sources.put(Fx.DOC_ACTIONS, """
             package fx;
             import io.github.graphmaquina.annotation.GraphAction;
             /** Holds publish, the action of the PUBLISH edge, which declares the recovery rules. */
@@ -74,7 +69,7 @@ class RecoveryVocabularyTest {
                 public Doc publish(Doc doc) { return doc; }
             }
             """);
-        sources.put("fx.PublicationFailures", """
+        sources.put(new TypeName("fx.PublicationFailures"), """
             package fx;
             import io.github.graphmaquina.api.FailureKind;
             /** Failure-kind fixtures used by typed recovery declarations. */ public final class PublicationFailures {
@@ -93,7 +88,7 @@ class RecoveryVocabularyTest {
      * An edge without recoveries on the type, and an edge on a method that declares three of them: one with a single
      * throwable type, one with two and one with none.
      */
-    private static final Map<String, String> USAGE = Map.of("use.RecoveryUsage", """
+    private static final Map<TypeName, String> USAGE = Map.of(new TypeName("use.RecoveryUsage"), """
         package use;
         /** Transitions with no recovery and with several recovery declarations. */ @fx.DocsGraph.Transition(
                 id = fx.DocTransition.SUBMIT,
@@ -126,6 +121,8 @@ class RecoveryVocabularyTest {
         }
         """);
 
+    private static final TypeName WRONG_RECOVERY = new TypeName("use.WrongRecovery");
+
     /** The edge of {@link #USAGE}'s method with a single recovery, whose {@code kind} and {@code transition} vary. */
     private static final String SINGLE_RECOVERY = """
         package use;
@@ -143,7 +140,7 @@ class RecoveryVocabularyTest {
 
     @Test
     void emitsRecoveryAsANestedAnnotationThatOnlyATransitionHolds() {
-        String vocabulary = content(emitted(), "fx.DocsGraph");
+        String vocabulary = content(emitted(), Fx.DOCS_GRAPH);
 
         assertEquals(List.of(
                 "@io.github.graphmaquina.annotation.internal.GeneratedVocabulary(machine = fx.Docs.class,"
@@ -160,28 +157,22 @@ class RecoveryVocabularyTest {
                 "/** {@return whether the rule continues the chain of automatic attempts after it takes its"
                         + " transition; false by default} */",
                 "boolean continueChain() default false;",
-                "}"), declaration(vocabulary, "Recovery"));
-        List<String> transition = declaration(vocabulary, "Transition");
+                "}"), AnnotationHeader.declaration(vocabulary, Fx.RECOVERY));
+        List<String> transition = AnnotationHeader.declaration(vocabulary, Fx.TRANSITION);
         assertTrue(transition.contains("DocsGraph.Recovery[] recoveries() default {};"), transition::toString);
     }
 
     /** The inventory names the annotations in the order the vocabulary declares them: Recovery after Transitions. */
     @Test
     void listsRecoveryInTheInventoryWhereTheVocabularyDeclaresIt() {
-        GenerationModel model = inspect("sources", ORIGINALS);
-        List<String> declared = content(ApiEmitter.emit(model, new CompilationId("sources")), "fx.DocsGraph").lines()
-                .map(String::strip).filter((String line) -> line.startsWith("public @interface "))
-                .map((String line) -> "fx.DocsGraph." + line.substring("public @interface ".length(),
-                line.indexOf(" {"))).toList();
+        GenerationModel model = inspect(Requests.SOURCES, ORIGINALS);
+        List<TypeName> declared =
+                AnnotationHeader.declaredBy(unit(ApiEmitter.emit(model, Requests.SOURCES), Fx.DOCS_GRAPH));
 
-        assertEquals(List.of(new TypeName("fx.DocsGraph.Definition"), new TypeName("fx.DocsGraph.StatePolicy"),
-                new TypeName("fx.DocsGraph.StatePolicies"), new TypeName("fx.DocsGraph.Transition"),
-                new TypeName("fx.DocsGraph.Transitions"), new TypeName("fx.DocsGraph.Recovery"),
-                new TypeName("fx.DocsGraph.Reject"), new TypeName("fx.DocsGraph.Rejects"),
-                new TypeName("fx.DocsGraph.Check"), new TypeName("fx.DocsGraph.Choice"),
-                new TypeName("fx.DocsGraph.AutomaticOrder"), new TypeName("fx.DocsGraph.AutomaticOrders")),
+        assertEquals(List.of(Fx.DEFINITION, Fx.STATE_POLICY, Fx.STATE_POLICIES, Fx.TRANSITION, Fx.TRANSITIONS,
+                Fx.RECOVERY, Fx.REJECT, Fx.REJECTS, Fx.CHECK, Fx.CHOICE, Fx.AUTOMATIC_ORDER, Fx.AUTOMATIC_ORDERS),
                 ApiEmitter.annotationTypes(model));
-        assertEquals(ApiEmitter.annotationTypes(model).stream().map(TypeName::value).toList(), declared);
+        assertEquals(ApiEmitter.annotationTypes(model), declared);
     }
 
     @Test
@@ -195,7 +186,7 @@ class RecoveryVocabularyTest {
     /** The {@code Definition} declares when the machine takes its automatic edges, after a commit unless it says. */
     @Test
     void definitionDeclaresAutomaticChain() {
-        List<String> definition = declaration(content(emitted(), "fx.DocsGraph"), "Definition");
+        List<String> definition = AnnotationHeader.declaration(content(emitted(), Fx.DOCS_GRAPH), Fx.DEFINITION);
 
         assertTrue(definition.contains("io.github.graphmaquina.api.AutomaticChain automaticChain() default "
                 + "io.github.graphmaquina.api.AutomaticChain.AFTER_COMMIT;"), definition::toString);
@@ -210,9 +201,9 @@ class RecoveryVocabularyTest {
      */
     @Test
     void emitsTheAutomaticElementsAndTheRepeatableAutomaticOrder() {
-        String vocabulary = content(emitted(), "fx.DocsGraph");
+        String vocabulary = content(emitted(), Fx.DOCS_GRAPH);
 
-        List<String> transition = declaration(vocabulary, "Transition");
+        List<String> transition = AnnotationHeader.declaration(vocabulary, Fx.TRANSITION);
         assertTrue(transition.contains("boolean automatic() default false;"), transition::toString);
         assertTrue(transition.contains("boolean onFailureContinues() default false;"), transition::toString);
         assertEquals(List.of(
@@ -226,14 +217,15 @@ class RecoveryVocabularyTest {
                 "fx.DocStatus from();",
                 "/** {@return the identifiers of those edges, in the order the chain tries them} */",
                 "fx.DocTransition[] transitions();",
-                "}"), declaration(vocabulary, "AutomaticOrder"));
-        assertTrue(declaration(vocabulary, "AutomaticOrders").contains("DocsGraph.AutomaticOrder[] value();"));
+                "}"), AnnotationHeader.declaration(vocabulary, Fx.AUTOMATIC_ORDER));
+        assertTrue(AnnotationHeader.declaration(vocabulary, Fx.AUTOMATIC_ORDERS)
+                .contains("DocsGraph.AutomaticOrder[] value();"));
     }
 
     /** Automatic edges, a continuing route of each kind and two orders compile, the orders through the container. */
     @Test
     void compilesAutomaticEdgesContinuingRoutesAndRepeatedOrders() {
-        SourceFiles.Compilation compilation = compile(emitted(), Map.of("use.AutomaticUsage", """
+        SourceFiles.Compilation compilation = compile(emitted(), Map.of(new TypeName("use.AutomaticUsage"), """
             package use;
             /** Automatic edges and two orders written on a type. */
             @fx.DocsGraph.AutomaticOrder(from = fx.DocStatus.DRAFT,
@@ -266,14 +258,14 @@ class RecoveryVocabularyTest {
     @Test
     void refusesAKindThatIsNotAFailureKindAsAJavacTypeError() {
         SourceFiles.Compilation compilation = compile(emitted(), Map.of(
-                "use.NotAKind",
+                new TypeName("use.NotAKind"),
                 "package use; /** Candidate kind missing FailureKind for a type-error fixture. */ "
                         + "public record NotAKind() { }",
-                "use.WrongRecovery", SINGLE_RECOVERY.formatted("use.NotAKind.class",
+                WRONG_RECOVERY, SINGLE_RECOVERY.formatted("use.NotAKind.class",
                         "fx.DocTransition.RETRY_LATER")));
 
         assertFalse(compilation.success(), () -> String.valueOf(compilation.messages()));
-        assertEquals(List.of("compiler.err.prob.found.req"), compilation.codes(),
+        assertEquals(List.of(JavacCode.INCOMPATIBLE_TYPES), compilation.codes(),
                 () -> String.valueOf(compilation.messages()));
     }
 
@@ -281,11 +273,11 @@ class RecoveryVocabularyTest {
     @Test
     void refusesATransitionConstantOfAnotherEnumAsAJavacTypeError() {
         SourceFiles.Compilation compilation = compile(emitted(), Map.of(
-                "use.WrongRecovery", SINGLE_RECOVERY.formatted("fx.PublicationFailures.Unavailable.class",
+                WRONG_RECOVERY, SINGLE_RECOVERY.formatted("fx.PublicationFailures.Unavailable.class",
                         "fx.DocStatus.RETRY_PENDING")));
 
         assertFalse(compilation.success(), () -> String.valueOf(compilation.messages()));
-        assertEquals(List.of("compiler.err.prob.found.req"), compilation.codes(),
+        assertEquals(List.of(JavacCode.INCOMPATIBLE_TYPES), compilation.codes(),
                 () -> String.valueOf(compilation.messages()));
     }
 
@@ -296,28 +288,18 @@ class RecoveryVocabularyTest {
      */
     @Test
     void refusesANameWhoseFirstSegmentTheNestedRecoveryTakesOver() {
-        GenerationModel unnamed = inspect("unnamed", Map.of(
-                "Doc", "/** Entity fixture for the unnamed-package collision case. */ public class Doc {}",
-                "Phase",
-                "/** State enum used by the unnamed-package collision fixture. */ public enum Phase { OPEN, CLOSED }",
-                "Recovery",
-                "/** Transition enum deliberately named Recovery for the " + DiagnosticCode.SG603 + " fixture. */ "
-                        + "public enum Recovery { CLOSE }",
-                "Tickets", """
-                    import io.github.graphmaquina.annotation.GenerateGraphApi;
-                    import io.github.graphmaquina.api.Machine;
-                    /** Machine fixture using a deliberately conflicting Recovery transition enum. */ @GenerateGraphApi
-                    public interface Tickets extends Machine<Doc, Phase, Recovery> {}
-                    """));
+        GenerationModel unnamed =
+                inspect(NameCollision.COMPILATION, NameCollision.ofTickets(Fx.RECOVERY.simpleName()));
         CodegenException transition = assertThrows(CodegenException.class,
-                () -> ApiEmitter.emit(unnamed, new CompilationId("unnamed")));
+                () -> ApiEmitter.emit(unnamed, NameCollision.COMPILATION));
         assertEquals(DiagnosticCode.SG603, transition.code());
         assertEquals("the vocabulary TicketsGraph cannot name the transition type Recovery of Tickets: inside it,"
                 + " Recovery means its own nested type TicketsGraph.Recovery", transition.getMessage());
         assertEquals(new SourcePath("unnamed/Tickets.java"), transition.location().orElseThrow().path());
 
-        GenerationModel packaged = inspect("packaged", Map.of(
-                "Recovery.Doc",
+        CompilationId inPackage = new CompilationId("packaged");
+        GenerationModel packaged = inspect(inPackage, Map.of(
+                new TypeName("Recovery.Doc"),
                     "package Recovery; /** Entity with nested enums for the package-segment collision fixture. */ "
                             + "public class Doc { /** State enum nested in Recovery.Doc for the " + DiagnosticCode.SG603
                             + " fixture. */ "
@@ -325,7 +307,7 @@ class RecoveryVocabularyTest {
                             + "/** Transition enum nested in Recovery.Doc for the " + DiagnosticCode.SG603
                             + " fixture. */ "
                             + "public enum Step { GO } }",
-                "fx.Docs", """
+                Fx.DOCS, """
                     package fx;
                     import Recovery.Doc;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -334,7 +316,7 @@ class RecoveryVocabularyTest {
                     public interface Docs extends Machine<Doc, Doc.Status, Doc.Step> {}
                     """.formatted(DiagnosticCode.SG603)));
         CodegenException state =
-                assertThrows(CodegenException.class, () -> ApiEmitter.emit(packaged, new CompilationId("packaged")));
+                assertThrows(CodegenException.class, () -> ApiEmitter.emit(packaged, inPackage));
         assertEquals(DiagnosticCode.SG603, state.code());
         assertEquals("the vocabulary DocsGraph cannot name the state type Recovery.Doc.Status of fx.Docs: inside it,"
                 + " Recovery means its own nested type DocsGraph.Recovery", state.getMessage());
@@ -343,30 +325,28 @@ class RecoveryVocabularyTest {
 
     /** The units emitted for {@link #ORIGINALS}. */
     private List<GeneratedSource> emitted() {
-        return ApiEmitter.emit(inspect("sources", ORIGINALS), new CompilationId("sources"));
+        return ApiEmitter.emit(inspect(Requests.SOURCES, ORIGINALS), Requests.SOURCES);
     }
 
-    /** Writes {@code originals} under the source root {@code root} of the test directory and inspects them. */
-    private GenerationModel inspect(String root, Map<String, String> originals) {
-        Path sources = directory.resolve(root);
+    /** Writes {@code originals} under a source root named after {@code compilation} and inspects them. */
+    private GenerationModel inspect(CompilationId compilation, Map<TypeName, String> originals) {
+        Path sources = directory.resolve(compilation.value());
         SourceFiles.write(sources, originals);
-        return Bootstrap.inspect(new GenerationRequest(directory, List.of(sources), SourceFiles.classpath(),
-                directory.resolve("generated"), directory.resolve("processor-generated"),
-                directory.resolve("classes"), directory.resolve("work"), new CompilationId(root)));
+        return Bootstrap.inspect(Requests.of(directory, sources, compilation));
     }
 
     /** Compiles {@link #ORIGINALS}, {@code usage} and {@code emitted} together under the strict options. */
-    private SourceFiles.Compilation compile(List<GeneratedSource> emitted, Map<String, String> usage) {
-        List<Path> files = new ArrayList<>(SourceFiles.write(directory.resolve("sources"), ORIGINALS));
-        files.addAll(SourceFiles.write(directory.resolve("usage"), usage));
-        files.addAll(write(directory.resolve("generated"), emitted));
-        return SourceFiles.compileStrict(files, directory.resolve("classes"));
+    private SourceFiles.Compilation compile(List<GeneratedSource> emitted, Map<TypeName, String> usage) {
+        List<Path> files = new ArrayList<>(SourceFiles.write(Folder.SOURCES.in(directory), ORIGINALS));
+        files.addAll(SourceFiles.write(Folder.USAGE.in(directory), usage));
+        files.addAll(write(Folder.GENERATED.in(directory), emitted));
+        return SourceFiles.compileStrict(files, Folder.CLASSES.in(directory));
     }
 
     private static List<Path> write(Path root, List<GeneratedSource> emitted) {
         List<Path> written = new ArrayList<>();
         for (GeneratedSource source : emitted) {
-            Path file = root.resolve(source.qualifiedName().value().replace('.', '/') + ".java");
+            Path file = SourceFiles.source(root, source.qualifiedName());
             try {
                 Files.createDirectories(file.getParent());
                 Files.writeString(file, source.content(), StandardCharsets.UTF_8);
@@ -378,22 +358,12 @@ class RecoveryVocabularyTest {
         return written;
     }
 
-    private static String content(List<GeneratedSource> emitted, String qualifiedName) {
-        return emitted.stream()
-                .filter((GeneratedSource source) -> source.qualifiedName().equals(new TypeName(qualifiedName)))
-                .findFirst().orElseThrow().content();
+    private static GeneratedSource unit(List<GeneratedSource> emitted, TypeName type) {
+        return emitted.stream().filter((GeneratedSource source) -> source.qualifiedName().equals(type)).findFirst()
+                .orElseThrow();
     }
 
-    /**
-     * The stripped lines of the nested annotation {@code name} in {@code source}, from the first line after its
-     * documentation comment, which carries its metadata, to its closing brace.
-     */
-    private static List<String> declaration(String source, String name) {
-        List<String> lines = source.lines().map(String::strip).toList();
-        int header = lines.indexOf("public @interface " + name + " {");
-        assertTrue(header > 0, () -> name + " is not declared in:\n" + source);
-        int start = lines.subList(0, header).lastIndexOf("*/") + 1;
-        int end = header + lines.subList(header, lines.size()).indexOf("}");
-        return lines.subList(start, end + 1);
+    private static String content(List<GeneratedSource> emitted, TypeName type) {
+        return unit(emitted, type).content();
     }
 }

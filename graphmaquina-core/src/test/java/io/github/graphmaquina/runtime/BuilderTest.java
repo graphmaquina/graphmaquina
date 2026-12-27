@@ -1,7 +1,9 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
+import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -37,10 +39,7 @@ class BuilderTest {
     enum RivalTransition { GO }
 
     private static GraphDefinition<Doc, DocStatus, DocTransition> docs() {
-        return StateGraph.define(DOCS)
-                .initial(DocStatus.DRAFT).terminal(DocStatus.ARCHIVED)
-                .statePolicy(DocStatus.DRAFT, "x").statePolicy(DocStatus.REVIEW, "x")
-                .statePolicy(DocStatus.PUBLISHED, "x")
+        return docStates()
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).endTransition()
                 .transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED).endTransition()
                 .transition(DocTransition.ARCHIVE, DocStatus.PUBLISHED, DocStatus.ARCHIVED).endTransition()
@@ -101,8 +100,8 @@ class BuilderTest {
                 MachineKey.of(Doc.class, DocStatus.class, RivalTransition.class);
         GraphDefinition<Doc, DocStatus, RivalTransition> other = StateGraph.define(rival)
                 .initial(DocStatus.DRAFT).terminal(DocStatus.ARCHIVED)
-                .statePolicy(DocStatus.DRAFT, "x").statePolicy(DocStatus.REVIEW, "x")
-                .statePolicy(DocStatus.PUBLISHED, "x")
+                .statePolicy(DocStatus.DRAFT, WHY).statePolicy(DocStatus.REVIEW, WHY)
+                .statePolicy(DocStatus.PUBLISHED, WHY)
                 .transition(RivalTransition.GO, DocStatus.DRAFT, DocStatus.REVIEW).endTransition()
                 .transition(RivalTransition.GO, DocStatus.REVIEW, DocStatus.PUBLISHED).endTransition()
                 .transition(RivalTransition.GO, DocStatus.PUBLISHED, DocStatus.ARCHIVED).endTransition()

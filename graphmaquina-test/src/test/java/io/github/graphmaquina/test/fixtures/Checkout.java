@@ -1,5 +1,7 @@
 package io.github.graphmaquina.test.fixtures;
 
+import static io.github.graphmaquina.test.fixtures.CallbackNames.AUDIT_HOOK;
+
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.dsl.StateGraph;
@@ -36,11 +38,11 @@ public final class Checkout {
     @Getter
     public static final class Payment {
 
-        private final String id;
+        private final EntityId id;
         private PaymentState state;
         private Optional<Order> order = Optional.empty();
 
-        public Payment(String id, PaymentState state) {
+        public Payment(EntityId id, PaymentState state) {
             this.id = id;
             this.state = state;
         }
@@ -55,11 +57,11 @@ public final class Checkout {
     @Getter
     public static final class Order {
 
-        private final String id;
+        private final EntityId id;
         private final Payment payment;
         private OrderState state = OrderState.CART;
 
-        public Order(String id, Payment payment) {
+        public Order(EntityId id, Payment payment) {
             this.id = id;
             this.payment = payment;
             payment.order = Optional.of(this);
@@ -93,7 +95,7 @@ public final class Checkout {
             .statePolicy(OrderState.CART, "check the cart out first")
             .statePolicy(OrderState.PAYING, "the payment decides")
             .transition(OrderChange.CHECKOUT, OrderState.CART, OrderState.PAYING)
-                .afterCommit("audit", (Order order) -> audit.accept(order)).endTransition()
+                .afterCommit(AUDIT_HOOK, (Order order) -> audit.accept(order)).endTransition()
             .transition(OrderChange.PAY, OrderState.PAYING, OrderState.PAID).endTransition()
             .transition(OrderChange.REFUSE, OrderState.PAYING, OrderState.REFUSED).endTransition()
             .transition(OrderChange.ABANDON, OrderState.CART, OrderState.ABANDONED).endTransition()

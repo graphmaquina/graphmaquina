@@ -14,6 +14,12 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.Callable;
 
+import static io.github.graphmaquina.maven.PatternSamples.ANT_DRAFTS;
+import static io.github.graphmaquina.maven.PatternSamples.IN_CVS;
+import static io.github.graphmaquina.maven.PatternSamples.NARROW_EXCLUDES;
+import static io.github.graphmaquina.maven.PatternSamples.NOTES;
+import static io.github.graphmaquina.maven.PatternSamples.ROOT_SOURCE;
+import static io.github.graphmaquina.maven.PatternSamples.WIDE_INCLUDES;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -38,10 +44,28 @@ class SourcePatternsReferenceTest {
     /** The file separators of the platforms the scanner of the compiler runs on. */
     private static final char[] SEPARATORS = {'/', '\\'};
 
+    /** Two directories, the second inside the first, that the patterns and the paths compared both name. */
+    private static final String FIXTURES = "fx";
+    private static final String DRAFTS = "drafts";
+
+    /** A name with a space in it. */
+    private static final String SPACED = "a b";
+
+    /** A directory inside {@link #DRAFTS}, and the first one of the path of the generated sources. */
+    private static final String DEEPER = "deeper";
+    private static final String IO = "io";
+
+    /** Two directories a default exclude names. */
+    private static final String GIT = ".git";
+    private static final String CVS = "CVS";
+
+    /** A name with a backslash in it. */
+    private static final String BACKSLASHED = "x\\y";
+
     /** The names generated patterns are made of, wildcards, default excludes and an empty name among them. */
-    private static final List<String> PATTERN_NAMES = List.of("fx", "drafts", "deeper", "io", "*", "?", "**",
-            "*.java", "Draft?.java", "D*t.java", "*a*", "a b", "*~", ".#*", "._*", ".git", "CVS", "?.java", "??.java",
-            "a?b.java", "x\\y", "");
+    private static final List<String> PATTERN_NAMES = List.of(FIXTURES, DRAFTS, DEEPER, IO, "*", "?", "**",
+            "*.java", "Draft?.java", "D*t.java", "*a*", SPACED, "*~", ".#*", "._*", GIT, CVS, "?.java", "??.java",
+            "a?b.java", BACKSLASHED, "");
 
     /** What separates two names of a generated pattern: a separator of either kind, alone or doubled. */
     private static final List<String> PATTERN_SEPARATORS = List.of("/", "\\", "//", "\\\\");
@@ -57,39 +81,29 @@ class SourcePatternsReferenceTest {
      * group, and pieces that compile only after others or never, such as a {@code ?} or a backslash at the start or
      * end, or an unclosed group.
      */
-    private static final List<String> REGEX_PIECES = List.of("fx", "drafts", ".*", "[^/]*", "\\.java", "/", "\\\\",
-            "\\/", "Draft", "(fx|other)", "a b", "[^\\\\]*", ".", "?", "\\", "(", "Root\\.java", "[a-z]+");
+    private static final List<String> REGEX_PIECES = List.of(FIXTURES, DRAFTS, ".*", "[^/]*", "\\.java", "/", "\\\\",
+            "\\/", "Draft", "(fx|other)", SPACED, "[^\\\\]*", ".", "?", "\\", "(", "Root\\.java", "[a-z]+");
 
     /**
      * Patterns written out rather than generated: empty, blank and lone separators, spellings too short to be read
      * as one, unterminated or wrongly cased, an expression that does not compile, and spellings inside spellings.
      */
-    private static final List<String> WRITTEN_PATTERNS = List.of("", " ", "/", "\\", "**", "**/", "*", "%ant[*]",
-            "%ant[]", "%ant[ab]", "%ant[fx/drafts/]", "%ant[**]", "%regex[/]", "%regex[\\]", "%regex[a/", "%regex[]",
-            "%regex[ab]", "%regex[", "%ant[", "%regex[.*]x", "%REGEX[.*]", "%regex[a(b]", " %regex[.*] ",
-            "%ant[%regex[.*]]", "%regex[%ant[**]]", "%regex[\\\\\\]", "%regex[fx\\\\\\\\drafts.*]");
-
-    /** Includes that let the scanner reach many sources, which half of the generated includes are drawn from. */
-    private static final List<String> WIDE_INCLUDES = List.of("**/*.java", "**", "fx/**", "/fx/**", "\\fx\\**",
-            "*/*", "/*", "%regex[.*]", "%regex[fx/.*]", "io/*/graphmaquina/**", "fx/drafts/", "/**/*.java", "io/**",
-            "%ant[fx/**]");
-
-    /** Excludes that leave out some of those sources, which half of the generated excludes are drawn from. */
-    private static final List<String> NARROW_EXCLUDES = List.of("fx/drafts", "fx/drafts/**", "/fx/drafts/**",
-            "io/github", "%regex[.*Draft.*]", "%regex[fx/drafts]", "%regex[fx\\\\drafts]", "\\fx\\drafts\\", "/io",
-            "**/deeper", "**/*.java");
+    private static final List<String> WRITTEN_PATTERNS = PatternSamples.with(PatternSamples.PLAIN_SPELLINGS,
+            "", " ", "/", "\\", "**", "**/", "*", "%ant[]", "%ant[ab]", ANT_DRAFTS, "%regex[]",
+            "%regex[ab]", PlexusScanner.REGEX_HANDLER_PREFIX, PlexusScanner.ANT_HANDLER_PREFIX, "%regex[.*]x",
+            "%REGEX[.*]", PatternSamples.UNCLOSED_REGEX, " %regex[.*] ", "%ant[%regex[.*]]", "%regex[%ant[**]]",
+            "%regex[\\\\\\]", "%regex[fx\\\\\\\\drafts.*]");
 
     /** The names generated paths are made of: an empty name, and names a default exclude or a wildcard meets. */
-    private static final List<String> PATH_NAMES = List.of("fx", "drafts", "deeper", "other", "io", "github",
-            "Root.java", "Orders.java", "Draft.java", "Draft1.java", "Dt.java", "a b", "a\\b", "x\\y", "._Junk.java",
-            ".git", "CVS", "old~", "-darcs-backup1.java", "#x#", ".#lock.java", "😀.java", "a\nb.java",
+    private static final List<String> PATH_NAMES = List.of(FIXTURES, DRAFTS, DEEPER, "other", IO, "github",
+            ROOT_SOURCE.value(), "Orders.java", "Draft.java", "Draft1.java", "Dt.java", SPACED, "a\\b", BACKSLASHED,
+            "._Junk.java", GIT, CVS, "old~", "-darcs-backup1.java", "#x#", ".#lock.java", "😀.java", "a\nb.java",
             "%x%", ".gitignore", "a.java", "ab.java", "a b.java", "");
 
     /** The files of the tree the walk is compared over, named as any file system can name them. */
-    private static final List<String> TREE = List.of("Root.java", "x.java", "fx/Orders.java", "fx/Draft1.java",
-            "fx/notes.txt", "fx/drafts/Draft.java", "fx/drafts/deeper/Deep.java", "drafts/fx/Inverse.java",
-            "other/Other.java", "io/Io.java", "io/github/graphmaquina/generated/bootstrap/G.java", "fx/._Junk.java",
-            "fx/.git/Junk.java", "fx/CVS/Junk.java", "old~/Old.java", "a b/Space.java", "Drafts/D.java");
+    private static final List<String> TREE = PatternSamples.with(PatternSamples.TREE, "x.java", "fx/Draft1.java",
+            NOTES.value(), "drafts/fx/Inverse.java", "io/github/graphmaquina/generated/bootstrap/G.java",
+            IN_CVS.value(), "old~/Old.java", "Drafts/D.java");
 
     /** Every pattern compared: the written ones, then plain, {@code %ant[...]} and {@code %regex[...]} ones. */
     private static final List<String> PATTERNS = patterns();
@@ -114,7 +128,7 @@ class SourcePatternsReferenceTest {
         for (char separator : SEPARATORS) {
             for (String pattern : PATTERNS) {
                 for (String path : PATHS) {
-                    compare("separator " + separator + ", pattern " + pattern + ", path " + path,
+                    compare(under(separator) + "pattern " + pattern + ", path " + path,
                             () -> ReferenceSourcePatterns.matches(pattern, path, separator),
                             () -> SourcePatterns.matches(new SourcePattern(pattern), new SourcePath(path),
                                     separator));
@@ -153,13 +167,14 @@ class SourcePatternsReferenceTest {
             Files.createDirectories(source.getParent());
             Files.writeString(source, "", StandardCharsets.UTF_8);
         }
+        Path absent = root.resolve("no");
         for (char separator : SEPARATORS) {
             for (Selection selection : selections(SEED + 3, 150)) {
-                String input = "separator " + separator + ", " + selection;
+                String input = under(separator) + selection;
                 compare(input + ", select", () -> selection.reference(separator).select(root),
                         () -> selection.production(separator).select(root));
-                compare(input + ", select absent", () -> selection.reference(separator).select(root.resolve("no")),
-                        () -> selection.production(separator).select(root.resolve("no")));
+                compare(input + ", select absent", () -> selection.reference(separator).select(absent),
+                        () -> selection.production(separator).select(absent));
             }
         }
 
@@ -167,9 +182,14 @@ class SourcePatternsReferenceTest {
         assertTrue(seen.size() > 10, "the selections differ among themselves: " + seen);
     }
 
+    /** How the input of a comparison made for {@code separator} starts. */
+    private static String under(char separator) {
+        return "separator " + separator + ", ";
+    }
+
     /** Compares what one selection answers for every path, and whether it narrows the sources. */
     private void compareSelection(Selection selection, char separator) {
-        String patterns = "separator " + separator + ", " + selection;
+        String patterns = under(separator) + selection;
         compare(patterns + ", narrow", () -> selection.reference(separator).narrow(),
                 () -> selection.production(separator).narrow());
         for (String path : PATHS) {
@@ -218,8 +238,8 @@ class SourcePatternsReferenceTest {
         for (int count = 0; count < 150; count++) {
             String padding = pick(random, PADDING);
             patterns.add(padding + antPattern(random) + pick(random, PADDING));
-            patterns.add(padding + "%ant[" + antPattern(random) + "]");
-            patterns.add("%regex[" + expression(random) + "]" + padding);
+            patterns.add(padding + PlexusScanner.ANT_HANDLER_PREFIX + antPattern(random) + "]");
+            patterns.add(PlexusScanner.REGEX_HANDLER_PREFIX + expression(random) + "]" + padding);
         }
         return List.copyOf(patterns);
     }

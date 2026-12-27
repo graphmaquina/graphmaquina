@@ -1,5 +1,7 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -8,6 +10,13 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.BROKEN_TO_STRING;
+import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
+import static io.github.graphmaquina.fixtures.SharedTexts.UNREACHED;
+import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
+import static io.github.graphmaquina.runtime.Role.FIRST;
+import static io.github.graphmaquina.runtime.Role.ROOT;
+import static io.github.graphmaquina.runtime.Role.SECOND;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -16,7 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.AmbiguousIdentityException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.Doc;
@@ -47,24 +55,24 @@ class EntityRefTextTest {
     }
 
     private static EntityRef refOf(Supplier<String> text) {
-        return new EntityRef(DOCS, new Id(text), new Doc("1", DRAFT));
+        return new EntityRef(DOCS, new Id(text), new Doc(1, DRAFT));
     }
 
     @Test
     void anIdWhoseToStringThrowsPrintsAMarkerAfterTheMachineKey() {
         EntityRef ref = refOf(() -> {
-            throw new IllegalStateException("unprintable");
+            throw new IllegalStateException(UNPRINTABLE);
         });
-        assertEquals("Doc/DocStatus#<toString threw java.lang.IllegalStateException>", ref.toString());
+        assertEquals("Doc/DocStatus#" + toStringThrew(IllegalStateException.class), ref.toString());
     }
 
     @Test
     void anIdWhoseToStringThrowsACheckedExceptionPrintsAMarkerToo() {
         EntityRef ref = refOf(() -> {
-            EntityRefTextTest.<RuntimeException>sneaky(new IOException("unprintable"));
-            return "never";
+            EntityRefTextTest.<RuntimeException>sneaky(new IOException(UNPRINTABLE));
+            return UNREACHED;
         });
-        assertEquals("Doc/DocStatus#<toString threw java.io.IOException>", ref.toString());
+        assertEquals("Doc/DocStatus#" + toStringThrew(IOException.class), ref.toString());
     }
 
     @Test
@@ -74,7 +82,7 @@ class EntityRefTextTest {
 
     @Test
     void anErrorFromTheIdsToStringPropagates() {
-        AssertionError fatal = new AssertionError("broken toString");
+        AssertionError fatal = new AssertionError(BROKEN_TO_STRING);
         EntityRef ref = refOf(() -> {
             throw fatal;
         });
@@ -83,17 +91,15 @@ class EntityRefTextTest {
 
     @Test
     void anAmbiguousIdentityThatCannotBePrintedStillReachesTheAbortAsItsCause() {
-        Doc root = new Doc("root", DRAFT);
-        Doc first = new Doc("first", REVIEW);
-        Doc second = new Doc("second", REVIEW);
+        Doc root = ROOT.doc(DRAFT);
+        Doc first = FIRST.doc(REVIEW);
+        Doc second = SECOND.doc(REVIEW);
         Id shared = new Id(() -> {
-            throw new IllegalStateException("unprintable");
+            throw new IllegalStateException(UNPRINTABLE);
         });
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ctx.cascade(DOCS, first, PUBLISH);
                         ctx.cascade(DOCS, second, PUBLISH);
                         return ActionOutcome.ok();

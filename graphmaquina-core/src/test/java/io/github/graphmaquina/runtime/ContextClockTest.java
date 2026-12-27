@@ -1,5 +1,8 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocParts.CASCADES_ACTION;
+import static io.github.graphmaquina.fixtures.DocReasons.OTHER_DOC_HELD;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -23,12 +26,12 @@ import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.GraphBuilder;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.TickingClock;
+import io.github.graphmaquina.name.GuardName;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
@@ -45,6 +48,8 @@ import org.junit.jupiter.api.Test;
  */
 class ContextClockTest {
 
+    private static final GuardName STAMP_GUARD = new GuardName("stamp");
+
     private final List<Instant> seen = new ArrayList<>();
 
     private GuardResult stamp(GuardContext<Doc, DocStatus, DocTransition> ctx) {
@@ -55,10 +60,7 @@ class ContextClockTest {
     /** DRAFT submits and discards, REVIEW publishes, PUBLISHED archives; {@code edges} adds the edges under test. */
     private static GraphDefinition<Doc, DocStatus, DocTransition> graph(
             UnaryOperator<GraphBuilder<Doc, DocStatus, DocTransition>> edges) {
-        return edges.apply(StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        return edges.apply(docStates()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition())
                 .build();
     }
@@ -70,13 +72,13 @@ class ContextClockTest {
                 .build().of(DOCS);
     }
 
-    /** SUBMIT stamped by its guard and its action, the action of doc 1 cascading SUBMIT to {@code peer}. */
+    /** SUBMIT stamped by its guard and its action, the action of any other doc cascading SUBMIT to {@code peer}. */
     private GraphDefinition<Doc, DocStatus, DocTransition> cascading(Doc peer) {
         return graph((GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
-                .transition(SUBMIT, DRAFT, REVIEW).guard("stamp", this::stamp)
-                .action("act", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .transition(SUBMIT, DRAFT, REVIEW).guard(STAMP_GUARD, this::stamp)
+                .action(CASCADES_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     seen.add(ctx.now());
-                    if ("1".equals(ctx.entity().id())) {
+                    if (ctx.entity() != peer) {
                         ctx.cascade(DOCS, peer, SUBMIT);
                     }
                     return ActionOutcome.ok();
@@ -89,10 +91,10 @@ class ContextClockTest {
     @Test
     void guardsActionsAndCascadesOfOneCallSeeOneInstant() {
         TickingClock clock = new TickingClock();
-        Doc peer = new Doc("2", DRAFT);
+        Doc peer = new Doc(2, DRAFT);
 
         Outcome<Doc, DocStatus, DocTransition> outcome =
-                machine(cascading(peer), clock).execute(new Doc("1", DRAFT), SUBMIT);
+                machine(cascading(peer), clock).execute(new Doc(1, DRAFT), SUBMIT);
 
         assertEquals(OutcomeStatus.APPLIED, outcome.status());
         assertEquals(List.of(TickingClock.at(1), TickingClock.at(1), TickingClock.at(1), TickingClock.at(1)), seen);
@@ -109,18 +111,18 @@ class ContextClockTest {
                         .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                         .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()), clock);
 
-        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc("1", DRAFT), SUBMIT).status());
-        assertTrue(machine.eligibility(new Doc("1", REVIEW), PUBLISH).isEligible());
+        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc(1, DRAFT), SUBMIT).status());
+        assertTrue(machine.eligibility(new Doc(1, REVIEW), PUBLISH).isEligible());
         assertEquals(0, clock.reads());
     }
 
     @Test
     void aCheckReadsItsOwnInstant() {
         TickingClock clock = new TickingClock();
-        StateMachine<Doc, DocStatus, DocTransition> machine = machine(cascading(new Doc("2", DRAFT)), clock);
+        StateMachine<Doc, DocStatus, DocTransition> machine = machine(cascading(new Doc(2, DRAFT)), clock);
 
-        assertTrue(machine.eligibility(new Doc("3", DRAFT), SUBMIT).isEligible());
-        assertTrue(machine.eligibility(new Doc("3", DRAFT), SUBMIT).isEligible());
+        assertTrue(machine.eligibility(new Doc(3, DRAFT), SUBMIT).isEligible());
+        assertTrue(machine.eligibility(new Doc(3, DRAFT), SUBMIT).isEligible());
 
         assertEquals(List.of(TickingClock.at(1), TickingClock.at(2)), seen);
         assertEquals(2, clock.reads());
@@ -130,21 +132,21 @@ class ContextClockTest {
     void aCheckStartedByAGuardInheritsTheCallsInstant() {
         TickingClock clock = new TickingClock();
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
-        Doc other = new Doc("9", DRAFT);
+        Doc other = new Doc(9, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(graph(
                 (GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
                         .transition(SUBMIT, DRAFT, REVIEW)
-                        .guard("probe", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(new GuardName("probe"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(ctx.now());
                             return self.get().eligibility(other, DISCARD).isEligible()
-                                    ? GuardResult.pass() : GuardResult.reject("the other doc is held");
+                                    ? GuardResult.pass() : GuardResult.reject(OTHER_DOC_HELD);
                         })
                         .endTransition()
-                        .transition(DISCARD, DRAFT, ARCHIVED).guard("stamp", this::stamp).endTransition()
+                        .transition(DISCARD, DRAFT, ARCHIVED).guard(STAMP_GUARD, this::stamp).endTransition()
                         .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()), clock);
         self.set(machine);
 
-        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc("1", DRAFT), SUBMIT).status());
+        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc(1, DRAFT), SUBMIT).status());
 
         assertEquals(List.of(TickingClock.at(1), TickingClock.at(1)), seen);
         assertEquals(1, clock.reads());
@@ -155,11 +157,11 @@ class ContextClockTest {
         TickingClock clock = new TickingClock();
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(graph(
                 (GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
-                        .transition(SUBMIT, DRAFT, REVIEW).guard("stamp", this::stamp).endTransition()
+                        .transition(SUBMIT, DRAFT, REVIEW).guard(STAMP_GUARD, this::stamp).endTransition()
                         .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
-                        .transition(PUBLISH, REVIEW, PUBLISHED).automatic().guard("stamp", this::stamp)
+                        .transition(PUBLISH, REVIEW, PUBLISHED).automatic().guard(STAMP_GUARD, this::stamp)
                         .endTransition()), clock);
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
 
         Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(doc, SUBMIT);
 
@@ -174,7 +176,7 @@ class ContextClockTest {
         TickingClock clock = new TickingClock();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = graph(
                 (GraphBuilder<Doc, DocStatus, DocTransition> builder) -> builder
-                        .transition(SUBMIT, DRAFT, REVIEW).guard("stamp", this::stamp).endTransition()
+                        .transition(SUBMIT, DRAFT, REVIEW).guard(STAMP_GUARD, this::stamp).endTransition()
                         .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                         .transition(PUBLISH, REVIEW, PUBLISHED).endTransition());
         StateMachine<Doc, DocStatus, DocTransition> machine = MachineRegistry.builder()
@@ -182,7 +184,7 @@ class ContextClockTest {
                         .recordTrail())
                 .build().of(DOCS);
 
-        Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(new Doc("1", DRAFT), SUBMIT);
+        Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(new Doc(1, DRAFT), SUBMIT);
 
         assertEquals(List.of(TickingClock.at(1)), seen);
         assertEquals(TickingClock.at(2), outcome.flow().trail().get(0).at());
@@ -195,11 +197,11 @@ class ContextClockTest {
         InstantSource clock = () -> {
             throw stopped;
         };
-        StateMachine<Doc, DocStatus, DocTransition> machine = machine(cascading(new Doc("2", DRAFT)), clock);
+        StateMachine<Doc, DocStatus, DocTransition> machine = machine(cascading(new Doc(2, DRAFT)), clock);
 
-        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc("3", REVIEW), PUBLISH).status());
+        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc(3, REVIEW), PUBLISH).status());
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("3", DRAFT), SUBMIT));
+                () -> machine.execute(new Doc(3, DRAFT), SUBMIT));
 
         assertEquals(stopped, abort.guardFailure().orElseThrow());
     }
@@ -207,11 +209,11 @@ class ContextClockTest {
     @Test
     void aNullInstantAbortsOnlyWhenAsked() {
         InstantSource clock = () -> null;
-        StateMachine<Doc, DocStatus, DocTransition> machine = machine(cascading(new Doc("2", DRAFT)), clock);
+        StateMachine<Doc, DocStatus, DocTransition> machine = machine(cascading(new Doc(2, DRAFT)), clock);
 
-        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc("3", REVIEW), PUBLISH).status());
+        assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc(3, REVIEW), PUBLISH).status());
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("3", DRAFT), SUBMIT));
+                () -> machine.execute(new Doc(3, DRAFT), SUBMIT));
 
         NullPointerException refused = assertInstanceOf(NullPointerException.class, abort.guardFailure().orElseThrow());
         assertEquals("the clock answered null", refused.getMessage());

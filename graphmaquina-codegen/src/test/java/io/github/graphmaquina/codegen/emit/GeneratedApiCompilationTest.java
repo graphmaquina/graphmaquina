@@ -6,9 +6,15 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.github.graphmaquina.annotation.internal.VocabularyKind;
 import io.github.graphmaquina.codegen.CodegenException;
 
-import io.github.graphmaquina.codegen.GenerationRequest;
+import io.github.graphmaquina.codegen.fixture.Folder;
+import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.FxSources;
+import io.github.graphmaquina.codegen.fixture.OtherPackages;
+import io.github.graphmaquina.codegen.fixture.Requests;
+import io.github.graphmaquina.codegen.fixture.Unnamed;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
@@ -18,6 +24,7 @@ import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
+import io.github.graphmaquina.codegen.source.SourceFiles.JavacCode;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.io.InputStream;
@@ -31,6 +38,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -41,22 +50,32 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class GeneratedApiCompilationTest {
 
+    /** An entity of the unnamed package, and the compilation of its own that it is inspected in. */
+    private static final TypeName ITEM = new TypeName("Item");
+    private static final CompilationId ITEM_COMPILATION = new CompilationId("item");
+    /** The compilation of a machine and its peer. */
+    private static final CompilationId PEERED = new CompilationId("peered");
+
+    /** The vocabulary generated for {@link Fx#PAGES}. */
+    private static final TypeName PAGES_GRAPH = new TypeName("fx.PagesGraph");
+
+    /** An enum that no machine here is over. */
+    private static final TypeName OTHER_STATUS = new TypeName("bad.OtherStatus");
+    private static final String OTHER_STATUS_SOURCE = "package bad; public enum OtherStatus { NEW }";
+    /** A state enum of the unnamed package, named like an annotation of the library. */
+    private static final TypeName TIMEOUT = new TypeName("Timeout");
+    private static final String TIMEOUT_SOURCE = "public enum Timeout { OPEN, EXPIRED }";
+
     @TempDir
     Path directory;
 
-    private static final Map<String, String> ORIGINALS = originals();
+    private static final Map<TypeName, String> ORIGINALS = originals();
 
-    private static Map<String, String> originals() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", """
-            package fx;
-            public enum DocStatus { DRAFT, REVIEW, PUBLISHED }
-            """);
-        sources.put("fx.DocTransition", """
-            package fx;
-            public enum DocTransition { SUBMIT, PUBLISH, ARCHIVE }
-            """);
-        sources.put("fx.Doc", """
+    private static Map<TypeName, String> originals() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(Fx.DOC_STATUS, FxSources.DOC_STATUS_WITH_A_REVIEW);
+        sources.put(Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION);
+        sources.put(Fx.DOC, """
             package fx;
             import io.github.graphmaquina.annotation.GraphProperty;
             public class Doc {
@@ -69,14 +88,8 @@ class GeneratedApiCompilationTest {
                 public String id() { return id; }
             }
             """);
-        sources.put("fx.Docs", """
-            package fx;
-            import io.github.graphmaquina.annotation.GenerateGraphApi;
-            import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
-            public interface Docs extends Machine<Doc, DocStatus, DocTransition> {}
-            """);
-        sources.put("fx.DocActions", """
+        sources.put(Fx.DOCS, FxSources.DOCS);
+        sources.put(Fx.DOC_ACTIONS, """
             package fx;
             import io.github.graphmaquina.annotation.GraphAction;
             import io.github.graphmaquina.annotation.GraphGuard;
@@ -97,45 +110,30 @@ class GeneratedApiCompilationTest {
      * The originals of {@link #ORIGINALS} with a second machine, {@code fx.Pages}, which {@code fx.Docs} declares as
      * its peer, so the generation also emits the vocabulary of the pair {@code fx.Docs} over it.
      */
-    private static Map<String, String> withPeer() {
-        Map<String, String> sources = new LinkedHashMap<>(ORIGINALS);
-        sources.put("fx.Docs", """
-            package fx;
-            import io.github.graphmaquina.annotation.GenerateGraphApi;
-            import io.github.graphmaquina.annotation.GraphPeers;
-            import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
-            @GraphPeers(Pages.class)
-            public interface Docs extends Machine<Doc, DocStatus, DocTransition> {}
-            """);
-        sources.put("fx.PageStatus", """
-            package fx;
-            public enum PageStatus { OPEN, CLOSED }
-            """);
-        sources.put("fx.PageTransition", """
+    private static Map<TypeName, String> withPeer() {
+        Map<TypeName, String> sources = new LinkedHashMap<>(ORIGINALS);
+        sources.put(Fx.DOCS, FxSources.DOCS_WITH_A_PEER);
+        sources.put(Fx.PAGE_STATUS, FxSources.PAGE_STATUS);
+        sources.put(Fx.PAGE_TRANSITION, """
             package fx;
             public enum PageTransition { CLOSE_PAGE }
             """);
-        sources.put("fx.Page", """
+        sources.put(Fx.PAGE, """
             package fx;
             public class Page { }
             """);
-        sources.put("fx.Pages", """
-            package fx;
-            import io.github.graphmaquina.annotation.GenerateGraphApi;
-            import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
-            public interface Pages extends Machine<Page, PageStatus, PageTransition> {}
-            """);
+        sources.put(Fx.PAGES, FxSources.PAGES);
         return sources;
     }
+
+    private static final TypeName DOCS_USAGE = new TypeName("use.DocsUsage");
 
     /**
      * Applies the annotations emitted for the machine as an application would: {@code Definition} and repeated
      * {@code StatePolicy}, {@code Transition} and {@code Reject} on the type, which javac gathers into their
      * containers, and {@code Transition} on two methods.
      */
-    private static final Map<String, String> USAGE = Map.of("use.DocsUsage", """
+    private static final Map<TypeName, String> USAGE = Map.of(DOCS_USAGE, """
         package use;
         import io.github.graphmaquina.annotation.Timeout;
         @fx.DocsGraph.Definition(
@@ -188,14 +186,15 @@ class GeneratedApiCompilationTest {
 
     @Test
     void emitsVocabularyAndSymbolsThatCompileWithTheOriginalSources() {
-        List<GeneratedSource> emitted = ApiEmitter.emit(model(), new CompilationId("io.github.graphmaquina:test:main"));
-        List<String> names = emitted.stream().map(GeneratedSource::qualifiedName).map(TypeName::value).toList();
-        assertEquals(List.of("fx.DocsGraph", "fx.DocActionsRefs", "fx.DocRefs"), names.subList(0, 3));
-        assertTrue(names.get(3).matches(
-                "io\\.github\\.graphmaquina\\.generated\\.bootstrap\\.GraphCompilation[0-9a-f]{16}"), names.get(3));
+        List<GeneratedSource> emitted = ApiEmitter.emit(model(), Requests.COMPILATION);
+        List<TypeName> names = emitted.stream().map(GeneratedSource::qualifiedName).toList();
+        assertEquals(List.of(Fx.DOCS_GRAPH, Fx.DOC_ACTIONS_REFS, Fx.DOC_REFS), names.subList(0, 3));
+        assertTrue(names.get(3).value().matches(
+                "io\\.github\\.graphmaquina\\.generated\\.bootstrap\\.GraphCompilation[0-9a-f]{16}"),
+                names.get(3)::value);
         assertEquals(4, names.size(), names.toString());
 
-        String vocabulary = content(emitted, "fx.DocsGraph");
+        String vocabulary = content(emitted, Fx.DOCS_GRAPH);
         assertTrue(vocabulary.contains("fx.DocStatus initial();"), vocabulary);
         assertTrue(vocabulary.contains("fx.DocTransition id();"), vocabulary);
         assertTrue(vocabulary.contains("fx.DocTransition[] onFailure() default {};"), vocabulary);
@@ -207,8 +206,8 @@ class GeneratedApiCompilationTest {
                 + "id();"), vocabulary);
         assertTrue(vocabulary.contains("java.lang.Class<? extends io.github.graphmaquina.symbol.HookSymbol>[] "
                 + "afterCommit() default {};"), vocabulary);
-        assertTrue(content(emitted, "fx.DocActionsRefs").contains("public static final class Publish "
-                + "implements io.github.graphmaquina.symbol.ActionSymbol {"), content(emitted, "fx.DocActionsRefs"));
+        assertTrue(content(emitted, Fx.DOC_ACTIONS_REFS).contains("public static final class Publish "
+                + "implements io.github.graphmaquina.symbol.ActionSymbol {"), content(emitted, Fx.DOC_ACTIONS_REFS));
 
         SourceFiles.Compilation compilation = compile(emitted, USAGE);
         assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
@@ -217,47 +216,47 @@ class GeneratedApiCompilationTest {
 
     @Test
     void definitionAcceptsTypedHookAndRejectsActionSymbol() {
-        List<GeneratedSource> emitted = ApiEmitter.emit(model(), new CompilationId("io.github.graphmaquina:test:main"));
-        String usage = USAGE.get("use.DocsUsage").replace("id = fx.DocRefs.Id.class)",
+        List<GeneratedSource> emitted = ApiEmitter.emit(model(), Requests.COMPILATION);
+        String usage = USAGE.get(DOCS_USAGE).replace("id = fx.DocRefs.Id.class)",
             "id = fx.DocRefs.Id.class, afterCommit = fx.DocActionsRefs.Notified.class)");
-        SourceFiles.Compilation valid = compile(emitted, Map.of("use.DocsUsage", usage));
+        SourceFiles.Compilation valid = compile(emitted, Map.of(DOCS_USAGE, usage));
         assertTrue(valid.success(), () -> String.valueOf(valid.messages()));
-        SourceFiles.Compilation invalid = compile(emitted, Map.of("use.DocsUsage",
+        SourceFiles.Compilation invalid = compile(emitted, Map.of(DOCS_USAGE,
             usage.replace("afterCommit = fx.DocActionsRefs.Notified.class)",
                 "afterCommit = fx.DocActionsRefs.Publish.class)")));
         assertFalse(invalid.success());
-        assertTrue(invalid.codes().stream().allMatch(code -> code.startsWith("compiler.err.")));
+        assertTrue(invalid.codes().stream().allMatch(JavacCode::isError));
     }
 
     @Test
     void reportsAValueOfAnotherEnumAsAJavacTypeError() {
-        List<GeneratedSource> emitted = ApiEmitter.emit(model(), new CompilationId("io.github.graphmaquina:test:main"));
+        List<GeneratedSource> emitted = ApiEmitter.emit(model(), Requests.COMPILATION);
         SourceFiles.Compilation compilation = compile(emitted, Map.of(
-                "bad.OtherStatus", "package bad; public enum OtherStatus { NEW }",
-                "bad.WrongEnum", """
+                OTHER_STATUS, OTHER_STATUS_SOURCE,
+                new TypeName("bad.WrongEnum"), """
                     package bad;
                     @fx.DocsGraph.StatePolicy(state = bad.OtherStatus.NEW, otherwise = "another machine's enum")
                     public interface WrongEnum {}
                     """));
 
         assertFalse(compilation.success(), () -> String.valueOf(compilation.messages()));
-        assertTrue(compilation.codes().stream().allMatch(code -> code.startsWith("compiler.err.")),
+        assertTrue(compilation.codes().stream().allMatch(JavacCode::isError),
                 () -> String.valueOf(compilation.codes()));
         assertTrue(compilation.messages().stream().noneMatch(message -> message.contains("SG5")),
                 () -> String.valueOf(compilation.messages()));
     }
 
     /** A package whose second segment is upper-case: legal Java that no canonical name can be split by hand. */
-    private static final Map<String, String> UPPER_CASE_PACKAGE = Map.of(
-        "com.Acme.docs.DocStatus", """
+    private static final Map<TypeName, String> UPPER_CASE_PACKAGE = Map.of(
+        new TypeName("com.Acme.docs.DocStatus"), """
             package com.Acme.docs;
             public enum DocStatus { DRAFT, PUBLISHED }
             """,
-        "com.Acme.docs.DocTransition", """
+        OtherPackages.ACME_TRANSITION, """
             package com.Acme.docs;
             public enum DocTransition { SUBMIT, PUBLISH, ARCHIVE }
             """,
-        "com.Acme.docs.Doc", """
+        new TypeName("com.Acme.docs.Doc"), """
             package com.Acme.docs;
             import io.github.graphmaquina.annotation.GraphProperty;
             public class Doc {
@@ -266,14 +265,14 @@ class GeneratedApiCompilationTest {
                 public DocStatus status() { return status; }
             }
             """,
-        "com.Acme.docs.Docs", """
+        new TypeName("com.Acme.docs.Docs"), """
             package com.Acme.docs;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             import io.github.graphmaquina.api.Machine;
             @GenerateGraphApi
             public interface Docs extends Machine<Doc, DocStatus, DocTransition> {}
             """,
-        "com.Acme.docs.DocActions", """
+        new TypeName("com.Acme.docs.DocActions"), """
             package com.Acme.docs;
             import io.github.graphmaquina.annotation.GraphAction;
             public class DocActions {
@@ -284,24 +283,22 @@ class GeneratedApiCompilationTest {
 
     @Test
     void keepsTheDeclaredPackageOfAFacadeWhoseSegmentsAreNotAllLowerCase() {
-        Path sources = directory.resolve("sources");
+        Path sources = Folder.SOURCES.in(directory);
         SourceFiles.write(sources, UPPER_CASE_PACKAGE);
-        GenerationModel model = Bootstrap.inspect(new GenerationRequest(directory, List.of(sources),
-                SourceFiles.classpath(), directory.resolve("generated"),
-                directory.resolve("processor-generated"), directory.resolve("classes"),
-                directory.resolve("work"), new CompilationId("io.github.graphmaquina:test:main")));
-        List<GeneratedSource> emitted = ApiEmitter.emit(model, new CompilationId("io.github.graphmaquina:test:main"));
+        GenerationModel model = Bootstrap.inspect(Requests.of(directory, sources, Requests.COMPILATION));
+        List<GeneratedSource> emitted = ApiEmitter.emit(model, Requests.COMPILATION);
 
-        assertEquals(List.of("com.Acme.docs.DocsGraph", "com.Acme.docs.DocActionsRefs", "com.Acme.docs.DocRefs"),
-                emitted.stream().map(GeneratedSource::qualifiedName).map(TypeName::value)
-                        .filter(name -> name.startsWith("com.")).toList());
-        assertTrue(content(emitted, "com.Acme.docs.DocsGraph").startsWith("package com.Acme.docs;\n"),
-                content(emitted, "com.Acme.docs.DocsGraph"));
-        assertTrue(content(emitted, "com.Acme.docs.DocActionsRefs").startsWith("package com.Acme.docs;\n"),
-                content(emitted, "com.Acme.docs.DocActionsRefs"));
+        TypeName vocabulary = new TypeName("com.Acme.docs.DocsGraph");
+        TypeName actionsRefs = new TypeName("com.Acme.docs.DocActionsRefs");
+        assertEquals(List.of(vocabulary, actionsRefs, new TypeName("com.Acme.docs.DocRefs")),
+                emitted.stream().map(GeneratedSource::qualifiedName)
+                        .filter((TypeName name) -> name.value().startsWith("com.")).toList());
+        assertTrue(content(emitted, vocabulary).startsWith("package com.Acme.docs;\n"), content(emitted, vocabulary));
+        assertTrue(content(emitted, actionsRefs).startsWith("package com.Acme.docs;\n"),
+                content(emitted, actionsRefs));
 
         List<Path> files = new ArrayList<>(SourceFiles.write(sources, UPPER_CASE_PACKAGE));
-        files.addAll(SourceFiles.write(directory.resolve("usage"), Map.of("use.AcmeUsage", """
+        files.addAll(SourceFiles.write(Folder.USAGE.in(directory), Map.of(new TypeName("use.AcmeUsage"), """
             package use;
             @com.Acme.docs.DocsGraph.Definition(
                     initial = com.Acme.docs.DocStatus.DRAFT,
@@ -314,19 +311,19 @@ class GeneratedApiCompilationTest {
                     action = com.Acme.docs.DocActionsRefs.Publish.class)
             public interface AcmeUsage {}
             """)));
-        List<Path> generated = write(directory.resolve("generated"), emitted);
+        List<Path> generated = write(Folder.GENERATED.in(directory), emitted);
         files.addAll(generated);
         assertTrue(generated.contains(directory.resolve("generated/com/Acme/docs/DocsGraph.java")),
                 generated.toString());
 
-        SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, directory.resolve("classes"));
+        SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, Folder.CLASSES.in(directory));
         assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
         assertEquals(List.of(), compilation.messages());
     }
 
     @Test
     void compilesNormalizedNestedHostsAndMembersWithoutChangingTheirMetadata() {
-        Map<String, String> originals = Map.of("fx.Outer_Host", """
+        Map<TypeName, String> originals = Map.of(new TypeName("fx.Outer_Host"), """
             package fx;
             import io.github.graphmaquina.annotation.*;
             import io.github.graphmaquina.api.Machine;
@@ -345,18 +342,17 @@ class GeneratedApiCompilationTest {
                 public interface Ticket_machine extends Machine<Entity, Status, Transition_id> {}
             }
             """);
-        Path root = directory.resolve("sources");
+        Path root = Folder.SOURCES.in(directory);
         List<Path> files = new ArrayList<>(SourceFiles.write(root, originals));
-        GenerationModel model = Bootstrap.inspect(new GenerationRequest(directory, List.of(root),
-                SourceFiles.classpath(), directory.resolve("generated"), directory.resolve("processor-generated"),
-                directory.resolve("classes"), directory.resolve("work"), new CompilationId("normalized")));
-        List<GeneratedSource> emitted = ApiEmitter.emit(model, new CompilationId("normalized"));
+        CompilationId fixture = new CompilationId("normalized");
+        GenerationModel model = Bootstrap.inspect(Requests.of(directory, root, fixture));
+        List<GeneratedSource> emitted = ApiEmitter.emit(model, fixture);
         assertTrue(emitted.stream().allMatch(source -> !source.qualifiedName().value().contains("_")));
         assertTrue(model.symbols().stream().allMatch(symbol -> !symbol.qualifiedName().value().contains("_")));
-        assertEquals(emitted, ApiEmitter.emit(model, new CompilationId("normalized")));
-        assertTrue(content(emitted, "fx.OuterHostHTTPActionsRefs").contains("member = \"has_title\""));
-        files.addAll(write(directory.resolve("generated"), emitted));
-        files.addAll(SourceFiles.write(directory.resolve("usage"), Map.of("fx.Usage", """
+        assertEquals(emitted, ApiEmitter.emit(model, fixture));
+        assertTrue(content(emitted, new TypeName("fx.OuterHostHTTPActionsRefs")).contains("member = \"has_title\""));
+        files.addAll(write(Folder.GENERATED.in(directory), emitted));
+        files.addAll(SourceFiles.write(Folder.USAGE.in(directory), Map.of(Fx.USAGE, """
             package fx;
             @OuterHostTicketMachineGraph.Definition(initial = Outer_Host.Status.NEW,
                 id = OuterHostEntityRefs.Id.class, state = OuterHostEntityRefs.CurrentState.class)
@@ -366,13 +362,13 @@ class GeneratedApiCompilationTest {
                 guards = OuterHostHTTPActionsRefs.HasTitle.class)
             public interface Usage {}
             """)));
-        SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, directory.resolve("classes"));
+        SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, Folder.CLASSES.in(directory));
         assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
     }
 
     @Test
     void compilesSymbolsWhoseNamesShadowTheGeneratorMetadataAndCategoryTypes() {
-        Map<String, String> originals = Map.of("fx.Actions", """
+        Map<TypeName, String> originals = Map.of(new TypeName("fx.Actions"), """
             package fx;
             import io.github.graphmaquina.annotation.*;
             public class Actions {
@@ -388,21 +384,21 @@ class GeneratedApiCompilationTest {
                 @GraphAction public void SymbolKind() {}
             }
             """);
-        Path root = directory.resolve("sources");
+        Path root = Folder.SOURCES.in(directory);
         List<Path> files = new ArrayList<>(SourceFiles.write(root, originals));
-        GenerationModel model = Bootstrap.inspect(new GenerationRequest(directory, List.of(root),
-                SourceFiles.classpath(), directory.resolve("generated"), directory.resolve("processor-generated"),
-                directory.resolve("classes"), directory.resolve("work"), new CompilationId("shadowed-imports")));
-        List<GeneratedSource> emitted = ApiEmitter.emit(model, new CompilationId("shadowed-imports"));
+        CompilationId fixture = new CompilationId("shadowed-imports");
+        GenerationModel model = Bootstrap.inspect(Requests.of(directory, root, fixture));
+        List<GeneratedSource> emitted = ApiEmitter.emit(model, fixture);
         assertEquals(List.of("ActionSymbol", "ConditionSymbol", "GeneratedSymbol", "GuardSymbol", "HookSymbol",
             "LookupSymbol", "PropertySymbol", "SymbolKind"),
             model.symbols().stream().map((SymbolDescriptor symbol) -> symbol.member().value()).toList());
-        assertTrue(content(emitted, "fx.ActionsRefs").contains("@io.github.graphmaquina.annotation.internal"
+        String references = content(emitted, new TypeName("fx.ActionsRefs"));
+        assertTrue(references.contains("@io.github.graphmaquina.annotation.internal"
             + ".GeneratedSymbol(host = fx.Actions.class, member = \"LookupSymbol\", kinds = io.github.graphmaquina"
             + ".annotation.internal.SymbolKind.LOOKUP)\n    public static final class LookupSymbol implements"
-            + " io.github.graphmaquina.symbol.LookupSymbol {"), content(emitted, "fx.ActionsRefs"));
-        files.addAll(write(directory.resolve("generated"), emitted));
-        files.addAll(SourceFiles.write(directory.resolve("usage"), Map.of("fx.Usage", """
+            + " io.github.graphmaquina.symbol.LookupSymbol {"), references);
+        files.addAll(write(Folder.GENERATED.in(directory), emitted));
+        files.addAll(SourceFiles.write(Folder.USAGE.in(directory), Map.of(Fx.USAGE, """
             package fx;
             public class Usage {
                 Class<? extends io.github.graphmaquina.symbol.ActionSymbol> action = ActionsRefs.ActionSymbol.class;
@@ -418,7 +414,7 @@ class GeneratedApiCompilationTest {
             ActionsRefs.PropertySymbol.class;
             }
             """)));
-        SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, directory.resolve("classes"));
+        SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, Folder.CLASSES.in(directory));
         assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
     }
 
@@ -428,8 +424,8 @@ class GeneratedApiCompilationTest {
      */
     @Test
     void compilesTheVocabularyOfAPackageThatDeclaresClassStringAndThrowable() {
-        Map<String, String> originals = Map.of(
-                "school.Class", """
+        Map<TypeName, String> originals = Map.of(
+                new TypeName("school.Class"), """
                     package school;
                     import io.github.graphmaquina.annotation.GraphProperty;
                     public class Class {
@@ -443,22 +439,21 @@ class GeneratedApiCompilationTest {
                         public java.lang.String id() { return id; }
                     }
                     """,
-                "school.String", "package school; public final class String {}",
-                "school.Throwable", "package school; public final class Throwable {}",
-                "school.Classes", """
+                new TypeName("school.String"), "package school; public final class String {}",
+                new TypeName("school.Throwable"), "package school; public final class Throwable {}",
+                new TypeName("school.Classes"), """
                     package school;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
                     @GenerateGraphApi
                     public interface Classes extends Machine<school.Class, school.Class.Phase, school.Class.Step> {}
                     """);
-        Path root = directory.resolve("sources");
+        Path root = Folder.SOURCES.in(directory);
         List<Path> files = new ArrayList<>(SourceFiles.write(root, originals));
-        GenerationModel model = Bootstrap.inspect(new GenerationRequest(directory, List.of(root),
-            SourceFiles.classpath(), directory.resolve("generated"), directory.resolve("processor-generated"),
-            directory.resolve("classes"), directory.resolve("work"), new CompilationId("school")));
-        files.addAll(write(directory.resolve("generated"), ApiEmitter.emit(model, new CompilationId("school"))));
-        files.addAll(SourceFiles.write(directory.resolve("usage"), Map.of("use.ClassesUsage", """
+        CompilationId fixture = new CompilationId("school");
+        GenerationModel model = Bootstrap.inspect(Requests.of(directory, root, fixture));
+        files.addAll(write(Folder.GENERATED.in(directory), ApiEmitter.emit(model, fixture)));
+        files.addAll(SourceFiles.write(Folder.USAGE.in(directory), Map.of(new TypeName("use.ClassesUsage"), """
             package use;
             @school.ClassesGraph.Definition(initial = school.Class.Phase.PLANNED,
                 state = school.ClassRefs.Phase.class, id = school.ClassRefs.Id.class)
@@ -470,7 +465,7 @@ class GeneratedApiCompilationTest {
             public interface ClassesUsage {}
             """)));
 
-        SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, directory.resolve("classes"));
+        SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, Folder.CLASSES.in(directory));
         assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
     }
 
@@ -481,16 +476,16 @@ class GeneratedApiCompilationTest {
      */
     @Test
     void compilesAWatchVocabularyNamedLikeAnAnnotationTypeOfTheJdk() {
-        Map<String, String> originals = Map.of(
-                "fx.Doc", "package fx; public class Doc { public enum Status { A } public enum Step { GO } }",
-                "fx.Policy", """
+        Map<TypeName, String> originals = Map.of(
+                Fx.DOC, "package fx; public class Doc { public enum Status { A } public enum Step { GO } }",
+                new TypeName("fx.Policy"), """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
                     @GenerateGraphApi
                     public interface Policy extends Machine<Doc, Doc.Status, Doc.Step> {}
                     """,
-                "fx.Retention", """
+                new TypeName("fx.Retention"), """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.annotation.GraphPeers;
@@ -499,17 +494,16 @@ class GeneratedApiCompilationTest {
                     @GraphPeers(Policy.class)
                     public interface Retention extends Machine<Doc, Doc.Status, Doc.Step> {}
                     """);
-        Path root = directory.resolve("sources");
+        Path root = Folder.SOURCES.in(directory);
         List<Path> files = new ArrayList<>(SourceFiles.write(root, originals));
-        GenerationModel model = Bootstrap.inspect(new GenerationRequest(directory, List.of(root),
-            SourceFiles.classpath(), directory.resolve("generated"), directory.resolve("processor-generated"),
-            directory.resolve("classes"), directory.resolve("work"), new CompilationId("retention")));
-        List<GeneratedSource> emitted = ApiEmitter.emit(model, new CompilationId("retention"));
+        CompilationId fixture = new CompilationId("retention");
+        GenerationModel model = Bootstrap.inspect(Requests.of(directory, root, fixture));
+        List<GeneratedSource> emitted = ApiEmitter.emit(model, fixture);
         assertTrue(emitted.stream()
             .anyMatch((GeneratedSource source) -> source.qualifiedName().equals(new TypeName("fx.RetentionPolicy"))));
-        files.addAll(write(directory.resolve("generated"), emitted));
+        files.addAll(write(Folder.GENERATED.in(directory), emitted));
 
-        SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, directory.resolve("classes"));
+        SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, Folder.CLASSES.in(directory));
         assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
         assertTrue(emitted.stream().filter((GeneratedSource source) -> source.qualifiedName().value().startsWith("fx."))
             .noneMatch((GeneratedSource source) -> source.content().contains("\nimport ")),
@@ -522,24 +516,25 @@ class GeneratedApiCompilationTest {
      */
     @Test
     void refusesANameOfTheUnnamedPackageThatAGeneratedNestedTypeShadows() {
-        GenerationModel tickets = inspect("tickets", Map.of(
-                "Doc", "public class Doc {}",
-                "Timeout", "public enum Timeout { OPEN, EXPIRED }",
-                "Transition", "public enum Transition { EXPIRE }",
-                "Tickets", """
+        CompilationId ofTickets = new CompilationId("tickets");
+        GenerationModel tickets = inspect(ofTickets, Map.of(
+                Unnamed.DOC, "public class Doc {}",
+                TIMEOUT, TIMEOUT_SOURCE,
+                new TypeName(Fx.TRANSITION.simpleName().value()), "public enum Transition { EXPIRE }",
+                Unnamed.TICKETS, """
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
                     @GenerateGraphApi
                     public interface Tickets extends Machine<Doc, Timeout, Transition> {}
                     """));
         CodegenException vocabulary =
-                assertThrows(CodegenException.class, () -> ApiEmitter.emit(tickets, new CompilationId("tickets")));
+                assertThrows(CodegenException.class, () -> ApiEmitter.emit(tickets, ofTickets));
         assertEquals(DiagnosticCode.SG603, vocabulary.code());
         assertEquals("the vocabulary TicketsGraph cannot name the transition type Transition of Tickets: inside it,"
                 + " Transition means its own nested type TicketsGraph.Transition", vocabulary.getMessage());
         assertEquals(new SourcePath("tickets/Tickets.java"), vocabulary.location().orElseThrow().path());
 
-        GenerationModel item = inspect("item", Map.of("Item", """
+        GenerationModel item = inspect(ITEM_COMPILATION, Map.of(ITEM, """
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public class Item {
                     @GraphProperty
@@ -548,7 +543,7 @@ class GeneratedApiCompilationTest {
                 }
                 """));
         CodegenException container =
-                assertThrows(CodegenException.class, () -> ApiEmitter.emit(item, new CompilationId("item")));
+                assertThrows(CodegenException.class, () -> ApiEmitter.emit(item, ITEM_COMPILATION));
         assertEquals(DiagnosticCode.SG603, container.code());
         assertEquals("the references container ItemRefs cannot name its host Item: inside it, Item means its own"
                 + " nested type ItemRefs.Item", container.getMessage());
@@ -563,15 +558,20 @@ class GeneratedApiCompilationTest {
      */
     @Test
     void refusesANameOfTheUnnamedPackageThatASubmachineAnnotationOfAPairShadows() {
-        assertEmissionIsRefusedAtTheDeclaration("pair", Map.of(
-                "Doc", "/** Fixture type for the nested Exit name collision. */ public class Doc {}",
-                "Page", "/** Fixture type for the nested Exit name collision. */ public class Page {}",
-                "Status", "/** Fixture type for the nested Exit name collision. */ public enum Status { OPEN, DONE }",
-                "Exit", "/** Fixture type for the nested Exit name collision. */ public enum Exit { CLOSE }",
-                "PageStatus", "/** Fixture type for the nested Exit name collision. */ public enum PageStatus"
-                        + " { OPEN, DONE }",
-                "PageStep", "/** Fixture type for the nested Exit name collision. */ public enum PageStep { FINISH }",
-                "Docs", """
+        assertEmissionIsRefusedAtTheDeclaration(new CompilationId("pair"), Map.of(
+                Unnamed.DOC, "/** Fixture type for the nested Exit name collision. */ public class Doc {}",
+                new TypeName("Page"),
+                    "/** Fixture type for the nested Exit name collision. */ public class Page {}",
+                new TypeName("Status"),
+                    "/** Fixture type for the nested Exit name collision. */ public enum Status { OPEN, DONE }",
+                new TypeName("Exit"),
+                    "/** Fixture type for the nested Exit name collision. */ public enum Exit { CLOSE }",
+                new TypeName("PageStatus"),
+                    "/** Fixture type for the nested Exit name collision. */ public enum PageStatus"
+                            + " { OPEN, DONE }",
+                new TypeName("PageStep"),
+                    "/** Fixture type for the nested Exit name collision. */ public enum PageStep { FINISH }",
+                Unnamed.DOCS, """
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.annotation.GraphPeers;
                     import io.github.graphmaquina.api.Machine;
@@ -580,7 +580,7 @@ class GeneratedApiCompilationTest {
                     @GraphPeers(Pages.class)
                     public interface Docs extends Machine<Doc, Status, Exit> {}
                     """,
-                "Pages", """
+                Unnamed.PAGES, """
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
                     /** A facade used to check the nested Exit name collision. */
@@ -588,7 +588,8 @@ class GeneratedApiCompilationTest {
                     public interface Pages extends Machine<Page, PageStatus, PageStep> {}
                     """),
                 "the pair vocabulary DocsPages cannot name the transition type Exit of Docs: inside it, Exit"
-                + " means its own nested type DocsPages.Exit", "pair/Docs.java");
+                + " means its own nested type DocsPages.Exit",
+                new SourcePath("pair/Docs.java"));
     }
 
     /**
@@ -600,10 +601,10 @@ class GeneratedApiCompilationTest {
      */
     @Test
     void refusesANameThatATypeGeneratedInTheSamePackageObscures() {
-        assertEmissionIsRefusedAtTheDeclaration("vocabulary", Map.of(
-                "DocsGraph.Doc",
+        assertEmissionIsRefusedAtTheDeclaration(new CompilationId("vocabulary"), Map.of(
+                new TypeName("DocsGraph.Doc"),
                     "package DocsGraph; public class Doc { public enum Status { DRAFT } public enum Step { GO } }",
-                "fx.Docs", """
+                Fx.DOCS, """
                     package fx;
                     import DocsGraph.Doc;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -612,20 +613,21 @@ class GeneratedApiCompilationTest {
                     public interface Docs extends Machine<Doc, Doc.Status, Doc.Step> {}
                     """),
                 "the vocabulary DocsGraph cannot name the state type DocsGraph.Doc.Status of fx.Docs: inside it,"
-                + " DocsGraph means the type fx.DocsGraph generated in package fx", "vocabulary/fx/Docs.java");
+                + " DocsGraph means the type fx.DocsGraph generated in package fx",
+                new SourcePath("vocabulary/fx/Docs.java"));
 
-        assertEmissionIsRefusedAtTheDeclaration("pair", Map.of(
-                "DocsGraph.Page",
+        assertEmissionIsRefusedAtTheDeclaration(new CompilationId("pair"), Map.of(
+                new TypeName("DocsGraph.Page"),
                     "package DocsGraph; public class Page { public enum Status { OPEN } public enum Step { GO } }",
-                "DocsGraph.Pages", """
+                new TypeName("DocsGraph.Pages"), """
                     package DocsGraph;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
                     @GenerateGraphApi
                     public interface Pages extends Machine<Page, Page.Status, Page.Step> {}
                     """,
-                "fx.Doc", "package fx; public class Doc { public enum Status { DRAFT } public enum Step { GO } }",
-                "fx.Docs", """
+                Fx.DOC, FxSources.DOC_WITH_ENUMS,
+                Fx.DOCS, """
                     package fx;
                     import DocsGraph.Pages;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -636,9 +638,10 @@ class GeneratedApiCompilationTest {
                     public interface Docs extends Machine<Doc, Doc.Status, Doc.Step> {}
                     """),
                 "the pair vocabulary DocsPages cannot name the peer machine DocsGraph.Pages: inside it,"
-                + " DocsGraph means the type fx.DocsGraph generated in package fx", "pair/fx/Docs.java");
+                + " DocsGraph means the type fx.DocsGraph generated in package fx",
+                new SourcePath("pair/fx/Docs.java"));
 
-        assertEmissionIsRefusedAtTheDeclaration("host", Map.of("DocRefs.Doc", """
+        assertEmissionIsRefusedAtTheDeclaration(new CompilationId("host"), Map.of(new TypeName("DocRefs.Doc"), """
                 package DocRefs;
                 import io.github.graphmaquina.annotation.GraphAction;
                 public class Doc {
@@ -646,8 +649,8 @@ class GeneratedApiCompilationTest {
                     public void archive(Object doc) {}
                 }
                 """),
-                "the references container DocRefs cannot name its host DocRefs.Doc: inside it, DocRefs means"
-                + " the type DocRefs.DocRefs generated in package DocRefs", "host/DocRefs/Doc.java");
+                "the references container DocRefs cannot name its host DocRefs.Doc: inside it, DocRefs means the type"
+                + " DocRefs.DocRefs generated in package DocRefs", new SourcePath("host/DocRefs/Doc.java"));
     }
 
     /**
@@ -656,32 +659,35 @@ class GeneratedApiCompilationTest {
      */
     @Test
     void refusesAMachineOfTheUnnamedPackageNamedLikeAnAnnotationOfItsVocabulary() {
-        assertEmissionIsRefusedAtTheDeclaration("choice", Map.of("Choice", """
+        assertEmissionIsRefusedAtTheDeclaration(new CompilationId("choice"), Map.of(new TypeName("Choice"), """
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 @GenerateGraphApi
                 public interface Choice extends Machine<String, Thread.State, java.time.DayOfWeek> {}
                 """),
                 "the vocabulary ChoiceGraph cannot name the machine Choice: inside it, Choice means its own nested"
-                + " type ChoiceGraph.Choice", "choice/Choice.java");
+                + " type ChoiceGraph.Choice",
+                new SourcePath("choice/Choice.java"));
     }
 
     /** The pair vocabulary {@code fx.DocsPages} obscures a package of its name inside {@code fx.DocsGraph} too. */
     @Test
     void refusesANameThatThePairVocabularyOfTheSamePackageObscures() {
-        Map<String, String> originals = new LinkedHashMap<>(withPeer());
-        originals.put("DocsPages.Phase", "package DocsPages; public enum Phase { DRAFT }");
-        originals.put("fx.Docs", originals.get("fx.Docs").replace("DocStatus", "DocsPages.Phase"));
+        Map<TypeName, String> originals = new LinkedHashMap<>(withPeer());
+        TypeName phase = new TypeName("DocsPages.Phase");
+        originals.put(phase, "package DocsPages; public enum Phase { DRAFT }");
+        originals.put(Fx.DOCS, originals.get(Fx.DOCS).replace("DocStatus", phase.value()));
 
-        assertEmissionIsRefusedAtTheDeclaration("obscured", originals,
+        assertEmissionIsRefusedAtTheDeclaration(new CompilationId("obscured"), originals,
                 "the vocabulary DocsGraph cannot name the state type DocsPages.Phase of fx.Docs: inside it, DocsPages"
-                + " means the type fx.DocsPages generated in package fx", "obscured/fx/Docs.java");
+                + " means the type fx.DocsPages generated in package fx",
+                new SourcePath("obscured/fx/Docs.java"));
     }
 
     /** The member whose type takes the name of the host is the one to rename, wherever its container lists it. */
     @Test
     void anchorsTheRefusalOfAHostAtTheMemberThatShadowsItsName() {
-        GenerationModel model = inspect("item", Map.of("Item", """
+        GenerationModel model = inspect(ITEM_COMPILATION, Map.of(ITEM, """
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public class Item {
                     @GraphProperty
@@ -694,7 +700,7 @@ class GeneratedApiCompilationTest {
                 """));
 
         CodegenException refused =
-                assertThrows(CodegenException.class, () -> ApiEmitter.emit(model, new CompilationId("item")));
+                assertThrows(CodegenException.class, () -> ApiEmitter.emit(model, ITEM_COMPILATION));
 
         assertEquals("the references container ItemRefs cannot name its host Item: inside it, Item means its own"
                 + " nested type ItemRefs.Item", refused.getMessage());
@@ -704,20 +710,22 @@ class GeneratedApiCompilationTest {
     /** A peer named {@code Graph} gives the pair the very name of its owner's vocabulary, {@code fx.DocsGraph}. */
     @Test
     void refusesAPairVocabularyNamedLikeTheVocabularyOfItsOwner() {
-        Map<String, String> originals = new LinkedHashMap<>(withPeer());
-        originals.put("fx.Docs", originals.get("fx.Docs").replace("Pages.class", "Graph.class"));
-        originals.put("fx.Graph", originals.remove("fx.Pages").replace("interface Pages", "interface Graph"));
+        Map<TypeName, String> originals = new LinkedHashMap<>(withPeer());
+        originals.put(Fx.DOCS, originals.get(Fx.DOCS).replace("Pages.class", "Graph.class"));
+        originals.put(new TypeName("fx.Graph"),
+                originals.remove(Fx.PAGES).replace("interface Pages", "interface Graph"));
 
-        assertEmissionIsRefusedAtTheDeclaration("claimed", originals,
+        assertEmissionIsRefusedAtTheDeclaration(new CompilationId("claimed"), originals,
                 "the generated type fx.DocsGraph is claimed by the machine fx.Docs and by the peer fx.Graph declared by"
-                + " fx.Docs", "claimed/fx/Docs.java");
+                + " fx.Docs",
+                new SourcePath("claimed/fx/Docs.java"));
     }
 
     /** A name of the unnamed package that no generated type shadows still names the application's own type. */
     @Test
     void compilesAVocabularyOfTheUnnamedPackageWhoseStateEnumIsNamedTimeout() {
-        Map<String, String> originals = Map.of(
-                "Doc", """
+        Map<TypeName, String> originals = Map.of(
+                Unnamed.DOC, """
                     import io.github.graphmaquina.annotation.GraphProperty;
                     public class Doc {
                         @GraphProperty
@@ -728,18 +736,19 @@ class GeneratedApiCompilationTest {
                         public String id() { return id; }
                     }
                     """,
-                "Timeout", "public enum Timeout { OPEN, EXPIRED }",
-                "Move", "public enum Move { EXPIRE }",
-                "Tickets", """
+                TIMEOUT, TIMEOUT_SOURCE,
+                new TypeName("Move"), "public enum Move { EXPIRE }",
+                Unnamed.TICKETS, """
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
                     @GenerateGraphApi
                     public interface Tickets extends Machine<Doc, Timeout, Move> {}
                     """);
-        List<Path> files = new ArrayList<>(SourceFiles.write(directory.resolve("timeout"), originals));
-        files.addAll(write(directory.resolve("generated"),
-                ApiEmitter.emit(inspect("timeout", originals), new CompilationId("timeout"))));
-        files.addAll(SourceFiles.write(directory.resolve("usage"), Map.of("TicketsUsage", """
+        CompilationId fixture = new CompilationId("timeout");
+        List<Path> files = new ArrayList<>(SourceFiles.write(directory.resolve(fixture.value()), originals));
+        files.addAll(write(Folder.GENERATED.in(directory),
+                ApiEmitter.emit(inspect(fixture, originals), fixture)));
+        files.addAll(SourceFiles.write(Folder.USAGE.in(directory), Map.of(new TypeName("TicketsUsage"), """
                 @TicketsGraph.Definition(initial = Timeout.OPEN, terminals = Timeout.EXPIRED,
                     state = DocRefs.Status.class, id = DocRefs.Id.class)
                 @TicketsGraph.Transition(id = Move.EXPIRE, from = Timeout.OPEN, to = Timeout.EXPIRED,
@@ -747,25 +756,18 @@ class GeneratedApiCompilationTest {
                 public interface TicketsUsage {}
                 """)));
 
-        SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, directory.resolve("classes"));
+        SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, Folder.CLASSES.in(directory));
         assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
     }
 
     @Test
     void rejectsInvalidNormalizedMachineNamesWithTheirSourceLocation() {
-        Path root = directory.resolve("sources");
-        SourceFiles.write(root, Map.of("fx._1machine", """
-            package fx;
-            import io.github.graphmaquina.annotation.GenerateGraphApi;
-            import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
-            public interface _1machine extends Machine<String, Thread.State, java.time.DayOfWeek> {}
-            """));
-        GenerationModel model = Bootstrap.inspect(new GenerationRequest(directory, List.of(root),
-                SourceFiles.classpath(), directory.resolve("generated"), directory.resolve("processor-generated"),
-                directory.resolve("classes"), directory.resolve("work"), new CompilationId("invalid")));
+        Path root = Folder.SOURCES.in(directory);
+        SourceFiles.write(root, Map.of(Fx.UNNAMEABLE, FxSources.UNNAMEABLE));
+        CompilationId fixture = new CompilationId("invalid");
+        GenerationModel model = Bootstrap.inspect(Requests.of(directory, root, fixture));
         CodegenException failure = assertThrows(CodegenException.class,
-                () -> ApiEmitter.emit(model, new CompilationId("invalid")));
+                () -> ApiEmitter.emit(model, fixture));
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals(new SourcePath("sources/fx/_1machine.java"), failure.location().orElseThrow().path());
         assertTrue(failure.getMessage().contains("_1machine"), failure.getMessage());
@@ -774,12 +776,12 @@ class GeneratedApiCompilationTest {
     /** The annotations of both machine vocabularies and of the vocabulary of the pair they form. */
     @Test
     void namesEveryGeneratedAnnotationAndContainerCanonically() {
-        assertEquals(List.of(new TypeName("fx.DocsGraph.AutomaticOrder"), new TypeName("fx.DocsGraph.AutomaticOrders"),
-                new TypeName("fx.DocsGraph.Check"), new TypeName("fx.DocsGraph.Choice"),
-                new TypeName("fx.DocsGraph.Definition"), new TypeName("fx.DocsGraph.Recovery"),
-                new TypeName("fx.DocsGraph.Reject"), new TypeName("fx.DocsGraph.Rejects"),
-                new TypeName("fx.DocsGraph.StatePolicies"), new TypeName("fx.DocsGraph.StatePolicy"),
-                new TypeName("fx.DocsGraph.Transition"), new TypeName("fx.DocsGraph.Transitions"),
+        assertEquals(List.of(Fx.AUTOMATIC_ORDER, Fx.AUTOMATIC_ORDERS,
+                Fx.CHECK, Fx.CHOICE,
+                Fx.DEFINITION, Fx.RECOVERY,
+                Fx.REJECT, Fx.REJECTS,
+                Fx.STATE_POLICIES, Fx.STATE_POLICY,
+                Fx.TRANSITION, Fx.TRANSITIONS,
                 new TypeName("fx.DocsPages.Exit"), new TypeName("fx.DocsPages.Submachine"),
                 new TypeName("fx.DocsPages.Submachines"), new TypeName("fx.DocsPages.Watch"),
                 new TypeName("fx.DocsPages.Watches"), new TypeName("fx.DocsPages.When"),
@@ -789,7 +791,7 @@ class GeneratedApiCompilationTest {
                 new TypeName("fx.PagesGraph.Reject"), new TypeName("fx.PagesGraph.Rejects"),
                 new TypeName("fx.PagesGraph.StatePolicies"), new TypeName("fx.PagesGraph.StatePolicy"),
                 new TypeName("fx.PagesGraph.Transition"), new TypeName("fx.PagesGraph.Transitions")),
-                ApiEmitter.annotationTypes(inspect("peered", withPeer())).stream().sorted().toList());
+                ApiEmitter.annotationTypes(inspect(PEERED, withPeer())).stream().sorted().toList());
     }
 
     /**
@@ -798,32 +800,32 @@ class GeneratedApiCompilationTest {
      */
     @Test
     void marksEveryAnnotationWithTheVocabularyKindItDeclares() {
-        Map<String, String> kinds = new TreeMap<>();
-        for (GeneratedSource source : ApiEmitter.emit(inspect("peered", withPeer()), new CompilationId("peered"))) {
+        Map<TypeName, VocabularyKind> kinds = new TreeMap<>();
+        for (GeneratedSource source : ApiEmitter.emit(inspect(PEERED, withPeer()), PEERED)) {
             putVocabularyKindsOfTheAnnotations(source, kinds);
         }
 
-        Map<String, String> expected = new TreeMap<>();
-        for (String vocabulary : List.of("fx.DocsGraph", "fx.PagesGraph")) {
-            expected.put(vocabulary + ".Definition", "DEFINITION");
-            expected.put(vocabulary + ".StatePolicy", "STATE_POLICY");
-            expected.put(vocabulary + ".StatePolicies", "STATE_POLICIES");
-            expected.put(vocabulary + ".Transition", "TRANSITION");
-            expected.put(vocabulary + ".Transitions", "TRANSITIONS");
-            expected.put(vocabulary + ".Recovery", "RECOVERY");
-            expected.put(vocabulary + ".Reject", "REJECT");
-            expected.put(vocabulary + ".Rejects", "REJECTS");
-            expected.put(vocabulary + ".Check", "CHECK");
-            expected.put(vocabulary + ".Choice", "CHOICE");
-            expected.put(vocabulary + ".AutomaticOrder", "AUTOMATIC_ORDER");
-            expected.put(vocabulary + ".AutomaticOrders", "AUTOMATIC_ORDERS");
+        Map<TypeName, VocabularyKind> expected = new TreeMap<>();
+        for (TypeName vocabulary : List.of(Fx.DOCS_GRAPH, PAGES_GRAPH)) {
+            expected.put(vocabulary.member(new SimpleName("Definition")), VocabularyKind.DEFINITION);
+            expected.put(vocabulary.member(new SimpleName("StatePolicy")), VocabularyKind.STATE_POLICY);
+            expected.put(vocabulary.member(new SimpleName("StatePolicies")), VocabularyKind.STATE_POLICIES);
+            expected.put(vocabulary.member(new SimpleName("Transition")), VocabularyKind.TRANSITION);
+            expected.put(vocabulary.member(new SimpleName("Transitions")), VocabularyKind.TRANSITIONS);
+            expected.put(vocabulary.member(new SimpleName("Recovery")), VocabularyKind.RECOVERY);
+            expected.put(vocabulary.member(new SimpleName("Reject")), VocabularyKind.REJECT);
+            expected.put(vocabulary.member(new SimpleName("Rejects")), VocabularyKind.REJECTS);
+            expected.put(vocabulary.member(new SimpleName("Check")), VocabularyKind.CHECK);
+            expected.put(vocabulary.member(new SimpleName("Choice")), VocabularyKind.CHOICE);
+            expected.put(vocabulary.member(new SimpleName("AutomaticOrder")), VocabularyKind.AUTOMATIC_ORDER);
+            expected.put(vocabulary.member(new SimpleName("AutomaticOrders")), VocabularyKind.AUTOMATIC_ORDERS);
         }
-        expected.put("fx.DocsPages.Watch", "WATCH");
-        expected.put("fx.DocsPages.Watches", "WATCHES");
-        expected.put("fx.DocsPages.When", "WHEN");
-        expected.put("fx.DocsPages.Submachine", "SUBMACHINE");
-        expected.put("fx.DocsPages.Submachines", "SUBMACHINES");
-        expected.put("fx.DocsPages.Exit", "EXIT");
+        expected.put(Fx.DOCS_PAGES.member(new SimpleName("Watch")), VocabularyKind.WATCH);
+        expected.put(Fx.DOCS_PAGES.member(new SimpleName("Watches")), VocabularyKind.WATCHES);
+        expected.put(Fx.DOCS_PAGES.member(new SimpleName("When")), VocabularyKind.WHEN);
+        expected.put(Fx.DOCS_PAGES.member(new SimpleName("Submachine")), VocabularyKind.SUBMACHINE);
+        expected.put(Fx.DOCS_PAGES.member(new SimpleName("Submachines")), VocabularyKind.SUBMACHINES);
+        expected.put(Fx.DOCS_PAGES.member(new SimpleName("Exit")), VocabularyKind.EXIT);
         assertEquals(expected, kinds);
     }
 
@@ -834,15 +836,15 @@ class GeneratedApiCompilationTest {
      */
     @Test
     void emitsExactlyThePinnedSources() throws IOException {
-        List<GeneratedSource> emitted = ApiEmitter.emit(inspect("sources", withPeer()),
-                new CompilationId("io.github.graphmaquina:test:main"));
+        List<GeneratedSource> emitted = ApiEmitter.emit(inspect(Requests.SOURCES, withPeer()),
+                Requests.COMPILATION);
 
-        assertEquals(List.of(new TypeName("fx.DocsGraph"), new TypeName("fx.DocsPages"), new TypeName("fx.PagesGraph"),
-                new TypeName("fx.DocActionsRefs"), new TypeName("fx.DocRefs"),
+        assertEquals(List.of(Fx.DOCS_GRAPH, Fx.DOCS_PAGES, PAGES_GRAPH,
+                Fx.DOC_ACTIONS_REFS, Fx.DOC_REFS,
                 new TypeName("io.github.graphmaquina.generated.bootstrap.GraphCompilation11e7278e55bb676d")),
                 emitted.stream().map(GeneratedSource::qualifiedName).toList());
         for (GeneratedSource source : emitted) {
-            assertEquals(pinned(source.qualifiedName().value()), source.content(), source.qualifiedName()::value);
+            assertEquals(pinned(source.qualifiedName()), source.content(), source.qualifiedName()::value);
         }
     }
 
@@ -853,34 +855,49 @@ class GeneratedApiCompilationTest {
      */
     @Test
     void refusesAStateConstantAsATransitionIdentifierAndAForeignConstantInFrom() {
-        List<GeneratedSource> emitted = ApiEmitter.emit(model(), new CompilationId("io.github.graphmaquina:test:main"));
-        String declaration = """
-            package use;
-            @fx.DocsGraph.Transition(id = %s, from = %s, to = fx.DocStatus.REVIEW)
-            public interface TypedUsage {}
-            """;
-
-        SourceFiles.Compilation correct = compile(emitted, Map.of("use.TypedUsage",
-            declaration.formatted("fx.DocTransition.SUBMIT", "fx.DocStatus.DRAFT")));
+        List<GeneratedSource> emitted = ApiEmitter.emit(model(), Requests.COMPILATION);
+        SourceFiles.Compilation correct =
+                compile(emitted, Map.of(OtherPackages.TYPED_USAGE, typedUsage(Constant.IDENTIFIER, Constant.STATE)));
         assertTrue(correct.success(), () -> String.valueOf(correct.messages()));
 
-        SourceFiles.Compilation stateAsIdentifier = compile(emitted, Map.of("use.TypedUsage",
-            declaration.formatted("fx.DocStatus.DRAFT", "fx.DocStatus.DRAFT")));
+        SourceFiles.Compilation stateAsIdentifier =
+                compile(emitted, Map.of(OtherPackages.TYPED_USAGE, typedUsage(Constant.STATE, Constant.STATE)));
         assertFalse(stateAsIdentifier.success());
-        assertTrue(stateAsIdentifier.codes().stream().allMatch(code -> code.startsWith("compiler.err.")),
+        assertTrue(stateAsIdentifier.codes().stream().allMatch(JavacCode::isError),
             () -> String.valueOf(stateAsIdentifier.codes()));
 
         SourceFiles.Compilation foreignFrom = compile(emitted, Map.of(
-            "bad.OtherStatus", "package bad; public enum OtherStatus { NEW }",
-            "use.TypedUsage", declaration.formatted("fx.DocTransition.SUBMIT", "bad.OtherStatus.NEW")));
+            OTHER_STATUS, OTHER_STATUS_SOURCE,
+            OtherPackages.TYPED_USAGE, typedUsage(Constant.IDENTIFIER, Constant.FOREIGN_STATE)));
         assertFalse(foreignFrom.success());
-        assertTrue(foreignFrom.codes().stream().allMatch(code -> code.startsWith("compiler.err.")),
+        assertTrue(foreignFrom.codes().stream().allMatch(JavacCode::isError),
             () -> String.valueOf(foreignFrom.codes()));
     }
 
-    /** The text pinned for the generated type {@code qualifiedName}. */
-    private static String pinned(String qualifiedName) throws IOException {
-        String resource = "/generated-sources/" + qualifiedName + ".java.txt";
+    /** The constants an edge is tried with, each as a source names it. */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+    private enum Constant {
+
+        IDENTIFIER("fx.DocTransition.SUBMIT"),
+        STATE(Fx.DOC_STATUS + "." + Fx.DRAFT),
+        /** A state of another machine. */
+        FOREIGN_STATE("bad.OtherStatus.NEW");
+
+        private final String text;
+    }
+
+    /** The source of {@link OtherPackages#TYPED_USAGE}, whose one edge, identified by {@code id}, leaves {@code from}. */
+    private static String typedUsage(Constant id, Constant from) {
+        return """
+            package use;
+            @fx.DocsGraph.Transition(id = %s, from = %s, to = fx.DocStatus.REVIEW)
+            public interface TypedUsage {}
+            """.formatted(id.text, from.text);
+    }
+
+    /** The text pinned for the generated type {@code type}. */
+    private static String pinned(TypeName type) throws IOException {
+        String resource = "/generated-sources/" + type + ".java.txt";
         try (InputStream in = GeneratedApiCompilationTest.class.getResourceAsStream(resource)) {
             assertNotNull(in, "nothing is pinned at " + resource);
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
@@ -888,62 +905,60 @@ class GeneratedApiCompilationTest {
     }
 
     private GenerationModel model() {
-        Path sources = directory.resolve("sources");
+        Path sources = Folder.SOURCES.in(directory);
         SourceFiles.write(sources, ORIGINALS);
-        return Bootstrap.inspect(new GenerationRequest(directory, List.of(sources), SourceFiles.classpath(),
-                directory.resolve("generated"), directory.resolve("processor-generated"), directory.resolve("classes"),
-                directory.resolve("work"), new CompilationId("io.github.graphmaquina:test:main")));
+        return Bootstrap.inspect(Requests.of(directory, sources, Requests.COMPILATION));
     }
 
-    /** Writes {@code originals} under the source root {@code root} of the test directory and inspects them. */
-    private GenerationModel inspect(String root, Map<String, String> originals) {
-        Path sources = directory.resolve(root);
+    /** Writes {@code originals} under a source root named after {@code compilation} and inspects them. */
+    private GenerationModel inspect(CompilationId compilation, Map<TypeName, String> originals) {
+        Path sources = directory.resolve(compilation.value());
         SourceFiles.write(sources, originals);
-        return Bootstrap.inspect(new GenerationRequest(directory, List.of(sources), SourceFiles.classpath(),
-                directory.resolve("generated"), directory.resolve("processor-generated"), directory.resolve("classes"),
-                directory.resolve("work"), new CompilationId(root)));
+        return Bootstrap.inspect(Requests.of(directory, sources, compilation));
     }
 
     /**
      * Asserts that emitting the vocabularies of the project {@code originals}, inspected under the root {@code id}, is
      * refused with {@code SG603} and {@code message} at the declaration in the file {@code path}.
      */
-    private void assertEmissionIsRefusedAtTheDeclaration(String id, Map<String, String> originals, String message,
-            String path) {
+    private void assertEmissionIsRefusedAtTheDeclaration(CompilationId id, Map<TypeName, String> originals,
+            String message, SourcePath path) {
         GenerationModel model = inspect(id, originals);
-        CodegenException failure = assertThrows(CodegenException.class,
-                () -> ApiEmitter.emit(model, new CompilationId(id)));
+        CodegenException failure = assertThrows(CodegenException.class, () -> ApiEmitter.emit(model, id));
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals(message, failure.getMessage());
-        assertEquals(new SourcePath(path), failure.location().orElseThrow().path());
+        assertEquals(path, failure.location().orElseThrow().path());
     }
 
     /** Puts in {@code kinds}, by qualified name, the vocabulary kind of each annotation {@code source} declares. */
-    private static void putVocabularyKindsOfTheAnnotations(GeneratedSource source, Map<String, String> kinds) {
-        Optional<String> kind = Optional.empty();
+    private static void putVocabularyKindsOfTheAnnotations(GeneratedSource source,
+            Map<TypeName, VocabularyKind> kinds) {
+        String kindPrefix = "VocabularyKind.";
+        Optional<VocabularyKind> kind = Optional.empty();
         for (String line : source.content().lines().map(String::strip).toList()) {
-            int marker = line.indexOf("VocabularyKind.");
+            int marker = line.indexOf(kindPrefix);
+            Optional<AnnotationHeader> declared = AnnotationHeader.of(line);
             if (marker >= 0) {
-                kind = Optional.of(line.substring(marker + "VocabularyKind.".length(), line.lastIndexOf(')')));
-            } else if (kind.isPresent() && line.startsWith("public @interface ")) {
-                String name = line.substring("public @interface ".length(), line.indexOf(" {"));
-                kinds.put(source.qualifiedName().member(new SimpleName(name)).value(), kind.get());
+                kind = Optional.of(VocabularyKind.valueOf(
+                        line.substring(marker + kindPrefix.length(), line.lastIndexOf(')'))));
+            } else if (kind.isPresent() && declared.isPresent()) {
+                kinds.put(source.qualifiedName().member(declared.get().name()), kind.get());
                 kind = Optional.empty();
             }
         }
     }
 
-    private SourceFiles.Compilation compile(List<GeneratedSource> emitted, Map<String, String> usage) {
-        List<Path> files = new ArrayList<>(SourceFiles.write(directory.resolve("sources"), ORIGINALS));
-        files.addAll(SourceFiles.write(directory.resolve("usage"), usage));
-        files.addAll(write(directory.resolve("generated"), emitted));
-        return SourceFiles.compileStrict(files, directory.resolve("classes"));
+    private SourceFiles.Compilation compile(List<GeneratedSource> emitted, Map<TypeName, String> usage) {
+        List<Path> files = new ArrayList<>(SourceFiles.write(Folder.SOURCES.in(directory), ORIGINALS));
+        files.addAll(SourceFiles.write(Folder.USAGE.in(directory), usage));
+        files.addAll(write(Folder.GENERATED.in(directory), emitted));
+        return SourceFiles.compileStrict(files, Folder.CLASSES.in(directory));
     }
 
     private static List<Path> write(Path root, List<GeneratedSource> emitted) {
         List<Path> written = new ArrayList<>();
         for (GeneratedSource source : emitted) {
-            Path file = root.resolve(source.qualifiedName().value().replace('.', '/') + ".java");
+            Path file = SourceFiles.source(root, source.qualifiedName());
             try {
                 Files.createDirectories(file.getParent());
                 Files.writeString(file, source.content(), StandardCharsets.UTF_8);
@@ -955,8 +970,8 @@ class GeneratedApiCompilationTest {
         return written;
     }
 
-    private static String content(List<GeneratedSource> emitted, String qualifiedName) {
-        return emitted.stream().filter(source -> source.qualifiedName().equals(new TypeName(qualifiedName))).findFirst()
+    private static String content(List<GeneratedSource> emitted, TypeName type) {
+        return emitted.stream().filter((GeneratedSource source) -> source.qualifiedName().equals(type)).findFirst()
                 .orElseThrow().content();
     }
 }

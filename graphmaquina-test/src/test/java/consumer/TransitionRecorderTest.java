@@ -1,7 +1,10 @@
 package consumer;
 
 import static consumer.GraphAssertionErrors.assertFailure;
-import static io.github.graphmaquina.api.WatchCondition.allIn;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.FIRST_GUARD;
+import static io.github.graphmaquina.test.fixtures.Shipments.PARCELS;
+import static io.github.graphmaquina.test.fixtures.Shipments.SHIPMENTS;
+import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -23,8 +26,6 @@ import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
-import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.GraphAssertionError;
@@ -32,6 +33,13 @@ import io.github.graphmaquina.test.OutcomeSequenceAssert;
 import io.github.graphmaquina.test.RecordedTransition;
 import io.github.graphmaquina.test.RecordedTransitionsAssert;
 import io.github.graphmaquina.test.TransitionRecorder;
+import io.github.graphmaquina.test.fixtures.EntityId;
+import io.github.graphmaquina.test.fixtures.Shipments;
+import io.github.graphmaquina.test.fixtures.Shipments.Loading;
+import io.github.graphmaquina.test.fixtures.Shipments.Parcel;
+import io.github.graphmaquina.test.fixtures.Shipments.ParcelStatus;
+import io.github.graphmaquina.test.fixtures.Shipments.Shipment;
+import io.github.graphmaquina.test.fixtures.Shipments.ShipmentStatus;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -78,7 +86,7 @@ class TransitionRecorderTest {
     void recorderCapturesProjectionAtNotificationTime() {
         TransitionRecorder recorder = TransitionRecorder.projecting(
                 (MachineKey<?, ?, ?> key, Outcome<?, ?, ?> outcome) -> ((Entity) outcome.entity()).state());
-        Entity entity = new Entity("e", State.READY);
+        Entity entity = entity(State.READY);
         complete(recorder, TestDomain.KEY, new Outcome.Applied<>(entity, State.NEW, Id.PREPARE, State.READY,
                 List.of(), List.of()));
         entity.setState(State.DONE);
@@ -91,19 +99,19 @@ class TransitionRecorderTest {
     void theProjectionReceivesTheKeyOfTheCallbackItIsRecording() {
         TransitionRecorder recorder = TransitionRecorder.projecting(
                 (MachineKey<?, ?, ?> key, Outcome<?, ?, ?> outcome) -> key + "=" + outcome.recordedState());
-        Entity entity = new Entity("e", State.NEW);
-        Twin twin = new Twin("t", State.NEW);
+        Entity entity = entity(State.NEW);
+        Twin twin = new Twin(EntityId.TWIN, State.NEW);
         complete(recorder, TestDomain.KEY, applied(entity));
         complete(recorder, TWINS, new Outcome.Applied<>(twin, State.NEW, TwinId.ADVANCE, State.READY,
                 List.of(), List.of()));
-        assertEquals(List.of(Optional.of("Entity/State=READY"), Optional.of("Twin/State=READY")),
+        assertEquals(List.of(Optional.of(TestDomain.KEY + "=" + State.READY), Optional.of(TWINS + "=" + State.READY)),
                 recorder.snapshot().stream().map(RecordedTransition::projection).toList());
     }
 
     @Test
     void aRecorderWithoutAProjectionRecordsNone() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         complete(recorder, TestDomain.KEY, applied(entity));
         RecordedTransition recorded = recorder.snapshot().get(0);
         assertEquals(Optional.empty(), recorded.projection());
@@ -116,7 +124,7 @@ class TransitionRecorderTest {
     void aProjectionThatReturnsNothingIsRejectedAndRecordsNothing() {
         TransitionRecorder recorder = TransitionRecorder.projecting(
                 (MachineKey<?, ?, ?> key, Outcome<?, ?, ?> outcome) -> null);
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         assertThrows(NullPointerException.class,
                 () -> complete(recorder, TestDomain.KEY, applied(entity)));
         assertEquals(List.of(), recorder.snapshot());
@@ -127,8 +135,8 @@ class TransitionRecorderTest {
     @Test
     void sequencesNumberTheCallbacksInTheOrderObserved() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Entity first = new Entity("first", State.NEW);
-        Entity second = new Entity("second", State.NEW);
+        Entity first = new Entity(EntityId.FIRST, State.NEW);
+        Entity second = new Entity(EntityId.SECOND, State.NEW);
         complete(recorder, TestDomain.KEY, applied(first));
         complete(recorder, TestDomain.KEY, ignored(second));
         complete(recorder, TestDomain.KEY, applied(second));
@@ -140,7 +148,7 @@ class TransitionRecorderTest {
     @Test
     void aSnapshotIsAnImmutableCopyTakenWhenItWasAsked() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         complete(recorder, TestDomain.KEY, applied(entity));
         List<RecordedTransition> taken = recorder.snapshot();
         complete(recorder, TestDomain.KEY, applied(entity));
@@ -153,7 +161,7 @@ class TransitionRecorderTest {
     @Test
     void theViewSeesOnlyWhatWasRecordedWhenItWasBuilt() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         complete(recorder, TestDomain.KEY, applied(entity));
         RecordedTransitionsAssert view = recorder.assertRecorded();
         complete(recorder, TestDomain.KEY, applied(entity));
@@ -164,7 +172,7 @@ class TransitionRecorderTest {
     @Test
     void nullCallbackArgumentsAreRejected() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         MachineCall call = new MachineCall(TestDomain.KEY, entity,
                 CallRequest.REEVALUATE, Optional.empty(), CallOrigin.APPLICATION);
         assertThrows(NullPointerException.class, () -> recorder.onCompleted(null, applied(entity), Duration.ZERO));
@@ -176,7 +184,7 @@ class TransitionRecorderTest {
 
     @Test
     void aRecordedTransitionRequiresItsKeyItsOutcomeAndItsProjection() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         assertThrows(NullPointerException.class,
                 () -> new RecordedTransition(0L, null, applied(entity), Optional.empty()));
         assertThrows(NullPointerException.class,
@@ -190,19 +198,19 @@ class TransitionRecorderTest {
     @Test
     void sizeIsReadOffEveryCallback() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         complete(recorder, TestDomain.KEY, applied(entity));
         RecordedTransitionsAssert view = recorder.assertRecorded();
         assertSame(view, view.hasSize(1));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasSize(2)),
-                "recorded transitions", "size", 2, 1);
+                Context.RECORDED_TRANSITIONS, Property.SIZE, 2, 1);
     }
 
     @Test
     void keysArePinnedInOrderAndBySize() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Entity entity = new Entity("e", State.NEW);
-        Twin twin = new Twin("t", State.NEW);
+        Entity entity = entity(State.NEW);
+        Twin twin = new Twin(EntityId.TWIN, State.NEW);
         complete(recorder, TestDomain.KEY, applied(entity));
         complete(recorder, TWINS, new Outcome.Applied<>(twin, State.NEW, TwinId.ADVANCE, State.READY,
                 List.of(), List.of()));
@@ -210,26 +218,27 @@ class TransitionRecorderTest {
         assertSame(view, view.hasKeysExactly(TestDomain.KEY, TWINS));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.hasKeysExactly(TWINS, TestDomain.KEY)),
-                "recorded transitions[0]", "key", TWINS, TestDomain.KEY);
+                Context.RECORDED_TRANSITIONS.at(0), Property.KEY, TWINS, TestDomain.KEY);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasKeysExactly(TestDomain.KEY)),
-                "recorded transitions", "size", 1, 2);
+                Context.RECORDED_TRANSITIONS, Property.SIZE, 1, 2);
         assertThrows(NullPointerException.class, () -> view.hasKeysExactly(TestDomain.KEY, null));
     }
 
     @Test
     void statusesArePinnedInOrderAndBySize() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         complete(recorder, TestDomain.KEY, applied(entity));
         complete(recorder, TestDomain.KEY, ignored(entity));
         RecordedTransitionsAssert view = recorder.assertRecorded();
         assertSame(view, view.hasStatusesExactly(OutcomeStatus.APPLIED, OutcomeStatus.IGNORED));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.hasStatusesExactly(OutcomeStatus.APPLIED, OutcomeStatus.APPLIED)),
-                "recorded transitions[1]", "status", OutcomeStatus.APPLIED, OutcomeStatus.IGNORED);
+                Context.RECORDED_TRANSITIONS.at(1), Property.STATUS, OutcomeStatus.APPLIED,
+                OutcomeStatus.IGNORED);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.hasStatusesExactly(OutcomeStatus.APPLIED)),
-                "recorded transitions", "size", 1, 2);
+                Context.RECORDED_TRANSITIONS, Property.SIZE, 1, 2);
         assertThrows(NullPointerException.class, () -> view.hasStatusesExactly(OutcomeStatus.APPLIED, null));
     }
 
@@ -238,7 +247,7 @@ class TransitionRecorderTest {
         RecordedTransitionsAssert view = TransitionRecorder.create().assertRecorded();
         view.hasSize(0).hasKeysExactly().hasStatusesExactly();
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasSize(1)),
-                "recorded transitions", "size", 1, 0);
+                Context.RECORDED_TRANSITIONS, Property.SIZE, 1, 0);
     }
 
     // --- selection ------------------------------------------------------------------------------------
@@ -246,8 +255,8 @@ class TransitionRecorderTest {
     @Test
     void selectionIsByKeyAndByEntityIdentity() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Twin one = new Twin("same", State.NEW);
-        Twin other = new Twin("same", State.NEW);
+        Twin one = new Twin(EntityId.SAME, State.NEW);
+        Twin other = new Twin(EntityId.SAME, State.NEW);
         assertEquals(one, other);
         complete(recorder, TWINS, new Outcome.Applied<>(one, State.NEW, TwinId.ADVANCE, State.READY,
                 List.of(), List.of()));
@@ -255,7 +264,7 @@ class TransitionRecorderTest {
                 List.of(), List.of()));
         complete(recorder, TWIN_FLAGS, new Outcome.Applied<>(one, Flag.OFF, TwinId.ADVANCE, Flag.ON,
                 List.of(), List.of()));
-        complete(recorder, TestDomain.KEY, applied(new Entity("e", State.NEW)));
+        complete(recorder, TestDomain.KEY, applied(entity(State.NEW)));
         RecordedTransitionsAssert view = recorder.assertRecorded();
         view.hasSize(4);
         view.forEntity(TWINS, one).hasSize(1).single().isApplied()
@@ -266,7 +275,7 @@ class TransitionRecorderTest {
     @Test
     void aKeyThatEqualsTheRecordedKeyMatchesEvenAsAFreshInstance() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Twin one = new Twin("one", State.NEW);
+        Twin one = new Twin(EntityId.TWIN, State.NEW);
         MachineKey<Twin, State, TwinId> sameValue = MachineKey.of(Twin.class, State.class, TwinId.class);
         assertEquals(TWINS, sameValue);
         assertNotSame(TWINS, sameValue);
@@ -280,51 +289,51 @@ class TransitionRecorderTest {
     @Test
     void anEntityWithNoCallbackIsAnEmptyView() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Entity entity = new Entity("e", State.NEW);
-        Entity absent = new Entity("absent", State.NEW);
+        Entity entity = entity(State.NEW);
+        Entity absent = new Entity(EntityId.ABSENT, State.NEW);
         complete(recorder, TestDomain.KEY, applied(entity));
         OutcomeSequenceAssert<Entity, State, Id> view =
                 recorder.assertRecorded().forEntity(TestDomain.KEY, absent);
         assertSame(view, view.hasSize(0));
-        String context = "recorded transitions for " + TestDomain.KEY;
-        assertFailure(assertThrows(GraphAssertionError.class, view::single), context, "size", 1, 0);
+        Context context = Context.RECORDED_TRANSITIONS.forKey(TestDomain.KEY);
+        assertFailure(assertThrows(GraphAssertionError.class, view::single), context, Property.SIZE, 1, 0);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.atIndex(0)),
-                context, "index 0 present", Boolean.TRUE, Boolean.FALSE);
-        assertEquals("index must not be negative: -1",
+                context, Property.indexPresent(0), Boolean.TRUE, Boolean.FALSE);
+        assertEquals(ArgumentError.NEGATIVE_INDEX.message(),
                 assertThrows(IllegalArgumentException.class, () -> view.atIndex(-1)).getMessage());
     }
 
     @Test
     void aSequenceIsReadByPositionAndBySize() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         complete(recorder, TestDomain.KEY, applied(entity));
         complete(recorder, TestDomain.KEY, ignored(entity));
         OutcomeSequenceAssert<Entity, State, Id> view =
                 recorder.assertRecorded().forEntity(TestDomain.KEY, entity);
         view.hasSize(2).atIndex(0).isApplied().movedTo(State.READY);
         view.atIndex(1).isIgnored().hasRecordedState(State.NEW);
-        String context = "recorded transitions for " + TestDomain.KEY;
-        assertFailure(assertThrows(GraphAssertionError.class, view::single), context, "size", 1, 2);
+        Context context = Context.RECORDED_TRANSITIONS.forKey(TestDomain.KEY);
+        assertFailure(assertThrows(GraphAssertionError.class, view::single), context, Property.SIZE, 1, 2);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasSize(1)),
-                context, "size", 1, 2);
+                context, Property.SIZE, 1, 2);
     }
 
     @Test
     void aNarrowedOutcomeKeepsTheSequenceContextAndItsPosition() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         complete(recorder, TestDomain.KEY, applied(entity));
         complete(recorder, TestDomain.KEY, ignored(entity));
         OutcomeSequenceAssert<Entity, State, Id> view =
                 recorder.assertRecorded().forEntity(TestDomain.KEY, entity);
-        String context = "recorded transitions for " + TestDomain.KEY;
+        Context context = Context.RECORDED_TRANSITIONS.forKey(TestDomain.KEY);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.atIndex(1).isApplied()),
-                context + "[1]", "status", OutcomeStatus.APPLIED, OutcomeStatus.IGNORED);
+                context.at(1), Property.STATUS, OutcomeStatus.APPLIED, OutcomeStatus.IGNORED);
         assertFailure(
                 assertThrows(GraphAssertionError.class,
                         () -> view.atIndex(0).hasRecordedState(State.NEW)),
-                context + "[0]", "recorded state", State.NEW, State.READY);
+                context.at(0), Property.RECORDED_STATE, State.NEW, State.READY);
     }
 
     /**
@@ -334,36 +343,38 @@ class TransitionRecorderTest {
     @Test
     void aFailureAfterNarrowingNamesThePositionAndTheVariantItCameFrom() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         complete(recorder, TestDomain.KEY, applied(entity));
         complete(recorder, TestDomain.KEY, new Outcome.Failed<>(entity, State.NEW, Id.PREPARE, State.READY,
-                Id.RECOVER, State.FAILED, "boom", Optional.empty(), List.of(), List.of()));
-        complete(recorder, TestDomain.KEY, new Outcome.Rejected<>(entity, State.NEW, Id.PREPARE, "not ready",
-                RejectionKind.GUARD, Optional.of(new GuardName("first"))));
+                Id.RECOVER, State.FAILED, Reason.BOOM.text(), Optional.empty(), List.of(), List.of()));
+        complete(recorder, TestDomain.KEY,
+                new Outcome.Rejected<>(entity, State.NEW, Id.PREPARE, Reason.NOT_READY.text(),
+                RejectionKind.GUARD, Optional.of(FIRST_GUARD)));
         complete(recorder, TestDomain.KEY, ignored(entity));
         OutcomeSequenceAssert<Entity, State, Id> view =
                 recorder.assertRecorded().forEntity(TestDomain.KEY, entity);
-        String context = "recorded transitions for " + TestDomain.KEY;
+        Context context = Context.RECORDED_TRANSITIONS.forKey(TestDomain.KEY);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> view.atIndex(0).isApplied().movedTo(State.NEW)),
-                context + "[0] (applied)", "moved to", State.NEW, State.READY);
+                context.at(0).then(Part.AS_APPLIED), Property.MOVED_TO, State.NEW, State.READY);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> view.atIndex(1).isFailed().movedTo(State.READY)),
-                context + "[1] (failed)", "moved to", State.READY, State.FAILED);
+                context.at(1).then(Part.AS_FAILED), Property.MOVED_TO, State.READY, State.FAILED);
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> view.atIndex(2).isRejected().hasReason("other")),
-                context + "[2] (rejected)", "reason", "other", "not ready");
+                () -> view.atIndex(2).isRejected().hasReason(Reason.OTHER.text())),
+                context.at(2).then(Part.AS_REJECTED), Property.REASON, Reason.OTHER.text(), Reason.NOT_READY.text());
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> view.atIndex(3).isIgnored().hasReason(IgnoreReason.NO_RULE_MATCHED)),
-                context + "[3] (ignored)", "reason", IgnoreReason.NO_RULE_MATCHED, IgnoreReason.NO_WATCH);
+                context.at(3).then(Part.AS_IGNORED), Property.REASON, IgnoreReason.NO_RULE_MATCHED,
+                IgnoreReason.NO_WATCH);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.atIndex(0).isApplied().records().hasSize(1)),
-                context + "[0] (applied).records", "size", 1, 0);
+                context.at(0).then(Part.AS_APPLIED).then(Part.RECORDS), Property.SIZE, 1, 0);
     }
 
     @Test
     void nullSelectionArgumentsAreRejected() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         complete(recorder, TestDomain.KEY, applied(entity));
         RecordedTransitionsAssert view = recorder.assertRecorded();
         assertThrows(NullPointerException.class, () -> view.forEntity(null, entity));
@@ -373,11 +384,11 @@ class TransitionRecorderTest {
     @Test
     void anOutcomeThatDoesNotBelongToItsKeyIsAProgrammingError() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Twin twin = new Twin("t", State.NEW);
+        Twin twin = new Twin(EntityId.TWIN, State.NEW);
         complete(recorder, TWINS, new Outcome.Applied<>(twin, Flag.OFF, TwinId.ADVANCE, Flag.ON, List.of(), List.of()));
         RecordedTransitionsAssert view = recorder.assertRecorded();
         assertTrue(assertThrows(IllegalArgumentException.class, () -> view.forEntity(TWINS, twin))
-                .getMessage().startsWith("outcome does not belong to the machine: states"));
+                .getMessage().startsWith(CheckedSubject.OUTCOME.notOfTheMachine(Property.STATES)));
     }
 
     // --- concurrent calls ---------------------------------------------------------------------------
@@ -392,7 +403,7 @@ class TransitionRecorderTest {
         try {
             List<Future<?>> futures = new ArrayList<>();
             for (int worker = 0; worker < workers; worker++) {
-                Entity entity = new Entity("e" + worker, State.NEW);
+                Entity entity = new Entity(EntityId.numbered(worker), State.NEW);
                 futures.add(pool.submit(() -> {
                     start.await();
                     for (int call = 0; call < perWorker; call++) {
@@ -424,9 +435,9 @@ class TransitionRecorderTest {
     @Test
     void aReactionIsOneObservationOfItsOwnBeforeTheRootCall() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Shipment shipment = new Shipment("s1", ShipmentStatus.OPEN);
-        Parcel parcel = new Parcel("p1", ParcelStatus.LOADING, Optional.of(shipment));
-        try (MachineRegistry registry = registry(recorder)) {
+        Shipment shipment = new Shipment(EntityId.SHIPMENT, ShipmentStatus.OPEN);
+        Parcel parcel = new Parcel(EntityId.PARCEL, ParcelStatus.LOADING, Optional.of(shipment));
+        try (MachineRegistry registry = Shipments.registry(recorder)) {
             registry.of(PARCELS).execute(parcel, Loading.LOAD);
         }
         RecordedTransitionsAssert recorded = recorder.assertRecorded();
@@ -442,9 +453,9 @@ class TransitionRecorderTest {
     void aProjectionSurvivesTheTransitionsThatFollowIt() {
         TransitionRecorder recorder = TransitionRecorder.projecting(
                 (MachineKey<?, ?, ?> key, Outcome<?, ?, ?> outcome) -> outcome.recordedState());
-        Shipment shipment = new Shipment("s1", ShipmentStatus.OPEN);
-        Parcel parcel = new Parcel("p1", ParcelStatus.LOADING, Optional.of(shipment));
-        try (MachineRegistry registry = registry(recorder)) {
+        Shipment shipment = new Shipment(EntityId.SHIPMENT, ShipmentStatus.OPEN);
+        Parcel parcel = new Parcel(EntityId.PARCEL, ParcelStatus.LOADING, Optional.of(shipment));
+        try (MachineRegistry registry = Shipments.registry(recorder)) {
             registry.of(PARCELS).execute(parcel, Loading.LOAD);
         }
         shipment.setStatus(ShipmentStatus.OPEN);
@@ -462,7 +473,7 @@ class TransitionRecorderTest {
         StringBuilder prepared = new StringBuilder("prepared");
         TransitionRecorder recorder = TransitionRecorder.projecting(
                 (MachineKey<?, ?, ?> key, Outcome<?, ?, ?> outcome) -> outcome.code());
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(Duration.ofSeconds(5),
                 (TransitionContext<Entity, State, Id> ctx) -> {
                     ctx.flow().put(notes, prepared);
@@ -489,7 +500,7 @@ class TransitionRecorderTest {
     void theRecorderRetainsTheTrailOfEveryOutcomeItRecords() {
         IOException down = new IOException("gateway down");
         TransitionRecorder recorder = TransitionRecorder.create();
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(Duration.ofSeconds(5),
                 (TransitionContext<Entity, State, Id> ctx) -> CompletableFuture.failedFuture(down));
         try (MachineRegistry registry = MachineRegistry.builder()
@@ -515,14 +526,14 @@ class TransitionRecorderTest {
     @Test
     void anObserverThatThrowsBesideTheRecorderChangesNothing() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        IllegalStateException down = new IllegalStateException("audit down");
+        IllegalStateException down = new IllegalStateException(Reason.AUDIT_DOWN.text());
         MachineObserver failing = new MachineObserver() {
             @Override
             public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
                 throw down;
             }
         };
-        Parcel parcel = new Parcel("p1", ParcelStatus.LOADING, Optional.empty());
+        Parcel parcel = new Parcel(EntityId.PARCEL, ParcelStatus.LOADING, Optional.empty());
         List<LogRecord> logged = new ArrayList<>();
         Handler capture = new Handler() {
             @Override
@@ -540,7 +551,7 @@ class TransitionRecorderTest {
         boolean useParentHandlers = library.getUseParentHandlers();
         library.addHandler(capture);
         library.setUseParentHandlers(false);
-        try (MachineRegistry registry = registry(failing, recorder)) {
+        try (MachineRegistry registry = Shipments.registry(failing, recorder)) {
             assertEquals(OutcomeStatus.APPLIED, registry.of(PARCELS).execute(parcel, Loading.LOAD).status());
         } finally {
             library.removeHandler(capture);
@@ -561,10 +572,6 @@ class TransitionRecorderTest {
             MachineKey.of(Twin.class, State.class, TwinId.class);
     private static final MachineKey<Twin, Flag, TwinId> TWIN_FLAGS =
             MachineKey.of(Twin.class, Flag.class, TwinId.class);
-    private static final MachineKey<Shipment, ShipmentStatus, Sending> SHIPMENTS =
-            MachineKey.of(Shipment.class, ShipmentStatus.class, Sending.class);
-    private static final MachineKey<Parcel, ParcelStatus, Loading> PARCELS =
-            MachineKey.of(Parcel.class, ParcelStatus.class, Loading.class);
 
     /**
      * A second state enum of {@link Twin}, which makes it the entity of a second machine: a registry holds at most
@@ -575,23 +582,11 @@ class TransitionRecorderTest {
     /** Transition identifiers of the twin machines. */
     enum TwinId { ADVANCE }
 
-    /** States of {@link Shipment}: the machine that watches. */
-    enum ShipmentStatus { OPEN, SENT }
-
-    /** Transition identifiers of the shipment machine. */
-    enum Sending { SEND }
-
-    /** States of {@link Parcel}: the machine that is watched. */
-    enum ParcelStatus { LOADING, LOADED }
-
-    /** Transition identifiers of the parcel machine. */
-    enum Loading { LOAD }
-
     /** Entity that compares equal to any other twin carrying the same id, so identity and equality differ. */
     @AllArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Twin {
 
-        private final String id;
+        private final EntityId id;
         @Getter(AccessLevel.PACKAGE)
         private State state;
 
@@ -608,69 +603,11 @@ class TransitionRecorderTest {
         }
     }
 
-    /** Owner entity of the engine cases; its parcels register themselves as they are built. */
-    @Getter(AccessLevel.PACKAGE)
-    @AllArgsConstructor(access = AccessLevel.PACKAGE)
-    static final class Shipment {
-
-        private final String id;
-        private final List<Parcel> parcels = new ArrayList<>();
-        private ShipmentStatus status;
-
-        void setStatus(ShipmentStatus status) { this.status = status; }
-    }
-
-    /** Peer entity of the engine cases: moving one re-evaluates its shipment. */
-    @Getter(AccessLevel.PACKAGE)
-    static final class Parcel {
-
-        private final String id;
-        private final Optional<Shipment> shipment;
-        private ParcelStatus status;
-
-        Parcel(String id, ParcelStatus status, Optional<Shipment> shipment) {
-            this.id = id;
-            this.status = status;
-            this.shipment = shipment;
-            shipment.ifPresent((Shipment owner) -> owner.parcels().add(this));
-        }
-
-        void setStatus(ParcelStatus status) { this.status = status; }
-    }
-
     private static Outcome<Entity, State, Id> applied(Entity entity) {
         return new Outcome.Applied<>(entity, State.NEW, Id.PREPARE, State.READY, List.of(), List.of());
     }
 
     private static Outcome<Entity, State, Id> ignored(Entity entity) {
         return new Outcome.Ignored<>(entity, State.NEW, IgnoreReason.NO_WATCH);
-    }
-
-    private static MachineRegistry registry(MachineObserver... observers) {
-        GraphDefinition<Shipment, ShipmentStatus, Sending> shipments = StateGraph.define(SHIPMENTS)
-                .initial(ShipmentStatus.OPEN).terminal(ShipmentStatus.SENT)
-                .statePolicy(ShipmentStatus.OPEN, "an open shipment only sends")
-                .transition(Sending.SEND, ShipmentStatus.OPEN, ShipmentStatus.SENT)
-                    .action("SendShipment",
-                            (TransitionContext<Shipment, ShipmentStatus, Sending> ctx) -> ActionOutcome.ok())
-                    .endTransition()
-                .watch(ShipmentStatus.OPEN, PARCELS, Shipment::parcels, Parcel::shipment)
-                    .when(allIn(ParcelStatus.LOADED)).execute(Sending.SEND)
-                    .endWatch()
-                .build();
-        GraphDefinition<Parcel, ParcelStatus, Loading> parcels = StateGraph.define(PARCELS)
-                .initial(ParcelStatus.LOADING).terminal(ParcelStatus.LOADED)
-                .statePolicy(ParcelStatus.LOADING, "a loading parcel only loads")
-                .transition(Loading.LOAD, ParcelStatus.LOADING, ParcelStatus.LOADED).endTransition()
-                .build();
-        MachineRegistry.Builder builder = MachineRegistry.builder()
-                .add(StateMachines.from(shipments)
-                        .state(Shipment::status, Shipment::setStatus).identity(Shipment::id))
-                .add(StateMachines.from(parcels)
-                        .state(Parcel::status, Parcel::setStatus).identity(Parcel::id));
-        for (MachineObserver observer : observers) {
-            builder.observer(observer);
-        }
-        return builder.build();
     }
 }

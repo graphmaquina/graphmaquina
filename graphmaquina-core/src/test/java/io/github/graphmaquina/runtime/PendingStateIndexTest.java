@@ -1,5 +1,6 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -11,7 +12,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.error.AmbiguousIdentityException;
 import io.github.graphmaquina.error.StateMachineException;
-import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -101,8 +102,8 @@ class PendingStateIndexTest {
     @Test
     void theSameIdInTwoMachinesIsTwoEntities() {
         UnitOfWork uow = new UnitOfWork(100, Long.MAX_VALUE);
-        EntityRef first = new EntityRef(FIRST, "shared", new Object());
-        EntityRef second = new EntityRef(SECOND, "shared", new Object());
+        EntityRef first = new EntityRef(FIRST, Role.SHARED.id(), new Object());
+        EntityRef second = new EntityRef(SECOND, Role.SHARED.id(), new Object());
         uow.append(hop(first, S.A, S.B));
         assertEquals(Optional.of(S.B), uow.pendingState(first));
         assertEquals(Optional.empty(), uow.pendingState(second));
@@ -210,9 +211,9 @@ class PendingStateIndexTest {
         Object instance = new Object();
         EntityRef a = uow.register(new EntityRef(FIRST, 1, instance));
         uow.push(a, hop(a, S.A, S.B).spec());
-        uow.appendJournal(new ActionRecord(FIRST, instance, S.A, T.GO, S.B, new ActionName("act"), 0,
+        uow.appendJournal(new ActionRecord(FIRST, instance, S.A, T.GO, S.B, CallbackNames.ACTION, 0,
                 ActionStatus.RUNNING));
-        uow.poison(new StateMachineException("boom"));
+        uow.poison(new StateMachineException(BOOM));
         int mark = uow.savepoint();
         uow.append(hop(a, S.A, S.B));
         uow.rollbackTo(mark);

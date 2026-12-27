@@ -1,5 +1,8 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_FAILS_ON;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_KIND;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_TRANSITION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -110,13 +113,13 @@ class RecoveryRuleTest {
     void aNullArgumentOrTypeIsRefused() {
         NullPointerException kind = assertThrows(NullPointerException.class,
                 () -> new RecoveryRule<Month>(null, Month.MARCH, List.of(), false));
-        assertEquals("kind is marked non-null but is null", kind.getMessage());
+        assertEquals(NULL_KIND, kind.getMessage());
         NullPointerException transition = assertThrows(NullPointerException.class,
                 () -> new RecoveryRule<Month>(Unavailable.class, null, List.of(), false));
-        assertEquals("transition is marked non-null but is null", transition.getMessage());
+        assertEquals(NULL_TRANSITION, transition.getMessage());
         NullPointerException failsOn = assertThrows(NullPointerException.class,
                 () -> new RecoveryRule<Month>(Unavailable.class, Month.MARCH, null, false));
-        assertEquals("failsOn is marked non-null but is null", failsOn.getMessage());
+        assertEquals(NULL_FAILS_ON, failsOn.getMessage());
         List<Class<? extends Throwable>> withNull = Arrays.asList(IOException.class, null);
         assertThrows(NullPointerException.class,
                 () -> new RecoveryRule<>(Unavailable.class, Month.MARCH, withNull, false));

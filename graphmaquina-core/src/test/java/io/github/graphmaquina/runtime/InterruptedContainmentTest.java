@@ -2,7 +2,14 @@ package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
+import static io.github.graphmaquina.fixtures.DocParts.ALWAYS;
+import static io.github.graphmaquina.fixtures.DocParts.BLOCKS;
+import static io.github.graphmaquina.fixtures.DocParts.CLEANUP_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.NOTIFY_HOOK;
+import static io.github.graphmaquina.fixtures.DocParts.READY_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -11,7 +18,15 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
+import static io.github.graphmaquina.fixtures.FlowSamples.HIDDEN_NOTE;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
+import static io.github.graphmaquina.fixtures.SharedTexts.UNREACHED;
+import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
+import static io.github.graphmaquina.runtime.GivenReasons.ACTION_FAILED;
+import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
+import static io.github.graphmaquina.runtime.ThrownNames.CAUSED_BY;
+import static io.github.graphmaquina.runtime.ThrownNames.withCause;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -19,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.ActionOutcome;
+import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.FlowKey;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardContext;
@@ -31,7 +47,6 @@ import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.Reaction;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.error.TransitionAbortedException;
@@ -46,7 +61,9 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.fixtures.LogLines;
 import io.github.graphmaquina.fixtures.Sneaky;
+import io.github.graphmaquina.fixtures.Thrown;
 import io.github.graphmaquina.internal.Texts;
 import java.lang.reflect.UndeclaredThrowableException;
 import java.time.Duration;
@@ -68,7 +85,6 @@ import java.util.function.UnaryOperator;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
-import java.util.logging.Logger;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
@@ -81,6 +97,8 @@ import org.junit.jupiter.api.function.Executable;
  * go on as if the thread were never interrupted.
  */
 class InterruptedContainmentTest {
+
+    private static final String INTERRUPT_LOST = "the thread lost its interrupt";
 
     /** What a blocking call does on an interrupted thread: it clears the interrupt and throws, here undeclared. */
     private static void block() {
@@ -150,14 +168,14 @@ class InterruptedContainmentTest {
         }
     }
 
-    /** A java.util.logging handler that blocks on the records that contain its target. */
+    /** A java.util.logging handler that blocks on the record that carries {@code warned}. */
     @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     static final class BlockingHandler extends Handler {
-        private final String target;
+        private final Throwable warned;
 
         @Override
         public void publish(LogRecord record) {
-            if (String.valueOf(record.getMessage()).contains(target)) {
+            if (record.getThrown() == warned) {
                 block();
             }
         }
@@ -174,7 +192,7 @@ class InterruptedContainmentTest {
         @Override
         public String toString() {
             block();
-            return "never";
+            return UNREACHED;
         }
     };
 
@@ -183,7 +201,7 @@ class InterruptedContainmentTest {
         @Override
         public String getMessage() {
             block();
-            return "never";
+            return UNREACHED;
         }
     }
 
@@ -192,40 +210,40 @@ class InterruptedContainmentTest {
         Interrupted<CallLog> opened =
                 onInterruptedThread(() -> CallLog.open(new BlockingLogger(true), Optional.empty()));
         assertSame(CallLog.OFF, opened.result());
-        assertTrue(opened.interrupted(), "the thread lost its interrupt");
+        assertTrue(opened.interrupted(), INTERRUPT_LOST);
     }
 
     @Test
     void aWriteThatIsInterruptedLosesItsLineAndKeepsTheInterrupt() {
         CallLog log = CallLog.open(new BlockingLogger(false), Optional.empty());
         Interrupted<Boolean> written = onInterruptedThread(() -> {
-            log.debug("start Doc/DocStatus SUBMIT");
+            log.debug(LogLines.START);
             return log.debug();
         });
         assertEquals(true, written.result());
-        assertTrue(written.interrupted(), "the thread lost its interrupt");
+        assertTrue(written.interrupted(), INTERRUPT_LOST);
     }
 
     @Test
     void aValueWhoseToStringIsInterruptedPrintsAMarkerAndKeepsTheInterrupt() {
         Interrupted<String> shown = onInterruptedThread(() -> Texts.show(BLOCKING_TEXT));
-        assertEquals("<toString threw java.lang.InterruptedException>", shown.result());
-        assertTrue(shown.interrupted(), "the thread lost its interrupt");
+        assertEquals(toStringThrew(InterruptedException.class), shown.result());
+        assertTrue(shown.interrupted(), INTERRUPT_LOST);
     }
 
     @Test
     void anIdentityWhoseToStringIsInterruptedPrintsAMarkerAndKeepsTheInterrupt() {
         Interrupted<String> shown = onInterruptedThread(() -> Texts.showIdentity(BLOCKING_TEXT));
-        assertEquals("<toString threw java.lang.InterruptedException>", shown.result());
-        assertTrue(shown.interrupted(), "the thread lost its interrupt");
+        assertEquals(toStringThrew(InterruptedException.class), shown.result());
+        assertTrue(shown.interrupted(), INTERRUPT_LOST);
     }
 
     @Test
     void aVisibleFlowValueWhoseToStringIsInterruptedKeepsTheInterruptOfTheCall() {
-        Doc doc = new Doc("1", DRAFT);
-        FlowKey<Object> note = FlowKey.visible("note", Object.class);
+        Doc doc = new Doc(1, DRAFT);
+        FlowKey<Object> note = FlowKey.visible(HIDDEN_NOTE.name(), Object.class);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(note, BLOCKING_TEXT);
                             return ActionOutcome.ok();
@@ -234,15 +252,15 @@ class InterruptedContainmentTest {
             Interrupted<Outcome<Doc, DocStatus, DocTransition>> called = onInterruptedThread(
                     () -> StateMachines.from(graph).state(Doc::status, Doc::setStatus).build().execute(doc, SUBMIT));
             assertEquals(OutcomeCode.APPLIED, called.result().code());
-            assertTrue(called.interrupted(), "the thread lost its interrupt");
+            assertTrue(called.interrupted(), INTERRUPT_LOST);
             assertTrue(log.records().stream().map(LogRecord::getMessage).anyMatch((String line) -> line.endsWith(
-                    "flow-put note:Object=<toString threw java.lang.InterruptedException>")));
+                    "flow-put note:Object=" + toStringThrew(InterruptedException.class))));
         }
     }
 
     @Test
     void anObserverThatIsInterruptedKeepsTheInterruptOfTheCall() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         MachineObserver blocking = new MachineObserver() {
             @Override
             public void onStarted(MachineCall call) {
@@ -255,33 +273,33 @@ class InterruptedContainmentTest {
             Interrupted<Outcome<Doc, DocStatus, DocTransition>> called =
                     onInterruptedThread(() -> registry.of(DOCS).execute(doc, SUBMIT));
             assertEquals(OutcomeCode.APPLIED, called.result().code());
-            assertTrue(called.interrupted(), "the thread lost its interrupt");
+            assertTrue(called.interrupted(), INTERRUPT_LOST);
             assertEquals(1, log.records().size());
         }
     }
 
     @Test
     void anObserversWarningBackendThatIsInterruptedKeepsTheInterruptOfTheCall() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
+        IllegalStateException down = new IllegalStateException(METRICS_DOWN);
         MachineObserver failing = new MachineObserver() {
             @Override
             public void onStarted(MachineCall call) {
-                throw new IllegalStateException("metrics down");
+                throw down;
             }
         };
-        BlockingHandler handler = new BlockingHandler("threw in");
-        Logger logger = Logger.getLogger("io.github.graphmaquina");
+        BlockingHandler handler = new BlockingHandler(down);
         try (LibraryLog log = LibraryLog.capture();
              MachineRegistry registry = MachineRegistry.builder().observer(failing).add(StateMachines.from(
                      docs(UnaryOperator.identity())).state(Doc::status, Doc::setStatus).identity(Doc::id)).build()) {
-            logger.addHandler(handler);
+            LibraryLog.logger().addHandler(handler);
             try {
                 Interrupted<Outcome<Doc, DocStatus, DocTransition>> called =
                         onInterruptedThread(() -> registry.of(DOCS).execute(doc, SUBMIT));
                 assertEquals(OutcomeCode.APPLIED, called.result().code());
-                assertTrue(called.interrupted(), "the thread lost its interrupt");
+                assertTrue(called.interrupted(), INTERRUPT_LOST);
             } finally {
-                logger.removeHandler(handler);
+                LibraryLog.logger().removeHandler(handler);
             }
             assertEquals(1, log.records().size());
         }
@@ -289,7 +307,7 @@ class InterruptedContainmentTest {
 
     @Test
     void aTrailClockThatIsInterruptedOnTheFailedEntryKeepsTheInterruptOfTheCall() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         int[] reads = {0};
         InstantSource clock = () -> {
             if (++reads[0] == 2) {
@@ -298,9 +316,9 @@ class InterruptedContainmentTest {
             return Instant.EPOCH;
         };
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            throw new IllegalArgumentException("the action failed");
+                            throw new IllegalArgumentException(ACTION_FAILED);
                         }));
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(graph)
                 .state(Doc::status, Doc::setStatus).clock(clock).recordTrail().build();
@@ -313,15 +331,15 @@ class InterruptedContainmentTest {
             interrupted = Thread.interrupted();
         }
         assertInstanceOf(InterruptedException.class, thrown.getSuppressed()[0]);
-        assertTrue(interrupted, "the thread lost its interrupt");
+        assertTrue(interrupted, INTERRUPT_LOST);
         assertEquals(DRAFT, doc.status());
     }
 
     @Test
     void aRoutedFailureWhoseMessageReadIsInterruptedTakesItsRouteAndKeepsTheInterrupt() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new BlockingMessage();
                         }).failsOn(BlockingMessage.class).onFailure(DISCARD));
@@ -330,15 +348,15 @@ class InterruptedContainmentTest {
         Outcome.Failed<Doc, DocStatus, DocTransition> failed =
                 (Outcome.Failed<Doc, DocStatus, DocTransition>) called.result();
         assertEquals("BlockingMessage: <getMessage threw java.lang.InterruptedException>", failed.reason());
-        assertTrue(called.interrupted(), "the thread lost its interrupt");
+        assertTrue(called.interrupted(), INTERRUPT_LOST);
         assertEquals(ARCHIVED, doc.status());
     }
 
     @Test
     void anActionThatIsInterruptedTakesTheRouteOfItsFailsOnAndKeepsTheInterrupt() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             block();
                             return ActionOutcome.ok();
@@ -348,7 +366,7 @@ class InterruptedContainmentTest {
         Outcome.Failed<Doc, DocStatus, DocTransition> failed =
                 (Outcome.Failed<Doc, DocStatus, DocTransition>) called.result();
         assertInstanceOf(InterruptedException.class, failed.cause().orElseThrow());
-        assertTrue(called.interrupted(), "the thread lost its interrupt");
+        assertTrue(called.interrupted(), INTERRUPT_LOST);
         assertEquals(ARCHIVED, doc.status());
     }
 
@@ -363,22 +381,23 @@ class InterruptedContainmentTest {
         Map<Class<? extends Throwable>, UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>>> routes =
                 new LinkedHashMap<>();
         routes.put(InterruptedException.class, (TransitionBuilder<Doc, DocStatus, DocTransition> submit) ->
-                submit.action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                submit.action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     block();
                     return ActionOutcome.ok();
                 }).failsOn(InterruptedException.class).onFailure(DISCARD));
         routes.put(BlockingMessage.class, (TransitionBuilder<Doc, DocStatus, DocTransition> submit) ->
-                submit.action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                submit.action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     throw new BlockingMessage();
                 }).failsOn(BlockingMessage.class).onFailure(DISCARD));
         for (Map.Entry<Class<? extends Throwable>, UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>>>
                 route : routes.entrySet()) {
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             CompletableFuture<ActionOutcome> pending = CompletableFuture.supplyAsync(ActionOutcome::ok,
                     CompletableFuture.delayedExecutor(200, TimeUnit.MILLISECONDS));
             StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(route.getValue(),
-                    (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.asyncAction("Cleanup",
-                            (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> pending)))
+                    (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
+                            .asyncAction(CLEANUP_ACTION,
+                                    (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> pending)))
                     .state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofSeconds(5)).build();
             Interrupted<TransitionAbortedException> called =
                     abortedOnInterruptedThread(() -> machine.execute(doc, SUBMIT));
@@ -386,7 +405,7 @@ class InterruptedContainmentTest {
                     called.result().getMessage());
             assertInstanceOf(InterruptedException.class, called.result().getCause());
             assertInstanceOf(route.getKey(), called.result().getSuppressed()[0]);
-            assertTrue(called.interrupted(), "the thread lost its interrupt");
+            assertTrue(called.interrupted(), INTERRUPT_LOST);
             assertEquals(DRAFT, doc.status());
         }
     }
@@ -397,15 +416,15 @@ class InterruptedContainmentTest {
     @Test
     void aRecoveryThatNeedNotWaitAfterARoutedInterruptCompletesAndKeepsTheInterrupt() {
         List<UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>>> recoveries = List.of(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action("Cleanup",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(CLEANUP_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok()),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.asyncAction("Cleanup",
-                        (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
+                        .asyncAction(CLEANUP_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.completedFuture(ActionOutcome.ok())));
         for (UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> recovery : recoveries) {
-            Doc doc = new Doc("1", DRAFT);
+            Doc doc = new Doc(1, DRAFT);
             StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(
-                    (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                    (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                             (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                                 block();
                                 return ActionOutcome.ok();
@@ -416,77 +435,77 @@ class InterruptedContainmentTest {
             Outcome.Failed<Doc, DocStatus, DocTransition> failed =
                     (Outcome.Failed<Doc, DocStatus, DocTransition>) called.result();
             assertInstanceOf(InterruptedException.class, failed.cause().orElseThrow());
-            assertTrue(called.interrupted(), "the thread lost its interrupt");
+            assertTrue(called.interrupted(), INTERRUPT_LOST);
             assertEquals(ARCHIVED, doc.status());
         }
     }
 
     @Test
     void anActionThatIsInterruptedWithNoRouteAbortsTheCallAndKeepsTheInterrupt() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             block();
                             return ActionOutcome.ok();
                         }))).state(Doc::status, Doc::setStatus).build();
         Interrupted<TransitionAbortedException> called = abortedOnInterruptedThread(() -> machine.execute(doc, SUBMIT));
         assertInstanceOf(InterruptedException.class, called.result().getCause());
-        assertTrue(called.interrupted(), "the thread lost its interrupt");
+        assertTrue(called.interrupted(), INTERRUPT_LOST);
         assertEquals(DRAFT, doc.status());
     }
 
     @Test
     void anAsyncActionThatIsInterruptedBeforeItReturnsItsStageAbortsTheCallAndKeepsTheInterrupt() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             block();
                             return CompletableFuture.completedFuture(ActionOutcome.ok());
                         }))).state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofSeconds(5)).build();
         Interrupted<TransitionAbortedException> called = abortedOnInterruptedThread(() -> machine.execute(doc, SUBMIT));
         assertInstanceOf(InterruptedException.class, called.result().getCause());
-        assertTrue(called.interrupted(), "the thread lost its interrupt");
+        assertTrue(called.interrupted(), INTERRUPT_LOST);
         assertEquals(DRAFT, doc.status());
     }
 
     @Test
     void aGuardThatIsInterruptedAbortsTheCallAndKeepsTheInterrupt() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard("Ready",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             block();
                             return GuardResult.pass();
                         }))).state(Doc::status, Doc::setStatus).build();
         Interrupted<TransitionAbortedException> called = abortedOnInterruptedThread(() -> machine.execute(doc, SUBMIT));
         assertInstanceOf(InterruptedException.class, called.result().getCause());
-        assertTrue(called.interrupted(), "the thread lost its interrupt");
+        assertTrue(called.interrupted(), INTERRUPT_LOST);
         assertEquals(DRAFT, doc.status());
     }
 
     @Test
     void anAsyncGuardThatIsInterruptedBeforeItReturnsItsStageAbortsTheCallAndKeepsTheInterrupt() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard("Ready",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             block();
                             return CompletableFuture.completedFuture(GuardResult.pass());
                         }))).state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofSeconds(5)).build();
         Interrupted<TransitionAbortedException> called = abortedOnInterruptedThread(() -> machine.execute(doc, SUBMIT));
         assertInstanceOf(InterruptedException.class, called.result().getCause());
-        assertTrue(called.interrupted(), "the thread lost its interrupt");
+        assertTrue(called.interrupted(), INTERRUPT_LOST);
         assertEquals(DRAFT, doc.status());
     }
 
     /** An interrupt that completes a stage is no interrupt of the calling thread, which the engine leaves as it is. */
     @Test
     void aStageThatCompletesWithAnInterruptLeavesTheCallingThreadUninterrupted() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = new Doc(1, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> CompletableFuture.failedFuture(
                                 new InterruptedException("interrupted elsewhere")))))
                 .state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofSeconds(5)).build();
@@ -504,11 +523,8 @@ class InterruptedContainmentTest {
 
     @Test
     void anOwnerLookupThatIsInterruptedAbortsItsReactionAndKeepsTheInterruptOfTheCall() {
-        Doc doc = new Doc("1", DRAFT);
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT)
-                .terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        Doc doc = new Doc(1, DRAFT);
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
@@ -516,7 +532,7 @@ class InterruptedContainmentTest {
                     block();
                     return Optional.<Doc>empty();
                 })
-                    .when("always", (Doc owner, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(ARCHIVE)
                 .endWatch()
                 .build();
@@ -528,7 +544,7 @@ class InterruptedContainmentTest {
             UndeclaredThrowableException wrapper =
                     assertInstanceOf(UndeclaredThrowableException.class, aborted.cause());
             assertInstanceOf(InterruptedException.class, wrapper.getCause());
-            assertTrue(called.interrupted(), "the thread lost its interrupt");
+            assertTrue(called.interrupted(), INTERRUPT_LOST);
             assertEquals(REVIEW, doc.status());
         }
     }
@@ -541,8 +557,8 @@ class InterruptedContainmentTest {
         try {
             return call.get().code().name();
         } catch (CallFailedException failure) {
-            return failure.getClass().getSimpleName() + " in " + failure.phase() + " caused by "
-                    + (failure.getCause() == null ? "nothing" : failure.getCause().getClass().getSimpleName());
+            return failure.getClass().getSimpleName() + " in " + failure.phase() + CAUSED_BY
+                    + (failure.getCause() == null ? Thrown.NOTHING : failure.getCause().getClass().getSimpleName());
         }
     }
 
@@ -569,31 +585,31 @@ class InterruptedContainmentTest {
                 .identity((Doc doc) -> {
                     block();
                     return doc.id();
-                }).build().execute(new Doc("1", DRAFT), SUBMIT));
+                }).build().execute(new Doc(1, DRAFT), SUBMIT));
     }
 
     private static String rootGetter() {
         return ended(() -> docMachine(docs(UnaryOperator.identity()), statusBlockingOnRead(1), Doc::setStatus).build()
-                .execute(new Doc("1", DRAFT), SUBMIT));
+                .execute(new Doc(1, DRAFT), SUBMIT));
     }
 
     /** The first read is the step's; the second is the commit's check. */
     private static String commitCheckGetter() {
         return ended(() -> docMachine(docs(UnaryOperator.identity()), statusBlockingOnRead(2), Doc::setStatus).build()
-                .execute(new Doc("1", DRAFT), SUBMIT));
+                .execute(new Doc(1, DRAFT), SUBMIT));
     }
 
     private static String setter() {
         return ended(() -> docMachine(docs(UnaryOperator.identity()), Doc::status, (Doc doc, DocStatus status) -> {
             block();
             doc.setStatus(status);
-        }).build().execute(new Doc("1", DRAFT), SUBMIT));
+        }).build().execute(new Doc(1, DRAFT), SUBMIT));
     }
 
     private static String hook() {
         return ended(() -> docMachine(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) ->
-                submit.afterCommit("Notify", (Doc doc) -> block())), Doc::status, Doc::setStatus).build()
-                .execute(new Doc("1", DRAFT), SUBMIT));
+                submit.afterCommit(NOTIFY_HOOK, (Doc doc) -> block())), Doc::status, Doc::setStatus).build()
+                .execute(new Doc(1, DRAFT), SUBMIT));
     }
 
     /** The first read marks the hop of SUBMIT; the second dates the Failed entry. */
@@ -607,14 +623,14 @@ class InterruptedContainmentTest {
         };
         return ended(() -> docMachine(docs(UnaryOperator.identity()), Doc::status, Doc::setStatus)
                 .clock(clock).recordTrail()
-                .build().execute(new Doc("1", DRAFT), SUBMIT));
+                .build().execute(new Doc(1, DRAFT), SUBMIT));
     }
 
     /** SUBMIT's action cascades PUBLISH into a peer whose state read blocks, and lets the failure through. */
     private static String cascadedPeerGetter() {
-        Doc peer = new Doc("2", REVIEW);
+        Doc peer = new Doc(2, REVIEW);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(DOCS, peer, PUBLISH);
                             return ActionOutcome.ok();
@@ -624,37 +640,34 @@ class InterruptedContainmentTest {
                 block();
             }
             return doc.status();
-        }, Doc::setStatus).build().execute(new Doc("1", DRAFT), SUBMIT));
+        }, Doc::setStatus).build().execute(new Doc(1, DRAFT), SUBMIT));
     }
 
     private static String reevaluatedGetter() {
         return ended(() -> docMachine(docs(UnaryOperator.identity()), statusBlockingOnRead(1), Doc::setStatus).build()
-                .reevaluate(new Doc("1", DRAFT)));
+                .reevaluate(new Doc(1, DRAFT)));
     }
 
     private static String watchCondition() {
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT)
-                .terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> Optional.of(moved))
-                    .when("blocks", (Doc owner, Collection<? extends Doc> peers,
+                    .when(BLOCKS, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> {
                         block();
                         return true;
                     }).execute(SUBMIT)
                 .endWatch()
                 .build();
-        return ended(() -> docMachine(graph, Doc::status, Doc::setStatus).build().reevaluate(new Doc("1", DRAFT)));
+        return ended(() -> docMachine(graph, Doc::status, Doc::setStatus).build().reevaluate(new Doc(1, DRAFT)));
     }
 
     /** HOLD of a deposit, whose binding check runs the lookups of the booking that holds it in DEPOSIT. */
     private static String deposited(MachineRegistry registry) {
-        Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
+        Payment deposit = new Payment(1, PaymentStatus.AUTHORIZING);
+        new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit);
         try (registry) {
             return ended(() -> registry.of(PAYMENTS).execute(deposit, PaymentTransition.HOLD));
         }
@@ -691,8 +704,8 @@ class InterruptedContainmentTest {
 
     /** BOOK of a booking, which enters DEPOSIT and starts the deposit it holds there. */
     private static String booked(MachineRegistry registry) {
-        Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(
-                new Payment("d1", PaymentStatus.AUTHORIZING));
+        Booking booking = new Booking(1, BookingStatus.REQUESTED).attachDeposit(
+                new Payment(1, PaymentStatus.AUTHORIZING));
         try (registry) {
             return ended(() -> registry.of(BOOKINGS).execute(booking, BookingTransition.BOOK));
         }
@@ -724,10 +737,36 @@ class InterruptedContainmentTest {
                 Doc::setStatus).asyncExecutor((Runnable task) -> task.run()).build();
         CompletableFuture<Object> future = machine.supplyAsync(() -> {
             block();
-            return "never";
+            return UNREACHED;
         });
         Throwable failure = future.handle((Object value, Throwable error) -> error).join();
-        return failure.getClass().getSimpleName() + " caused by " + failure.getCause().getClass().getSimpleName();
+        return withCause(failure);
+    }
+
+    /** A place where the engine contains what application code threw, and a call that is interrupted there. */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+    private enum Place {
+        ROOT_IDENTITY("the root's identity function", InterruptedContainmentTest::rootIdentity),
+        ROOT_GETTER("the root's state getter", InterruptedContainmentTest::rootGetter),
+        COMMIT_CHECK_GETTER("the getter in the commit's check", InterruptedContainmentTest::commitCheckGetter),
+        SETTER("a state setter", InterruptedContainmentTest::setter),
+        HOOK("an after-commit hook", InterruptedContainmentTest::hook),
+        TRAIL_CLOCK("the trail's clock", InterruptedContainmentTest::trailClock),
+        CASCADED_PEER_GETTER("a cascaded peer's state getter", InterruptedContainmentTest::cascadedPeerGetter),
+        REEVALUATED_GETTER("a reevaluated entity's state getter", InterruptedContainmentTest::reevaluatedGetter),
+        WATCH_CONDITION("a watch condition", InterruptedContainmentTest::watchCondition),
+        PARENT_OF("a parentOf", InterruptedContainmentTest::parentOf),
+        CHILD_OF_IN_THE_BINDING_CHECK("a childOf in the binding check",
+                InterruptedContainmentTest::childOfInTheBindingCheck),
+        PARENT_GETTER_IN_THE_BINDING_CHECK("a parent's state getter in the binding check",
+                InterruptedContainmentTest::parentGetterInTheBindingCheck),
+        CHILD_OF_AT_THE_ENTRY("a childOf at a sub-machine's entry", InterruptedContainmentTest::childOfAtTheEntry),
+        CHILD_GETTER_AT_THE_ENTRY("a child's state getter at a sub-machine's entry",
+                InterruptedContainmentTest::childGetterAtTheEntry),
+        SUBMITTED_SUPPLIER("a supplier submitted through supplyAsync", InterruptedContainmentTest::submittedSupplier);
+
+        private final String label;
+        private final Supplier<String> call;
     }
 
     /**
@@ -737,61 +776,44 @@ class InterruptedContainmentTest {
      */
     @Test
     void everyCallbackThatIsInterruptedOnTheCallingThreadKeepsTheInterrupt() {
-        Map<String, Supplier<String>> calls = new LinkedHashMap<>();
-        calls.put("the root's identity function", InterruptedContainmentTest::rootIdentity);
-        calls.put("the root's state getter", InterruptedContainmentTest::rootGetter);
-        calls.put("the getter in the commit's check", InterruptedContainmentTest::commitCheckGetter);
-        calls.put("a state setter", InterruptedContainmentTest::setter);
-        calls.put("an after-commit hook", InterruptedContainmentTest::hook);
-        calls.put("the trail's clock", InterruptedContainmentTest::trailClock);
-        calls.put("a cascaded peer's state getter", InterruptedContainmentTest::cascadedPeerGetter);
-        calls.put("a reevaluated entity's state getter", InterruptedContainmentTest::reevaluatedGetter);
-        calls.put("a watch condition", InterruptedContainmentTest::watchCondition);
-        calls.put("a parentOf", InterruptedContainmentTest::parentOf);
-        calls.put("a childOf in the binding check", InterruptedContainmentTest::childOfInTheBindingCheck);
-        calls.put("a parent's state getter in the binding check",
-                InterruptedContainmentTest::parentGetterInTheBindingCheck);
-        calls.put("a childOf at a sub-machine's entry", InterruptedContainmentTest::childOfAtTheEntry);
-        calls.put("a child's state getter at a sub-machine's entry", InterruptedContainmentTest::childGetterAtTheEntry);
-        calls.put("a supplier submitted through supplyAsync", InterruptedContainmentTest::submittedSupplier);
         List<String> ends = new ArrayList<>();
-        for (Map.Entry<String, Supplier<String>> call : calls.entrySet()) {
+        for (Place place : Place.values()) {
             Thread.currentThread().interrupt();
             String end;
             boolean interrupted;
             try {
-                end = call.getValue().get();
+                end = place.call.get();
             } finally {
                 interrupted = Thread.interrupted();
             }
-            ends.add(call.getKey() + ": " + end + ", interrupted " + interrupted);
+            ends.add(place.label + ": " + end + ", interrupted " + interrupted);
         }
         String aborted = "TransitionAbortedException in ";
         String interrupt = " caused by InterruptedException, interrupted true";
         assertEquals(List.of(
-                "the root's identity function: " + aborted + "RESOLVE" + interrupt,
-                "the root's state getter: " + aborted + "RESOLVE" + interrupt,
+                "the root's identity function: " + aborted + CallPhase.RESOLVE + interrupt,
+                "the root's state getter: " + aborted + CallPhase.RESOLVE + interrupt,
                 "the getter in the commit's check: CommitFailedException in COMMIT" + interrupt,
                 "a state setter: CommitFailedException in COMMIT" + interrupt,
                 "an after-commit hook: AfterCommitException in HOOK" + interrupt,
-                "the trail's clock: " + aborted + "ACTION" + interrupt,
-                "a cascaded peer's state getter: " + aborted + "ACTION" + interrupt,
-                "a reevaluated entity's state getter: " + aborted + "RESOLVE" + interrupt,
-                "a watch condition: " + aborted + "RESOLVE" + interrupt,
-                "a parentOf: " + aborted + "RESOLVE" + interrupt,
-                "a childOf in the binding check: " + aborted + "RESOLVE" + interrupt,
-                "a parent's state getter in the binding check: " + aborted + "RESOLVE" + interrupt,
-                "a childOf at a sub-machine's entry: " + aborted + "ACTION" + interrupt,
-                "a child's state getter at a sub-machine's entry: " + aborted + "ACTION" + interrupt,
+                "the trail's clock: " + aborted + CallPhase.ACTION + interrupt,
+                "a cascaded peer's state getter: " + aborted + CallPhase.ACTION + interrupt,
+                "a reevaluated entity's state getter: " + aborted + CallPhase.RESOLVE + interrupt,
+                "a watch condition: " + aborted + CallPhase.RESOLVE + interrupt,
+                "a parentOf: " + aborted + CallPhase.RESOLVE + interrupt,
+                "a childOf in the binding check: " + aborted + CallPhase.RESOLVE + interrupt,
+                "a parent's state getter in the binding check: " + aborted + CallPhase.RESOLVE + interrupt,
+                "a childOf at a sub-machine's entry: " + aborted + CallPhase.ACTION + interrupt,
+                "a child's state getter at a sub-machine's entry: " + aborted + CallPhase.ACTION + interrupt,
                 "a supplier submitted through supplyAsync: CompletionException" + interrupt), ends);
     }
 
     @Test
     void aThreadThatWasNeverInterruptedStaysUninterrupted() {
-        assertEquals(List.of("<toString threw java.lang.IllegalStateException>"), List.of(Texts.show(new Object() {
+        assertEquals(List.of(toStringThrew(IllegalStateException.class)), List.of(Texts.show(new Object() {
             @Override
             public String toString() {
-                throw new IllegalStateException("unprintable");
+                throw new IllegalStateException(UNPRINTABLE);
             }
         })));
         assertEquals(false, Thread.currentThread().isInterrupted());

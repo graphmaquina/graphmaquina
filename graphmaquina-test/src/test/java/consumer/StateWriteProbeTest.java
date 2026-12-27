@@ -1,6 +1,8 @@
 package consumer;
 
 import static io.github.graphmaquina.test.TransitionFailureAssert.captureFailure;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
+import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -17,6 +19,8 @@ import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.TransitionFailureAssert;
+import io.github.graphmaquina.test.fixtures.EntityId;
+import io.github.graphmaquina.test.fixtures.Policy;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
 import io.github.graphmaquina.test.fixtures.TestDomain.State;
@@ -26,6 +30,7 @@ import io.github.graphmaquina.test.probe.WriteStatus;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -46,6 +51,8 @@ import org.junit.jupiter.api.Test;
  */
 class StateWriteProbeTest {
 
+    private static final String SETTER_DOWN = "setter down";
+
     private static final MachineKey<Order, State, Id> ORDER =
             MachineKey.of(Order.class, State.class, Id.class);
     private static final MachineKey<Item, State, Id> ITEM =
@@ -55,8 +62,8 @@ class StateWriteProbeTest {
 
     @Test
     void scheduledFailureDoesNotInvokeTheWrappedSetter() {
-        Entity entity = new Entity("e", State.NEW);
-        IllegalStateException boom = new IllegalStateException("setter down");
+        Entity entity = entity(State.NEW);
+        IllegalStateException boom = new IllegalStateException(SETTER_DOWN);
         StateWriteProbe<Entity, State> writes =
                 StateWriteProbe.<Entity, State>wrapping(Entity::setState).failOnCall(2, boom);
         writes.accept(entity, State.READY);
@@ -69,8 +76,8 @@ class StateWriteProbeTest {
 
     @Test
     void theFirstCallIsTheOneArmedByTheOrdinalOne() {
-        Entity entity = new Entity("e", State.NEW);
-        IllegalStateException boom = new IllegalStateException("setter down");
+        Entity entity = entity(State.NEW);
+        IllegalStateException boom = new IllegalStateException(SETTER_DOWN);
         StateWriteProbe<Entity, State> writes =
                 StateWriteProbe.<Entity, State>wrapping(Entity::setState).failOnCall(1, boom);
         assertSame(boom, assertThrows(IllegalStateException.class, () -> writes.accept(entity, State.READY)));
@@ -81,18 +88,18 @@ class StateWriteProbeTest {
 
     @Test
     void onlyTheArmedCallIsFailedAndEveryCallIsRecordedAsItWasEntered() {
-        IllegalStateException boom = new IllegalStateException("setter down");
-        List<String> delegated = new ArrayList<>();
+        IllegalStateException boom = new IllegalStateException(SETTER_DOWN);
+        List<Map.Entry<Entity, State>> delegated = new ArrayList<>();
         StateWriteProbe<Entity, State> writes = StateWriteProbe
-                .<Entity, State>wrapping((Entity entity, State state) -> delegated.add(entity.id() + ":" + state))
+                .<Entity, State>wrapping((Entity entity, State state) -> delegated.add(Map.entry(entity, state)))
                 .failOnCall(2, boom);
-        Entity first = new Entity("first", State.NEW);
-        Entity second = new Entity("second", State.NEW);
-        Entity third = new Entity("third", State.NEW);
+        Entity first = new Entity(EntityId.FIRST, State.NEW);
+        Entity second = new Entity(EntityId.SECOND, State.NEW);
+        Entity third = new Entity(new EntityId("third"), State.NEW);
         writes.accept(first, State.READY);
         assertSame(boom, assertThrows(IllegalStateException.class, () -> writes.accept(second, State.DONE)));
         writes.accept(third, State.FAILED);
-        assertEquals(List.of("first:READY", "third:FAILED"), delegated);
+        assertEquals(List.of(Map.entry(first, State.READY), Map.entry(third, State.FAILED)), delegated);
         List<StateWrite<Entity, State>> recorded = writes.writes();
         assertEquals(List.of(first, second, third), recorded.stream().map(StateWrite::entity).toList());
         assertEquals(List.of(State.READY, State.DONE, State.FAILED),
@@ -109,7 +116,7 @@ class StateWriteProbeTest {
         IllegalStateException boom = new IllegalStateException("the column is gone");
         StateWriteProbe<Entity, State> writes =
                 StateWriteProbe.<Entity, State>wrapping((Entity entity, State state) -> { throw boom; });
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         assertSame(boom,
                 assertThrows(IllegalStateException.class, () -> writes.accept(entity, State.READY)));
         StateWrite<Entity, State> write = writes.writes().get(0);
@@ -136,8 +143,8 @@ class StateWriteProbeTest {
                         release.countDown();
                     }
                 });
-        Entity slow = new Entity("slow", State.NEW);
-        Entity fast = new Entity("fast", State.NEW);
+        Entity slow = new Entity(EntityId.SLOW, State.NEW);
+        Entity fast = new Entity(EntityId.FAST, State.NEW);
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
             Future<?> blocked = pool.submit(() -> {
@@ -165,8 +172,8 @@ class StateWriteProbeTest {
                         awaitQuietly(release);
                     }
                 });
-        Entity slow = new Entity("slow", State.NEW);
-        Entity fast = new Entity("fast", State.NEW);
+        Entity slow = new Entity(EntityId.SLOW, State.NEW);
+        Entity fast = new Entity(EntityId.FAST, State.NEW);
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
             Future<?> blocked = pool.submit(() -> {
@@ -198,8 +205,8 @@ class StateWriteProbeTest {
     @Test
     void writesIsAnImmutableCopyTakenWhenItWasAsked() {
         StateWriteProbe<Entity, State> writes = StateWriteProbe.<Entity, State>wrapping(Entity::setState);
-        Entity first = new Entity("first", State.NEW);
-        Entity second = new Entity("second", State.NEW);
+        Entity first = new Entity(EntityId.FIRST, State.NEW);
+        Entity second = new Entity(EntityId.SECOND, State.NEW);
         writes.accept(first, State.READY);
         List<StateWrite<Entity, State>> taken = writes.writes();
         writes.accept(second, State.READY);
@@ -213,11 +220,11 @@ class StateWriteProbeTest {
     @Test
     void assertCountReportsTheCountItSaw() {
         StateWriteProbe<Entity, State> writes = StateWriteProbe.<Entity, State>wrapping(Entity::setState);
-        writes.accept(new Entity("e", State.NEW), State.READY);
+        writes.accept(entity(State.NEW), State.READY);
         assertSame(writes, writes.assertCount(1));
         GraphAssertionError error = assertThrows(GraphAssertionError.class, () -> writes.assertCount(3));
-        assertEquals("state writes", error.context().value());
-        assertEquals("count", error.property().label());
+        assertEquals(Context.STATE_WRITES.text(), error.context().value());
+        assertEquals(Property.COUNT.text(), error.property().label());
         assertEquals(Integer.valueOf(3), error.expected());
         assertEquals(Integer.valueOf(1), error.actual());
     }
@@ -230,36 +237,36 @@ class StateWriteProbeTest {
         StateWriteProbe<Entity, State> writes = StateWriteProbe.<Entity, State>wrapping(Entity::setState);
         assertThrows(NullPointerException.class, () -> writes.failOnCall(1, null));
         assertThrows(IllegalArgumentException.class,
-                () -> writes.failOnCall(0, new IllegalStateException("boom")));
+                () -> writes.failOnCall(0, new IllegalStateException(Reason.BOOM.text())));
         assertThrows(IllegalArgumentException.class,
-                () -> writes.failOnCall(-1, new IllegalStateException("boom")));
+                () -> writes.failOnCall(-1, new IllegalStateException(Reason.BOOM.text())));
     }
 
     @Test
     void aRecordedWriteRejectsEveryNullComponent() {
-        Entity entity = new Entity("e", State.NEW);
-        assertEquals("entity is marked non-null but is null",
+        Entity entity = entity(State.NEW);
+        assertEquals(ArgumentError.NULL_ENTITY.message(),
                 assertThrows(NullPointerException.class, () -> new StateWrite<Entity, State>(
                 null, State.READY, WriteStatus.RETURNED, Optional.empty())).getMessage());
-        assertEquals("requested is marked non-null but is null",
+        assertEquals(ArgumentError.NULL_REQUESTED.message(),
                 assertThrows(NullPointerException.class, () -> new StateWrite<Entity, State>(
                 entity, null, WriteStatus.RETURNED, Optional.empty())).getMessage());
-        assertEquals("status is marked non-null but is null",
+        assertEquals(ArgumentError.NULL_STATUS.message(),
                 assertThrows(NullPointerException.class, () -> new StateWrite<Entity, State>(
                 entity, State.READY, null, Optional.empty())).getMessage());
-        assertEquals("cause is marked non-null but is null",
+        assertEquals(ArgumentError.NULL_CAUSE.message(),
                 assertThrows(NullPointerException.class, () -> new StateWrite<Entity, State>(
                 entity, State.READY, WriteStatus.RETURNED, null)).getMessage());
     }
 
     @Test
     void armingTheSameCallTwiceIsAFixtureError() {
-        IllegalStateException armed = new IllegalStateException("setter down");
+        IllegalStateException armed = new IllegalStateException(SETTER_DOWN);
         StateWriteProbe<Entity, State> writes =
                 StateWriteProbe.<Entity, State>wrapping(Entity::setState).failOnCall(2, armed);
         assertThrows(IllegalStateException.class,
                 () -> writes.failOnCall(2, new IllegalStateException("something else")));
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         writes.accept(entity, State.READY);
         assertSame(armed, assertThrows(IllegalStateException.class, () -> writes.accept(entity, State.DONE)));
     }
@@ -268,9 +275,9 @@ class StateWriteProbeTest {
 
     @Test
     void aSetterThatFailsPartwayLeavesTheRootAppliedNamesTheFailedPeerAndLeavesTheOtherPending() {
-        Order order = new Order("order");
-        Item first = new Item("first");
-        Item second = new Item("second");
+        Order order = new Order(EntityId.ORDER);
+        Item first = new Item(EntityId.FIRST);
+        Item second = new Item(EntityId.SECOND);
         IllegalStateException boom = new IllegalStateException("the connection is gone");
         StateWriteProbe<Tracked, State> writes =
                 StateWriteProbe.<Tracked, State>wrapping(Tracked::setState).failOnCall(2, boom);
@@ -295,10 +302,10 @@ class StateWriteProbeTest {
 
     @Test
     void anAbortBeforeTheCommitNeverReachesTheSetter() {
-        Order order = new Order("order");
-        Item first = new Item("first");
-        Item second = new Item("second");
-        IllegalStateException boom = new IllegalStateException("no stock");
+        Order order = new Order(EntityId.ORDER);
+        Item first = new Item(EntityId.FIRST);
+        Item second = new Item(EntityId.SECOND);
+        IllegalStateException boom = new IllegalStateException(Reason.NO_STOCK.text());
         StateWriteProbe<Tracked, State> writes = StateWriteProbe.<Tracked, State>wrapping(Tracked::setState);
         TransitionAbortedException aborted = assertThrows(TransitionAbortedException.class, () -> {
             try (MachineRegistry registry = registry(writes,
@@ -319,7 +326,7 @@ class StateWriteProbeTest {
     /** What both machines of the integration fixture have in common: one state, written through the probe. */
     private interface Tracked {
 
-        String id();
+        EntityId id();
 
         State state();
 
@@ -331,7 +338,7 @@ class StateWriteProbeTest {
     @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     private static final class Order implements Tracked {
 
-        private final String id;
+        private final EntityId id;
         private State state = State.NEW;
 
         @Override
@@ -345,7 +352,7 @@ class StateWriteProbeTest {
     @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     private static final class Item implements Tracked {
 
-        private final String id;
+        private final EntityId id;
         private State state = State.NEW;
 
         @Override
@@ -375,8 +382,8 @@ class StateWriteProbeTest {
     private static GraphDefinition<Order, State, Id> orderGraph(TransitionAction<Order, State, Id> prepare) {
         return StateGraph.define(ORDER).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, "x").statePolicy(State.READY, "x")
-                .transition(Id.PREPARE, State.NEW, State.READY).action("prepare", prepare).endTransition()
+                .statePolicy(State.NEW, Policy.UNREAD.text()).statePolicy(State.READY, Policy.UNREAD.text())
+                .transition(Id.PREPARE, State.NEW, State.READY).action(PREPARE_ACTION, prepare).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
                 .build();
@@ -385,7 +392,7 @@ class StateWriteProbeTest {
     private static GraphDefinition<Item, State, Id> itemGraph() {
         return StateGraph.define(ITEM).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, "x").statePolicy(State.READY, "x")
+                .statePolicy(State.NEW, Policy.UNREAD.text()).statePolicy(State.READY, Policy.UNREAD.text())
                 .transition(Id.PREPARE, State.NEW, State.READY).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()

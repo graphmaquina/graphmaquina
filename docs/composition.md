@@ -352,7 +352,7 @@ static final GraphDefinition<Stay, PaymentStatus, PaymentTransition> PAYMENT_GRA
         .terminal(PaymentStatus.CAPTURED)
         .terminal(PaymentStatus.DECLINED)
         .terminal(PaymentStatus.VOIDED)
-        .statePolicy(PaymentStatus.AUTHORIZING, "an authorization is captured, declined or voided")
+        .statePolicy(PaymentStatus.AUTHORIZING, Payments.AUTHORIZING_REASON)
         .transition(PaymentTransition.CAPTURE, PaymentStatus.AUTHORIZING, PaymentStatus.CAPTURED)
             .endTransition()
         .transition(PaymentTransition.DECLINE, PaymentStatus.AUTHORIZING, PaymentStatus.DECLINED)

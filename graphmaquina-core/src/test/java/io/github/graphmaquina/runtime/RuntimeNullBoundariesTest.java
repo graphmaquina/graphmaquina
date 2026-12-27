@@ -1,6 +1,10 @@
 package io.github.graphmaquina.runtime;
 
-import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.FlowSamples.NULL_KEY;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_ENTITY;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_INPUT;
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_TRANSITION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -8,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StateMachine;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
@@ -31,9 +34,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class RuntimeNullBoundariesTest {
 
-    private static final GraphDefinition<Doc, DocStatus, DocTransition> GRAPH = StateGraph.define(DOCS)
-            .initial(DocStatus.DRAFT).terminal(DocStatus.ARCHIVED)
-            .statePolicy(DocStatus.DRAFT, "x").statePolicy(DocStatus.REVIEW, "x").statePolicy(DocStatus.PUBLISHED, "x")
+    private static final GraphDefinition<Doc, DocStatus, DocTransition> GRAPH = docStates()
             .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).endTransition()
             .transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED).endTransition()
             .transition(DocTransition.ARCHIVE, DocStatus.PUBLISHED, DocStatus.ARCHIVED).endTransition()
@@ -48,37 +49,37 @@ class RuntimeNullBoundariesTest {
                 Arguments.of("setter", (Executable) () -> StateMachines.from(GRAPH).state(Doc::status, null)),
                 Arguments.of("identity", (Executable) () -> StateMachines.from(GRAPH).identity(null)),
                 Arguments.of("timeout", (Executable) () -> StateMachines.from(GRAPH).asyncTimeout(null)),
-                Arguments.of("entity is marked non-null but is null", (Executable) () ->
+                Arguments.of(NULL_ENTITY, (Executable) () ->
                         machine.execute(null, DocTransition.SUBMIT)),
-                Arguments.of("transition is marked non-null but is null", (Executable) () ->
-                        machine.execute(new Doc("1", DocStatus.DRAFT), null)),
-                Arguments.of("input is marked non-null but is null", (Executable) () ->
-                        machine.execute(new Doc("1", DocStatus.DRAFT), DocTransition.SUBMIT, null)),
+                Arguments.of(NULL_TRANSITION, (Executable) () ->
+                        machine.execute(new Doc(1, DocStatus.DRAFT), null)),
+                Arguments.of(NULL_INPUT, (Executable) () ->
+                        machine.execute(new Doc(1, DocStatus.DRAFT), DocTransition.SUBMIT, null)),
                 Arguments.of("state is marked non-null but is null", (Executable) () -> machine.transitionsFrom(null)),
                 Arguments.of("builder", (Executable) () -> MachineRegistry.builder().add(null)),
-                Arguments.of("key is marked non-null but is null", (Executable) () ->
+                Arguments.of(NULL_KEY, (Executable) () ->
                         MachineRegistry.builder().build().of(null)),
                 Arguments.of("observer", (Executable) () -> MachineRegistry.builder().observer(null)),
                 Arguments.of("facade", (Executable) () -> StateMachines.from(GRAPH).as(null)),
                 Arguments.of("call is marked non-null but is null", (Executable) () -> machine.supplyAsync(null)),
-                Arguments.of("entity is marked non-null but is null", (Executable) () ->
+                Arguments.of(NULL_ENTITY, (Executable) () ->
                         machine.async().execute(null, DocTransition.SUBMIT)),
-                Arguments.of("transition is marked non-null but is null", (Executable) () ->
-                        machine.async().execute(new Doc("1", DocStatus.DRAFT), null)),
-                Arguments.of("input is marked non-null but is null", (Executable) () ->
-                        machine.async().execute(new Doc("1", DocStatus.DRAFT), DocTransition.SUBMIT, null)),
-                Arguments.of("entity is marked non-null but is null", (Executable) () ->
+                Arguments.of(NULL_TRANSITION, (Executable) () ->
+                        machine.async().execute(new Doc(1, DocStatus.DRAFT), null)),
+                Arguments.of(NULL_INPUT, (Executable) () ->
+                        machine.async().execute(new Doc(1, DocStatus.DRAFT), DocTransition.SUBMIT, null)),
+                Arguments.of(NULL_ENTITY, (Executable) () ->
                         machine.async().reevaluate(null)),
-                Arguments.of("entity is marked non-null but is null", (Executable) () -> machine.advance(null)),
-                Arguments.of("entity is marked non-null but is null", (Executable) () ->
+                Arguments.of(NULL_ENTITY, (Executable) () -> machine.advance(null)),
+                Arguments.of(NULL_ENTITY, (Executable) () ->
                         machine.async().advance(null)));
     }
 
     @ParameterizedTest
     @MethodSource("entries")
-    void rejectsNullWithParameterName(String parameter, Executable call) {
+    void rejectsNullWithParameterName(String messageText, Executable call) {
         NullPointerException error = assertThrows(NullPointerException.class, call);
-        assertEquals(parameter, error.getMessage());
+        assertEquals(messageText, error.getMessage());
     }
 
     /** The execute that a call submitted through supplyAsync runs refuses its null entity there: the future fails. */
@@ -90,6 +91,6 @@ class RuntimeNullBoundariesTest {
                 machine.supplyAsync(() -> machine.execute(null, DocTransition.SUBMIT));
         CompletionException error = assertThrows(CompletionException.class, pending::join);
         NullPointerException cause = assertInstanceOf(NullPointerException.class, error.getCause());
-        assertEquals("entity is marked non-null but is null", cause.getMessage());
+        assertEquals(NULL_ENTITY, cause.getMessage());
     }
 }

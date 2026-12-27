@@ -3,8 +3,10 @@ package io.github.graphmaquina.processor.gen;
 import io.github.graphmaquina.annotation.internal.CompanionMethod;
 import io.github.graphmaquina.codegen.SharedTypeNames;
 import io.github.graphmaquina.codegen.emit.SymbolNames;
+import io.github.graphmaquina.codegen.internal.JavaSyntax;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
@@ -16,6 +18,7 @@ import io.github.graphmaquina.processor.model.MachineModel;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import io.github.graphmaquina.processor.model.Property;
 import io.github.graphmaquina.processor.model.SetModel;
+import io.github.graphmaquina.runtime.StateMachines;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -25,6 +28,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.TypeMirror;
 
@@ -67,6 +71,30 @@ public final class SetGenerator {
 
     /** The static method of the companion that starts a {@code Builder}: part of its public API. */
     public static final MemberName BUILDER_FACTORY = new MemberName("builder");
+
+    /** The type of the builder of one machine, a member of {@code StateMachines}, which ends the variable of each. */
+    private static final SimpleName MACHINE_BUILDER = TypeName.of(StateMachines.Builder.class).simpleName();
+
+    /** The private method of the {@code Builder} that refuses any use once {@code build()} has succeeded. */
+    private static final MemberName CHECK_UNUSED = new MemberName("checkUnused");
+
+    /**
+     * A setting the {@code Builder} takes through the method of its name and hands on through one of the same name: to
+     * the builder of each machine, or to the registry's.
+     */
+    private enum Setting {
+        ASYNC_TIMEOUT, ASYNC_EXECUTOR, RECORD_TRAIL, CLOCK, MAX_CASCADE_DEPTH, MAX_WATCH_CHAIN, MAX_AUTOMATIC_CHAIN,
+        OBSERVER;
+
+        MemberName method() {
+            return MemberName.of(this);
+        }
+
+        /** Hands the setting to {@code builder} with {@code arguments}. */
+        String handStatement(VariableName builder, VariableName... arguments) {
+            return builder + "." + method() + "(" + VariableNames.joinNames(List.of(arguments)) + ");";
+        }
+    }
 
     /**
      * What the {@code Builder}'s methods declare: their parameters and the local variable of {@code build()}. Each is
@@ -127,7 +155,7 @@ public final class SetGenerator {
             + " a java.time.Clock.";
 
     /** The {@code @return} tag of every {@code Builder} method that answers the builder itself. */
-    private static final String THIS_BUILDER_LINE = "@return this builder";
+    private static final DocTag THIS_BUILDER = new DocTag.Return("this builder");
 
     private SetGenerator() { }
 
@@ -180,8 +208,8 @@ public final class SetGenerator {
         Variables variables = variables(model, names.written().and(rendered), invocations);
         SpelledName set = names.of(model.type());
         SourceWriter out = new SourceWriter();
-        MachineGenerator.openCompanion(out, names, companion, "Generated set of {@link " + set
-                + "}: builds the registry once and hands out the facades.", set);
+        MachineGenerator.openCompanion(out, names, companion, "Generated set of " + JavaSyntax.renderLink(set)
+                + ": builds the registry once and hands out the facades.", set);
         fieldsAndConstructor(model, names, variables, companion.simpleName(), out);
         List<String> parameterDeclarations = parameters(names, variables);
         builderFactory(model, variables, parameterDeclarations, out);
@@ -199,18 +227,18 @@ public final class SetGenerator {
     private static void fieldsAndConstructor(SetModel model, Names names, Variables variables, SimpleName companion,
                                              SourceWriter out) {
         VariableName registry = variables.registry();
-        out.line("private final " + names.of(CompanionTypes.MACHINE_REGISTRY) + " " + registry + ";");
+        out.line(names.of(CompanionTypes.MACHINE_REGISTRY) + " " + registry + ";", Modifier.PRIVATE, Modifier.FINAL);
         for (MachineAccessor accessor : model.machines()) {
-            out.line("private final " + facadeName(accessor, names) + " " + variables.fields().get(accessor.method())
-                    + ";");
+            out.line(facadeName(accessor, names) + " "
+                    + variables.fields().get(accessor.method()) + ";", Modifier.PRIVATE, Modifier.FINAL);
         }
         out.blank();
-        out.open("private " + companion + "(" + names.of(CompanionTypes.MACHINE_REGISTRY) + " " + registry + ")");
-        out.line("this." + registry + " = " + registry + ";");
+        out.open(companion + "(" + names.of(CompanionTypes.MACHINE_REGISTRY) + " " + registry + ")", Modifier.PRIVATE);
+        out.line(JavaText.fieldExpression(registry) + " = " + registry + ";");
         for (MachineAccessor accessor : model.machines()) {
-            out.line("this." + variables.fields().get(accessor.method()) + " = new " + companionName(accessor, names)
-                    + "(" + registry + ".of(" + companionQualifier(accessor, names) + "."
-                    + MachineGenerator.KEY + "));");
+            out.line(JavaText.fieldExpression(variables.fields().get(accessor.method())) + " = "
+                    + JavaText.newExpression(companionName(accessor, names), JavaText.machineExpression(registry,
+                            companionQualifier(accessor, names) + "." + MachineGenerator.KEY)) + ";");
         }
         out.close();
         out.blank();
@@ -234,19 +262,21 @@ public final class SetGenerator {
      */
     private static void builderFactory(SetModel model, Variables variables, List<String> parameterDeclarations,
                                        SourceWriter out) {
-        List<String> tags = new ArrayList<>();
+        List<DocTag> tags = new ArrayList<>();
         for (Map.Entry<TypeName, VariableName> parameter : variables.parameters().entrySet()) {
             boolean timeout = variables.timeout().filter(parameter.getValue()::equals).isPresent();
-            tags.add("@param " + parameter.getValue() + (timeout
-                    ? " the timeout shared by the asynchronous machines"
-                    : " the {@code " + parameter.getKey() + "} whose instance members the machines call"));
+            tags.add(new DocTag.Param(parameter.getValue(), timeout
+                    ? "the timeout shared by the asynchronous machines"
+                    : "the " + JavaSyntax.renderCode(parameter.getKey().value())
+                            + " whose instance members the machines call"));
         }
-        tags.add("@return a new builder of the set");
+        tags.add(new DocTag.Return("a new builder of the set"));
         out.javadoc("Starts a builder of the set over every class with instance members the machines use"
                 + (model.hasAsync() ? ", after the timeout shared by the asynchronous machines" : "") + ".", tags);
-        out.open("public static " + BUILDER + " " + BUILDER_FACTORY + "("
-                + String.join(", ", parameterDeclarations) + ")");
-        out.line("return new " + BUILDER + "(" + VariableNames.joinNames(variables.parameters().values()) + ");");
+        out.open(BUILDER + " " + BUILDER_FACTORY + "("
+                + String.join(", ", parameterDeclarations) + ")", Modifier.PUBLIC, Modifier.STATIC);
+        out.returns(JavaText.newExpression(new SpelledName(BUILDER.value()),
+                VariableNames.joinNames(variables.parameters().values())));
         out.close();
         out.blank();
     }
@@ -257,14 +287,10 @@ public final class SetGenerator {
      */
     private static void overrides(SetModel model, Names names, Variables variables, SourceWriter out) {
         for (MachineAccessor accessor : model.machines()) {
-            out.blank();
-            out.line("@" + names.of(CompanionTypes.OVERRIDE));
-            out.line("public " + facadeName(accessor, names) + " " + accessor.method() + "() { return "
-                    + variables.fields().get(accessor.method()) + "; }");
+            MachineGenerator.override(out, names, facadeName(accessor, names) + " " + accessor.method() + "()"
+                    + JavaText.returnBody(variables.fields().get(accessor.method()).value()));
         }
-        out.blank();
-        out.line("@" + names.of(CompanionTypes.OVERRIDE));
-        out.line("public void close() { " + variables.registry() + ".close(); }");
+        MachineGenerator.override(out, names, "void close() { " + variables.registry() + ".close(); }");
     }
 
     /**
@@ -281,7 +307,7 @@ public final class SetGenerator {
         out.line(" * observers add up in the order they are given. Single-use and not thread-safe: once build()");
         out.line(" * succeeded, nothing is accepted.");
         out.line(" */");
-        out.open("public static final class " + BUILDER);
+        out.openClass(BUILDER.value(), Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL);
         out.blank();
         builderFields(model, names, variables, out);
         builderConstructor(model, names, invocations, variables, objects, parameterDeclarations, out);
@@ -300,14 +326,14 @@ public final class SetGenerator {
      * {@code build()} has succeeded.
      */
     private static void builderFields(SetModel model, Names names, Variables variables, SourceWriter out) {
-        out.line("private final " + names.of(CompanionTypes.MACHINE_REGISTRY) + ".Builder "
+        out.line(names.of(CompanionTypes.MACHINE_REGISTRY) + ".Builder "
                 + variables.registryBuilder() + " = "
-                + names.qualifier(CompanionTypes.MACHINE_REGISTRY) + ".builder();");
+                + names.qualifier(CompanionTypes.MACHINE_REGISTRY) + ".builder();", Modifier.PRIVATE, Modifier.FINAL);
         for (MachineAccessor accessor : model.machines()) {
-            out.line("private final " + machineBuilder(accessor.machine(), names) + " "
-                    + variables.builders().get(accessor.method()) + ";");
+            out.line(machineBuilder(accessor.machine(), names) + " "
+                    + variables.builders().get(accessor.method()) + ";", Modifier.PRIVATE, Modifier.FINAL);
         }
-        out.line("private boolean " + variables.used() + ";");
+        out.line(RenderedType.of(boolean.class) + " " + variables.used() + ";", Modifier.PRIVATE);
         out.blank();
     }
 
@@ -319,9 +345,9 @@ public final class SetGenerator {
     private static void builderConstructor(SetModel model, Names names, BoundInvocation invocations,
                                            Variables variables, SpelledName objects,
                                            List<String> parameterDeclarations, SourceWriter out) {
-        out.open("private " + BUILDER + "(" + String.join(", ", parameterDeclarations) + ")");
+        out.open(BUILDER + "(" + String.join(", ", parameterDeclarations) + ")", Modifier.PRIVATE);
         for (VariableName name : variables.parameters().values()) {
-            out.line(objects + ".requireNonNull(" + name + ", " + MachineGenerator.quote(name.value()) + ");");
+            out.line(JavaText.nonNullExpression(objects, name, name) + ";");
         }
         for (MachineAccessor child : children(model)) {
             out.line(MachineGenerator.renderDefinitionType(child.machine().types(), names) + " "
@@ -346,15 +372,15 @@ public final class SetGenerator {
         VariableName builder = variables.builders().get(accessor.method());
         String definition = variables.definitions().containsKey(accessor.method())
                 ? variables.definitions().get(accessor.method()).value() : graph(model, accessor, names, variables);
-        out.line("this." + builder + " = " + names.qualifier(CompanionTypes.STATE_MACHINES) + ".from("
+        out.line(JavaText.fieldExpression(builder) + " = " + names.qualifier(CompanionTypes.STATE_MACHINES) + ".from("
                 + definition + ")");
         out.indent().indent();
         out.line(".state(" + accessors(machine, names, invocations, variables) + ")");
         out.line(".identity(" + reader(machine, machine.idGetter(), names, invocations, variables) + ")");
-        out.line(".as(" + facadeName(accessor, names) + ".class);");
+        out.line(".as(" + JavaSyntax.renderClassLiteral(facadeName(accessor, names)) + ");");
         out.outdent().outdent();
         if (model.asynchronous(machine)) {
-            out.line(builder + ".asyncTimeout(" + variables.timeout().orElseThrow() + ");");
+            out.line(Setting.ASYNC_TIMEOUT.handStatement(builder, variables.timeout().orElseThrow()));
         }
         out.line(variables.registryBuilder() + ".add(" + builder + ");");
     }
@@ -369,32 +395,45 @@ public final class SetGenerator {
         VariableName timeout = variables.setters().get(Setter.TIMEOUT);
         out.javadoc("Overrides the shared timeout for one asynchronous machine: one whose own graph has an"
                 + " asynchronous edge, or whose calls can run one implicitly, such as the exit of a sub-machine.",
-                List.of("@param " + machine + " the facade class of an asynchronous machine of the set",
-                        "@param " + timeout + " the timeout of that machine", THIS_BUILDER_LINE));
-        out.open("public " + BUILDER + " asyncTimeout(" + names.of(CompanionTypes.CLASS) + "<? extends "
+                List.of(new DocTag.Param(machine, "the facade class of an asynchronous machine of the set"),
+                        new DocTag.Param(timeout, "the timeout of that machine"), THIS_BUILDER));
+        openSetter(Setting.ASYNC_TIMEOUT, names.of(CompanionTypes.CLASS) + "<? extends "
                 + names.of(SharedTypeNames.MACHINE) + "<?, ?, ?>> " + machine + ", "
-                + names.of(CompanionTypes.DURATION) + " " + timeout + ")");
-        out.line("checkUnused();");
+                + names.of(CompanionTypes.DURATION) + " " + timeout, out);
         refuseNull(Setter.MACHINE, variables, objects, out);
         refuseNull(Setter.TIMEOUT, variables, objects, out);
         for (MachineAccessor accessor : model.machines()) {
             if (model.asynchronous(accessor.machine())) {
-                out.open("if (" + machine + ".equals(" + facadeName(accessor, names) + ".class))");
-                out.line(variables.builders().get(accessor.method()) + ".asyncTimeout(" + timeout + ");");
-                out.line("return this;");
-                out.close();
+                out.open(JavaText.ifSource(machine + ".equals("
+                        + JavaSyntax.renderClassLiteral(facadeName(accessor, names)) + ")"));
+                out.line(Setting.ASYNC_TIMEOUT.handStatement(variables.builders().get(accessor.method()), timeout));
+                returnBuilder(out);
             }
         }
-        out.line("throw new " + names.of(CompanionTypes.ILLEGAL_ARGUMENT) + "(" + machine + ".getSimpleName() + "
-                + MachineGenerator.quote(" is not an asynchronous machine of " + model.setName()) + ");");
+        out.throwsNew(names.of(CompanionTypes.ILLEGAL_ARGUMENT), machine + ".getSimpleName() + "
+                + new StringLiteral(" is not an asynchronous machine of " + model.setName()));
         out.close();
         out.blank();
     }
 
     /** Refuses a null argument of {@code setter} through {@code objects}, naming its role. */
     private static void refuseNull(Setter setter, Variables variables, SpelledName objects, SourceWriter out) {
-        out.line(objects + ".requireNonNull(" + variables.setters().get(setter) + ", "
-                + MachineGenerator.quote(setter.usualName().value()) + ");");
+        out.line(JavaText.nonNullExpression(objects, variables.setters().get(setter), setter.usualName()) + ";");
+    }
+
+    /**
+     * Opens the {@code Builder}'s method of {@code setting}, which takes {@code parameterDeclaration} and first refuses
+     * a builder already used.
+     */
+    private static void openSetter(Setting setting, String parameterDeclaration, SourceWriter out) {
+        out.open(BUILDER + " " + setting.method() + "(" + parameterDeclaration + ")", Modifier.PUBLIC);
+        out.line(CHECK_UNUSED + "();");
+    }
+
+    /** Answers the {@code Builder} itself and closes the block that does. */
+    private static void returnBuilder(SourceWriter out) {
+        out.returns("this");
+        out.close();
     }
 
     /**
@@ -407,15 +446,13 @@ public final class SetGenerator {
         out.javadoc("Hands the given executor to the StateMachines.Builder of every machine of the set, whose calls"
                 + " submitted through async(...) then run on it, as StateMachines.Builder.asyncExecutor(Executor)"
                 + " describes.",
-                List.of("@param " + executor + " the executor of those calls", THIS_BUILDER_LINE));
-        out.open("public " + BUILDER + " asyncExecutor(" + names.of(CompanionTypes.EXECUTOR) + " " + executor + ")");
-        out.line("checkUnused();");
+                List.of(new DocTag.Param(executor, "the executor of those calls"), THIS_BUILDER));
+        openSetter(Setting.ASYNC_EXECUTOR, names.of(CompanionTypes.EXECUTOR) + " " + executor, out);
         refuseNull(Setter.EXECUTOR, variables, objects, out);
         for (MachineAccessor accessor : model.machines()) {
-            out.line(variables.builders().get(accessor.method()) + ".asyncExecutor(" + executor + ");");
+            out.line(Setting.ASYNC_EXECUTOR.handStatement(variables.builders().get(accessor.method()), executor));
         }
-        out.line("return this;");
-        out.close();
+        returnBuilder(out);
         out.blank();
     }
 
@@ -426,26 +463,22 @@ public final class SetGenerator {
      */
     private static void recordTrail(SetModel model, Names names, Variables variables, SpelledName objects,
                                     SourceWriter out) {
-        out.javadoc(RECORD_TRAIL_JAVADOC, List.of(THIS_BUILDER_LINE));
-        out.open("public " + BUILDER + " recordTrail()");
-        out.line("checkUnused();");
+        out.javadoc(RECORD_TRAIL_JAVADOC, List.of(THIS_BUILDER));
+        openSetter(Setting.RECORD_TRAIL, "", out);
         for (MachineAccessor accessor : model.machines()) {
-            out.line(variables.builders().get(accessor.method()) + ".recordTrail();");
+            out.line(Setting.RECORD_TRAIL.handStatement(variables.builders().get(accessor.method())));
         }
-        out.line("return this;");
-        out.close();
+        returnBuilder(out);
         out.blank();
         VariableName clock = variables.setters().get(Setter.CLOCK);
         out.javadoc(CLOCK_JAVADOC,
-                List.of("@param " + clock + " the clock of every machine of the set", THIS_BUILDER_LINE));
-        out.open("public " + BUILDER + " clock(" + names.of(CompanionTypes.INSTANT_SOURCE) + " " + clock + ")");
-        out.line("checkUnused();");
+                List.of(new DocTag.Param(clock, "the clock of every machine of the set"), THIS_BUILDER));
+        openSetter(Setting.CLOCK, names.of(CompanionTypes.INSTANT_SOURCE) + " " + clock, out);
         refuseNull(Setter.CLOCK, variables, objects, out);
         for (MachineAccessor accessor : model.machines()) {
-            out.line(variables.builders().get(accessor.method()) + ".clock(" + clock + ");");
+            out.line(Setting.CLOCK.handStatement(variables.builders().get(accessor.method()), clock));
         }
-        out.line("return this;");
-        out.close();
+        returnBuilder(out);
         out.blank();
     }
 
@@ -458,31 +491,32 @@ public final class SetGenerator {
         VariableName depth = variables.setters().get(Setter.DEPTH);
         VariableName chain = variables.setters().get(Setter.CHAIN);
         VariableName observer = variables.setters().get(Setter.OBSERVER);
-        forward(out, "Bounds how deep a cascade may go, the root being at depth 0. The exit of a sub-machine counts at"
+        RenderedType bound = RenderedType.of(int.class);
+        forward(Setting.MAX_CASCADE_DEPTH,
+                "Bounds how deep a cascade may go, the root being at depth 0. The exit of a sub-machine counts at"
                 + " its own depth: one level below the step that ended the child or, when the child stood in a terminal"
                 + " state while its parent was still running the step that entered the bound state, one level below"
                 + " that step. The default is 10, and a value below 1 is refused.",
-                new MemberName("maxCascadeDepth"), "int " + depth,
-                "@param " + depth + " the deepest level a cascade may reach, at least 1",
-                registry + ".maxCascadeDepth(" + depth + ");");
-        forward(out, "Bounds how many watch reactions may follow one another; the default is 10, and a value below 1"
+                bound, new DocTag.Param(depth, "the deepest level a cascade may reach, at least 1"), registry, out);
+        forward(Setting.MAX_WATCH_CHAIN,
+                "Bounds how many watch reactions may follow one another; the default is 10, and a value below 1"
                 + " is refused. A call that an after-commit hook starts is a new root, which this bound never counts:"
                 + " the watch reactions it triggers begin a chain of their own, so hooks that keep starting calls recur"
-                + " until the stack of the thread overflows, as MachineRegistry says.", new MemberName("maxWatchChain"),
-                "int " + chain,
-                "@param " + chain + " how many watch reactions may follow one another, at least 1",
-                registry + ".maxWatchChain(" + chain + ");");
-        forward(out, "Bounds how many automatic attempts that commit something may follow one another on one path of"
+                + " until the stack of the thread overflows, as MachineRegistry says.",
+                bound, new DocTag.Param(chain, "how many watch reactions may follow one another, at least 1"), registry,
+                out);
+        forward(Setting.MAX_AUTOMATIC_CHAIN,
+                "Bounds how many automatic attempts that commit something may follow one another on one path of"
                 + " continuations from a call of the application; the default is 10, and a value below 1 is refused."
                 + " The attempt past the bound that admits a candidate aborts before its action, writing nothing, with"
                 + " an AutomaticChainExceededException. A call that an after-commit hook starts is a new root, which"
-                + " this bound never counts.", new MemberName("maxAutomaticChain"), "int " + chain,
-                "@param " + chain + " how many automatic attempts may follow one another, at least 1",
-                registry + ".maxAutomaticChain(" + chain + ");");
-        forward(out, "Adds an observer of every call of the set; observers add up and are notified in the order they"
-                + " are given.", new MemberName("observer"), names.of(CompanionTypes.MACHINE_OBSERVER) + " " + observer,
-                "@param " + observer + " the observer to add",
-                registry + ".observer(" + observer + ");");
+                + " this bound never counts.",
+                bound, new DocTag.Param(chain, "how many automatic attempts may follow one another, at least 1"),
+                registry, out);
+        forward(Setting.OBSERVER,
+                "Adds an observer of every call of the set; observers add up and are notified in the order they"
+                + " are given.", new RenderedType(names.of(CompanionTypes.MACHINE_OBSERVER).value()),
+                new DocTag.Param(observer, "the observer to add"), registry, out);
     }
 
     /**
@@ -495,36 +529,34 @@ public final class SetGenerator {
         VariableName used = variables.used();
         SpelledName companion = names.of(qualifiedName(model));
         out.javadoc("Builds the registry of the machines and the set over it, which hands out their facades. Once it"
-                + " succeeds, the builder accepts nothing more.", List.of("@return the set"));
-        out.open("public " + names.of(model.type()) + " build()");
-        out.line("checkUnused();");
-        out.line(companion + " " + built + " = new " + companion + "(" + variables.registryBuilder() + ".build());");
+                + " succeeds, the builder accepts nothing more.", List.of(new DocTag.Return("the set")));
+        out.open(names.of(model.type()) + " build()", Modifier.PUBLIC);
+        out.line(CHECK_UNUSED + "();");
+        out.line(companion + " " + built + " = "
+                + JavaText.newExpression(companion, JavaText.buildExpression(variables.registryBuilder())) + ";");
         out.line(used + " = true;");
-        out.line("return " + built + ";");
+        out.returns(built.value());
         out.close();
         out.blank();
         out.line("/** Refuses any use once build() has succeeded: a built set is neither rebuilt nor reconfigured. */");
-        out.open("private void checkUnused()");
-        out.open("if (" + used + ")");
-        out.line("throw new " + names.of(CompanionTypes.ILLEGAL_STATE) + "("
-                + MachineGenerator.quote("this " + qualifiedName(model).simpleName()
-                        + ".Builder was already used") + ");");
+        out.open(RenderedType.of(void.class) + " " + CHECK_UNUSED + "()", Modifier.PRIVATE);
+        out.open(JavaText.ifSource(used.value()));
+        out.throwsNew(names.of(CompanionTypes.ILLEGAL_STATE), new StringLiteral("this "
+                + qualifiedName(model).simpleName() + ".Builder was already used").toString());
         out.close();
         out.close();
     }
 
     /**
-     * One setting the {@code Builder} hands to the registry's builder as soon as it is given, documented by
-     * {@code javadoc} and by {@code tagLine}, the {@code @param} tag of its one parameter.
+     * The method of {@code setting}, one the {@code Builder} hands to {@code registry}, the registry's builder, as soon
+     * as it is given: documented by {@code javadoc}, with one parameter, {@code parameter}, a {@code type}.
      */
-    private static void forward(SourceWriter out, String javadoc, MemberName method, String parameterDeclaration,
-                                String tagLine, String statement) {
-        out.javadoc(javadoc, List.of(tagLine, THIS_BUILDER_LINE));
-        out.open("public " + BUILDER + " " + method + "(" + parameterDeclaration + ")");
-        out.line("checkUnused();");
-        out.line(statement);
-        out.line("return this;");
-        out.close();
+    private static void forward(Setting setting, String javadoc, RenderedType type, DocTag.Param parameter,
+                                VariableName registry, SourceWriter out) {
+        out.javadoc(javadoc, List.of(parameter, THIS_BUILDER));
+        openSetter(setting, type + " " + parameter.name(), out);
+        out.line(setting.handStatement(registry, parameter.name()));
+        returnBuilder(out);
         out.blank();
     }
 
@@ -636,7 +668,7 @@ public final class SetGenerator {
 
     /** {@code StateMachines.Builder<E, S, T>} for {@code machine}, as this file writes it. */
     private static String machineBuilder(MachineModel machine, Names names) {
-        return names.of(CompanionTypes.STATE_MACHINES) + ".Builder"
+        return names.of(CompanionTypes.STATE_MACHINES) + "." + MACHINE_BUILDER
                 + MachineGenerator.renderTypeArguments(machine.types(), names);
     }
 
@@ -652,26 +684,26 @@ public final class SetGenerator {
         for (MachineAccessor accessor : model.machines()) {
             fields.put(accessor.method(), VariableNames.unique(accessor.method().value(), taken));
         }
-        VariableName registry = VariableNames.unique("machineRegistry", taken);
-        VariableName registryBuilder = VariableNames.unique("registry", taken);
+        VariableName registry = VariableNames.unique(CompanionVariable.MACHINE_REGISTRY, taken);
+        VariableName registryBuilder = VariableNames.unique(CompanionVariable.REGISTRY, taken);
         Map<MemberName, VariableName> builders = new LinkedHashMap<>();
         for (MachineAccessor accessor : model.machines()) {
-            builders.put(accessor.method(), VariableNames.unique(accessor.method() + "Builder", taken));
+            builders.put(accessor.method(), VariableNames.unique(accessor.method().value() + MACHINE_BUILDER, taken));
         }
-        VariableName used = VariableNames.unique("used", taken);
+        VariableName used = VariableNames.unique(CompanionVariable.USED, taken);
         Map<TypeName, VariableName> parameters = new LinkedHashMap<>();
         Optional<VariableName> timeout = model.hasAsync()
-                ? Optional.of(VariableNames.unique("asyncTimeout", taken)) : Optional.empty();
+                ? Optional.of(VariableNames.unique(CompanionVariable.ASYNC_TIMEOUT, taken)) : Optional.empty();
         timeout.ifPresent((VariableName name) -> parameters.put(CompanionTypes.DURATION, name));
         Map<TypeName, VariableName> dependencies = VariableNames.parameters(model.dependencies(), taken);
         parameters.putAll(dependencies);
         taken.addAll(dependencies.values());
         Map<MemberName, VariableName> definitions = new LinkedHashMap<>();
         for (MachineAccessor child : children(model)) {
-            definitions.put(child.method(), VariableNames.unique(child.method() + "Graph", taken));
+            definitions.put(child.method(), VariableNames.definition(new VariableName(child.method().value()), taken));
         }
-        VariableName entity = VariableNames.unique("entity", taken);
-        VariableName state = VariableNames.unique("state", taken);
+        VariableName entity = VariableNames.unique(CompanionVariable.ENTITY, taken);
+        VariableName state = VariableNames.unique(CompanionVariable.STATE, taken);
         Optional<Rethrow> rethrow = caught(model, invocations).isEmpty() ? Optional.empty()
                 : Optional.of(Rethrow.of(model.type(), taken, invocations.elements()));
         return new Variables(fields, registry, builders, registryBuilder, used, parameters, timeout, definitions,
