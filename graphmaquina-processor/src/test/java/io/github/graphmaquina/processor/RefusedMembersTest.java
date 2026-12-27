@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -26,7 +27,8 @@ class RefusedMembersTest {
     private static final String GATE =
             "@DocsGraph.Transition(id = PEEK, from = REVIEW, to = REVIEW, gate = true)\n";
 
-    private static final String OUTCOME = "Outcome<Doc, DocStatus, DocTransition>";
+    private static final TransitionName SUBMIT = new TransitionName("SUBMIT");
+    private static final TransitionName PEEK = new TransitionName("PEEK");
 
     private static final String ELIGIBILITY = "io.github.graphmaquina.api.Eligibility<Doc, DocStatus, DocTransition>";
 
@@ -36,20 +38,20 @@ class RefusedMembersTest {
 
     @Test
     void aSecondCheckOfOneOperationIsNotToldOfItsShape() {
-        assertErrors(HEADER + GATE, check("SUBMIT", "canSubmit(Doc doc)") + check("SUBMIT", "maySubmit(String text)"),
+        assertErrors(HEADER + GATE, check(SUBMIT, "canSubmit(Doc doc)") + check(SUBMIT, "maySubmit(String text)"),
                 "[" + DiagnosticCode.SG514 + "] maySubmit checks SUBMIT, which canSubmit checks already: an operation"
                         + " or a gate has one Check at most");
     }
 
     @Test
     void aCheckOfAnOperationTakesTheEntity() {
-        assertErrors(HEADER + GATE, check("SUBMIT", "canSubmit()"),
+        assertErrors(HEADER + GATE, check(SUBMIT, "canSubmit()"),
                 CHECK_SHAPE.formatted("canSubmit") + "), the parameters of submit");
     }
 
     @Test
     void aCheckOfAGateTakesTheEntity() {
-        assertErrors(HEADER + GATE, check("PEEK", "canPeek()"),
+        assertErrors(HEADER + GATE, check(PEEK, "canPeek()"),
                 CHECK_SHAPE.formatted("canPeek") + ") or with one input after the entity, which the gate's guards"
                         + " read");
     }
@@ -60,7 +62,7 @@ class RefusedMembersTest {
         assertErrors(HEADER, """
                     @DocsGraph.Transition(id = PEEK, from = REVIEW, to = REVIEW, gate = true)
                     Outcome<Doc, DocStatus, DocTransition> peek(Doc doc);
-                """ + check("PEEK", "canPeek(Doc doc, String reader)"),
+                """ + check(PEEK, "canPeek(Doc doc, String reader)"),
                 "[" + DiagnosticCode.SG517 + "] peek executes PEEK, which is a gate: no operation runs a gate; declare"
                         + " it on the facade and ask it with a Check");
     }
@@ -72,7 +74,7 @@ class RefusedMembersTest {
                 + " external = true)\n", ""), """
                     @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, external = true)
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """ + check("PUBLISH", "canPublish(Doc doc, String reader)"),
+                """ + check(TypedFixtures.PUBLISH, "canPublish(Doc doc, String reader)"),
                 "[" + DiagnosticCode.SG517 + "] publish executes PUBLISH, which is external: another system takes it,"
                         + " so no operation runs it; declare it on the facade");
     }
@@ -87,19 +89,20 @@ class RefusedMembersTest {
     /** The facade declares edges of its own, none of which is of the candidate. */
     @Test
     void aChoiceOfAnIdentifierNoEdgeOfTheFacadeDeclares() {
-        assertErrors(HEADER + GATE, "    @DocsGraph.Choice({SUBMIT, RETURN})\n    " + OUTCOME + " pick(Doc doc);\n",
+        assertErrors(HEADER + GATE, "    @DocsGraph.Choice({SUBMIT, RETURN})\n    " + SharedParts.OUTCOME
+                + " pick(Doc doc);\n",
                 "[" + DiagnosticCode.SG516 + "] pick names RETURN, which no edge of Docs declares: each candidate of a"
                         + " Choice is the identifier of an edge");
     }
 
-    private static String check(String id, String declaration) {
+    private static String check(TransitionName id, String declaration) {
         return "    @DocsGraph.Check(id = " + id + ")\n    " + ELIGIBILITY + " " + declaration + ";\n";
     }
 
     /** Compiles the machine of {@code header}, its operation {@code submit} and {@code members}. */
     private static void assertErrors(String header, String members, String error) {
         Map<TypeName, String> sources = TypedFixtures.graph(header,
-                "    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n    " + OUTCOME
+                "    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n    " + SharedParts.OUTCOME
                         + " submit(Doc doc);\n" + members);
         sources.put(FxTypes.DOC_TRANSITION,
                 "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH, RETURN, PEEK }\n");
