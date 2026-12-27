@@ -23,12 +23,6 @@ import org.junit.jupiter.api.Test;
  */
 class TypedAutomaticTest {
 
-    /** The operation that submits a draft, alone. */
-    private static final String SUBMIT_OPERATION = """
-            @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-            Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-            """;
-
     /** The operation that publishes a review and runs nothing, alone. */
     private static final FacadeMembers PUBLISH_OPERATION = new FacadeMembers("""
             @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED)
@@ -105,7 +99,7 @@ class TypedAutomaticTest {
     void aMultiFromAnnotationMarksEveryEdge() {
         Compilation.Result result = compile(TypedFixtures.STRAIGHT_HEADER.with("""
                 @DocsGraph.Transition(id = FAST, from = {DRAFT, REVIEW}, to = PUBLISHED, automatic = true)
-                """), new FacadeMembers(SUBMIT_OPERATION));
+                """), new FacadeMembers(FacadeTexts.SUBMIT));
 
         assertTrue(result.success(), result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
@@ -124,7 +118,7 @@ class TypedAutomaticTest {
                 @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT, automatic = true,
                     guards = DocActionsRefs.Approved.class)
                 @DocsGraph.AutomaticOrder(from = REVIEW, transitions = {RETURN, PUBLISH})
-                """), new FacadeMembers(SUBMIT_OPERATION));
+                """), new FacadeMembers(FacadeTexts.SUBMIT));
         sources.put(FxTypes.SCENARIO, """
                 package fx;
                 import io.github.graphmaquina.api.TransitionSpec;
@@ -328,7 +322,7 @@ class TypedAutomaticTest {
                 @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = "a published document is archived")
                 @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, automatic = true)
                 @DocsGraph.Transition(id = SLOW, from = PUBLISHED, to = ARCHIVED, automatic = true)
-                """), new FacadeMembers(SUBMIT_OPERATION));
+                """), new FacadeMembers(FacadeTexts.SUBMIT));
         sources.put(FxTypes.DOC_STATUS, Fixtures.DOC_STATUS);
         sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         sources.put(FxTypes.SCENARIO, """
