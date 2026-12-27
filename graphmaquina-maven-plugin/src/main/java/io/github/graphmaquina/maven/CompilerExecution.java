@@ -19,18 +19,15 @@ import lombok.RequiredArgsConstructor;
 enum CompilerExecution {
 
     /** The compilation of {@code src/main/java}, which {@code compiler:compile} runs. */
-    MAIN("main", PluginGoal.COMPILE, PluginGoal.PREPARE, PluginGoal.COMPLETE, CompilerParameter.SKIP_MAIN,
+    MAIN(PluginGoal.COMPILE, PluginGoal.PREPARE, PluginGoal.COMPLETE, CompilerParameter.SKIP_MAIN,
         CompilerParameter.OUTPUT_DIRECTORY, CompilerParameter.GENERATED_SOURCES_DIRECTORY, CompilerParameter.INCLUDES,
         CompilerParameter.EXCLUDES),
 
     /** The compilation of {@code src/test/java}, which {@code compiler:testCompile} runs. */
-    TEST("test", PluginGoal.TEST_COMPILE, PluginGoal.PREPARE_TEST, PluginGoal.COMPLETE_TEST,
+    TEST(PluginGoal.TEST_COMPILE, PluginGoal.PREPARE_TEST, PluginGoal.COMPLETE_TEST,
         CompilerParameter.SKIP_TEST, CompilerParameter.TEST_OUTPUT_DIRECTORY,
         CompilerParameter.GENERATED_TEST_SOURCES_DIRECTORY, CompilerParameter.TEST_INCLUDES,
         CompilerParameter.TEST_EXCLUDES);
-
-    @Getter(AccessLevel.NONE)
-    private final String spelling;
 
     /**
      * The goal of {@code maven-compiler-plugin} that runs this compilation.
@@ -96,6 +93,6 @@ enum CompilerExecution {
     /** The source set this execution compiles, as the identity and the work directory of its compilation name it. */
     @Override
     public String toString() {
-        return spelling;
+        return Spelling.kebabCase(this).toString();
     }
 }

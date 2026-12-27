@@ -33,9 +33,6 @@ final class Jdk {
     /** Whether this plugin runs on Windows, where the process start runs {@code java.exe} for {@code java}. */
     static final boolean WINDOWS = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows");
 
-    /** What the file name of an executable ends with on Windows. */
-    static final String EXECUTABLE_SUFFIX = ".exe";
-
     /** The feature release at the start of a {@code JAVA_VERSION}, past the {@code 1.} of Java 8 and earlier. */
     private static final Pattern FEATURE = Pattern.compile("^(?:1\\.)?(\\d{1,9})");
 
@@ -74,7 +71,7 @@ final class Jdk {
             : onPath(executable, directory, windows).orElse(directory.resolve(path));
         Path name = found.getFileName();
         if (windows && name != null && name.toString().indexOf('.') < 0 && !Files.isRegularFile(found)) {
-            Path exe = found.resolveSibling(name + EXECUTABLE_SUFFIX);
+            Path exe = found.resolveSibling(new Executable(name.toString()).onWindows().value());
             if (Files.isRegularFile(exe)) {
                 found = exe;
             }
@@ -143,11 +140,10 @@ final class Jdk {
         if (search == null) {
             return Optional.empty();
         }
-        String name = executable.value();
         for (String entry : search.split(File.pathSeparator, -1)) {
-            for (String candidate : windows ? List.of(name, name + EXECUTABLE_SUFFIX) : List.of(name)) {
+            for (Executable candidate : windows ? List.of(executable, executable.onWindows()) : List.of(executable)) {
                 try {
-                    Path file = directory.resolve(entry).resolve(candidate);
+                    Path file = directory.resolve(entry).resolve(candidate.value());
                     if (Files.isRegularFile(file) && (windows ? !entry.isEmpty() : Files.isExecutable(file))) {
                         return Optional.of(file);
                     }
