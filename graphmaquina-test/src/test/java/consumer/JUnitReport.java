@@ -26,6 +26,11 @@ record JUnitReport(Element suite) {
         return element.getAttribute("name");
     }
 
+    /** The name of the class that declares {@code testCase}. */
+    static String className(Element testCase) {
+        return testCase.getAttribute("classname");
+    }
+
     /** How many tests ran, as the report writes it. */
     String tests() {
         return suite.getAttribute("tests");

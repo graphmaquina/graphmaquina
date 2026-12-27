@@ -69,7 +69,7 @@ class ReadmeQuickstartTest {
         List<Element> cases = report.testCases();
         assertEquals(1, cases.size());
         Element test = cases.getFirst();
-        assertEquals("com.example.tickets.TicketsTest", test.getAttribute("classname"));
+        assertEquals("com.example.tickets.TicketsTest", JUnitReport.className(test));
         assertEquals("aDomainFailureCommitsItsDeclaredFailureState()", JUnitReport.name(test));
     }
 }

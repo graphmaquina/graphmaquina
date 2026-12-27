@@ -1,9 +1,9 @@
 package io.github.graphmaquina.test.fixtures;
 
 import static io.github.graphmaquina.test.fixtures.CallbackNames.FINISH_ACTION;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.FINISH_GUARD;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.OPEN_GUARD;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
-import static io.github.graphmaquina.test.fixtures.CallbackNames.FINISH_GUARD;
 
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.AutomaticChain;

@@ -27,11 +27,11 @@ class TypedAutomaticTest {
     private static final String AUTOMATIC_SUBMISSION = ".transition(DocTransition.SUBMIT, DocStatus.DRAFT,"
             + " DocStatus.REVIEW).automatic().endTransition()";
 
-    /** The operation that publishes a review and runs nothing, alone. */
     /** The automatic edge by which {@code SUBMIT} publishes a review. */
     private static final String AUTOMATIC_FROM_REVIEW =
             "@DocsGraph.Transition(id = SUBMIT, from = REVIEW, to = PUBLISHED, automatic = true)\n";
 
+    /** The operation that publishes a review and runs nothing, alone. */
     private static final FacadeMembers PUBLISH_OPERATION = new FacadeMembers("""
             @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED)
             Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
