@@ -147,8 +147,7 @@ class GraphCascadeTest {
                     assertEquals(FAIL, ctx.transition());
                     ctx.cascade(KEY, ctx.entity(), FAIL);
                     return ActionOutcome.ok();
-                }).afterCommit(RECOVERED.value(), ticket -> ticket.calls.add(RECOVERED.value()))
-                    .endTransition().build();
+                }).afterCommit("hook", ticket -> ticket.calls.add("hook")).endTransition().build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Ticket ticket = new Ticket(1, REVIEW);
             CascadeCycleException error = assertThrows(CascadeCycleException.class,

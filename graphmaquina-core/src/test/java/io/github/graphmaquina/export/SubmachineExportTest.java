@@ -127,7 +127,8 @@ class SubmachineExportTest {
     /** A sub-machine view copies its exits in their order, keeps them unmodifiable, and refuses null names. */
     @Test
     void aSubmachineViewCopiesItsExitsAndRefusesNulls() {
-        GraphView child = new GraphView(CHILD, X, Set.of(Y, Z), List.of(X, Y, Z), List.of(), List.of(), List.of());
+        GraphView child = new GraphView(new MachineName("C"), X, Set.of(Y, Z), List.of(X, Y, Z), List.of(),
+                List.of(), List.of());
         TransitionName early = new TransitionName("EARLY");
         TransitionName never = new TransitionName("NEVER");
         Map<StateName, TransitionName> exits = new LinkedHashMap<>();

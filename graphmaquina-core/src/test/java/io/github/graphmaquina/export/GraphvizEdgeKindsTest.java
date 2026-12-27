@@ -8,10 +8,12 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.RETOUCH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
+import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.GraphDefinition;
+import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocStatus;
@@ -25,7 +27,10 @@ import org.junit.jupiter.api.Test;
 class GraphvizEdgeKindsTest {
 
     private static GraphDefinition<Doc, DocStatus, DocTransition> graph() {
-        return DocGraphs.states()
+        return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
+                .statePolicy(DRAFT, "a draft is submitted")
+                .statePolicy(REVIEW, "a review is published")
+                .statePolicy(PUBLISHED, "the archive retires a publication")
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(RETOUCH, REVIEW, REVIEW).gate().endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()

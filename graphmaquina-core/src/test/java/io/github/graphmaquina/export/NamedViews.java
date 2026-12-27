@@ -32,6 +32,7 @@ final class NamedViews {
     static final TransitionName GO = new TransitionName("GO");
     static final TransitionName NEXT = new TransitionName("NEXT");
     static final TransitionName DONE = new TransitionName("DONE");
+    static final TransitionName END = new TransitionName("END");
 
     /** The fallback of an edge. */
     static final TransitionName F = new TransitionName("F");

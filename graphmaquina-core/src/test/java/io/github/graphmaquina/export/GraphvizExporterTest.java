@@ -7,6 +7,7 @@ import static io.github.graphmaquina.export.NamedViews.C;
 import static io.github.graphmaquina.export.NamedViews.CHILD;
 import static io.github.graphmaquina.export.NamedViews.D;
 import static io.github.graphmaquina.export.NamedViews.DONE;
+import static io.github.graphmaquina.export.NamedViews.END;
 import static io.github.graphmaquina.export.NamedViews.F;
 import static io.github.graphmaquina.export.NamedViews.GO;
 import static io.github.graphmaquina.export.NamedViews.GRAPH;
@@ -50,7 +51,6 @@ import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.fixtures.Doc;
-import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocNames;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
@@ -278,10 +278,12 @@ class GraphvizExporterTest {
     @Test
     void anExitOfATerminalThatHoldsASubmachineLeavesItsCluster() {
         TransitionName out = new TransitionName("OUT");
-        GraphView leaf = new GraphView(new MachineName("Leaf"), A, Set.of(B), List.of(A, B),
-                List.of(move(A, GO, B)), List.of(), List.of());
-        GraphView child = new GraphView(CHILD, C, Set.of(D), List.of(C, D), List.of(move(C, NEXT, D)),
-                List.of(), List.of(), List.of(new SubmachineView(D, leaf, Map.of())));
+        StateName first = new StateName("L");
+        StateName last = new StateName("M");
+        GraphView leaf = new GraphView(new MachineName("Leaf"), first, Set.of(last), List.of(first, last),
+                List.of(move(first, END, last)), List.of(), List.of());
+        GraphView child = new GraphView(new MachineName("Child"), C, Set.of(D), List.of(C, D),
+                List.of(move(C, NEXT, D)), List.of(), List.of(), List.of(new SubmachineView(D, leaf, Map.of())));
         GraphView parent = new GraphView(new MachineName("Parent"), A, Set.of(Z), List.of(A, Z),
                 List.of(move(A, out, Z)), List.of(), List.of(), List.of(new SubmachineView(A, child, Map.of(D, out))));
 
@@ -408,7 +410,7 @@ class GraphvizExporterTest {
                 new Color("#000004"), new Color("#000005"), new Color("#000006"), new Color("#000007"),
                 new Color("#000008"), new Color("#000009"));
         StateName terminal = new StateName("D2");
-        GraphView child = new GraphView(CHILD, C, Set.of(D), List.of(C, D), List.of(move(C, NEXT, D)), List.of(),
+        GraphView child = new GraphView(CHILD, C, Set.of(D), List.of(C, D), List.of(move(C, END, D)), List.of(),
                 List.of());
         TransitionView automatic = new TransitionView(A, GO, B, TransitionKind.ACTION, Optional.of(ACT), List.of(),
                 false, Optional.empty(), Optional.empty(), List.of(), true, Optional.empty(), false);
@@ -544,7 +546,8 @@ class GraphvizExporterTest {
 
     /** The line of PUBLISH from the node of index {@code origin} to PUBLISHED, with {@code fragments} after its action. */
     private static String publishArrow(int origin, String... fragments) {
-        return "    n" + origin + " -> n1 [label=" + acting(PUBLISH, RecoveryFixtures.PUBLISH_ACTION, fragments)
+        TransitionName publish = new TransitionName(TicketChange.PUBLISH.name());
+        return "    n" + origin + " -> n1 [label=" + acting(publish, RecoveryFixtures.PUBLISH_ACTION, fragments)
                 + "];\n";
     }
 
@@ -652,16 +655,17 @@ class GraphvizExporterTest {
     @Test
     void theViewsCopyTheirRulesAndRefuseNulls() {
         List<Class<? extends Throwable>> types = new ArrayList<>(List.of(IllegalStateException.class));
-        RecoveryView rule = new RecoveryView(First.class, R1, types, false);
+        TransitionName recovery = new TransitionName("R");
+        RecoveryView rule = new RecoveryView(First.class, recovery, types, false);
         List<RecoveryView> rules = new ArrayList<>(List.of(rule));
         TransitionView transition = labeled(List.of(), false, Optional.empty(), Optional.empty(), rules);
         types.add(IOException.class);
         rules.clear();
         assertEquals(List.of(IllegalStateException.class), rule.failsOn());
         assertEquals(List.of(rule), transition.recoveries());
-        assertThrows(NullPointerException.class, () -> new RecoveryView(null, R1, List.of(), false));
+        assertThrows(NullPointerException.class, () -> new RecoveryView(null, recovery, List.of(), false));
         assertThrows(NullPointerException.class,
-                () -> new RecoveryView(First.class, R1, Arrays.asList(IllegalStateException.class, null), false));
+                () -> new RecoveryView(First.class, recovery, Arrays.asList(IllegalStateException.class, null), false));
         assertThrows(NullPointerException.class,
                 () -> labeled(List.of(), false, Optional.empty(), Optional.empty(), null));
     }
@@ -698,6 +702,14 @@ class GraphvizExporterTest {
     private static final TransitionGuard<Doc, DocStatus, DocTransition> OPEN =
             (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass();
 
+    /** DRAFT is initial and ARCHIVED terminal; the other states reject by policy. */
+    private static GraphBuilder<Doc, DocStatus, DocTransition> docs() {
+        return StateGraph.define(Keys.DOCS).initial(DocStatus.DRAFT).terminal(DocStatus.ARCHIVED)
+                .statePolicy(DocStatus.DRAFT, "a draft is submitted or discarded")
+                .statePolicy(DocStatus.REVIEW, "a review is published or sent back")
+                .statePolicy(DocStatus.PUBLISHED, "a publication is archived");
+    }
+
     /** The names of the actions of SUBMIT and of PUBLISH. */
     private static final ActionName SUBMITTING = new ActionName("submit");
     private static final ActionName PUBLISHING = new ActionName("publish");
@@ -708,7 +720,7 @@ class GraphvizExporterTest {
      */
     @Test
     void anAutomaticEdgeIsMarkedAuto() {
-        GraphView view = GraphView.of(DocGraphs.states()
+        GraphView view = GraphView.of(docs()
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).automatic()
                     .action(SUBMITTING.value(), SUCCEEDS).endTransition()
                 .transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)
@@ -733,7 +745,7 @@ class GraphvizExporterTest {
      */
     @Test
     void orderedAutomaticEdgesAreNumbered() {
-        GraphView view = GraphView.of(DocGraphs.states()
+        GraphView view = GraphView.of(docs()
                 .transition(DocTransition.DISCARD, DocStatus.DRAFT, DocStatus.ARCHIVED).automatic().endTransition()
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).automatic()
                     .guard("open", OPEN).endTransition()
@@ -757,7 +769,7 @@ class GraphvizExporterTest {
     /** A graph's continuing recovery rule and continuing {@code onFailure} reach the view and the label. */
     @Test
     void aContinuingRouteOfAGraphReachesTheLabel() {
-        GraphView view = GraphView.of(DocGraphs.states()
+        GraphView view = GraphView.of(docs()
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).automatic()
                     .action(SUBMITTING.value(), SUCCEEDS).recoverAndContinue(Declined.class, DocTransition.RETOUCH)
                     .endTransition()
