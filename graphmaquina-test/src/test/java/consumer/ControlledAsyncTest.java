@@ -535,7 +535,7 @@ class ControlledAsyncTest {
                 assertThrows(GraphAssertionError.class, () -> action.awaitInvocation(BUDGET));
         assertEquals(Context.CONTROLLED_ASYNC_ACTION.text(), error.context().value());
         assertEquals(Property.INVOCATION.text(), error.property().label());
-        assertEquals("within " + BUDGET, error.expected());
+        assertEquals(Reported.within(BUDGET), error.expected());
         assertEquals(Reported.NO_INVOCATION, error.actual());
         action.close();
     }
@@ -546,7 +546,7 @@ class ControlledAsyncTest {
         Thread.currentThread().interrupt();
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> action.awaitInvocation(Duration.ofSeconds(30)));
-        assertTrue(Thread.interrupted(), "the wait must leave the interrupt flag set");
+        assertTrue(Thread.interrupted(), BoundedWaits.KEEPS_THE_INTERRUPT);
         assertEquals(Context.CONTROLLED_ASYNC_ACTION.text(), error.context().value());
         assertEquals("an invocation", error.expected());
         assertEquals(Reported.THREAD_INTERRUPTED, error.actual());

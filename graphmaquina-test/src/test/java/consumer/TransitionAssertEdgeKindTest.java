@@ -73,8 +73,8 @@ class TransitionAssertEdgeKindTest {
     void aSnapshotRecordsTheMarksOnlyWhereTheGraphDeclaresThem() {
         Map<SnapshotPath, String> fields = GraphSnapshot.capture(graph()).fieldTexts();
 
-        assertEquals("true", fields.get(new SnapshotPath("/transitions/READY/RECOVER/gate")));
-        assertEquals("true", fields.get(new SnapshotPath("/transitions/READY/ABANDON/external")));
+        assertEquals(SnapshotChanges.TRUE, fields.get(new SnapshotPath("/transitions/READY/RECOVER/gate")));
+        assertEquals(SnapshotChanges.TRUE, fields.get(new SnapshotPath("/transitions/READY/ABANDON/external")));
         assertFalse(fields.containsKey(new SnapshotPath("/transitions/READY/RECOVER/external")));
         assertFalse(fields.containsKey(new SnapshotPath("/transitions/READY/ABANDON/gate")));
         assertFalse(fields.containsKey(new SnapshotPath("/transitions/NEW/PREPARE/gate")));

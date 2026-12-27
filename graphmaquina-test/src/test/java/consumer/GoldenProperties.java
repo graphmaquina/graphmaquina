@@ -9,6 +9,12 @@ import java.nio.file.Path;
  */
 final class GoldenProperties implements AutoCloseable {
 
+    /** A value the update property refuses. */
+    static final String NEITHER_TRUE_NOR_FALSE = "yes";
+
+    /** A value of the root that no path can have. */
+    static final String NOT_A_PATH = "bad" + (char) 0 + "root";
+
     private final String previousUpdate = System.getProperty(GoldenOptions.UPDATE_PROPERTY);
     private final String previousRoot = System.getProperty(GoldenOptions.ROOT_PROPERTY);
 

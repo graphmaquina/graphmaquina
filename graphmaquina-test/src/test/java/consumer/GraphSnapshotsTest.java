@@ -211,7 +211,7 @@ class GraphSnapshotsTest {
     void aMalformedNameIsReportedBeforeTheSystemProperties() {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(Duration.ofSeconds(1));
         try (GoldenProperties properties = new GoldenProperties()) {
-            properties.updateSpelled("yes");
+            properties.updateSpelled(GoldenProperties.NEITHER_TRUE_NOR_FALSE);
             assertEquals("the resource </abs.graph> must be relative", assertThrows(IllegalArgumentException.class,
                     () -> GraphSnapshots.assertMatches(graph, "/abs.graph")).getMessage());
             properties.update(true);

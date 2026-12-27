@@ -221,7 +221,7 @@ class GraphGoldensTest {
     void aMalformedNameIsReportedBeforeTheSystemProperties() {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(Duration.ofSeconds(1));
         try (GoldenProperties properties = new GoldenProperties()) {
-            properties.updateSpelled("yes");
+            properties.updateSpelled(GoldenProperties.NEITHER_TRUE_NOR_FALSE);
             assertEquals("the resource </abs.dot> must be relative", assertThrows(IllegalArgumentException.class,
                     () -> GraphGoldens.assertMatches(graph, "/abs.dot")).getMessage());
             properties.update(true);
@@ -242,7 +242,7 @@ class GraphGoldensTest {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(Duration.ofSeconds(1));
         try (GoldenProperties properties = new GoldenProperties()) {
             properties.update(false);
-            properties.rootSpelled("bad" + (char) 0 + "root");
+            properties.rootSpelled(GoldenProperties.NOT_A_PATH);
             GraphGoldens.assertMatches(graph, RESOURCE);
         }
     }

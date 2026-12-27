@@ -39,6 +39,10 @@ import org.junit.jupiter.api.Test;
  */
 class ValueAssertionsTest {
 
+    /** What a value prints when a test needs one on either side that prints without a failure. */
+    private static final String EXPECTED = "expected";
+    private static final String ACTUAL = "actual";
+
     private static final ViewContext ENTITY = new ViewContext("entity");
     private static final CheckedProperty IDENTITY = () -> "identity";
 
@@ -288,7 +292,7 @@ class ValueAssertionsTest {
             throw ValueAssertionsTest.<RuntimeException>sneaky(new IOException("disk gone"));
         });
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> Checks.same(ENTITY, IDENTITY, expected, new Rendered(() -> "actual")));
+                () -> Checks.same(ENTITY, IDENTITY, expected, new Rendered(() -> ACTUAL)));
         assertSame(expected, error.expected());
         assertTrue(error.getMessage().contains("toString() threw java.io.IOException: disk gone"), error.getMessage());
     }
@@ -299,7 +303,7 @@ class ValueAssertionsTest {
             throw new UnprintableFailure();
         });
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> Checks.same(ENTITY, IDENTITY, expected, new Rendered(() -> "actual")));
+                () -> Checks.same(ENTITY, IDENTITY, expected, new Rendered(() -> ACTUAL)));
         assertTrue(error.getMessage().contains(Rendered.class.getName() + "@"
                 + Integer.toHexString(System.identityHashCode(expected)) + " (toString() threw "
                 + UnprintableFailure.class.getName() + ")"), error.getMessage());
@@ -311,14 +315,14 @@ class ValueAssertionsTest {
             if (Thread.interrupted()) {
                 throw ValueAssertionsTest.<RuntimeException>sneaky(new InterruptedException("interrupted"));
             }
-            return "expected";
+            return EXPECTED;
         });
         Thread.currentThread().interrupt();
         GraphAssertionError error;
         boolean interrupted;
         try {
             error = assertThrows(GraphAssertionError.class,
-                    () -> Checks.same(ENTITY, IDENTITY, expected, new Rendered(() -> "actual")));
+                    () -> Checks.same(ENTITY, IDENTITY, expected, new Rendered(() -> ACTUAL)));
         } finally {
             interrupted = Thread.interrupted();
         }
@@ -336,7 +340,7 @@ class ValueAssertionsTest {
         boolean interrupted;
         try {
             error = assertThrows(GraphAssertionError.class,
-                    () -> Checks.same(ENTITY, IDENTITY, expected, new Rendered(() -> "actual")));
+                    () -> Checks.same(ENTITY, IDENTITY, expected, new Rendered(() -> ACTUAL)));
         } finally {
             interrupted = Thread.interrupted();
         }
@@ -402,10 +406,10 @@ class ValueAssertionsTest {
 
     @Test
     void anActualValueThatIsNotAThrowableChainsNoCause() {
-        assertNull(new GraphAssertionError(ENTITY, IDENTITY, "expected", "actual").getCause());
-        assertNull(new GraphAssertionError(ENTITY, IDENTITY, new IllegalStateException("only expected"), "actual")
+        assertNull(new GraphAssertionError(ENTITY, IDENTITY, EXPECTED, ACTUAL).getCause());
+        assertNull(new GraphAssertionError(ENTITY, IDENTITY, new IllegalStateException("only expected"), ACTUAL)
                 .getCause());
-        assertNull(new GraphAssertionError(ENTITY, IDENTITY, "expected", null).getCause());
+        assertNull(new GraphAssertionError(ENTITY, IDENTITY, EXPECTED, null).getCause());
     }
 
     private static RuntimeException deepInsideTheAction() {

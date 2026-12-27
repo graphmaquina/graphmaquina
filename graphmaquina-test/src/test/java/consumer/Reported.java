@@ -1,5 +1,7 @@
 package consumer;
 
+import java.time.Duration;
+
 /** The fixed phrases a failed assertion reports in place of a value, written out as a user reads them. */
 final class Reported {
 
@@ -22,4 +24,9 @@ final class Reported {
             + " -Dgraphmaquina.goldens.root=<source root> to regenerate it";
 
     private Reported() { }
+
+    /** What a wait that ran out of its {@code budget} had expected. */
+    static String within(Duration budget) {
+        return "within " + budget;
+    }
 }

@@ -725,7 +725,7 @@ class GoldenStoreTest {
             properties.root(root);
             properties.update(false);
             assertFalse(GoldenOptions.defaults().update());
-            for (String value : List.of("TRUE", "True", "yes", "1", "")) {
+            for (String value : List.of("TRUE", "True", GoldenProperties.NEITHER_TRUE_NOR_FALSE, "1", "")) {
                 properties.updateSpelled(value);
                 IllegalArgumentException error =
                         assertThrows(IllegalArgumentException.class, GoldenOptions::defaults);
@@ -756,9 +756,8 @@ class GoldenStoreTest {
     void theRootIsResolvedOnlyWhenUpdateModeNeedsIt(@TempDir Path root) throws Exception {
         String checkedIn = Files.readString(Path.of(
                 GoldenStoreTest.class.getClassLoader().getResource(Golden.SIMPLE.path()).toURI()));
-        String notAPath = "bad" + (char) 0 + "root";
         try (GoldenProperties properties = new GoldenProperties()) {
-            properties.rootSpelled(notAPath);
+            properties.rootSpelled(GoldenProperties.NOT_A_PATH);
             properties.clearUpdate();
             assertEquals(Optional.empty(), GoldenOptions.defaults().sourceRoot());
             properties.update(false);
@@ -768,7 +767,7 @@ class GoldenStoreTest {
             GoldenStore.assertMatches(Golden.SIMPLE.resource(), checkedIn, read, DIFF);
             properties.root(root);
             assertEquals(Optional.empty(), GoldenOptions.defaults().sourceRoot());
-            properties.rootSpelled(notAPath);
+            properties.rootSpelled(GoldenProperties.NOT_A_PATH);
             properties.update(true);
             assertThrows(IllegalArgumentException.class, GoldenOptions::defaults);
         }

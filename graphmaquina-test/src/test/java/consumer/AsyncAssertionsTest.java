@@ -107,7 +107,7 @@ class AsyncAssertionsTest {
                 () -> AsyncAssertions.await(stage, BUDGET));
         assertEquals(Context.ASYNC_TEST.text(), error.context().value());
         assertEquals(Property.COMPLETION.text(), error.property().label());
-        assertEquals("within " + BUDGET, error.expected());
+        assertEquals(Reported.within(BUDGET), error.expected());
         assertEquals(Reported.WAIT_EXPIRED, error.actual());
         assertFalse(stage.isDone());
         assertFalse(stage.isCancelled());
@@ -120,7 +120,7 @@ class AsyncAssertionsTest {
         Thread.currentThread().interrupt();
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.await(stage, Duration.ofSeconds(30)));
-        assertTrue(Thread.interrupted(), "the wait must leave the interrupt flag set");
+        assertTrue(Thread.interrupted(), BoundedWaits.KEEPS_THE_INTERRUPT);
         assertEquals(Property.COMPLETION.text(), error.property().label());
         assertEquals("completed", error.expected());
         assertEquals(Reported.THREAD_INTERRUPTED, error.actual());
@@ -167,7 +167,7 @@ class AsyncAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.awaitFailure(stage, BUDGET));
         assertEquals(Property.COMPLETION.text(), error.property().label());
-        assertEquals("within " + BUDGET, error.expected());
+        assertEquals(Reported.within(BUDGET), error.expected());
         assertEquals(Reported.WAIT_EXPIRED, error.actual());
         assertFalse(stage.isDone());
         assertFalse(stage.isCancelled());
@@ -179,7 +179,7 @@ class AsyncAssertionsTest {
         Thread.currentThread().interrupt();
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.awaitFailure(stage, Duration.ofSeconds(30)));
-        assertTrue(Thread.interrupted(), "the wait must leave the interrupt flag set");
+        assertTrue(Thread.interrupted(), BoundedWaits.KEEPS_THE_INTERRUPT);
         assertEquals(Property.COMPLETION.text(), error.property().label());
         assertEquals("completed", error.expected());
         assertEquals(Reported.THREAD_INTERRUPTED, error.actual());
