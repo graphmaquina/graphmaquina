@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.graphmaquina.api.ActionOutcome;
-import io.github.graphmaquina.api.ActionRecord;
 import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.FailureKind;
@@ -262,8 +261,7 @@ class ReturnedFailureRoutingTest {
                 () -> RecoveryFixtures.machine(graph).execute(ticket, TicketChange.PUBLISH));
         assertEquals(NOT_TODAY, error.reason());
         assertNull(error.getCause());
-        assertEquals(List.of("publish FAILED"), error.journal().stream()
-                .map((ActionRecord record) -> record.action() + " " + record.status()).toList());
+        assertEquals(List.of(ActionEnd.failed(PUBLISH_ACTION)), ActionEnd.of(error.journal()));
         assertEquals(TicketState.READY, ticket.state);
         assertEquals(0, ticket.stateWrites);
     }
@@ -362,8 +360,7 @@ class ReturnedFailureRoutingTest {
                     () -> machine.execute(ticket, TicketChange.PUBLISH));
             ends.add(route.getKey() + ": " + error.getClass().getSimpleName() + " in " + error.phase()
                     + causedBy(error.getCause()) + ", journal "
-                    + error.journal().stream().map((ActionRecord record) -> record.action() + " " + record.status())
-                            .toList()
+                    + ActionEnd.of(error.journal())
                     + ", " + ticket.state + ", " + ticket.stateWrites + " writes");
         }
         assertEquals(List.of(

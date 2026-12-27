@@ -24,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.ActionOutcome;
-import io.github.graphmaquina.api.ActionRecord;
 import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.CascadePolicy;
 import io.github.graphmaquina.api.GraphDefinition;
@@ -205,10 +204,7 @@ class HooksTest {
                         })));
         AfterCommitException error = assertThrows(AfterCommitException.class,
                 () -> docs.execute(new Doc("1", DRAFT), SUBMIT));
-        List<String> ends = new ArrayList<>();
-        for (ActionRecord record : error.journal()) {
-            ends.add(record.action() + " " + record.status());
-        }
-        assertEquals(List.of("send THREW", "undo OK"), ends);
+        assertEquals(List.of(ActionEnd.threw(new ActionName("send")), ActionEnd.ok(new ActionName("undo"))),
+                ActionEnd.of(error.journal()));
     }
 }

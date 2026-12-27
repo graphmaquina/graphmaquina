@@ -32,8 +32,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.ActionOutcome;
-import io.github.graphmaquina.api.ActionRecord;
-import io.github.graphmaquina.api.ActionStatus;
 import io.github.graphmaquina.api.CallFailure;
 import io.github.graphmaquina.api.CallOrigin;
 import io.github.graphmaquina.api.CallPhase;
@@ -66,7 +64,6 @@ import io.github.graphmaquina.error.WatchChainExceededException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
-import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
@@ -94,21 +91,13 @@ class CallFailureTest {
         return StateMachines.from(graph).state(Doc::status, setter).build();
     }
 
-    /** Which action ran, and how it ended. */
-    private record ActionEnd(ActionName action, ActionStatus status) { }
+    /** The class of a failure, where the call was and how far it got in writing states. */
+    private record FailureEnd(Class<? extends CallFailedException> type, CallPhase phase, StatesWritten written) { }
 
-    private static List<ActionEnd> actionsOf(List<ActionRecord> journal) {
-        List<ActionEnd> actions = new ArrayList<>();
-        for (ActionRecord record : journal) {
-            actions.add(new ActionEnd(record.action(), record.status()));
-        }
-        return actions;
-    }
-
-    private static List<String> failureKindsOf(List<CallFailedException> failures) {
-        List<String> ends = new ArrayList<>();
+    private static List<FailureEnd> endsOf(List<CallFailedException> failures) {
+        List<FailureEnd> ends = new ArrayList<>();
         for (CallFailedException failure : failures) {
-            ends.add(failure.getClass().getSimpleName() + " " + failure.phase() + " " + failure.statesWritten());
+            ends.add(new FailureEnd(failure.getClass(), failure.phase(), failure.statesWritten()));
         }
         return ends;
     }
@@ -154,7 +143,7 @@ class CallFailureTest {
                 () -> acting.execute(new Doc("2", DRAFT), SUBMIT));
         assertEquals(CallPhase.ACTION, action.phase());
         assertEquals(StatesWritten.NONE, action.statesWritten());
-        assertEquals(List.of(new ActionEnd(SUBMIT_ACTION, ActionStatus.THREW)), actionsOf(action.journal()));
+        assertEquals(List.of(ActionEnd.threw(SUBMIT_ACTION)), ActionEnd.of(action.journal()));
     }
 
     /**
@@ -205,7 +194,7 @@ class CallFailureTest {
                 () -> returningNull.execute(first, SUBMIT));
         assertEquals(CallPhase.ACTION, nullOutcome.phase());
         assertEquals(StatesWritten.NONE, nullOutcome.statesWritten());
-        assertEquals(List.of(new ActionEnd(SUBMIT_ACTION, ActionStatus.THREW)), actionsOf(nullOutcome.journal()));
+        assertEquals(List.of(ActionEnd.threw(SUBMIT_ACTION)), ActionEnd.of(nullOutcome.journal()));
         assertTrue(nullOutcome.getMessage().contains("the action Submit returned null"), nullOutcome.getMessage());
         assertEquals(DRAFT, first.status());
 
@@ -221,7 +210,7 @@ class CallFailureTest {
                 () -> neverFinishing.execute(second, SUBMIT));
         assertEquals(CallPhase.ACTION, timedOut.phase());
         assertEquals(StatesWritten.NONE, timedOut.statesWritten());
-        assertEquals(List.of(new ActionEnd(SUBMIT_ACTION, ActionStatus.THREW)), actionsOf(timedOut.journal()));
+        assertEquals(List.of(ActionEnd.threw(SUBMIT_ACTION)), ActionEnd.of(timedOut.journal()));
         assertInstanceOf(TimeoutException.class, timedOut.getCause());
         assertEquals(DRAFT, second.status());
     }
@@ -269,8 +258,11 @@ class CallFailureTest {
                 }, ok), Doc::setStatus).execute(collecting, SUBMIT));
         assertEquals(1, collected.errors().size());
 
-        assertEquals(List.of("CascadeCycleException ACTION NONE", "CascadeDepthExceededException ACTION NONE",
-                "CascadeException ACTION NONE"), failureKindsOf(List.<CallFailedException>of(cycle, depth, collected)));
+        assertEquals(List.of(
+                new FailureEnd(CascadeCycleException.class, CallPhase.ACTION, StatesWritten.NONE),
+                new FailureEnd(CascadeDepthExceededException.class, CallPhase.ACTION, StatesWritten.NONE),
+                new FailureEnd(CascadeException.class, CallPhase.ACTION, StatesWritten.NONE)),
+                endsOf(List.<CallFailedException>of(cycle, depth, collected)));
         assertSame(looping, cycle.call().entity());
         assertSame(deep, depth.call().entity());
         assertSame(collecting, collected.call().entity());
@@ -331,7 +323,7 @@ class CallFailureTest {
                 () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
         assertEquals(CallPhase.ACTION, error.phase());
         assertEquals(StatesWritten.NONE, error.statesWritten());
-        assertEquals(List.of(new ActionEnd(SUBMIT_ACTION, ActionStatus.FAILED)), actionsOf(error.journal()));
+        assertEquals(List.of(ActionEnd.failed(SUBMIT_ACTION)), ActionEnd.of(error.journal()));
     }
 
     /** A guard of a cascaded peer fails the call in ACTION, the call's phase; the details describe the peer's step. */
@@ -361,7 +353,7 @@ class CallFailureTest {
         assertSame(boom, error.getCause());
         assertSame(peer, error.details().entity());
         assertSame(doc, error.call().entity());
-        assertEquals(List.of(new ActionEnd(SUBMIT_ACTION, ActionStatus.THREW)), actionsOf(error.journal()));
+        assertEquals(List.of(ActionEnd.threw(SUBMIT_ACTION)), ActionEnd.of(error.journal()));
     }
 
     /** An action of a cascaded peer that throws fails the call in ACTION; the details describe the peer's step. */
@@ -413,7 +405,7 @@ class CallFailureTest {
         assertEquals(List.of(), error.applied());
         assertEquals(Optional.empty(), error.failedEntity());
         assertEquals(List.of(doc), error.pending());
-        assertEquals(List.of(new ActionEnd(SUBMIT_ACTION, ActionStatus.OK)), actionsOf(error.journal()));
+        assertEquals(List.of(ActionEnd.ok(SUBMIT_ACTION)), ActionEnd.of(error.journal()));
         assertSame(doc, error.call().entity());
     }
 
@@ -471,7 +463,7 @@ class CallFailureTest {
                 new TransitionRecord<>(DOCS, peer, REVIEW, PUBLISH, PUBLISHED, TransitionKind.MOVE,
                         Optional.empty(), 1)),
                 error.records());
-        assertEquals(List.of(new ActionEnd(SUBMIT_ACTION, ActionStatus.OK)), actionsOf(error.journal()));
+        assertEquals(List.of(ActionEnd.ok(SUBMIT_ACTION)), ActionEnd.of(error.journal()));
         assertEquals(List.of("submitted root"), hooks);
         assertEquals("the states of Doc/DocStatus SUBMIT are already written, but the hook 'Published' failed",
                 error.getMessage());

@@ -24,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.ActionOutcome;
-import io.github.graphmaquina.api.ActionRecord;
 import io.github.graphmaquina.api.CascadePolicy;
 import io.github.graphmaquina.api.FailureKind;
 import io.github.graphmaquina.api.GraphDefinition;
@@ -182,13 +181,6 @@ class CascadeRecoveryTest {
             ctx.entity().calls.add(name.value());
             return ActionOutcome.ok();
         };
-    }
-
-    /** Each action of the abort's journal, as {@code name STATUS}. */
-    private static List<String> journal(TransitionAbortedException error) {
-        return error.journal().stream()
-                .map((ActionRecord record) -> record.action() + " " + record.status())
-                .toList();
     }
 
     /** The listing's id, state and how many times the engine wrote it. */
@@ -512,10 +504,10 @@ class CascadeRecoveryTest {
             try (MachineRegistry registry = registry(ticketGraph, failingListings(), 10)) {
                 Ticket ticket = new Ticket("t1");
                 TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                        () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH),
-                        ending.getKey());
-                ends.add(ending.getKey() + ": the poison " + (error == caught.get()) + ", calls " + ticket.calls
-                        + "; " + writtenTicket(ticket) + "; " + written(listing) + "; journal " + journal(error));
+                        () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH), ending.getKey());
+                ends.add(ending.getKey() + ": the poison " + (error == caught.get()) + ", calls " + ticket.calls + "; "
+                        + writtenTicket(ticket) + "; " + written(listing)
+                        + "; journal " + ActionEnd.of(error.journal()));
                 expected.add(ending.getKey() + ": the poison true, calls [publish]; ticket READY after 0 write(s);"
                         + " l1 DRAFT after 0 write(s); journal [publish THREW, go live THREW]");
             }
@@ -547,7 +539,8 @@ class CascadeRecoveryTest {
             assertEquals(logged(PUBLISH_ACTION, RETRY_ACTION), ticket.calls);
             assertEquals("ticket READY after 0 write(s); l1 DRAFT after 0 write(s)",
                     writtenTicket(ticket) + "; " + written(listing));
-            assertEquals(List.of("publish FAILED", "schedule retry THREW", "go live THREW"), journal(error));
+            assertEquals(List.of(ActionEnd.failed(PUBLISH_ACTION), ActionEnd.threw(RETRY_ACTION),
+                    ActionEnd.threw(GO_LIVE_ACTION)), ActionEnd.of(error.journal()));
         }
     }
 
@@ -563,7 +556,7 @@ class CascadeRecoveryTest {
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH));
             assertTrue(error.getMessage().contains("the action publish returned null"), error.getMessage());
-            assertEquals(List.of("publish THREW"), journal(error));
+            assertEquals(List.of(ActionEnd.threw(PUBLISH_ACTION)), ActionEnd.of(error.journal()));
         }
     }
 
@@ -787,7 +780,8 @@ class CascadeRecoveryTest {
             CascadeDepthExceededException error = assertThrows(CascadeDepthExceededException.class,
                     () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH));
             assertEquals(1, error.maxDepth());
-            assertEquals(List.of("publish FAILED", "schedule retry THREW", "go live THREW"), journal(error));
+            assertEquals(List.of(ActionEnd.failed(PUBLISH_ACTION), ActionEnd.threw(RETRY_ACTION),
+                    ActionEnd.threw(GO_LIVE_ACTION)), ActionEnd.of(error.journal()));
             assertEquals(logged(PUBLISH_ACTION, RETRY_ACTION), ticket.calls);
             assertEquals(logged(GO_LIVE_ACTION), listing.calls);
             assertEquals(List.of(), deeper.calls);
@@ -963,7 +957,8 @@ class CascadeRecoveryTest {
                 assertEquals(TicketChange.PUBLISH, error.requestedTransition(), scenario);
                 assertEquals(Collections.nCopies(2, new CascadeStep(RecoveryFixtures.KEY, Optional.of("t1"))),
                         error.route(), scenario);
-                assertEquals(List.of("publish FAILED", "schedule retry THREW"), journal(error), scenario);
+                assertEquals(List.of(ActionEnd.failed(PUBLISH_ACTION), ActionEnd.threw(RETRY_ACTION)),
+                        ActionEnd.of(error.journal()), scenario);
                 assertEquals(logged(PUBLISH_ACTION, RETRY_ACTION), ticket.calls, scenario);
                 assertEquals("ticket READY after 0 write(s)", writtenTicket(ticket), scenario);
             }

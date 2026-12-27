@@ -25,7 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.ActionOutcome;
-import io.github.graphmaquina.api.ActionRecord;
 import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardContext;
@@ -337,8 +336,7 @@ class RawThrowableTest {
             assertEquals(CallPhase.ACTION, error.phase());
             assertSame(FAILURE, error.getCause());
             assertTrue(error.getMessage().contains(": the action Submit threw " + FAILURE), error.getMessage());
-            assertEquals(List.of("Submit THREW"), error.journal().stream()
-                    .map((ActionRecord record) -> record.action() + " " + record.status()).toList());
+            assertEquals(List.of(ActionEnd.threw(SUBMIT_ACTION)), ActionEnd.of(error.journal()));
             assertOneEnd(recorder, error);
         }
     }
@@ -375,8 +373,7 @@ class RawThrowableTest {
             assertEquals(CallPhase.ACTION, error.phase());
             assertSame(RAW, error.getCause());
             assertTrue(error.getMessage().contains(": the action Submit threw " + RAW), error.getMessage());
-            assertEquals(List.of("Submit THREW"), error.journal().stream()
-                    .map((ActionRecord record) -> record.action() + " " + record.status()).toList());
+            assertEquals(List.of(ActionEnd.threw(SUBMIT_ACTION)), ActionEnd.of(error.journal()));
             assertOneEnd(recorder, error);
         }
     }
