@@ -57,7 +57,7 @@ class RefusedGraphDeclarationsTest {
     @Test
     void sg703AnIdentifierTwoOperationsExecuteFromOneState() {
         assertErrors(Compilation.compileTyped(Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY.with(SUBMIT
-                + "    Outcome<Doc, DocStatus, DocTransition> resubmit(Doc doc);\n"))),
+                + "    " + FacadeTexts.OUTCOME + " resubmit(Doc doc);\n"))),
                 "[" + DiagnosticCode.SG703 + "] the transition SUBMIT is already executed by submit: one identifier"
                         + " belongs to one operation");
     }

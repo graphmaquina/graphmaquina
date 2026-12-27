@@ -88,10 +88,7 @@ class SelectorGenerationTest {
     private static Map<TypeName, String> sources(FacadeMembers members) {
         Map<TypeName, String> sources = TypedFixtures.graph(HEADER, members);
         sources.put(FxTypes.DOC_STATUS, Fixtures.DOC_STATES_WITH_RETIRED);
-        sources.put(FxTypes.DOC_TRANSITION, """
-                package fx;
-                public enum DocTransition { SUBMIT, PUBLISH, RETURN, PEEK, RETIRE }
-                """);
+        sources.put(FxTypes.DOC_TRANSITION, Fixtures.DOC_TRANSITIONS_WITH_RETIRE);
         sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         sources.put(FxTypes.CONSUMER, CONSUMER);
         return sources;

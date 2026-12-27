@@ -29,6 +29,9 @@ class StaleClaimsTest {
 
     private static final TypeName PUBLISH = new TypeName("fx.DocActionsRefs.Publish");
 
+    /** The element by which a marker names the host of its member. */
+    private static final String HOST_ELEMENT = "host = fx.DocActions.class";
+
     @Test
     void refusesAnIndexAnotherToolVersionWrote() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
@@ -124,7 +127,7 @@ class StaleClaimsTest {
     void refusesASymbolWhoseTypeNamesAnotherHost() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
         ManifestEdits.generated(prepared, DOC_ACTIONS_REFS, (String source) ->
-                source.replace("host = fx.DocActions.class", "host = fx.Doc.class"));
+                source.replace(HOST_ELEMENT, "host = fx.Doc.class"));
 
         assertRefused(prepared,
                 "describes " + PUBLISH + " on the host fx.DocActions, but that type names fx.Doc");
@@ -137,7 +140,7 @@ class StaleClaimsTest {
     void refusesASymbolWhoseTypeNamesAHostThatIsNoClass() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
         ManifestEdits.generated(prepared, DOC_ACTIONS_REFS, (String source) ->
-                source.replace("host = fx.DocActions.class", "host = fx.DocActions[].class"));
+                source.replace(HOST_ELEMENT, "host = fx.DocActions[].class"));
 
         assertRefused(prepared,
                 "describes " + PUBLISH + " on the host fx.DocActions, but that type names fx.DocActions[]");
@@ -243,7 +246,7 @@ class StaleClaimsTest {
                 @Target(ElementType.TYPE_USE)
                 public @interface Mark { }
                 """);
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("Machine<Doc, DocStatus, DocTransition>",
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.DOCS_MACHINE.value(),
                 "Machine<Doc, fx.@Mark DocStatus, DocTransition>"));
         Compilation.Prepared prepared = Compilation.prepare(sources);
         ManifestEdits.original(prepared, FxTypes.DOC_STATUS, (String source) -> Fixtures.PACKAGE);

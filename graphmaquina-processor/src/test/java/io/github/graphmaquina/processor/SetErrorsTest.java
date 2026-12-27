@@ -27,7 +27,7 @@ class SetErrorsTest {
     private static final String BUILDER = "Pages builder();";
 
     /** The whole body of the shared set. */
-    private static final String ACCESSORS = "    Docs docs();\n    Pages pages();\n";
+    private static final String ACCESSORS = "    " + DOCS + "\n    " + PAGES + "\n";
 
     private static Compilation.Result library(String source) {
         return Compilation.compileTyped(Fixtures.withLibrary(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
@@ -42,7 +42,7 @@ class SetErrorsTest {
 
     @Test
     void sg502NotAnInterfaceOrNotMachines() {
-        assertTrue(library(Fixtures.LIBRARY.replace("public interface Library extends Machines",
+        assertTrue(library(Fixtures.LIBRARY.replace(FacadeTexts.LIBRARY_DECLARATION,
                 "public abstract class Library implements Machines")).hasError(DiagnosticCode.SG502));
         assertTrue(library(Fixtures.LIBRARY.replace(" extends Machines", "")).hasError(DiagnosticCode.SG502));
     }

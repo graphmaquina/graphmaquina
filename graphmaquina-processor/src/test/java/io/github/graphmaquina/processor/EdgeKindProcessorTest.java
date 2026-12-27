@@ -34,10 +34,7 @@ class EdgeKindProcessorTest {
     private static Map<TypeName, String> sources(FacadeHeader header, FacadeMembers members) {
         Map<TypeName, String> sources = TypedFixtures.graph(header, members);
         sources.put(FxTypes.DOC_STATUS, Fixtures.DOC_STATES_WITH_RETIRED);
-        sources.put(FxTypes.DOC_TRANSITION, """
-                package fx;
-                public enum DocTransition { SUBMIT, PUBLISH, RETURN, PEEK, RETIRE }
-                """);
+        sources.put(FxTypes.DOC_TRANSITION, Fixtures.DOC_TRANSITIONS_WITH_RETIRE);
         sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         sources.put(FxTypes.CONSUMER, """
                 package fx;
@@ -102,7 +99,7 @@ class EdgeKindProcessorTest {
     void aGateAmongTheCandidatesOfARunningChoiceIsSg517() {
         assertSg517(Compilation.compileTyped(sources(HEADER.with(FacadeTexts.PEEK_GATE),
                 TypedFixtures.REVIEW_OPERATIONS.with("    @DocsGraph.Choice({PEEK, PUBLISH})\n"
-                        + "    Outcome<Doc, DocStatus, DocTransition> move(Doc doc);\n"))), "PEEK");
+                        + "    " + FacadeTexts.OUTCOME + " move(Doc doc);\n"))), "PEEK");
     }
 
     @Test

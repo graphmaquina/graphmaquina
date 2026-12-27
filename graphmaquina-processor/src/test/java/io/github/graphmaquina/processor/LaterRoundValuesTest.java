@@ -51,8 +51,6 @@ class LaterRoundValuesTest {
             public @interface OtherMarker { Class<?> value(); }
             """;
 
-    private static final String PUBLISH = "    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);";
-
     /** The policies of {@link Fixtures#DOCS_HEADER}, repeated without their container. */
     private static final String POLICIES = """
             @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
@@ -105,8 +103,8 @@ class LaterRoundValuesTest {
     @Test
     void anApplicationAnnotationOnAnOperationMayNameTheCompanion() {
         Map<TypeName, String> sources = marked(TypedFixtures.minimal());
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(PUBLISH,
-                "    @OtherMarker(DocsRuntime.class)\n" + PUBLISH));
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.PUBLISH_LINE,
+                "    @OtherMarker(DocsRuntime.class)\n" + FacadeTexts.PUBLISH_LINE));
 
         Compilation.Prepared prepared = Compilation.prepare(sources);
         Compilation.Result result = compile(prepared, ManifestProcessors.Other.class);
@@ -157,10 +155,7 @@ class LaterRoundValuesTest {
     @Test
     void aMachineWaitsForTheRoundThatBringsATypeItsDeclarationsName() {
         Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
-                Fixtures.DOCS_BODY.replace(FacadeTexts.RETURN_ROUTE, """
-                    failsOn = Broken.class,
-                    recoveries = @DocsGraph.Recovery(kind = Unavailable.class, transition = RETURN),
-                    onFailure = RETURN,"""), Fixtures.LIBRARY);
+                Fixtures.DOCS_BODY.replace(FacadeTexts.RETURN_ROUTE, Fixtures.FAILURE_ROUTES), Fixtures.LIBRARY);
         AnotherProcessor.generates(Map.of(
                 FxTypes.UNAVAILABLE, Fixtures.UNAVAILABLE,
                 FxTypes.BROKEN, Fixtures.BROKEN));
@@ -183,7 +178,7 @@ class LaterRoundValuesTest {
      */
     @Test
     void aMachineNoRoundResolvesIsStillCheckedDeclarationByDeclaration() {
-        FacadeHeader header = Fixtures.DOCS_HEADER.replace("id = DocRefs.Id.class", "id = DocRefs.Ids.class")
+        FacadeHeader header = Fixtures.DOCS_HEADER.replace(FacadeTexts.ID_PROPERTY, "id = DocRefs.Ids.class")
                 .with("@DocsGraph.StatePolicy(state = DRAFT, otherwise = \"a draft again\")\n");
         Map<TypeName, String> sources = Fixtures.withLibrary(header.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY);

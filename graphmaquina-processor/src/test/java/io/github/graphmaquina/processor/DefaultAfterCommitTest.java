@@ -59,8 +59,7 @@ class DefaultAfterCommitTest {
     @Test void internalActionAndMultipleFromStatesInherit() {
         Map<TypeName, String> sources = DefaultHookFixtures.sources(DefaultHook.PERSIST, EdgeElements.NONE);
         sources.compute(FxTypes.DOCS, (key, text) -> text
-            .replace(FacadeTexts.RETURN_EDGE,
-                "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT, action = DocActionsRefs.Publish.class)")
+            .replace(FacadeTexts.RETURN_EDGE, FacadeTexts.returnEdge(EdgeElements.PUBLISH_ACTION))
             .replace("@DocsGraph.Transition(id = PUBLISH, from = REVIEW,",
                 "@DocsGraph.Transition(id = PUBLISH, from = {DRAFT, REVIEW},"));
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -71,11 +70,8 @@ class DefaultAfterCommitTest {
     @Test void explicitMovesAndInternalEdgesReplaceDefaultWithoutUnusedInjection() {
         Map<TypeName, String> sources = DefaultHookFixtures.sources(DefaultHook.PERSIST, EdgeElements.NOTIFIED);
         sources.compute(FxTypes.DOCS, (key, text) -> text
-            .replace(FacadeTexts.RETURN_EDGE,
-                "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT" + EdgeElements.NOTIFIED.elements() + ")")
-            .replace(FacadeTexts.SUBMIT_EDGE,
-                "@DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW" + EdgeElements.NOTIFIED.elements()
-                    + ")"));
+            .replace(FacadeTexts.RETURN_EDGE, FacadeTexts.returnEdge(EdgeElements.NOTIFIED))
+            .replace(FacadeTexts.SUBMIT_EDGE, FacadeTexts.submitEdge(EdgeElements.NOTIFIED)));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result::describe);
         assertEquals(0, hooks(result, PERSIST));
@@ -144,7 +140,7 @@ class DefaultAfterCommitTest {
     @Test void explicitSelfLoopCarriesOneEffectiveHook() {
         Map<TypeName, String> sources = DefaultHookFixtures.sources(DefaultHook.PERSIST, EdgeElements.NONE);
         sources.compute(FxTypes.DOCS, (key, text) -> text.replace(
-            FacadeTexts.RETURN_EDGE, "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = REVIEW)"));
+            FacadeTexts.RETURN_EDGE, FacadeTexts.SELF_LOOP_EDGE));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result::describe);
         String selfLoop = result.generated(FxTypes.DOCS_RUNTIME).lines()

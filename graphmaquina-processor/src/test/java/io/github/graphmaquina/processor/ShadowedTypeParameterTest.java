@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.name.TypeParameterName;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -44,10 +45,10 @@ class ShadowedTypeParameterTest {
     /** The same for the types a facade inherits from a base in the body of a generic type. */
     @ParameterizedTest
     @ValueSource(strings = {"Any", "Change"})
-    void buildsAMachineWhoseBaseNamesAMemberTypeThatShadowsATypeParameter(String parameter) {
+    void buildsAMachineWhoseBaseNamesAMemberTypeThatShadowsATypeParameter(TypeParameterName parameter) {
         Map<TypeName, String> sources = TypedFixtures.minimal();
         sources.replaceAll((TypeName type, String source) -> source
-                .replace("extends Machine<Doc, DocStatus, DocTransition>", "extends Bases.Base")
+                .replace("extends " + FacadeTexts.DOCS_MACHINE, "extends Bases.Base")
                 .replace("fx.DocTransition.*", "fx.Bases.Change.*").replace("DocTransition>", "Bases.Change>"));
         sources.put(new TypeName("fx.Bases"), """
                 package fx;

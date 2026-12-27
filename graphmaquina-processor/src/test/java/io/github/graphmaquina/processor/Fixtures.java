@@ -56,6 +56,15 @@ final class Fixtures {
             public enum DocStatus { DRAFT, REVIEW, PUBLISHED, RETIRED }
             """;
 
+    /** The transitions between {@link #DOC_STATES_WITH_RETIRED}. */
+    static final String DOC_TRANSITIONS_WITH_RETIRE = """
+            package fx;
+            public enum DocTransition { SUBMIT, PUBLISH, RETURN, PEEK, RETIRE }
+            """;
+
+    /** A class with an annotation that is not of the library. */
+    static final String MARKED = "package fx;\n@SuppressWarnings(\"unused\")\npublic final class Marked { }\n";
+
     /** A document without members, for the tests that need its name alone. */
     static final String BARE_DOC = "package fx;\npublic final class Doc { }\n";
 
@@ -234,12 +243,21 @@ final class Fixtures {
             public record Unavailable() implements FailureKind { }
             """;
 
+    /**
+     * What an edge declares in the place of {@link FacadeTexts#RETURN_ROUTE} to fail on {@link #BROKEN} and to recover
+     * from {@link #UNAVAILABLE} too.
+     */
+    static final String FAILURE_ROUTES = """
+            failsOn = Broken.class,
+            recoveries = @DocsGraph.Recovery(kind = Unavailable.class, transition = RETURN),
+            onFailure = RETURN,""";
+
     /** What {@link #DOCS_BODY} spells to run the archive asynchronously, so a test can make it synchronous. */
     static final String ASYNC_ARCHIVE = "action = DocActionsRefs.ArchiveAsync.class, timeout = @Timeout(seconds = 2)";
 
     /** What {@link #DOCS_BODY} spells to publish, so a test can bind the operation to another host. */
     static final String PUBLISH_BINDING = FacadeTexts.PUBLISH_ACTION + ",\n"
-            + "            guards = DocActionsRefs.Approved.class, onFailure = RETURN,"
+            + "            " + FacadeTexts.APPROVED_GUARD + ", onFailure = RETURN,"
             + " afterCommit = DocActionsRefs.Notify.class";
 
     /** The pair Docs watches and the watch that uses it; both halves of a pair are declared together. */

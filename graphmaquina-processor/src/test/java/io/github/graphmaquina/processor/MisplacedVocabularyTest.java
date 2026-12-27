@@ -64,11 +64,7 @@ class MisplacedVocabularyTest {
     @Test
     void drawsNoConclusionFromAGraphThatMissesAMisplacedEdge() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withDocs(Fixtures.DOCS_HEADER,
-                Fixtures.DOCS_BODY.replace("""
-                            @DocsGraph.Transition(id = ARCHIVE, from = PUBLISHED, to = ARCHIVED, \
-                        action = DocActionsRefs.ArchiveAsync.class, timeout = @Timeout(seconds = 2))
-                            Outcome<Doc, DocStatus, DocTransition> archive(Doc doc);
-                        """, """
+                Fixtures.DOCS_BODY.replace(FacadeTexts.ARCHIVE, """
                             @DocsGraph.Transition(id = ARCHIVE, from = PUBLISHED, to = ARCHIVED)
                             default Outcome<Doc, DocStatus, DocTransition> archive(Doc doc) { return submit(doc); }
                         """)));

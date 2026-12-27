@@ -101,7 +101,7 @@ class TransitionIdentityTest {
     void sg703OneIdentifierExecutedByTwoMethods() {
         Compilation.Result result = compile(Fixtures.DOCS_HEADER, BODY.with(
                 "    @DocsGraph.Transition(id = PUBLISH, from = DRAFT, to = REVIEW)\n"
-                + "    Outcome<Doc, DocStatus, DocTransition> rush(Doc doc);\n"));
+                + "    " + FacadeTexts.OUTCOME + " rush(Doc doc);\n"));
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG703), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG703, "publish"), result::describe);
@@ -121,8 +121,7 @@ class TransitionIdentityTest {
     @Test
     void anExplicitSelfLoopIsAcceptedWhereItsStateAuthorisesTheCycle() {
         Compilation.Result result = compile(Fixtures.DOCS_HEADER.replace(
-                FacadeTexts.RETURN_EDGE,
-                "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = REVIEW)"), BODY);
+                FacadeTexts.RETURN_EDGE, FacadeTexts.SELF_LOOP_EDGE), BODY);
         assertTrue(result.success(), result.describe());
         assertTrue(result.generated(FxTypes.DOCS_RUNTIME)
                 .contains(".transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.REVIEW)"),

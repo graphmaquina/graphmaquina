@@ -13,6 +13,8 @@ enum EdgeElements {
 
     NONE(""),
 
+    PUBLISH_ACTION(", " + FacadeTexts.PUBLISH_ACTION),
+
     EMPTY_HOOK(", afterCommit = {}"),
     NOTIFIED(FacadeTexts.NOTIFIED_HOOK),
     NOTIFIED_TWICE(", afterCommit = {DocActionsRefs.Notified.class, DocActionsRefs.Notified.class}"),
@@ -22,13 +24,17 @@ enum EdgeElements {
     HOOK_OF_ANOTHER_DOC(", afterCommit = hooks.DocRefs.Notified.class"),
     GUARD_AS_HOOK(", afterCommit = DocActionsRefs.Approved.class"),
 
-    GUARD(", guards = DocActionsRefs.Approved.class"),
+    GUARD(", " + FacadeTexts.APPROVED_GUARD),
     GUARD_TWICE(", guards = {DocActionsRefs.Approved.class, DocActionsRefs.Approved.class}"),
     GUARD_AND_NOTIFIED(GUARD.elements + FacadeTexts.NOTIFIED_HOOK),
 
     /** Two guards of one member name, the second of a host the test adds to the sources. */
     GUARDS_OF_ONE_NAME(", guards = {DocActionsRefs.Approved.class, ReviewsRefs.Approved.class}"),
     ACTION_AS_GUARD(", guards = DocActionsRefs.Publish.class"),
+
+    /** A guard of {@code Reviews}, a host the test adds to the sources. */
+    GUARD_OF_REVIEWS(", guards = ReviewsRefs.Approved.class"),
+    GUARD_READY(", guards = DocActionsRefs.Ready.class"),
 
     /** A guard of the host the test writes in the place of the one of the fixture. */
     GUARD_ELIGIBLE(", guards = DocActionsRefs.Eligible.class"),

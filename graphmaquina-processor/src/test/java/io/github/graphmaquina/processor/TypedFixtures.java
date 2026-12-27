@@ -27,6 +27,9 @@ final class TypedFixtures {
             @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published")
             """);
 
+    /** The line of the page of {@link #watching()} that reads its document. */
+    static final String OWNER_READER = "@GraphProperty public Optional<Doc> doc() { return Optional.of(doc); }";
+
     /** The two operations of that machine, which run nothing. */
     static final FacadeMembers REVIEW_OPERATIONS = new FacadeMembers("""
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
@@ -46,7 +49,10 @@ final class TypedFixtures {
             @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published or sent back")
             """);
 
-    /** The same header without the cycle, for the machines whose review sends nothing back to the draft. */
+    /** That header with the edge that sends the review back. */
+    static final FacadeHeader REVIEW_CYCLE_HEADER = RETURNING_HEADER.with(FacadeTexts.RETURN_EDGE + "\n");
+
+    /** {@link #RETURNING_HEADER} without the cycle, for the machines whose review sends nothing back to the draft. */
     static final FacadeHeader STRAIGHT_HEADER =
             RETURNING_HEADER.replace(" " + FacadeTexts.REVIEW_CYCLE + ",", "");
 
@@ -373,7 +379,7 @@ final class TypedFixtures {
                 .replace("Collection<Page>", "Collection<Page<String>>")
                 .replace("void attach(Page page)", "void attach(Page<String> page)"));
         sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES)
-                .replace(FacadeTexts.PAGES_MACHINE, "Machine<Page<String>, PageStatus, PageTransition>")
+                .replace(FacadeTexts.PAGES_MACHINE.value(), "Machine<Page<String>, PageStatus, PageTransition>")
                 .replace("Outcome<Page, PageStatus, PageTransition> finish(Page page)",
                         "Outcome<Page<String>, PageStatus, PageTransition> finish(Page<String> page)"));
         sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS)
@@ -410,13 +416,8 @@ final class TypedFixtures {
 
     /** The operations of the fixture, publishing with the synchronous action and {@code elements} after it. */
     static FacadeMembers operations(EdgeElements elements) {
-        return new FacadeMembers("""
-                    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-                    Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-                    @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
-                action = DocActionsRefs.Publish.class%s)
-                    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """.formatted(elements.elements()));
+        return new FacadeMembers(FacadeTexts.SUBMIT + "    " + FacadeTexts.publishEdge(elements) + "\n"
+                + FacadeTexts.PUBLISH_LINE);
     }
 
     /** The same operations, publishing with the asynchronous action. */

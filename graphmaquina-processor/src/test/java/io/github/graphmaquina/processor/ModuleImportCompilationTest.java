@@ -20,6 +20,9 @@ import org.junit.jupiter.api.Test;
  */
 class ModuleImportCompilationTest {
 
+    /** The first release of Java whose syntax has the module import. */
+    private static final int RELEASE = 25;
+
     /** The entity, whose identifier is a {@code UUID} reached through the module import. */
     private static final String DOC = """
             package fx;
@@ -65,11 +68,7 @@ class ModuleImportCompilationTest {
             import static fx.DocStatus.*;
             import static fx.DocTransition.*;
             @GenerateGraphApi
-            @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED, allowsCycle = REVIEW,
-                state = DocRefs.Status.class, id = DocRefs.Id.class)
-            @DocsGraph.StatePolicy(state = DRAFT, otherwise = "review first")
-            @DocsGraph.StatePolicy(state = REVIEW, otherwise = "publish or return")
-            @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
+            """ + TypedFixtures.REVIEW_CYCLE_HEADER + """
             public interface Docs extends Machine<Doc, DocStatus, DocTransition> {
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW,
                     guards = DocActionsRefs.Reviewed.class)
@@ -103,10 +102,11 @@ class ModuleImportCompilationTest {
     @Test
     void compilesAndRunsAMachineWhoseHostsReachJdkTypesThroughAModuleImport() throws Exception {
         int feature = Runtime.version().feature();
-        assumeTrue(feature >= 25, "module imports are Java 25 syntax; this test runs on Java " + feature);
+        assumeTrue(feature >= RELEASE,
+                "module imports are Java " + RELEASE + " syntax; this test runs on Java " + feature);
 
-        Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(sources(), 25),
-                List.of("--release", "25"));
+        Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(sources(), RELEASE),
+                List.of("--release", String.valueOf(RELEASE)));
 
         assertTrue(result.success(), result::describe);
         assertEquals("failed by the IOException, DRAFT", result.run(FxTypes.SCENARIO));

@@ -307,7 +307,7 @@ class MachineGenerationTest {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withPages(
                 Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH
                         + "@DocsGraph.Reject(from = DRAFT, transition = ARCHIVE, reason = \"never\")\n"),
-                Fixtures.DOCS_BODY.replace("guards = DocActionsRefs.Approved.class",
+                Fixtures.DOCS_BODY.replace(FacadeTexts.APPROVED_GUARD,
                         "guards = DocActionsRefs.Ready.class")));
         assertTrue(result.success(), result.describe());
         String source = result.generated(FxTypes.DOCS_RUNTIME);

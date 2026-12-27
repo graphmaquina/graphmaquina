@@ -286,7 +286,7 @@ class TypedAutomaticTest {
 
     @Test
     void sg305ContinuingIntoAStateWithoutAutomaticEdgesReachesTheProcessor() {
-        Compilation.Result result = compile(TypedFixtures.RETURNING_HEADER.with(FacadeTexts.RETURN_EDGE + "\n"),
+        Compilation.Result result = compile(TypedFixtures.REVIEW_CYCLE_HEADER,
                 continuing(EdgeElements.CONTINUING_FAILURE_ROUTE));
 
         assertEquals(List.of("[" + DiagnosticCode.SG305 + "] the failure route RETURN of REVIEW -PUBLISH-> PUBLISHED"

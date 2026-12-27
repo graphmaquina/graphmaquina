@@ -61,7 +61,7 @@ class TypedWatchTest {
         for (OwnerReader reader : OwnerReader.values()) {
             Map<TypeName, String> sources = TypedFixtures.watching();
             sources.put(FxTypes.PAGE, sources.get(FxTypes.PAGE).replace(
-                    "@GraphProperty public Optional<Doc> doc() { return Optional.of(doc); }",
+                    TypedFixtures.OWNER_READER,
                     "public boolean orphan;\n    " + reader.declaration));
             sources.put(FxTypes.SCENARIO, """
                     package fx;

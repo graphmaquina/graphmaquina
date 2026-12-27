@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.name.TransitionName;
 import java.util.List;
@@ -33,9 +34,9 @@ class TypedChoiceGenerationTest {
     @RequiredArgsConstructor
     enum Answer {
         OUTCOME(FacadeTexts.OUTCOME),
-        ELIGIBILITY("ChoiceEligibility<Doc, DocStatus, DocTransition>");
+        ELIGIBILITY(new RenderedType("ChoiceEligibility<Doc, DocStatus, DocTransition>"));
 
-        private final String type;
+        private final RenderedType type;
     }
 
     /**

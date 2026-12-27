@@ -214,11 +214,10 @@ class OperationInputProcessorTest {
         Map<TypeName, String> src = taking(VERDICT);
         String announce = "    @DocsGraph.Transition(id = AUTO_PUBLISH, from = DRAFT, to = PUBLISHED,"
                 + " action = DocActionsRefs.Publish.class, guards = DocActionsRefs.Eligible.class)\n"
-                + "    Outcome<Doc, DocStatus, DocTransition> announce(Doc doc);\n";
+                + "    " + FacadeTexts.OUTCOME + " announce(Doc doc);\n";
+        String publish = "    " + FacadeTexts.OUTCOME + " publish(Doc doc, external.Verdict value);\n";
         String docs = Fixtures.withPublishElements(src.get(FxTypes.DOCS), EdgeElements.GUARD_ELIGIBLE)
-                .replace("    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc, external.Verdict value);\n",
-                        "    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc, external.Verdict value);\n"
-                                + announce);
+                .replace(publish, publish + announce);
         src.put(FxTypes.DOCS, move
                 ? docs.replace("action = DocActionsRefs.Publish.class, guards = ", "guards = ")
                 : docs);
@@ -314,8 +313,7 @@ class OperationInputProcessorTest {
         }
         Map<TypeName, String> generic = source("publish(Doc doc, I input)");
         generic.put(FxTypes.DOCS, generic.get(FxTypes.DOCS)
-                .replace("Outcome<Doc, DocStatus, DocTransition> publish",
-                        "<I> Outcome<Doc, DocStatus, DocTransition> publish"));
+                .replace(FacadeTexts.OUTCOME + " publish", "<I> " + FacadeTexts.OUTCOME + " publish"));
         Compilation.Result result = Compilation.compileTyped(generic);
         assertTrue(result.hasError(DiagnosticCode.SG504), result.describe());
     }

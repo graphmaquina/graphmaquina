@@ -52,7 +52,8 @@ class TypedMachineProcessorTest {
     @Test
     void leavesAStateOfAnotherMachineToJavac() {
         Map<TypeName, String> sources = TypedFixtures.graph(
-                TypedFixtures.REVIEW_HEADER.replace("initial = DRAFT", "initial = PageStatus.OPEN"), OPERATIONS);
+                TypedFixtures.REVIEW_HEADER.replace(FacadeTexts.STARTS_AT_DRAFT, "initial = PageStatus.OPEN"),
+                OPERATIONS);
         sources.put(FxTypes.PAGE_STATUS, Fixtures.PAGE_STATUS);
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -119,7 +120,7 @@ class TypedMachineProcessorTest {
     @Test
     void readsATransitionWithoutAnActionAsAMove() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(
-                TypedFixtures.RETURNING_HEADER.with(FacadeTexts.RETURN_EDGE + "\n"), OPERATIONS));
+                TypedFixtures.REVIEW_CYCLE_HEADER, OPERATIONS));
 
         assertTrue(result.success(), result.describe());
         assertTrue(result.generated(FxTypes.DOCS_RUNTIME)

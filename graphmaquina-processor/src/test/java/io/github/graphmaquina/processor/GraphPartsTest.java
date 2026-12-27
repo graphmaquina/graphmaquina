@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.GraphDefinition;
+import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -20,7 +21,8 @@ class GraphPartsTest {
     /** The declarations of {@link TypedFixtures#minimal()}: the initial and terminal states, a policy and an edge. */
     private static final int MINIMAL = 4;
 
-    private static final String BUILDER = "GraphBuilder<Doc, DocStatus, DocTransition>";
+    private static final RenderedType BUILDER =
+            new RenderedType("io.github.graphmaquina.dsl.GraphBuilder<Doc, DocStatus, DocTransition>");
 
     @Test
     void aGraphOfOneHundredDeclarationsHasNoMethodOfItsOwn() throws ReflectiveOperationException {
@@ -62,8 +64,8 @@ class GraphPartsTest {
     void theMethodsTakeNoNameOfAMethodOfTheFacade() throws ReflectiveOperationException {
         Map<TypeName, String> sources = filled(TypedFixtures.minimal(), 150);
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("publish(Doc doc);\n", "publish(Doc doc);\n"
-                + "    default io.github.graphmaquina.dsl." + BUILDER + " graphPart2(\n"
-                + "            io.github.graphmaquina.dsl." + BUILDER + " graph, DocActions docActions) {\n"
+                + "    default " + BUILDER + " graphPart2(\n"
+                + "            " + BUILDER + " graph, DocActions docActions) {\n"
                 + "        return graph;\n    }\n"));
 
         assertEquals(151, structure(Compilation.compileTyped(sources)).transitions().size());
@@ -84,8 +86,8 @@ class GraphPartsTest {
                 """);
         sources.put(FxTypes.DOC_TRANSITION,
                 "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH, COMPLETE, RETURN, FAST, SLOW }\n");
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("id = DocRefs.Id.class)",
-                "id = DocRefs.Id.class, " + FacadeTexts.REVIEW_CYCLE + ",\n"
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.ID_PROPERTY + ")",
+                FacadeTexts.ID_PROPERTY + ", " + FacadeTexts.REVIEW_CYCLE + ",\n"
                         + "    automaticChain = io.github.graphmaquina.api.AutomaticChain.ON_ADVANCE)"));
         sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS).replace("    @GraphAction", """
                     @io.github.graphmaquina.annotation.GraphGuard

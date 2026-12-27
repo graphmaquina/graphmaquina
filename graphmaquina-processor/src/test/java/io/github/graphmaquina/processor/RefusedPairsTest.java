@@ -82,7 +82,7 @@ class RefusedPairsTest {
     void sg509APeerThatNoLongerResolvesItsTypes() throws IOException {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.watching());
         edit(prepared.request().sources().get(0), FxTypes.PAGES,
-                FacadeTexts.PAGES_MACHINE, "Machine<Page, PageStatus, PageStatus>");
+                FacadeTexts.PAGES_MACHINE.value(), "Machine<Page, PageStatus, PageStatus>");
 
         assertErrors(Compilation.compilePrepared(prepared),
                 "[" + DiagnosticCode.SG509 + "] fx.Pages must be an interface extending Machine<E, S, T> with a"

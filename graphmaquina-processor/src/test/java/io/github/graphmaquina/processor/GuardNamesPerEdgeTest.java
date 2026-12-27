@@ -52,8 +52,7 @@ class GuardNamesPerEdgeTest {
     void twoEdgesMayEachAskForAGuardOfOneMemberName() {
         Map<TypeName, String> sources = DefaultHookFixtures.sources(DefaultHook.OMITTED, EdgeElements.GUARD);
         sources.compute(FxTypes.DOCS, (TypeName type, String text) -> text.replace(
-                "@DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)",
-                "@DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW, guards = ReviewsRefs.Approved.class)"));
+                FacadeTexts.SUBMIT_EDGE, FacadeTexts.submitEdge(EdgeElements.GUARD_OF_REVIEWS)));
         sources.put(FxTypes.REVIEWS, REVIEWS);
 
         Compilation.Result result = Compilation.compileTyped(sources);

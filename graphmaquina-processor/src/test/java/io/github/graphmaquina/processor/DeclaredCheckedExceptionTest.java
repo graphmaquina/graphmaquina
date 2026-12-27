@@ -83,21 +83,35 @@ class DeclaredCheckedExceptionTest {
             }
             """;
 
+    /** Publishes a submitted draft and tells whether that failed with what the host throws. */
+    private static final String FAILED_PUBLICATION = """
+            DocActions actions = new DocActions();
+            try (Library library = LibraryRuntime.builder(actions).build()) {
+                Doc doc = new Doc();
+                library.docs().submit(doc);
+                Outcome<Doc, DocStatus, DocTransition> outcome = library.docs().publish(doc);
+                return outcome instanceof Outcome.Failed<?, ?, ?> failed && failed.cause().orElseThrow() \
+            == actions.failure
+                        ? "failed by it, " + doc.status() : String.valueOf(outcome);
+            }
+            """;
+
+    /** What an edge declares to go back to the drafts when its action throws an IOException. */
+    private static final String IO_ROUTE = ", failsOn = java.io.IOException.class, onFailure = RETURN";
+
     /** What the edge of an operation binds, by the elements it declares after its identifier and its states. */
     @RequiredArgsConstructor
     private enum Bound {
 
         NOTHING(""),
         SUBMIT(", action = DocActionsRefs.Submit.class"),
-        PUBLISH(", action = DocActionsRefs.Publish.class"),
+        PUBLISH(", " + FacadeTexts.PUBLISH_ACTION),
 
         /** The action {@code publish}, whose {@code failsOn} lists the IOException it declares. */
-        PUBLISH_WITH_A_ROUTE(", action = DocActionsRefs.Publish.class, failsOn = java.io.IOException.class,"
-                + " onFailure = RETURN"),
+        PUBLISH_WITH_A_ROUTE(", " + FacadeTexts.PUBLISH_ACTION + IO_ROUTE),
 
         /** The asynchronous action {@code archive}, whose {@code failsOn} lists the IOException it declares. */
-        ARCHIVE_WITH_A_ROUTE(", action = DocActionsRefs.Archive.class, failsOn = java.io.IOException.class,"
-                + " onFailure = RETURN"),
+        ARCHIVE_WITH_A_ROUTE(", action = DocActionsRefs.Archive.class" + IO_ROUTE),
 
         /** The action {@code publish} of a host named {@code Failure}. */
         PUBLISH_OF_FAILURE(", action = FailureRefs.Publish.class"),
@@ -115,13 +129,7 @@ class DeclaredCheckedExceptionTest {
      * the two operations' edges bind.
      */
     private static Map<TypeName, String> docs(Bound submit, Bound publish) {
-        Map<TypeName, String> sources = TypedFixtures.graph(new FacadeHeader("""
-                @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED, allowsCycle = REVIEW,
-                    state = DocRefs.Status.class, id = DocRefs.Id.class)
-                @DocsGraph.StatePolicy(state = DRAFT, otherwise = "review first")
-                @DocsGraph.StatePolicy(state = REVIEW, otherwise = "publish or return")
-                @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
-                """), new FacadeMembers("""
+        Map<TypeName, String> sources = TypedFixtures.graph(TypedFixtures.REVIEW_CYCLE_HEADER, new FacadeMembers("""
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW%s)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                     @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED%s)
@@ -190,17 +198,7 @@ class DeclaredCheckedExceptionTest {
     void anActionThatDeclaresACheckedExceptionTakesTheFailureRouteWhenFailsOnListsIt() throws Exception {
         Map<TypeName, String> sources = docs(Bound.NOTHING, Bound.PUBLISH_WITH_A_ROUTE);
 
-        assertEquals("failed by it, DRAFT", run(sources, """
-                DocActions actions = new DocActions();
-                try (Library library = LibraryRuntime.builder(actions).build()) {
-                    Doc doc = new Doc();
-                    library.docs().submit(doc);
-                    Outcome<Doc, DocStatus, DocTransition> outcome = library.docs().publish(doc);
-                    return outcome instanceof Outcome.Failed<?, ?, ?> failed && failed.cause().orElseThrow() \
-                == actions.failure
-                            ? "failed by it, " + doc.status() : String.valueOf(outcome);
-                }
-                """));
+        assertEquals("failed by it, DRAFT", run(sources, FAILED_PUBLICATION));
     }
 
     @Test
@@ -354,7 +352,7 @@ class DeclaredCheckedExceptionTest {
         Map<TypeName, String> owner = TypedFixtures.watching();
         owner.put(FxTypes.PAGE, owner.get(FxTypes.PAGE)
                 .replace("import java.util.Optional;", "import java.io.IOException;")
-                .replace("@GraphProperty public Optional<Doc> doc() { return Optional.of(doc); }",
+                .replace(TypedFixtures.OWNER_READER,
                         "public final IOException failure = new IOException(\"directory down\");\n"
                         + "    @GraphProperty public Doc doc() throws IOException { throw failure; }"));
 
@@ -578,24 +576,13 @@ class DeclaredCheckedExceptionTest {
     void theMethodThatThrowsOnTakesANameTheFacadeOrTheSetLeavesFree() throws Exception {
         Map<TypeName, String> sources = docs(Bound.NOTHING, Bound.PUBLISH_WITH_A_ROUTE);
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(
-                "    Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);\n",
-                "    Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);\n"
+                FacadeTexts.SUBMIT_LINE, FacadeTexts.SUBMIT_LINE
                 + "    default String rethrow(Exception failure) { return \"facade\"; }\n"));
         declareOnTheStateWriter(sources, IOException.class);
         sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY.replace("Docs docs(); }", "Docs docs();\n"
                 + "    @SuppressWarnings(\"unchecked\")\n"
                 + "    default <X extends Throwable> X rethrow(Throwable failure) throws X { throw (X) failure; }\n}"));
 
-        assertEquals("failed by it, DRAFT", run(sources, """
-                DocActions actions = new DocActions();
-                try (Library library = LibraryRuntime.builder(actions).build()) {
-                    Doc doc = new Doc();
-                    library.docs().submit(doc);
-                    Outcome<Doc, DocStatus, DocTransition> outcome = library.docs().publish(doc);
-                    return outcome instanceof Outcome.Failed<?, ?, ?> failed && failed.cause().orElseThrow() \
-                == actions.failure
-                            ? "failed by it, " + doc.status() : String.valueOf(outcome);
-                }
-                """));
+        assertEquals("failed by it, DRAFT", run(sources, FAILED_PUBLICATION));
     }
 }

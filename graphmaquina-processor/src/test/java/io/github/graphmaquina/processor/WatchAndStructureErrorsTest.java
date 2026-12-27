@@ -36,10 +36,10 @@ class WatchAndStructureErrorsTest {
 
     @Test
     void sg503PeersAndOwnerProperties() {
-        Compilation.Result peers = watch(Fixtures.DOCS_WATCH.replace("peers = DocRefs.Pages.class",
+        Compilation.Result peers = watch(Fixtures.DOCS_WATCH.replace(FacadeTexts.WATCHED_PEERS,
                 "peers = DocRefs.Status.class"));
         assertTrue(peers.hasError(DiagnosticCode.SG503), peers.describe());
-        Compilation.Result owner = watch(Fixtures.DOCS_WATCH.replace("owner = PageRefs.Doc.class",
+        Compilation.Result owner = watch(Fixtures.DOCS_WATCH.replace(FacadeTexts.WATCHED_OWNER,
                 "owner = PageRefs.Id.class"));
         assertTrue(owner.hasError(DiagnosticCode.SG503), owner.describe());
     }
@@ -73,7 +73,7 @@ class WatchAndStructureErrorsTest {
     @Test
     void structuralCodesComeOutOfJavac() {
         Compilation.Result unreachable = Compilation.compileTyped(Fixtures.withDocs(Fixtures.DOCS_HEADER,
-                Fixtures.DOCS_BODY.replace(MachineTransitionErrorsTest.SUBMIT, "")));
+                Fixtures.DOCS_BODY.replace(FacadeTexts.SUBMIT, "")));
         assertTrue(unreachable.hasError(DiagnosticCode.SG203), unreachable.describe());
         assertEquals(Fixtures.HEADER_LINE, unreachable.lineOf(DiagnosticCode.SG203), unreachable.describe());
 

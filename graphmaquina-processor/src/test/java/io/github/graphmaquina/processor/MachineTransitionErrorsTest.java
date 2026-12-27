@@ -1,5 +1,7 @@
 package io.github.graphmaquina.processor;
 
+import static io.github.graphmaquina.processor.FacadeTexts.ARCHIVE;
+import static io.github.graphmaquina.processor.FacadeTexts.SUBMIT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -21,49 +23,33 @@ class MachineTransitionErrorsTest {
         return Compilation.compileTyped(Fixtures.withDocs(header, Fixtures.DOCS_BODY));
     }
 
-    static final String SUBMIT = """
-                @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-                Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-            """;
-
-    static final String ARCHIVE = """
-                @DocsGraph.Transition(id = ARCHIVE, from = PUBLISHED, to = ARCHIVED, \
-            action = DocActionsRefs.ArchiveAsync.class, timeout = @Timeout(seconds = 2))
-                Outcome<Doc, DocStatus, DocTransition> archive(Doc doc);
-            """;
-
     private static String publish(EdgeElements elements) {
-        return "    @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED,"
-                + " action = DocActionsRefs.Publish.class"
-                + elements.elements() + ")\n    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);\n";
+        return "    " + FacadeTexts.publishEdge(elements) + "\n" + FacadeTexts.PUBLISH_LINE;
     }
 
-    /** {@link #ARCHIVE} with the name and the parameters {@code signature} in the place of its own. */
+    /** {@link FacadeTexts#ARCHIVE} with the name and the parameters {@code signature} in the place of its own. */
     private static String archiveAs(String signature) {
         return ARCHIVE.replace("archive(Doc doc)", signature);
     }
 
     /** The header with {@code elements} appended to its type-level transition. */
     private static FacadeHeader declared(EdgeElements elements) {
-        return Fixtures.DOCS_HEADER.replace(FacadeTexts.RETURN_EDGE,
-                "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT" + elements.elements() + ")");
+        return Fixtures.DOCS_HEADER.replace(FacadeTexts.RETURN_EDGE, FacadeTexts.returnEdge(elements));
     }
 
     @Test
     void sg504OperationSignatureAndMissingAnnotation() {
-        assertTrue(body(SUBMIT + "    Outcome<Doc, DocStatus, DocTransition> orphan(Doc doc);\n"
+        assertTrue(body(SUBMIT + "    " + FacadeTexts.OUTCOME + " orphan(Doc doc);\n"
                 + publish(EdgeElements.NONE) + ARCHIVE).hasError(DiagnosticCode.SG504));
         assertTrue(body(SUBMIT
-                + "    @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED,"
-                + " action = DocActionsRefs.Publish.class)\n"
-                + "    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc, String reason, String extra);\n"
+                + "    " + FacadeTexts.publishEdge(EdgeElements.NONE) + "\n"
+                + "    " + FacadeTexts.OUTCOME + " publish(Doc doc, String reason, String extra);\n"
                 + ARCHIVE).hasError(DiagnosticCode.SG504));
         assertTrue(body(SUBMIT
-                + "    @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED,"
-                + " action = DocActionsRefs.Publish.class)\n"
+                + "    " + FacadeTexts.publishEdge(EdgeElements.NONE) + "\n"
                 + "    void publish(Doc doc);\n" + ARCHIVE).hasError(DiagnosticCode.SG504));
         Compilation.Result defaults = body(SUBMIT + publish(EdgeElements.NONE) + ARCHIVE
-                + "    default Outcome<Doc, DocStatus, DocTransition> publishTwice(Doc doc) {"
+                + "    default " + FacadeTexts.OUTCOME + " publishTwice(Doc doc) {"
                 + " publish(doc); return publish(doc); }\n");
         assertTrue(defaults.success(), defaults.describe());
     }
@@ -191,8 +177,7 @@ class MachineTransitionErrorsTest {
 
     @Test
     void sg102TheSameKeyClaimedByAnOperationAndByTheInterface() {
-        Compilation.Result result = header(Fixtures.DOCS_HEADER.with(
-                "@DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n"));
+        Compilation.Result result = header(Fixtures.DOCS_HEADER.with(FacadeTexts.SUBMIT_EDGE + "\n"));
         assertTrue(result.hasError(DiagnosticCode.SG102), result.describe());
     }
 
@@ -204,10 +189,8 @@ class MachineTransitionErrorsTest {
                         + " reason = \"a draft is never archived\")\n"),
                 new FacadeMembers(SUBMIT + publish(EdgeElements.TWO_GUARDS_AND_FAILS_ON_IO) + ARCHIVE)));
         assertTrue(result.success(), result.describe());
-        Compilation.Result guardedMove = body("    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW,"
-                + " guards = DocActionsRefs.Ready.class)\n"
-                + "    Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);\n"
-                + publish(EdgeElements.NONE) + ARCHIVE);
+        Compilation.Result guardedMove = body("    " + FacadeTexts.submitEdge(EdgeElements.GUARD_READY) + "\n"
+                + FacadeTexts.SUBMIT_LINE + publish(EdgeElements.NONE) + ARCHIVE);
         assertTrue(guardedMove.success(), guardedMove.describe());
     }
 

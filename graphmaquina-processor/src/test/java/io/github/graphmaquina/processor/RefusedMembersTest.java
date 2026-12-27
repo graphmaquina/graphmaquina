@@ -101,8 +101,7 @@ class RefusedMembersTest {
     /** Compiles the machine of {@code header}, its operation {@code submit} and {@code members}. */
     private static void assertErrors(FacadeHeader header, FacadeMembers members, String error) {
         Map<TypeName, String> sources = TypedFixtures.graph(header,
-                new FacadeMembers("    " + FacadeTexts.SUBMIT_EDGE + "\n    " + FacadeTexts.OUTCOME
-                        + " submit(Doc doc);\n" + members));
+                new FacadeMembers(FacadeTexts.SUBMIT + members));
         sources.put(FxTypes.DOC_TRANSITION,
                 "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH, RETURN, PEEK }\n");
 

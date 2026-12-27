@@ -14,8 +14,7 @@ import org.junit.jupiter.api.Test;
 class TypedCardinalityTest {
 
     /** A graph whose review returns to the draft, so a failure route out of the review has somewhere to go. */
-    private static final FacadeHeader HEADER =
-            TypedFixtures.RETURNING_HEADER.with(FacadeTexts.RETURN_EDGE + "\n");
+    private static final FacadeHeader HEADER = TypedFixtures.REVIEW_CYCLE_HEADER;
 
     @Test
     void readsNoneOneAndRefusesTwoFailureTargets() {

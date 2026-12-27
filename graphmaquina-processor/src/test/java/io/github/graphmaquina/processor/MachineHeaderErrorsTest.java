@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.name.StateName;
@@ -28,7 +29,20 @@ import org.junit.jupiter.api.Test;
  */
 class MachineHeaderErrorsTest {
 
-    /** A text of the facade and the same text with a name mistyped. */
+    /** The abstract class {@code Docs} that a header may be written over in the place of the facade. */
+    private static final String DOCS_CLASS = "public abstract class Docs implements " + FacadeTexts.DOCS_MACHINE
+            + " {\n}\n";
+
+    /** A text of the facade. */
+    private record Written(String text) {
+
+        /** The typo that spells this text as {@code mistypedText}. */
+        private Typo as(String mistypedText) {
+            return new Typo(text, mistypedText);
+        }
+    }
+
+    /** A text of the facade and the same text with a name mistyped, which {@link Written#as} makes. */
     private record Typo(String written, String mistyped) {
 
         /** {@code source} with the typo. */
@@ -38,14 +52,14 @@ class MachineHeaderErrorsTest {
     }
 
     /** A typo that names {@code name}, which is no constant of the enum the machine takes it from. */
-    private record MistypedConstant(Typo typo, String name) {
+    private record MistypedConstant(Typo typo, SimpleName name) {
 
         private MistypedConstant(Typo typo, StateName state) {
-            this(typo, state.value());
+            this(typo, new SimpleName(state.value()));
         }
 
         private MistypedConstant(Typo typo, TransitionName transition) {
-            this(typo, transition.value());
+            this(typo, new SimpleName(transition.value()));
         }
     }
 
@@ -64,14 +78,15 @@ class MachineHeaderErrorsTest {
     @Test
     void aStateThatIsNotAConstantIsRefusedByJavacAlone() {
         List<MistypedConstant> mistyped = List.of(
-                new MistypedConstant(new Typo("initial = DRAFT", "initial = DRAFTT"), new StateName("DRAFTT")),
-                new MistypedConstant(new Typo("terminals = ARCHIVED", "terminals = {ARCHIVED, GONE}"),
+                new MistypedConstant(new Written(FacadeTexts.STARTS_AT_DRAFT).as("initial = DRAFTT"),
+                        new StateName("DRAFTT")),
+                new MistypedConstant(new Written(FacadeTexts.ENDS_ARCHIVED).as("terminals = {ARCHIVED, GONE}"),
                         new StateName("GONE")),
-                new MistypedConstant(new Typo(FacadeTexts.REVIEW_CYCLE, "allowsCycle = LOOP"),
+                new MistypedConstant(new Written(FacadeTexts.REVIEW_CYCLE).as("allowsCycle = LOOP"),
                         new StateName("LOOP")),
-                new MistypedConstant(new Typo("@DocsGraph.StatePolicy(state = DRAFT",
+                new MistypedConstant(new Written("@DocsGraph.StatePolicy(state = DRAFT").as(
                         "@DocsGraph.StatePolicy(state = DRAF"), new StateName("DRAF")),
-                new MistypedConstant(new Typo("@DocsGraph.Transition(id = RETURN",
+                new MistypedConstant(new Written("@DocsGraph.Transition(id = RETURN").as(
                         "@DocsGraph.Transition(id = RETURNN"), new TransitionName("RETURNN")));
         for (MistypedConstant constant : mistyped) {
             Typo typo = constant.typo();
@@ -79,7 +94,7 @@ class MachineHeaderErrorsTest {
             Map<TypeName, String> sources = Fixtures.withDocs(
                     Fixtures.DOCS_HEADER.replace(typo.written(), typo.mistyped()), Fixtures.DOCS_BODY);
             long start = sources.get(FxTypes.DOCS).indexOf(typo.mistyped())
-                    + typo.mistyped().lastIndexOf(constant.name());
+                    + typo.mistyped().lastIndexOf(constant.name().value());
 
             Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -87,7 +102,7 @@ class MachineHeaderErrorsTest {
             assertEquals(List.of(), result.codedErrors(), result.describe());
             assertEquals(1, result.diagnostics().stream().filter((Diagnostic<? extends JavaFileObject> diagnostic) ->
                     diagnostic.getKind() == Diagnostic.Kind.ERROR && diagnostic.getStartPosition() == start
-                            && diagnostic.getEndPosition() == start + constant.name().length()).count(),
+                            && diagnostic.getEndPosition() == start + constant.name().value().length()).count(),
                     result.describe());
             assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
         }
@@ -102,23 +117,20 @@ class MachineHeaderErrorsTest {
     @Test
     void aMistypedSymbolIsRefusedByJavacAlone() {
         List<Typo> typos = List.of(
-                new Typo("state = DocRefs.Status.class", "state = DocRefs.Statuss.class"),
-                new Typo("id = DocRefs.Id.class", "id = DocRefs.Ids.class"),
-                new Typo("action = DocActionsRefs.Publish.class", "action = DocActionsRefs.Publsh.class"),
-                new Typo("guards = DocActionsRefs.Approved.class", "guards = DocActionsRefs.Aproved.class"),
-                new Typo("afterCommit = DocActionsRefs.Notify.class", "afterCommit = DocActionsRefs.Notfy.class"),
-                new Typo("action = DocActionsRefs.ArchiveAsync.class",
+                new Written(FacadeTexts.STATE_PROPERTY).as("state = DocRefs.Statuss.class"),
+                new Written(FacadeTexts.ID_PROPERTY).as("id = DocRefs.Ids.class"),
+                new Written(FacadeTexts.PUBLISH_ACTION).as("action = DocActionsRefs.Publsh.class"),
+                new Written(FacadeTexts.APPROVED_GUARD).as("guards = DocActionsRefs.Aproved.class"),
+                new Written("afterCommit = DocActionsRefs.Notify.class").as(
+                        "afterCommit = DocActionsRefs.Notfy.class"),
+                new Written("action = DocActionsRefs.ArchiveAsync.class").as(
                         "action = DocActionsRefs.ArchivAsync.class"),
-                new Typo("kind = Unavailable.class", "kind = Unavailabl.class"),
-                new Typo("failsOn = Broken.class", "failsOn = Brokn.class"),
-                new Typo("peers = DocRefs.Pages.class", "peers = DocRefs.Pags.class"),
-                new Typo("owner = PageRefs.Doc.class", "owner = PageRefs.Dc.class"));
-        String publish = """
-                    failsOn = Broken.class,
-                    recoveries = @DocsGraph.Recovery(kind = Unavailable.class, transition = RETURN),
-                    onFailure = RETURN,""";
+                new Written("kind = Unavailable.class").as("kind = Unavailabl.class"),
+                new Written("failsOn = Broken.class").as("failsOn = Brokn.class"),
+                new Written(FacadeTexts.WATCHED_PEERS).as("peers = DocRefs.Pags.class"),
+                new Written(FacadeTexts.WATCHED_OWNER).as("owner = PageRefs.Dc.class"));
         Map<TypeName, String> valid = Fixtures.withLibrary(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
-                Fixtures.DOCS_BODY.replace(FacadeTexts.RETURN_ROUTE, publish), Fixtures.LIBRARY);
+                Fixtures.DOCS_BODY.replace(FacadeTexts.RETURN_ROUTE, Fixtures.FAILURE_ROUTES), Fixtures.LIBRARY);
         valid.put(FxTypes.UNAVAILABLE, Fixtures.UNAVAILABLE);
         valid.put(FxTypes.BROKEN, Fixtures.BROKEN);
         Compilation.Result accepted = Compilation.compileTyped(valid);
@@ -142,8 +154,7 @@ class MachineHeaderErrorsTest {
     @Test
     void sg502NotAnInterface() {
         Map<TypeName, String> notInterface = Fixtures.domain();
-        notInterface.put(FxTypes.DOCS, Fixtures.DOCS_IMPORTS + Fixtures.DOCS_HEADER
-                + "public abstract class Docs implements Machine<Doc, DocStatus, DocTransition> {\n}\n");
+        notInterface.put(FxTypes.DOCS, Fixtures.DOCS_IMPORTS + Fixtures.DOCS_HEADER + DOCS_CLASS);
         Compilation.Result result = Compilation.compileTyped(notInterface);
         assertTrue(result.hasError(DiagnosticCode.SG502), result.describe());
     }
@@ -156,10 +167,9 @@ class MachineHeaderErrorsTest {
     void sg502NestedInterfaceIsRejectedAndGeneratesNothing() throws IOException {
         Map<TypeName, String> nested = Fixtures.domain();
         nested.put(FxTypes.HOLDER, Fixtures.DOCS_IMPORTS.replace(FacadeTexts.GENERATED_MACHINE, "")
-                + "public final class Holder {\n@GenerateGraphApi\n"
-                + Fixtures.DOCS_HEADER.replace("@DocsGraph.", "@HolderDocsGraph.")
-                + FacadeTexts.OPENING
-                + Fixtures.DOCS_BODY.replace("@DocsGraph.", "@HolderDocsGraph.") + "}\n}\n");
+                + "public final class Holder {\n" + FacadeTexts.GENERATED_MACHINE
+                + (Fixtures.DOCS_HEADER + FacadeTexts.OPENING + Fixtures.DOCS_BODY)
+                        .replace("@DocsGraph.", "@HolderDocsGraph.") + "}\n}\n");
         Compilation.Result result = Compilation.compileTyped(nested);
         assertEquals(List.of("[" + DiagnosticCode.SG502
                 + "] Docs must be a top-level interface: the generated companion lives next to it in"
@@ -208,8 +218,7 @@ class MachineHeaderErrorsTest {
     void sg502NotAnInterfaceIsToldSoWhetherOrNotItAppliesItsDefinition() {
         for (FacadeHeader header : List.of(new FacadeHeader(""), Fixtures.DOCS_HEADER)) {
             Map<TypeName, String> sources = Fixtures.domain();
-            sources.put(FxTypes.DOCS, Fixtures.DOCS_IMPORTS + header
-                    + "public abstract class Docs implements Machine<Doc, DocStatus, DocTransition> {\n}\n");
+            sources.put(FxTypes.DOCS, Fixtures.DOCS_IMPORTS + header + DOCS_CLASS);
 
             Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -229,7 +238,7 @@ class MachineHeaderErrorsTest {
     void sg601StatesAndTransitionsThatAreNotTwoDistinctEnums() {
         Compilation.Prepared prepared = Compilation.prepare(Fixtures.validDocs());
         ManifestEdits.original(prepared, FxTypes.DOCS, (String docs) -> docs
-                .replace("Machine<Doc, DocStatus, DocTransition>", "Machine<Doc, DocStatus, DocStatus>"));
+                .replace(FacadeTexts.DOCS_MACHINE.value(), "Machine<Doc, DocStatus, DocStatus>"));
 
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
@@ -243,7 +252,7 @@ class MachineHeaderErrorsTest {
     @Test
     void sg503APropertyThatCannotServeTheUseItIsNamedFor() {
         Compilation.Result state = Compilation.compileTyped(Fixtures.withDocs(
-                Fixtures.DOCS_HEADER.replace("state = DocRefs.Status.class", "state = DocRefs.Pages.class"),
+                Fixtures.DOCS_HEADER.replace(FacadeTexts.STATE_PROPERTY, "state = DocRefs.Pages.class"),
                 Fixtures.DOCS_BODY));
         assertTrue(state.hasError(DiagnosticCode.SG503), state.describe());
         assertTrue(state.hasError(DiagnosticCode.SG503, "'pages'"), state::describe);

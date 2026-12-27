@@ -16,6 +16,12 @@ class DefaultAfterCommitRuntimeTest {
 
     private static final TypeName WATCH_SCENARIO = new TypeName("fx.WatchScenario");
 
+    /** The body of the action {@code publish} of the fixture. */
+    private static final String ACTION_DONE = "return ActionOutcome.ok();";
+
+    /** The hook {@code notified} of the fixture, which does nothing. */
+    private static final String IDLE_HOOK = "public void notified(Doc doc) { }";
+
     private static Map<TypeName, String> sources() {
         Map<TypeName, String> sources = DefaultHookFixtures.sources(
             DefaultHook.PERSIST, EdgeElements.NOTIFIED_AND_FAILURE_ROUTE);
@@ -38,9 +44,9 @@ class DefaultAfterCommitRuntimeTest {
         sources.compute(FxTypes.DOC_ACTIONS, (key, text) -> text
             .replace(Fixtures.HOST_DECLARATION,
                 Fixtures.HOST_DECLARATION + " public boolean fail; public int notified;")
-            .replace("return ActionOutcome.ok();",
+            .replace(ACTION_DONE,
                 "return fail ? ActionOutcome.failed(\"declined\") : ActionOutcome.ok();")
-            .replace("public void notified(Doc doc) { }", "public void notified(Doc doc) { notified++; }"));
+            .replace(IDLE_HOOK, "public void notified(Doc doc) { notified++; }"));
         return sources;
     }
 
@@ -167,8 +173,8 @@ class DefaultAfterCommitRuntimeTest {
         Map<TypeName, String> sources = DefaultHookFixtures.sources(DefaultHook.NOTIFIED, EdgeElements.NONE);
         sources.compute(FxTypes.DOC_ACTIONS, (key, text) -> text
             .replace(Fixtures.HOST_DECLARATION, Fixtures.HOST_DECLARATION + " public int calls;")
-            .replace("return ActionOutcome.ok();", "calls++; return ActionOutcome.ok();")
-            .replace("public void notified(Doc doc) { }", "public void notified(Doc doc) { calls++; }"));
+            .replace(ACTION_DONE, "calls++; " + ACTION_DONE)
+            .replace(IDLE_HOOK, "public void notified(Doc doc) { calls++; }"));
         sources.put(FxTypes.SCENARIO, """
             package fx;
             public final class Scenario {
@@ -198,8 +204,8 @@ class DefaultAfterCommitRuntimeTest {
         sources.compute(FxTypes.DOCS, (key, text) -> text
             .replace(FacadeTexts.RETURN_EDGE + "\n", "")
             .replace(FacadeTexts.SUBMIT_EDGE,
-                "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = REVIEW)\n"
-                + "    Outcome<Doc, DocStatus, DocTransition> retouch(Doc doc);\n"
+                FacadeTexts.SELF_LOOP_EDGE + "\n"
+                + "    " + FacadeTexts.OUTCOME + " retouch(Doc doc);\n"
                 + "    " + FacadeTexts.SUBMIT_EDGE));
         assertEquals(Boolean.TRUE, execute(sources, """
             library.docs().submit(doc);
@@ -250,8 +256,8 @@ class DefaultAfterCommitRuntimeTest {
 
     @Test void defaultIsAppliedWhenAWatchTriggersTheOwnerAction() throws Exception {
         Map<TypeName, String> sources = TypedFixtures.watching();
-        sources.compute(FxTypes.DOCS, (key, text) -> text.replace("id = DocRefs.Id.class)",
-            "id = DocRefs.Id.class, afterCommit = DocActionsRefs.Persist.class)"));
+        sources.compute(FxTypes.DOCS, (key, text) -> text.replace(FacadeTexts.ID_PROPERTY + ")",
+            FacadeTexts.ID_PROPERTY + ", afterCommit = DocActionsRefs.Persist.class)"));
         sources.compute(FxTypes.DOC_ACTIONS, (key, text) -> text.replace("public String selected",
             "public int commits; @io.github.graphmaquina.annotation.GraphHook "
             + "public void persist(Doc doc) { commits++; } public String selected"));

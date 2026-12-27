@@ -10,25 +10,29 @@ import lombok.RequiredArgsConstructor;
 final class FacadeTexts {
 
     /** The result of an operation of {@code Docs}, as its facade spells it. */
-    static final String OUTCOME = "Outcome<Doc, DocStatus, DocTransition>";
+    static final RenderedType OUTCOME = new RenderedType("Outcome<Doc, DocStatus, DocTransition>");
 
     /** The result of a check over {@code Docs}, by its full name. */
-    static final String ELIGIBILITY = "io.github.graphmaquina.api.Eligibility<Doc, DocStatus, DocTransition>";
+    static final RenderedType ELIGIBILITY =
+            new RenderedType("io.github.graphmaquina.api.Eligibility<Doc, DocStatus, DocTransition>");
+
+    /** What the machine of the documents extends. */
+    static final RenderedType DOCS_MACHINE = new RenderedType("Machine<Doc, DocStatus, DocTransition>");
 
     /** The start of the declaration of {@code Docs}, below its annotations. */
     static final String DECLARATION = "public interface Docs";
 
     /** That declaration whole, up to its members. */
-    static final String OPENING = DECLARATION + " extends Machine<Doc, DocStatus, DocTransition> {\n";
+    static final String OPENING = DECLARATION + " extends " + DOCS_MACHINE + " {\n";
 
     /** What the machine of the pages extends. */
-    static final String PAGES_MACHINE = "Machine<Page, PageStatus, PageTransition>";
+    static final RenderedType PAGES_MACHINE = new RenderedType("Machine<Page, PageStatus, PageTransition>");
 
     /** The edge that submits a draft, where it declares nothing more. */
-    static final String SUBMIT_EDGE = "@DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)";
+    static final String SUBMIT_EDGE = submitEdge(EdgeElements.NONE);
 
     /** The edge that sends a review back, where it declares nothing more. */
-    static final String RETURN_EDGE = "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)";
+    static final String RETURN_EDGE = returnEdge(EdgeElements.NONE);
 
     /** The line of a gate over the reviews. */
     static final String PEEK_GATE = "@DocsGraph.Transition(id = PEEK, from = REVIEW, to = REVIEW, gate = true)\n";
@@ -69,7 +73,60 @@ final class FacadeTexts {
     /** The line that makes the method below it the check of the operation that publishes. */
     static final String PUBLISH_CHECK = "    @DocsGraph.Check(id = PUBLISH)\n";
 
+    /** The start of the declaration of the shared set, below its annotation. */
+    static final String LIBRARY_DECLARATION = "public interface Library extends Machines";
+
+    /** The edge by which a review returns to itself. */
+    static final String SELF_LOOP_EDGE = "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = REVIEW)";
+
+    /** The line of the operation that submits a draft. */
+    static final String SUBMIT_LINE = "    " + OUTCOME + " submit(Doc doc);\n";
+
+    /** That operation with its edge, as the shared facades declare it. */
+    static final String SUBMIT = "    " + SUBMIT_EDGE + "\n" + SUBMIT_LINE;
+
+    /** The operation that archives a publication, with its asynchronous edge, as the shared facades declare it. */
+    static final String ARCHIVE = """
+                @DocsGraph.Transition(id = ARCHIVE, from = PUBLISHED, to = ARCHIVED, \
+            action = DocActionsRefs.ArchiveAsync.class, timeout = @Timeout(seconds = 2))
+                Outcome<Doc, DocStatus, DocTransition> archive(Doc doc);
+            """;
+
+    /** The element by which the definition of {@code Docs} starts at the drafts. */
+    static final String STARTS_AT_DRAFT = "initial = DRAFT";
+
+    /** The element that names the state of a document. */
+    static final String STATE_PROPERTY = "state = DocRefs.Status.class";
+
+    /** The element that names the identity of a document. */
+    static final String ID_PROPERTY = "id = DocRefs.Id.class";
+
+    /** The element by which an edge asks the guard {@code approved}. */
+    static final String APPROVED_GUARD = "guards = DocActionsRefs.Approved.class";
+
+    /** The element by which the watch of a document names its pages. */
+    static final String WATCHED_PEERS = "peers = DocRefs.Pages.class";
+
+    /** The element by which that watch names the document of a page. */
+    static final String WATCHED_OWNER = "owner = PageRefs.Doc.class";
+
     private FacadeTexts() { }
+
+    /** {@link #SUBMIT_EDGE} that also declares {@code elements}. */
+    static String submitEdge(EdgeElements elements) {
+        return "@DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW" + elements.elements() + ")";
+    }
+
+    /** {@link #RETURN_EDGE} that also declares {@code elements}. */
+    static String returnEdge(EdgeElements elements) {
+        return "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT" + elements.elements() + ")";
+    }
+
+    /** The edge that publishes a review with {@link #PUBLISH_ACTION} and declares {@code elements} after it. */
+    static String publishEdge(EdgeElements elements) {
+        return "@DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, " + PUBLISH_ACTION
+                + elements.elements() + ")";
+    }
 
     /** {@link #PUBLISH_OPERATION} with an input of the type {@code input}. */
     static String publishTaking(RenderedType input) {

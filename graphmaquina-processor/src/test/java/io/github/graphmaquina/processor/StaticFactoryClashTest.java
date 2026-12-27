@@ -29,6 +29,10 @@ class StaticFactoryClashTest {
 
     private static final TypeName GRAPHED = new TypeName("fx.Graphed");
 
+    /** A generic base whose {@code graph} takes what its type argument says. */
+    private static final String GRAPHED_SOURCE = "package fx;\npublic interface Graphed<T> {\n"
+            + "    default String graph(T host) { return \"graphed\"; }\n}\n";
+
     /** {@code Pages}, which binds nothing, with {@code members} added to its body. */
     private static Map<TypeName, String> pages(String members) {
         Map<TypeName, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
@@ -120,8 +124,8 @@ class StaticFactoryClashTest {
         Map<TypeName, String> named = pages("");
         named.put(FxTypes.NAMED,
                 "package fx;\npublic interface Named {\n    default String structure() { return \"named\"; }\n}\n");
-        named.put(FxTypes.PAGES, named.get(FxTypes.PAGES).replace("extends Machine<Page, PageStatus, PageTransition>",
-                "extends Machine<Page, PageStatus, PageTransition>, Named"));
+        named.put(FxTypes.PAGES, named.get(FxTypes.PAGES).replace(FacadeTexts.PAGES_MACHINE.value(),
+                FacadeTexts.PAGES_MACHINE + ", Named"));
 
         Compilation.Result inherited = Compilation.compileTyped(named);
 
@@ -179,8 +183,8 @@ class StaticFactoryClashTest {
         Map<TypeName, String> named = pages("");
         named.put(FxTypes.NAMED,
                 "package fx;\npublic interface Named {\n    default String graph() { return \"named\"; }\n}\n");
-        named.put(FxTypes.PAGES, named.get(FxTypes.PAGES).replace("extends Machine<Page, PageStatus, PageTransition>",
-                "extends Machine<Page, PageStatus, PageTransition>, Named"));
+        named.put(FxTypes.PAGES, named.get(FxTypes.PAGES).replace(FacadeTexts.PAGES_MACHINE.value(),
+                FacadeTexts.PAGES_MACHINE + ", Named"));
         Compilation.Result inherited = Compilation.compileTyped(named);
         assertEquals(List.of("[" + DiagnosticCode.SG504
                 + "] Pages inherits graph() from fx.Named, but the generated PagesRuntime declares a"
@@ -191,10 +195,9 @@ class StaticFactoryClashTest {
         assertFalse(inherited.hasGenerated(FxTypes.PAGES_RUNTIME), inherited.describe());
 
         Map<TypeName, String> generic = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
-        generic.put(GRAPHED, "package fx;\npublic interface Graphed<T> {\n"
-                + "    default String graph(T host) { return \"graphed\"; }\n}\n");
-        generic.put(FxTypes.DOCS, generic.get(FxTypes.DOCS).replace("extends Machine<Doc, DocStatus, DocTransition>",
-                "extends Machine<Doc, DocStatus, DocTransition>, Graphed<DocActions>"));
+        generic.put(GRAPHED, GRAPHED_SOURCE);
+        generic.put(FxTypes.DOCS, generic.get(FxTypes.DOCS).replace(FacadeTexts.DOCS_MACHINE.value(),
+                FacadeTexts.DOCS_MACHINE + ", Graphed<DocActions>"));
         Compilation.Result erased = Compilation.compileTyped(generic);
         assertEquals(1, erased.countError(DiagnosticCode.SG504), erased.describe());
         assertTrue(erased.errors().get(0).contains("Docs inherits graph(DocActions) from fx.Graphed, but the generated"
@@ -215,13 +218,11 @@ class StaticFactoryClashTest {
                     default String graph(String name) { return name + graph(); }
                     private String graph() { return "private"; }
                 """);
-        sources.put(GRAPHED, "package fx;\npublic interface Graphed<T> {\n"
-                + "    default String graph(T host) { return \"graphed\"; }\n}\n");
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("extends Machine<Doc, DocStatus, DocTransition>",
-                "extends Machine<Doc, DocStatus, DocTransition>, Graphed<String>")
-                .replace("Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);",
-                        "Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);\n"
-                        + "    static String graph(DocActions actions) { return \"static\"; }"));
+        sources.put(GRAPHED, GRAPHED_SOURCE);
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.DOCS_MACHINE.value(),
+                FacadeTexts.DOCS_MACHINE + ", Graphed<String>")
+                .replace(FacadeTexts.SUBMIT_LINE, FacadeTexts.SUBMIT_LINE
+                        + "    static String graph(DocActions actions) { return \"static\"; }\n"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -250,9 +251,9 @@ class StaticFactoryClashTest {
     @Test
     void sg510ABuilderMethodWithTheParametersOfTheCompanions() {
         Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY,
-                Fixtures.LIBRARY.replace("Pages pages();",
-                        "Pages pages();\n    default String builder(java.time.Duration timeout, DocActions actions) {"
-                        + " return \"library\"; }"));
+                Fixtures.LIBRARY.replace(FacadeTexts.PAGES_ACCESSOR, FacadeTexts.PAGES_ACCESSOR
+                        + "    default String builder(java.time.Duration timeout, DocActions actions) {"
+                        + " return \"library\"; }\n"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 

@@ -248,7 +248,7 @@ class TypedCheckDiagnosticsTest {
         Map<TypeName, String> sources = TypedFixtures.minimal();
         sources.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { PUBLISH, FAIL, ARCHIVE }\n");
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.PUBLISH_LINE,
-                "    Outcome<Doc, DocStatus, DocTransition> publish(" + parameters + ");\n" + members));
+                "    " + FacadeTexts.OUTCOME + " publish(" + parameters + ");\n" + members));
         return sources;
     }
 
