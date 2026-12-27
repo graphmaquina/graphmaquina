@@ -2,6 +2,9 @@ package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
+import static io.github.graphmaquina.fixtures.OrderGraphs.CANCEL_ORDER;
+import static io.github.graphmaquina.fixtures.OrderGraphs.PACK_ITEM;
+import static io.github.graphmaquina.fixtures.OrderGraphs.SHIP_ORDER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -36,7 +39,6 @@ import io.github.graphmaquina.fixtures.OrderGraphs;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import io.github.graphmaquina.fixtures.Probe;
-import io.github.graphmaquina.name.ActionName;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -94,7 +96,7 @@ class CascadeTest {
         List<TransitionRecord<?, ?, ?>> records = applied.records();
         assertEquals(3, records.size());
         assertEquals(0, records.get(0).depth());
-        assertEquals(Optional.of(new ActionName("CancelOrder")), records.get(0).action());
+        assertEquals(Optional.of(CANCEL_ORDER), records.get(0).action());
         assertEquals(1, records.get(1).depth());
         assertEquals(TransitionKind.MOVE, records.get(1).kind());
         assertEquals(ItemTransition.CANCEL, records.get(1).transition());
@@ -134,7 +136,7 @@ class CascadeTest {
         assertEquals(ItemStatus.PACKED, packed.status());
         assertEquals(ItemStatus.PENDING, pending.status());
         assertEquals(List.of(ActionStatus.THREW), error.journal().stream().map(ActionRecord::status).toList());
-        assertEquals(new ActionName("CancelOrder"), error.journal().get(0).action());
+        assertEquals(CANCEL_ORDER, error.journal().get(0).action());
     }
 
     @Test
@@ -396,11 +398,10 @@ class CascadeTest {
                 () -> orders.execute(order, OrderTransition.SHIP));
         assertEquals(ItemStatus.PACKING, seen.get());
         assertEquals(1, error.errors().size());
-        assertEquals(List.of("ShipOrder:Order#o1:THREW", "PackItem:Item#a:OK", "PackItem:Item#b:THREW",
-                        "PackItem:Item#s:OK", "PackItem:Item#c:OK"),
-                error.journal().stream()
-                        .map((ActionRecord record) -> record.action() + ":" + record.entity() + ":" + record.status())
-                        .toList());
+        assertEquals(List.of(new JournalEntry(SHIP_ORDER, order, ActionStatus.THREW),
+                new JournalEntry(PACK_ITEM, a, ActionStatus.OK), new JournalEntry(PACK_ITEM, b, ActionStatus.THREW),
+                new JournalEntry(PACK_ITEM, shared, ActionStatus.OK), new JournalEntry(PACK_ITEM, c, ActionStatus.OK)),
+                JournalEntry.of(error.journal()));
         assertEquals(OrderStatus.PAID, order.status());
         assertEquals(ItemStatus.PENDING, shared.status());
         assertTrue(List.of(a, b, c).stream().allMatch((Item item) -> item.status() == ItemStatus.PACKING));

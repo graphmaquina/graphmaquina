@@ -140,9 +140,10 @@ class BuildReadsDefinitionOnceTest {
 
         @Override
         public Optional<WatchSpec<Account, AccountStatus, AccountTransition, ?, ?, ?>> watch(AccountStatus state) {
-            refuseIfFrozen("watch of " + state);
+            String member = "watch of " + state;
+            refuseIfFrozen(member);
             if (watchOnce && !watchesRead.add(state)) {
-                throw new IllegalStateException("watch of " + state + " read again");
+                throw new IllegalStateException(member + " read again");
             }
             return delegate.watch(state);
         }

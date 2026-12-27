@@ -2,6 +2,8 @@ package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
+import static io.github.graphmaquina.fixtures.OrderGraphs.PACK_ITEM;
+import static io.github.graphmaquina.fixtures.OrderGraphs.SHIP_ORDER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -55,15 +57,6 @@ class CollectJournalTest {
                 .build();
     }
 
-    /** Each entry as {@code action:entity:status}. */
-    private static List<String> entries(List<ActionRecord> journal) {
-        List<String> entries = new ArrayList<>();
-        for (ActionRecord record : journal) {
-            entries.add(record.action() + ":" + record.entity() + ":" + record.status());
-        }
-        return entries;
-    }
-
     private static void assertUnmodifiable(List<ActionRecord> journal) {
         ActionRecord first = journal.get(0);
         assertThrows(UnsupportedOperationException.class, () -> journal.add(first));
@@ -91,13 +84,13 @@ class CollectJournalTest {
         Item nested = new Item("x", ItemStatus.PACKING, Optional.empty());
         Item grandchild = new Item("g", ItemStatus.PACKING, Optional.empty());
         AtomicReference<CascadeException> caught = new AtomicReference<>();
-        AtomicReference<List<String>> readInside = new AtomicReference<>();
+        AtomicReference<List<JournalEntry>> readInside = new AtomicReference<>();
         shipOrder.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
             try {
                 ctx.cascadeAll(ITEMS, List.of(a, b, c, d), ItemTransition.PACK, CascadePolicy.COLLECT);
             } catch (CascadeException e) {
                 caught.set(e);
-                readInside.set(entries(e.errors().get(0).journal()));
+                readInside.set(JournalEntry.of(e.errors().get(0).journal()));
                 throw e;
             }
             return ActionOutcome.ok();
@@ -114,7 +107,12 @@ class CollectJournalTest {
         }
         assertSame(caught.get(), error);
         assertEquals(2, error.errors().size());
-        assertTheJournalsStoppedAtTheirElementAndOneWasReadInside(error, readInside);
+        List<JournalEntry> all = List.of(new JournalEntry(SHIP_ORDER, order, ActionStatus.THREW),
+                new JournalEntry(PACK_ITEM, a, ActionStatus.OK), new JournalEntry(PACK_ITEM, nested, ActionStatus.OK),
+                new JournalEntry(PACK_ITEM, b, ActionStatus.THREW), new JournalEntry(PACK_ITEM, c, ActionStatus.OK),
+                new JournalEntry(PACK_ITEM, d, ActionStatus.THREW),
+                new JournalEntry(PACK_ITEM, grandchild, ActionStatus.OK));
+        assertTheJournalsStoppedAtTheirElementAndOneWasReadInside(error, all, readInside);
         assertEveryJournalIsUnmodifiable(error);
         assertTheAggregateJournalIsTheLastAbortsJournal(error);
     }
@@ -137,15 +135,13 @@ class CollectJournalTest {
                 });
     }
 
+    /** {@code all} is what every action of the call left, of which the first abort holds up to its own element. */
     private static void assertTheJournalsStoppedAtTheirElementAndOneWasReadInside(CascadeException error,
-            AtomicReference<List<String>> readInside) {
-        List<String> first = List.of("ShipOrder:Order#o1:THREW", "PackItem:Item#a:OK", "PackItem:Item#x:OK",
-                "PackItem:Item#b:THREW");
-        List<String> all = List.of("ShipOrder:Order#o1:THREW", "PackItem:Item#a:OK", "PackItem:Item#x:OK",
-                "PackItem:Item#b:THREW", "PackItem:Item#c:OK", "PackItem:Item#d:THREW", "PackItem:Item#g:OK");
-        assertEquals(first, entries(error.errors().get(0).journal()));
-        assertEquals(all, entries(error.errors().get(1).journal()));
-        assertEquals(all, entries(error.journal()));
+            List<JournalEntry> all, AtomicReference<List<JournalEntry>> readInside) {
+        List<JournalEntry> first = all.subList(0, 4);
+        assertEquals(first, JournalEntry.of(error.errors().get(0).journal()));
+        assertEquals(all, JournalEntry.of(error.errors().get(1).journal()));
+        assertEquals(all, JournalEntry.of(error.journal()));
         assertEquals(first, readInside.get());
     }
 

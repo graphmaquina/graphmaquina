@@ -22,6 +22,11 @@ import java.time.Duration;
  */
 public final class OrderGraphs {
 
+    public static final ActionName SHIP_ORDER = new ActionName("ShipOrder");
+    public static final ActionName CANCEL_ORDER = new ActionName("CancelOrder");
+    public static final ActionName PACK_ITEM = new ActionName("PackItem");
+    private static final GuardName RETRY_BUDGET_LEFT = new GuardName("RetryBudgetLeft");
+
     private OrderGraphs() { }
 
     public static GraphDefinition<Order, OrderStatus, OrderTransition> order(
@@ -63,19 +68,19 @@ public final class OrderGraphs {
                 .statePolicy(OrderStatus.PAYMENT_DECLINED, "go back to NEW to retry the charge")
                 .transition(OrderTransition.CHARGE, OrderStatus.NEW, OrderStatus.PAID)
                     .asyncAction(new ActionName("ChargeCard"), chargeCard).timeout(Duration.ofSeconds(5))
-                    .guard(new GuardName("RetryBudgetLeft"), retryBudgetLeft)
+                    .guard(RETRY_BUDGET_LEFT, retryBudgetLeft)
                     .onFailure(OrderTransition.DECLINE).failsOn(IOException.class)
                     .endTransition()
                 .transition(OrderTransition.DECLINE, OrderStatus.NEW, OrderStatus.PAYMENT_DECLINED).endTransition()
                 .transition(OrderTransition.CANCEL, OrderStatus.NEW, OrderStatus.CANCELLED)
-                    .action(new ActionName("CancelOrder"), cancelOrder).endTransition()
+                    .action(CANCEL_ORDER, cancelOrder).endTransition()
                 .transition(OrderTransition.SHIP, OrderStatus.PAID, OrderStatus.SHIPPED)
-                    .action(new ActionName("ShipOrder"), shipOrder)
+                    .action(SHIP_ORDER, shipOrder)
                     .guard(new GuardName("AllItemsPacked"), allItemsPacked).endTransition()
                 .transition(OrderTransition.RETRY, OrderStatus.PAYMENT_DECLINED, OrderStatus.NEW)
-                    .guard(new GuardName("RetryBudgetLeft"), retryBudgetLeft).endTransition()
+                    .guard(RETRY_BUDGET_LEFT, retryBudgetLeft).endTransition()
                 .transition(OrderTransition.CANCEL, OrderStatus.PAYMENT_DECLINED, OrderStatus.CANCELLED)
-                    .action(new ActionName("CancelOrder"), cancelOrder).endTransition();
+                    .action(CANCEL_ORDER, cancelOrder).endTransition();
     }
 
     public static GraphDefinition<Item, ItemStatus, ItemTransition> item(
@@ -89,7 +94,7 @@ public final class OrderGraphs {
                 .transition(ItemTransition.START_PACKING, ItemStatus.PENDING, ItemStatus.PACKING).endTransition()
                 .transition(ItemTransition.CANCEL, ItemStatus.PENDING, ItemStatus.CANCELLED).endTransition()
                 .transition(ItemTransition.PACK, ItemStatus.PACKING, ItemStatus.PACKED)
-                    .action(new ActionName("PackItem"), packItem).endTransition()
+                    .action(PACK_ITEM, packItem).endTransition()
                 .transition(ItemTransition.CANCEL, ItemStatus.PACKING, ItemStatus.CANCELLED).endTransition()
                 .build();
     }

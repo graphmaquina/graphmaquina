@@ -9,10 +9,12 @@ import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
+import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
 import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
 import static io.github.graphmaquina.runtime.GivenReasons.MESSAGE_UNREADABLE;
 import static io.github.graphmaquina.runtime.Role.FIRST;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -321,7 +323,7 @@ class AsyncSubmissionTest {
      */
     @Test
     void aCallThatThrowsFailsItsFutureAsSupplyAsyncDoes() throws Exception {
-        IllegalStateException thrown = new IllegalStateException("thrown");
+        IllegalStateException thrown = new IllegalStateException(BOOM);
         ExecutorService executor = single(new CopyOnWriteArrayList<>());
         try {
             CompletableFuture<String> future = idle(executor).supplyAsync(() -> {
@@ -332,7 +334,7 @@ class AsyncSubmissionTest {
             Throwable seen = future.handle((String value, Throwable error) -> error).get(10, TimeUnit.SECONDS);
             assertInstanceOf(CompletionException.class, seen);
             assertSame(thrown, seen.getCause());
-            assertEquals("java.lang.IllegalStateException: thrown", seen.getMessage());
+            assertEquals("java.lang.IllegalStateException: boom", seen.getMessage());
         } finally {
             executor.close();
         }
@@ -367,7 +369,7 @@ class AsyncSubmissionTest {
      */
     @Test
     void anErrorACallThrowsFailsItsFutureAndStaysOffTheExecutorThread() throws Exception {
-        AssertionError thrown = new AssertionError("thrown");
+        AssertionError thrown = new AssertionError(BOOM);
         List<Throwable> escaped = new CopyOnWriteArrayList<>();
         AtomicReference<Thread> ranOn = new AtomicReference<>();
         ExecutorService executor = single(escaped);
@@ -493,21 +495,15 @@ class AsyncSubmissionTest {
                     Thread.currentThread().interrupt();
                 }
             });
-            CompletableFuture<String> cancelled = machine.supplyAsync(() -> {
-                ran.add(EndedEarly.CANCELLED);
-                return "ran";
-            });
-            CompletableFuture<String> completed = machine.supplyAsync(() -> {
-                ran.add(EndedEarly.COMPLETED);
-                return "ran";
-            });
+            CompletableFuture<Boolean> cancelled = machine.supplyAsync(() -> ran.add(EndedEarly.CANCELLED));
+            CompletableFuture<Boolean> completed = machine.supplyAsync(() -> ran.add(EndedEarly.COMPLETED));
             assertTrue(cancelled.cancel(true));
-            assertTrue(completed.complete("early"));
+            assertTrue(completed.complete(false));
             gate.countDown();
             executor.submit(() -> { }).get(10, TimeUnit.SECONDS);
             assertEquals(List.of(), ran);
             assertTrue(cancelled.isCancelled());
-            assertEquals("early", completed.join());
+            assertFalse(completed.join());
         } finally {
             executor.close();
         }

@@ -332,7 +332,8 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
         assertEquals(Optional.ofNullable(row.kind()), failed.failureKind(), scenario);
         assertEquals(Optional.empty(), failed.cause(), scenario);
         assertEquals(PROVIDER_REFUSED, failed.reason(), scenario);
-        assertSame(input, received.get(new Recovery(ticket, row.route())).orElse(null), scenario);
+        assertSame(input, received.getOrDefault(new Recovery(ticket, row.route()), Optional.empty()).orElse(null),
+                scenario);
         assertEquals(1, ticket.stateWrites, scenario);
         assertEquals(1, outcome.records().size(), scenario);
         assertEquals(row.route(), outcome.records().getFirst().transition(), scenario);
