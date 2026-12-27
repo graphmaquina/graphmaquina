@@ -2,7 +2,10 @@ package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.SharedTexts.DRAFT_FOUND_PUBLISHED;
+import static io.github.graphmaquina.runtime.GivenReasons.GUARD_FAILED;
 import static io.github.graphmaquina.runtime.GivenReasons.REFUSAL;
+import static io.github.graphmaquina.runtime.Role.FAILING;
+import static io.github.graphmaquina.runtime.Role.GOOD;
 import static io.github.graphmaquina.runtime.Role.ROOT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -102,6 +105,12 @@ class UnprintableConstantTest {
     static final MachineKey<Paper, Stage, Move> PAPERS = MachineKey.of(Paper.class, Stage.class, Move.class);
     static final MachineKey<Paper, Seal, SealMove> SEALS = MachineKey.of(Paper.class, Seal.class, SealMove.class);
 
+    /** The machine of a paper's seal, which the tests of an exit bind as a sub-machine. */
+    static final GraphDefinition<Paper, Seal, SealMove> SEAL_GRAPH = StateGraph.define(SEALS).initial(Seal.OPEN)
+            .terminal(Seal.SEALED).statePolicy(Seal.OPEN, "a seal is closed")
+            .transition(SealMove.CLOSE, Seal.OPEN, Seal.SEALED).endTransition()
+            .build();
+
     /** A paper, with its stage and its seal; it prints by id. */
     @Getter(AccessLevel.PACKAGE)
     static final class Paper {
@@ -168,8 +177,8 @@ class UnprintableConstantTest {
     private enum Scenario { CASCADE, COLLECT, AGGREGATE }
 
     private static Throwable failure(Thrown kind) {
-        return kind == Thrown.ERROR ? new AssertionError("a stage cannot be printed")
-                : new IllegalStateException("a stage cannot be printed");
+        String message = "a stage cannot be printed";
+        return kind == Thrown.ERROR ? new AssertionError(message) : new IllegalStateException(message);
     }
 
     @ParameterizedTest
@@ -178,8 +187,8 @@ class UnprintableConstantTest {
     void aCascadeThatFailsWhileNoStageCanBePrintedStillPoisonsTheCall(
             @ConvertWith(EnumArgument.class) Scenario cascade, @ConvertWith(EnumArgument.class) Thrown kind) {
         Paper root = new Paper(ROOT.id(), Stage.DRAFT);
-        Paper good = new Paper("good", Stage.REVIEW);
-        Paper failing = new Paper("failing", Stage.REVIEW);
+        Paper good = new Paper(GOOD.id(), Stage.REVIEW);
+        Paper failing = new Paper(FAILING.id(), Stage.REVIEW);
         List<Throwable> caught = new ArrayList<>();
         Consumer<TransitionContext<Paper, Stage, Move>> submit = (TransitionContext<Paper, Stage, Move> ctx) -> {
             Stage.unprintable = Optional.of(failure(kind));
@@ -216,7 +225,7 @@ class UnprintableConstantTest {
     void aRootStepThatFailsWhileNoStageCanBePrintedEndsAsAFailureTheObserversHear(
             @ConvertWith(EnumArgument.class) Thrown kind) {
         Paper root = new Paper(ROOT.id(), Stage.DRAFT);
-        IllegalArgumentException guardFailure = new IllegalArgumentException("the guard failed");
+        IllegalArgumentException guardFailure = new IllegalArgumentException(GUARD_FAILED);
         GraphDefinition<Paper, Stage, Move> graph = paperStates()
                 .transition(Move.SUBMIT, Stage.DRAFT, Stage.REVIEW)
                     .guard(new GuardName("Broken"), (GuardContext<Paper, Stage, Move> ctx) -> {
@@ -245,7 +254,7 @@ class UnprintableConstantTest {
     @Test
     void anAbortNamesTheConstantsAndNotTheirDisplayText() {
         Paper root = new Paper(ROOT.id(), Stage.DRAFT);
-        Paper failing = new Paper("failing", Stage.REVIEW);
+        Paper failing = new Paper(FAILING.id(), Stage.REVIEW);
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         try (MachineRegistry registry = registry(papers((TransitionContext<Paper, Stage, Move> ctx) ->
                 ctx.cascade(PAPERS, failing, Move.PUBLISH), Optional.empty()), Optional.of(failing), recorder)) {
@@ -285,10 +294,6 @@ class UnprintableConstantTest {
 
     @Test
     void aRejectionInsideAnExitNamesTheNodeOfTheExit() {
-        GraphDefinition<Paper, Seal, SealMove> seals = StateGraph.define(SEALS).initial(Seal.OPEN)
-                .terminal(Seal.SEALED).statePolicy(Seal.OPEN, "a seal is closed")
-                .transition(SealMove.CLOSE, Seal.OPEN, Seal.SEALED).endTransition()
-                .build();
         GraphDefinition<Paper, Stage, Move> papers = paperStates()
                 .transition(Move.SUBMIT, Stage.DRAFT, Stage.REVIEW).endTransition()
                 .transition(Move.PUBLISH, Stage.REVIEW, Stage.PUBLISHED)
@@ -296,14 +301,14 @@ class UnprintableConstantTest {
                             (GuardContext<Paper, Stage, Move> ctx) -> GuardResult.reject("not approved"))
                     .endTransition()
                 .transition(Move.ARCHIVE, Stage.PUBLISHED, Stage.ARCHIVED).endTransition()
-                .submachine(Stage.REVIEW, seals)
+                .submachine(Stage.REVIEW, SEAL_GRAPH)
                     .exit(Seal.SEALED, Move.PUBLISH)
                     .endSubmachine()
                 .build();
         Paper paper = new Paper("p1", Stage.REVIEW);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(papers).state(Paper::stage, Paper::setStage).identity(Paper::id))
-                .add(StateMachines.from(seals).state(Paper::seal, Paper::setSeal).identity(Paper::id))
+                .add(StateMachines.from(SEAL_GRAPH).state(Paper::seal, Paper::setSeal).identity(Paper::id))
                 .build()) {
             TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(SEALS).execute(paper, SealMove.CLOSE));
@@ -315,22 +320,18 @@ class UnprintableConstantTest {
 
     @Test
     void aReservedExitRejectionNamesItsIdentifierAndItsNode() {
-        GraphDefinition<Paper, Seal, SealMove> seals = StateGraph.define(SEALS).initial(Seal.OPEN)
-                .terminal(Seal.SEALED).statePolicy(Seal.OPEN, "a seal is closed")
-                .transition(SealMove.CLOSE, Seal.OPEN, Seal.SEALED).endTransition()
-                .build();
         GraphDefinition<Paper, Stage, Move> papers = paperStates()
                 .transition(Move.SUBMIT, Stage.DRAFT, Stage.REVIEW).endTransition()
                 .transition(Move.PUBLISH, Stage.REVIEW, Stage.PUBLISHED).endTransition()
                 .transition(Move.ARCHIVE, Stage.PUBLISHED, Stage.ARCHIVED).endTransition()
-                .submachine(Stage.REVIEW, seals)
+                .submachine(Stage.REVIEW, SEAL_GRAPH)
                     .exit(Seal.SEALED, Move.PUBLISH)
                     .endSubmachine()
                 .build();
         Paper paper = new Paper("p1", Stage.REVIEW);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(papers).state(Paper::stage, Paper::setStage).identity(Paper::id))
-                .add(StateMachines.from(seals).state(Paper::seal, Paper::setSeal).identity(Paper::id))
+                .add(StateMachines.from(SEAL_GRAPH).state(Paper::seal, Paper::setSeal).identity(Paper::id))
                 .build()) {
             Outcome<Paper, Stage, Move> outcome = registry.of(PAPERS).execute(paper, Move.PUBLISH);
             assertEquals(OutcomeCode.RESERVED_EXIT, outcome.code());

@@ -45,6 +45,14 @@ final class GivenReasons {
     static final String SHIP_FAILED = "ship failed";
     static final String COLLECTION_UNREADABLE = "the collection cannot be read";
     static final String SCHEDULER_DOWN = "the scheduler is down";
+    static final String MESSAGE_READ_FAILED = "the message read failed";
+    static final String STORE_UNREACHABLE = "store unreachable";
+    static final String CLOCK_BROKEN = "broken clock";
+    static final String IDENTITY_UNPRINTABLE = "the identity cannot be printed";
+    static final String PEER_UNREADABLE = "the peer cannot be read";
+    static final String CONDITION_BROKEN = "broken condition";
+    static final String GUARD_FAILED = "the guard failed";
+    static final String CHILD_ONLY_GOES = "a child only goes";
 
     private GivenReasons() { }
 }

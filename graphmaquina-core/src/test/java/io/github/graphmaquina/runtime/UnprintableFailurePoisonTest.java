@@ -12,8 +12,12 @@ import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
+import static io.github.graphmaquina.runtime.GivenReasons.IDENTITY_UNPRINTABLE;
+import static io.github.graphmaquina.runtime.GivenReasons.MESSAGE_READ_FAILED;
 import static io.github.graphmaquina.runtime.GivenReasons.MESSAGE_UNREADABLE;
+import static io.github.graphmaquina.runtime.GivenReasons.PEER_UNREADABLE;
 import static io.github.graphmaquina.runtime.GivenReasons.REFUSAL;
+import static io.github.graphmaquina.runtime.Role.GOOD;
 import static io.github.graphmaquina.runtime.Role.PEER;
 import static io.github.graphmaquina.runtime.Role.REFUSED;
 import static io.github.graphmaquina.runtime.Role.ROOT;
@@ -182,7 +186,7 @@ class UnprintableFailurePoisonTest {
     @Test
     void aCollectWithAnUnreadableFailureCommitsNoneOfItsElements() {
         Doc root = ROOT.doc(DRAFT);
-        Doc good = new Doc("good", REVIEW);
+        Doc good = GOOD.doc(REVIEW);
         Doc unreadable = Role.UNREADABLE.doc(REVIEW);
         List<Throwable> caught = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
@@ -200,7 +204,7 @@ class UnprintableFailurePoisonTest {
     void anErrorFromTheFailuresMessageLeavesAPoisonThatNamesItsClass() {
         Doc root = ROOT.doc(DRAFT);
         Doc peer = PEER.doc(REVIEW);
-        AssertionError fatal = new AssertionError("the message read failed");
+        AssertionError fatal = new AssertionError(MESSAGE_READ_FAILED);
         FatalMessage failure = new FatalMessage(fatal);
         List<Throwable> caught = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
@@ -258,7 +262,7 @@ class UnprintableFailurePoisonTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 catching((TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     rootId.print = () -> {
-                        throw new IllegalStateException("the identity cannot be printed");
+                        throw new IllegalStateException(IDENTITY_UNPRINTABLE);
                     };
                     return ctx.cascade(DOCS, peer, PUBLISH);
                 }, caught),
@@ -266,7 +270,7 @@ class UnprintableFailurePoisonTest {
         try (MachineRegistry registry = MachineRegistry.builder().add(StateMachines.from(graph)
                 .state((Doc doc) -> {
                     if (doc == peer) {
-                        throw new IllegalArgumentException("the peer cannot be read");
+                        throw new IllegalArgumentException(PEER_UNREADABLE);
                     }
                     return doc.status();
                 }, Doc::setStatus).identity((Doc doc) -> doc == root ? rootId : doc.id())).build()) {
@@ -284,7 +288,7 @@ class UnprintableFailurePoisonTest {
         Doc root = ROOT.doc(DRAFT);
         Doc peer = PEER.doc(REVIEW);
         PrintedId rootId = new PrintedId(root.id());
-        AssertionError fatal = new AssertionError("the identity cannot be printed");
+        AssertionError fatal = new AssertionError(IDENTITY_UNPRINTABLE);
         List<Throwable> caught = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 catching((TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -297,7 +301,7 @@ class UnprintableFailurePoisonTest {
         try (MachineRegistry registry = MachineRegistry.builder().add(StateMachines.from(graph)
                 .state((Doc doc) -> {
                     if (doc == peer) {
-                        throw new IllegalStateException("the peer cannot be read");
+                        throw new IllegalStateException(PEER_UNREADABLE);
                     }
                     return doc.status();
                 }, Doc::setStatus).identity((Doc doc) -> doc == root ? rootId : doc.id())).build()) {

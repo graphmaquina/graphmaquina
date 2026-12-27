@@ -28,6 +28,7 @@ import static io.github.graphmaquina.fixtures.Keys.ORDERS;
 import static io.github.graphmaquina.fixtures.SharedTexts.REVIEWER_UNAVAILABLE;
 import static io.github.graphmaquina.fixtures.TrailFixtures.hopOf;
 import static io.github.graphmaquina.fixtures.TrailFixtures.recording;
+import static io.github.graphmaquina.runtime.GivenReasons.CARD_DECLINED;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -306,7 +307,7 @@ class TrailTest {
     void aRecoveryHopWhoseSubmachineCannotStartKeepsItsRecovery() {
         Billing billing = new Billing();
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) ->
-                ActionOutcome.failed("card declined");
+                ActionOutcome.failed(CARD_DECLINED);
         Booking booking = new Booking("b1", BookingStatus.REQUESTED)
                 .attachBalance(new Payment("p1", PaymentStatus.AUTHORIZING));
         TransitionAbortedException aborted;
@@ -320,7 +321,7 @@ class TrailTest {
         assertEquals(2, trail.size());
         FlowEntry.Hop hop = assertInstanceOf(FlowEntry.Hop.class, trail.get(0));
         assertEquals(BookingTransition.BOOK, hop.hop().transition());
-        assertEquals(Optional.of(new FlowEntry.Recovery(BookingTransition.PAY_IN_FULL, "card declined",
+        assertEquals(Optional.of(new FlowEntry.Recovery(BookingTransition.PAY_IN_FULL, "the card was declined",
                 Optional.empty(), Optional.empty())), hop.recovery());
         assertInstanceOf(FlowEntry.Failed.class, trail.get(1));
     }

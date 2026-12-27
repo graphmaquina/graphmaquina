@@ -62,6 +62,9 @@ public final class TicketMachineFixture {
     /** The reason OPEN gives for an identifier with no edge. */
     public static final String SUBMIT_FIRST = "submit first";
 
+    /** The reason that a test rejects APPROVE from OPEN with, in place of the one of the state. */
+    public static final String APPROVAL_REQUIRES_REVIEW = "approval requires review";
+
     /** The three states with their policies, and no edge yet. */
     public static GraphBuilder<Ticket,State,Id> states() {
         return StateGraph.define(KEY).initial(State.OPEN).terminal(State.DONE)

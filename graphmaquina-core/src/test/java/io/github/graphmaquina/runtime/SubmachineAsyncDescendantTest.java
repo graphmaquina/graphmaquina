@@ -58,6 +58,8 @@ class SubmachineAsyncDescendantTest {
 
     /** The policy of a parent's node that holds a child, in the tests of sub-machines. */
     static final String WAIT_FOR_THE_CHILD = "wait for the child";
+    /** The policy of the parent's node before that one. */
+    static final String ENTER_THE_CHILD = "enter the child";
 
     /** One aggregate with its id, three independent state fields and a count of actual setter calls. */
     static final class Nested {
@@ -94,7 +96,7 @@ class SubmachineAsyncDescendantTest {
                 .submachine(ChildState.WAIT, leaf).exit(LeafState.DONE, ChildId.FINISH).endSubmachine().build();
         GraphDefinition<Nested, ParentState, ParentId> parent = StateGraph.define(PARENTS)
                 .initial(ParentState.OPEN).terminal(ParentState.DONE)
-                .statePolicy(ParentState.OPEN, "enter the child")
+                .statePolicy(ParentState.OPEN, ENTER_THE_CHILD)
                 .statePolicy(ParentState.BOUND, WAIT_FOR_THE_CHILD)
                 .transition(ParentId.ENTER, ParentState.OPEN, ParentState.BOUND).endTransition()
                 .transition(ParentId.FINISH, ParentState.BOUND, ParentState.DONE).endTransition()

@@ -14,6 +14,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.RETOUCH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.FlowSamples.HIDDEN_NOTE;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.GivenReasons.GUARD_FAILED;
 import static io.github.graphmaquina.runtime.Role.PEER;
 import static io.github.graphmaquina.runtime.ThrownNames.returned;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -478,7 +479,7 @@ class RuntimeInitializationTest {
             GraphDefinition<Doc, DocStatus, DocTransition> guarded = docStates()
                     .transition(SUBMIT, DRAFT, REVIEW)
                         .guard(new GuardName("Throws"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            throw new IllegalStateException("the guard failed");
+                            throw new IllegalStateException(GUARD_FAILED);
                         })
                         .endTransition()
                     .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()

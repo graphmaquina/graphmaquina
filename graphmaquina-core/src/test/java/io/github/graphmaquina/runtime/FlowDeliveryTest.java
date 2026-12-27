@@ -39,6 +39,7 @@ import static io.github.graphmaquina.runtime.FlowKeys.PARENT;
 import static io.github.graphmaquina.runtime.FlowKeys.PARENT_TEXT;
 import static io.github.graphmaquina.runtime.FlowKeys.RECOVERED;
 import static io.github.graphmaquina.runtime.FlowKeys.RECOVERED_TEXT;
+import static io.github.graphmaquina.runtime.GivenReasons.CONDITION_BROKEN;
 import static io.github.graphmaquina.runtime.GivenReasons.INVARIANT_BROKEN;
 import static io.github.graphmaquina.runtime.GivenReasons.NOTHING_TO_REVIEW;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
@@ -716,7 +717,7 @@ class FlowDeliveryTest {
                 .watch(DRAFT, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> Optional.of(moved))
                     .when(BROKEN, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> {
-                        throw new IllegalStateException("broken condition");
+                        throw new IllegalStateException(CONDITION_BROKEN);
                     }).execute(SUBMIT)
                     .endWatch()
                 .build();

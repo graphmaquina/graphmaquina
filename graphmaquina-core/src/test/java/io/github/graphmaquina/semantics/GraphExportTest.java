@@ -90,7 +90,7 @@ class GraphExportTest {
     /** A policy is a node attribute, never an arrow to a state the request could not reach. */
     @Test void policiesAreNodeAttributesAndNeverEdges() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder()
-                .reject(OPEN, APPROVE, "approval requires review").build();
+                .reject(OPEN, APPROVE, TicketMachineFixture.APPROVAL_REQUIRES_REVIEW).build();
         GraphView view = GraphView.of(graph);
         PolicyView open = view.policies().get(0);
         assertEquals(StateName.of(OPEN), open.state());

@@ -123,7 +123,7 @@ class GraphRuntimeTest {
     /** A specific reason overrides the state's default one, and only for identifiers with no edge. */
     @Test void aDeclaredRejectionReasonWinsOverThePolicyDefault() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder()
-            .reject(OPEN, APPROVE, "approval requires review").build();
+            .reject(OPEN, APPROVE, TicketMachineFixture.APPROVAL_REQUIRES_REVIEW).build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Outcome<Ticket,State,Id> approve = registry.of(KEY).execute(new Ticket(1, OPEN), APPROVE);
             assertEquals("approval requires review", ((Outcome.Rejected<Ticket,State,Id>) approve).reason());

@@ -16,6 +16,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
 import static io.github.graphmaquina.runtime.AskedCall.SUBMIT_OF_A_DOC;
+import static io.github.graphmaquina.runtime.GivenReasons.MESSAGE_READ_FAILED;
 import static io.github.graphmaquina.runtime.GivenReasons.MESSAGE_UNREADABLE;
 import static io.github.graphmaquina.runtime.GivenReasons.ROUTE_IT;
 import static io.github.graphmaquina.runtime.Role.PEER;
@@ -301,7 +302,7 @@ class UnprintableFailureMessageTest {
         Doc root = ROOT.doc(DRAFT);
         Doc peer = PEER.doc(REVIEW);
         ArmedId peerId = new ArmedId(peer.id());
-        AssertionError fatal = new AssertionError("the message read failed");
+        AssertionError fatal = new AssertionError(MESSAGE_READ_FAILED);
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
@@ -327,7 +328,7 @@ class UnprintableFailureMessageTest {
     @Test
     void aTrailClockFailureWhoseMessageThrowsAnErrorEndsTheCallWithThatErrorForTheObservers() {
         Doc doc = new Doc("1", DRAFT);
-        AssertionError fatal = new AssertionError("the message read failed");
+        AssertionError fatal = new AssertionError(MESSAGE_READ_FAILED);
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         InstantSource clock = () -> {
             throw new FatalMessage(fatal);

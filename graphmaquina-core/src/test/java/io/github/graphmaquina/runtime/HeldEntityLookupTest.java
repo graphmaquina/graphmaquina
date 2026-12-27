@@ -1,6 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocParts.CASCADES_ACTION;
+import static io.github.graphmaquina.runtime.GivenReasons.CHILD_ONLY_GOES;
 import static io.github.graphmaquina.runtime.Role.PARENT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -239,7 +240,7 @@ class HeldEntityLookupTest {
         private GraphDefinition<Child, Status, Step> childGraph(AtomicReference<MachineRegistry> registry,
                                                                 int throwing) {
             return StateGraph.define(CHILDREN).initial(Status.A)
-                    .terminal(Status.B).statePolicy(Status.A, "a child only goes")
+                    .terminal(Status.B).statePolicy(Status.A, CHILD_ONLY_GOES)
                     .transition(Step.GO, Status.A, Status.B)
                     .guard(new GuardName("checks"), (GuardContext<Child, Status, Step> ctx) -> {
                         if (!checking) {

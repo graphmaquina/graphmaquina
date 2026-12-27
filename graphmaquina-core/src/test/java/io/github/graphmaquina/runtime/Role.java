@@ -40,7 +40,17 @@ enum Role {
     /** The entity whose state cannot be read. */
     UNREADABLE("unreadable"),
     /** Entities of two machines that have one id. */
-    SHARED("shared");
+    SHARED("shared"),
+    /** The entity whose step fails. */
+    FAILING("failing"),
+    /** The entity whose step would succeed, beside one that fails. */
+    GOOD("good"),
+    /** The entity that a watch function moves, which has no part in the watch. */
+    BYSTANDER("bystander"),
+    /** The entity whose move a watch hears of. */
+    MOVED("moved"),
+    /** A watched entity without an owner. */
+    ORPHAN("orphan");
 
     private final String id;
 

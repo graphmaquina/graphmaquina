@@ -10,6 +10,7 @@ import static io.github.graphmaquina.runtime.Publications.afterWrites;
 import static io.github.graphmaquina.runtime.Publications.kindOf;
 import static io.github.graphmaquina.runtime.Publications.logged;
 import static io.github.graphmaquina.runtime.Publications.writtenTicket;
+import static io.github.graphmaquina.runtime.Role.FAILING;
 import static io.github.graphmaquina.runtime.Role.FIRST;
 import static io.github.graphmaquina.runtime.Role.LAST;
 import static io.github.graphmaquina.runtime.Role.PEER;
@@ -844,7 +845,7 @@ class CascadeRecoveryTest {
     void aRecoveryCascadeUnderCollectRollsBackEachFailedElementAndPoisons() {
         for (boolean recoveryCatches : List.of(false, true)) {
             Listing first = new Listing(FIRST.id());
-            Listing failing = new Listing("failing");
+            Listing failing = new Listing(FAILING.id());
             Listing last = new Listing(LAST.id());
             Listing touched = new Listing("touched");
             List<String> seen = new ArrayList<>();

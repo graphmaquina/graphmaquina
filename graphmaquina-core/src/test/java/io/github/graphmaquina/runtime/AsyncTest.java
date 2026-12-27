@@ -14,6 +14,7 @@ import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
 import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static io.github.graphmaquina.runtime.GivenReasons.DOWN;
+import static io.github.graphmaquina.runtime.Role.FAILING;
 import static io.github.graphmaquina.runtime.ThrownNames.ABORTED_BY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -763,7 +764,7 @@ class AsyncTest {
             StateMachine<Doc, DocStatus, DocTransition> docs = completedMachine(
                     (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                             CompletableFuture.completedFuture(GuardResult.pass()), stage, Duration.ofSeconds(5));
-            Doc doc = new Doc("failing", DRAFT);
+            Doc doc = FAILING.doc(DRAFT);
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                     () -> docs.execute(doc, SUBMIT));
             assertSame(cause, error.getCause());

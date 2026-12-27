@@ -20,9 +20,12 @@ import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.REVIEWER_UNAVAILABLE;
 import static io.github.graphmaquina.fixtures.TrailFixtures.hopOf;
 import static io.github.graphmaquina.fixtures.TrailFixtures.recording;
+import static io.github.graphmaquina.runtime.GivenReasons.CLOCK_BROKEN;
 import static io.github.graphmaquina.runtime.GivenReasons.CLOCK_STOPPED;
+import static io.github.graphmaquina.runtime.GivenReasons.CONDITION_BROKEN;
 import static io.github.graphmaquina.runtime.GivenReasons.NOTHING_TO_REVIEW;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
+import static io.github.graphmaquina.runtime.GivenReasons.STORE_UNREACHABLE;
 import static io.github.graphmaquina.runtime.GivenReasons.UNREADABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -202,7 +205,7 @@ class TrailFailureTest {
         Doc child = new Doc("2", DRAFT);
         Doc hooked = new Doc("3", DRAFT);
         IllegalStateException unavailable = new IllegalStateException("archive unavailable");
-        IllegalStateException unreachable = new IllegalStateException("store unreachable");
+        IllegalStateException unreachable = new IllegalStateException(STORE_UNREACHABLE);
         TickingClock clock = new TickingClock();
         List<CallFailure> failures = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
@@ -330,7 +333,7 @@ class TrailFailureTest {
                 .watch(DRAFT, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> Optional.of(moved))
                     .when(BROKEN, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> {
-                        throw new IllegalStateException("broken condition");
+                        throw new IllegalStateException(CONDITION_BROKEN);
                     }).execute(SUBMIT)
                     .endWatch()
                 .build();
@@ -484,7 +487,7 @@ class TrailFailureTest {
 
     private static void assertAnErrorTheClockThrowsPropagatesAsItself(
             GraphDefinition<Doc, DocStatus, DocTransition> graph) {
-        Fatal fatal = new Fatal("broken clock");
+        Fatal fatal = new Fatal(CLOCK_BROKEN);
         TickingClock broken = new TickingClock();
         broken.onRead = () -> {
             throw fatal;
@@ -500,7 +503,7 @@ class TrailFailureTest {
      */
     @Test
     void anErrorTheClockThrowsForTheFailedEntryStillEndsTheCallForTheObservers() {
-        Fatal fatal = new Fatal("broken clock");
+        Fatal fatal = new Fatal(CLOCK_BROKEN);
         TickingClock secondRead = new TickingClock();
         secondRead.onRead = () -> {
             if (secondRead.reads() == 1) {
@@ -514,7 +517,7 @@ class TrailFailureTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommitWith(
                         PERSIST_HOOK, (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
-                            throw new IllegalStateException("store unreachable");
+                            throw new IllegalStateException(STORE_UNREACHABLE);
                         }));
         List<CallFailure> failures = new ArrayList<>();
         Doc hooked = new Doc("1", DRAFT);

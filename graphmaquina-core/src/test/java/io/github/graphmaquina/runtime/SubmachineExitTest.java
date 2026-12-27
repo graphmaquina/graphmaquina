@@ -8,6 +8,7 @@ import static io.github.graphmaquina.fixtures.SharedTexts.ONLY_ID;
 import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static io.github.graphmaquina.runtime.GivenReasons.AUDIT_DOWN;
 import static io.github.graphmaquina.runtime.GivenReasons.CARD_DECLINED;
+import static io.github.graphmaquina.runtime.SubmachineAsyncDescendantTest.ENTER_THE_CHILD;
 import static io.github.graphmaquina.runtime.SubmachineAsyncDescendantTest.WAIT_FOR_THE_CHILD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -749,7 +750,7 @@ class SubmachineExitTest {
                 .submachine(ChildState.WAIT, leafGraph).exit(LeafState.DONE, ChildId.FINISH).endSubmachine().build();
         GraphDefinition<Nested, ParentState, ParentId> parentGraph = StateGraph.define(parents)
                 .initial(ParentState.OPEN).terminal(ParentState.DONE)
-                .statePolicy(ParentState.OPEN, "enter the child")
+                .statePolicy(ParentState.OPEN, ENTER_THE_CHILD)
                 .statePolicy(ParentState.BOUND, WAIT_FOR_THE_CHILD)
                 .transition(ParentId.ENTER, ParentState.OPEN, ParentState.BOUND).endTransition()
                 .transition(ParentId.FINISH, ParentState.BOUND, ParentState.DONE).endTransition()
