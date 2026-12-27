@@ -10,6 +10,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.runtime.DocParts.DRAFT_POLICY;
+import static io.github.graphmaquina.runtime.DocParts.READY_GUARD;
 import static io.github.graphmaquina.runtime.DocParts.REVIEW_POLICY;
 import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
@@ -28,7 +29,6 @@ import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
-import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -43,8 +43,6 @@ import org.junit.jupiter.api.Test;
  */
 class ChoiceEligibilityTest {
 
-    private static final GuardName READY = new GuardName("ready");
-
     /** A NO_TRANSITION refusal of {@code transition} for {@code doc} in {@code from}, for the reason given. */
     private static Eligibility.Ineligible<Doc, DocStatus, DocTransition> noEdge(Doc doc, DocStatus from,
                                                                                DocTransition transition,
@@ -57,13 +55,13 @@ class ChoiceEligibilityTest {
     void chosenListsTheCandidatesRefusedBeforeIt() {
         Doc doc = new Doc("1", DRAFT);
         ChoiceEligibility<Doc, DocStatus, DocTransition> answer = registry(docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD.value(),
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(NOT_READY))))
                 .of(DOCS).chooseEligibility(doc, List.of(PUBLISH, SUBMIT, DISCARD));
         assertEquals(new ChoiceEligibility.Chosen<>(doc, DRAFT, DISCARD, List.of(
                 noEdge(doc, DRAFT, PUBLISH, DRAFT_POLICY),
                 new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, "not ready", RejectionKind.GUARD,
-                        Optional.of(READY)))), answer);
+                        Optional.of(READY_GUARD)))), answer);
         assertEquals(List.of(doc, DRAFT, Optional.of(DISCARD)), List.of(answer.entity(), answer.from(),
                 answer.chosen()));
         assertEquals(List.of(Optional.of(answer), Optional.empty()),
@@ -93,7 +91,7 @@ class ChoiceEligibilityTest {
         AtomicInteger writes = new AtomicInteger();
         StateMachine<Doc, DocStatus, DocTransition> machine = registry(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard(READY.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(READY_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add("guard " + ctx.input());
                             return GuardResult.pass();
                         })

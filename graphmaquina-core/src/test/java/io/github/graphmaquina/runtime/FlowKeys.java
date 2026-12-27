@@ -13,6 +13,7 @@ final class FlowKeys {
     static final FlowKey<String> NOTE = FlowKey.visible("note", String.class);
     /** The key equal to {@link #NOTE} whose values stay hidden. */
     static final FlowKey<String> HIDDEN_NOTE = FlowKey.of(NOTE.name(), String.class);
+    static final FlowKey<Object> LARGE = FlowKey.of("large", Object.class);
     static final FlowKey<String> PARENT = FlowKey.of("parent", String.class);
     static final FlowKey<String> CHILD = FlowKey.of("child", String.class);
     static final FlowKey<String> RECOVERED = FlowKey.of("recovered", String.class);
