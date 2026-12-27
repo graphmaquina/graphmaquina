@@ -1,5 +1,8 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.runtime.GivenReasons.REFUSAL;
+import static io.github.graphmaquina.runtime.Role.ROOT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -18,6 +21,7 @@ import io.github.graphmaquina.api.MachineObserver;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.TransitionContext;
+import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.CascadeCycleException;
 import io.github.graphmaquina.error.CascadeException;
@@ -34,6 +38,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.converter.ConvertWith;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -114,14 +119,19 @@ class UnprintableConstantTest {
         public String toString() { return "Paper#" + id; }
     }
 
+    /** The states of a paper, each with its policy, and no edge yet. */
+    private static GraphBuilder<Paper, Stage, Move> paperStates() {
+        return StateGraph.define(PAPERS).initial(Stage.DRAFT).terminal(Stage.ARCHIVED)
+                .statePolicy(Stage.DRAFT, "a draft is submitted").statePolicy(Stage.REVIEW, "a review is published")
+                .statePolicy(Stage.PUBLISHED, "a publication is archived");
+    }
+
     /** Papers: SUBMIT runs {@code submit}, and PUBLISH is refused for {@code refused}. */
     private static GraphDefinition<Paper, Stage, Move> papers(Consumer<TransitionContext<Paper, Stage, Move>> submit,
                                                              Optional<Paper> refused) {
-        return StateGraph.define(PAPERS).initial(Stage.DRAFT).terminal(Stage.ARCHIVED)
-                .statePolicy(Stage.DRAFT, "a draft is submitted").statePolicy(Stage.REVIEW, "a review is published")
-                .statePolicy(Stage.PUBLISHED, "a publication is archived")
+        return paperStates()
                 .transition(Move.SUBMIT, Stage.DRAFT, Stage.REVIEW)
-                    .action("Submit", (TransitionContext<Paper, Stage, Move> ctx) -> {
+                    .action(SUBMIT_ACTION.value(), (TransitionContext<Paper, Stage, Move> ctx) -> {
                         submit.accept(ctx);
                         return ActionOutcome.ok();
                     })
@@ -129,7 +139,7 @@ class UnprintableConstantTest {
                 .transition(Move.PUBLISH, Stage.REVIEW, Stage.PUBLISHED)
                     .guard("NotRefused", (GuardContext<Paper, Stage, Move> ctx) ->
                             refused.isPresent() && ctx.entity() == refused.get()
-                                    ? GuardResult.reject("refused") : GuardResult.pass())
+                                    ? GuardResult.reject(REFUSAL) : GuardResult.pass())
                     .endTransition()
                 .transition(Move.ARCHIVE, Stage.PUBLISHED, Stage.ARCHIVED).endTransition()
                 .build();
@@ -166,16 +176,23 @@ class UnprintableConstantTest {
         };
     }
 
-    private static Throwable failure(String kind) {
-        return kind.equals("error") ? new AssertionError("a stage cannot be printed")
+    /** What the {@code toString()} of a stage throws. */
+    private enum Thrown { RUNTIME, ERROR }
+
+    /** How the peers fail: in a cascade that cannot read one, in a COLLECT that cannot, or in one that rejects it. */
+    private enum Scenario { CASCADE, COLLECT, AGGREGATE }
+
+    private static Throwable failure(Thrown kind) {
+        return kind == Thrown.ERROR ? new AssertionError("a stage cannot be printed")
                 : new IllegalStateException("a stage cannot be printed");
     }
 
     @ParameterizedTest
     @CsvSource({"cascade, runtime", "cascade, error", "collect, runtime", "collect, error", "aggregate, runtime",
             "aggregate, error"})
-    void aCascadeThatFailsWhileNoStageCanBePrintedStillPoisonsTheCall(String cascade, String kind) {
-        Paper root = new Paper("root", Stage.DRAFT);
+    void aCascadeThatFailsWhileNoStageCanBePrintedStillPoisonsTheCall(
+            @ConvertWith(EnumArgument.class) Scenario cascade, @ConvertWith(EnumArgument.class) Thrown kind) {
+        Paper root = new Paper(ROOT.id(), Stage.DRAFT);
         Paper good = new Paper("good", Stage.REVIEW);
         Paper failing = new Paper("failing", Stage.REVIEW);
         List<Throwable> caught = new ArrayList<>();
@@ -183,7 +200,7 @@ class UnprintableConstantTest {
             Stage.unprintable = Optional.of(failure(kind));
             try {
                 switch (cascade) {
-                    case "cascade" -> ctx.cascade(PAPERS, failing, Move.PUBLISH);
+                    case CASCADE -> ctx.cascade(PAPERS, failing, Move.PUBLISH);
                     default -> ctx.cascadeAll(PAPERS, List.of(good, failing), Move.PUBLISH, CascadePolicy.COLLECT);
                 }
             } catch (RuntimeException | Error thrown) {
@@ -192,7 +209,7 @@ class UnprintableConstantTest {
                 Stage.unprintable = Optional.empty();
             }
         };
-        boolean aggregate = cascade.equals("aggregate");
+        boolean aggregate = cascade == Scenario.AGGREGATE;
         Optional<Paper> refused = aggregate ? Optional.of(failing) : Optional.empty();
         Optional<Paper> unreadable = aggregate ? Optional.empty() : Optional.of(failing);
         List<String> events = new ArrayList<>();
@@ -211,12 +228,11 @@ class UnprintableConstantTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"runtime", "error"})
-    void aRootStepThatFailsWhileNoStageCanBePrintedEndsAsAFailureTheObserversHear(String kind) {
-        Paper root = new Paper("root", Stage.DRAFT);
+    void aRootStepThatFailsWhileNoStageCanBePrintedEndsAsAFailureTheObserversHear(
+            @ConvertWith(EnumArgument.class) Thrown kind) {
+        Paper root = new Paper(ROOT.id(), Stage.DRAFT);
         IllegalArgumentException guardFailure = new IllegalArgumentException("the guard failed");
-        GraphDefinition<Paper, Stage, Move> graph = StateGraph.define(PAPERS).initial(Stage.DRAFT)
-                .terminal(Stage.ARCHIVED).statePolicy(Stage.DRAFT, "a draft is submitted")
-                .statePolicy(Stage.REVIEW, "a review is published").statePolicy(Stage.PUBLISHED, "archived")
+        GraphDefinition<Paper, Stage, Move> graph = paperStates()
                 .transition(Move.SUBMIT, Stage.DRAFT, Stage.REVIEW)
                     .guard("Broken", (GuardContext<Paper, Stage, Move> ctx) -> {
                         Stage.unprintable = Optional.of(failure(kind));
@@ -240,7 +256,7 @@ class UnprintableConstantTest {
 
     @Test
     void anAbortNamesTheConstantsAndNotTheirDisplayText() {
-        Paper root = new Paper("root", Stage.DRAFT);
+        Paper root = new Paper(ROOT.id(), Stage.DRAFT);
         Paper failing = new Paper("failing", Stage.REVIEW);
         List<String> events = new ArrayList<>();
         try (MachineRegistry registry = registry(papers((TransitionContext<Paper, Stage, Move> ctx) ->
@@ -256,7 +272,7 @@ class UnprintableConstantTest {
 
     @Test
     void aCascadeCycleNamesBothIdentifiers() {
-        Paper root = new Paper("root", Stage.DRAFT);
+        Paper root = new Paper(ROOT.id(), Stage.DRAFT);
         List<String> events = new ArrayList<>();
         try (MachineRegistry registry = registry(papers((TransitionContext<Paper, Stage, Move> ctx) ->
                 ctx.cascade(PAPERS, root, Move.PUBLISH), Optional.empty()), Optional.empty(), events)) {
@@ -269,7 +285,7 @@ class UnprintableConstantTest {
 
     @Test
     void aCommitConflictNamesTheStateItExpected() {
-        Paper root = new Paper("root", Stage.DRAFT);
+        Paper root = new Paper(ROOT.id(), Stage.DRAFT);
         List<String> events = new ArrayList<>();
         try (MachineRegistry registry = registry(papers((TransitionContext<Paper, Stage, Move> ctx) ->
                 root.setStage(Stage.PUBLISHED), Optional.empty()), Optional.empty(), events)) {
@@ -285,10 +301,7 @@ class UnprintableConstantTest {
                 .terminal(Seal.SEALED).statePolicy(Seal.OPEN, "a seal is closed")
                 .transition(SealMove.CLOSE, Seal.OPEN, Seal.SEALED).endTransition()
                 .build();
-        GraphDefinition<Paper, Stage, Move> papers = StateGraph.define(PAPERS).initial(Stage.DRAFT)
-                .terminal(Stage.ARCHIVED).statePolicy(Stage.DRAFT, "a draft is submitted")
-                .statePolicy(Stage.REVIEW, "a review is published once its seal is closed")
-                .statePolicy(Stage.PUBLISHED, "a publication is archived")
+        GraphDefinition<Paper, Stage, Move> papers = paperStates()
                 .transition(Move.SUBMIT, Stage.DRAFT, Stage.REVIEW).endTransition()
                 .transition(Move.PUBLISH, Stage.REVIEW, Stage.PUBLISHED)
                     .guard("Approved", (GuardContext<Paper, Stage, Move> ctx) -> GuardResult.reject("not approved"))
@@ -317,10 +330,7 @@ class UnprintableConstantTest {
                 .terminal(Seal.SEALED).statePolicy(Seal.OPEN, "a seal is closed")
                 .transition(SealMove.CLOSE, Seal.OPEN, Seal.SEALED).endTransition()
                 .build();
-        GraphDefinition<Paper, Stage, Move> papers = StateGraph.define(PAPERS).initial(Stage.DRAFT)
-                .terminal(Stage.ARCHIVED).statePolicy(Stage.DRAFT, "a draft is submitted")
-                .statePolicy(Stage.REVIEW, "a review is published once its seal is closed")
-                .statePolicy(Stage.PUBLISHED, "a publication is archived")
+        GraphDefinition<Paper, Stage, Move> papers = paperStates()
                 .transition(Move.SUBMIT, Stage.DRAFT, Stage.REVIEW).endTransition()
                 .transition(Move.PUBLISH, Stage.REVIEW, Stage.PUBLISHED).endTransition()
                 .transition(Move.ARCHIVE, Stage.PUBLISHED, Stage.ARCHIVED).endTransition()

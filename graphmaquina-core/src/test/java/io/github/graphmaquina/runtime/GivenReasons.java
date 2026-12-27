@@ -11,12 +11,13 @@ final class GivenReasons {
     static final String DECLINED = "declined";
     static final String NOT_READY = "not ready";
     static final String ROUTE_IT = "route it";
+    static final String REFUSAL = "refused";
     static final String NO_CONTENT = "no content";
     static final String NO_REVIEWER = "no reviewer";
     static final String NOTHING_TO_REVIEW = "nothing to review";
     static final String REVIEWER_UNAVAILABLE = "reviewer unavailable";
     static final String PERSISTENCE_UNAVAILABLE = "persistence unavailable";
-    static final String LEDGER_DOWN = "ledger down";
+    static final String LEDGER_DOWN = "the ledger is down";
     static final String METRICS_DOWN = "metrics down";
     static final String CARD_DECLINED = "the card was declined";
     static final String ADDRESS_UNVERIFIABLE = "address cannot be verified";

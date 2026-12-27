@@ -3,6 +3,8 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
+import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -21,7 +23,6 @@ import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionGuard;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.error.UnknownFacadeException;
 import io.github.graphmaquina.fixtures.Doc;
@@ -263,12 +264,9 @@ class PeerByTypeTest {
     private static StateMachine<Doc, DocStatus, DocTransition> docs(
             TransitionGuard<Doc, DocStatus, DocTransition> guard,
             TransitionAction<Doc, DocStatus, DocTransition> action) {
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS)
-                .initial(DocStatus.DRAFT).terminal(DocStatus.ARCHIVED)
-                .statePolicy(DocStatus.DRAFT, "x").statePolicy(DocStatus.REVIEW, "x")
-                .statePolicy(DocStatus.PUBLISHED, "x")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW)
-                    .guard("Peeks", guard).action("Submit", action).endTransition()
+                    .guard("Peeks", guard).action(SUBMIT_ACTION.value(), action).endTransition()
                 .transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED).endTransition()
                 .transition(DocTransition.ARCHIVE, DocStatus.PUBLISHED, DocStatus.ARCHIVED).endTransition()
                 .build();

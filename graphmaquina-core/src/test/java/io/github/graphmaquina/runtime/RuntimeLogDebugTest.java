@@ -17,6 +17,13 @@ import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
 import static io.github.graphmaquina.fixtures.LogLines.lines;
+import static io.github.graphmaquina.runtime.DocParts.ALWAYS;
+import static io.github.graphmaquina.runtime.DocParts.NOTIFY_HOOK;
+import static io.github.graphmaquina.runtime.DocParts.READY_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.REVIEW_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.RULE;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -123,16 +130,13 @@ class RuntimeLogDebugTest {
      */
     private static GraphDefinition<Doc, DocStatus, DocTransition> watching(
             WatchCondition<Doc, Doc, DocStatus, DocTransition> rule) {
-        return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc doc) -> List.of(doc), (Doc moved) -> Optional.<Doc>empty())
-                    .when("rule", rule).execute(SUBMIT)
+                    .when(RULE.value(), rule).execute(SUBMIT)
                     .endWatch()
                 .build();
     }
@@ -155,8 +159,8 @@ class RuntimeLogDebugTest {
         Doc reviewed = new Doc("1", REVIEW);
         Doc draft = new Doc("2", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> guarded = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard("Ready",
-                        (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject("no reviewer")));
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD.value(),
+                        (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(NO_REVIEWER)));
         try (MachineRegistry registry = registry(guarded); LibraryLog log = LibraryLog.runtime(Level.FINE)) {
             registry.of(DOCS).execute(reviewed, SUBMIT);
             registry.of(DOCS).execute(draft, SUBMIT);
@@ -175,7 +179,7 @@ class RuntimeLogDebugTest {
         Doc doc = new Doc("1", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> refusing = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 ActionOutcome.failed("the reviewer is away"))
                         .onFailure(DISCARD));
         try (MachineRegistry registry = registry(refusing); LibraryLog log = LibraryLog.runtime(Level.FINE)) {
@@ -193,7 +197,7 @@ class RuntimeLogDebugTest {
     void anAbortBeforeTheCommitLogsItsPhaseAndItsError() {
         Doc doc = new Doc("1", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> broken = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard("Ready",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD.value(),
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new IllegalStateException("no reviewer list");
                         }));
@@ -227,7 +231,7 @@ class RuntimeLogDebugTest {
     void aHookFailureLogsTheCommittedHopsFirst() {
         Doc doc = new Doc("1", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> notifying = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommit("Notify",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommit(NOTIFY_HOOK.value(),
                         (Doc target) -> {
                             throw new IllegalStateException("mail is down");
                         }));
@@ -247,13 +251,13 @@ class RuntimeLogDebugTest {
     void anErrorEndsTheLinesOfItsCallWithoutAFailedLine() {
         Doc acting = new Doc("1", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> fatalAction = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Review",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new Fatal("out of reviewers");
                         }));
         Doc hooked = new Doc("2", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> fatalHook = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommit("Notify",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommit(NOTIFY_HOOK.value(),
                         (Doc target) -> {
                             throw new Fatal("out of mail");
                         }));
@@ -346,20 +350,18 @@ class RuntimeLogDebugTest {
      */
     @Test
     void aChainOfReactionsAndTheLinkItRefusesAreLogged() {
-        GraphDefinition<Doc, DocStatus, DocTransition> pingPong = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED).allowsCycle(REVIEW)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+        GraphDefinition<Doc, DocStatus, DocTransition> pingPong = docStates().allowsCycle(REVIEW)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc d) -> List.of(d), (Doc d) -> Optional.of(d))
-                    .when("always", (Doc d, Collection<? extends Doc> peers,
+                    .when(ALWAYS.value(), (Doc d, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true)
                         .execute(SUBMIT)
                     .endWatch()
                 .watch(REVIEW, DOCS, (Doc d) -> List.of(d), (Doc d) -> Optional.of(d))
-                    .when("always", (Doc d, Collection<? extends Doc> peers,
+                    .when(ALWAYS.value(), (Doc d, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true)
                         .execute(SEND_BACK)
                     .endWatch()
@@ -469,7 +471,7 @@ class RuntimeLogDebugTest {
                 .transition(ItemTransition.PACK, ItemStatus.PACKING, ItemStatus.PACKED).endTransition()
                 .transition(ItemTransition.CANCEL, ItemStatus.PENDING, ItemStatus.CANCELLED).endTransition()
                 .watch(ItemStatus.PENDING, ITEMS, (Item item) -> List.of(item), (Item moved) -> Optional.<Item>empty())
-                    .when("always", (Item owner, Collection<? extends Item> peers,
+                    .when(ALWAYS.value(), (Item owner, Collection<? extends Item> peers,
                             PeerView<Item, ItemStatus, ItemTransition> view) -> true)
                         .execute(ItemTransition.START_PACKING)
                     .endWatch()
@@ -699,10 +701,7 @@ class RuntimeLogDebugTest {
     /** An automatic attempt names its trigger as a reaction does: none when the call it follows logged nothing. */
     @Test
     void anAttemptThatFollowsACallThatLoggedNothingNamesNoTrigger() {
-        GraphDefinition<Doc, DocStatus, DocTransition> chaining = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> chaining = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
                     .action("Raise", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         Logger.getLogger(CallLog.class.getPackageName()).setLevel(Level.FINE);

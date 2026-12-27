@@ -1,5 +1,7 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.runtime.Role.CHILD;
+import static io.github.graphmaquina.runtime.Role.SECOND;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -32,6 +34,8 @@ class UnitOfWorkRecordsTest {
 
     /** Transition identifiers of the second machine. */
     enum OtherTransition { RUN }
+
+    private static final ActionName AUDIT_ACTION = new ActionName("audit");
 
     /** Builds a move whose entity identity and cascade depth can be checked in the snapshot. */
     private static LogEntry.Hop move(Object entity, int depth) {
@@ -77,8 +81,8 @@ class UnitOfWorkRecordsTest {
         work.append(firstEntry);
         MachineKey<String, OtherState, OtherTransition> key =
                 MachineKey.of(String.class, OtherState.class, OtherTransition.class);
-        String second = new String("second");
-        ActionRef<String, OtherState, OtherTransition> action = new ActionRef.Sync<>(new ActionName("audit"),
+        String second = new String(SECOND.id());
+        ActionRef<String, OtherState, OtherTransition> action = new ActionRef.Sync<>(AUDIT_ACTION,
                 (TransitionContext<String, OtherState, OtherTransition> context) -> ActionOutcome.ok());
         TransitionSpec<String, OtherState, OtherTransition> spec = new TransitionSpec<>(
                 OtherState.BEFORE, OtherTransition.RUN, OtherState.AFTER, Optional.of(action), List.of(),
@@ -96,7 +100,7 @@ class UnitOfWorkRecordsTest {
         assertEquals(OtherTransition.RUN, record.transition());
         assertEquals(OtherState.AFTER, record.to());
         assertEquals(TransitionKind.ACTION, record.kind());
-        assertEquals(Optional.of(new ActionName("audit")), record.action());
+        assertEquals(Optional.of(AUDIT_ACTION), record.action());
         assertEquals(7, record.depth());
     }
 
@@ -157,7 +161,7 @@ class UnitOfWorkRecordsTest {
         work.append(entered);
         MachineKey<String, OtherState, OtherTransition> childKey =
                 MachineKey.of(String.class, OtherState.class, OtherTransition.class);
-        String child = new String("child");
+        String child = new String(CHILD.id());
         work.appendStart(new LogEntry.Start(new EntityRef(childKey, "c", child), OtherState.AFTER, OtherState.BEFORE,
                 entered.ref(), State.B, 0));
         Object cascaded = new Object();
@@ -189,7 +193,7 @@ class UnitOfWorkRecordsTest {
         int position = work.savepoint();
         MachineKey<String, OtherState, OtherTransition> childKey =
                 MachineKey.of(String.class, OtherState.class, OtherTransition.class);
-        LogEntry.Start start = new LogEntry.Start(new EntityRef(childKey, "c", "child"), OtherState.AFTER,
+        LogEntry.Start start = new LogEntry.Start(new EntityRef(childKey, "c", CHILD.id()), OtherState.AFTER,
                 OtherState.BEFORE, entered.ref(), State.B, 0);
         work.appendStart(start);
         assertEquals(Optional.of(start), work.lastStartUnderSince(entered.ref(), position));

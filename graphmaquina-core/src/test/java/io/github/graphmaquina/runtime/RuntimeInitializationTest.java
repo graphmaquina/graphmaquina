@@ -9,6 +9,11 @@ import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.RETOUCH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.ARCHIVE_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.PUBLISH_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.Role.PEER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -25,7 +30,6 @@ import io.github.graphmaquina.api.MachineObserver;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.StateMachineException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.Cell;
@@ -128,6 +132,27 @@ class RuntimeInitializationTest {
         assertEquals(List.of(), log.afterAssembly);
     }
 
+    /** The word that starts each line that a JVM of {@link #runJava} prints for its test to read. */
+    private enum Marker {
+        /** The registry is assembled. */
+        ASSEMBLED,
+        /** A call ended: what it was, and how. */
+        CALL,
+        /** The deep cascade ended: the class of what it threw. */
+        DEEP,
+        /** The call after the deep cascade ended: the class of what it threw. */
+        LATER;
+
+        /** Prints this marker, followed by {@code text}. */
+        void print(String text) {
+            System.out.println(this + " " + text);
+        }
+
+        boolean starts(String line) {
+            return line.startsWith(this + " ");
+        }
+    }
+
     /**
      * What the lines of a JVM that logs class initialisation say: the classes of the library that ran an initializer
      * before and after the line {@code ASSEMBLED}, and the calls the JVM printed.
@@ -149,9 +174,9 @@ class RuntimeInitializationTest {
         }
 
         private void read(String line) {
-            if (line.equals("ASSEMBLED")) {
+            if (line.equals(Marker.ASSEMBLED.name())) {
                 assembled = true;
-            } else if (line.startsWith("CALL ")) {
+            } else if (Marker.CALL.starts(line)) {
                 calls.add(line.substring(5));
             } else {
                 readInitialization(line);
@@ -222,8 +247,8 @@ class RuntimeInitializationTest {
     @Test
     void aStackOverflowAsTheFirstFailureOfTheJvmLeavesTheFailuresOfLaterCallsIntact() throws Exception {
         List<String> output = runJava(List.of(), DeepCascadeThenFailure.class);
-        List<String> ends = output.stream().filter((String line) -> line.startsWith("DEEP ")
-                || line.startsWith("LATER ")).toList();
+        List<String> ends = output.stream().filter((String line) -> Marker.DEEP.starts(line)
+                || Marker.LATER.starts(line)).toList();
         assertEquals(List.of("DEEP java.lang.StackOverflowError",
                 "LATER io.github.graphmaquina.error.TransitionAbortedException"), ends, String.join("\n", output));
     }
@@ -294,31 +319,53 @@ class RuntimeInitializationTest {
      */
     public static final class CallsAfterAssembly {
 
+        /** What a call of the doc it names does, which the action and the guard of the graph read from its id. */
+        private enum Scenario {
+            /** SUBMIT cascades into a peer that commits. */
+            CASCADE,
+            /** SUBMIT cascades into {@link #BAD} and catches the abort. */
+            ABORT,
+            /** SUBMIT cascades into a doc whose PUBLISH throws an Error, catches it, and throws another. */
+            ERROR,
+            /** SUBMIT collects over {@link #BAD} and a doc with no such edge. */
+            COLLECT,
+            /** The guard of PUBLISH throws. */
+            BAD,
+            /** The guard of PUBLISH rejects. */
+            REJECTED;
+
+            Doc doc(DocStatus status) {
+                return new Doc(name(), status);
+            }
+
+            boolean plays(Doc doc) {
+                return doc.id().equals(name());
+            }
+        }
+
         public static void main(String[] args) throws Exception {
             FlowKey<String> note = FlowKey.of("note", String.class);
             GraphDefinition<Doc, DocStatus, DocTransition> graph = graph(note);
             MachineRegistry registry = assemble(graph);
             StateMachine<Doc, DocStatus, DocTransition> docs = registry.of(DOCS);
-            System.out.println("ASSEMBLED");
-            call("SUBMIT", () -> docs.execute(new Doc("cascade", DRAFT), SUBMIT));
-            call("PUBLISH", () -> docs.execute(new Doc("bad", REVIEW), PUBLISH));
-            call("SUBMIT", () -> docs.execute(new Doc("abort", DRAFT), SUBMIT));
-            call("SUBMIT", () -> docs.execute(new Doc("error", DRAFT), SUBMIT));
-            call("SUBMIT", () -> docs.execute(new Doc("collect", DRAFT), SUBMIT));
-            call("PUBLISH", () -> docs.execute(new Doc("rejected", REVIEW), PUBLISH));
+            System.out.println(Marker.ASSEMBLED);
+            execute(docs, Scenario.CASCADE.doc(DRAFT), SUBMIT);
+            execute(docs, Scenario.BAD.doc(REVIEW), PUBLISH);
+            execute(docs, Scenario.ABORT.doc(DRAFT), SUBMIT);
+            execute(docs, Scenario.ERROR.doc(DRAFT), SUBMIT);
+            execute(docs, Scenario.COLLECT.doc(DRAFT), SUBMIT);
+            execute(docs, Scenario.REJECTED.doc(REVIEW), PUBLISH);
             call("reevaluate", () -> docs.reevaluate(new Doc("still", DRAFT)));
-            call("ARCHIVE", () -> docs.execute(new Doc("archived", PUBLISHED), ARCHIVE));
+            execute(docs, new Doc("archived", PUBLISHED), ARCHIVE);
             call("advance", () -> docs.advance(new Doc("retouched", PUBLISHED)));
-            System.out.println("CALL supplyAsync " + docs.supplyAsync(() -> "done").get(10, TimeUnit.SECONDS));
+            Marker.CALL.print("supplyAsync " + docs.supplyAsync(() -> "done").get(10, TimeUnit.SECONDS));
             registry.close();
         }
 
         private static GraphDefinition<Doc, DocStatus, DocTransition> graph(FlowKey<String> note) {
-            return StateGraph.define(DOCS)
-                    .initial(DRAFT).terminal(ARCHIVED)
-                    .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+            return docStates()
                     .transition(SUBMIT, DRAFT, REVIEW)
-                        .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 submit(ctx, note))
                         .afterCommitWith("Note", (Doc doc, CommitContext<DocStatus, DocTransition> commit) ->
                                 commit.flow().put(note, doc.id()))
@@ -326,10 +373,11 @@ class RuntimeInitializationTest {
                     .transition(PUBLISH, REVIEW, PUBLISHED)
                         .guard("Throws", (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                                 throwsForBadAndRejectsRejected(ctx))
-                        .action("Publish", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> publish(ctx))
+                        .action(PUBLISH_ACTION.value(),
+                                (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> publish(ctx))
                         .endTransition()
                     .transition(ARCHIVE, PUBLISHED, ARCHIVED)
-                        .asyncAction("Archive", (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .asyncAction(ARCHIVE_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.completedFuture(ActionOutcome.ok()))
                         .endTransition()
                     .transition(RETOUCH, PUBLISHED, ARCHIVED).automatic().endTransition()
@@ -351,32 +399,32 @@ class RuntimeInitializationTest {
 
         private static ActionOutcome submit(TransitionContext<Doc, DocStatus, DocTransition> ctx,
                 FlowKey<String> note) {
-            String id = ctx.entity().id();
-            if (id.startsWith("cascade")) {
-                ctx.cascade(DOCS, new Doc("peer", REVIEW), PUBLISH);
-            } else if (id.startsWith("abort")) {
-                swallow(() -> ctx.cascade(DOCS, new Doc("bad", REVIEW), PUBLISH));
-            } else if (id.startsWith("error")) {
-                swallow(() -> ctx.cascade(DOCS, new Doc("error", REVIEW), PUBLISH));
+            Doc doc = ctx.entity();
+            if (Scenario.CASCADE.plays(doc)) {
+                ctx.cascade(DOCS, PEER.doc(REVIEW), PUBLISH);
+            } else if (Scenario.ABORT.plays(doc)) {
+                swallow(() -> ctx.cascade(DOCS, Scenario.BAD.doc(REVIEW), PUBLISH));
+            } else if (Scenario.ERROR.plays(doc)) {
+                swallow(() -> ctx.cascade(DOCS, Scenario.ERROR.doc(REVIEW), PUBLISH));
                 throw new AssertionError("after the swallowed Error");
-            } else if (id.startsWith("collect")) {
-                ctx.cascadeAll(DOCS, List.of(new Doc("bad", REVIEW), new Doc("draft", DRAFT)),
+            } else if (Scenario.COLLECT.plays(doc)) {
+                ctx.cascadeAll(DOCS, List.of(Scenario.BAD.doc(REVIEW), new Doc("draft", DRAFT)),
                         PUBLISH, CascadePolicy.COLLECT);
             }
-            ctx.flow().put(note, id);
+            ctx.flow().put(note, doc.id());
             return ActionOutcome.ok();
         }
 
         private static GuardResult throwsForBadAndRejectsRejected(GuardContext<Doc, DocStatus, DocTransition> ctx) {
-            if (ctx.entity().id().equals("bad")) {
+            if (Scenario.BAD.plays(ctx.entity())) {
                 throw new IllegalStateException("bad");
             }
-            return ctx.entity().id().equals("rejected") ? GuardResult.reject("rejected")
+            return Scenario.REJECTED.plays(ctx.entity()) ? GuardResult.reject("rejected")
                     : GuardResult.pass();
         }
 
         private static ActionOutcome publish(TransitionContext<Doc, DocStatus, DocTransition> ctx) {
-            if (ctx.entity().id().equals("error")) {
+            if (Scenario.ERROR.plays(ctx.entity())) {
                 throw new AssertionError("in a nested action");
             }
             return ActionOutcome.ok();
@@ -390,6 +438,11 @@ class RuntimeInitializationTest {
             }
         }
 
+        private static void execute(StateMachine<Doc, DocStatus, DocTransition> docs, Doc doc,
+                DocTransition transition) {
+            call(transition.name(), () -> docs.execute(doc, transition));
+        }
+
         private static void call(String what, Supplier<Outcome<Doc, DocStatus, DocTransition>> call) {
             String end;
             try {
@@ -397,7 +450,7 @@ class RuntimeInitializationTest {
             } catch (StateMachineException | Error thrown) {
                 end = thrown.getClass().getSimpleName();
             }
-            System.out.println("CALL " + what + " " + end);
+            Marker.CALL.print(what + " " + end);
         }
     }
 
@@ -424,10 +477,8 @@ class RuntimeInitializationTest {
             }
             Cell[] chain = CellChains.chain(20_000);
             Throwable deep = CellChains.onStack(1024 * 1024, () -> cells.execute(chain[0], CellTransition.GO));
-            System.out.println("DEEP " + (deep == null ? "returned" : deep.getClass().getName()));
-            GraphDefinition<Doc, DocStatus, DocTransition> guarded = StateGraph.define(DOCS)
-                    .initial(DRAFT).terminal(ARCHIVED)
-                    .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+            Marker.DEEP.print(deep == null ? "returned" : deep.getClass().getName());
+            GraphDefinition<Doc, DocStatus, DocTransition> guarded = docStates()
                     .transition(SUBMIT, DRAFT, REVIEW)
                         .guard("Throws", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new IllegalStateException("the guard failed");
@@ -444,7 +495,7 @@ class RuntimeInitializationTest {
             } catch (Throwable thrown) {
                 later = thrown.getClass().getName();
             }
-            System.out.println("LATER " + later);
+            Marker.LATER.print(later);
         }
     }
 }

@@ -5,6 +5,9 @@ import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
 import static io.github.graphmaquina.fixtures.Billing.RISKS;
 import static io.github.graphmaquina.fixtures.RecordTexts.describe;
 import static io.github.graphmaquina.fixtures.RecordTexts.described;
+import static io.github.graphmaquina.runtime.DocParts.AUDIT_HOOK;
+import static io.github.graphmaquina.runtime.GivenReasons.CARD_DECLINED;
+import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -34,7 +37,6 @@ import io.github.graphmaquina.fixtures.Billing.Payment;
 import io.github.graphmaquina.fixtures.Billing.PaymentStatus;
 import io.github.graphmaquina.fixtures.Billing.PaymentTransition;
 import io.github.graphmaquina.fixtures.Billing.RiskStatus;
-import io.github.graphmaquina.name.HookName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -171,7 +173,7 @@ class SubmachineEntryTest {
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
             if (ctx.transition() == BookingTransition.PAY_IN_FULL) {
                 seen.add(ctx.peer(PAYMENTS).stateOf(balance));
-                return ActionOutcome.failed("the card was declined");
+                return ActionOutcome.failed(CARD_DECLINED);
             }
             return ActionOutcome.ok();
         };
@@ -305,7 +307,7 @@ class SubmachineEntryTest {
             AfterCommitException error = assertThrows(AfterCommitException.class,
                     () -> bookings.execute(booking, BookingTransition.BOOK));
             assertSame(down, error.getCause());
-            assertEquals(new HookName("Audit"), error.hook());
+            assertEquals(AUDIT_HOOK, error.hook());
             assertEquals(List.of(start(deposit, PaymentStatus.CAPTURED, booking, BookingStatus.DEPOSIT, 0)),
                     error.starts());
             assertEquals(List.of("Booking#b1:REQUESTED-BOOK>DEPOSIT@0"), described(error.records()));
@@ -355,7 +357,7 @@ class SubmachineEntryTest {
     void aChildOfThatThrowsAbortsWithWhatItThrew() {
         Booking booking = new Booking("b1", BookingStatus.REQUESTED)
                 .attachDeposit(new Payment("d1", PaymentStatus.CAPTURED));
-        IllegalStateException failure = new IllegalStateException("the ledger is down");
+        IllegalStateException failure = new IllegalStateException(LEDGER_DOWN);
         billing.depositOf = (Booking entered) -> {
             throw new CompletionException(failure);
         };

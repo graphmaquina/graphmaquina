@@ -1,5 +1,9 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.runtime.GivenReasons.INVARIANT_BROKEN;
+import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
+import static io.github.graphmaquina.runtime.GivenReasons.OTHER_CALL_FAILED;
+import static io.github.graphmaquina.runtime.GivenReasons.UPLOAD_FAILED;
 import static io.github.graphmaquina.runtime.Publications.CONNECTION_RESET;
 import static io.github.graphmaquina.runtime.Publications.CONTENT_REFUSED;
 import static io.github.graphmaquina.runtime.Publications.GARBLED_BODY;
@@ -163,7 +167,7 @@ class ThrownFailureRoutingTest {
     /** A checked exception a synchronous action throws without declaring it is routed as an unchecked one is. */
     @Test
     void aCheckedExceptionThrownByASynchronousActionIsRoutedByARule() {
-        IOException upload = new IOException("upload failed");
+        IOException upload = new IOException(UPLOAD_FAILED);
         GraphDefinition<Ticket, TicketState, TicketChange> graph = publishing(throwing(upload),
                 (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.recover(
                         PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY, IOException.class));
@@ -341,7 +345,7 @@ class ThrownFailureRoutingTest {
     /** An Error the action throws propagates as itself, whatever the edge declares. */
     @Test
     void anErrorThrownByTheActionPropagatesUnchanged() {
-        AssertionError broken = new AssertionError("invariant broken");
+        AssertionError broken = new AssertionError(INVARIANT_BROKEN);
         Ticket ticket = new Ticket("T-1");
         StateMachine<Ticket, TicketState, TicketChange> machine =
                 RecoveryFixtures.machine(RecoveryFixtures.exampleGraph(throwing(broken)));
@@ -388,7 +392,7 @@ class ThrownFailureRoutingTest {
     /** A machine whose PUBLISH action throws, and whose asynchronous calls run on {@code workers}. */
     private static StateMachine<Ticket, TicketState, TicketChange> failingMachineRunningOn(ExecutorService workers) {
         return StateMachines.from(
-                        publishing(throwing(new IllegalStateException("the other call failed")),
+                        publishing(throwing(new IllegalStateException(OTHER_CALL_FAILED)),
                                 UnaryOperator.identity()))
                 .state((Ticket ticket) -> ticket.state, (Ticket ticket, TicketState state) -> {
                     ticket.state = state;
@@ -446,7 +450,7 @@ class ThrownFailureRoutingTest {
         GraphDefinition<Ticket, TicketState, TicketChange> listing = new ListingRuntimeException(publishing(
                 (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                     if (ctx.entity() == peer) {
-                        throw Sneaky.raise(new IOException("ledger down"));
+                        throw Sneaky.raise(new IOException(LEDGER_DOWN));
                     }
                     try {
                         ctx.cascade(RecoveryFixtures.KEY, peer, TicketChange.PUBLISH);
@@ -480,7 +484,7 @@ class ThrownFailureRoutingTest {
         GraphDefinition<Ticket, TicketState, TicketChange> graph = publishing(
                 (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                     if (ctx.entity() == peer) {
-                        throw Sneaky.raise(new IOException("ledger down"));
+                        throw Sneaky.raise(new IOException(LEDGER_DOWN));
                     }
                     try {
                         ctx.cascade(RecoveryFixtures.KEY, peer, TicketChange.PUBLISH);

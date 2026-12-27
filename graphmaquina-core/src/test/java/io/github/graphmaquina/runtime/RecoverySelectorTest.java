@@ -1,5 +1,7 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.runtime.GivenReasons.INVARIANT_BROKEN;
+import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
 import static io.github.graphmaquina.runtime.Publications.CONNECTION_RESET;
 import static io.github.graphmaquina.runtime.Publications.GARBLED_BODY;
 import static io.github.graphmaquina.runtime.Publications.PROVIDER_DOWN;
@@ -198,10 +200,10 @@ class RecoverySelectorTest {
                 publish(Optional.of(TicketChange.MARK_INTEGRATION_FAILED), List.of(Throwable.class),
                         List.of(new RecoveryRule<>(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                 List.of(IllegalStateException.class), false)));
-        assertFalse(RecoverySelector.admits(edge, new AssertionError("invariant broken")));
+        assertFalse(RecoverySelector.admits(edge, new AssertionError(INVARIANT_BROKEN)));
         assertFalse(RecoverySelector.admits(edge, new CancellationException("cancelled")));
         assertFalse(RecoverySelector.admits(edge, new StateMachineException("the ledger refused the entry")));
-        assertTrue(RecoverySelector.admits(edge, new IllegalStateException("not ready")));
+        assertTrue(RecoverySelector.admits(edge, new IllegalStateException(NOT_READY)));
         assertTrue(RecoverySelector.admits(edge, new IOException(CONNECTION_RESET)));
     }
 

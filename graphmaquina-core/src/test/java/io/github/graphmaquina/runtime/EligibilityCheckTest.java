@@ -14,6 +14,7 @@ import static io.github.graphmaquina.runtime.DocParts.ALWAYS;
 import static io.github.graphmaquina.runtime.DocParts.REMOTE_GUARD;
 import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static io.github.graphmaquina.runtime.GivenReasons.BOOM;
+import static io.github.graphmaquina.runtime.GivenReasons.REFUSAL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -134,7 +135,7 @@ class EligibilityCheckTest {
         StateMachine<Doc, DocStatus, DocTransition> m = machine(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action("refuse", (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
-                                ActionOutcome.failed("refused"))
+                                ActionOutcome.failed(REFUSAL))
                         .onFailure(DISCARD));
         Doc doc = new Doc("1", DRAFT);
         assertEquals(new Eligibility.Eligible<>(doc, DRAFT, DISCARD), m.eligibility(doc, DISCARD));

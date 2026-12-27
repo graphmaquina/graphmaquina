@@ -12,6 +12,16 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
+import static io.github.graphmaquina.runtime.DocParts.ALWAYS;
+import static io.github.graphmaquina.runtime.DocParts.RULE;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
+import static io.github.graphmaquina.runtime.Role.CHILD;
+import static io.github.graphmaquina.runtime.Role.OBSERVER;
+import static io.github.graphmaquina.runtime.Role.OWNER;
+import static io.github.graphmaquina.runtime.Role.PEER;
+import static io.github.graphmaquina.runtime.Role.ROOT;
+import static io.github.graphmaquina.runtime.ThrownNames.withCause;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -68,6 +78,10 @@ import org.junit.jupiter.api.Test;
  */
 class WatchTest {
 
+    private static final HookName ON_REVIEW = new HookName("onReview");
+    private static final HookName ON_DRAFT = new HookName("onDraft");
+    private static final HookName ON_RETOUCH = new HookName("onRetouch");
+
     final Probe<Order, OrderStatus, OrderTransition> shipOrder = new Probe<>();
     final Probe<Order, OrderStatus, OrderTransition> cancelOrder = new Probe<>();
     final GuardProbe<Order, OrderStatus, OrderTransition> retryBudget = new GuardProbe<>();
@@ -86,14 +100,14 @@ class WatchTest {
     final StateMachine<Item, ItemStatus, ItemTransition> items = registry.of(ITEMS);
     final List<String> hooks = new ArrayList<>();
     final List<String> writes = new ArrayList<>();
-    String failingHook = "";
+    /** The hook that throws, if the test named one. */
+    Optional<HookName> failingHook = Optional.empty();
 
     /** Records the hook that ran and throws from the one the test named, to stop the root before its watches. */
-    private void hook(String name, Doc doc) {
-        String call = name + ":" + doc.id();
-        hooks.add(call);
-        if (failingHook.equals(call)) {
-            throw new IllegalStateException("the ledger is down");
+    private void hook(HookName name, Doc doc) {
+        hooks.add(name + ":" + doc.id());
+        if (failingHook.equals(Optional.of(name))) {
+            throw new IllegalStateException(LEDGER_DOWN);
         }
     }
 
@@ -102,7 +116,7 @@ class WatchTest {
      * its identity is the watched one, and the observer reacts from PUBLISHED. An absent notification is then
      * observable, because a notification would archive the observer.
      */
-    private MachineRegistry docsWatching(Doc observer, String watchedId,
+    private MachineRegistry docsWatching(Doc observer, Role watched,
             Probe<Doc, DocStatus, DocTransition> onSubmit) {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS)
                 .initial(DRAFT).terminal(ARCHIVED).allowsCycle(REVIEW)
@@ -110,16 +124,16 @@ class WatchTest {
                 .statePolicy(REVIEW, "in review it is published, retouched or sent back")
                 .statePolicy(PUBLISHED, "published only archives")
                 .transition(SUBMIT, DRAFT, REVIEW).action("submit", onSubmit)
-                    .afterCommit("onReview", (Doc doc) -> hook("review", doc)).endTransition()
+                    .afterCommit(ON_REVIEW.value(), (Doc doc) -> hook(ON_REVIEW, doc)).endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT)
-                    .afterCommit("onDraft", (Doc doc) -> hook("draft", doc)).endTransition()
+                    .afterCommit(ON_DRAFT.value(), (Doc doc) -> hook(ON_DRAFT, doc)).endTransition()
                 .transition(RETOUCH, REVIEW, REVIEW)
-                    .afterCommit("onRetouch", (Doc doc) -> hook("retouch", doc)).endTransition()
+                    .afterCommit(ON_RETOUCH.value(), (Doc doc) -> hook(ON_RETOUCH, doc)).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(PUBLISHED, DOCS, (Doc doc) -> List.of(doc),
-                        (Doc moved) -> moved.id().equals(watchedId) ? Optional.of(observer) : Optional.<Doc>empty())
-                    .when("always", (Doc doc, Collection<? extends Doc> peers,
+                        (Doc moved) -> moved.id().equals(watched.id()) ? Optional.of(observer) : Optional.<Doc>empty())
+                    .when(ALWAYS.value(), (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true)
                         .execute(ARCHIVE)
                     .endWatch()
@@ -139,14 +153,12 @@ class WatchTest {
     private static MachineRegistry docsWatchingThrough(Function<Doc, List<Doc>> peersOf,
                                                        Function<Doc, Optional<Doc>> ownerOf,
                                                        WatchCondition<Doc, Doc, DocStatus, DocTransition> condition) {
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(PUBLISHED, DOCS, peersOf, ownerOf)
-                    .when("rule", condition).execute(ARCHIVE)
+                    .when(RULE.value(), condition).execute(ARCHIVE)
                     .endWatch()
                 .build();
         return MachineRegistry.builder()
@@ -165,12 +177,6 @@ class WatchTest {
         };
     }
 
-    /** The simple name of {@code thrown}, followed by {@code caused by <simple name>} when it has a cause. */
-    private static String withCause(Throwable thrown) {
-        return thrown.getClass().getSimpleName()
-                + (thrown.getCause() == null ? "" : " caused by " + thrown.getCause().getClass().getSimpleName());
-    }
-
     private static List<MachineKey<?, ?, ?>> keysOf(List<TransitionRecord<?, ?, ?>> records) {
         List<MachineKey<?, ?, ?>> keys = new ArrayList<>();
         for (TransitionRecord<?, ?, ?> record : records) {
@@ -182,7 +188,7 @@ class WatchTest {
     @Test
     void watchReadsCallIdentityBeforeEveryCommittedStateRead() {
         List<String> calls = new ArrayList<>();
-        Doc peer = new Doc("peer", REVIEW);
+        Doc peer = PEER.doc(REVIEW);
         boolean[] nullIdentity = {false};
         GraphDefinition<Doc, DocStatus, DocTransition> graph = graphWhoseWatchReadsThePeerTwice(calls, peer);
         try (MachineRegistry docs = MachineRegistry.builder().add(StateMachines.from(graph)
@@ -192,14 +198,14 @@ class WatchTest {
                     return nullIdentity[0] ? null : doc.id();
                 })).build()) {
             Outcome.Ignored<?, ?, ?> outcome = assertInstanceOf(Outcome.Ignored.class,
-                    docs.of(DOCS).reevaluate(new Doc("owner", PUBLISHED)));
+                    docs.of(DOCS).reevaluate(OWNER.doc(PUBLISHED)));
             assertEquals(IgnoreReason.NO_RULE_MATCHED, outcome.reason());
             assertEquals(List.of("state:owner", "peers", "first", "identity:peer", "state:peer",
                     "identity:peer", "state:peer", "second", "identity:peer", "state:peer"), calls);
             calls.clear();
             nullIdentity[0] = true;
             TransitionAbortedException identityError = assertThrows(TransitionAbortedException.class,
-                    () -> docs.of(DOCS).reevaluate(new Doc("owner", PUBLISHED)));
+                    () -> docs.of(DOCS).reevaluate(OWNER.doc(PUBLISHED)));
             NullPointerException nullIdentityCause =
                     assertInstanceOf(NullPointerException.class, identityError.getCause());
             assertEquals("identity of " + DOCS + " returned null", nullIdentityCause.getMessage());
@@ -208,7 +214,7 @@ class WatchTest {
             nullIdentity[0] = false;
             peer.setStatus(null);
             TransitionAbortedException uninitialized = assertThrows(TransitionAbortedException.class,
-                    () -> docs.of(DOCS).reevaluate(new Doc("owner", PUBLISHED)));
+                    () -> docs.of(DOCS).reevaluate(OWNER.doc(PUBLISHED)));
             assertInstanceOf(UninitializedStateException.class, uninitialized.getCause());
             assertEquals(List.of("state:owner", "peers", "first", "identity:peer", "state:peer"), calls);
         }
@@ -217,9 +223,7 @@ class WatchTest {
     /** A watch from PUBLISHED on {@code peer} alone, whose two rules note themselves in {@code calls} and say no. */
     private static GraphDefinition<Doc, DocStatus, DocTransition> graphWhoseWatchReadsThePeerTwice(
             List<String> calls, Doc peer) {
-        return StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "submit").statePolicy(REVIEW, "publish").statePolicy(PUBLISHED, "archive")
+        return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
@@ -246,10 +250,8 @@ class WatchTest {
     @Test
     void theCommittedViewRejectsANullPeerBeforeAnyIdentityCall() {
         List<String> calls = new ArrayList<>();
-        Doc peer = new Doc("peer", REVIEW);
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "submit").statePolicy(REVIEW, "publish").statePolicy(PUBLISHED, "archive")
+        Doc peer = PEER.doc(REVIEW);
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
@@ -266,7 +268,7 @@ class WatchTest {
                 .state(Doc::status, Doc::setStatus)
                 .identity((Doc doc) -> { calls.add("identity:" + doc.id()); return doc.id(); })).build()) {
             Outcome.Ignored<?, ?, ?> outcome = assertInstanceOf(Outcome.Ignored.class,
-                    docs.of(DOCS).reevaluate(new Doc("owner", PUBLISHED)));
+                    docs.of(DOCS).reevaluate(OWNER.doc(PUBLISHED)));
             assertEquals(IgnoreReason.NO_RULE_MATCHED, outcome.reason());
             assertEquals(List.of(), calls);
         }
@@ -326,15 +328,15 @@ class WatchTest {
 
     @Test
     void oneReactionPerOwnerEvenIfSeveralPeersMove() {
+        Order order = new Order("o1", OrderStatus.PAID);
+        Item i1 = new Item("i1", ItemStatus.PACKING, Optional.of(order));
+        new Item("i2", ItemStatus.PACKING, Optional.of(order));
         packItem.behaviour = (TransitionContext<Item, ItemStatus, ItemTransition> ctx) -> {
-            if (ctx.entity().id().equals("i1")) {
+            if (ctx.entity() == i1) {
                 ctx.cascade(ITEMS, ctx.entity().order().orElseThrow().items().get(1), ItemTransition.PACK);
             }
             return ActionOutcome.ok();
         };
-        Order order = new Order("o1", OrderStatus.PAID);
-        Item i1 = new Item("i1", ItemStatus.PACKING, Optional.of(order));
-        new Item("i2", ItemStatus.PACKING, Optional.of(order));
         Outcome<Item, ItemStatus, ItemTransition> outcome = items.execute(i1, ItemTransition.PACK);
         assertInstanceOf(Outcome.Applied.class, outcome);
         Outcome.Applied<Item, ItemStatus, ItemTransition> applied =
@@ -417,32 +419,35 @@ class WatchTest {
     @Test
     void aWatchFunctionThatStartsATransitionIsRefusedLikeAGuard() {
         List<String> ends = new ArrayList<>();
-        for (String function : List.of("peersOf", "ownerOf", "condition")) {
+        for (WatchFunction function : WatchFunction.values()) {
             for (boolean direct : List.of(false, true)) {
-                if (direct && function.equals("ownerOf")) {
+                if (direct && function == WatchFunction.OWNER_OF) {
                     continue;
                 }
                 ends.add(endOfTheWatchFunctionThatMovesTheBystander(function, direct));
             }
         }
         assertEquals(List.of(
-                "peersOf in a reaction: APPLIED with reactions [Aborted TransitionAbortedException caused by"
+                "PEERS_OF in a reaction: APPLIED with reactions [Aborted TransitionAbortedException caused by"
                         + " ReentrantTransitionException], bystander DRAFT, observer PUBLISHED",
-                "peersOf in a direct reevaluation: TransitionAbortedException caused by ReentrantTransitionException,"
+                "PEERS_OF in a direct reevaluation: TransitionAbortedException caused by ReentrantTransitionException,"
                         + " bystander DRAFT, observer PUBLISHED",
-                "ownerOf in a reaction: APPLIED with reactions [Aborted ReentrantTransitionException],"
+                "OWNER_OF in a reaction: APPLIED with reactions [Aborted ReentrantTransitionException],"
                         + " bystander DRAFT, observer PUBLISHED",
-                "condition in a reaction: APPLIED with reactions [Aborted TransitionAbortedException caused by"
+                "CONDITION in a reaction: APPLIED with reactions [Aborted TransitionAbortedException caused by"
                         + " ReentrantTransitionException], bystander DRAFT, observer PUBLISHED",
-                "condition in a direct reevaluation: TransitionAbortedException caused by ReentrantTransitionException,"
+                "CONDITION in a direct reevaluation: TransitionAbortedException caused by ReentrantTransitionException,"
                         + " bystander DRAFT, observer PUBLISHED"),
                 ends);
     }
 
-    /** Runs the call with the watch function named {@code function} moving a bystander, and says how it ended. */
-    private static String endOfTheWatchFunctionThatMovesTheBystander(String function, boolean direct) {
-        Doc observer = new Doc("observer", PUBLISHED);
-        Doc peer = new Doc("peer", DRAFT);
+    /** The functions of a watch that an application writes. */
+    private enum WatchFunction { PEERS_OF, OWNER_OF, CONDITION }
+
+    /** Runs the call with the watch function {@code function} moving a bystander, and says how it ended. */
+    private static String endOfTheWatchFunctionThatMovesTheBystander(WatchFunction function, boolean direct) {
+        Doc observer = OBSERVER.doc(PUBLISHED);
+        Doc peer = PEER.doc(DRAFT);
         Doc bystander = new Doc("bystander", DRAFT);
         AtomicReference<MachineRegistry> registry = new AtomicReference<>();
         Runnable moveBystander = () -> registry.get().of(DOCS).execute(bystander, SUBMIT);
@@ -454,24 +459,24 @@ class WatchTest {
         }
     }
 
-    /** Docs whose watch function named {@code function} runs {@code action}, the others doing nothing special. */
-    private static MachineRegistry docsWhoseWatchFunctionRuns(String function, Doc observer, Doc peer,
+    /** Docs whose watch function {@code function} runs {@code action}, the others doing nothing special. */
+    private static MachineRegistry docsWhoseWatchFunctionRuns(WatchFunction function, Doc observer, Doc peer,
             Runnable action) {
         return docsWatchingThrough(
                 (Doc owner) -> {
-                    if (function.equals("peersOf")) {
+                    if (function == WatchFunction.PEERS_OF) {
                         action.run();
                     }
                     return List.of(peer);
                 },
                 (Doc moved) -> {
-                    if (function.equals("ownerOf")) {
+                    if (function == WatchFunction.OWNER_OF) {
                         action.run();
                     }
                     return moved == peer ? Optional.of(observer) : Optional.<Doc>empty();
                 },
                 (Doc owner, Collection<? extends Doc> peers, PeerView<Doc, DocStatus, DocTransition> view) -> {
-                    if (function.equals("condition")) {
+                    if (function == WatchFunction.CONDITION) {
                         action.run();
                     }
                     return true;
@@ -500,7 +505,7 @@ class WatchTest {
      */
     @Test
     void aConditionThatReevaluatesItsOwnerIsRefusedRatherThanRecursing() {
-        Doc observer = new Doc("observer", PUBLISHED);
+        Doc observer = OBSERVER.doc(PUBLISHED);
         AtomicReference<MachineRegistry> registry = new AtomicReference<>();
         try (MachineRegistry docs = docsWatchingThrough((Doc owner) -> List.of(), (Doc moved) -> Optional.<Doc>empty(),
                 (Doc owner, Collection<? extends Doc> peers, PeerView<Doc, DocStatus, DocTransition> view) -> {
@@ -542,8 +547,8 @@ class WatchTest {
             NullPointerException refusal = assertInstanceOf(NullPointerException.class, aborted.cause());
             assertEquals("the ownerOf of " + DOCS + ".PUBLISHED returned null", refusal.getMessage());
         }
-        Doc observer = new Doc("observer", PUBLISHED);
-        Doc peer = new Doc("peer", DRAFT);
+        Doc observer = OBSERVER.doc(PUBLISHED);
+        Doc peer = PEER.doc(DRAFT);
         try (MachineRegistry docs = docsWatchingThrough((Doc owner) -> null,
                 (Doc changed) -> changed == peer ? Optional.of(observer) : Optional.<Doc>empty(), condition)) {
             Outcome.Applied<?, ?, ?> applied = assertInstanceOf(Outcome.Applied.class,
@@ -579,20 +584,18 @@ class WatchTest {
 
     @Test
     void reactionChainIsBounded() {
-        GraphDefinition<Doc, DocStatus, DocTransition> pingPong = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED).allowsCycle(REVIEW)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+        GraphDefinition<Doc, DocStatus, DocTransition> pingPong = docStates().allowsCycle(REVIEW)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc d) -> List.of(d), (Doc d) -> Optional.of(d))
-                    .when("always", (Doc d, Collection<? extends Doc> peers,
+                    .when(ALWAYS.value(), (Doc d, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true)
                         .execute(SUBMIT)
                     .endWatch()
                 .watch(REVIEW, DOCS, (Doc d) -> List.of(d), (Doc d) -> Optional.of(d))
-                    .when("always", (Doc d, Collection<? extends Doc> peers,
+                    .when(ALWAYS.value(), (Doc d, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true)
                         .execute(SEND_BACK)
                     .endWatch()
@@ -624,13 +627,13 @@ class WatchTest {
      */
     @Test
     void aNetZeroRoundTripKeepsItsHopsAndNotifiesNoWatch() {
-        Doc observer = new Doc("obs", PUBLISHED);
+        Doc observer = OBSERVER.doc(PUBLISHED);
         Probe<Doc, DocStatus, DocTransition> onSubmit = new Probe<>();
-        try (MachineRegistry docs = docsWatching(observer, "peer", onSubmit)) {
-            Doc peer = new Doc("peer", DRAFT);
-            Doc root = new Doc("root", DRAFT);
+        try (MachineRegistry docs = docsWatching(observer, PEER, onSubmit)) {
+            Doc peer = PEER.doc(DRAFT);
+            Doc root = ROOT.doc(DRAFT);
             onSubmit.behaviour = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                if (ctx.entity().id().equals("root")) {
+                if (ctx.entity() == root) {
                     ctx.cascade(DOCS, peer, SUBMIT);
                     ctx.cascade(DOCS, peer, SEND_BACK);
                 }
@@ -642,7 +645,7 @@ class WatchTest {
                     (Outcome.Applied<Doc, DocStatus, DocTransition>) outcome;
             assertEquals(List.of(), applied.reactions());
             assertEquals(3, applied.records().size());
-            assertEquals(List.of("review:root", "review:peer", "draft:peer"), hooks);
+            assertEquals(List.of("onReview:root", "onReview:peer", "onDraft:peer"), hooks);
             assertEquals(List.of("root:REVIEW", "peer:DRAFT"), writes);
             assertEquals(DRAFT, peer.status());
             assertEquals(PUBLISHED, observer.status());
@@ -661,17 +664,17 @@ class WatchTest {
     /** A self-loop commits like any other edge and, moving nothing either, notifies no watch. */
     @Test
     void anAppliedSelfLoopNotifiesNoWatch() {
-        Doc observer = new Doc("obs", PUBLISHED);
+        Doc observer = OBSERVER.doc(PUBLISHED);
         Probe<Doc, DocStatus, DocTransition> onSubmit = new Probe<>();
-        try (MachineRegistry docs = docsWatching(observer, "peer", onSubmit)) {
-            Doc peer = new Doc("peer", REVIEW);
+        try (MachineRegistry docs = docsWatching(observer, PEER, onSubmit)) {
+            Doc peer = PEER.doc(REVIEW);
             Outcome<Doc, DocStatus, DocTransition> outcome = docs.of(DOCS).execute(peer, RETOUCH);
             assertInstanceOf(Outcome.Applied.class, outcome);
             Outcome.Applied<Doc, DocStatus, DocTransition> applied =
                     (Outcome.Applied<Doc, DocStatus, DocTransition>) outcome;
             assertEquals(List.of(), applied.reactions());
             assertEquals(1, applied.records().size());
-            assertEquals(List.of("retouch:peer"), hooks);
+            assertEquals(List.of("onRetouch:peer"), hooks);
             assertEquals(List.of("peer:REVIEW"), writes);
             assertEquals(REVIEW, peer.status());
             assertEquals(PUBLISHED, observer.status());
@@ -687,15 +690,15 @@ class WatchTest {
     /** Hooks precede watches: one that throws leaves the state written and no watcher notified. */
     @Test
     void aHookThatThrowsCommitsTheStateAndNotifiesNoWatch() {
-        Doc observer = new Doc("obs", PUBLISHED);
+        Doc observer = OBSERVER.doc(PUBLISHED);
         Probe<Doc, DocStatus, DocTransition> onSubmit = new Probe<>();
-        try (MachineRegistry docs = docsWatching(observer, "peer", onSubmit)) {
-            Doc peer = new Doc("peer", DRAFT);
-            failingHook = "review:peer";
+        try (MachineRegistry docs = docsWatching(observer, PEER, onSubmit)) {
+            Doc peer = PEER.doc(DRAFT);
+            failingHook = Optional.of(ON_REVIEW);
             AfterCommitException error = assertThrows(AfterCommitException.class,
                     () -> docs.of(DOCS).execute(peer, SUBMIT));
-            assertEquals(new HookName("onReview"), error.hook());
-            assertEquals(List.of("review:peer"), hooks);
+            assertEquals(ON_REVIEW, error.hook());
+            assertEquals(List.of("onReview:peer"), hooks);
             assertEquals(List.of("peer:REVIEW"), writes);
             assertEquals(REVIEW, peer.status());
             assertEquals(PUBLISHED, observer.status());
@@ -705,10 +708,10 @@ class WatchTest {
     /** A root that commits nothing notifies nothing: no setter, no hook and no watch behind a rejection. */
     @Test
     void aRootThatCommitsNothingNotifiesNoWatch() {
-        Doc observer = new Doc("obs", PUBLISHED);
+        Doc observer = OBSERVER.doc(PUBLISHED);
         Probe<Doc, DocStatus, DocTransition> onSubmit = new Probe<>();
-        try (MachineRegistry docs = docsWatching(observer, "peer", onSubmit)) {
-            Doc peer = new Doc("peer", DRAFT);
+        try (MachineRegistry docs = docsWatching(observer, PEER, onSubmit)) {
+            Doc peer = PEER.doc(DRAFT);
             assertInstanceOf(Outcome.Rejected.class, docs.of(DOCS).execute(peer, ARCHIVE));
             assertEquals(List.of(), writes);
             assertEquals(List.of(), hooks);
@@ -744,7 +747,7 @@ class WatchTest {
             return ActionOutcome.ok();
         };
         Order automatic = new Order("automatic", OrderStatus.PAID);
-        Item child = new Item("child", ItemStatus.PACKING, Optional.of(automatic));
+        Item child = new Item(CHILD.id(), ItemStatus.PACKING, Optional.of(automatic));
         packItem.behaviour = (TransitionContext<Item, ItemStatus, ItemTransition> ctx) -> {
             assertSame(input, ctx.input().orElseThrow());
             return ActionOutcome.ok();

@@ -4,6 +4,8 @@ import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
 import static io.github.graphmaquina.fixtures.Billing.RISKS;
 import static io.github.graphmaquina.fixtures.RecordTexts.described;
+import static io.github.graphmaquina.runtime.GivenReasons.CARD_DECLINED;
+import static io.github.graphmaquina.runtime.SubmachineAsyncDescendantTest.WAIT_FOR_THE_CHILD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -255,7 +257,7 @@ class SubmachineExitTest {
         Payment deposit = new Payment("d1", PaymentStatus.HELD);
         Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
         billing.paymentActions.behaviour = (TransitionContext<Payment, PaymentStatus, PaymentTransition> ctx) ->
-                ActionOutcome.failed("the card was declined");
+                ActionOutcome.failed(CARD_DECLINED);
         try (MachineRegistry registry = billing.registry()) {
             Outcome<Payment, PaymentStatus, PaymentTransition> outcome =
                     registry.of(PAYMENTS).execute(deposit, PaymentTransition.CAPTURE);
@@ -716,12 +718,13 @@ class SubmachineExitTest {
 
     /** One entity with three independently governed states. */
     static final class Nested {
+        private final String id = "one";
         private ParentState parent = ParentState.OPEN;
         private ChildState child = ChildState.WAIT;
         private LeafState leaf = LeafState.DONE;
 
         @Override
-        public String toString() { return "Nested#one"; }
+        public String toString() { return "Nested#" + id; }
     }
 
     /** Recursive starts complete the terminal leaf first, then both containing machines in one commit. */
@@ -743,7 +746,7 @@ class SubmachineExitTest {
         GraphDefinition<Nested, ParentState, ParentId> parentGraph = StateGraph.define(parents)
                 .initial(ParentState.OPEN).terminal(ParentState.DONE)
                 .statePolicy(ParentState.OPEN, "enter the child")
-                .statePolicy(ParentState.BOUND, "wait for the child")
+                .statePolicy(ParentState.BOUND, WAIT_FOR_THE_CHILD)
                 .transition(ParentId.ENTER, ParentState.OPEN, ParentState.BOUND).endTransition()
                 .transition(ParentId.FINISH, ParentState.BOUND, ParentState.DONE).endTransition()
                 .submachine(ParentState.BOUND, childGraph).exit(ChildState.DONE, ParentId.FINISH)
@@ -751,11 +754,11 @@ class SubmachineExitTest {
         Nested entity = new Nested();
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(parentGraph).state((Nested value) -> value.parent,
-                        (Nested value, ParentState state) -> value.parent = state).identity((Nested value) -> "one"))
+                        (Nested value, ParentState state) -> value.parent = state).identity((Nested value) -> value.id))
                 .add(StateMachines.from(childGraph).state((Nested value) -> value.child,
-                        (Nested value, ChildState state) -> value.child = state).identity((Nested value) -> "one"))
+                        (Nested value, ChildState state) -> value.child = state).identity((Nested value) -> value.id))
                 .add(StateMachines.from(leafGraph).state((Nested value) -> value.leaf,
-                        (Nested value, LeafState state) -> value.leaf = state).identity((Nested value) -> "one"))
+                        (Nested value, LeafState state) -> value.leaf = state).identity((Nested value) -> value.id))
                 .build()) {
             Outcome<Nested, ParentState, ParentId> outcome = registry.of(parents).execute(entity, ParentId.ENTER);
             assertEquals(ParentState.DONE, entity.parent);
