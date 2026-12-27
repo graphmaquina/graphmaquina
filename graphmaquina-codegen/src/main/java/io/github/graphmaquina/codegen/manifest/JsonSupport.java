@@ -345,12 +345,12 @@ final class JsonSupport {
             return Path.of(spelling);
         } catch (InvalidPathException unspellable) {
             throw new CodegenException(DiagnosticCode.SG602,
-                    "processor inventory '" + spelling + "' is not a path in " + file);
+                    "processor inventory '" + spelling + "' " + InventoryProblem.NO_PATH + " in " + file);
         }
     }
 
-    /** The refusal of {@code claimed}, an inventory path that {@code file} holds, as {@code problem} says. */
-    private static CodegenException refusal(RelativePath claimed, String problem, Path file) {
+    /** The refusal of {@code claimed}, an inventory path that {@code file} holds, for {@code problem}. */
+    private static CodegenException refusal(RelativePath claimed, InventoryProblem problem, Path file) {
         return new CodegenException(DiagnosticCode.SG602,
                 "inventory path '" + claimed + "' " + problem + " in " + file);
     }
@@ -366,18 +366,18 @@ final class JsonSupport {
         try {
             candidate = claimed.toPath();
         } catch (InvalidPathException unspellable) {
-            throw refusal(claimed, "is not a path", file);
+            throw refusal(claimed, InventoryProblem.NO_PATH, file);
         }
         if (candidate.isAbsolute() || candidate.getRoot() != null) {
-            throw refusal(claimed, "must be relative", file);
+            throw refusal(claimed, InventoryProblem.NOT_RELATIVE, file);
         }
         for (Path segment : candidate) {
             if (segment.equals(PARENT)) {
-                throw refusal(claimed, "escapes its root", file);
+                throw refusal(claimed, InventoryProblem.ESCAPES_ROOT, file);
             }
         }
         if (candidate.normalize().toString().isEmpty()) {
-            throw refusal(claimed, "names no file", file);
+            throw refusal(claimed, InventoryProblem.NO_FILE, file);
         }
     }
 
@@ -387,7 +387,7 @@ final class JsonSupport {
      */
     static void requireJavaSource(RelativePath claimed, Path file) {
         if (!claimed.isA(FileKind.JAVA_SOURCE)) {
-            throw refusal(claimed, "names no Java source", file);
+            throw refusal(claimed, InventoryProblem.NO_JAVA_SOURCE, file);
         }
     }
 

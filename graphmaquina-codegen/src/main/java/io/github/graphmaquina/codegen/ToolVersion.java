@@ -8,6 +8,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Properties;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 
 /**
  * The version of a generator. {@link #current()} is the one of this generator, as the build stamped it into
@@ -35,7 +36,7 @@ public record ToolVersion(@NonNull String value) {
         Properties properties = new Properties();
         try (InputStream resource = ToolVersion.class.getResourceAsStream(RESOURCE.fileName().value())) {
             if (resource == null) {
-                throw incomplete("is missing");
+                throw incomplete(Flaw.MISSING);
             }
             properties.load(resource);
         } catch (IOException failure) {
@@ -43,7 +44,7 @@ public record ToolVersion(@NonNull String value) {
         }
         String version = properties.getProperty("version");
         if (version == null || version.isBlank()) {
-            throw incomplete("declares no version");
+            throw incomplete(Flaw.UNVERSIONED);
         }
         if (version.contains("${")) {
             throw new IllegalStateException(describeResource()
@@ -53,9 +54,22 @@ public record ToolVersion(@NonNull String value) {
         return new ToolVersion(version);
     }
 
-    /** The refusal of a tool jar whose build stamp is not whole, as {@code problem} says. */
-    private static IllegalStateException incomplete(String problem) {
-        return new IllegalStateException(describeResource() + " " + problem + "; this tool jar is incomplete");
+    /** What is wrong with the build stamp of an incomplete tool jar, printed as the refusal of that jar words it. */
+    @RequiredArgsConstructor
+    private enum Flaw {
+        MISSING("is missing"),
+        UNVERSIONED("declares no version");
+
+        private final String description;
+
+        @Override
+        public String toString() {
+            return description;
+        }
+    }
+
+    private static IllegalStateException incomplete(Flaw flaw) {
+        return new IllegalStateException(describeResource() + " " + flaw + "; this tool jar is incomplete");
     }
 
     private static String describeResource() {
