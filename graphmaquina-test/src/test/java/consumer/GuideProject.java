@@ -34,10 +34,12 @@ record GuideProject(Path directory) {
     }
 
     /** Starts the build of {@code tasks} offline, with the JDK of the tests; its output goes to {@link #transcript}. */
-    Process start(String... tasks) throws IOException {
+    Process start(GradleTask... tasks) throws IOException {
         List<String> command = new ArrayList<>(List.of(PublishedProperty.GRADLE_EXECUTABLE.value(), "--no-daemon",
                 "--offline", "--console=plain", "--max-workers=2"));
-        command.addAll(List.of(tasks));
+        for (GradleTask task : tasks) {
+            command.add(task.toString());
+        }
         ProcessBuilder builder = new ProcessBuilder(command)
                 .directory(directory.toFile()).redirectErrorStream(true).redirectOutput(transcript().toFile());
         ChildProcesses.useTheJdkOfTheTests(builder);

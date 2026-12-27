@@ -39,7 +39,7 @@ class ReadmeQuickstartTest {
                         "Create `src/test/java/com/example/tickets/TicketsTest.java`:", Language.JAVA));
 
         Path transcript = project.transcript();
-        Process process = project.start("test", "run");
+        Process process = project.start(GradleTask.TEST, GradleTask.RUN);
         try {
             assertTrue(process.waitFor(3, TimeUnit.MINUTES),
                     () -> "README consumer timed out; transcript: " + transcript);

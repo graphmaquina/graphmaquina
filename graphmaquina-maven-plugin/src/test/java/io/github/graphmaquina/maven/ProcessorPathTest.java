@@ -178,7 +178,7 @@ class ProcessorPathTest {
     /** The manifest of a multi-release jar. */
     private static Manifest multiRelease() {
         Manifest manifest = new Manifest();
-        manifest.getMainAttributes().put(Attributes.Name.MULTI_RELEASE, "true");
+        ProcessorJars.markMultiRelease(manifest);
         return manifest;
     }
 

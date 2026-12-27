@@ -1047,7 +1047,7 @@ class MigrationGuideFragmentsTest {
     /** Runs the project's {@code test} task and keeps its exit value; the transcript is kept in the project. */
     private static void runGradle() throws IOException, InterruptedException {
         transcript = guideProject().transcript();
-        Process process = guideProject().start("test");
+        Process process = guideProject().start(GradleTask.TEST);
         Optional<Throwable> originalFailure = Optional.empty();
         try {
             if (!process.waitFor(5, TimeUnit.MINUTES)) {

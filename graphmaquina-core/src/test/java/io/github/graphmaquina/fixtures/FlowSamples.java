@@ -17,7 +17,17 @@ public final class FlowSamples {
     public static final String NOTE_TEXT = "n-1";
     /** The line that a step adds to the list it keeps in the flow. */
     public static final String RESERVED = "reserved";
+    /** The key of a value that cannot be printed. */
+    public static final FlowKey<Odd> ODD = FlowKey.visible("odd", Odd.class);
     public static final String NULL_KEY = "key is marked non-null but is null";
 
     private FlowSamples() { }
+
+    /** A value, or an entity, whose {@code toString()} throws. */
+    public static final class Odd {
+        @Override
+        public String toString() {
+            throw new IllegalStateException(SharedTexts.UNPRINTABLE);
+        }
+    }
 }

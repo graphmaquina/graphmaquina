@@ -1,6 +1,8 @@
 package io.github.graphmaquina.maven;
 
 import java.nio.file.Path;
+import java.util.jar.Attributes;
+import java.util.jar.Manifest;
 
 /**
  * The names that the tests of the processor path give to jars and to the entries of one, and the version every manifest
@@ -21,6 +23,11 @@ final class ProcessorJars {
     static final String MANIFEST_VERSION = "1.0";
 
     private ProcessorJars() { }
+
+    /** Makes {@code manifest} the manifest of a multi-release jar. */
+    static void markMultiRelease(Manifest manifest) {
+        manifest.getMainAttributes().put(Attributes.Name.MULTI_RELEASE, "true");
+    }
 
     /** The entry a multi-release jar holds {@code file} under for {@code release} and later. */
     static ResourceName versioned(int release, ResourceName file) {

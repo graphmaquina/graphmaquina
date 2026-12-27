@@ -616,7 +616,7 @@ class MavenProcessorPathTest {
     private static Manifest multiReleaseManifest(JarFile source) throws IOException {
         Manifest manifest = source.getManifest() == null ? new Manifest() : new Manifest(source.getManifest());
         manifest.getMainAttributes().putIfAbsent(Attributes.Name.MANIFEST_VERSION, ProcessorJars.MANIFEST_VERSION);
-        manifest.getMainAttributes().put(Attributes.Name.MULTI_RELEASE, "true");
+        ProcessorJars.markMultiRelease(manifest);
         return manifest;
     }
 

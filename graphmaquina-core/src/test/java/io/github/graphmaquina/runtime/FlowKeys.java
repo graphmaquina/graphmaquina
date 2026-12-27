@@ -1,6 +1,5 @@
 package io.github.graphmaquina.runtime;
 
-import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
 
 import io.github.graphmaquina.api.FlowKey;
 import io.github.graphmaquina.fixtures.FlowSamples;
@@ -24,18 +23,9 @@ final class FlowKeys {
     @SuppressWarnings("rawtypes")
     static final FlowKey<List> LINES = FlowKey.of("lines", List.class);
 
-    static final FlowKey<Odd> ODD = FlowKey.visible("odd", Odd.class);
     static final FlowKey<Counted> COUNTED = FlowKey.visible("counted", Counted.class);
 
     private FlowKeys() { }
-
-    /** A value whose {@code toString()} throws. */
-    static final class Odd {
-        @Override
-        public String toString() {
-            throw new IllegalStateException(UNPRINTABLE);
-        }
-    }
 
     /** A value that counts how many times it was printed. */
     static final class Counted {

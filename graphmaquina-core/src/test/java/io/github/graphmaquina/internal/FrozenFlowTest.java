@@ -8,11 +8,11 @@ import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
 import static io.github.graphmaquina.fixtures.FlowSamples.BATCH_ID;
 import static io.github.graphmaquina.fixtures.FlowSamples.COUNT;
 import static io.github.graphmaquina.fixtures.FlowSamples.NULL_KEY;
+import static io.github.graphmaquina.fixtures.FlowSamples.ODD;
 import static io.github.graphmaquina.fixtures.FlowSamples.RESERVED;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_ENTITY;
 import static io.github.graphmaquina.fixtures.SharedTexts.REVIEWER_UNAVAILABLE;
-import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -27,6 +27,7 @@ import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.api.TransitionRecord;
 import io.github.graphmaquina.fixtures.Doc;
+import io.github.graphmaquina.fixtures.FlowSamples.Odd;
 import io.github.graphmaquina.fixtures.Item;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -48,14 +49,6 @@ class FrozenFlowTest {
 
     @SuppressWarnings("rawtypes")
     private static final FlowKey<List> LINES = FlowKey.visible("lines", List.class);
-
-    /** A value, or an entity, whose {@code toString()} throws. */
-    private static final class Odd {
-        @Override
-        public String toString() {
-            throw new IllegalStateException(UNPRINTABLE);
-        }
-    }
 
     private static final IllegalStateException FAILURE = new IllegalStateException(REVIEWER_UNAVAILABLE);
 
@@ -198,8 +191,7 @@ class FrozenFlowTest {
     /** toString() names the keys as name:Type and never prints a value or the entity, which may not print at all. */
     @Test
     void toStringNamesTheKeysAndNeverAValueOrTheEntity() {
-        FlowKey<Odd> odd = FlowKey.visible("odd", Odd.class);
-        FrozenFlow flow = new FrozenFlow(Optional.of(new Odd()), values(BATCH, BATCH_ID, odd, new Odd()));
+        FrozenFlow flow = new FrozenFlow(Optional.of(new Odd()), values(BATCH, BATCH_ID, ODD, new Odd()));
         assertEquals("FrozenFlow[keys=[batch:String, odd:Odd]]", flow.toString());
         assertEquals("FrozenFlow[keys=[]]", FlowView.empty().toString());
         assertEquals("FrozenFlow[keys=[batch:String]]",
