@@ -7,6 +7,8 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import java.util.ArrayList;
@@ -60,6 +62,9 @@ public final class Billing {
             MachineKey.of(Payment.class, PaymentStatus.class, PaymentTransition.class);
     public static final MachineKey<Payment, RiskStatus, RiskTransition> RISKS =
             MachineKey.of(Payment.class, RiskStatus.class, RiskTransition.class);
+
+    private static final HookName AUDIT = new HookName("Audit");
+    private static final ActionName CANCEL = new ActionName("CancelBooking");
 
     /** A booking: its status, its deposit and balance payments, and the payment it awaits, if any. */
     public static final class Booking {
@@ -213,9 +218,9 @@ public final class Billing {
                 .initial(RiskStatus.SCORING).terminal(RiskStatus.CLEARED).terminal(RiskStatus.FLAGGED)
                 .statePolicy(RiskStatus.SCORING, "a risk score clears or flags the payment")
                 .transition(RiskTransition.CLEAR, RiskStatus.SCORING, RiskStatus.CLEARED)
-                    .afterCommitWith("Audit", audit).endTransition()
+                    .afterCommitWith(AUDIT.value(), audit).endTransition()
                 .transition(RiskTransition.FLAG, RiskStatus.SCORING, RiskStatus.FLAGGED)
-                    .afterCommitWith("Audit", audit).endTransition()
+                    .afterCommitWith(AUDIT.value(), audit).endTransition()
                 .build();
     }
 
@@ -228,20 +233,20 @@ public final class Billing {
                 .statePolicy(PaymentStatus.AUTHORIZING, "an authorization is held, captured, declined or voided")
                 .statePolicy(PaymentStatus.HELD, "a hold is captured, declined or voided")
                 .transition(PaymentTransition.HOLD, PaymentStatus.AUTHORIZING, PaymentStatus.HELD)
-                    .afterCommitWith("Audit", audit).endTransition()
+                    .afterCommitWith(AUDIT.value(), audit).endTransition()
                 .transition(PaymentTransition.CAPTURE, PaymentStatus.AUTHORIZING, PaymentStatus.CAPTURED)
-                    .action("Capture", paymentActions).afterCommitWith("Audit", audit).endTransition()
+                    .action("Capture", paymentActions).afterCommitWith(AUDIT.value(), audit).endTransition()
                 .transition(PaymentTransition.CAPTURE, PaymentStatus.HELD, PaymentStatus.CAPTURED)
                     .action("Capture", paymentActions).onFailure(PaymentTransition.DECLINE)
-                    .afterCommitWith("Audit", audit).endTransition()
+                    .afterCommitWith(AUDIT.value(), audit).endTransition()
                 .transition(PaymentTransition.DECLINE, PaymentStatus.AUTHORIZING, PaymentStatus.DECLINED)
-                    .afterCommitWith("Audit", audit).endTransition()
+                    .afterCommitWith(AUDIT.value(), audit).endTransition()
                 .transition(PaymentTransition.DECLINE, PaymentStatus.HELD, PaymentStatus.DECLINED)
-                    .afterCommitWith("Audit", audit).endTransition()
+                    .afterCommitWith(AUDIT.value(), audit).endTransition()
                 .transition(PaymentTransition.VOID, PaymentStatus.AUTHORIZING, PaymentStatus.VOIDED)
-                    .afterCommitWith("Audit", audit).endTransition()
+                    .afterCommitWith(AUDIT.value(), audit).endTransition()
                 .transition(PaymentTransition.VOID, PaymentStatus.HELD, PaymentStatus.VOIDED)
-                    .afterCommitWith("Audit", audit).endTransition();
+                    .afterCommitWith(AUDIT.value(), audit).endTransition();
         if (riskCheck) {
             graph.submachine(PaymentStatus.AUTHORIZING, risks)
                     .exit(RiskStatus.CLEARED, PaymentTransition.HOLD)
@@ -266,27 +271,27 @@ public final class Billing {
                 .statePolicy(BookingStatus.DEPOSIT, "a deposit is paid, restarted or cancelled")
                 .statePolicy(BookingStatus.BALANCE, "a balance is paid or cancelled")
                 .transition(BookingTransition.BOOK, BookingStatus.REQUESTED, BookingStatus.DEPOSIT)
-                    .action("TakeDeposit", bookingActions).afterCommitWith("Audit", audit).endTransition()
+                    .action("TakeDeposit", bookingActions).afterCommitWith(AUDIT.value(), audit).endTransition()
                 .transition(BookingTransition.PAY_IN_FULL, BookingStatus.REQUESTED, BookingStatus.BALANCE)
                     .action("ChargeInFull", bookingActions).onFailure(BookingTransition.BOOK)
-                    .afterCommitWith("Audit", audit).endTransition()
+                    .afterCommitWith(AUDIT.value(), audit).endTransition()
                 .transition(BookingTransition.CANCEL, BookingStatus.REQUESTED, BookingStatus.CANCELLED)
-                    .action("CancelBooking", bookingActions).afterCommitWith("Audit", audit).endTransition()
+                    .action(CANCEL.value(), bookingActions).afterCommitWith(AUDIT.value(), audit).endTransition()
                 .transition(BookingTransition.RESTART, BookingStatus.DEPOSIT, BookingStatus.DEPOSIT)
-                    .afterCommitWith("Audit", audit).endTransition()
+                    .afterCommitWith(AUDIT.value(), audit).endTransition()
                 .transition(BookingTransition.DEPOSIT_PAID, BookingStatus.DEPOSIT, BookingStatus.BALANCE)
                     .guard("Settled", settled).action("Settle", bookingActions).onFailure(BookingTransition.CANCEL)
-                    .afterCommitWith("Audit", audit).endTransition()
+                    .afterCommitWith(AUDIT.value(), audit).endTransition()
                 .transition(BookingTransition.PAYMENT_FAILED, BookingStatus.DEPOSIT, BookingStatus.CANCELLED)
-                    .afterCommitWith("Audit", audit).endTransition()
+                    .afterCommitWith(AUDIT.value(), audit).endTransition()
                 .transition(BookingTransition.CANCEL, BookingStatus.DEPOSIT, BookingStatus.CANCELLED)
-                    .action("CancelBooking", bookingActions).afterCommitWith("Audit", audit).endTransition()
+                    .action(CANCEL.value(), bookingActions).afterCommitWith(AUDIT.value(), audit).endTransition()
                 .transition(BookingTransition.BALANCE_PAID, BookingStatus.BALANCE, BookingStatus.CONFIRMED)
-                    .action("Confirm", bookingActions).afterCommitWith("Audit", audit).endTransition()
+                    .action("Confirm", bookingActions).afterCommitWith(AUDIT.value(), audit).endTransition()
                 .transition(BookingTransition.PAYMENT_FAILED, BookingStatus.BALANCE, BookingStatus.CANCELLED)
-                    .afterCommitWith("Audit", audit).endTransition()
+                    .afterCommitWith(AUDIT.value(), audit).endTransition()
                 .transition(BookingTransition.CANCEL, BookingStatus.BALANCE, BookingStatus.CANCELLED)
-                    .action("CancelBooking", bookingActions).afterCommitWith("Audit", audit).endTransition()
+                    .action(CANCEL.value(), bookingActions).afterCommitWith(AUDIT.value(), audit).endTransition()
                 .watch(BookingStatus.REQUESTED, PAYMENTS, Booking::awaited, Payment::awaitedBy)
                     .when(anyIn(PaymentStatus.AUTHORIZING)).execute(BookingTransition.BOOK)
                     .endWatch()
