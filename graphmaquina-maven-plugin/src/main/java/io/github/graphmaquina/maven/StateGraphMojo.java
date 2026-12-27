@@ -233,19 +233,19 @@ public abstract class StateGraphMojo extends AbstractMojo {
      */
     protected final void prepare(Request request) throws MojoExecutionException {
         Path sourcesOutput = request.sourcesOutput();
+        String carrier = "compilation carrier of " + request.compilationId() + " under " + sourcesOutput;
         try {
             FileTime newest = CarrierTimestamp.newestOutput(request.classesOutput());
             run(GeneratorContract.Operation.PREPARE_COMPILE, request);
             if (CarrierTimestamp.refresh(sourcesOutput, newest).isEmpty()) {
-                throw new MojoExecutionException("there is no compilation carrier of " + request.compilationId()
-                    + " under " + sourcesOutput + ", although every generation emits one there: javac would compile"
-                    + " this compilation without it, and the completion, which needs the class of the carrier, would"
+                throw new MojoExecutionException("there is no " + carrier
+                    + ", although every generation emits one there: javac would compile this compilation without it,"
+                    + " and the completion, which needs the class of the carrier, would"
                     + " fail. Run the generation of this compilation again.");
             }
         } catch (IOException failure) {
-            throw new MojoExecutionException("cannot date the compilation carrier of "
-                + request.compilationId() + " under " + sourcesOutput + " past the outputs of the previous"
-                + " compilation", failure);
+            throw new MojoExecutionException("cannot date the " + carrier
+                + " past the outputs of the previous compilation", failure);
         }
     }
 
