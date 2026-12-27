@@ -38,9 +38,15 @@ class SourcePatternsReferenceTest {
     /** The file separators of the platforms the scanner of the compiler runs on. */
     private static final char[] SEPARATORS = {'/', '\\'};
 
+    /** A directory the patterns and the paths compared both name. */
+    private static final String DRAFTS = "drafts";
+
+    /** A name with a space in it. */
+    private static final String SPACED = "a b";
+
     /** The names generated patterns are made of, wildcards, default excludes and an empty name among them. */
-    private static final List<String> PATTERN_NAMES = List.of("fx", "drafts", "deeper", "io", "*", "?", "**",
-            "*.java", "Draft?.java", "D*t.java", "*a*", "a b", "*~", ".#*", "._*", ".git", "CVS", "?.java", "??.java",
+    private static final List<String> PATTERN_NAMES = List.of("fx", DRAFTS, "deeper", "io", "*", "?", "**",
+            "*.java", "Draft?.java", "D*t.java", "*a*", SPACED, "*~", ".#*", "._*", ".git", "CVS", "?.java", "??.java",
             "a?b.java", "x\\y", "");
 
     /** What separates two names of a generated pattern: a separator of either kind, alone or doubled. */
@@ -57,8 +63,8 @@ class SourcePatternsReferenceTest {
      * group, and pieces that compile only after others or never, such as a {@code ?} or a backslash at the start or
      * end, or an unclosed group.
      */
-    private static final List<String> REGEX_PIECES = List.of("fx", "drafts", ".*", "[^/]*", "\\.java", "/", "\\\\",
-            "\\/", "Draft", "(fx|other)", "a b", "[^\\\\]*", ".", "?", "\\", "(", "Root\\.java", "[a-z]+");
+    private static final List<String> REGEX_PIECES = List.of("fx", DRAFTS, ".*", "[^/]*", "\\.java", "/", "\\\\",
+            "\\/", "Draft", "(fx|other)", SPACED, "[^\\\\]*", ".", "?", "\\", "(", "Root\\.java", "[a-z]+");
 
     /**
      * Patterns written out rather than generated: empty, blank and lone separators, spellings too short to be read
@@ -80,8 +86,8 @@ class SourcePatternsReferenceTest {
             "**/deeper", "**/*.java");
 
     /** The names generated paths are made of: an empty name, and names a default exclude or a wildcard meets. */
-    private static final List<String> PATH_NAMES = List.of("fx", "drafts", "deeper", "other", "io", "github",
-            "Root.java", "Orders.java", "Draft.java", "Draft1.java", "Dt.java", "a b", "a\\b", "x\\y", "._Junk.java",
+    private static final List<String> PATH_NAMES = List.of("fx", DRAFTS, "deeper", "other", "io", "github",
+            "Root.java", "Orders.java", "Draft.java", "Draft1.java", "Dt.java", SPACED, "a\\b", "x\\y", "._Junk.java",
             ".git", "CVS", "old~", "-darcs-backup1.java", "#x#", ".#lock.java", "😀.java", "a\nb.java",
             "%x%", ".gitignore", "a.java", "ab.java", "a b.java", "");
 
@@ -114,7 +120,7 @@ class SourcePatternsReferenceTest {
         for (char separator : SEPARATORS) {
             for (String pattern : PATTERNS) {
                 for (String path : PATHS) {
-                    compare("separator " + separator + ", pattern " + pattern + ", path " + path,
+                    compare(under(separator) + "pattern " + pattern + ", path " + path,
                             () -> ReferenceSourcePatterns.matches(pattern, path, separator),
                             () -> SourcePatterns.matches(new SourcePattern(pattern), new SourcePath(path),
                                     separator));
@@ -155,7 +161,7 @@ class SourcePatternsReferenceTest {
         }
         for (char separator : SEPARATORS) {
             for (Selection selection : selections(SEED + 3, 150)) {
-                String input = "separator " + separator + ", " + selection;
+                String input = under(separator) + selection;
                 compare(input + ", select", () -> selection.reference(separator).select(root),
                         () -> selection.production(separator).select(root));
                 compare(input + ", select absent", () -> selection.reference(separator).select(root.resolve("no")),
@@ -167,9 +173,14 @@ class SourcePatternsReferenceTest {
         assertTrue(seen.size() > 10, "the selections differ among themselves: " + seen);
     }
 
+    /** How the input of a comparison made for {@code separator} starts. */
+    private static String under(char separator) {
+        return "separator " + separator + ", ";
+    }
+
     /** Compares what one selection answers for every path, and whether it narrows the sources. */
     private void compareSelection(Selection selection, char separator) {
-        String patterns = "separator " + separator + ", " + selection;
+        String patterns = under(separator) + selection;
         compare(patterns + ", narrow", () -> selection.reference(separator).narrow(),
                 () -> selection.production(separator).narrow());
         for (String path : PATHS) {

@@ -45,10 +45,11 @@ class JdkTest {
     void aLauncherWithoutItsExtensionIsTheExeBesideItOnWindows(@TempDir Path directory) throws IOException {
         Path exe = Files.createDirectories(directory.resolve("jdk/bin")).resolve("java.exe");
         Files.writeString(exe, "", StandardCharsets.UTF_8);
-        Executable configured = new Executable(directory.resolve("jdk/bin/java").toString());
+        Path unextended = directory.resolve("jdk/bin/java");
+        Executable configured = new Executable(unextended.toString());
 
         assertEquals(exe.toRealPath(), Jdk.launcher(configured, directory, true));
-        assertEquals(directory.resolve("jdk/bin/java").toAbsolutePath(), Jdk.launcher(configured, directory, false));
+        assertEquals(unextended.toAbsolutePath(), Jdk.launcher(configured, directory, false));
         assertEquals(directory.resolve("jdk/bin/java.cmd").toAbsolutePath(),
                 Jdk.launcher(new Executable(directory.resolve("jdk/bin/java.cmd").toString()), directory, true));
     }

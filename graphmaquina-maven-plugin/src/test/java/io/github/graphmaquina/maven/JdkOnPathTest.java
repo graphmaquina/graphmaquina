@@ -25,53 +25,65 @@ class JdkOnPathTest {
     /** A tool that prints the path it was started by, with the commands of its shell alone. */
     private static final String SCRIPT = "#!/bin/sh\necho \"$0\"\n";
 
+    /** The bare name every search here is for. */
+    private static final Executable TOOL = new Executable("tool");
+
+    /** The tool in the directory the process starts in. */
+    private static final Path PROJECT_TOOL = Path.of("project", TOOL.value());
+
+    /** A directory the {@code PATH} names, beside the one the process starts in. */
+    private static final Path OTHER = Path.of("two");
+
+    /** The tool in {@link #OTHER}. */
+    private static final Path OTHER_TOOL = OTHER.resolve(TOOL.value());
+
     @TempDir
     Path directory;
 
     @Test
     void aFileThatIsNotExecutableIsNotTheLauncher() throws Exception {
-        file("one/tool", "notes\n", false);
-        file("two/tool", SCRIPT, true);
-        assertSameLauncher(directory.resolve("one") + ":" + directory.resolve("two"));
+        file(Path.of("one/tool"), "notes\n", false);
+        file(OTHER_TOOL, SCRIPT, true);
+        assertSameLauncher(directory.resolve("one") + ":" + directory.resolve(OTHER));
     }
 
     @Test
     void anExeIsNotTheLauncherOfABareNameOutsideWindows() throws Exception {
-        file("one/tool.exe", SCRIPT, true);
-        file("two/tool", SCRIPT, true);
-        assertSameLauncher(directory.resolve("one") + ":" + directory.resolve("two"));
+        file(Path.of("one/tool.exe"), SCRIPT, true);
+        file(OTHER_TOOL, SCRIPT, true);
+        assertSameLauncher(directory.resolve("one") + ":" + directory.resolve(OTHER));
     }
 
     @Test
     void anEmptyEntryIsTheDirectoryTheProcessStartsIn() throws Exception {
-        file("project/tool", SCRIPT, true);
-        file("two/tool", SCRIPT, true);
-        assertSameLauncher(":" + directory.resolve("two"));
+        file(PROJECT_TOOL, SCRIPT, true);
+        file(OTHER_TOOL, SCRIPT, true);
+        assertSameLauncher(":" + directory.resolve(OTHER));
     }
 
     @Test
     void anEmptyEntryAtTheEndIsTheDirectoryTheProcessStartsInToo() throws Exception {
-        file("project/tool", SCRIPT, true);
-        assertSameLauncher(directory.resolve("two") + ":/bin:");
+        file(PROJECT_TOOL, SCRIPT, true);
+        assertSameLauncher(directory.resolve(OTHER) + ":/bin:");
     }
 
     @Test
     void aRelativeEntryIsFoundFromTheDirectoryTheProcessStartsIn() throws Exception {
-        file("project/tools/tool", SCRIPT, true);
+        file(Path.of("project/tools/tool"), SCRIPT, true);
         assertSameLauncher("tools");
     }
 
     /** On Windows an empty entry is no directory: the search goes on. No process can be started to compare with here. */
     @Test
     void anEmptyEntryIsSkippedOnWindows() throws Exception {
-        file("project/tool", SCRIPT, true);
-        file("two/tool.exe", "", false);
+        file(PROJECT_TOOL, SCRIPT, true);
+        file(Path.of("two/tool.exe"), "", false);
         assertEquals(directory.resolve("two/tool.exe").toRealPath().toString(),
-                run(":" + directory.resolve("two"), "windows"));
+                run(":" + directory.resolve(OTHER), Platform.WINDOWS));
     }
 
     private void assertSameLauncher(String path) throws IOException, InterruptedException {
-        String output = run(path, "here");
+        String output = run(path, Platform.HERE);
         String[] lines = output.split("\n");
         assertTrue(lines.length == 2, output);
         assertEquals(project().resolve(lines[1]).toRealPath().toString(), lines[0],
@@ -82,19 +94,19 @@ class JdkOnPathTest {
         return Files.createDirectories(directory.resolve("project")).toRealPath();
     }
 
-    /** What {@link #main} prints for {@code system} in a JVM whose {@code PATH} is {@code path}. */
-    private String run(String path, String system) throws IOException, InterruptedException {
-        ProcessBuilder java = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+    /** What {@link #main} prints for {@code platform} in a JVM whose {@code PATH} is {@code path}. */
+    private String run(String path, Platform platform) throws IOException, InterruptedException {
+        ProcessBuilder java = new ProcessBuilder(JavaHome.running().java().toString(),
                 "-cp", System.getProperty("java.class.path"), JdkOnPathTest.class.getName(), project().toString(),
-                system);
-        java.environment().put("PATH", path);
+                platform.name());
+        java.environment().put(EnvironmentVariable.PATH.name(), path);
         Process process = java.redirectErrorStream(true).start();
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         process.waitFor();
         return output.strip();
     }
 
-    private void file(String name, String content, boolean executable) throws IOException {
+    private void file(Path name, String content, boolean executable) throws IOException {
         Path file = directory.resolve(name);
         Files.createDirectories(file.getParent());
         Files.writeString(file, content);
@@ -103,12 +115,22 @@ class JdkOnPathTest {
 
     public static void main(String[] arguments) throws IOException {
         Path project = Path.of(arguments[0]);
-        if (arguments[1].equals("windows")) {
-            System.out.println(Jdk.launcher(new Executable("tool"), project, true));
+        if (Platform.valueOf(arguments[1]) == Platform.WINDOWS) {
+            System.out.println(Jdk.launcher(TOOL, project, true));
             return;
         }
-        System.out.println(Jdk.launcher(new Executable("tool"), project));
-        Process process = new ProcessBuilder("tool").directory(project.toFile()).redirectErrorStream(true).start();
+        System.out.println(Jdk.launcher(TOOL, project));
+        Process process =
+                new ProcessBuilder(TOOL.value()).directory(project.toFile()).redirectErrorStream(true).start();
         System.out.println(new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip());
+    }
+
+    /** The platform {@link #main} looks for the launcher as if it ran on. */
+    private enum Platform {
+
+        /** The one the test runs on, where a process can be started to compare with. */
+        HERE,
+
+        WINDOWS
     }
 }

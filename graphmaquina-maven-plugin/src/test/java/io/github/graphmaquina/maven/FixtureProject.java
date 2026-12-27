@@ -1,0 +1,52 @@
+package io.github.graphmaquina.maven;
+
+import java.nio.file.Path;
+
+/** The projects the fixtures write: the resource each POM is read from, the directory and the name of the artifact. */
+enum FixtureProject {
+
+    /** The project every fixture starts from. */
+    BASIC("/it/basic/pom.xml", "fixture project ñ", "fixture"),
+
+    /** The project that depends on the installed jar of {@link #BASIC}. */
+    CONSUMER("/it/consumer/pom.xml", "consumer project ñ", "consumer"),
+
+    /** The one module of a parent. */
+    MODULE("/it/module/pom.xml", "app"),
+
+    /** The producer of the reactor of the cross-module scenarios. */
+    REACTOR_PRODUCER("/it/reactor/producer/pom.xml", "producer"),
+
+    /** The consumer of the reactor of the cross-module scenarios. */
+    REACTOR_CONSUMER("/it/reactor/consumer/pom.xml", "consumer");
+
+    private final String pom;
+    private final String directory;
+    private final String artifactId;
+
+    FixtureProject(String pom, String directory, String artifactId) {
+        this.pom = pom;
+        this.directory = directory;
+        this.artifactId = artifactId;
+    }
+
+    /** A module, whose directory is named after its artifact. */
+    FixtureProject(String pom, String artifactId) {
+        this(pom, artifactId, artifactId);
+    }
+
+    /** The test resource the POM of this project is read from. */
+    String pom() {
+        return pom;
+    }
+
+    /** The name of the directory this project is written to. */
+    String directory() {
+        return directory;
+    }
+
+    /** The jar the {@code package} phase of this project writes, relative to the project directory. */
+    Path jar() {
+        return Path.of("target", artifactId + "-1.0.0.jar");
+    }
+}
