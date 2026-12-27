@@ -279,7 +279,7 @@ class AutomaticStepsAssertionsTest {
      */
     @Test
     void anAutomaticChainOfTheEngineIsReadThroughTheView() {
-        Entity entity = new Entity("e1", State.NEW);
+        Entity entity = entity(State.NEW);
         try (MachineRegistry registry = MachineRegistry.builder().add(StateMachines.from(
                         StateGraph.define(TestDomain.KEY).initial(State.NEW).terminal(State.DONE)
                                 .terminal(State.FAILED)

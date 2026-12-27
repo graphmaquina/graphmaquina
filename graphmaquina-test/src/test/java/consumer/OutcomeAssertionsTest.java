@@ -31,6 +31,7 @@ import io.github.graphmaquina.test.IgnoredOutcomeAssert;
 import io.github.graphmaquina.test.OutcomeAssert;
 import io.github.graphmaquina.test.ReactionsAssert;
 import io.github.graphmaquina.test.RejectedOutcomeAssert;
+import io.github.graphmaquina.test.fixtures.EntityId;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -277,8 +278,8 @@ class OutcomeAssertionsTest {
 
     @Test
     void entitySelectionIsByReferenceNotByEquality() {
-        Twin entity = new Twin("e");
-        Twin sameValue = new Twin("e");
+        Twin entity = new Twin(EntityId.SAME);
+        Twin sameValue = new Twin(EntityId.SAME);
         assertEquals(entity, sameValue);
         assertNotSame(entity, sameValue);
         Outcome<Twin, State, Id> outcome =
@@ -745,7 +746,7 @@ class OutcomeAssertionsTest {
     }
 
     /** Value entity whose {@code equals} holds between distinct instances, to pin entity selection to identity. */
-    record Twin(String id) { }
+    record Twin(EntityId id) { }
 
     /** Throwable whose {@code equals} holds between distinct instances, to pin cause selection to identity. */
     static final class ValueError extends RuntimeException {

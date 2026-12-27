@@ -59,8 +59,9 @@ class TrailAssertionsTest {
                 Context.TRAIL, Property.SIZE, 2, 1, "trail: size expected <2> but was <1>");
         assertFailure(assertThrows(GraphAssertionError.class, trail::isEmpty),
                 Context.TRAIL, Property.SIZE, 0, 1, "trail: size expected <0> but was <1>");
-        Outcome<Parcel, Spot, Move> untraced = Parcels.machine().execute(new Parcel("p3", Spot.PACKED), Move.SHIP);
-        assertEquals(Optional.of("T-1"), untraced.flow().get(Parcels.TRACKING));
+        Outcome<Parcel, Spot, Move> untraced =
+                Parcels.machine().execute(new Parcel(EntityId.THIRD_PARCEL, Spot.PACKED), Move.SHIP);
+        assertEquals(Optional.of(Parcels.TRACKING_NUMBER), untraced.flow().get(Parcels.TRACKING));
         TrailAssert none = TrailAssert.assertThat(untraced.flow().trail());
         assertSame(none, none.isEmpty());
         assertSame(none, none.hasSize(0));
@@ -129,7 +130,7 @@ class TrailAssertionsTest {
      */
     @Test
     void theHopsOpenAsTheRecordsOfTheHopEntries() {
-        Order order = new Order("o3", new Payment("pay3", PaymentState.DECLINED));
+        Order order = new Order(new EntityId("o3"), new Payment(new EntityId("pay3"), PaymentState.DECLINED));
         try (MachineRegistry registry = checkout.registry(Parcels.ticking())) {
             Outcome<Order, OrderState, OrderChange> checkedOut =
                     registry.of(Checkout.ORDERS).execute(order, OrderChange.CHECKOUT);
@@ -139,7 +140,7 @@ class TrailAssertionsTest {
                     .forEntity(Checkout.ORDERS, order).single()
                     .from(OrderState.CART).hasTransition(OrderChange.CHECKOUT).to(OrderState.PAYING);
         }
-        Parcel held = new Parcel(EntityId.OTHER_PARCEL.text(), Spot.SHIPPED);
+        Parcel held = new Parcel(EntityId.OTHER_PARCEL, Spot.SHIPPED);
         List<FlowEntry> aborted = assertThrows(CallFailedException.class,
                 () -> Parcels.machine(Parcels.ticking()).execute(held, Move.HOLD)).flow().trail();
         TransitionRecordsAssert hops = TrailAssert.assertThat(aborted).hasSize(2).hops();
@@ -206,7 +207,7 @@ class TrailAssertionsTest {
         checkout.audit = (Order audited) -> {
             throw new IllegalStateException(Reason.AUDIT_DOWN.text());
         };
-        Order order = new Order("o2", new Payment("pay2", PaymentState.DECLINED));
+        Order order = new Order(EntityId.OTHER_ORDER, new Payment(new EntityId("pay2"), PaymentState.DECLINED));
         try (MachineRegistry registry = checkout.registry(Parcels.ticking())) {
             AfterCommitException failure = assertThrows(AfterCommitException.class,
                     () -> registry.of(Checkout.ORDERS).execute(order, OrderChange.CHECKOUT));
@@ -330,26 +331,26 @@ class TrailAssertionsTest {
 
     /** The trail of a new parcel shipped on a ticking clock: one hop, {@code SHIP}, one second after the epoch. */
     private static List<FlowEntry> shipping() {
-        return Parcels.machine(Parcels.ticking()).execute(new Parcel(EntityId.PARCEL.text(), Spot.PACKED),
+        return Parcels.machine(Parcels.ticking()).execute(new Parcel(EntityId.PARCEL, Spot.PACKED),
                 Move.SHIP).flow().trail();
     }
 
     /** The trail of a shipped parcel whose {@code DELIVER} its guard rejects, on a ticking clock: the rejection. */
     private static List<FlowEntry> delivering() {
-        return Parcels.machine(Parcels.ticking()).execute(new Parcel(EntityId.OTHER_PARCEL.text(), Spot.SHIPPED),
+        return Parcels.machine(Parcels.ticking()).execute(new Parcel(EntityId.OTHER_PARCEL, Spot.SHIPPED),
                 Move.DELIVER).flow().trail();
     }
 
     /** The trail of a shipped parcel whose {@code HOLD} aborts: its hop, then the failure, both on {@code clock}. */
     private static List<FlowEntry> holding(InstantSource clock) {
-        Parcel shipped = new Parcel(EntityId.OTHER_PARCEL.text(), Spot.SHIPPED);
+        Parcel shipped = new Parcel(EntityId.OTHER_PARCEL, Spot.SHIPPED);
         return assertThrows(CallFailedException.class, () -> Parcels.machine(clock).execute(shipped, Move.HOLD))
                 .flow().trail();
     }
 
     /** The trail of a new order checked out on a ticking clock: its hop, then the start of its payment. */
     private List<FlowEntry> checkingOut() {
-        Order order = new Order(EntityId.ORDER.text(), new Payment("pay1", PaymentState.DECLINED));
+        Order order = new Order(EntityId.ORDER, new Payment(EntityId.PAYMENT, PaymentState.DECLINED));
         try (MachineRegistry registry = checkout.registry(Parcels.ticking())) {
             return registry.of(Checkout.ORDERS).execute(order, OrderChange.CHECKOUT).flow().trail();
         }

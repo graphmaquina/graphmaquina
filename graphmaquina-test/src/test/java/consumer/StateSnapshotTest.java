@@ -34,8 +34,8 @@ class StateSnapshotTest {
 
     @Test
     void snapshotReportsOnlyTrackedStateChanges() {
-        Entity first = new Entity(EntityId.FIRST.text(), State.NEW);
-        Entity second = new Entity(EntityId.SECOND.text(), State.NEW);
+        Entity first = new Entity(EntityId.FIRST, State.NEW);
+        Entity second = new Entity(EntityId.SECOND, State.NEW);
         StateSnapshot snapshot = StateSnapshot.builder()
                 .track(TestDomain.KEY, first, Entity::state)
                 .track(TestDomain.KEY, second, Entity::state)
@@ -48,8 +48,8 @@ class StateSnapshotTest {
 
     @Test
     void anEntityThatWasNeverTrackedIsInvisible() {
-        Entity tracked = new Entity("tracked", State.NEW);
-        Entity untracked = new Entity("untracked", State.NEW);
+        Entity tracked = new Entity(new EntityId("tracked"), State.NEW);
+        Entity untracked = new Entity(new EntityId("untracked"), State.NEW);
         StateSnapshot snapshot = StateSnapshot.builder()
                 .track(TestDomain.KEY, tracked, Entity::state).capture();
         untracked.setState(State.READY);
@@ -88,8 +88,8 @@ class StateSnapshotTest {
 
     @Test
     void captureFreezesTheMembershipItWasGiven() {
-        Entity first = new Entity(EntityId.FIRST.text(), State.NEW);
-        Entity second = new Entity(EntityId.SECOND.text(), State.NEW);
+        Entity first = new Entity(EntityId.FIRST, State.NEW);
+        Entity second = new Entity(EntityId.SECOND, State.NEW);
         StateSnapshot.Builder builder = StateSnapshot.builder().track(TestDomain.KEY, first, Entity::state);
         StateSnapshot one = builder.capture();
         StateSnapshot two = builder.track(TestDomain.KEY, second, Entity::state).capture();
@@ -101,8 +101,8 @@ class StateSnapshotTest {
 
     @Test
     void changesAreImmutableAndInTrackingOrder() {
-        Entity first = new Entity(EntityId.FIRST.text(), State.NEW);
-        Entity second = new Entity(EntityId.SECOND.text(), State.NEW);
+        Entity first = new Entity(EntityId.FIRST, State.NEW);
+        Entity second = new Entity(EntityId.SECOND, State.NEW);
         StateSnapshot snapshot = StateSnapshot.builder()
                 .track(TestDomain.KEY, second, Entity::state)
                 .track(TestDomain.KEY, first, Entity::state)
@@ -132,8 +132,8 @@ class StateSnapshotTest {
 
     @Test
     void aStateThatAppearsOrDisappearsIsReportedAsEmptyNeverAsNull() {
-        Entity appearing = new Entity("appearing", null);
-        Entity disappearing = new Entity("disappearing", State.READY);
+        Entity appearing = new Entity(new EntityId("appearing"), null);
+        Entity disappearing = new Entity(new EntityId("disappearing"), State.READY);
         StateSnapshot snapshot = StateSnapshot.builder()
                 .track(TestDomain.KEY, appearing, Entity::state)
                 .track(TestDomain.KEY, disappearing, Entity::state)
@@ -162,9 +162,9 @@ class StateSnapshotTest {
 
     @Test
     void assertUnchangedReportsEveryEntityThatMoved() {
-        Entity first = new Entity(EntityId.FIRST.text(), State.NEW);
-        Entity second = new Entity(EntityId.SECOND.text(), State.NEW);
-        Entity still = new Entity("still", State.NEW);
+        Entity first = new Entity(EntityId.FIRST, State.NEW);
+        Entity second = new Entity(EntityId.SECOND, State.NEW);
+        Entity still = new Entity(new EntityId("still"), State.NEW);
         StateSnapshot snapshot = StateSnapshot.builder()
                 .track(TestDomain.KEY, first, Entity::state)
                 .track(TestDomain.KEY, still, Entity::state)
@@ -186,7 +186,7 @@ class StateSnapshotTest {
 
     @Test
     void oneEntityIsTrackedOncePerMachineAndOnceOnly() {
-        Box box = new Box("b", Flag.OFF, Shelf.OUT);
+        Box box = new Box(EntityId.BOX, Flag.OFF, Shelf.OUT);
         StateSnapshot snapshot = StateSnapshot.builder()
                 .track(FLAGS, box, Box::flag)
                 .track(SHELVES, box, Box::shelf)
@@ -206,8 +206,8 @@ class StateSnapshotTest {
 
     @Test
     void twoEntitiesThatCompareEqualAreTrackedSeparately() {
-        Box one = new Box("same", Flag.OFF, Shelf.OUT);
-        Box other = new Box("same", Flag.OFF, Shelf.OUT);
+        Box one = new Box(EntityId.SAME, Flag.OFF, Shelf.OUT);
+        Box other = new Box(EntityId.SAME, Flag.OFF, Shelf.OUT);
         assertEquals(one, other);
         StateSnapshot snapshot = StateSnapshot.builder()
                 .track(FLAGS, one, Box::flag).track(FLAGS, other, Box::flag).capture();
@@ -279,7 +279,7 @@ class StateSnapshotTest {
     @AllArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Box {
 
-        private final String id;
+        private final EntityId id;
         @Getter(AccessLevel.PACKAGE)
         private Flag flag;
         @Getter(AccessLevel.PACKAGE)

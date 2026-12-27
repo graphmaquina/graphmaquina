@@ -39,7 +39,7 @@ public final class Parcels {
     @AllArgsConstructor
     public static final class Parcel {
 
-        private final String id;
+        private final EntityId id;
         @Getter
         private Spot spot;
 

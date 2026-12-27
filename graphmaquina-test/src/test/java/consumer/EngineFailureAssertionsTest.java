@@ -68,7 +68,7 @@ class EngineFailureAssertionsTest {
     @Test
     void aWatchChainThatExceedsItsLimitAbortsBeforeAnyIdentifierWasRead() {
         try (MachineRegistry registry = pingPong(1)) {
-            Doc doc = new Doc("d1", Phase.DRAFT);
+            Doc doc = new Doc(new EntityId("d1"), Phase.DRAFT);
             Outcome<Doc, Phase, Step> root = registry.of(DOCS).execute(doc, Step.SUBMIT);
             Reaction.Done first = (Reaction.Done) ((Outcome.Applied<?, ?, ?>) root).reactions().get(0);
             Outcome.Applied<?, ?, ?> nested = (Outcome.Applied<?, ?, ?>) first.outcome();
@@ -176,8 +176,8 @@ class EngineFailureAssertionsTest {
      */
     @Test
     void aSetterThatThrowsLeavesTheEarlierWriteApplied() {
-        Parcel parcel = new Parcel(EntityId.PARCEL.text(), ParcelStatus.HELD);
-        Label label = new Label("l1", LabelStatus.BLANK);
+        Parcel parcel = new Parcel(EntityId.PARCEL, ParcelStatus.HELD);
+        Label label = new Label(EntityId.LABEL, LabelStatus.BLANK);
         IllegalStateException boom = new IllegalStateException("the label store is down");
         label.failOnWrite(boom);
         send = (TransitionContext<Parcel, ParcelStatus, Delivery> ctx) -> {
@@ -204,9 +204,9 @@ class EngineFailureAssertionsTest {
      */
     @Test
     void aCollectedCascadeAggregatesOneErrorPerForbiddenElement() {
-        Parcel parcel = new Parcel(EntityId.PARCEL.text(), ParcelStatus.HELD);
-        Label first = new Label("l1", LabelStatus.VOID);
-        Label second = new Label("l2", LabelStatus.VOID);
+        Parcel parcel = new Parcel(EntityId.PARCEL, ParcelStatus.HELD);
+        Label first = new Label(EntityId.LABEL, LabelStatus.VOID);
+        Label second = new Label(new EntityId("l2"), LabelStatus.VOID);
         send = (TransitionContext<Parcel, ParcelStatus, Delivery> ctx) -> {
             ctx.cascadeAll(LABELS, List.of(first, second), Printing.PRINT, CascadePolicy.COLLECT);
             return ActionOutcome.ok();
@@ -235,7 +235,7 @@ class EngineFailureAssertionsTest {
      */
     @Test
     void aHookThatThrowsArrivesWithTheEntityAlreadyMoved() {
-        Parcel parcel = new Parcel(EntityId.PARCEL.text(), ParcelStatus.HELD);
+        Parcel parcel = new Parcel(EntityId.PARCEL, ParcelStatus.HELD);
         IllegalStateException boom = new IllegalStateException(Reason.AUDIT_DOWN.text());
         send = (TransitionContext<Parcel, ParcelStatus, Delivery> ctx) -> ActionOutcome.ok();
         audit = (Parcel sent) -> { throw boom; };
@@ -255,7 +255,7 @@ class EngineFailureAssertionsTest {
     /** An action that fails without an onFailure route aborts: nothing moved, and the journal says so. */
     @Test
     void anActionThatFailsWithoutARouteAbortsAndLeavesEverythingWhereItWas() {
-        Parcel parcel = new Parcel(EntityId.PARCEL.text(), ParcelStatus.HELD);
+        Parcel parcel = new Parcel(EntityId.PARCEL, ParcelStatus.HELD);
         send = (TransitionContext<Parcel, ParcelStatus, Delivery> ctx) ->
                 ActionOutcome.failed(Reason.CHANGE_OF_MIND.text());
 
@@ -295,7 +295,7 @@ class EngineFailureAssertionsTest {
     @AllArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Parcel {
 
-        private final String id;
+        private final EntityId id;
         private ParcelStatus status;
 
         void setStatus(ParcelStatus status) { this.status = status; }
@@ -305,12 +305,12 @@ class EngineFailureAssertionsTest {
     static final class Label {
 
         @Getter(AccessLevel.PACKAGE)
-        private final String id;
+        private final EntityId id;
         @Getter(AccessLevel.PACKAGE)
         private LabelStatus status;
         private RuntimeException onWrite;
 
-        Label(String id, LabelStatus status) {
+        Label(EntityId id, LabelStatus status) {
             this.id = id;
             this.status = status;
         }
@@ -368,7 +368,7 @@ class EngineFailureAssertionsTest {
     @AllArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Doc {
 
-        private final String id;
+        private final EntityId id;
         private Phase phase;
 
         void setPhase(Phase phase) { this.phase = phase; }

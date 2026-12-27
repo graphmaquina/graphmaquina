@@ -49,7 +49,7 @@ class FlowAssertionsTest {
     private static final Property TRACKING_VALUE = new Property("value of tracking:String");
     private static final Property NOTE_VALUE = new Property("value of note:String");
 
-    private final Parcel parcel = new Parcel(EntityId.PARCEL.text(), Spot.PACKED);
+    private final Parcel parcel = new Parcel(EntityId.PARCEL, Spot.PACKED);
 
     // --- what a call leaves in its flow ------------------------------------------------------------
 
@@ -66,7 +66,7 @@ class FlowAssertionsTest {
     /** Two distinct parcels that print alike: the failure names each by its class and identity. */
     @Test
     void theEntityIsComparedByReference() {
-        Parcel twin = new Parcel(EntityId.PARCEL.text(), Spot.SHIPPED);
+        Parcel twin = new Parcel(EntityId.PARCEL, Spot.SHIPPED);
         assertEquals(parcel, twin);
         assertNotSame(parcel, twin);
         FlowAssert flow = OutcomeAssert.assertThat(Parcels.machine().execute(parcel, Move.SHIP)).flow();
@@ -79,7 +79,7 @@ class FlowAssertionsTest {
     /** A call that wrote nothing and records no trail hands out the empty flow, which holds no entity. */
     @Test
     void theEmptyFlowHoldsNoEntityAndNoKey() {
-        Parcel shipped = new Parcel(EntityId.OTHER_PARCEL.text(), Spot.SHIPPED);
+        Parcel shipped = new Parcel(EntityId.OTHER_PARCEL, Spot.SHIPPED);
         FlowAssert flow =
                 OutcomeAssert.assertThat(Parcels.machine().execute(shipped, Move.DELIVER)).isRejected().flow();
         assertSame(flow, flow.hasKeysExactly());
@@ -143,7 +143,7 @@ class FlowAssertionsTest {
      */
     @Test
     void aCallFailureViewOpensTheFlowOfTheFailedCall() {
-        Parcel shipped = new Parcel(EntityId.OTHER_PARCEL.text(), Spot.SHIPPED);
+        Parcel shipped = new Parcel(EntityId.OTHER_PARCEL, Spot.SHIPPED);
         Throwable failure = GraphAssertions.captureFailure(() -> Parcels.machine().execute(shipped, Move.HOLD));
         TransitionFailureAssert.assertThat(failure).isAbort().hasPhase(CallPhase.ACTION).flow()
                 .hasEntitySameAs(shipped)
@@ -174,7 +174,7 @@ class FlowAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> OutcomeAssert.assertThat(shipped).isApplied().flow().trail().isEmpty()),
                 Context.APPLIED_OUTCOME.then(Part.FLOW).then(Part.TRAIL), Property.SIZE, 0, 1);
-        Parcel held = new Parcel(EntityId.OTHER_PARCEL.text(), Spot.SHIPPED);
+        Parcel held = new Parcel(EntityId.OTHER_PARCEL, Spot.SHIPPED);
         Throwable failure =
                 GraphAssertions.captureFailure(() -> Parcels.machine(Parcels.ticking()).execute(held, Move.HOLD));
         TransitionFailureAssert.assertThat(failure).isAbort().flow().trail().endsWithFailure(CallPhase.ACTION)
@@ -191,7 +191,8 @@ class FlowAssertionsTest {
                                 .endsWithFailure(CallPhase.COMMIT)),
                 Context.CALL_FAILURE.then(Part.FLOW).then(Part.TRAIL).at(1), Property.PHASE, CallPhase.COMMIT,
                 CallPhase.ACTION);
-        OutcomeAssert.assertThat(Parcels.machine().execute(new Parcel("p3", Spot.PACKED), Move.SHIP)).flow()
+        OutcomeAssert.assertThat(Parcels.machine().execute(new Parcel(EntityId.THIRD_PARCEL, Spot.PACKED), Move.SHIP))
+                .flow()
                 .hasValue(Parcels.TRACKING, Parcels.TRACKING_NUMBER)
                 .trail().isEmpty();
     }
@@ -203,7 +204,7 @@ class FlowAssertionsTest {
         checkout.audit = (Order audited) -> {
             throw new IllegalStateException(Reason.AUDIT_DOWN.text());
         };
-        Order order = new Order(EntityId.ORDER.text(), new Payment("pay1", PaymentState.DECLINED));
+        Order order = new Order(EntityId.ORDER, new Payment(EntityId.PAYMENT, PaymentState.DECLINED));
         try (MachineRegistry registry = checkout.registry(Parcels.ticking())) {
             TransitionFailureAssert.assertThat(GraphAssertions.captureFailure(
                             () -> registry.of(Checkout.ORDERS).execute(order, OrderChange.CHECKOUT)))
@@ -230,7 +231,7 @@ class FlowAssertionsTest {
                 TRACKING_VALUE,
                 Optional.empty(), Optional.of(Parcels.TRACKING_NUMBER));
 
-        Parcel held = new Parcel(EntityId.OTHER_PARCEL.text(), Spot.SHIPPED);
+        Parcel held = new Parcel(EntityId.OTHER_PARCEL, Spot.SHIPPED);
         CallFailedException failure =
                 assertThrows(CallFailedException.class, () -> Parcels.machine().execute(held, Move.HOLD));
         Reaction.Aborted aborted = new Reaction.Aborted(Parcels.PARCELS, held, failure);

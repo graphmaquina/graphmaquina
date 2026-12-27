@@ -93,9 +93,9 @@ class StateWriteProbeTest {
         StateWriteProbe<Entity, State> writes = StateWriteProbe
                 .<Entity, State>wrapping((Entity entity, State state) -> delegated.add(Map.entry(entity, state)))
                 .failOnCall(2, boom);
-        Entity first = new Entity(EntityId.FIRST.text(), State.NEW);
-        Entity second = new Entity(EntityId.SECOND.text(), State.NEW);
-        Entity third = new Entity("third", State.NEW);
+        Entity first = new Entity(EntityId.FIRST, State.NEW);
+        Entity second = new Entity(EntityId.SECOND, State.NEW);
+        Entity third = new Entity(new EntityId("third"), State.NEW);
         writes.accept(first, State.READY);
         assertSame(boom, assertThrows(IllegalStateException.class, () -> writes.accept(second, State.DONE)));
         writes.accept(third, State.FAILED);
@@ -143,8 +143,8 @@ class StateWriteProbeTest {
                         release.countDown();
                     }
                 });
-        Entity slow = new Entity("slow", State.NEW);
-        Entity fast = new Entity("fast", State.NEW);
+        Entity slow = new Entity(EntityId.SLOW, State.NEW);
+        Entity fast = new Entity(EntityId.FAST, State.NEW);
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
             Future<?> blocked = pool.submit(() -> {
@@ -172,8 +172,8 @@ class StateWriteProbeTest {
                         awaitQuietly(release);
                     }
                 });
-        Entity slow = new Entity("slow", State.NEW);
-        Entity fast = new Entity("fast", State.NEW);
+        Entity slow = new Entity(EntityId.SLOW, State.NEW);
+        Entity fast = new Entity(EntityId.FAST, State.NEW);
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
             Future<?> blocked = pool.submit(() -> {
@@ -205,8 +205,8 @@ class StateWriteProbeTest {
     @Test
     void writesIsAnImmutableCopyTakenWhenItWasAsked() {
         StateWriteProbe<Entity, State> writes = StateWriteProbe.<Entity, State>wrapping(Entity::setState);
-        Entity first = new Entity(EntityId.FIRST.text(), State.NEW);
-        Entity second = new Entity(EntityId.SECOND.text(), State.NEW);
+        Entity first = new Entity(EntityId.FIRST, State.NEW);
+        Entity second = new Entity(EntityId.SECOND, State.NEW);
         writes.accept(first, State.READY);
         List<StateWrite<Entity, State>> taken = writes.writes();
         writes.accept(second, State.READY);
@@ -275,9 +275,9 @@ class StateWriteProbeTest {
 
     @Test
     void aSetterThatFailsPartwayLeavesTheRootAppliedNamesTheFailedPeerAndLeavesTheOtherPending() {
-        Order order = new Order("order");
-        Item first = new Item(EntityId.FIRST.text());
-        Item second = new Item(EntityId.SECOND.text());
+        Order order = new Order(EntityId.ORDER);
+        Item first = new Item(EntityId.FIRST);
+        Item second = new Item(EntityId.SECOND);
         IllegalStateException boom = new IllegalStateException("the connection is gone");
         StateWriteProbe<Tracked, State> writes =
                 StateWriteProbe.<Tracked, State>wrapping(Tracked::setState).failOnCall(2, boom);
@@ -302,9 +302,9 @@ class StateWriteProbeTest {
 
     @Test
     void anAbortBeforeTheCommitNeverReachesTheSetter() {
-        Order order = new Order("order");
-        Item first = new Item(EntityId.FIRST.text());
-        Item second = new Item(EntityId.SECOND.text());
+        Order order = new Order(EntityId.ORDER);
+        Item first = new Item(EntityId.FIRST);
+        Item second = new Item(EntityId.SECOND);
         IllegalStateException boom = new IllegalStateException(Reason.NO_STOCK.text());
         StateWriteProbe<Tracked, State> writes = StateWriteProbe.<Tracked, State>wrapping(Tracked::setState);
         TransitionAbortedException aborted = assertThrows(TransitionAbortedException.class, () -> {
@@ -326,7 +326,7 @@ class StateWriteProbeTest {
     /** What both machines of the integration fixture have in common: one state, written through the probe. */
     private interface Tracked {
 
-        String id();
+        EntityId id();
 
         State state();
 
@@ -338,7 +338,7 @@ class StateWriteProbeTest {
     @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     private static final class Order implements Tracked {
 
-        private final String id;
+        private final EntityId id;
         private State state = State.NEW;
 
         @Override
@@ -352,7 +352,7 @@ class StateWriteProbeTest {
     @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     private static final class Item implements Tracked {
 
-        private final String id;
+        private final EntityId id;
         private State state = State.NEW;
 
         @Override

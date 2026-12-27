@@ -61,9 +61,9 @@ class ProbeInputTest {
         Object first = new Object();
         Object second = new Object();
         try (MachineRegistry registry = TestDomain.registry(graph(guard, action))) {
-            registry.of(KEY).execute(new Entity(EntityId.FIRST.text(), State.NEW), Id.PREPARE, first);
-            registry.of(KEY).execute(new Entity(EntityId.SECOND.text(), State.NEW), Id.PREPARE, second);
-            registry.of(KEY).execute(new Entity("empty", State.NEW), Id.PREPARE);
+            registry.of(KEY).execute(new Entity(EntityId.FIRST, State.NEW), Id.PREPARE, first);
+            registry.of(KEY).execute(new Entity(EntityId.SECOND, State.NEW), Id.PREPARE, second);
+            registry.of(KEY).execute(new Entity(EntityId.WITHOUT_INPUT, State.NEW), Id.PREPARE);
         }
         assertSame(first, guard.calls().snapshot().get(0).input(Object.class).orElseThrow());
         assertSame(second, action.calls().snapshot().get(1).input().orElseThrow());
@@ -82,8 +82,8 @@ class ProbeInputTest {
     @Test
     void cascadedCallbacksRecordEmptyInputWhileRootKeepsItsArgument() {
         CallTrace trace = CallTrace.create();
-        Entity root = new Entity(EntityId.ROOT.text(), State.NEW);
-        Entity child = new Entity(EntityId.CHILD.text(), State.NEW);
+        Entity root = new Entity(EntityId.ROOT, State.NEW);
+        Entity child = new Entity(EntityId.CHILD, State.NEW);
         Object input = new Object();
         GuardProbe<Entity, State, Id> guard =
                 GuardProbe.<Entity, State, Id>create(GATE_GUARD, trace).otherwiseReturn(GuardResult.pass());
@@ -157,10 +157,10 @@ class ProbeInputTest {
         Object second = new Object();
         try (registry; guard; action) {
             CompletableFuture<Outcome<Entity, State, Id>> one = registry.of(KEY).async()
-                    .execute(new Entity("one", State.NEW), Id.PREPARE, first);
+                    .execute(new Entity(EntityId.FIRST, State.NEW), Id.PREPARE, first);
             PendingInvocation<GuardCall<Entity, State, Id>, GuardResult> g1 = guard.awaitInvocation(BUDGET);
             CompletableFuture<Outcome<Entity, State, Id>> two = registry.of(KEY).async()
-                    .execute(new Entity("two", State.NEW), Id.PREPARE, second);
+                    .execute(new Entity(EntityId.SECOND, State.NEW), Id.PREPARE, second);
             PendingInvocation<GuardCall<Entity, State, Id>, GuardResult> g2 = guard.awaitInvocation(BUDGET);
             assertThat(g1.call()).hasInputSameAs(first);
             assertThat(g2.call()).hasInputSameAs(second);
@@ -217,7 +217,7 @@ class ProbeInputTest {
     private static void assertNoInputReachesEitherStage(MachineRegistry registry,
             ControlledAsyncGuard<Entity, State, Id> guard, ControlledAsyncAction<Entity, State, Id> action) {
         CompletableFuture<Outcome<Entity, State, Id>> empty = registry.of(KEY).async()
-                .execute(new Entity("empty", State.NEW), Id.PREPARE);
+                .execute(new Entity(EntityId.WITHOUT_INPUT, State.NEW), Id.PREPARE);
         PendingInvocation<GuardCall<Entity, State, Id>, GuardResult> g3 = guard.awaitInvocation(BUDGET);
         assertThat(g3.call()).hasNoInput();
         g3.complete(GuardResult.pass());

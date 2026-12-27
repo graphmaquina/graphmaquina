@@ -39,7 +39,7 @@ public final class TestDomain {
     @AllArgsConstructor
     public static final class Entity {
 
-        private final String id;
+        private final EntityId id;
         private State state;
 
         public void setState(State state) { this.state = state; }
@@ -52,7 +52,7 @@ public final class TestDomain {
 
     /** The entity of a test that needs only one, in {@code state}; two of them have the same id. */
     public static Entity entity(State state) {
-        return new Entity("e", state);
+        return new Entity(new EntityId("e"), state);
     }
 
     public static GraphDefinition<Entity, State, Id> graph(Duration timeout) {

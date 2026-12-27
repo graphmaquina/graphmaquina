@@ -1,55 +1,72 @@
 package io.github.graphmaquina.test.fixtures;
 
-import lombok.Getter;
-import lombok.RequiredArgsConstructor;
+import lombok.NonNull;
 
 /**
- * The ids by which the tests tell the entities of one machine apart, for the ids that several tests give. A test that
- * needs a single entity takes the one of {@link TestDomain#entity}.
+ * The id by which the tests tell the entities of one machine apart. The constants are the ids that several tests give;
+ * an id only one test knows is created there. A test that needs a single entity takes the one of
+ * {@link TestDomain#entity}.
  */
-@Getter
-@RequiredArgsConstructor
-public enum EntityId {
+public record EntityId(@NonNull String text) {
 
-    FIRST("first"),
-    SECOND("second"),
-    LATER("later"),
-    ROOT("root"),
-    CHILD("child"),
-    ABSENT("absent"),
+    public static final EntityId FIRST = new EntityId("first");
+    public static final EntityId SECOND = new EntityId("second");
+    public static final EntityId LATER = new EntityId("later");
+    public static final EntityId ROOT = new EntityId("root");
+    public static final EntityId CHILD = new EntityId("child");
+    public static final EntityId ABSENT = new EntityId("absent");
 
     /** Shared by two entities, so that only their references tell them apart. */
-    SAME("same-id"),
+    public static final EntityId SAME = new EntityId("same-id");
 
     /** The entity of a machine that is not the one the assertion is about. */
-    FOREIGN("other"),
+    public static final EntityId FOREIGN = new EntityId("other");
 
     /** The same, where the test also builds a twin of it. */
-    STRANGER("o"),
+    public static final EntityId STRANGER = new EntityId("o");
 
     /** The watching entity a peer leads to. */
-    OWNER("owner"),
+    public static final EntityId OWNER = new EntityId("owner");
 
-    /** The parcel or payment of a test, and a second one that starts elsewhere or belongs to somebody else. */
-    PARCEL("p1"),
-    OTHER_PARCEL("p2"),
+    /** The parcel or payment of a test, and others that start elsewhere or belong to somebody else. */
+    public static final EntityId PARCEL = new EntityId("p1");
+    public static final EntityId OTHER_PARCEL = new EntityId("p2");
+    public static final EntityId THIRD_PARCEL = new EntityId("p3");
 
-    /** What travels with a parcel, or holds its payment. */
-    SHIPMENT("s1"),
-    ORDER("o1"),
+    /** The shipment and the label of a parcel, and the orders with the payment of one. */
+    public static final EntityId SHIPMENT = new EntityId("s1");
+    public static final EntityId LABEL = new EntityId("l1");
+    public static final EntityId ORDER = new EntityId("o1");
+    public static final EntityId OTHER_ORDER = new EntityId("o2");
+    public static final EntityId PAYMENT = new EntityId("pay1");
 
     /** The entities of the machines that a single test class declares. */
-    GATED_PARCEL("p"),
-    PEER("p"),
-    TICKET("t"),
-    TWIN("t"),
-    BOX("b1"),
-    TAG("t1"),
+    public static final EntityId GATED_PARCEL = new EntityId("p");
+    public static final EntityId PEER = new EntityId("p");
+    public static final EntityId TICKET = new EntityId("t");
+    public static final EntityId TWIN = new EntityId("t");
+    public static final EntityId BOX = new EntityId("b1");
+    public static final EntityId TAG = new EntityId("t1");
 
     /** The entities of a batch, and the one whose write fails. */
-    ELEMENT("a"),
-    OTHER_ELEMENT("b"),
-    FAILED_WRITE("f");
+    public static final EntityId ELEMENT = new EntityId("a");
+    public static final EntityId OTHER_ELEMENT = new EntityId("b");
+    public static final EntityId FAILED_WRITE = new EntityId("f");
 
-    private final String text;
+    /** The entities of the tests of the probes, named after the call each one is in. */
+    public static final EntityId WITHOUT_INPUT = new EntityId("empty");
+    public static final EntityId THREW = new EntityId("threw");
+    public static final EntityId UNSCRIPTED = new EntityId("unscripted");
+
+    /** Two entities whose writes overlap. */
+    public static final EntityId SLOW = new EntityId("slow");
+    public static final EntityId FAST = new EntityId("fast");
+
+    /** The id of one of the many entities of a test that counts them. */
+    public static EntityId numbered(int number) {
+        return new EntityId("e" + number);
+    }
+
+    @Override
+    public String toString() { return text; }
 }

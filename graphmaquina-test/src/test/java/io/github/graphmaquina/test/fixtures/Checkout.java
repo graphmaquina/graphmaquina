@@ -38,11 +38,11 @@ public final class Checkout {
     @Getter
     public static final class Payment {
 
-        private final String id;
+        private final EntityId id;
         private PaymentState state;
         private Optional<Order> order = Optional.empty();
 
-        public Payment(String id, PaymentState state) {
+        public Payment(EntityId id, PaymentState state) {
             this.id = id;
             this.state = state;
         }
@@ -57,11 +57,11 @@ public final class Checkout {
     @Getter
     public static final class Order {
 
-        private final String id;
+        private final EntityId id;
         private final Payment payment;
         private OrderState state = OrderState.CART;
 
-        public Order(String id, Payment payment) {
+        public Order(EntityId id, Payment payment) {
             this.id = id;
             this.payment = payment;
             payment.order = Optional.of(this);

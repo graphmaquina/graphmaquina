@@ -254,9 +254,9 @@ class ReactionAssertionsTest {
 
     @Test
     void selectionIsByEntityIdentityAndByKey() {
-        Entity entity = new Entity(EntityId.SAME.text(), State.READY);
-        Entity twin = new Entity(EntityId.SAME.text(), State.READY);
-        Other other = new Other(EntityId.STRANGER.text());
+        Entity entity = new Entity(EntityId.SAME, State.READY);
+        Entity twin = new Entity(EntityId.SAME, State.READY);
+        Other other = new Other(EntityId.STRANGER);
         List<Reaction> reactions = List.of(done(entity, applied(entity)),
                 new Reaction.Done(OTHERS, other, new Outcome.Ignored<>(other, Flag.OFF, IgnoreReason.NO_WATCH)));
         ReactionsAssert view = ReactionsAssert.assertThat(reactions);
@@ -268,8 +268,8 @@ class ReactionAssertionsTest {
 
     @Test
     void selectionIsByReferenceNotByEquality() {
-        Other other = new Other(EntityId.STRANGER.text());
-        Other twin = new Other(EntityId.STRANGER.text());
+        Other other = new Other(EntityId.STRANGER);
+        Other twin = new Other(EntityId.STRANGER);
         assertEquals(other, twin);
         assertNotSame(other, twin);
         ReactionsAssert view = ReactionsAssert.assertThat(List.of(
@@ -293,7 +293,7 @@ class ReactionAssertionsTest {
     @Test
     void anEntityWithNoReactionsSelectsAnEmptyViewRatherThanFailing() {
         Entity entity = entity(State.READY);
-        Entity absent = new Entity(EntityId.ABSENT.text(), State.READY);
+        Entity absent = new Entity(EntityId.ABSENT, State.READY);
         TypedReactionsAssert<Entity, State, Id> selected = ReactionsAssert
                 .assertThat(List.of(done(entity, applied(entity)))).forEntity(TestDomain.KEY, absent);
         assertSame(selected, selected.hasSize(0));
@@ -497,7 +497,7 @@ class ReactionAssertionsTest {
 
     @Test
     void anOutcomeWhoseEntityDoesNotMatchTheKeyIsNeverCast() {
-        Other other = new Other(EntityId.STRANGER.text());
+        Other other = new Other(EntityId.STRANGER);
         Outcome<Other, Flag, Switch> corrupt =
                 new Outcome.Applied<>(other, Flag.OFF, Switch.FLIP, Flag.ON, List.of(), List.of());
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
@@ -705,8 +705,8 @@ class ReactionAssertionsTest {
      */
     @Test
     void aReactionThatAbortsIsReportedOnTheCommitThatTriggeredIt() {
-        Shipment shipment = new Shipment(EntityId.SHIPMENT.text(), ShipmentStatus.OPEN);
-        Parcel parcel = new Parcel(EntityId.PARCEL.text(), ParcelStatus.LOADING, Optional.of(shipment));
+        Shipment shipment = new Shipment(EntityId.SHIPMENT, ShipmentStatus.OPEN);
+        Parcel parcel = new Parcel(EntityId.PARCEL, ParcelStatus.LOADING, Optional.of(shipment));
         sendShipment = (TransitionContext<Shipment, ShipmentStatus, Sending> ctx) -> {
             throw new IllegalStateException("the carrier is down");
         };
@@ -728,8 +728,8 @@ class ReactionAssertionsTest {
     /** The owner cannot even be read, so the abort is attributed to the peer that moved, not to the owner. */
     @Test
     void anOwnerThatCannotBeReadKeepsThePeersKey() {
-        Shipment shipment = new Shipment(EntityId.SHIPMENT.text(), null);
-        Parcel parcel = new Parcel(EntityId.PARCEL.text(), ParcelStatus.LOADING, Optional.of(shipment));
+        Shipment shipment = new Shipment(EntityId.SHIPMENT, null);
+        Parcel parcel = new Parcel(EntityId.PARCEL, ParcelStatus.LOADING, Optional.of(shipment));
 
         try (MachineRegistry registry = registry()) {
             Outcome<Parcel, ParcelStatus, Loading> outcome =
@@ -745,9 +745,9 @@ class ReactionAssertionsTest {
     /** The watch runs and no rule matches, which is a completed re-evaluation carrying an ignored outcome. */
     @Test
     void aWatchThatMatchesNoRuleIsADoneReactionWithAnIgnoredOutcome() {
-        Shipment shipment = new Shipment(EntityId.SHIPMENT.text(), ShipmentStatus.OPEN);
-        Parcel first = new Parcel(EntityId.PARCEL.text(), ParcelStatus.LOADING, Optional.of(shipment));
-        Parcel second = new Parcel(EntityId.OTHER_PARCEL.text(), ParcelStatus.LOADING, Optional.of(shipment));
+        Shipment shipment = new Shipment(EntityId.SHIPMENT, ShipmentStatus.OPEN);
+        Parcel first = new Parcel(EntityId.PARCEL, ParcelStatus.LOADING, Optional.of(shipment));
+        Parcel second = new Parcel(EntityId.OTHER_PARCEL, ParcelStatus.LOADING, Optional.of(shipment));
         // Building a parcel registers it with its shipment, and this second one stays loading, so no rule holds.
         assertEquals(List.of(first, second), shipment.parcels());
 
@@ -765,8 +765,8 @@ class ReactionAssertionsTest {
     /** The rule matches, so the reaction carries the owner's own applied outcome and its hops. */
     @Test
     void aWatchThatMatchesCarriesTheOwnersAppliedOutcome() {
-        Shipment shipment = new Shipment(EntityId.SHIPMENT.text(), ShipmentStatus.OPEN);
-        Parcel parcel = new Parcel(EntityId.PARCEL.text(), ParcelStatus.LOADING, Optional.of(shipment));
+        Shipment shipment = new Shipment(EntityId.SHIPMENT, ShipmentStatus.OPEN);
+        Parcel parcel = new Parcel(EntityId.PARCEL, ParcelStatus.LOADING, Optional.of(shipment));
 
         try (MachineRegistry registry = registry()) {
             Outcome<Parcel, ParcelStatus, Loading> outcome =
@@ -802,7 +802,7 @@ class ReactionAssertionsTest {
     enum Switch { FLIP }
 
     /** Entity of a second machine, so a selection has something of another key to skip. */
-    record Other(String id) { }
+    record Other(EntityId id) { }
 
     /**
      * A second state enum of {@link Entity}, which makes it the entity of a second machine: a registry holds at
@@ -830,7 +830,7 @@ class ReactionAssertionsTest {
     @AllArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Shipment {
 
-        private final String id;
+        private final EntityId id;
         private final List<Parcel> parcels = new ArrayList<>();
         private ShipmentStatus status;
 
@@ -841,11 +841,11 @@ class ReactionAssertionsTest {
     @Getter(AccessLevel.PACKAGE)
     static final class Parcel {
 
-        private final String id;
+        private final EntityId id;
         private final Optional<Shipment> shipment;
         private ParcelStatus status;
 
-        Parcel(String id, ParcelStatus status, Optional<Shipment> shipment) {
+        Parcel(EntityId id, ParcelStatus status, Optional<Shipment> shipment) {
             this.id = id;
             this.status = status;
             this.shipment = shipment;

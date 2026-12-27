@@ -96,7 +96,7 @@ class TransitionRecorderTest {
         TransitionRecorder recorder = TransitionRecorder.projecting(
                 (MachineKey<?, ?, ?> key, Outcome<?, ?, ?> outcome) -> key + "=" + outcome.recordedState());
         Entity entity = entity(State.NEW);
-        Twin twin = new Twin(EntityId.TWIN.text(), State.NEW);
+        Twin twin = new Twin(EntityId.TWIN, State.NEW);
         complete(recorder, TestDomain.KEY, applied(entity));
         complete(recorder, TWINS, new Outcome.Applied<>(twin, State.NEW, TwinId.ADVANCE, State.READY,
                 List.of(), List.of()));
@@ -131,8 +131,8 @@ class TransitionRecorderTest {
     @Test
     void sequencesNumberTheCallbacksInTheOrderObserved() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Entity first = new Entity(EntityId.FIRST.text(), State.NEW);
-        Entity second = new Entity(EntityId.SECOND.text(), State.NEW);
+        Entity first = new Entity(EntityId.FIRST, State.NEW);
+        Entity second = new Entity(EntityId.SECOND, State.NEW);
         complete(recorder, TestDomain.KEY, applied(first));
         complete(recorder, TestDomain.KEY, ignored(second));
         complete(recorder, TestDomain.KEY, applied(second));
@@ -206,7 +206,7 @@ class TransitionRecorderTest {
     void keysArePinnedInOrderAndBySize() {
         TransitionRecorder recorder = TransitionRecorder.create();
         Entity entity = entity(State.NEW);
-        Twin twin = new Twin(EntityId.TWIN.text(), State.NEW);
+        Twin twin = new Twin(EntityId.TWIN, State.NEW);
         complete(recorder, TestDomain.KEY, applied(entity));
         complete(recorder, TWINS, new Outcome.Applied<>(twin, State.NEW, TwinId.ADVANCE, State.READY,
                 List.of(), List.of()));
@@ -251,8 +251,8 @@ class TransitionRecorderTest {
     @Test
     void selectionIsByKeyAndByEntityIdentity() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Twin one = new Twin("same", State.NEW);
-        Twin other = new Twin("same", State.NEW);
+        Twin one = new Twin(EntityId.SAME, State.NEW);
+        Twin other = new Twin(EntityId.SAME, State.NEW);
         assertEquals(one, other);
         complete(recorder, TWINS, new Outcome.Applied<>(one, State.NEW, TwinId.ADVANCE, State.READY,
                 List.of(), List.of()));
@@ -271,7 +271,7 @@ class TransitionRecorderTest {
     @Test
     void aKeyThatEqualsTheRecordedKeyMatchesEvenAsAFreshInstance() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Twin one = new Twin("one", State.NEW);
+        Twin one = new Twin(EntityId.TWIN, State.NEW);
         MachineKey<Twin, State, TwinId> sameValue = MachineKey.of(Twin.class, State.class, TwinId.class);
         assertEquals(TWINS, sameValue);
         assertNotSame(TWINS, sameValue);
@@ -286,7 +286,7 @@ class TransitionRecorderTest {
     void anEntityWithNoCallbackIsAnEmptyView() {
         TransitionRecorder recorder = TransitionRecorder.create();
         Entity entity = entity(State.NEW);
-        Entity absent = new Entity(EntityId.ABSENT.text(), State.NEW);
+        Entity absent = new Entity(EntityId.ABSENT, State.NEW);
         complete(recorder, TestDomain.KEY, applied(entity));
         OutcomeSequenceAssert<Entity, State, Id> view =
                 recorder.assertRecorded().forEntity(TestDomain.KEY, absent);
@@ -380,7 +380,7 @@ class TransitionRecorderTest {
     @Test
     void anOutcomeThatDoesNotBelongToItsKeyIsAProgrammingError() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Twin twin = new Twin(EntityId.TWIN.text(), State.NEW);
+        Twin twin = new Twin(EntityId.TWIN, State.NEW);
         complete(recorder, TWINS, new Outcome.Applied<>(twin, Flag.OFF, TwinId.ADVANCE, Flag.ON, List.of(), List.of()));
         RecordedTransitionsAssert view = recorder.assertRecorded();
         assertTrue(assertThrows(IllegalArgumentException.class, () -> view.forEntity(TWINS, twin))
@@ -399,7 +399,7 @@ class TransitionRecorderTest {
         try {
             List<Future<?>> futures = new ArrayList<>();
             for (int worker = 0; worker < workers; worker++) {
-                Entity entity = new Entity("e" + worker, State.NEW);
+                Entity entity = new Entity(EntityId.numbered(worker), State.NEW);
                 futures.add(pool.submit(() -> {
                     start.await();
                     for (int call = 0; call < perWorker; call++) {
@@ -431,8 +431,8 @@ class TransitionRecorderTest {
     @Test
     void aReactionIsOneObservationOfItsOwnBeforeTheRootCall() {
         TransitionRecorder recorder = TransitionRecorder.create();
-        Shipment shipment = new Shipment(EntityId.SHIPMENT.text(), ShipmentStatus.OPEN);
-        Parcel parcel = new Parcel(EntityId.PARCEL.text(), ParcelStatus.LOADING, Optional.of(shipment));
+        Shipment shipment = new Shipment(EntityId.SHIPMENT, ShipmentStatus.OPEN);
+        Parcel parcel = new Parcel(EntityId.PARCEL, ParcelStatus.LOADING, Optional.of(shipment));
         try (MachineRegistry registry = registry(recorder)) {
             registry.of(PARCELS).execute(parcel, Loading.LOAD);
         }
@@ -449,8 +449,8 @@ class TransitionRecorderTest {
     void aProjectionSurvivesTheTransitionsThatFollowIt() {
         TransitionRecorder recorder = TransitionRecorder.projecting(
                 (MachineKey<?, ?, ?> key, Outcome<?, ?, ?> outcome) -> outcome.recordedState());
-        Shipment shipment = new Shipment(EntityId.SHIPMENT.text(), ShipmentStatus.OPEN);
-        Parcel parcel = new Parcel(EntityId.PARCEL.text(), ParcelStatus.LOADING, Optional.of(shipment));
+        Shipment shipment = new Shipment(EntityId.SHIPMENT, ShipmentStatus.OPEN);
+        Parcel parcel = new Parcel(EntityId.PARCEL, ParcelStatus.LOADING, Optional.of(shipment));
         try (MachineRegistry registry = registry(recorder)) {
             registry.of(PARCELS).execute(parcel, Loading.LOAD);
         }
@@ -529,7 +529,7 @@ class TransitionRecorderTest {
                 throw down;
             }
         };
-        Parcel parcel = new Parcel(EntityId.PARCEL.text(), ParcelStatus.LOADING, Optional.empty());
+        Parcel parcel = new Parcel(EntityId.PARCEL, ParcelStatus.LOADING, Optional.empty());
         List<LogRecord> logged = new ArrayList<>();
         Handler capture = new Handler() {
             @Override
@@ -598,7 +598,7 @@ class TransitionRecorderTest {
     @AllArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Twin {
 
-        private final String id;
+        private final EntityId id;
         @Getter(AccessLevel.PACKAGE)
         private State state;
 
@@ -620,7 +620,7 @@ class TransitionRecorderTest {
     @AllArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Shipment {
 
-        private final String id;
+        private final EntityId id;
         private final List<Parcel> parcels = new ArrayList<>();
         private ShipmentStatus status;
 
@@ -631,11 +631,11 @@ class TransitionRecorderTest {
     @Getter(AccessLevel.PACKAGE)
     static final class Parcel {
 
-        private final String id;
+        private final EntityId id;
         private final Optional<Shipment> shipment;
         private ParcelStatus status;
 
-        Parcel(String id, ParcelStatus status, Optional<Shipment> shipment) {
+        Parcel(EntityId id, ParcelStatus status, Optional<Shipment> shipment) {
             this.id = id;
             this.status = status;
             this.shipment = shipment;

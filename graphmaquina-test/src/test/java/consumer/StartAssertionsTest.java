@@ -36,21 +36,21 @@ import org.junit.jupiter.api.Test;
 class StartAssertionsTest {
 
     /** A child whose instances are equal when their ids are, to pin selection to identity. */
-    record Twin(String id) { }
+    record Twin(EntityId id) { }
 
     private static final MachineKey<Twin, PaymentState, PaymentChange> TWINS =
             MachineKey.of(Twin.class, PaymentState.class, PaymentChange.class);
     private static final Context FOR_PAYMENTS = Context.STARTS.forKey(Checkout.PAYMENTS);
 
-    private final Payment payment = new Payment(EntityId.PARCEL.text(), PaymentState.DECLINED);
-    private final Order order = new Order(EntityId.ORDER.text(), payment);
+    private final Payment payment = new Payment(EntityId.PARCEL, PaymentState.DECLINED);
+    private final Order order = new Order(EntityId.ORDER, payment);
 
     // --- the premise of this view: identity, not equality, selects a child --------------------------
 
     @Test
     void selectionKeepsTheChildsIdentity() {
-        Twin child = new Twin(EntityId.SAME.text());
-        Twin twin = new Twin(EntityId.SAME.text());
+        Twin child = new Twin(EntityId.SAME);
+        Twin twin = new Twin(EntityId.SAME);
         assertEquals(child, twin);
         assertNotSame(child, twin);
         List<SubmachineStart<?, ?, ?>> starts = List.of(new SubmachineStart<>(TWINS, child, PaymentState.DECLINED,
@@ -102,8 +102,8 @@ class StartAssertionsTest {
 
     @Test
     void selectionSkipsStartsOfAnotherMachineOrAnotherChild() {
-        Payment other = new Payment(EntityId.OTHER_PARCEL.text(), PaymentState.AUTHORIZING);
-        Twin twin = new Twin(EntityId.PARCEL.text());
+        Payment other = new Payment(EntityId.OTHER_PARCEL, PaymentState.AUTHORIZING);
+        Twin twin = new Twin(EntityId.PARCEL);
         StartsAssert view = StartsAssert.assertThat(List.of(
                 new SubmachineStart<>(TWINS, twin, PaymentState.DECLINED, PaymentState.AUTHORIZING,
                         Checkout.ORDERS, order, OrderState.PAYING, 0),
@@ -182,7 +182,7 @@ class StartAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.byParent(otherKey, order, PaymentState.AUTHORIZING)),
                 context, Property.PARENT_KEY, otherKey, Checkout.ORDERS);
-        Order other = new Order(EntityId.ORDER.text(), new Payment(EntityId.PARCEL.text(), PaymentState.DECLINED));
+        Order other = new Order(EntityId.ORDER, new Payment(EntityId.PARCEL, PaymentState.DECLINED));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.byParent(Checkout.ORDERS, other, OrderState.PAYING)),
                 context, Property.PARENT, other, order);

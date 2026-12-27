@@ -33,8 +33,8 @@ import org.junit.jupiter.api.Test;
 class SubmachineOutcomeAssertionsTest {
 
     private final Checkout checkout = new Checkout();
-    private final Payment payment = new Payment(EntityId.PARCEL.text(), PaymentState.DECLINED);
-    private final Order order = new Order(EntityId.ORDER.text(), payment);
+    private final Payment payment = new Payment(EntityId.PARCEL, PaymentState.DECLINED);
+    private final Order order = new Order(EntityId.ORDER, payment);
 
     @Test
     void aCallThatEntersTheBoundStateCarriesTheStartOfTheChild() {
@@ -82,8 +82,8 @@ class SubmachineOutcomeAssertionsTest {
                     .startedAt(PaymentState.AUTHORIZING)
                     .byParent(Checkout.ORDERS, order, OrderState.PAYING);
             assertFailure(assertThrows(GraphAssertionError.class, () -> assertThat(captureFailure(
-                            () -> registry.of(Checkout.ORDERS).execute(new Order("o2",
-                                    new Payment(EntityId.OTHER_PARCEL.text(), PaymentState.AUTHORIZING)),
+                            () -> registry.of(Checkout.ORDERS).execute(new Order(EntityId.OTHER_ORDER,
+                                    new Payment(EntityId.OTHER_PARCEL, PaymentState.AUTHORIZING)),
                                     OrderChange.CHECKOUT)))
                             .isAfterCommit().starts().isEmpty()),
                     Context.AFTER_COMMIT_FAILURE.then(Part.STARTS), Property.SIZE, 0, 1);

@@ -76,7 +76,7 @@ public final class PublicationFixture {
     @RequiredArgsConstructor
     public static final class Ticket {
 
-        private final String id;
+        private final EntityId id;
         private TicketState state = TicketState.READY;
 
         public void setState(TicketState state) { this.state = state; }

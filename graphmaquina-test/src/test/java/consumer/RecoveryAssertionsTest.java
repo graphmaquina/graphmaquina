@@ -182,7 +182,7 @@ class RecoveryAssertionsTest {
 
     @Test
     void aReturnedRejectionIsReadThroughItsFailureKind() {
-        Ticket ticket = new Ticket(EntityId.TICKET.text());
+        Ticket ticket = new Ticket(EntityId.TICKET);
         try (MachineRegistry registry = PublicationFixture.registry(PublicationFixture.graph(
                 (TransitionContext<Ticket, TicketState, TicketChange> context) ->
                         ActionOutcome.failed(PublicationFailures.Rejected.class, Reason.CONTENT_REJECTED.text())))) {
@@ -199,7 +199,7 @@ class RecoveryAssertionsTest {
 
     @Test
     void anExceptionTheFallbackTakesCarriesNoFailureKind() {
-        Ticket ticket = new Ticket(EntityId.TICKET.text());
+        Ticket ticket = new Ticket(EntityId.TICKET);
         InvalidResponseException unreadable = new InvalidResponseException("unreadable response");
         try (MachineRegistry registry = PublicationFixture.registry(PublicationFixture.graph(
                 (TransitionContext<Ticket, TicketState, TicketChange> context) -> {
@@ -301,7 +301,7 @@ class RecoveryAssertionsTest {
     /** A root outcome of PUBLISH that recovered through RECORD_REJECTION, carrying {@code kind}. */
     private static Outcome.Failed<Ticket, TicketState, TicketChange> rejected(
             Optional<Class<? extends FailureKind>> kind) {
-        return new Outcome.Failed<>(new Ticket(EntityId.TICKET.text()), TicketState.READY, TicketChange.PUBLISH,
+        return new Outcome.Failed<>(new Ticket(EntityId.TICKET), TicketState.READY, TicketChange.PUBLISH,
                 TicketState.PUBLISHED,
                 TicketChange.RECORD_REJECTION, TicketState.REJECTED_BY_PROVIDER, Reason.CONTENT_REJECTED.text(),
                 Optional.empty(),

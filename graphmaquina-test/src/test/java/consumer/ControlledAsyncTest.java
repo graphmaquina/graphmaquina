@@ -96,8 +96,8 @@ class ControlledAsyncTest {
         ControlledAsyncAction<Entity, State, Id> action = ControlledAsyncAction.create();
         MachineRegistry registry = TestDomain.registry(TestDomain.graph(Duration.ofSeconds(5), action));
         try (registry; action) {
-            Entity first = new Entity(EntityId.FIRST.text(), State.NEW);
-            Entity second = new Entity(EntityId.SECOND.text(), State.NEW);
+            Entity first = new Entity(EntityId.FIRST, State.NEW);
+            Entity second = new Entity(EntityId.SECOND, State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> firstResult =
                     registry.of(KEY).async().execute(first, Id.PREPARE);
             CompletableFuture<Outcome<Entity, State, Id>> secondResult =
@@ -144,7 +144,7 @@ class ControlledAsyncTest {
             assertTrue(call.complete(ActionOutcome.ok()));
             AsyncAssertions.await(result, GENEROUS).isApplied().movedTo(State.READY);
 
-            Entity later = new Entity(EntityId.LATER.text(), State.NEW);
+            Entity later = new Entity(EntityId.LATER, State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> second =
                     registry.of(KEY).async().execute(later, Id.PREPARE);
             PendingInvocation<ActionCall<Entity, State, Id>, ActionOutcome> laterCall =
@@ -490,15 +490,15 @@ class ControlledAsyncTest {
         CountDownLatch firstEntered = new CountDownLatch(1);
         CountDownLatch releaseFirst = new CountDownLatch(1);
         action.onCall(context -> {
-            if (context.entity().id().equals(EntityId.FIRST.text())) {
+            if (context.entity().id().equals(EntityId.FIRST)) {
                 firstEntered.countDown();
                 awaitLatch(releaseFirst, "first side effect was not released");
             }
         });
         MachineRegistry registry = TestDomain.registry(TestDomain.graph(Duration.ofSeconds(30), action));
         try (registry; action) {
-            Entity first = new Entity(EntityId.FIRST.text(), State.NEW);
-            Entity second = new Entity(EntityId.SECOND.text(), State.NEW);
+            Entity first = new Entity(EntityId.FIRST, State.NEW);
+            Entity second = new Entity(EntityId.SECOND, State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> firstResult =
                     registry.of(KEY).async().execute(first, Id.PREPARE);
             PendingInvocation<ActionCall<Entity, State, Id>, ActionOutcome> secondCall;
@@ -509,7 +509,7 @@ class ControlledAsyncTest {
                 secondCall = action.awaitInvocation(GENEROUS);
 
                 assertSame(second, secondCall.call().entity());
-                assertEquals(List.of(EntityId.FIRST.text(), EntityId.SECOND.text()), action.invocations().stream()
+                assertEquals(List.of(EntityId.FIRST, EntityId.SECOND), action.invocations().stream()
                         .map(invocation -> invocation.call().entity().id())
                         .toList());
                 assertTrue(secondCall.complete(ActionOutcome.ok()));
@@ -597,7 +597,7 @@ class ControlledAsyncTest {
         try (registry; publish) {
             CompletableFuture<Outcome<Ticket, TicketState, TicketChange>> result = null;
             try {
-                Ticket ticket = new Ticket(EntityId.TICKET.text());
+                Ticket ticket = new Ticket(EntityId.TICKET);
                 result =
                         registry.of(PublicationFixture.KEY).async().execute(ticket, TicketChange.PUBLISH);
                 PendingInvocation<ActionCall<Ticket, TicketState, TicketChange>, ActionOutcome> call =
@@ -626,7 +626,7 @@ class ControlledAsyncTest {
         try (registry; publish) {
             CompletableFuture<Outcome<Ticket, TicketState, TicketChange>> result = null;
             try {
-                Ticket ticket = new Ticket(EntityId.TICKET.text());
+                Ticket ticket = new Ticket(EntityId.TICKET);
                 result =
                         registry.of(PublicationFixture.KEY).async().execute(ticket, TicketChange.PUBLISH);
                 PendingInvocation<ActionCall<Ticket, TicketState, TicketChange>, ActionOutcome> call =
@@ -658,8 +658,8 @@ class ControlledAsyncTest {
             CompletableFuture<Outcome<Ticket, TicketState, TicketChange>> firstResult = null;
             CompletableFuture<Outcome<Ticket, TicketState, TicketChange>> secondResult = null;
             try {
-                Ticket first = new Ticket(EntityId.FIRST.text());
-                Ticket second = new Ticket(EntityId.SECOND.text());
+                Ticket first = new Ticket(EntityId.FIRST);
+                Ticket second = new Ticket(EntityId.SECOND);
                 firstResult =
                         registry.of(PublicationFixture.KEY).async().execute(first, TicketChange.PUBLISH);
                 secondResult =
