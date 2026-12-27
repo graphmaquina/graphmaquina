@@ -2,6 +2,7 @@ package io.github.graphmaquina.runtime;
 
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.TransitionBuilder;
@@ -112,5 +113,17 @@ final class Publications {
                 .transition(TicketChange.CLOSE, TicketState.REJECTED_BY_PROVIDER, TicketState.CLOSED).endTransition()
                 .transition(TicketChange.CLOSE, TicketState.INTEGRATION_FAILED, TicketState.CLOSED).endTransition()
                 .build();
+    }
+
+    /** {@code outcome} narrowed to Failed, failing the test with it otherwise. */
+    static Outcome.Failed<Ticket, TicketState, TicketChange> failed(
+            Outcome<Ticket, TicketState, TicketChange> outcome) {
+        return outcome.asFailed().orElseThrow(() -> new AssertionError("expected a failed outcome: " + outcome));
+    }
+
+    /** Runs PUBLISH on {@code ticket} and narrows the outcome to Failed, failing the test with it otherwise. */
+    static Outcome.Failed<Ticket, TicketState, TicketChange> publishFails(
+            StateMachine<Ticket, TicketState, TicketChange> machine, Ticket ticket) {
+        return failed(machine.execute(ticket, TicketChange.PUBLISH));
     }
 }

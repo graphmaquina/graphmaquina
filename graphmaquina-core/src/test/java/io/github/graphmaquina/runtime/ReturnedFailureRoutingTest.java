@@ -4,6 +4,7 @@ import static io.github.graphmaquina.fixtures.RecoveryFixtures.PROVIDER_BUSY;
 import static io.github.graphmaquina.fixtures.RecoveryFixtures.PUBLISH_ACTION;
 import static io.github.graphmaquina.runtime.Publications.CONTENT_REFUSED;
 import static io.github.graphmaquina.runtime.Publications.kindOf;
+import static io.github.graphmaquina.runtime.Publications.publishFails;
 import static io.github.graphmaquina.runtime.ThrownNames.causedBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -88,13 +89,6 @@ class ReturnedFailureRoutingTest {
         return publish
                 .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY)
                 .recover(PublicationFailures.Rejected.class, TicketChange.RECORD_REJECTION);
-    }
-
-    /** Runs PUBLISH on {@code ticket} and narrows the outcome to Failed, failing the test with it otherwise. */
-    private static Outcome.Failed<Ticket, TicketState, TicketChange> publishFails(
-            StateMachine<Ticket, TicketState, TicketChange> machine, Ticket ticket) {
-        Outcome<Ticket, TicketState, TicketChange> outcome = machine.execute(ticket, TicketChange.PUBLISH);
-        return outcome.asFailed().orElseThrow(() -> new AssertionError("expected a failed outcome: " + outcome));
     }
 
     /** A failure without a kind takes the fallback; the outcome reports no kind and no cause. */
@@ -186,9 +180,7 @@ class ReturnedFailureRoutingTest {
     private static String routed(StateMachine<Ticket, TicketState, TicketChange> machine, Ticket ticket,
                                  TicketChange id) {
         TicketState from = ticket.state;
-        Outcome<Ticket, TicketState, TicketChange> outcome = machine.execute(ticket, id);
-        Outcome.Failed<Ticket, TicketState, TicketChange> failed =
-                outcome.asFailed().orElseThrow(() -> new AssertionError("expected a failed outcome: " + outcome));
+        Outcome.Failed<Ticket, TicketState, TicketChange> failed = Publications.failed(machine.execute(ticket, id));
         return id + " from " + from + ": " + failed.failureTransition() + ", " + kindOf(failed) + ", "
                 + ticket.state;
     }

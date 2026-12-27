@@ -14,6 +14,7 @@ import static io.github.graphmaquina.runtime.Publications.PROVIDER_DOWN;
 import static io.github.graphmaquina.runtime.Publications.READ_TIMED_OUT;
 import static io.github.graphmaquina.runtime.Publications.kindOf;
 import static io.github.graphmaquina.runtime.Publications.overIllegalState;
+import static io.github.graphmaquina.runtime.Publications.publishFails;
 import static io.github.graphmaquina.runtime.ThrownNames.ABORTED_BY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -56,8 +57,8 @@ import io.github.graphmaquina.runtime.Publications.Declaration;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -70,6 +71,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -109,13 +111,6 @@ class ThrownFailureRoutingTest {
         };
     }
 
-    /** Runs PUBLISH on {@code ticket} and narrows the outcome to Failed, failing the test with it otherwise. */
-    private static Outcome.Failed<Ticket, TicketState, TicketChange> publishFails(
-            StateMachine<Ticket, TicketState, TicketChange> machine, Ticket ticket) {
-        Outcome<Ticket, TicketState, TicketChange> outcome = machine.execute(ticket, TicketChange.PUBLISH);
-        return outcome.asFailed().orElseThrow(() -> new AssertionError("expected a failed outcome: " + outcome));
-    }
-
     /** Where PUBLISH took {@code ticket} after {@code failure}: route, kind and cause, or the abort and its cause. */
     private static String end(StateMachine<Ticket, TicketState, TicketChange> machine, Ticket ticket,
                               Throwable failure) {
@@ -131,19 +126,29 @@ class ThrownFailureRoutingTest {
         return end + ", " + ticket.state;
     }
 
+    /** What the adapter of the example graph throws: an exception of each route, and one that no edge declares. */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+    private enum AdapterFailure {
+        UNAVAILABLE(() -> new ServiceUnavailableException(PROVIDER_DOWN)),
+        REJECTED(() -> new ProviderRejectedException(CONTENT_REFUSED)),
+        INVALID(() -> new InvalidResponseException(GARBLED_BODY)),
+        UNDECLARED(() -> new IllegalStateException(ADAPTER_BUG));
+
+        private final Supplier<RuntimeException> exception;
+
+        @Override
+        public String toString() { return name().toLowerCase(Locale.ROOT); }
+    }
+
     /** Each declared exception of the example graph takes its own route, and any other one aborts. */
     @Test
     void theExampleRoutesEachDeclaredExceptionAndAbortsOnAnyOther() {
-        Map<String, Throwable> failures = new LinkedHashMap<>();
-        failures.put("unavailable", new ServiceUnavailableException(PROVIDER_DOWN));
-        failures.put("rejected", new ProviderRejectedException(CONTENT_REFUSED));
-        failures.put("invalid", new InvalidResponseException(GARBLED_BODY));
-        failures.put("undeclared", new IllegalStateException(ADAPTER_BUG));
         List<String> ends = new ArrayList<>();
-        for (Map.Entry<String, Throwable> failure : failures.entrySet()) {
+        for (AdapterFailure thrown : AdapterFailure.values()) {
+            RuntimeException failure = thrown.exception.get();
             StateMachine<Ticket, TicketState, TicketChange> machine =
-                    RecoveryFixtures.machine(RecoveryFixtures.exampleGraph(throwing(failure.getValue())));
-            ends.add(failure.getKey() + ": " + end(machine, new Ticket(failure.getKey()), failure.getValue()));
+                    RecoveryFixtures.machine(RecoveryFixtures.exampleGraph(throwing(failure)));
+            ends.add(thrown + ": " + end(machine, new Ticket(thrown.toString()), failure));
         }
         assertEquals(List.of(
                 "unavailable: SCHEDULE_RETRY, kind Unavailable, cause the exception, RETRY_PENDING",
@@ -223,33 +228,33 @@ class ThrownFailureRoutingTest {
                         SocketTimeoutException.class);
     }
 
+    /** The type that PUBLISH declares in failsOn, with an onFailure, and the one it declares in a rule. */
+    private record DeclaredTypes(Class<? extends IOException> failsOn, Class<? extends IOException> rule) {
+
+        private TransitionBuilder<Ticket, TicketState, TicketChange> declaredOn(
+                TransitionBuilder<Ticket, TicketState, TicketChange> publish) {
+            return publish.failsOn(failsOn).onFailure(TicketChange.MARK_INTEGRATION_FAILED)
+                    .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY, rule);
+        }
+
+        @Override
+        public String toString() { return "failsOn " + failsOn.getSimpleName() + ", rule " + rule.getSimpleName(); }
+    }
+
     /**
      * With the subtype in failsOn and the supertype in a rule, and the other way round, the more specific declaration
      * wins wherever it sits.
      */
     @Test
     void theMostSpecificTypeWinsBetweenARuleAndFailsOn() {
-        UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> failsOnSubtype =
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish
-                        .failsOn(SocketTimeoutException.class).onFailure(TicketChange.MARK_INTEGRATION_FAILED)
-                        .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY, IOException.class);
-        UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> ruleSubtype =
-                (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish
-                        .failsOn(IOException.class).onFailure(TicketChange.MARK_INTEGRATION_FAILED)
-                        .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
-                                SocketTimeoutException.class);
-        Map<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> edges =
-                new LinkedHashMap<>();
-        edges.put("failsOn SocketTimeoutException, rule IOException", failsOnSubtype);
-        edges.put("failsOn IOException, rule SocketTimeoutException", ruleSubtype);
         List<String> ends = new ArrayList<>();
-        for (Map.Entry<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> edge
-                : edges.entrySet()) {
+        for (DeclaredTypes edge : List.of(new DeclaredTypes(SocketTimeoutException.class, IOException.class),
+                new DeclaredTypes(IOException.class, SocketTimeoutException.class))) {
             for (IOException failure : List.of(new SocketTimeoutException(READ_TIMED_OUT),
                     new IOException(CONNECTION_RESET))) {
                 StateMachine<Ticket, TicketState, TicketChange> machine =
-                        RecoveryFixtures.machine(publishing(throwing(failure), edge.getValue()));
-                ends.add(edge.getKey() + ", " + failure.getClass().getSimpleName() + ": "
+                        RecoveryFixtures.machine(publishing(throwing(failure), edge::declaredOn));
+                ends.add(edge + ", " + failure.getClass().getSimpleName() + ": "
                         + end(machine, new Ticket("T-1"), failure));
             }
         }
