@@ -301,12 +301,17 @@ final class ManifestChecks {
             return Optional.of("describes " + symbol.qualifiedName() + " as the member " + symbol.member()
                 + ", but that type names " + member);
         }
-        Set<SymbolKind> declared = new LinkedHashSet<>();
+        // By name: the type may have been generated against a version of the library with a role this one lacks.
+        Set<MemberName> declared = new LinkedHashSet<>();
         for (AnnotationValue kind : metadata.get().array(AnnotationElement.GeneratedSymbol.KINDS)) {
-            declared.add(TypedValues.enumConstant(kind, SymbolKind.class));
+            declared.add(TypedValues.constantName(kind));
         }
-        if (!declared.equals(symbol.kinds())) {
-            return Optional.of("gives " + symbol.qualifiedName() + " the roles " + symbol.kinds()
+        Set<MemberName> described = new LinkedHashSet<>();
+        for (SymbolKind kind : symbol.kinds()) {
+            described.add(new MemberName(kind.name()));
+        }
+        if (!declared.equals(described)) {
+            return Optional.of("gives " + symbol.qualifiedName() + " the roles " + described
                 + ", but that type declares " + declared);
         }
         if (host.isEmpty() || hostType.isEmpty()) {

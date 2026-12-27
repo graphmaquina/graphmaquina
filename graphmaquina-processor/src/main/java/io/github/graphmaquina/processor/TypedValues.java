@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.name.StateName;
@@ -33,8 +34,17 @@ final class TypedValues {
      *     {@code type} has no such constant
      */
     static <E extends Enum<E>> E enumConstant(AnnotationValue value, Class<E> type) {
+        return Enum.valueOf(type, constantName(value).value());
+    }
+
+    /**
+     * The name of the enum constant {@code value} holds.
+     *
+     * @throws IllegalArgumentException if the element it comes from is not declared with an enum type
+     */
+    static MemberName constantName(AnnotationValue value) {
         if (value.getValue() instanceof VariableElement constant) {
-            return Enum.valueOf(type, constant.getSimpleName().toString());
+            return new MemberName(constant.getSimpleName().toString());
         }
         throw new IllegalArgumentException("the annotation value " + value + " is not an enum constant");
     }
