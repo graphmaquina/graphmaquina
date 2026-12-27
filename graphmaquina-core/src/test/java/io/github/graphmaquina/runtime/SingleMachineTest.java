@@ -18,6 +18,7 @@ import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_CONTENT;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
+import static io.github.graphmaquina.runtime.GivenReasons.TIMEOUT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -59,7 +60,7 @@ import io.github.graphmaquina.fixtures.GatewayException;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -76,19 +77,25 @@ import org.junit.jupiter.api.Test;
  */
 class SingleMachineTest {
 
+    /** A call of an action: the edge it ran for, and how deep in the call. */
+    private record Call(DocStatus from, DocTransition transition, DocStatus to, int depth) { }
+
+    /** The reads of a peer view over several peers. */
+    private enum PeerRead { ALL_IN, ANY_IN, NONE_IN }
+
     /**
-     * A transition action that records each call as {@code from-identifier>to@depth}, runs {@code onCall}, and answers
-     * with {@code behaviour}, ok by default.
+     * A transition action that records each call, runs {@code onCall}, and answers with {@code behaviour}, ok by
+     * default.
      */
     static final class Probe implements TransitionAction<Doc, DocStatus, DocTransition> {
         Supplier<ActionOutcome> behaviour = ActionOutcome::ok;
         Consumer<TransitionContext<Doc, DocStatus, DocTransition>> onCall =
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> { };
-        final List<String> calls = new ArrayList<>();
+        final List<Call> calls = new ArrayList<>();
 
         @Override
         public ActionOutcome process(TransitionContext<Doc, DocStatus, DocTransition> ctx) {
-            calls.add(ctx.from() + "-" + ctx.transition() + ">" + ctx.to() + "@" + ctx.depth());
+            calls.add(new Call(ctx.from(), ctx.transition(), ctx.to(), ctx.depth()));
             onCall.accept(ctx);
             return behaviour.get();
         }
@@ -133,7 +140,7 @@ class SingleMachineTest {
             .build();
     final StateMachine<Doc, DocStatus, DocTransition> machine =
             StateMachines.from(graph).state(Doc::status, Doc::setStatus).build();
-    final List<String> writes = new ArrayList<>();
+    final List<DocWrite> writes = new ArrayList<>();
 
     /** The same machine with a setter that records every write. */
     private StateMachine<Doc, DocStatus, DocTransition> recordingWrites() {
@@ -143,7 +150,7 @@ class SingleMachineTest {
     /** The same machine with a setter that records every write, and that throws for {@code throwing}, if any. */
     private StateMachine<Doc, DocStatus, DocTransition> recordingWrites(Optional<Doc> throwing) {
         return StateMachines.from(graph).state(Doc::status, (Doc doc, DocStatus status) -> {
-            writes.add(doc.id() + ":" + status);
+            writes.add(new DocWrite(doc, status));
             if (throwing.isPresent() && doc == throwing.get()) {
                 throw new IllegalStateException("the store rejected " + doc.id());
             }
@@ -238,7 +245,7 @@ class SingleMachineTest {
         assertInstanceOf(Outcome.Applied.class, outcome);
         Outcome.Applied<Doc, DocStatus, DocTransition> applied =
                 (Outcome.Applied<Doc, DocStatus, DocTransition>) outcome;
-        assertEquals(List.of("DRAFT-SUBMIT>REVIEW@0"), submit.calls);
+        assertEquals(List.of(new Call(DRAFT, SUBMIT, REVIEW, 0)), submit.calls);
         assertEquals(REVIEW, doc.status());
         assertEquals(Optional.of(SUBMIT_ACTION), applied.records().get(0).action());
         assertEquals(TransitionKind.ACTION, applied.records().get(0).kind());
@@ -260,7 +267,7 @@ class SingleMachineTest {
         assertEquals("no content", failed.reason());
         assertEquals(Optional.empty(), failed.cause());
         assertEquals(ARCHIVED, doc.status());
-        assertEquals(List.of("DRAFT-DISCARD>ARCHIVED@0"), discard.calls);
+        assertEquals(List.of(new Call(DRAFT, DISCARD, ARCHIVED, 0)), discard.calls);
         assertEquals(0, archiveGuard.calls);
         assertEquals(1, failed.records().size());
         assertEquals(Optional.of(DISCARD_ACTION), failed.records().get(0).action());
@@ -268,7 +275,7 @@ class SingleMachineTest {
 
     @Test
     void listedExceptionIsADomainFailure() {
-        submit.behaviour = () -> { throw new GatewayException("timeout"); };
+        submit.behaviour = () -> { throw new GatewayException(TIMEOUT); };
         Doc doc = new Doc("1", DRAFT);
         Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(doc, SUBMIT);
         assertInstanceOf(Outcome.Failed.class, outcome);
@@ -399,7 +406,7 @@ class SingleMachineTest {
         assertEquals(Optional.of(peer), error.failedEntity());
         assertEquals(List.of(), error.pending());
         assertInstanceOf(IllegalStateException.class, error.getCause());
-        assertEquals(List.of("1:REVIEW", "2:PUBLISHED"), writes);
+        assertEquals(List.of(new DocWrite(doc, REVIEW), new DocWrite(peer, PUBLISHED)), writes);
         assertEquals(REVIEW, doc.status());
         assertEquals(REVIEW, peer.status());
     }
@@ -418,7 +425,7 @@ class SingleMachineTest {
         assertInstanceOf(Outcome.Applied.class, outcome);
         Outcome.Applied<Doc, DocStatus, DocTransition> applied =
                 (Outcome.Applied<Doc, DocStatus, DocTransition>) outcome;
-        assertEquals(List.of("1:REVIEW", "2:ARCHIVED"), writes);
+        assertEquals(List.of(new DocWrite(doc, REVIEW), new DocWrite(peer, ARCHIVED)), writes);
         assertEquals(REVIEW, doc.status());
         assertEquals(ARCHIVED, peer.status());
         assertEquals(List.of(SUBMIT, PUBLISH, ARCHIVE), transitionsOf(applied.records()));
@@ -431,12 +438,12 @@ class SingleMachineTest {
         Doc peer = new Doc("2", REVIEW);
         StateMachine<Doc, DocStatus, DocTransition> recording = recordingWrites();
         submit.onCall = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ctx.cascade(DOCS, peer, PUBLISH);
-        submit.behaviour = () -> { throw new GatewayException("timeout"); };
+        submit.behaviour = () -> { throw new GatewayException(TIMEOUT); };
         Doc doc = new Doc("1", DRAFT);
         Outcome<Doc, DocStatus, DocTransition> outcome = recording.execute(doc, SUBMIT);
         assertInstanceOf(Outcome.Failed.class, outcome);
         Outcome.Failed<Doc, DocStatus, DocTransition> failed = (Outcome.Failed<Doc, DocStatus, DocTransition>) outcome;
-        assertEquals(List.of("1:ARCHIVED"), writes);
+        assertEquals(List.of(new DocWrite(doc, ARCHIVED)), writes);
         assertEquals(ARCHIVED, doc.status());
         assertEquals(REVIEW, peer.status());
         assertEquals(List.of(DISCARD), transitionsOf(failed.records()));
@@ -548,11 +555,11 @@ class SingleMachineTest {
         List<String> ends = new ArrayList<>();
         submit.onCall = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             PeerView<Doc, DocStatus, DocTransition> view = ctx.peer(DOCS);
-            Map<String, Runnable> reads = new LinkedHashMap<>();
-            reads.put("allIn", () -> view.allIn(List.of(), REVIEW));
-            reads.put("anyIn", () -> view.anyIn(List.of(), REVIEW));
-            reads.put("noneIn", () -> view.noneIn(List.of(), REVIEW));
-            for (Map.Entry<String, Runnable> read : reads.entrySet()) {
+            Map<PeerRead, Runnable> reads = new EnumMap<>(PeerRead.class);
+            reads.put(PeerRead.ALL_IN, () -> view.allIn(List.of(), REVIEW));
+            reads.put(PeerRead.ANY_IN, () -> view.anyIn(List.of(), REVIEW));
+            reads.put(PeerRead.NONE_IN, () -> view.noneIn(List.of(), REVIEW));
+            for (Map.Entry<PeerRead, Runnable> read : reads.entrySet()) {
                 Thread other = new Thread(() -> {
                     try {
                         read.getValue().run();
@@ -570,8 +577,8 @@ class SingleMachineTest {
             }
         };
         machine.execute(new Doc("1", DRAFT), SUBMIT);
-        assertEquals(List.of("allIn WrongThreadException", "anyIn WrongThreadException", "noneIn WrongThreadException"),
-                ends);
+        assertEquals(List.of("ALL_IN WrongThreadException", "ANY_IN WrongThreadException",
+                "NONE_IN WrongThreadException"), ends);
     }
 
     @Test
@@ -602,15 +609,15 @@ class SingleMachineTest {
                 .build();
         StateMachine<Doc, DocStatus, DocTransition> loops = StateMachines.from(looping)
                 .state(Doc::status, (Doc written, DocStatus status) -> {
-                    writes.add(written.id() + ":" + status);
+                    writes.add(new DocWrite(written, status));
                     written.setStatus(status);
                 })
                 .build();
         Doc doc = new Doc("1", REVIEW);
         Outcome<Doc, DocStatus, DocTransition> outcome = loops.execute(doc, RETOUCH);
         assertInstanceOf(Outcome.Applied.class, outcome);
-        assertEquals(List.of("REVIEW-RETOUCH>REVIEW@0"), retouch.calls);
-        assertEquals(List.of("1:REVIEW"), writes);
+        assertEquals(List.of(new Call(REVIEW, RETOUCH, REVIEW, 0)), retouch.calls);
+        assertEquals(List.of(new DocWrite(doc, REVIEW)), writes);
         assertEquals(REVIEW, doc.status());
     }
 }
