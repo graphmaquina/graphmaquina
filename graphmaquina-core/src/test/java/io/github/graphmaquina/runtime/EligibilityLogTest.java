@@ -43,6 +43,7 @@ import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -101,21 +102,21 @@ class EligibilityLogTest {
     private static final MachineKey<Ticket, TicketState, TicketTransition> TICKETS =
             MachineKey.of(Ticket.class, TicketState.class, TicketTransition.class);
 
-    /** A ticket of the logs page: an id, a title that may be empty, and a state. */
+    /** A ticket of the logs page: an id, a title if it has one, and a state. */
     static final class Ticket {
 
         private final String id;
-        private final String title;
+        private final Optional<String> title;
         private TicketState state = TicketState.OPEN;
 
-        Ticket(String id, String title) {
+        Ticket(String id, Optional<String> title) {
             this.id = id;
             this.title = title;
         }
 
         String id() { return id; }
 
-        String title() { return title; }
+        Optional<String> title() { return title; }
 
         TicketState state() { return state; }
 
@@ -387,8 +388,9 @@ class EligibilityLogTest {
     /** What the logs page shows: SUBMIT checked for T-1, which has a title, then for T-2, which has none. */
     private static List<String> loggedTickets(Level level) {
         try (MachineRegistry registry = tickets(); LibraryLog log = LibraryLog.runtime(level)) {
-            registry.of(TICKETS).eligibility(new Ticket("T-1", "Fix the login page"), TicketTransition.SUBMIT);
-            registry.of(TICKETS).eligibility(new Ticket("T-2", ""), TicketTransition.SUBMIT);
+            registry.of(TICKETS).eligibility(new Ticket("T-1", Optional.of("Fix the login page")),
+                    TicketTransition.SUBMIT);
+            registry.of(TICKETS).eligibility(new Ticket("T-2", Optional.empty()), TicketTransition.SUBMIT);
             return lines(log);
         }
     }
