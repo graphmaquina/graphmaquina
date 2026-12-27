@@ -24,6 +24,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.example.Contract;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.runtime.StateMachines;
@@ -69,7 +70,8 @@ class OnboardingDslTest {
 
     @Test
     void theDslDeclaresTheAnnotatedGraph() {
-        GraphSnapshots.assertMatches(graph(new AccountActions(new FakeAddressVerifier())), "contracts/account.graph");
+        GraphSnapshots.assertMatches(graph(new AccountActions(new FakeAddressVerifier())),
+                Contract.ACCOUNT.resource());
     }
 
     @Test

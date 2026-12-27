@@ -324,7 +324,7 @@ class GuideCopiesTest {
     void theInspectionGuideShowsTheOrderGoldenVerbatim() throws IOException {
         Matcher export = ORDER_EXPORT.matcher(Page.GRAPH_INSPECTION.read());
         assertTrue(export.find(), "the inspection page no longer shows the export of the order machine");
-        try (InputStream golden = GuideCopiesTest.class.getResourceAsStream("/golden/order.dot")) {
+        try (InputStream golden = GuideCopiesTest.class.getResourceAsStream("/" + Golden.ORDER.resource())) {
             assertEquals(new String(golden.readAllBytes(), UTF_8), export.group(1));
         }
     }

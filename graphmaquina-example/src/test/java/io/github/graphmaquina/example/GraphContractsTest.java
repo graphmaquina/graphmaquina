@@ -38,22 +38,22 @@ class GraphContractsTest {
 
     @Test
     void orderContractMatchesSnapshot() {
-        GraphSnapshots.assertMatches(orderGraph(), "contracts/order.graph");
+        GraphSnapshots.assertMatches(orderGraph(), Contract.ORDER.resource());
     }
 
     @Test
     void itemContractMatchesSnapshot() {
-        GraphSnapshots.assertMatches(itemGraph(), "contracts/item.graph");
+        GraphSnapshots.assertMatches(itemGraph(), Contract.ITEM.resource());
     }
 
     @Test
     void accountContractMatchesSnapshot() {
-        GraphSnapshots.assertMatches(accountGraph(), "contracts/account.graph");
+        GraphSnapshots.assertMatches(accountGraph(), Contract.ACCOUNT.resource());
     }
 
     /** The profile's graph, whose snapshot records that it chains only on advance. */
     @Test
     void profileContractMatchesSnapshot() {
-        GraphSnapshots.assertMatches(ProfilesRuntime.graph(), "contracts/profile.graph");
+        GraphSnapshots.assertMatches(ProfilesRuntime.graph(), Contract.PROFILE.resource());
     }
 }

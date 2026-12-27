@@ -14,6 +14,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.example.Contract;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.GraphSnapshots;
@@ -44,7 +45,7 @@ class ProfileDslTest {
 
     @Test
     void theDslDeclaresTheAnnotatedGraph() {
-        GraphSnapshots.assertMatches(graph(), "contracts/profile.graph");
+        GraphSnapshots.assertMatches(graph(), Contract.PROFILE.resource());
     }
 
     @Test
