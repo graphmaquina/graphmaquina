@@ -85,13 +85,13 @@ class RuntimeInitializationTest {
 
     @Test
     void theRegistryInitialisesEveryClassOfTheCallPackagesThatHasAStaticInitializer() throws Exception {
-        Set<String> withInitializer = new TreeSet<>();
-        for (Map.Entry<String, String> javap : javapOfCallPackages().entrySet()) {
+        Set<BinaryName> withInitializer = new TreeSet<>();
+        for (Map.Entry<BinaryName, String> javap : javapOfCallPackages().entrySet()) {
             if (javap.getValue().contains("static {};")) {
                 withInitializer.add(javap.getKey());
             }
         }
-        Set<String> listed = MachineRegistry.staticallyInitialized().stream().map(Class::getName)
+        Set<BinaryName> listed = MachineRegistry.staticallyInitialized().stream().map(BinaryName::of)
                 .collect(Collectors.toCollection(TreeSet::new));
         assertEquals(withInitializer, listed, "MachineRegistry.staticallyInitialized() must list every class of the"
                 + " call packages that has a static initializer, and only those");
@@ -99,8 +99,8 @@ class RuntimeInitializationTest {
 
     @Test
     void noSwitchOnAnotherClassesEnumLeavesASyntheticHolderClassInTheCallPackages() throws Exception {
-        List<String> holders = new ArrayList<>();
-        for (Map.Entry<String, String> javap : javapOfCallPackages().entrySet()) {
+        List<BinaryName> holders = new ArrayList<>();
+        for (Map.Entry<BinaryName, String> javap : javapOfCallPackages().entrySet()) {
             if (javap.getValue().contains("$SwitchMap$")) {
                 holders.add(javap.getKey());
             }
@@ -116,17 +116,18 @@ class RuntimeInitializationTest {
     @Test
     void noClassOfTheLibraryInitialisesOnceARegistryIsAssembled() throws Exception {
         List<String> output = runJava(List.of("-Xlog:class+init=info"), CallsAfterAssembly.class);
-        Set<String> library = mainClassNames();
+        Set<BinaryName> library = mainClassNames();
         InitializationLog log = new InitializationLog(output, library);
         assertEquals(List.of("SUBMIT APPLIED", "PUBLISH TransitionAbortedException",
                 "SUBMIT TransitionAbortedException", "SUBMIT AssertionError", "SUBMIT CascadeException",
                 "PUBLISH GUARD_REJECTED", "reevaluate NO_WATCH", "ARCHIVE APPLIED", "advance APPLIED",
                 "supplyAsync done"), log.calls,
                 String.join("\n", output));
-        List<String> notBefore = new ArrayList<>();
+        List<BinaryName> notBefore = new ArrayList<>();
         for (Class<?> type : MachineRegistry.staticallyInitialized()) {
-            if (!log.beforeAssembly.contains(type.getName())) {
-                notBefore.add(type.getName());
+            BinaryName name = BinaryName.of(type);
+            if (!log.beforeAssembly.contains(name)) {
+                notBefore.add(name);
             }
         }
         assertEquals(List.of(), notBefore);
@@ -160,14 +161,14 @@ class RuntimeInitializationTest {
      */
     private static final class InitializationLog {
 
-        final Set<String> beforeAssembly = new TreeSet<>();
-        final List<String> afterAssembly = new ArrayList<>();
+        final Set<BinaryName> beforeAssembly = new TreeSet<>();
+        final List<BinaryName> afterAssembly = new ArrayList<>();
         final List<String> calls = new ArrayList<>();
         private final Pattern initializing = Pattern.compile("Initializing '([^']+)'(\\(no method\\))?");
-        private final Set<String> library;
+        private final Set<BinaryName> library;
         private boolean assembled = false;
 
-        InitializationLog(List<String> output, Set<String> library) {
+        InitializationLog(List<String> output, Set<BinaryName> library) {
             this.library = library;
             for (String line : output) {
                 read(line);
@@ -189,7 +190,7 @@ class RuntimeInitializationTest {
             if (!matcher.find()) {
                 return;
             }
-            String name = matcher.group(1).replace('/', '.');
+            BinaryName name = BinaryName.ofSlashed(matcher.group(1));
             boolean runsAnInitializer = matcher.group(2) == null;
             if (!library.contains(name) || !runsAnInitializer) {
                 return;
@@ -212,8 +213,8 @@ class RuntimeInitializationTest {
                 EmptyRegistry.class.getProtectionDomain().getCodeSource().getLocation()};
         try (OwnClasses own = new OwnClasses(classes)) {
             ((Runnable) own.loadClass(EmptyRegistry.class.getName()).getDeclaredConstructor().newInstance()).run();
-            List<String> notLoaded = MachineRegistry.staticallyInitialized().stream().map(Class::getName)
-                    .filter((String name) -> !own.loaded(name)).toList();
+            List<BinaryName> notLoaded = MachineRegistry.staticallyInitialized().stream().map(BinaryName::of)
+                    .filter((BinaryName name) -> !own.loaded(name)).toList();
             assertEquals(List.of(), notLoaded);
         }
     }
@@ -225,8 +226,8 @@ class RuntimeInitializationTest {
             super(locations, ClassLoader.getPlatformClassLoader());
         }
 
-        boolean loaded(String name) {
-            return findLoadedClass(name) != null;
+        boolean loaded(BinaryName name) {
+            return findLoadedClass(name.value()) != null;
         }
     }
 
@@ -254,12 +255,12 @@ class RuntimeInitializationTest {
                 "LATER io.github.graphmaquina.error.TransitionAbortedException"), ends, String.join("\n", output));
     }
 
-    /** What javap prints for each class of the call packages, by binary name. */
-    private static Map<String, String> javapOfCallPackages() throws IOException, URISyntaxException {
+    /** What javap prints for each class of the call packages. */
+    private static Map<BinaryName, String> javapOfCallPackages() throws IOException, URISyntaxException {
         Path classes = mainClasses();
-        Map<String, String> printed = new TreeMap<>();
-        for (String name : mainClassNames()) {
-            String path = name.replace('.', '/');
+        Map<BinaryName, String> printed = new TreeMap<>();
+        for (BinaryName name : mainClassNames()) {
+            String path = name.value().replace('.', '/');
             if (CALL_PACKAGES.stream().noneMatch((String root) -> path.startsWith(root)
                     && path.indexOf('/', root.length()) < 0)) {
                 continue;
@@ -269,14 +270,14 @@ class RuntimeInitializationTest {
         return printed;
     }
 
-    /** The binary name of every class compiled from the main sources. */
-    private static Set<String> mainClassNames() throws IOException, URISyntaxException {
+    /** Every class compiled from the main sources. */
+    private static Set<BinaryName> mainClassNames() throws IOException, URISyntaxException {
         Path classes = mainClasses();
         try (Stream<Path> files = Files.walk(classes)) {
             return files.filter((Path file) -> file.toString().endsWith(".class"))
                     .map((Path file) -> classes.relativize(file).toString().replace(file.getFileSystem().getSeparator(),
                             "/"))
-                    .map((String file) -> file.substring(0, file.length() - ".class".length()).replace('/', '.'))
+                    .map((String file) -> BinaryName.ofSlashed(file.substring(0, file.length() - ".class".length())))
                     .collect(Collectors.toCollection(TreeSet::new));
         }
     }
