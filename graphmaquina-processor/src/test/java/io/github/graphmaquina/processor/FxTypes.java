@@ -67,6 +67,7 @@ final class FxTypes {
 
     /** The class that {@link Fixtures#OVERLOADS} declares. */
     static final TypeName OVERLOADS = new TypeName("fx.gen.Overloads");
+
     static final TypeName REVIEW_STATUS = new TypeName("fx.ReviewStatus");
     static final TypeName DRAFTS = new TypeName("fx.Drafts");
     static final TypeName SHELF_RUNTIME = new TypeName("fx.ShelfRuntime");

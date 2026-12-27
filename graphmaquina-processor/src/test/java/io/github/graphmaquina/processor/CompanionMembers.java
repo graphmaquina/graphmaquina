@@ -45,8 +45,8 @@ final class CompanionMembers {
         return result.load(FxTypes.DOCS_RUNTIME).getMethod("publish", result.load(FxTypes.DOC), input);
     }
 
-    /** How many times {@code part} is written in {@code source}, that of a generated type. */
-    static int occurrences(String source, String part) {
-        return source.split(Pattern.quote(part), -1).length - 1;
+    /** How many times {@code partText} is written in {@code source}, that of a generated type. */
+    static int occurrences(String source, String partText) {
+        return source.split(Pattern.quote(partText), -1).length - 1;
     }
 }
