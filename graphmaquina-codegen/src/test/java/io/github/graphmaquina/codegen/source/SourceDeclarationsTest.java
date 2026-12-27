@@ -14,13 +14,7 @@ import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.SourceFiles.JavacOption;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
-import java.nio.file.FileStore;
-import java.nio.file.FileSystem;
 import java.nio.file.Path;
-import java.nio.file.PathMatcher;
-import java.nio.file.WatchService;
-import java.nio.file.attribute.UserPrincipalLookupService;
-import java.nio.file.spi.FileSystemProvider;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -203,66 +197,11 @@ class SourceDeclarationsTest {
     }
 
     /** A file system that only answers its separator, a backslash as on Windows. */
-    private static final class BackslashFileSystem extends FileSystem {
+    private static final class BackslashFileSystem extends UnansweringFileSystem {
 
         @Override
         public String getSeparator() {
             return "\\";
-        }
-
-        @Override
-        public FileSystemProvider provider() {
-            throw new UnsupportedOperationException("provider");
-        }
-
-        @Override
-        public void close() {
-            throw new UnsupportedOperationException("close");
-        }
-
-        @Override
-        public boolean isOpen() {
-            throw new UnsupportedOperationException("isOpen");
-        }
-
-        @Override
-        public boolean isReadOnly() {
-            throw new UnsupportedOperationException("isReadOnly");
-        }
-
-        @Override
-        public Iterable<Path> getRootDirectories() {
-            throw new UnsupportedOperationException("getRootDirectories");
-        }
-
-        @Override
-        public Iterable<FileStore> getFileStores() {
-            throw new UnsupportedOperationException("getFileStores");
-        }
-
-        @Override
-        public Set<String> supportedFileAttributeViews() {
-            throw new UnsupportedOperationException("supportedFileAttributeViews");
-        }
-
-        @Override
-        public Path getPath(String first, String... more) {
-            throw new UnsupportedOperationException("getPath");
-        }
-
-        @Override
-        public PathMatcher getPathMatcher(String syntaxAndPattern) {
-            throw new UnsupportedOperationException("getPathMatcher");
-        }
-
-        @Override
-        public UserPrincipalLookupService getUserPrincipalLookupService() {
-            throw new UnsupportedOperationException("getUserPrincipalLookupService");
-        }
-
-        @Override
-        public WatchService newWatchService() {
-            throw new UnsupportedOperationException("newWatchService");
         }
     }
 

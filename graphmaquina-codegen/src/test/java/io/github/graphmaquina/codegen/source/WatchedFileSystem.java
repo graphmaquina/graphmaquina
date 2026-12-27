@@ -16,12 +16,9 @@ import java.nio.file.FileSystem;
 import java.nio.file.LinkOption;
 import java.nio.file.OpenOption;
 import java.nio.file.Path;
-import java.nio.file.PathMatcher;
-import java.nio.file.WatchService;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.FileAttributeView;
-import java.nio.file.attribute.UserPrincipalLookupService;
 import java.nio.file.spi.FileSystemProvider;
 import java.util.Map;
 import java.util.Optional;
@@ -33,7 +30,7 @@ import lombok.RequiredArgsConstructor;
  * again, so a test can tell whether a jar was read and whether it is still held open, and that can fail to close one.
  * It answers what reading a jar asks; any other request throws {@code UnsupportedOperationException}.
  */
-final class WatchedFileSystem extends FileSystem {
+final class WatchedFileSystem extends UnansweringFileSystem {
 
     private final FileSystemProvider provider = new Provider();
     private final Optional<IOException> closingFailure;
@@ -145,11 +142,6 @@ final class WatchedFileSystem extends FileSystem {
     }
 
     @Override
-    public void close() {
-        throw new UnsupportedOperationException("close");
-    }
-
-    @Override
     public boolean isOpen() {
         return true;
     }
@@ -165,38 +157,8 @@ final class WatchedFileSystem extends FileSystem {
     }
 
     @Override
-    public Iterable<Path> getRootDirectories() {
-        throw new UnsupportedOperationException("getRootDirectories");
-    }
-
-    @Override
-    public Iterable<FileStore> getFileStores() {
-        throw new UnsupportedOperationException("getFileStores");
-    }
-
-    @Override
-    public Set<String> supportedFileAttributeViews() {
-        throw new UnsupportedOperationException("supportedFileAttributeViews");
-    }
-
-    @Override
     public Path getPath(String first, String... more) {
         return watch(Path.of(first, more));
-    }
-
-    @Override
-    public PathMatcher getPathMatcher(String syntaxAndPattern) {
-        throw new UnsupportedOperationException("getPathMatcher");
-    }
-
-    @Override
-    public UserPrincipalLookupService getUserPrincipalLookupService() {
-        throw new UnsupportedOperationException("getUserPrincipalLookupService");
-    }
-
-    @Override
-    public WatchService newWatchService() {
-        throw new UnsupportedOperationException("newWatchService");
     }
 
     /** Asks the default provider what reading a file needs, and counts the channels. */
@@ -276,7 +238,7 @@ final class WatchedFileSystem extends FileSystem {
 
         @Override
         public Path getPath(URI uri) {
-            throw new UnsupportedOperationException("getPath");
+            throw new UnsupportedOperationException("getPath(URI)");
         }
 
         @Override
