@@ -4,8 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.name.TypeName;
 import java.io.File;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,6 +12,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import lombok.SneakyThrows;
 
 /**
  * Fixture sources kept as {@code .java} files under {@code src/test/resources}, one tree per scenario side, read into
@@ -38,6 +37,7 @@ final class FixtureSources {
     /**
      * Every {@code .java} file under {@code root}, keyed by the type it declares, in a stable sorted order.
      */
+    @SneakyThrows
     static Map<TypeName, String> read(Path root) {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         try (Stream<Path> walk = Files.walk(root)) {
@@ -45,8 +45,6 @@ final class FixtureSources {
                     .sorted().toList()) {
                 sources.put(declaredAt(root.relativize(file)), Files.readString(file, StandardCharsets.UTF_8));
             }
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         }
         return sources;
     }

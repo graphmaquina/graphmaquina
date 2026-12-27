@@ -53,6 +53,7 @@ import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import lombok.SneakyThrows;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -63,13 +64,9 @@ import org.junit.jupiter.api.Test;
  */
 class CheckedBackendFailureTest {
 
-    @SuppressWarnings("unchecked")
-    private static <X extends Throwable> void sneaky(Throwable thrown) throws X {
-        throw (X) thrown;
-    }
-
+    @SneakyThrows
     private static void throwUndeclared(Throwable checked) {
-        CheckedBackendFailureTest.<RuntimeException>sneaky(checked);
+        throw checked;
     }
 
     /** A java.util.logging handler that throws an undeclared IOException on the lines that have its mark. */

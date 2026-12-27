@@ -9,8 +9,6 @@ import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,6 +16,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lombok.SneakyThrows;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -692,32 +691,26 @@ class UnnamedPackageClassTest {
      * Replaces the original {@code name} of {@code prepared} with {@code source}, as an edit made after the generator
      * ran does.
      */
+    @SneakyThrows
     private static void rewrite(Compilation.Prepared prepared, TypeName name, String source) {
         Path file = Compilation.sourceFile(prepared.request().sources().get(0), name);
-        try {
-            Files.writeString(file, source, StandardCharsets.UTF_8);
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
+        Files.writeString(file, source, StandardCharsets.UTF_8);
     }
 
     /**
      * The class output of {@code source}, the one source of the type {@code name}, compiled by plain javac: no
      * annotation processor runs, although the test's class path holds one.
      */
+    @SneakyThrows
     private static Path compiledAlone(TypeName name, String source) {
-        try {
-            Path root = Compilation.temporaryDirectory();
-            Path file = Compilation.sourceFile(root.resolve("src"), name);
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, source, StandardCharsets.UTF_8);
-            Path classes = Files.createDirectories(root.resolve(Compilation.CLASSES));
-            int status = Compilation.compileUnprocessed(List.of(file), classes, List.of());
-            assertEquals(0, status, "could not compile " + name);
-            return classes;
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
+        Path root = Compilation.temporaryDirectory();
+        Path file = Compilation.sourceFile(root.resolve("src"), name);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, source, StandardCharsets.UTF_8);
+        Path classes = Files.createDirectories(root.resolve(Compilation.CLASSES));
+        int status = Compilation.compileUnprocessed(List.of(file), classes, List.of());
+        assertEquals(0, status, "could not compile " + name);
+        return classes;
     }
 
     /** {@code result} compiled, and it wrote every one of {@code companions}. */
@@ -732,21 +725,18 @@ class UnnamedPackageClassTest {
      * The errors of compiling {@code sources} once their manifest lists {@code type} as an annotation type of the
      * compilation as well, with the manifest's path spelled {@code <manifest>}.
      */
+    @SneakyThrows
     private static List<String> errorsListing(TypeName type, Map<TypeName, String> sources) {
         Compilation.Prepared prepared = Compilation.prepare(sources);
         Path file = prepared.generation().annotationManifest();
-        try {
-            CompileManifest manifest = ManifestCodec.readCompile(file);
-            ExportIndex local = manifest.local();
-            List<TypeName> types = new ArrayList<>(local.annotationTypes());
-            types.add(type);
-            ManifestCodec.writeCompile(file, new CompileManifest(manifest.schemaVersion(), manifest.toolVersion(),
-                    new ExportIndex(local.schemaVersion(), local.toolVersion(), local.compilationId(), local.model(),
-                            types),
-                    manifest.dependencies(), manifest.processorInventory(), manifest.ownedSources()));
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
+        CompileManifest manifest = ManifestCodec.readCompile(file);
+        ExportIndex local = manifest.local();
+        List<TypeName> types = new ArrayList<>(local.annotationTypes());
+        types.add(type);
+        ManifestCodec.writeCompile(file, new CompileManifest(manifest.schemaVersion(), manifest.toolVersion(),
+                new ExportIndex(local.schemaVersion(), local.toolVersion(), local.compilationId(), local.model(),
+                        types),
+                manifest.dependencies(), manifest.processorInventory(), manifest.ownedSources()));
         List<String> errors = new ArrayList<>();
         for (String error : Compilation.compileWithoutLifecycle(prepared, List.of()).errors()) {
             errors.add(error.replace(file.toString(), "<manifest>"));

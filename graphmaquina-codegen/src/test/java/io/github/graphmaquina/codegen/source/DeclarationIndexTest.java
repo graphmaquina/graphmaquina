@@ -16,8 +16,6 @@ import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.SourceFiles.JavacOption;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -35,6 +33,7 @@ import javax.lang.model.util.ElementFilter;
 import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import lombok.SneakyThrows;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -259,6 +258,7 @@ class DeclarationIndexTest {
     }
 
     /** The parameter types javac gives {@code fx.Host.run}, as it writes them. */
+    @SneakyThrows
     private static List<String> parametersAccordingToJavac(List<Path> files) {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         try (StandardJavaFileManager fileManager =
@@ -271,8 +271,6 @@ class DeclarationIndexTest {
                     task.getElements().getTypeElement(Fx.HOST.value()).getEnclosedElements()).get(0);
             return run.getParameters().stream()
                     .map((VariableElement parameter) -> parameter.asType().toString()).toList();
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         }
     }
 }

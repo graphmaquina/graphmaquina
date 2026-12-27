@@ -20,7 +20,6 @@ import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.codegen.source.SourceFiles.JavacCode;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,6 +27,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lombok.SneakyThrows;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -343,16 +343,13 @@ class RecoveryVocabularyTest {
         return SourceFiles.compileStrict(files, Folder.CLASSES.in(directory));
     }
 
+    @SneakyThrows
     private static List<Path> write(Path root, List<GeneratedSource> emitted) {
         List<Path> written = new ArrayList<>();
         for (GeneratedSource source : emitted) {
             Path file = SourceFiles.source(root, source.qualifiedName());
-            try {
-                Files.createDirectories(file.getParent());
-                Files.writeString(file, source.content(), StandardCharsets.UTF_8);
-            } catch (IOException failure) {
-                throw new UncheckedIOException(failure);
-            }
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, source.content(), StandardCharsets.UTF_8);
             written.add(file);
         }
         return written;

@@ -26,8 +26,6 @@ import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.SourceFiles.JavacOption;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.name.StateName;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -50,6 +48,7 @@ import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.StandardLocation;
 import javax.tools.ToolProvider;
+import lombok.SneakyThrows;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -983,6 +982,7 @@ class MachineHeadersTest {
     }
 
     /** Compiles the same fixture for real and reads the {@code Machine} specialization javac itself computes. */
+    @SneakyThrows
     private List<RenderedType> machineArgumentsAccordingToJavac(List<Path> files, TypeName facade) {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
@@ -1002,8 +1002,6 @@ class MachineHeadersTest {
             Elements elements = task.getElements();
             Types types = task.getTypes();
             return machineArguments(types, elements.getTypeElement(facade.value()).asType());
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         }
     }
 

@@ -19,7 +19,6 @@ import io.github.graphmaquina.codegen.output.CompilationOutputs;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.File;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import lombok.SneakyThrows;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -314,13 +314,10 @@ class RepeatedCompilationTest {
         return found;
     }
 
+    @SneakyThrows
     private static List<String> symbols(GenerationRequest request) {
-        try {
-            return ManifestCodec.readExports(request.classesOutput().resolve(PUBLISHED)).model().symbols().stream()
-                    .map(SymbolDescriptor::qualifiedName).sorted().map(TypeName::value).toList();
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
+        return ManifestCodec.readExports(request.classesOutput().resolve(PUBLISHED)).model().symbols().stream()
+                .map(SymbolDescriptor::qualifiedName).sorted().map(TypeName::value).toList();
     }
 
     private static List<String> graphs(ExportIndex index) {

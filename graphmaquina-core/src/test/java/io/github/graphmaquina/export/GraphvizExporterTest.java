@@ -85,6 +85,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
+import lombok.SneakyThrows;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -683,12 +684,9 @@ class GraphvizExporterTest {
     /** A failure kind of no package, which no class of a package can import. */
     private static final Class<? extends FailureKind> UNPACKAGED = unpackaged();
 
+    @SneakyThrows
     private static Class<? extends FailureKind> unpackaged() {
-        try {
-            return Class.forName("Unpackaged$Second").asSubclass(FailureKind.class);
-        } catch (ClassNotFoundException absent) {
-            throw new IllegalStateException(absent);
-        }
+        return Class.forName("Unpackaged$Second").asSubclass(FailureKind.class);
     }
 
     /** A failure kind of this test's own. */

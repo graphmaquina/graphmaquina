@@ -1,12 +1,12 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.codegen.name.TypeName;
-import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import lombok.SneakyThrows;
 
 /** The trees of the test resources, each the sources of one compilation. */
 @RequiredArgsConstructor
@@ -36,13 +36,10 @@ enum SourceTree {
     private final String directory;
 
     /** The sources of this tree, read as {@link FixtureSources#read} reads one. */
+    @SneakyThrows
     Map<TypeName, String> sources() {
         URL root = Objects.requireNonNull(SourceTree.class.getResource(directory),
                 directory + " is not on the test classpath");
-        try {
-            return FixtureSources.read(Path.of(root.toURI()));
-        } catch (URISyntaxException failure) {
-            throw new IllegalStateException(failure);
-        }
+        return FixtureSources.read(Path.of(root.toURI()));
     }
 }

@@ -6,8 +6,6 @@ import io.github.graphmaquina.annotation.internal.SymbolKind;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.processor.model.Binding;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.io.Writer;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,6 +13,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.lang.model.type.DeclaredType;
+import lombok.SneakyThrows;
 import org.junit.jupiter.api.Test;
 
 /** The methods a host has with the role each one plays, asked for directly, round by round. */
@@ -107,11 +106,10 @@ class EffectiveMethodsTest {
         return (DeclaredType) environment.getElementUtils().getTypeElement(FxTypes.HOST.value()).asType();
     }
 
+    @SneakyThrows
     private static void generate(ProcessingEnvironment environment, TypeName type, String source) {
         try (Writer writer = environment.getFiler().createSourceFile(type.value()).openWriter()) {
             writer.write(source);
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         }
     }
 }

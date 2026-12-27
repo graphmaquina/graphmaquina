@@ -10,14 +10,13 @@ import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.processor.TypedProcessors.Use;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import lombok.SneakyThrows;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -341,12 +340,9 @@ class TypedPropertiesTest {
     }
 
     /** One source the generator wrote before javac ran, read from the bootstrap output of the fixture. */
+    @SneakyThrows
     private static String exported(Compilation.Prepared prepared, TypeName type) {
-        try {
-            return Files.readString(Compilation.sourceFile(prepared.request().sourcesOutput(), type),
-                    StandardCharsets.UTF_8);
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
+        return Files.readString(Compilation.sourceFile(prepared.request().sourcesOutput(), type),
+                StandardCharsets.UTF_8);
     }
 }

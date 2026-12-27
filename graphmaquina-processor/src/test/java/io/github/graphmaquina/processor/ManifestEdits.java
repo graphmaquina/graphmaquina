@@ -7,8 +7,6 @@ import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.TypeName;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,6 +14,7 @@ import java.util.List;
 import java.util.function.UnaryOperator;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import lombok.SneakyThrows;
 
 /**
  * Edits what the generator left for javac, between the two stages of a build: the manifest, a source the generator
@@ -25,13 +24,10 @@ import lombok.RequiredArgsConstructor;
 final class ManifestEdits {
 
     /** Rewrites the manifest of {@code prepared}. */
+    @SneakyThrows
     static void manifest(Compilation.Prepared prepared, UnaryOperator<CompileManifest> edit) {
         Path file = prepared.generation().annotationManifest();
-        try {
-            ManifestCodec.writeCompile(file, edit.apply(ManifestCodec.readCompile(file)));
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
+        ManifestCodec.writeCompile(file, edit.apply(ManifestCodec.readCompile(file)));
     }
 
     /** Rewrites the index of the compilation itself, the one its manifest carries as the local one. */
@@ -75,17 +71,14 @@ final class ManifestEdits {
         rewrite(prepared.request().sourcesOutput(), type, edit);
     }
 
+    @SneakyThrows
     private static void rewrite(Path root, TypeName type, UnaryOperator<String> edit) {
         Path file = Compilation.sourceFile(root, type);
-        try {
-            String before = Files.readString(file, StandardCharsets.UTF_8);
-            String after = edit.apply(before);
-            if (after.equals(before)) {
-                throw new IllegalArgumentException("the edit leaves " + type + " as it was");
-            }
-            Files.writeString(file, after, StandardCharsets.UTF_8);
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
+        String before = Files.readString(file, StandardCharsets.UTF_8);
+        String after = edit.apply(before);
+        if (after.equals(before)) {
+            throw new IllegalArgumentException("the edit leaves " + type + " as it was");
         }
+        Files.writeString(file, after, StandardCharsets.UTF_8);
     }
 }

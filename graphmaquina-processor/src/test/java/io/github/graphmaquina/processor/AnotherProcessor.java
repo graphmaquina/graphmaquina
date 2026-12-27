@@ -1,8 +1,6 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.codegen.name.TypeName;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.io.Writer;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -14,6 +12,7 @@ import javax.lang.model.SourceVersion;
 import javax.lang.model.element.TypeElement;
 import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.SneakyThrows;
 
 /**
  * Stands for another processor of the compilation that generates sources, each one in the first round that has the
@@ -69,11 +68,10 @@ public final class AnotherProcessor extends AbstractProcessor {
         return false;
     }
 
+    @SneakyThrows
     private void write(TypeName type, String source) {
         try (Writer writer = processingEnv.getFiler().createSourceFile(type.value()).openWriter()) {
             writer.write(source);
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         }
     }
 }

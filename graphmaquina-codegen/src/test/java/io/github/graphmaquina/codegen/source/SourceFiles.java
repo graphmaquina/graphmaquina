@@ -4,7 +4,6 @@ import io.github.graphmaquina.codegen.name.TypeName;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -23,6 +22,7 @@ import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.StandardLocation;
 import javax.tools.ToolProvider;
+import lombok.SneakyThrows;
 
 /**
  * Test support for the tests of the generator: materializes source texts on disk, exposes the classpath of the
@@ -43,18 +43,15 @@ public final class SourceFiles {
      * Writes each entry under {@code directory} at the package path its qualified type name implies and returns
      * the written paths, ordered by qualified name so a test never depends on map iteration order.
      */
+    @SneakyThrows
     public static List<Path> write(Path directory, Map<TypeName, String> sources) {
         List<TypeName> names = new ArrayList<>(sources.keySet());
         names.sort(TypeName::compareTo);
         List<Path> written = new ArrayList<>();
         for (TypeName name : names) {
             Path file = source(directory, name);
-            try {
-                Files.createDirectories(file.getParent());
-                Files.writeString(file, sources.get(name), StandardCharsets.UTF_8);
-            } catch (IOException failure) {
-                throw new UncheckedIOException(failure);
-            }
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, sources.get(name), StandardCharsets.UTF_8);
             written.add(file);
         }
         return List.copyOf(written);
@@ -95,16 +92,13 @@ public final class SourceFiles {
      * Compiles {@code sources} with {@code -proc:none --release 21} and packs the result into {@code jar}. The
      * sources stay in {@code jar-sources} and the classes in {@code jar-classes}, both under {@code workDirectory}.
      */
+    @SneakyThrows
     public static Path compileToJar(Path workDirectory, Map<TypeName, String> sources, Path jar) {
-        try {
-            Path sourceRoot = Files.createDirectories(workDirectory.resolve("jar-sources"));
-            Path classes = Files.createDirectories(jarClasses(workDirectory));
-            compile(write(sourceRoot, sources), classes);
-            pack(classes, jar);
-            return jar;
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
+        Path sourceRoot = Files.createDirectories(workDirectory.resolve("jar-sources"));
+        Path classes = Files.createDirectories(jarClasses(workDirectory));
+        compile(write(sourceRoot, sources), classes);
+        pack(classes, jar);
+        return jar;
     }
 
     /** The same, into a jar of {@code workDirectory} whose name tells a test nothing. */
@@ -141,17 +135,14 @@ public final class SourceFiles {
         return compileStrict(files, classes, List.of(), encoding);
     }
 
+    @SneakyThrows
     private static Compilation compileStrict(List<Path> files, Path classes, List<JavacOption> extra,
             Charset encoding) {
-        try {
-            Files.createDirectories(classes);
-            List<JavacOption> options = new ArrayList<>(List.of(JavacOption.NO_PROCESSING,
-                    new JavacOption("-Xlint:all,-serial"), new JavacOption("-Werror"), JavacOption.release(21)));
-            options.addAll(extra);
-            return run(files, classes, options, encoding);
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
+        Files.createDirectories(classes);
+        List<JavacOption> options = new ArrayList<>(List.of(JavacOption.NO_PROCESSING,
+                new JavacOption("-Xlint:all,-serial"), new JavacOption("-Werror"), JavacOption.release(21)));
+        options.addAll(extra);
+        return run(files, classes, options, encoding);
     }
 
     private static void compile(List<Path> files, Path classes) throws IOException {

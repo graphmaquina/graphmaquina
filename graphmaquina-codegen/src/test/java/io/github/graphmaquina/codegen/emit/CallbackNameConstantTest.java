@@ -19,7 +19,6 @@ import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.codegen.source.SourceFiles.JavacCode;
 import io.github.graphmaquina.name.GuardName;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -33,6 +32,7 @@ import java.util.Map;
 import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import lombok.SneakyThrows;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -186,18 +186,15 @@ class CallbackNameConstantTest {
                 source.qualifiedName().equals(Fx.DOC_ACTIONS_REFS)).findFirst().orElseThrow().content();
     }
 
+    @SneakyThrows
     private SourceFiles.Compilation compile(String members, Map<TypeName, String> usage) {
         List<GeneratedSource> emitted = emit(members);
         List<Path> files = new ArrayList<>(SourceFiles.write(Folder.SOURCES.in(directory), originals(members)));
         files.addAll(SourceFiles.write(Folder.USAGE.in(directory), usage));
         for (GeneratedSource source : emitted) {
             Path file = SourceFiles.source(Folder.GENERATED.in(directory), source.qualifiedName());
-            try {
-                Files.createDirectories(file.getParent());
-                Files.writeString(file, source.content(), StandardCharsets.UTF_8);
-            } catch (IOException failure) {
-                throw new UncheckedIOException(failure);
-            }
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, source.content(), StandardCharsets.UTF_8);
             files.add(file);
         }
         return SourceFiles.compileStrict(files, Folder.CLASSES.in(directory));

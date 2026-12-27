@@ -20,7 +20,6 @@ import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -29,6 +28,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lombok.SneakyThrows;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -254,16 +254,13 @@ class ReleaseAndEncodingTest {
     }
 
     /** Writes {@code sources} under {@code originals}, each in {@code charset}, and returns their paths. */
+    @SneakyThrows
     private List<Path> write(Map<TypeName, String> sources, Charset charset) {
         List<Path> written = new ArrayList<>();
         for (Map.Entry<TypeName, String> source : sources.entrySet()) {
             Path file = SourceFiles.source(Folder.ORIGINALS.in(directory), source.getKey());
-            try {
-                Files.createDirectories(file.getParent());
-                Files.writeString(file, source.getValue(), charset);
-            } catch (IOException failure) {
-                throw new UncheckedIOException(failure);
-            }
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, source.getValue(), charset);
             written.add(file);
         }
         return written;

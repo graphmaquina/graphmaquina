@@ -6,13 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import lombok.SneakyThrows;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -389,12 +388,9 @@ class TypedSubmachineTest {
     }
 
     /** Replaces one original after the generator has already read it, as an edit between the two stages does. */
+    @SneakyThrows
     private static void rewrite(Compilation.Prepared prepared, TypeName type, String source) {
         Path file = Compilation.sourceFile(prepared.request().sources().get(0), type);
-        try {
-            Files.writeString(file, source, StandardCharsets.UTF_8);
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
+        Files.writeString(file, source, StandardCharsets.UTF_8);
     }
 }

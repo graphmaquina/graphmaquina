@@ -2,7 +2,6 @@ package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.codegen.name.TypeName;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,6 +24,7 @@ import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import lombok.SneakyThrows;
 
 /**
  * Lets a test ask one part of the processor directly, inside a javac compilation of plain sources: in each round but
@@ -39,6 +39,7 @@ final class Probe extends AbstractProcessor {
      * Processes {@code sources}, by the type each declares, without compiling them, and takes one of {@code steps} per
      * round: a step that generates a source is what makes javac run another round. A step no round took is a failure.
      */
+    @SneakyThrows
     static Compilation.Result process(Map<TypeName, String> sources, List<Consumer<ProcessingEnvironment>> steps) {
         Probe probe = new Probe(new ArrayDeque<>(steps));
         Path project = Compilation.temporaryDirectory();
@@ -58,8 +59,6 @@ final class Probe extends AbstractProcessor {
             }
             return new Compilation.Result(success, List.copyOf(diagnostics.getDiagnostics()), project,
                     Probe.class.getClassLoader());
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         }
     }
 

@@ -31,6 +31,7 @@ import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.StandardLocation;
 import javax.tools.ToolProvider;
+import lombok.SneakyThrows;
 
 /**
  * Runs the two stages of a consumer build over a fixture: the pre-javac generator first, then javac with the
@@ -192,12 +193,9 @@ final class Compilation {
         }
 
         /** The class named {@code name}, which a nested type needs, from the same loader. */
+        @SneakyThrows
         Class<?> load(BinaryName name) {
-            try {
-                return classes.loadClass(name.value());
-            } catch (ClassNotFoundException e) {
-                throw new IllegalStateException(e);
-            }
+            return classes.loadClass(name.value());
         }
 
         /** What the static {@code run()} of {@code type} returns, which is how a fixture says what happened in it. */
@@ -320,25 +318,19 @@ final class Compilation {
      * The same, for a compilation at {@code release}: the generator parses the sources at that release, so a fixture
      * may use its syntax. javac takes the release from the options a test compiles with.
      */
+    @SneakyThrows
     static Prepared prepare(Map<TypeName, String> sources, int release) {
         GenerationRequest request = materialize(temporaryDirectory(), sources, List.of(), release,
                 GenerationRequest.DEFAULT_ENCODING);
-        try {
-            return new Prepared(request, StateGraphCodegen.generate(request));
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        return new Prepared(request, StateGraphCodegen.generate(request));
     }
 
+    @SneakyThrows
     private static Prepared prepare(Path project, Map<TypeName, String> sources, List<Path> extraClasspath,
             Charset encoding) {
         GenerationRequest request = materialize(project, sources, extraClasspath, GenerationRequest.DEFAULT_RELEASE,
                 encoding);
-        try {
-            return new Prepared(request, StateGraphCodegen.generate(request));
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        return new Prepared(request, StateGraphCodegen.generate(request));
     }
 
     /** Compiles the originals and the generated bootstrap of {@code prepared} with the processor. */
@@ -352,18 +344,15 @@ final class Compilation {
      * previous cycle owned before the compiler starts, and {@code complete} publishes the index and the
      * inventory only when javac succeeded, exactly as the Gradle and Maven plugins drive it.
      */
+    @SneakyThrows
     static Result compilePrepared(Prepared prepared, List<String> extra) {
         GenerationRequest request = prepared.request();
-        try {
-            CompilationOutputs.prepare(request);
-            Result result = compileWithoutLifecycle(prepared, extra);
-            if (result.success()) {
-                CompilationOutputs.complete(request);
-            }
-            return result;
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+        CompilationOutputs.prepare(request);
+        Result result = compileWithoutLifecycle(prepared, extra);
+        if (result.success()) {
+            CompilationOutputs.complete(request);
         }
+        return result;
     }
 
     /**
@@ -408,13 +397,10 @@ final class Compilation {
      * Prepares the outputs of {@code prepared}, then runs javac over {@code explicit} and the bootstrap, with the
      * source path and then {@code extra}.
      */
+    @SneakyThrows
     private static Result compileWithSourcePath(Prepared prepared, List<TypeName> explicit, List<String> extra) {
         GenerationRequest request = prepared.request();
-        try {
-            CompilationOutputs.prepare(request);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        CompilationOutputs.prepare(request);
         Path originals = request.sources().get(0);
         List<Path> files = new ArrayList<>();
         for (TypeName type : explicit) {
@@ -454,18 +440,15 @@ final class Compilation {
      * Writes {@code sources} under {@code project} in {@code encoding} and describes the compilation they belong
      * to, which reads them in that encoding at {@code release}.
      */
+    @SneakyThrows
     private static GenerationRequest materialize(Path project, Map<TypeName, String> sources,
             List<Path> extraClasspath, int release, Charset encoding) {
-        try {
-            Path originals = write(project.resolve("originals"), sources, encoding);
-            List<Path> classpath = new ArrayList<>(classpath());
-            classpath.addAll(extraClasspath);
-            return new GenerationRequest(project, List.of(originals), List.copyOf(classpath),
-                    project.resolve("bootstrap"), project.resolve("processor"), project.resolve(CLASSES),
-                    project.resolve("work"), new CompilationId(COMPILATION_ID), release, encoding);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        Path originals = write(project.resolve("originals"), sources, encoding);
+        List<Path> classpath = new ArrayList<>(classpath());
+        classpath.addAll(extraClasspath);
+        return new GenerationRequest(project, List.of(originals), List.copyOf(classpath),
+                project.resolve("bootstrap"), project.resolve("processor"), project.resolve(CLASSES),
+                project.resolve("work"), new CompilationId(COMPILATION_ID), release, encoding);
     }
 
     /**
@@ -480,23 +463,17 @@ final class Compilation {
      * A new empty directory under {@link #TEMPORARY_ROOT}, so it lasts as long as this JVM: a test's compilations
      * and their classes stay readable for as long as the test uses them, and they go with the root.
      */
+    @SneakyThrows
     static Path temporaryDirectory() {
-        try {
-            return Files.createTempDirectory(TEMPORARY_ROOT, null);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        return Files.createTempDirectory(TEMPORARY_ROOT, null);
     }
 
     /** Creates {@link #TEMPORARY_ROOT} and has it removed when the JVM exits. */
+    @SneakyThrows
     private static Path temporaryRoot() {
-        try {
-            Path root = Files.createTempDirectory("graphmaquina-processor-");
-            Runtime.getRuntime().addShutdownHook(new Thread(() -> removeAtExit(root)));
-            return root;
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        Path root = Files.createTempDirectory("graphmaquina-processor-");
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> removeAtExit(root)));
+        return root;
     }
 
     /** Removes {@code root}; what cannot be removed stays where it is, and the standard error says so. */
@@ -550,24 +527,21 @@ final class Compilation {
         return options;
     }
 
+    @SneakyThrows
     private static Result run(List<Path> files, List<String> options, GenerationRequest request) {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         DiagnosticCollector<JavaFileObject> collector = new DiagnosticCollector<>();
-        try {
-            Path classes = Files.createDirectories(request.classesOutput());
-            Path generated = Files.createDirectories(request.processorSourcesOutput());
-            try (StandardJavaFileManager manager = compiler.getStandardFileManager(collector, null,
-                    request.encoding())) {
-                manager.setLocationFromPaths(StandardLocation.CLASS_OUTPUT, List.of(classes));
-                manager.setLocationFromPaths(StandardLocation.SOURCE_OUTPUT, List.of(generated));
-                boolean success = Boolean.TRUE.equals(compiler.getTask(null, manager, collector, options, null,
-                        manager.getJavaFileObjectsFromPaths(files)).call());
-                URL[] urls = {classes.toUri().toURL()};
-                return new Result(success, collector.getDiagnostics(), generated,
-                        new URLClassLoader(urls, Compilation.class.getClassLoader()));
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+        Path classes = Files.createDirectories(request.classesOutput());
+        Path generated = Files.createDirectories(request.processorSourcesOutput());
+        try (StandardJavaFileManager manager = compiler.getStandardFileManager(collector, null,
+                request.encoding())) {
+            manager.setLocationFromPaths(StandardLocation.CLASS_OUTPUT, List.of(classes));
+            manager.setLocationFromPaths(StandardLocation.SOURCE_OUTPUT, List.of(generated));
+            boolean success = Boolean.TRUE.equals(compiler.getTask(null, manager, collector, options, null,
+                    manager.getJavaFileObjectsFromPaths(files)).call());
+            URL[] urls = {classes.toUri().toURL()};
+            return new Result(success, collector.getDiagnostics(), generated,
+                    new URLClassLoader(urls, Compilation.class.getClassLoader()));
         }
     }
 
@@ -599,6 +573,7 @@ final class Compilation {
     }
 
     /** Every {@code .java} file under {@code root}, in a stable order; an absent root contributes nothing. */
+    @SneakyThrows
     static List<Path> javaFiles(Path root) {
         if (!Files.isDirectory(root)) {
             return List.of();
@@ -608,8 +583,6 @@ final class Compilation {
                     .filter(file -> file.getFileName().toString().endsWith(SOURCE_SUFFIX))
                     .sorted()
                     .toList();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
         }
     }
 

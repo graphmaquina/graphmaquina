@@ -7,9 +7,7 @@ import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.name.TransitionName;
-import java.io.IOException;
 import java.io.StringWriter;
-import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,6 +19,7 @@ import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 import lombok.RequiredArgsConstructor;
+import lombok.SneakyThrows;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -83,6 +82,7 @@ class GeneratedJavadocTest {
      * Compiles {@code sources} as a consumer build does, then runs {@code javadoc} over the generated sources alone
      * with the options of {@code doclint}, and answers every warning and error it reports, one per line.
      */
+    @SneakyThrows
     private static String javadoc(Map<TypeName, String> sources, Doclint doclint) {
         Compilation.Prepared prepared = Compilation.prepare(sources);
         Compilation.Result compiled = Compilation.compilePrepared(prepared);
@@ -101,8 +101,6 @@ class GeneratedJavadocTest {
             StringBuilder reported = reported(collector);
             assertTrue(success || reported.length() > 0, output.toString());
             return reported.toString();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
         }
     }
 

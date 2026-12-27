@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.codegen.name.TypeName;
 import java.io.File;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
@@ -20,6 +19,7 @@ import java.util.jar.JarOutputStream;
 import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import lombok.SneakyThrows;
 
 /**
  * Producers packaged the way a build publishes them: a fixture compiled on its own through the complete lifecycle,
@@ -124,11 +124,10 @@ final class PublishedJars {
     }
 
     /** Every file under {@code root}, in a stable order. */
+    @SneakyThrows
     private static List<Path> files(Path root) {
         try (Stream<Path> walk = Files.walk(root)) {
             return walk.filter(Files::isRegularFile).sorted().toList();
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         }
     }
 }

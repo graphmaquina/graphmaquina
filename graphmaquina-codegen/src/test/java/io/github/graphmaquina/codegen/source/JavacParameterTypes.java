@@ -7,8 +7,6 @@ import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.SourceFiles.JavacOption;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,6 +28,7 @@ import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.StandardLocation;
 import javax.tools.ToolProvider;
+import lombok.SneakyThrows;
 
 /** What javac says the parameter types of a method are, the oracle of the types this module renders from trees. */
 final class JavacParameterTypes {
@@ -42,6 +41,7 @@ final class JavacParameterTypes {
      * the processor renders them before comparing them with a candidate: qualified, with an enclosing type only
      * for an inner class.
      */
+    @SneakyThrows
     static List<RenderedType> of(List<Path> files, Path classes, TypeName type, MemberName method) {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
@@ -70,8 +70,6 @@ final class JavacParameterTypes {
                 }
             }
             throw new IllegalStateException("javac found no method " + method + " on " + type);
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         }
     }
 

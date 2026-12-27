@@ -28,7 +28,6 @@ import io.github.graphmaquina.codegen.source.SourceFiles.JavacCode;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -40,6 +39,7 @@ import java.util.Optional;
 import java.util.TreeMap;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import lombok.SneakyThrows;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -955,16 +955,13 @@ class GeneratedApiCompilationTest {
         return SourceFiles.compileStrict(files, Folder.CLASSES.in(directory));
     }
 
+    @SneakyThrows
     private static List<Path> write(Path root, List<GeneratedSource> emitted) {
         List<Path> written = new ArrayList<>();
         for (GeneratedSource source : emitted) {
             Path file = SourceFiles.source(root, source.qualifiedName());
-            try {
-                Files.createDirectories(file.getParent());
-                Files.writeString(file, source.content(), StandardCharsets.UTF_8);
-            } catch (IOException failure) {
-                throw new UncheckedIOException(failure);
-            }
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, source.content(), StandardCharsets.UTF_8);
             written.add(file);
         }
         return written;

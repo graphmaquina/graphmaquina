@@ -8,6 +8,7 @@ import com.google.gson.JsonParser;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import lombok.SneakyThrows;
 import org.gradle.testkit.runner.BuildResult;
 import org.gradle.testkit.runner.GradleRunner;
 
@@ -17,7 +18,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
-import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -1458,6 +1458,7 @@ public final class PluginFixture {
      * @param project the side, {@link CrossModuleProject#PRODUCER} or {@link CrossModuleProject#CONSUMER}
      * @return a mutable copy of that side's sources
      */
+    @SneakyThrows
     static Map<TypeName, String> crossModuleSources(CrossModuleProject project) {
         Path side = Path.of(requireProperty(CROSS_MODULE)).resolve(project.directory());
         Map<TypeName, String> sources = new LinkedHashMap<>();
@@ -1465,8 +1466,6 @@ public final class PluginFixture {
             for (Path file : walk.filter(TypeName::isSource).sorted().toList()) {
                 sources.put(TypeName.ofSource(side.relativize(file)), Files.readString(file, StandardCharsets.UTF_8));
             }
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         }
         return sources;
     }
@@ -1827,19 +1826,19 @@ public final class PluginFixture {
      * @param relativePath the path of the archive, relative to the project directory
      * @return the entry names, in the order the archive lists them
      */
+    @SneakyThrows
     public List<String> archiveEntries(Path relativePath) {
         List<String> entries = new ArrayList<>();
         try (ZipFile jar = new ZipFile(directory.resolve(relativePath).toFile(), StandardCharsets.UTF_8)) {
             for (ZipEntry entry : jar.stream().toList()) {
                 entries.add(entry.getName());
             }
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         }
         return entries;
     }
 
     /** Reads one jar entry as a JSON object. */
+    @SneakyThrows
     private JsonObject readJarJson(ArchiveEntry entry) {
         try (ZipFile jar = new ZipFile(jar().toFile(), StandardCharsets.UTF_8)) {
             ZipEntry found = jar.getEntry(entry.name());
@@ -1850,16 +1849,13 @@ public final class PluginFixture {
                     Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
                 return JsonParser.parseReader(reader).getAsJsonObject();
             }
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         }
     }
 
+    @SneakyThrows
     private static JsonObject readJson(Path file) {
         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             return JsonParser.parseReader(reader).getAsJsonObject();
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         }
     }
 

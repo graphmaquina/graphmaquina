@@ -10,8 +10,6 @@ import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -21,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.UnaryOperator;
+import lombok.SneakyThrows;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -428,13 +427,10 @@ class ManifestDiscoveryTest {
                 manifest.dependencies(), manifest.processorInventory(), manifest.ownedSources());
     }
 
+    @SneakyThrows
     private static void rewrite(Compilation.Prepared prepared, UnaryOperator<CompileManifest> change) {
         Path file = prepared.generation().annotationManifest();
-        try {
-            ManifestCodec.writeCompile(file, change.apply(ManifestCodec.readCompile(file)));
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
+        ManifestCodec.writeCompile(file, change.apply(ManifestCodec.readCompile(file)));
     }
 
     /** A manifest path under a directory that exists, so only the file itself is missing. */

@@ -13,7 +13,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
-import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
@@ -33,6 +32,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import lombok.SneakyThrows;
 
 /**
  * Test-only helper that materializes a minimal Maven project against the published StateGraph artifacts and
@@ -1086,6 +1086,7 @@ public final class MavenFixture {
      * @param side the side
      * @return a mutable copy of that side's sources
      */
+    @SneakyThrows
     static Map<ClassName, String> crossModuleSources(CrossModuleSide side) {
         Path root = BuildProperty.CROSS_MODULE.path().resolve(side.toString());
         Map<ClassName, String> sources = new LinkedHashMap<>();
@@ -1095,8 +1096,6 @@ public final class MavenFixture {
                 sources.put(new ClassName(relative.substring(0, relative.length() - SOURCE_SUFFIX.length())),
                         Files.readString(file, StandardCharsets.UTF_8));
             }
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         }
         return sources;
     }
@@ -1401,6 +1400,7 @@ public final class MavenFixture {
      *
      * @return {@code true} if a generated source carries the compilation marker
      */
+    @SneakyThrows
     public boolean generatedSourcesContainGraphCompilation() {
         Path carriers = carrierDirectory();
         if (!Files.isDirectory(carriers)) {
@@ -1412,8 +1412,6 @@ public final class MavenFixture {
                     return true;
                 }
             }
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         }
         return false;
     }
@@ -1430,6 +1428,7 @@ public final class MavenFixture {
      * @return the carrier source of the main compilation
      * @throws IllegalStateException if the generation left more or fewer than one carrier source
      */
+    @SneakyThrows
     public Path carrierSource() {
         Path carriers = carrierDirectory();
         try (Stream<Path> walk = Files.walk(carriers)) {
@@ -1441,8 +1440,6 @@ public final class MavenFixture {
                         + " under " + carriers + ", not one");
             }
             return sources.get(0);
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         }
     }
 
@@ -1563,14 +1560,13 @@ public final class MavenFixture {
     }
 
     /** The names of every entry of the project's jar. */
+    @SneakyThrows
     private List<String> jarEntries() {
         List<String> entries = new ArrayList<>();
         try (ZipFile jar = new ZipFile(jar().toFile(), StandardCharsets.UTF_8)) {
             for (ZipEntry entry : jar.stream().toList()) {
                 entries.add(entry.getName());
             }
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         }
         return entries;
     }
@@ -1589,6 +1585,7 @@ public final class MavenFixture {
     }
 
     /** Reads one jar entry as a JSON object. */
+    @SneakyThrows
     private JsonObject readJarJson(ResourceName entry) {
         try (ZipFile jar = new ZipFile(jar().toFile(), StandardCharsets.UTF_8)) {
             ZipEntry found = entryOf(jar, entry);
@@ -1596,17 +1593,14 @@ public final class MavenFixture {
                     Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
                 return JsonParser.parseReader(reader).getAsJsonObject();
             }
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         }
     }
 
     /** Reads one file of the project as a JSON object. */
+    @SneakyThrows
     private static JsonObject readJson(Path file) {
         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             return JsonParser.parseReader(reader).getAsJsonObject();
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         }
     }
 
