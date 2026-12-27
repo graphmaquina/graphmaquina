@@ -48,19 +48,20 @@ public sealed interface Subject {
         }
 
         /** The type generated in {@code packageName} for {@code originName}, which is of the kind {@code origin}. */
-        public String describeGenerated(@NonNull Type origin, @NonNull TypeName originName,
+        public GeneratedUnit describeGenerated(@NonNull Type origin, @NonNull TypeName originName,
                 @NonNull PackageName packageName) {
             return describeGenerated(origin.describe(originName), packageName);
         }
 
         /** The type generated in {@code packageName} for the pair of {@code machine} and {@code peer}. */
-        public String describeGenerated(@NonNull TypeName machine, @NonNull SpelledName peer,
+        public GeneratedUnit describeGenerated(@NonNull TypeName machine, @NonNull SpelledName peer,
                 @NonNull PackageName packageName) {
             return describeGenerated(MACHINE.describe(machine) + " over " + peer, packageName);
         }
 
-        private String describeGenerated(String originDescription, PackageName packageName) {
-            return describe() + " generated for " + originDescription + " in " + packageName.describe();
+        private GeneratedUnit describeGenerated(String originDescription, PackageName packageName) {
+            return new GeneratedUnit(describe() + " generated for " + originDescription + " in "
+                    + packageName.describe());
         }
     }
 

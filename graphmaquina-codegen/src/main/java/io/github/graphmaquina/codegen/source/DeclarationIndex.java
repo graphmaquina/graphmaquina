@@ -623,33 +623,24 @@ public final class DeclarationIndex implements AutoCloseable {
     }
 
     /**
-     * Refuses the qualified names a top-level type generated in {@code packageName} must write when a
-     * type the application or the JDK puts in scope there is named like the first segment of one of them: a type
+     * Why a top-level type generated in {@code packageName} cannot write the qualified name {@code name}, or empty
+     * when it can: a type the application or the JDK puts in scope there is named like the first segment of it, a type
      * that package declares, or a public type of {@code java.lang}, which every compilation unit imports on demand.
      * Inside the unit that type obscures the package of the same name (JLS 6.4.2), so the qualified name would mean
      * a member of the type instead. The types this generator creates in the package are checked by the emitters,
      * which know them.
      *
-     * @param unitDescription the generated type, as the diagnostic names it
-     * @param names the names, of types and of packages, as the generated type writes them, each with a dot and
-     *     starting with a package
-     * @throws CodegenException {@code SG603} naming the generated type and the one that obscures, anchored at
-     *     {@code origin}
+     * @param name the name of a type or of a package, as the generated type writes it, with a dot and starting with a
+     *     package
      */
-    void requireUnobscured(@NonNull PackageName packageName, @NonNull String unitDescription,
-            @NonNull List<SpelledName> names, @NonNull SourceLocation origin) {
-        for (SpelledName name : names) {
-            SimpleName segment = name.firstSegment();
-            Optional<TypeHeader> obscurer = find(packageName.type(segment))
-                    .filter((TypeHeader type) -> packageOf(type).equals(packageName))
-                    .or(() -> declared(PackageName.JAVA_LANG.type(segment), false)
-                            .filter((TypeHeader type) -> importable(type, packageName)));
-            if (obscurer.isPresent()) {
-                throw new CodegenException(DiagnosticCode.SG603, unitDescription + " cannot name " + name
-                        + ": " + Subject.Type.TYPE.describe(obscurer.get().canonicalName())
-                        + " obscures the package " + segment + " there", origin);
-            }
-        }
+    Optional<String> obscurityReason(@NonNull SpelledName name, @NonNull PackageName packageName) {
+        SimpleName segment = name.firstSegment();
+        return find(packageName.type(segment))
+                .filter((TypeHeader type) -> packageOf(type).equals(packageName))
+                .or(() -> declared(PackageName.JAVA_LANG.type(segment), false)
+                        .filter((TypeHeader type) -> importable(type, packageName)))
+                .map((TypeHeader obscurer) -> Subject.Type.TYPE.describe(obscurer.canonicalName())
+                        + " obscures the package " + segment + " there");
     }
 
     /**

@@ -5,6 +5,7 @@ import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.SharedTypeNames;
 import io.github.graphmaquina.codegen.emit.ApiEmitter;
+import io.github.graphmaquina.codegen.internal.GeneratedUnit;
 import io.github.graphmaquina.codegen.internal.Subject;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.MachineParameter;
@@ -130,7 +131,7 @@ public final class MachineHeaders {
         requireAccessible(index, new Subject.PassedType(MachineParameter.TRANSITION)
                 .describe(RenderedType.of(transitionHeader.canonicalName()), facade), transitionHeader, packageName,
                 origin);
-        index.requireUnobscured(packageName,
+        requireUnobscured(index, packageName,
                 Subject.Type.VOCABULARY.describeGenerated(Subject.Type.MACHINE, facade, packageName),
                 qualifiedNames(index, List.of(header, stateHeader, transitionHeader)), origin);
         List<TypeHeader> peers = peers(index, header, origin);
@@ -203,7 +204,7 @@ public final class MachineHeaders {
                         + reason.get(), graph.origin());
             }
         }
-        index.requireUnobscured(graph.packageName(), Subject.Type.PAIR_VOCABULARY.describeGenerated(
+        requireUnobscured(index, graph.packageName(), Subject.Type.PAIR_VOCABULARY.describeGenerated(
                 graph.facade(), SpelledName.of(peer), graph.packageName()),
                 qualifiedNames(index, List.of(owner.facade(), peerFacade, owner.state(), owner.transition(),
                         peerState)), graph.origin());
@@ -303,6 +304,24 @@ public final class MachineHeaders {
             throw new CodegenException(DiagnosticCode.SG601,
                     description + " is not accessible to the vocabulary generated in "
                     + packageName.describe() + ": " + reason.get(), origin);
+        }
+    }
+
+    /**
+     * Refuses the first of {@code names}, which {@code unit}, generated in {@code packageName}, must write, that a type
+     * in scope there obscures.
+     *
+     * @throws CodegenException {@code SG603} naming the generated type and the one that obscures, anchored at
+     *     {@code origin}
+     */
+    static void requireUnobscured(DeclarationIndex index, PackageName packageName, GeneratedUnit unit,
+            List<SpelledName> names, SourceLocation origin) {
+        for (SpelledName name : names) {
+            Optional<String> reason = index.obscurityReason(name, packageName);
+            if (reason.isPresent()) {
+                throw new CodegenException(DiagnosticCode.SG603,
+                        unit.describeUnnameable(name.value()) + reason.get(), origin);
+            }
         }
     }
 

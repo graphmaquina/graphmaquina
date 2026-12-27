@@ -55,9 +55,8 @@ class RepeatedTextTest {
 
     /** The texts that files of one module share by chance, each with what it means in them. */
     private static final Map<String, String> ADMITTED = new TreeMap<>(Map.of(
-            " and by ", "two sentences, on a name that two declarations claim and on a machine declared twice",
-            " cannot name ", "two sentences, on what a generated file and what an annotation cannot name",
-            " generated for ", "two sentences, on a type and on the host of a member",
+            " and by ", "what joins the two claims of a generated name, and the two declarations of a property",
+            " generated for ", "what joins a type and its origin, and the name of a container and its host",
             ", not of ", "two sentences, on the host of a property and on the machine of a pair",
             ".class", "a class literal in generated Java, and the extension of a file",
             "package ", "a statement in generated Java, and the words of a message",
@@ -68,8 +67,8 @@ class RepeatedTextTest {
 
     /** The constants that test files of one module declare alike by chance, each with what it means in them. */
     private static final Map<String, String> ADMITTED_CONSTANTS = new TreeMap<>(Map.of(
-            "String \"a\"", "a note of an exception, and what a peer view answers on a Monday",
-            "String \"c\"", "a note of an exception, and what a peer view answers on a Friday"));
+            "String \"a\"", "the identity of the first entity of a batch, and of a peer in MONDAY",
+            "String \"c\"", "the identity of the third entity of a batch, and of a peer in FRIDAY"));
 
     /** The texts of two words or more that three test files of one module write by chance, as in {@link #ADMITTED}. */
     private static final Map<String, String> ADMITTED_PHRASES = new TreeMap<>(Map.of(

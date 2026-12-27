@@ -99,7 +99,7 @@ public final class ExportDeclarations {
                     + " is not accessible to its references container " + container + ": " + inaccessible.get(),
                     origin(host));
             }
-            index.requireUnobscured(packageName, Subject.Type.REFERENCES_CONTAINER.describeGenerated(
+            MachineHeaders.requireUnobscured(index, packageName, Subject.Type.REFERENCES_CONTAINER.describeGenerated(
                 Subject.Type.HOST, host.canonicalName(), packageName), writtenNames(host), origin(host));
             TypeHeader previous = containers.putIfAbsent(container, host);
             if (previous != null) {

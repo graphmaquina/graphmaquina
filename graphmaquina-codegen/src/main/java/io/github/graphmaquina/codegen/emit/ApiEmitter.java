@@ -1,6 +1,7 @@
 package io.github.graphmaquina.codegen.emit;
 
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.codegen.internal.GeneratedUnit;
 import io.github.graphmaquina.codegen.internal.Subject;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
@@ -231,7 +232,7 @@ public final class ApiEmitter {
         String meaning = meaningDescriptions.get(first);
         if (meaning != null) {
             throw new CodegenException(DiagnosticCode.SG603,
-                unit.describe(unitName) + " cannot name " + description + ": inside it, " + first
+                new GeneratedUnit(unit.describe(unitName)).describeUnnameable(description) + "inside it, " + first
                 + " means " + meaning, origin);
         }
     }
