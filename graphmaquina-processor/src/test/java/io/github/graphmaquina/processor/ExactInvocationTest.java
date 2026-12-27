@@ -132,8 +132,7 @@ class ExactInvocationTest {
                 "from = OPEN, to = DONE, action = DocActionsRefs.Finish.class)"));
         sources.put(FxTypes.DOCS, Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
                 ", failsOn = Broken.class"));
-        AnotherProcessor.generates(Map.of(FxTypes.NOTICE, "package fx;\npublic final class Notice { }\n",
-                FxTypes.BROKEN, Fixtures.BROKEN));
+        AnotherProcessor.generates(Map.of(FxTypes.NOTICE, Fixtures.NOTICE, FxTypes.BROKEN, Fixtures.BROKEN));
 
         assertEquals(MARKED, publishThroughTheWatch(Compilation.compileWithoutLifecycle(
                 Compilation.prepare(sources),

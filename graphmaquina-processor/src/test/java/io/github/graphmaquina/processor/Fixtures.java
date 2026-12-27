@@ -272,6 +272,39 @@ final class Fixtures {
     /** The action {@link #shop()} pays an order with, as its edge names it. */
     static final String SHOP_CHARGE = "PaymentsRefs.Charge.class";
 
+    /** What another processor generates as {@link FxTypes#NOTICE}. */
+    static final String NOTICE = "package fx;\npublic final class Notice { }\n";
+
+    /** What a host that extends it inherits: an overload closer to what the companion passes to the condition. */
+    static final String OVERLOADS = """
+            package fx.gen;
+            import fx.*;
+            public class Overloads {
+                public String selected = "none";
+                public boolean ready(Doc doc, java.util.Collection<? extends Page> pages,
+                        io.github.graphmaquina.api.PeerView<Page, PageStatus, PageTransition> view) {
+                    selected = "the overload";
+                    return true;
+                }
+            }
+            """;
+
+    /** A run that submits a document with one open page and reads which method its host says the watch called. */
+    static final String WATCH_SCENARIO = """
+            package fx;
+            public final class Scenario {
+                public static String run() {
+                    DocActions actions = new DocActions();
+                    Library library = LibraryRuntime.builder(actions).build();
+                    Doc doc = new Doc("doc");
+                    new Page("page", doc);
+                    library.docs().submit(doc);
+                    library.docs().reevaluate(doc);
+                    return actions.selected;
+                }
+            }
+            """;
+
     private Fixtures() { }
 
     /** The fx domain: entities, enums and DocActions. */

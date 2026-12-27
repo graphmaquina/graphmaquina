@@ -80,7 +80,7 @@ class LaterRoundMembersTest {
     void findsTheContractOfAnInheritedHookInTheRoundOfTheMachine() {
         Map<TypeName, String> sources = machines(PAGE, EdgeHook.NONE, EdgeHook.NOTIFIED_OF_PAGE_NOTICES);
         putEntities(sources);
-        sources.put(new TypeName("fx.Notices"), """
+        sources.put(FxTypes.NOTICES, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public interface Notices<T> {
@@ -186,41 +186,12 @@ class LaterRoundMembersTest {
                     }
                 }
                 """);
-        putScenario(sources);
+        sources.put(FxTypes.SCENARIO, Fixtures.WATCH_SCENARIO);
 
-        Compilation.Result result = compile(sources, Map.of(new TypeName("fx.gen.Overloads"), """
-                package fx.gen;
-                import fx.*;
-                public class Overloads {
-                    public String selected = "none";
-                    public boolean ready(Doc doc, java.util.Collection<? extends Page> pages,
-                            io.github.graphmaquina.api.PeerView<Page, PageStatus, PageTransition> view) {
-                        selected = "the overload";
-                        return true;
-                    }
-                }
-                """));
+        Compilation.Result result = compile(sources, Map.of(FxTypes.OVERLOADS, Fixtures.OVERLOADS));
 
         assertTrue(result.success(), result.describe());
         assertEquals("the condition", result.run(FxTypes.SCENARIO));
-    }
-
-    /** A run that submits a document with one open page and reads which method its host says the watch called. */
-    private static void putScenario(Map<TypeName, String> sources) {
-        sources.put(FxTypes.SCENARIO, """
-                package fx;
-                public final class Scenario {
-                    public static String run() {
-                        DocActions actions = new DocActions();
-                        Library library = LibraryRuntime.builder(actions).build();
-                        Doc doc = new Doc("doc");
-                        new Page("page", doc);
-                        library.docs().submit(doc);
-                        library.docs().reevaluate(doc);
-                        return actions.selected;
-                    }
-                }
-                """);
     }
 
     /**

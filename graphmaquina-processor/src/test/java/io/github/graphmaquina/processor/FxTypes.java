@@ -63,5 +63,10 @@ final class FxTypes {
     /** A written type with an annotation that is not of the library. */
     static final TypeName MARKED = new TypeName("fx.Marked");
 
+    static final TypeName NOTICES = new TypeName("fx.Notices");
+
+    /** The class that {@link Fixtures#OVERLOADS} declares. */
+    static final TypeName OVERLOADS = new TypeName("fx.gen.Overloads");
+
     private FxTypes() { }
 }
