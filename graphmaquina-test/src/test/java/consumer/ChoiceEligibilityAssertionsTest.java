@@ -41,8 +41,6 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class ChoiceEligibilityAssertionsTest {
 
-    private static final String CONTEXT = "choice eligibility";
-
     // --- the variant -------------------------------------------------------------------------------
 
     @Test
@@ -55,7 +53,7 @@ class ChoiceEligibilityAssertionsTest {
     void anotherCandidateIsNotTheOneChosen() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> ChoiceEligibilityAssert.assertThat(chosen()).chose(Id.PREPARE)),
-                CONTEXT, "chosen", Id.PREPARE, Id.FINISH,
+                Context.CHOICE_ELIGIBILITY, Property.CHOSEN, Id.PREPARE, Id.FINISH,
                 "choice eligibility: chosen expected <PREPARE> but was <FINISH>");
     }
 
@@ -63,7 +61,7 @@ class ChoiceEligibilityAssertionsTest {
     void anAnswerThatAdmittedNoneChoseNothing() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> ChoiceEligibilityAssert.assertThat(noneAdmitted()).chose(Id.FINISH)),
-                CONTEXT, "variant", "Chosen", "NoneAdmitted",
+                Context.CHOICE_ELIGIBILITY, Property.VARIANT, Variant.CHOSEN.text(), Variant.NONE_ADMITTED.text(),
                 "choice eligibility: variant expected <Chosen> but was <NoneAdmitted>");
     }
 
@@ -77,7 +75,7 @@ class ChoiceEligibilityAssertionsTest {
     void aChosenAnswerAdmittedOne() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> ChoiceEligibilityAssert.assertThat(chosen()).admittedNone()),
-                CONTEXT, "variant", "NoneAdmitted", "Chosen",
+                Context.CHOICE_ELIGIBILITY, Property.VARIANT, Variant.NONE_ADMITTED.text(), Variant.CHOSEN.text(),
                 "choice eligibility: variant expected <NoneAdmitted> but was <Chosen>");
     }
 
@@ -94,10 +92,12 @@ class ChoiceEligibilityAssertionsTest {
     void anotherStateIsNotTheStateTheCheckRead() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> ChoiceEligibilityAssert.assertThat(chosen()).from(State.NEW)),
-                CONTEXT, "from", State.NEW, State.READY, "choice eligibility: from expected <NEW> but was <READY>");
+                Context.CHOICE_ELIGIBILITY, Property.FROM, State.NEW, State.READY,
+                "choice eligibility: from expected <NEW> but was <READY>");
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> ChoiceEligibilityAssert.assertThat(noneAdmitted()).from(State.DONE)),
-                CONTEXT, "from", State.DONE, State.READY, "choice eligibility: from expected <DONE> but was <READY>");
+                Context.CHOICE_ELIGIBILITY, Property.FROM, State.DONE, State.READY,
+                "choice eligibility: from expected <DONE> but was <READY>");
     }
 
     // --- the refusals ------------------------------------------------------------------------------
@@ -113,7 +113,8 @@ class ChoiceEligibilityAssertionsTest {
     void theRefusalsOfAChosenAnswerAreNamedAfterItsRejectedComponent() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> ChoiceEligibilityAssert.assertThat(chosen()).rejections().hasSize(2)),
-                CONTEXT + ".rejected", "size", 2, 1, "choice eligibility.rejected: size expected <2> but was <1>");
+                Context.CHOICE_ELIGIBILITY.then(".rejected"), Property.SIZE, 2, 1,
+                "choice eligibility.rejected: size expected <2> but was <1>");
     }
 
     @Test
@@ -128,7 +129,8 @@ class ChoiceEligibilityAssertionsTest {
     void theRefusalsOfAnAnswerThatAdmittedNoneAreNamedAfterItsRejectionsComponent() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> ChoiceEligibilityAssert.assertThat(noneAdmitted()).rejections().single()),
-                CONTEXT + ".rejections", "size", 1, 2, "choice eligibility.rejections: size expected <1> but was <2>");
+                Context.CHOICE_ELIGIBILITY.then(Part.REJECTIONS), Property.SIZE, 1, 2,
+                "choice eligibility.rejections: size expected <1> but was <2>");
     }
 
     @Test
@@ -145,7 +147,7 @@ class ChoiceEligibilityAssertionsTest {
         ChoiceEligibilityAssert<Entity, State, Id> view = GraphAssertions.assertThat(answer);
         view.chose(Id.FINISH).from(State.READY);
         assertFailure(assertThrows(GraphAssertionError.class, () -> GraphAssertions.assertThat(answer).admittedNone()),
-                CONTEXT, "variant", "NoneAdmitted", "Chosen");
+                Context.CHOICE_ELIGIBILITY, Property.VARIANT, Variant.NONE_ADMITTED.text(), Variant.CHOSEN.text());
     }
 
     // --- null subjects and null expectations -------------------------------------------------------
@@ -153,21 +155,22 @@ class ChoiceEligibilityAssertionsTest {
     @ParameterizedTest
     @MethodSource("expectationsWithTheirNullSubjectFailure")
     void aNullSubjectFailsAsAnAssertionOnTheFirstExpectation(
-            Consumer<ChoiceEligibilityAssert<Entity, State, Id>> expectation, String property, Object expected) {
+            Consumer<ChoiceEligibilityAssert<Entity, State, Id>> expectation, Property property, Object expected) {
         ChoiceEligibility<Entity, State, Id> none = null;
         ChoiceEligibilityAssert<Entity, State, Id> view = ChoiceEligibilityAssert.assertThat(none);
         assertFailure(assertThrows(GraphAssertionError.class, () -> expectation.accept(view)),
-                CONTEXT, property, expected, null);
+                Context.CHOICE_ELIGIBILITY, property, expected, null);
     }
 
     static Stream<Arguments> expectationsWithTheirNullSubjectFailure() {
         return Stream.of(
                 Arguments.of(named("chose", (ChoiceEligibilityAssert<Entity, State, Id> view) ->
-                        view.chose(Id.FINISH)), "variant", "Chosen"),
-                Arguments.of(named("admittedNone", ChoiceEligibilityAssert::admittedNone), "variant", "NoneAdmitted"),
+                        view.chose(Id.FINISH)), Property.VARIANT, Variant.CHOSEN.text()),
+                Arguments.of(named("admittedNone", ChoiceEligibilityAssert::admittedNone), Property.VARIANT,
+                        Variant.NONE_ADMITTED.text()),
                 Arguments.of(named("from", (ChoiceEligibilityAssert<Entity, State, Id> view) ->
-                        view.from(State.NEW)), "from", State.NEW),
-                Arguments.of(named("rejections", ChoiceEligibilityAssert::rejections), "rejections",
+                        view.from(State.NEW)), Property.FROM, State.NEW),
+                Arguments.of(named("rejections", ChoiceEligibilityAssert::rejections), new Property("rejections"),
                         "an answer to read"));
     }
 

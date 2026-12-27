@@ -42,7 +42,7 @@ class CallInputAssertionsTest {
         for (CallInputAssert view : views(Optional.empty())) {
             assertSame(view, view.hasNoInput());
             GraphAssertionError missing = assertThrows(GraphAssertionError.class, () -> view.hasInput("yes"));
-            assertEquals("input", missing.property().label());
+            assertEquals(Property.INPUT.text(), missing.property().label());
             assertEquals("yes", missing.expected());
             assertEquals(null, missing.actual());
             GraphAssertionError typed = assertThrows(GraphAssertionError.class,
@@ -55,7 +55,7 @@ class CallInputAssertionsTest {
             assertEquals(7, wrong.actual());
             assertEquals(8, wrong.expected());
             GraphAssertionError unexpected = assertThrows(GraphAssertionError.class, view::hasNoInput);
-            assertEquals("input", unexpected.property().label());
+            assertEquals(Property.INPUT.text(), unexpected.property().label());
             assertEquals(7, unexpected.actual());
             GraphAssertionError type = assertThrows(GraphAssertionError.class,
                     () -> view.inputSatisfies(String.class, input -> { throw new AssertionError("unreached"); }));

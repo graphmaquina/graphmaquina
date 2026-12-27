@@ -218,7 +218,7 @@ class StateWriteProbeTest {
         assertSame(writes, writes.assertCount(1));
         GraphAssertionError error = assertThrows(GraphAssertionError.class, () -> writes.assertCount(3));
         assertEquals("state writes", error.context().value());
-        assertEquals("count", error.property().label());
+        assertEquals(Property.COUNT.text(), error.property().label());
         assertEquals(Integer.valueOf(3), error.expected());
         assertEquals(Integer.valueOf(1), error.actual());
     }

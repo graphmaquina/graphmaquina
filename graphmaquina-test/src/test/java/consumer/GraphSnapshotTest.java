@@ -92,8 +92,6 @@ class GraphSnapshotTest {
 
     private static final String PUBLISH = "/transitions/READY/PUBLISH";
 
-    /** The binary-name prefix of the types nested in {@code SnapshotGraphs}. */
-
     /** The capture of {@code TestDomain}, which declares no rule: the very text of {@code contracts/simple.graph}. */
     private static final String SIMPLE = """
             graphmaquina-snapshot-v1

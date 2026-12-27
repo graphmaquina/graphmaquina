@@ -195,7 +195,7 @@ class TransitionRecorderTest {
         RecordedTransitionsAssert view = recorder.assertRecorded();
         assertSame(view, view.hasSize(1));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasSize(2)),
-                "recorded transitions", "size", 2, 1);
+                Context.RECORDED_TRANSITIONS, Property.SIZE, 2, 1);
     }
 
     @Test
@@ -210,9 +210,9 @@ class TransitionRecorderTest {
         assertSame(view, view.hasKeysExactly(TestDomain.KEY, TWINS));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.hasKeysExactly(TWINS, TestDomain.KEY)),
-                "recorded transitions[0]", "key", TWINS, TestDomain.KEY);
+                Context.RECORDED_TRANSITIONS.then("[0]"), Property.KEY, TWINS, TestDomain.KEY);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasKeysExactly(TestDomain.KEY)),
-                "recorded transitions", "size", 1, 2);
+                Context.RECORDED_TRANSITIONS, Property.SIZE, 1, 2);
         assertThrows(NullPointerException.class, () -> view.hasKeysExactly(TestDomain.KEY, null));
     }
 
@@ -226,10 +226,11 @@ class TransitionRecorderTest {
         assertSame(view, view.hasStatusesExactly(OutcomeStatus.APPLIED, OutcomeStatus.IGNORED));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.hasStatusesExactly(OutcomeStatus.APPLIED, OutcomeStatus.APPLIED)),
-                "recorded transitions[1]", "status", OutcomeStatus.APPLIED, OutcomeStatus.IGNORED);
+                Context.RECORDED_TRANSITIONS.then("[1]"), Property.STATUS, OutcomeStatus.APPLIED,
+                OutcomeStatus.IGNORED);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.hasStatusesExactly(OutcomeStatus.APPLIED)),
-                "recorded transitions", "size", 1, 2);
+                Context.RECORDED_TRANSITIONS, Property.SIZE, 1, 2);
         assertThrows(NullPointerException.class, () -> view.hasStatusesExactly(OutcomeStatus.APPLIED, null));
     }
 
@@ -238,7 +239,7 @@ class TransitionRecorderTest {
         RecordedTransitionsAssert view = TransitionRecorder.create().assertRecorded();
         view.hasSize(0).hasKeysExactly().hasStatusesExactly();
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasSize(1)),
-                "recorded transitions", "size", 1, 0);
+                Context.RECORDED_TRANSITIONS, Property.SIZE, 1, 0);
     }
 
     // --- selection ------------------------------------------------------------------------------------
@@ -286,10 +287,10 @@ class TransitionRecorderTest {
         OutcomeSequenceAssert<Entity, State, Id> view =
                 recorder.assertRecorded().forEntity(TestDomain.KEY, absent);
         assertSame(view, view.hasSize(0));
-        String context = "recorded transitions for " + TestDomain.KEY;
-        assertFailure(assertThrows(GraphAssertionError.class, view::single), context, "size", 1, 0);
+        Context context = Context.RECORDED_TRANSITIONS.forKey(TestDomain.KEY);
+        assertFailure(assertThrows(GraphAssertionError.class, view::single), context, Property.SIZE, 1, 0);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.atIndex(0)),
-                context, "index 0 present", Boolean.TRUE, Boolean.FALSE);
+                context, new Property("index 0 present"), Boolean.TRUE, Boolean.FALSE);
         assertEquals("index must not be negative: -1",
                 assertThrows(IllegalArgumentException.class, () -> view.atIndex(-1)).getMessage());
     }
@@ -304,10 +305,10 @@ class TransitionRecorderTest {
                 recorder.assertRecorded().forEntity(TestDomain.KEY, entity);
         view.hasSize(2).atIndex(0).isApplied().movedTo(State.READY);
         view.atIndex(1).isIgnored().hasRecordedState(State.NEW);
-        String context = "recorded transitions for " + TestDomain.KEY;
-        assertFailure(assertThrows(GraphAssertionError.class, view::single), context, "size", 1, 2);
+        Context context = Context.RECORDED_TRANSITIONS.forKey(TestDomain.KEY);
+        assertFailure(assertThrows(GraphAssertionError.class, view::single), context, Property.SIZE, 1, 2);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasSize(1)),
-                context, "size", 1, 2);
+                context, Property.SIZE, 1, 2);
     }
 
     @Test
@@ -318,13 +319,13 @@ class TransitionRecorderTest {
         complete(recorder, TestDomain.KEY, ignored(entity));
         OutcomeSequenceAssert<Entity, State, Id> view =
                 recorder.assertRecorded().forEntity(TestDomain.KEY, entity);
-        String context = "recorded transitions for " + TestDomain.KEY;
+        Context context = Context.RECORDED_TRANSITIONS.forKey(TestDomain.KEY);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.atIndex(1).isApplied()),
-                context + "[1]", "status", OutcomeStatus.APPLIED, OutcomeStatus.IGNORED);
+                context.then("[1]"), Property.STATUS, OutcomeStatus.APPLIED, OutcomeStatus.IGNORED);
         assertFailure(
                 assertThrows(GraphAssertionError.class,
                         () -> view.atIndex(0).hasRecordedState(State.NEW)),
-                context + "[0]", "recorded state", State.NEW, State.READY);
+                context.then("[0]"), Property.RECORDED_STATE, State.NEW, State.READY);
     }
 
     /**
@@ -343,21 +344,21 @@ class TransitionRecorderTest {
         complete(recorder, TestDomain.KEY, ignored(entity));
         OutcomeSequenceAssert<Entity, State, Id> view =
                 recorder.assertRecorded().forEntity(TestDomain.KEY, entity);
-        String context = "recorded transitions for " + TestDomain.KEY;
+        Context context = Context.RECORDED_TRANSITIONS.forKey(TestDomain.KEY);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> view.atIndex(0).isApplied().movedTo(State.NEW)),
-                context + "[0] (applied)", "moved to", State.NEW, State.READY);
+                context.then("[0] (applied)"), Property.MOVED_TO, State.NEW, State.READY);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> view.atIndex(1).isFailed().movedTo(State.READY)),
-                context + "[1] (failed)", "moved to", State.READY, State.FAILED);
+                context.then("[1] (failed)"), Property.MOVED_TO, State.READY, State.FAILED);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> view.atIndex(2).isRejected().hasReason("other")),
-                context + "[2] (rejected)", "reason", "other", "not ready");
+                context.then("[2] (rejected)"), Property.REASON, "other", "not ready");
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> view.atIndex(3).isIgnored().hasReason(IgnoreReason.NO_RULE_MATCHED)),
-                context + "[3] (ignored)", "reason", IgnoreReason.NO_RULE_MATCHED, IgnoreReason.NO_WATCH);
+                context.then("[3] (ignored)"), Property.REASON, IgnoreReason.NO_RULE_MATCHED, IgnoreReason.NO_WATCH);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.atIndex(0).isApplied().records().hasSize(1)),
-                context + "[0] (applied).records", "size", 1, 0);
+                context.then("[0] (applied).records"), Property.SIZE, 1, 0);
     }
 
     @Test

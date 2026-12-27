@@ -41,11 +41,6 @@ class AutomaticOutcomeAssertionsTest {
     private static final GuardName PEER_GUARD = new GuardName("peerGuard");
     private static final GuardName SIBLING_GUARD = new GuardName("siblingGuard");
 
-    private static final String OUTCOME = "outcome";
-    private static final String FAILURE = "automatic failure";
-    private static final String ABORT = "automatic abort";
-    private static final String BLOCK = "automatic block";
-
     // --- automaticSteps() ----------------------------------------------------------------------------
 
     @Test
@@ -55,7 +50,7 @@ class AutomaticOutcomeAssertionsTest {
                 OutcomeAssert.assertThat(withSteps(entity, done(entity, applied(entity))));
         view.automaticSteps().hasSize(1);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.automaticSteps().hasSize(2)),
-                "outcome.automaticSteps", "size", 2, 1);
+                Context.OUTCOME.then(Part.AUTOMATIC_STEPS), Property.SIZE, 2, 1);
         OutcomeAssert.assertThat(applied(entity)).automaticSteps().isEmpty();
     }
 
@@ -64,7 +59,7 @@ class AutomaticOutcomeAssertionsTest {
         Outcome<Entity, State, Id> none = null;
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> OutcomeAssert.assertThat(none).automaticSteps().hasSize(1)),
-                "outcome.automaticSteps", "size", 1, null);
+                Context.OUTCOME.then(Part.AUTOMATIC_STEPS), Property.SIZE, 1, null);
     }
 
     // --- automaticFailure() --------------------------------------------------------------------------
@@ -91,14 +86,14 @@ class AutomaticOutcomeAssertionsTest {
         OutcomeAssert<Entity, State, Id> view =
                 OutcomeAssert.assertThat(withSteps(entity, done(entity, applied(entity))));
         assertFailure(assertThrows(GraphAssertionError.class, view::automaticFailure),
-                OUTCOME, FAILURE, "a failed automatic attempt", null);
+                Context.OUTCOME, Property.AUTOMATIC_FAILURE, "a failed automatic attempt", null);
     }
 
     @Test
     void nullSubjectFailsTheSearchForAFailure() {
         Outcome<Entity, State, Id> none = null;
         assertFailure(assertThrows(GraphAssertionError.class, () -> OutcomeAssert.assertThat(none).automaticFailure()),
-                OUTCOME, FAILURE, "a failed automatic attempt", null);
+                Context.OUTCOME, Property.AUTOMATIC_FAILURE, "a failed automatic attempt", null);
     }
 
     @Test
@@ -121,14 +116,15 @@ class AutomaticOutcomeAssertionsTest {
         Outcome.Failed<Entity, State, Id> failure = failed(entity);
         OutcomeAssert<Entity, State, Id> broken = OutcomeAssert.assertThat(withSteps(entity, done(entity, failure)));
         assertFailure(assertThrows(GraphAssertionError.class, broken::hasNoAutomaticFailure),
-                OUTCOME, FAILURE, "none", failure);
+                Context.OUTCOME, Property.AUTOMATIC_FAILURE, Reported.NONE, failure);
     }
 
     @Test
     void nullSubjectFailsHasNoAutomaticFailure() {
         Outcome<Entity, State, Id> none = null;
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> OutcomeAssert.assertThat(none).hasNoAutomaticFailure()), OUTCOME, FAILURE, "none", null);
+                () -> OutcomeAssert.assertThat(none).hasNoAutomaticFailure()), Context.OUTCOME,
+                Property.AUTOMATIC_FAILURE, Reported.NONE, null);
     }
 
     // --- automaticAbort() ----------------------------------------------------------------------------
@@ -147,14 +143,14 @@ class AutomaticOutcomeAssertionsTest {
         Entity entity = new Entity("e", State.READY);
         OutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(applied(entity));
         assertFailure(assertThrows(GraphAssertionError.class, view::automaticAbort),
-                OUTCOME, ABORT, "an aborted automatic step", null);
+                Context.OUTCOME, Property.AUTOMATIC_ABORT, "an aborted automatic step", null);
     }
 
     @Test
     void nullSubjectFailsTheSearchForAnAbort() {
         Outcome<Entity, State, Id> none = null;
         assertFailure(assertThrows(GraphAssertionError.class, () -> OutcomeAssert.assertThat(none).automaticAbort()),
-                OUTCOME, ABORT, "an aborted automatic step", null);
+                Context.OUTCOME, Property.AUTOMATIC_ABORT, "an aborted automatic step", null);
     }
 
     @Test
@@ -166,14 +162,15 @@ class AutomaticOutcomeAssertionsTest {
         OutcomeAssert<Entity, State, Id> broken = OutcomeAssert.assertThat(withSteps(entity,
                 new AutomaticStep.Aborted(TestDomain.KEY, entity, cause)));
         assertFailure(assertThrows(GraphAssertionError.class, broken::hasNoAutomaticAbort),
-                OUTCOME, ABORT, "none", cause);
+                Context.OUTCOME, Property.AUTOMATIC_ABORT, Reported.NONE, cause);
     }
 
     @Test
     void nullSubjectFailsHasNoAutomaticAbort() {
         Outcome<Entity, State, Id> none = null;
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> OutcomeAssert.assertThat(none).hasNoAutomaticAbort()), OUTCOME, ABORT, "none", null);
+                () -> OutcomeAssert.assertThat(none).hasNoAutomaticAbort()), Context.OUTCOME, Property.AUTOMATIC_ABORT,
+                Reported.NONE, null);
     }
 
     // --- automaticBlock() and rejections() -----------------------------------------------------------
@@ -194,14 +191,14 @@ class AutomaticOutcomeAssertionsTest {
         OutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(withSteps(entity,
                 done(entity, new Outcome.Ignored<>(entity, State.READY, IgnoreReason.NO_AUTOMATIC_TRANSITION))));
         assertFailure(assertThrows(GraphAssertionError.class, view::automaticBlock),
-                OUTCOME, BLOCK, "a blocked automatic attempt", null);
+                Context.OUTCOME, Property.AUTOMATIC_BLOCK, "a blocked automatic attempt", null);
     }
 
     @Test
     void nullSubjectFailsTheSearchForABlock() {
         Outcome<Entity, State, Id> none = null;
         assertFailure(assertThrows(GraphAssertionError.class, () -> OutcomeAssert.assertThat(none).automaticBlock()),
-                OUTCOME, BLOCK, "a blocked automatic attempt", null);
+                Context.OUTCOME, Property.AUTOMATIC_BLOCK, "a blocked automatic attempt", null);
     }
 
     @Test
@@ -222,14 +219,15 @@ class AutomaticOutcomeAssertionsTest {
         Outcome.Ignored<Entity, State, Id> blocked = blockedAttempt(entity);
         OutcomeAssert<Entity, State, Id> broken = OutcomeAssert.assertThat(withSteps(entity, done(entity, blocked)));
         assertFailure(assertThrows(GraphAssertionError.class, broken::hasNoAutomaticBlock),
-                OUTCOME, BLOCK, "none", blocked);
+                Context.OUTCOME, Property.AUTOMATIC_BLOCK, Reported.NONE, blocked);
     }
 
     @Test
     void nullSubjectFailsHasNoAutomaticBlock() {
         Outcome<Entity, State, Id> none = null;
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> OutcomeAssert.assertThat(none).hasNoAutomaticBlock()), OUTCOME, BLOCK, "none", null);
+                () -> OutcomeAssert.assertThat(none).hasNoAutomaticBlock()), Context.OUTCOME, Property.AUTOMATIC_BLOCK,
+                Reported.NONE, null);
     }
 
     @Test
@@ -237,12 +235,13 @@ class AutomaticOutcomeAssertionsTest {
         Entity entity = new Entity("e", State.READY);
         RejectionsAssert<Entity, State, Id> rejections = OutcomeAssert.assertThat(withSteps(entity,
                 done(entity, blockedAttempt(entity)))).automaticBlock().rejections();
-        String context = "outcome.automaticBlock (ignored).rejections";
+        Context context = Context.OUTCOME.then(".automaticBlock (ignored).rejections");
         assertSame(rejections, rejections.hasSize(1));
         rejections.atIndex(0).isIneligible();
-        assertFailure(assertThrows(GraphAssertionError.class, () -> rejections.hasSize(2)), context, "size", 2, 1);
+        assertFailure(assertThrows(GraphAssertionError.class, () -> rejections.hasSize(2)), context, Property.SIZE, 2,
+                1);
         assertFailure(assertThrows(GraphAssertionError.class, () -> rejections.atIndex(1)),
-                context, "index 1 present", Boolean.TRUE, Boolean.FALSE);
+                context, Property.INDEX_1_PRESENT, Boolean.TRUE, Boolean.FALSE);
         assertEquals("index must not be negative: -1",
                 assertThrows(IllegalArgumentException.class, () -> rejections.atIndex(-1)).getMessage());
         Outcome<Entity, State, Id> ignored =
@@ -250,7 +249,7 @@ class AutomaticOutcomeAssertionsTest {
         RejectionsAssert<Entity, State, Id> none = OutcomeAssert.assertThat(ignored).isIgnored().rejections();
         none.hasSize(0);
         assertFailure(assertThrows(GraphAssertionError.class, none::single),
-                "ignored outcome.rejections", "size", 1, 0);
+                Context.IGNORED_OUTCOME.then(Part.REJECTIONS), Property.SIZE, 1, 0);
     }
 
     // --- the keyed searches --------------------------------------------------------------------------
@@ -381,11 +380,11 @@ class AutomaticOutcomeAssertionsTest {
                 done(entity, failed(entity)), done(entity, blockedAttempt(entity)),
                 new AutomaticStep.Aborted(TestDomain.KEY, entity, new IllegalStateException("down"))));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.automaticFailure(PEER)),
-                OUTCOME, FAILURE, "a failed automatic attempt of " + name(PEER), null);
+                Context.OUTCOME, Property.AUTOMATIC_FAILURE, "a failed automatic attempt of " + name(PEER), null);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.automaticBlock(PEER)),
-                OUTCOME, BLOCK, "a blocked automatic attempt of " + name(PEER), null);
+                Context.OUTCOME, Property.AUTOMATIC_BLOCK, "a blocked automatic attempt of " + name(PEER), null);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.automaticAbort(PEER)),
-                OUTCOME, ABORT, "an aborted automatic step of " + name(PEER), null);
+                Context.OUTCOME, Property.AUTOMATIC_ABORT, "an aborted automatic step of " + name(PEER), null);
     }
 
     @Test
@@ -393,13 +392,13 @@ class AutomaticOutcomeAssertionsTest {
         Outcome<Entity, State, Id> none = null;
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> OutcomeAssert.assertThat(none).automaticFailure(PEER)),
-                OUTCOME, FAILURE, "a failed automatic attempt of " + name(PEER), null);
+                Context.OUTCOME, Property.AUTOMATIC_FAILURE, "a failed automatic attempt of " + name(PEER), null);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> OutcomeAssert.assertThat(none).automaticBlock(PEER)),
-                OUTCOME, BLOCK, "a blocked automatic attempt of " + name(PEER), null);
+                Context.OUTCOME, Property.AUTOMATIC_BLOCK, "a blocked automatic attempt of " + name(PEER), null);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> OutcomeAssert.assertThat(none).automaticAbort(PEER)),
-                OUTCOME, ABORT, "an aborted automatic step of " + name(PEER), null);
+                Context.OUTCOME, Property.AUTOMATIC_ABORT, "an aborted automatic step of " + name(PEER), null);
         OutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(applied(new Entity("e", State.READY)));
         assertEquals("key is marked non-null but is null",
                 assertThrows(NullPointerException.class, () -> view.automaticFailure(null)).getMessage());

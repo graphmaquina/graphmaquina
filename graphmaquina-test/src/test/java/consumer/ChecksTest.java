@@ -30,8 +30,8 @@ class ChecksTest {
     void anotherVariantFailsWithTheSimpleNamesOfBoth() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> Checks.narrow(CONTEXT, FixedProperty.KIND, GuardResult.Reject.class, GuardResult.pass()));
-        assertEquals("Reject", error.expected());
-        assertEquals("Pass", error.actual());
+        assertEquals(Variant.REJECT.text(), error.expected());
+        assertEquals(Variant.PASS.text(), error.actual());
         assertEquals("guard result: kind expected <Reject> but was <Pass>", error.getMessage());
     }
 

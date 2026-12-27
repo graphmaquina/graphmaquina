@@ -66,9 +66,9 @@ class AsyncAssertionsTest {
         CompletableFuture<Outcome<Entity, State, Id>> stage = CompletableFuture.failedFuture(boom);
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.await(stage, Duration.ofSeconds(2)));
-        assertEquals("async test", error.context().value());
-        assertEquals("outcome", error.property().label());
-        assertEquals("normal result", error.expected());
+        assertEquals(Context.ASYNC_TEST.text(), error.context().value());
+        assertEquals(Property.OUTCOME.text(), error.property().label());
+        assertEquals(Reported.NORMAL_RESULT, error.expected());
         assertSame(boom, error.actual());
     }
 
@@ -92,8 +92,8 @@ class AsyncAssertionsTest {
         assertTrue(stage.cancel(false));
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.await(stage, Duration.ofSeconds(2)));
-        assertEquals("outcome", error.property().label());
-        assertEquals("normal result", error.expected());
+        assertEquals(Property.OUTCOME.text(), error.property().label());
+        assertEquals(Reported.NORMAL_RESULT, error.expected());
         assertInstanceOf(CancellationException.class, error.actual());
     }
 
@@ -102,10 +102,10 @@ class AsyncAssertionsTest {
         CompletableFuture<Outcome<Entity, State, Id>> stage = new CompletableFuture<>();
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.await(stage, BUDGET));
-        assertEquals("async test", error.context().value());
-        assertEquals("completion", error.property().label());
+        assertEquals(Context.ASYNC_TEST.text(), error.context().value());
+        assertEquals(Property.COMPLETION.text(), error.property().label());
         assertEquals("within " + BUDGET, error.expected());
-        assertEquals("test wait expired", error.actual());
+        assertEquals(Reported.WAIT_EXPIRED, error.actual());
         assertFalse(stage.isDone());
         assertFalse(stage.isCancelled());
         assertTrue(stage.complete(applied(new Entity("e", State.NEW))));
@@ -118,9 +118,9 @@ class AsyncAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.await(stage, Duration.ofSeconds(30)));
         assertTrue(Thread.interrupted(), "the wait must leave the interrupt flag set");
-        assertEquals("completion", error.property().label());
+        assertEquals(Property.COMPLETION.text(), error.property().label());
         assertEquals("completed", error.expected());
-        assertEquals("test thread interrupted", error.actual());
+        assertEquals(Reported.THREAD_INTERRUPTED, error.actual());
         assertFalse(stage.isDone());
     }
 
@@ -152,9 +152,9 @@ class AsyncAssertionsTest {
         CompletableFuture<Outcome<Entity, State, Id>> stage = CompletableFuture.completedFuture(outcome);
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.awaitFailure(stage, Duration.ofSeconds(2)));
-        assertEquals("async test", error.context().value());
-        assertEquals("failure", error.property().label());
-        assertEquals("an exception", error.expected());
+        assertEquals(Context.ASYNC_TEST.text(), error.context().value());
+        assertEquals(Property.FAILURE.text(), error.property().label());
+        assertEquals(Reported.AN_EXCEPTION, error.expected());
         assertSame(outcome, error.actual());
     }
 
@@ -163,9 +163,9 @@ class AsyncAssertionsTest {
         CompletableFuture<Outcome<Entity, State, Id>> stage = new CompletableFuture<>();
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.awaitFailure(stage, BUDGET));
-        assertEquals("completion", error.property().label());
+        assertEquals(Property.COMPLETION.text(), error.property().label());
         assertEquals("within " + BUDGET, error.expected());
-        assertEquals("test wait expired", error.actual());
+        assertEquals(Reported.WAIT_EXPIRED, error.actual());
         assertFalse(stage.isDone());
         assertFalse(stage.isCancelled());
     }
@@ -177,9 +177,9 @@ class AsyncAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.awaitFailure(stage, Duration.ofSeconds(30)));
         assertTrue(Thread.interrupted(), "the wait must leave the interrupt flag set");
-        assertEquals("completion", error.property().label());
+        assertEquals(Property.COMPLETION.text(), error.property().label());
         assertEquals("completed", error.expected());
-        assertEquals("test thread interrupted", error.actual());
+        assertEquals(Reported.THREAD_INTERRUPTED, error.actual());
         assertFalse(stage.isDone());
     }
 
@@ -205,8 +205,8 @@ class AsyncAssertionsTest {
         CompletionStage<Outcome<Entity, State, Id>> failed = isolated(CompletableFuture.failedFuture(boom));
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.await(failed, Duration.ofSeconds(2)));
-        assertEquals("outcome", error.property().label());
-        assertEquals("normal result", error.expected());
+        assertEquals(Property.OUTCOME.text(), error.property().label());
+        assertEquals(Reported.NORMAL_RESULT, error.expected());
         assertSame(boom, error.actual());
         CompletableFuture<Outcome<Entity, State, Id>> cancelledInside = new CompletableFuture<>();
         assertTrue(cancelledInside.cancel(false));
@@ -228,7 +228,7 @@ class AsyncAssertionsTest {
                 isolated(CompletableFuture.completedFuture(applied(new Entity("e", State.NEW))));
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.awaitFailure(completed, Duration.ofSeconds(2)));
-        assertEquals("an exception", error.expected());
+        assertEquals(Reported.AN_EXCEPTION, error.expected());
     }
 
     @Test
@@ -236,7 +236,7 @@ class AsyncAssertionsTest {
         CompletableFuture<Outcome<Entity, State, Id>> inside = new CompletableFuture<>();
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.await(isolated(inside), BUDGET));
-        assertEquals("test wait expired", error.actual());
+        assertEquals(Reported.WAIT_EXPIRED, error.actual());
         assertFalse(inside.isDone());
         assertFalse(inside.isCancelled());
         assertTrue(inside.complete(applied(new Entity("e", State.NEW))));
@@ -309,9 +309,9 @@ class AsyncAssertionsTest {
         CompletionStage<Outcome<Entity, State, Id>> missing = null;
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.await(missing, Duration.ofSeconds(2)));
-        assertEquals("async test", error.context().value());
-        assertEquals("completion", error.property().label());
-        assertEquals("a stage to await", error.expected());
+        assertEquals(Context.ASYNC_TEST.text(), error.context().value());
+        assertEquals(Property.COMPLETION.text(), error.property().label());
+        assertEquals(Reported.STAGE_TO_AWAIT, error.expected());
         assertNull(error.actual());
     }
 
@@ -319,9 +319,9 @@ class AsyncAssertionsTest {
     void awaitFailureOfANullStageFailsAsAnAssertion() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> AsyncAssertions.awaitFailure(null, Duration.ofSeconds(2)));
-        assertEquals("async test", error.context().value());
-        assertEquals("failure", error.property().label());
-        assertEquals("a stage to await", error.expected());
+        assertEquals(Context.ASYNC_TEST.text(), error.context().value());
+        assertEquals(Property.FAILURE.text(), error.property().label());
+        assertEquals(Reported.STAGE_TO_AWAIT, error.expected());
         assertNull(error.actual());
     }
 

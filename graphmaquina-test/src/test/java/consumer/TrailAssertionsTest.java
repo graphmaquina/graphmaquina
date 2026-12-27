@@ -55,9 +55,9 @@ class TrailAssertionsTest {
         TrailAssert trail = TrailAssert.assertThat(shipping());
         assertSame(trail, trail.hasSize(1));
         assertFailure(assertThrows(GraphAssertionError.class, () -> trail.hasSize(2)),
-                "trail", "size", 2, 1, "trail: size expected <2> but was <1>");
+                Context.TRAIL, Property.SIZE, 2, 1, "trail: size expected <2> but was <1>");
         assertFailure(assertThrows(GraphAssertionError.class, trail::isEmpty),
-                "trail", "size", 0, 1, "trail: size expected <0> but was <1>");
+                Context.TRAIL, Property.SIZE, 0, 1, "trail: size expected <0> but was <1>");
         Outcome<Parcel, Spot, Move> untraced = Parcels.machine().execute(new Parcel("p3", Spot.PACKED), Move.SHIP);
         assertEquals(Optional.of("T-1"), untraced.flow().get(Parcels.TRACKING));
         TrailAssert none = TrailAssert.assertThat(untraced.flow().trail());
@@ -74,16 +74,16 @@ class TrailAssertionsTest {
         List<Class<? extends FlowEntry>> taken = List.of(FlowEntry.Hop.class, FlowEntry.Start.class);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> trail.hasEntryTypesExactly(FlowEntry.Start.class, FlowEntry.Hop.class)),
-                "trail", "entry types", List.of(FlowEntry.Start.class, FlowEntry.Hop.class), taken,
+                Context.TRAIL, Property.ENTRY_TYPES, List.of(FlowEntry.Start.class, FlowEntry.Hop.class), taken,
                 "trail: entry types expected <[class io.github.graphmaquina.api.FlowEntry$Start, "
                         + "class io.github.graphmaquina.api.FlowEntry$Hop]> but was "
                         + "<[class io.github.graphmaquina.api.FlowEntry$Hop, "
                         + "class io.github.graphmaquina.api.FlowEntry$Start]>");
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> trail.hasEntryTypesExactly(FlowEntry.class, FlowEntry.class)),
-                "trail", "entry types", List.of(FlowEntry.class, FlowEntry.class), taken);
+                Context.TRAIL, Property.ENTRY_TYPES, List.of(FlowEntry.class, FlowEntry.class), taken);
         assertFailure(assertThrows(GraphAssertionError.class, () -> trail.hasEntryTypesExactly()),
-                "trail", "entry types", List.of(), taken);
+                Context.TRAIL, Property.ENTRY_TYPES, List.of(), taken);
         TrailAssert none = TrailAssert.assertThat(List.of());
         assertSame(none, none.hasEntryTypesExactly());
     }
@@ -99,11 +99,12 @@ class TrailAssertionsTest {
         TrailAssert trail = TrailAssert.assertThat(checkingOut());
         assertSame(trail, trail.hasSize(2).hasHopsExactly(OrderChange.CHECKOUT));
         assertFailure(assertThrows(GraphAssertionError.class, () -> trail.hasHopsExactly()),
-                "trail", "hops", List.of(), List.of(OrderChange.CHECKOUT),
+                Context.TRAIL, Property.HOPS, List.of(), List.of(OrderChange.CHECKOUT),
                 "trail: hops expected <[]> but was <[CHECKOUT]>");
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> trail.hasHopsExactly(OrderChange.CHECKOUT, OrderChange.CHECKOUT)),
-                "trail", "hops", List.of(OrderChange.CHECKOUT, OrderChange.CHECKOUT), List.of(OrderChange.CHECKOUT),
+                Context.TRAIL, Property.HOPS, List.of(OrderChange.CHECKOUT, OrderChange.CHECKOUT),
+                List.of(OrderChange.CHECKOUT),
                 "trail: hops expected <[CHECKOUT, CHECKOUT]> but was <[CHECKOUT]>");
         TrailAssert.assertThat(delivering())
                 .hasSize(1)
@@ -113,7 +114,7 @@ class TrailAssertionsTest {
                 .hasHopsExactly(Move.HOLD);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> TrailAssert.assertThat(shipping()).hasHopsExactly(Move.DELIVER)),
-                "trail", "hops", List.of(Move.DELIVER), List.of(Move.SHIP),
+                Context.TRAIL, Property.HOPS, List.of(Move.DELIVER), List.of(Move.SHIP),
                 "trail: hops expected <[DELIVER]> but was <[SHIP]>");
         List<FlowEntry> twoMachines = new ArrayList<>(shipping());
         twoMachines.addAll(checkingOut());
@@ -145,11 +146,11 @@ class TrailAssertionsTest {
                 .from(Spot.SHIPPED).hasTransition(Move.HOLD).to(Spot.HELD);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> hops.forEntity(Parcels.PARCELS, held).single().to(Spot.DELIVERED)),
-                "trail.hops for Parcel/Spot[0]", "to", Spot.DELIVERED, Spot.HELD,
+                Context.TRAIL.then(Part.FIRST_HOP), Property.TO, Spot.DELIVERED, Spot.HELD,
                 "trail.hops for Parcel/Spot[0]: to expected <DELIVERED> but was <HELD>");
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> hops.forEntity(Parcels.PARCELS, held).single().from(Spot.PACKED)),
-                "trail.hops for Parcel/Spot[0]", "from", Spot.PACKED, Spot.SHIPPED,
+                Context.TRAIL.then(Part.FIRST_HOP), Property.FROM, Spot.PACKED, Spot.SHIPPED,
                 "trail.hops for Parcel/Spot[0]: from expected <PACKED> but was <SHIPPED>");
         TrailAssert.assertThat(delivering()).hasSize(1).hops().isEmpty();
     }
@@ -170,7 +171,7 @@ class TrailAssertionsTest {
         TrailAssert trail = TrailAssert.assertThat(holding(() -> Instant.ofEpochSecond(100 - reads.incrementAndGet())))
                 .hasSize(2);
         assertFailure(assertThrows(GraphAssertionError.class, trail::isInTimeOrder),
-                "trail[1]", "at", "not before 1970-01-01T00:01:39Z", Instant.ofEpochSecond(98),
+                Context.TRAIL.then("[1]"), Property.AT, "not before 1970-01-01T00:01:39Z", Instant.ofEpochSecond(98),
                 "trail[1]: at expected <not before 1970-01-01T00:01:39Z> but was <1970-01-01T00:01:38Z>");
     }
 
@@ -183,10 +184,10 @@ class TrailAssertionsTest {
         assertSame(trail, trail.endsWithRejection(RejectionKind.GUARD));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> trail.endsWithRejection(RejectionKind.NO_TRANSITION)),
-                "trail[0]", "kind", RejectionKind.NO_TRANSITION, RejectionKind.GUARD,
+                Context.TRAIL.then("[0]"), Property.KIND, RejectionKind.NO_TRANSITION, RejectionKind.GUARD,
                 "trail[0]: kind expected <NO_TRANSITION> but was <GUARD>");
         assertFailure(assertThrows(GraphAssertionError.class, () -> trail.endsWithFailure(CallPhase.GUARD)),
-                "trail", "last entry", FlowEntry.Failed.class, rejected.get(0),
+                Context.TRAIL, Property.LAST_ENTRY, FlowEntry.Failed.class, rejected.get(0),
                 "trail: last entry expected <" + FlowEntry.Failed.class + "> but was <" + rejected.get(0) + ">");
     }
 
@@ -196,10 +197,10 @@ class TrailAssertionsTest {
         TrailAssert trail = TrailAssert.assertThat(aborted);
         assertSame(trail, trail.endsWithFailure(CallPhase.ACTION));
         assertFailure(assertThrows(GraphAssertionError.class, () -> trail.endsWithFailure(CallPhase.COMMIT)),
-                "trail[1]", "phase", CallPhase.COMMIT, CallPhase.ACTION,
+                Context.TRAIL.then("[1]"), Property.PHASE, CallPhase.COMMIT, CallPhase.ACTION,
                 "trail[1]: phase expected <COMMIT> but was <ACTION>");
         assertFailure(assertThrows(GraphAssertionError.class, () -> trail.endsWithRejection(RejectionKind.GUARD)),
-                "trail", "last entry", FlowEntry.Rejected.class, aborted.get(1));
+                Context.TRAIL, Property.LAST_ENTRY, FlowEntry.Rejected.class, aborted.get(1));
 
         checkout.audit = (Order audited) -> {
             throw new IllegalStateException("audit down");
@@ -223,15 +224,15 @@ class TrailAssertionsTest {
         List<FlowEntry> hops = shipping();
         TrailAssert trail = TrailAssert.assertThat(hops);
         assertFailure(assertThrows(GraphAssertionError.class, () -> trail.endsWithRejection(RejectionKind.GUARD)),
-                "trail", "last entry", FlowEntry.Rejected.class, hops.get(0));
+                Context.TRAIL, Property.LAST_ENTRY, FlowEntry.Rejected.class, hops.get(0));
         assertFailure(assertThrows(GraphAssertionError.class, () -> trail.endsWithFailure(CallPhase.ACTION)),
-                "trail", "last entry", FlowEntry.Failed.class, hops.get(0));
+                Context.TRAIL, Property.LAST_ENTRY, FlowEntry.Failed.class, hops.get(0));
         TrailAssert empty = TrailAssert.assertThat(List.of());
         assertFailure(assertThrows(GraphAssertionError.class, () -> empty.endsWithRejection(RejectionKind.GUARD)),
-                "trail", "last entry", FlowEntry.Rejected.class, "none",
+                Context.TRAIL, Property.LAST_ENTRY, FlowEntry.Rejected.class, Reported.NONE,
                 "trail: last entry expected <" + FlowEntry.Rejected.class + "> but was <none>");
         assertFailure(assertThrows(GraphAssertionError.class, () -> empty.endsWithFailure(CallPhase.ACTION)),
-                "trail", "last entry", FlowEntry.Failed.class, "none");
+                Context.TRAIL, Property.LAST_ENTRY, FlowEntry.Failed.class, Reported.NONE);
     }
 
     // --- the list the view was given ---------------------------------------------------------------
@@ -242,7 +243,7 @@ class TrailAssertionsTest {
         TrailAssert trail = TrailAssert.assertThat(mutable);
         mutable.clear();
         assertSame(trail, trail.hasSize(1).hasHopsExactly(Move.SHIP));
-        assertFailure(assertThrows(GraphAssertionError.class, trail::isEmpty), "trail", "size", 0, 1);
+        assertFailure(assertThrows(GraphAssertionError.class, trail::isEmpty), Context.TRAIL, Property.SIZE, 0, 1);
     }
 
     @Test
@@ -275,53 +276,53 @@ class TrailAssertionsTest {
     @Test
     void nullSubjectFailsHasSize() {
         assertFailure(assertThrows(GraphAssertionError.class, () -> TrailAssert.assertThat(null).hasSize(1)),
-                "trail", "size", 1, null);
+                Context.TRAIL, Property.SIZE, 1, null);
     }
 
     @Test
     void nullSubjectFailsIsEmpty() {
         assertFailure(assertThrows(GraphAssertionError.class, () -> TrailAssert.assertThat(null).isEmpty()),
-                "trail", "size", 0, null);
+                Context.TRAIL, Property.SIZE, 0, null);
     }
 
     @Test
     void nullSubjectFailsHasEntryTypesExactly() {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> TrailAssert.assertThat(null).hasEntryTypesExactly(FlowEntry.Hop.class)),
-                "trail", "entry types", List.of(FlowEntry.Hop.class), null);
+                Context.TRAIL, Property.ENTRY_TYPES, List.of(FlowEntry.Hop.class), null);
     }
 
     @Test
     void nullSubjectFailsHasHopsExactly() {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> TrailAssert.assertThat(null).hasHopsExactly(Move.SHIP)),
-                "trail", "hops", List.of(Move.SHIP), null);
+                Context.TRAIL, Property.HOPS, List.of(Move.SHIP), null);
     }
 
     @Test
     void nullSubjectFailsIsInTimeOrder() {
         assertFailure(assertThrows(GraphAssertionError.class, () -> TrailAssert.assertThat(null).isInTimeOrder()),
-                "trail", "at", "never decreasing", null);
+                Context.TRAIL, Property.AT, "never decreasing", null);
     }
 
     @Test
     void nullSubjectFailsEndsWithRejection() {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> TrailAssert.assertThat(null).endsWithRejection(RejectionKind.GUARD)),
-                "trail", "last entry", FlowEntry.Rejected.class, null);
+                Context.TRAIL, Property.LAST_ENTRY, FlowEntry.Rejected.class, null);
     }
 
     @Test
     void nullSubjectFailsHops() {
         assertFailure(assertThrows(GraphAssertionError.class, () -> TrailAssert.assertThat(null).hops().hasSize(0)),
-                "trail.hops", "size", 0, null);
+                Context.TRAIL.then(".hops"), Property.SIZE, 0, null);
     }
 
     @Test
     void nullSubjectFailsEndsWithFailure() {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> TrailAssert.assertThat(null).endsWithFailure(CallPhase.ACTION)),
-                "trail", "last entry", FlowEntry.Failed.class, null);
+                Context.TRAIL, Property.LAST_ENTRY, FlowEntry.Failed.class, null);
     }
 
     // --- helpers -----------------------------------------------------------------------------------

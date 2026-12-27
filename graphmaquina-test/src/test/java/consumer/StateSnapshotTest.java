@@ -172,7 +172,7 @@ class StateSnapshotTest {
         second.setState(State.DONE);
         GraphAssertionError error = assertThrows(GraphAssertionError.class, snapshot::assertUnchanged);
         assertEquals("state snapshot", error.context().value());
-        assertEquals("changes", error.property().label());
+        assertEquals(Property.CHANGES.text(), error.property().label());
         assertEquals(List.of(), error.expected());
         assertEquals(List.of(
                 new StateChange(TestDomain.KEY, first, Optional.of(State.NEW), Optional.of(State.READY)),

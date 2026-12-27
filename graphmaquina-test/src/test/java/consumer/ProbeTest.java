@@ -422,7 +422,7 @@ class ProbeTest {
         GraphAssertionError error =
                 assertThrows(GraphAssertionError.class, () -> hook.calls().assertCount(3));
         assertEquals("probe audit calls", error.context().value());
-        assertEquals("count", error.property().label());
+        assertEquals(Property.COUNT.text(), error.property().label());
         assertEquals(Integer.valueOf(3), error.expected());
         assertEquals(Integer.valueOf(1), error.actual());
         hook.calls().assertCount(1);
@@ -433,7 +433,7 @@ class ProbeTest {
         HookProbe<Entity> hook = HookProbe.<Entity>create(AUDIT_HOOK.value(), CallTrace.create()).otherwiseSucceed();
         GraphAssertionError empty = assertThrows(GraphAssertionError.class, () -> hook.calls().single());
         assertEquals("probe audit calls", empty.context().value());
-        assertEquals("count", empty.property().label());
+        assertEquals(Property.COUNT.text(), empty.property().label());
         assertEquals(Integer.valueOf(1), empty.expected());
         assertEquals(Integer.valueOf(0), empty.actual());
         Entity first = new Entity("first", State.READY);

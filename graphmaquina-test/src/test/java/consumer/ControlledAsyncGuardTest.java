@@ -212,10 +212,10 @@ class ControlledAsyncGuardTest {
             gate.close();
             GraphAssertionError error =
                     assertThrows(GraphAssertionError.class, () -> gate.awaitInvocation(GENEROUS));
-            assertEquals("controlled async guard", error.context().value());
-            assertEquals("invocation", error.property().label());
-            assertEquals("an open fixture", error.expected());
-            assertEquals("closed", error.actual());
+            assertEquals(Context.CONTROLLED_ASYNC_GUARD.text(), error.context().value());
+            assertEquals(Property.INVOCATION.text(), error.property().label());
+            assertEquals(Reported.OPEN_FIXTURE, error.expected());
+            assertEquals(Reported.CLOSED, error.actual());
             AsyncAssertions.awaitFailure(result, GENEROUS).isAbort().hasCause(CancellationException.class);
         }
     }
@@ -241,7 +241,7 @@ class ControlledAsyncGuardTest {
             AsyncAssertions.awaitFailure(result, GENEROUS).isAbort().hasCause(CancellationException.class);
             GraphAssertionError error =
                     assertThrows(GraphAssertionError.class, () -> gate.awaitInvocation(BUDGET));
-            assertEquals("closed", error.actual());
+            assertEquals(Reported.CLOSED, error.actual());
             assertEquals(1, gate.invocations().size());
             assertTrue(gate.invocations().get(0).isCancelled());
         }
@@ -266,10 +266,10 @@ class ControlledAsyncGuardTest {
             gate.close();
             GraphAssertionError error =
                     assertInstanceOf(GraphAssertionError.class, ended.get(2, TimeUnit.SECONDS));
-            assertEquals("controlled async guard", error.context().value());
-            assertEquals("invocation", error.property().label());
-            assertEquals("an open fixture", error.expected());
-            assertEquals("closed", error.actual());
+            assertEquals(Context.CONTROLLED_ASYNC_GUARD.text(), error.context().value());
+            assertEquals(Property.INVOCATION.text(), error.property().label());
+            assertEquals(Reported.OPEN_FIXTURE, error.expected());
+            assertEquals(Reported.CLOSED, error.actual());
         } finally {
             waiter.interrupt();
             waiter.join(2_000);
@@ -322,7 +322,7 @@ class ControlledAsyncGuardTest {
             assertFalse(recorded.get(0).complete(GuardResult.pass()));
             GraphAssertionError error = assertThrows(GraphAssertionError.class,
                     () -> gate.awaitInvocation(BUDGET));
-            assertEquals("no invocation arrived", error.actual());
+            assertEquals(Reported.NO_INVOCATION, error.actual());
             assertEquals(List.of(), send.invocations());
             assertEquals(Status.NEW, parcel.status());
         }
@@ -335,10 +335,10 @@ class ControlledAsyncGuardTest {
         ControlledAsyncGuard<Parcel, Status, Move> gate = ControlledAsyncGuard.create();
         GraphAssertionError error =
                 assertThrows(GraphAssertionError.class, () -> gate.awaitInvocation(BUDGET));
-        assertEquals("controlled async guard", error.context().value());
-        assertEquals("invocation", error.property().label());
+        assertEquals(Context.CONTROLLED_ASYNC_GUARD.text(), error.context().value());
+        assertEquals(Property.INVOCATION.text(), error.property().label());
         assertEquals("within " + BUDGET, error.expected());
-        assertEquals("no invocation arrived", error.actual());
+        assertEquals(Reported.NO_INVOCATION, error.actual());
         gate.close();
     }
 
@@ -349,8 +349,8 @@ class ControlledAsyncGuardTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> gate.awaitInvocation(Duration.ofSeconds(30)));
         assertTrue(Thread.interrupted(), "the wait must leave the interrupt flag set");
-        assertEquals("controlled async guard", error.context().value());
-        assertEquals("test thread interrupted", error.actual());
+        assertEquals(Context.CONTROLLED_ASYNC_GUARD.text(), error.context().value());
+        assertEquals(Reported.THREAD_INTERRUPTED, error.actual());
         gate.close();
     }
 

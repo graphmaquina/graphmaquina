@@ -55,7 +55,7 @@ class EligibilityAssertionsTest {
     void anIneligibleAnswerIsNotEligible() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> EligibilityAssert.assertThat(noEdge()).isEligible()),
-                "eligibility", "variant", "Eligible", "Ineligible",
+                Context.ELIGIBILITY, Property.VARIANT, Variant.ELIGIBLE.text(), Variant.INELIGIBLE.text(),
                 "eligibility: variant expected <Eligible> but was <Ineligible>");
     }
 
@@ -69,7 +69,8 @@ class EligibilityAssertionsTest {
     void anEligibleAnswerIsNotIneligible() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> EligibilityAssert.assertThat(eligible()).isIneligible()),
-                "eligibility", "variant", "Ineligible", "Eligible", VARIANT_MISMATCH);
+                Context.ELIGIBILITY, Property.VARIANT, Variant.INELIGIBLE.text(), Variant.ELIGIBLE.text(),
+                VARIANT_MISMATCH);
     }
 
     // --- the kind of the refusal -------------------------------------------------------------------
@@ -84,7 +85,7 @@ class EligibilityAssertionsTest {
     void aGuardRefusalIsNotTheAbsenceOfAnEdge() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> EligibilityAssert.assertThat(guardRejected(FIRST_GUARD)).hasNoTransition()),
-                "eligibility", "kind", RejectionKind.NO_TRANSITION, RejectionKind.GUARD,
+                Context.ELIGIBILITY, Property.KIND, RejectionKind.NO_TRANSITION, RejectionKind.GUARD,
                 "eligibility: kind expected <NO_TRANSITION> but was <GUARD>");
     }
 
@@ -99,7 +100,7 @@ class EligibilityAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> EligibilityAssert.assertThat(guardRejected(FIRST_GUARD))
                         .isRejectedByGuardNamed(SECOND_GUARD)),
-                "eligibility", "guard", Optional.of(SECOND_GUARD), Optional.of(FIRST_GUARD),
+                Context.ELIGIBILITY, Property.GUARD, Optional.of(SECOND_GUARD), Optional.of(FIRST_GUARD),
                 "eligibility: guard expected <Optional[second]> but was <Optional[first]>");
     }
 
@@ -107,7 +108,7 @@ class EligibilityAssertionsTest {
     void theAbsenceOfAnEdgeIsNotAGuardRefusal() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> EligibilityAssert.assertThat(noEdge()).isRejectedByGuardNamed(FIRST_GUARD)),
-                "eligibility", "kind", RejectionKind.GUARD, RejectionKind.NO_TRANSITION,
+                Context.ELIGIBILITY, Property.KIND, RejectionKind.GUARD, RejectionKind.NO_TRANSITION,
                 "eligibility: kind expected <GUARD> but was <NO_TRANSITION>");
     }
 
@@ -122,7 +123,7 @@ class EligibilityAssertionsTest {
     void theAbsenceOfAnEdgeIsNotDetachment() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> EligibilityAssert.assertThat(noEdge()).isDetached()),
-                "eligibility", "kind", RejectionKind.DETACHED, RejectionKind.NO_TRANSITION,
+                Context.ELIGIBILITY, Property.KIND, RejectionKind.DETACHED, RejectionKind.NO_TRANSITION,
                 "eligibility: kind expected <DETACHED> but was <NO_TRANSITION>");
     }
 
@@ -137,7 +138,7 @@ class EligibilityAssertionsTest {
     void detachmentIsNotAReservedExit() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> EligibilityAssert.assertThat(ineligible("not held", RejectionKind.DETACHED)).isReservedExit()),
-                "eligibility", "kind", RejectionKind.RESERVED_EXIT, RejectionKind.DETACHED,
+                Context.ELIGIBILITY, Property.KIND, RejectionKind.RESERVED_EXIT, RejectionKind.DETACHED,
                 "eligibility: kind expected <RESERVED_EXIT> but was <DETACHED>");
     }
 
@@ -153,7 +154,7 @@ class EligibilityAssertionsTest {
     void anotherReasonIsNotTheReason() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> EligibilityAssert.assertThat(noEdge()).hasReason("ready")),
-                "eligibility", "reason", "ready", "not ready",
+                Context.ELIGIBILITY, Property.REASON, "ready", "not ready",
                 "eligibility: reason expected <ready> but was <not ready>");
     }
 
@@ -164,7 +165,8 @@ class EligibilityAssertionsTest {
     void anEligibleAnswerFailsAsAnAssertionNotAsACast(Consumer<EligibilityAssert<Entity, State, Id>> expectation) {
         EligibilityAssert<Entity, State, Id> view = EligibilityAssert.assertThat(eligible());
         assertFailure(assertThrows(GraphAssertionError.class, () -> expectation.accept(view)),
-                "eligibility", "variant", "Ineligible", "Eligible", VARIANT_MISMATCH);
+                Context.ELIGIBILITY, Property.VARIANT, Variant.INELIGIBLE.text(), Variant.ELIGIBLE.text(),
+                VARIANT_MISMATCH);
     }
 
     static Stream<Named<Consumer<EligibilityAssert<Entity, State, Id>>>> expectationsOnlyAnIneligibleAnswerCanMeet() {
@@ -190,11 +192,11 @@ class EligibilityAssertionsTest {
     void anotherStateIsNotTheStateTheCheckRead() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> EligibilityAssert.assertThat(eligible()).from(State.READY)),
-                "eligibility", "from", State.READY, State.NEW,
+                Context.ELIGIBILITY, Property.FROM, State.READY, State.NEW,
                 "eligibility: from expected <READY> but was <NEW>");
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> EligibilityAssert.assertThat(noEdge()).from(State.DONE)),
-                "eligibility", "from", State.DONE, State.NEW,
+                Context.ELIGIBILITY, Property.FROM, State.DONE, State.NEW,
                 "eligibility: from expected <DONE> but was <NEW>");
     }
 
@@ -209,11 +211,11 @@ class EligibilityAssertionsTest {
     void anotherIdentifierIsNotTheOneTheCheckAskedAbout() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> EligibilityAssert.assertThat(eligible()).transition(Id.FINISH)),
-                "eligibility", "transition", Id.FINISH, Id.PREPARE,
+                Context.ELIGIBILITY, Property.TRANSITION, Id.FINISH, Id.PREPARE,
                 "eligibility: transition expected <FINISH> but was <PREPARE>");
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> EligibilityAssert.assertThat(noEdge()).transition(Id.ABANDON)),
-                "eligibility", "transition", Id.ABANDON, Id.PREPARE,
+                Context.ELIGIBILITY, Property.TRANSITION, Id.ABANDON, Id.PREPARE,
                 "eligibility: transition expected <ABANDON> but was <PREPARE>");
     }
 
@@ -232,7 +234,7 @@ class EligibilityAssertionsTest {
         EligibilityAssert<Entity, State, Id> view = GraphAssertions.assertThat(answer);
         view.isIneligible().isRejectedByGuardNamed(FIRST_GUARD);
         assertFailure(assertThrows(GraphAssertionError.class, () -> GraphAssertions.assertThat(answer).isEligible()),
-                "eligibility", "variant", "Eligible", "Ineligible");
+                Context.ELIGIBILITY, Property.VARIANT, Variant.ELIGIBLE.text(), Variant.INELIGIBLE.text());
     }
 
     // --- null subjects and null expectations -------------------------------------------------------
@@ -240,28 +242,33 @@ class EligibilityAssertionsTest {
     @ParameterizedTest
     @MethodSource("expectationsWithTheirNullSubjectFailure")
     void aNullSubjectFailsAsAnAssertionOnTheFirstExpectation(
-            Consumer<EligibilityAssert<Entity, State, Id>> expectation, String property, Object expected) {
+            Consumer<EligibilityAssert<Entity, State, Id>> expectation, Property property, Object expected) {
         Eligibility<Entity, State, Id> none = null;
         EligibilityAssert<Entity, State, Id> view = EligibilityAssert.assertThat(none);
         assertFailure(assertThrows(GraphAssertionError.class, () -> expectation.accept(view)),
-                "eligibility", property, expected, null);
+                Context.ELIGIBILITY, property, expected, null);
     }
 
     static Stream<Arguments> expectationsWithTheirNullSubjectFailure() {
         return Stream.of(
-                Arguments.of(named("isEligible", EligibilityAssert::isEligible), "variant", "Eligible"),
-                Arguments.of(named("isIneligible", EligibilityAssert::isIneligible), "variant", "Ineligible"),
-                Arguments.of(named("hasNoTransition", EligibilityAssert::hasNoTransition), "variant", "Ineligible"),
+                Arguments.of(named("isEligible", EligibilityAssert::isEligible), Property.VARIANT,
+                        Variant.ELIGIBLE.text()),
+                Arguments.of(named("isIneligible", EligibilityAssert::isIneligible), Property.VARIANT,
+                        Variant.INELIGIBLE.text()),
+                Arguments.of(named("hasNoTransition", EligibilityAssert::hasNoTransition), Property.VARIANT,
+                        Variant.INELIGIBLE.text()),
                 Arguments.of(named("isRejectedByGuardNamed", (EligibilityAssert<Entity, State, Id> view) ->
-                        view.isRejectedByGuardNamed(FIRST_GUARD)), "variant", "Ineligible"),
-                Arguments.of(named("isDetached", EligibilityAssert::isDetached), "variant", "Ineligible"),
-                Arguments.of(named("isReservedExit", EligibilityAssert::isReservedExit), "variant", "Ineligible"),
+                        view.isRejectedByGuardNamed(FIRST_GUARD)), Property.VARIANT, Variant.INELIGIBLE.text()),
+                Arguments.of(named("isDetached", EligibilityAssert::isDetached), Property.VARIANT,
+                        Variant.INELIGIBLE.text()),
+                Arguments.of(named("isReservedExit", EligibilityAssert::isReservedExit), Property.VARIANT,
+                        Variant.INELIGIBLE.text()),
                 Arguments.of(named("hasReason", (EligibilityAssert<Entity, State, Id> view) ->
-                        view.hasReason("not ready")), "variant", "Ineligible"),
+                        view.hasReason("not ready")), Property.VARIANT, Variant.INELIGIBLE.text()),
                 Arguments.of(named("from", (EligibilityAssert<Entity, State, Id> view) -> view.from(State.NEW)),
-                        "from", State.NEW),
+                        Property.FROM, State.NEW),
                 Arguments.of(named("transition", (EligibilityAssert<Entity, State, Id> view) ->
-                        view.transition(Id.PREPARE)), "transition", Id.PREPARE));
+                        view.transition(Id.PREPARE)), Property.TRANSITION, Id.PREPARE));
     }
 
     @Test

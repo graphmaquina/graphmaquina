@@ -43,8 +43,8 @@ import org.junit.jupiter.api.Test;
  */
 class RecoveryAssertionsTest {
 
-    private static final String GRAPH = Ticket.class.getName() + "/" + TicketState.class.getName();
-    private static final String PUBLISH_EDGE = GRAPH + " READY -PUBLISH->";
+    private static final Context GRAPH = Context.graph(Ticket.class, TicketState.class);
+    private static final Context PUBLISH_EDGE = GRAPH.then(Part.PUBLISH_EDGE);
 
     private static final RecoveryRule<TicketChange> UNAVAILABLE = new RecoveryRule<>(
             PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
@@ -70,7 +70,7 @@ class RecoveryAssertionsTest {
                 () -> ActionOutcomeAssert.assertThat(
                                 ActionOutcome.failed(PublicationFailures.Rejected.class, "content rejected"))
                         .hasFailureKind(PublicationFailures.Unavailable.class));
-        assertFailure(error, "action outcome", "failure kind", PublicationFailures.Unavailable.class,
+        assertFailure(error, Context.ACTION_OUTCOME, Property.FAILURE_KIND, PublicationFailures.Unavailable.class,
                 PublicationFailures.Rejected.class);
         assertEquals("action outcome: failure kind expected <" + PublicationFailures.Unavailable.class
                 + "> but was <" + PublicationFailures.Rejected.class + ">", error.getMessage());
@@ -82,7 +82,7 @@ class RecoveryAssertionsTest {
                 () -> ActionOutcomeAssert.assertThat(
                                 ActionOutcome.failed(PublicationFailures.Rejected.class, "content rejected"))
                         .hasFailureKind(FailureKind.class));
-        assertFailure(error, "action outcome", "failure kind", FailureKind.class,
+        assertFailure(error, Context.ACTION_OUTCOME, Property.FAILURE_KIND, FailureKind.class,
                 PublicationFailures.Rejected.class);
     }
 
@@ -92,7 +92,7 @@ class RecoveryAssertionsTest {
         assertSame(view, view.hasNoFailureKind());
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> view.hasFailureKind(PublicationFailures.Rejected.class));
-        assertFailure(error, "action outcome", "failure kind", PublicationFailures.Rejected.class, null);
+        assertFailure(error, Context.ACTION_OUTCOME, Property.FAILURE_KIND, PublicationFailures.Rejected.class, null);
     }
 
     @Test
@@ -101,7 +101,7 @@ class RecoveryAssertionsTest {
                 () -> ActionOutcomeAssert.assertThat(
                                 ActionOutcome.failed(PublicationFailures.Rejected.class, "content rejected"))
                         .hasNoFailureKind());
-        assertFailure(error, "action outcome", "failure kind", Optional.empty(),
+        assertFailure(error, Context.ACTION_OUTCOME, Property.FAILURE_KIND, Optional.empty(),
                 Optional.of(PublicationFailures.Rejected.class));
         assertEquals("action outcome: failure kind expected <Optional.empty> but was <Optional["
                 + PublicationFailures.Rejected.class + "]>", error.getMessage());
@@ -111,20 +111,20 @@ class RecoveryAssertionsTest {
     void anOkActionFailsBothExpectationsOnItsVariant() {
         ActionOutcomeAssert view = ActionOutcomeAssert.assertThat(ActionOutcome.ok());
         assertFailure(assertThrows(GraphAssertionError.class, view::hasNoFailureKind),
-                "action outcome", "kind", "Failed", "Ok");
+                Context.ACTION_OUTCOME, Property.KIND, Variant.FAILED.text(), Variant.OK.text());
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.hasFailureKind(PublicationFailures.Rejected.class)),
-                "action outcome", "kind", "Failed", "Ok");
+                Context.ACTION_OUTCOME, Property.KIND, Variant.FAILED.text(), Variant.OK.text());
     }
 
     @Test
     void aNullActionOutcomeFailsBothExpectationsWithContext() {
         ActionOutcomeAssert view = ActionOutcomeAssert.assertThat(null);
         assertFailure(assertThrows(GraphAssertionError.class, view::hasNoFailureKind),
-                "action outcome", "kind", "Failed", null);
+                Context.ACTION_OUTCOME, Property.KIND, Variant.FAILED.text(), null);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.hasFailureKind(PublicationFailures.Rejected.class)),
-                "action outcome", "kind", "Failed", null);
+                Context.ACTION_OUTCOME, Property.KIND, Variant.FAILED.text(), null);
     }
 
     @Test
@@ -146,10 +146,11 @@ class RecoveryAssertionsTest {
                 .hasFailureTransition(TicketChange.RECORD_REJECTION));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.hasFailureKind(PublicationFailures.Unavailable.class)),
-                "failed outcome", "failure kind", PublicationFailures.Unavailable.class,
+                Context.FAILED_OUTCOME, Property.FAILURE_KIND, PublicationFailures.Unavailable.class,
                 PublicationFailures.Rejected.class);
         assertFailure(assertThrows(GraphAssertionError.class, view::hasNoFailureKind),
-                "failed outcome", "failure kind", Optional.empty(), Optional.of(PublicationFailures.Rejected.class));
+                Context.FAILED_OUTCOME, Property.FAILURE_KIND, Optional.empty(),
+                Optional.of(PublicationFailures.Rejected.class));
     }
 
     @Test
@@ -159,7 +160,7 @@ class RecoveryAssertionsTest {
         assertSame(view, view.hasNoFailureKind());
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> view.hasFailureKind(PublicationFailures.Rejected.class));
-        assertFailure(error, "failed outcome", "failure kind", PublicationFailures.Rejected.class, null);
+        assertFailure(error, Context.FAILED_OUTCOME, Property.FAILURE_KIND, PublicationFailures.Rejected.class, null);
         assertEquals("failed outcome: failure kind expected <" + PublicationFailures.Rejected.class
                 + "> but was <null>", error.getMessage());
     }
@@ -227,7 +228,7 @@ class RecoveryAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(publicationGraph()).transition(TicketState.READY, TicketChange.PUBLISH)
                         .recoversExactly(List.of(REJECTED, UNAVAILABLE)));
-        assertFailure(error, PUBLISH_EDGE, "recovery rules", List.of(REJECTED, UNAVAILABLE),
+        assertFailure(error, PUBLISH_EDGE, Property.RECOVERY_RULES, List.of(REJECTED, UNAVAILABLE),
                 List.of(UNAVAILABLE, REJECTED));
     }
 
@@ -236,7 +237,8 @@ class RecoveryAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(publicationGraph()).transition(TicketState.READY, TicketChange.PUBLISH)
                         .recoversExactly(List.of(UNAVAILABLE)));
-        assertFailure(error, PUBLISH_EDGE, "recovery rules", List.of(UNAVAILABLE), List.of(UNAVAILABLE, REJECTED));
+        assertFailure(error, PUBLISH_EDGE, Property.RECOVERY_RULES, List.of(UNAVAILABLE),
+                List.of(UNAVAILABLE, REJECTED));
     }
 
     @Test
@@ -246,7 +248,7 @@ class RecoveryAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(publicationGraph()).transition(TicketState.READY, TicketChange.PUBLISH)
                         .recoversExactly(List.of(withoutClasses, REJECTED)));
-        assertFailure(error, PUBLISH_EDGE, "recovery rules", List.of(withoutClasses, REJECTED),
+        assertFailure(error, PUBLISH_EDGE, Property.RECOVERY_RULES, List.of(withoutClasses, REJECTED),
                 List.of(UNAVAILABLE, REJECTED));
     }
 
@@ -256,7 +258,7 @@ class RecoveryAssertionsTest {
                 .transition(TicketState.READY, TicketChange.SCHEDULE_RETRY);
         assertSame(edge, edge.recoversExactly(List.of()));
         assertFailure(assertThrows(GraphAssertionError.class, () -> edge.recoversExactly(List.of(UNAVAILABLE))),
-                GRAPH + " READY -SCHEDULE_RETRY->", "recovery rules", List.of(UNAVAILABLE), List.of());
+                GRAPH.then(" READY -SCHEDULE_RETRY->"), Property.RECOVERY_RULES, List.of(UNAVAILABLE), List.of());
     }
 
     @Test
@@ -265,7 +267,7 @@ class RecoveryAssertionsTest {
                 GraphAssert.<Ticket, TicketState, TicketChange>assertThat(null)
                         .transition(TicketState.READY, TicketChange.PUBLISH);
         assertFailure(assertThrows(GraphAssertionError.class, () -> edge.recoversExactly(List.of(UNAVAILABLE))),
-                "graph READY -PUBLISH->", "recovery rules", List.of(UNAVAILABLE), null);
+                Context.GRAPH.then(Part.PUBLISH_EDGE), Property.RECOVERY_RULES, List.of(UNAVAILABLE), null);
     }
 
     @Test

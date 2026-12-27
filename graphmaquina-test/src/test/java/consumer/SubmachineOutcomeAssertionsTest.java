@@ -61,7 +61,7 @@ class SubmachineOutcomeAssertionsTest {
             assertThat(captured).records().forEntity(Checkout.ORDERS, order).single()
                     .from(OrderState.PAYING).hasTransition(OrderChange.PAY).to(OrderState.PAID).hasDepth(1);
             assertFailure(assertThrows(GraphAssertionError.class, () -> assertThat(captured).starts().hasSize(1)),
-                    "outcome.starts", "size", 1, 0);
+                    Context.OUTCOME.then(Part.STARTS), Property.SIZE, 1, 0);
         }
     }
 
@@ -84,7 +84,7 @@ class SubmachineOutcomeAssertionsTest {
                             () -> registry.of(Checkout.ORDERS).execute(new Order("o2",
                                     new Payment("p2", PaymentState.AUTHORIZING)), OrderChange.CHECKOUT)))
                             .isAfterCommit().starts().isEmpty()),
-                    "after-commit failure.starts", "size", 0, 1);
+                    Context.AFTER_COMMIT_FAILURE.then(Part.STARTS), Property.SIZE, 0, 1);
         }
     }
 
@@ -98,9 +98,9 @@ class SubmachineOutcomeAssertionsTest {
             assertSame(view, view.isDetached());
             view.hasReason("no parent holds it in PAYING");
             assertFailure(assertThrows(GraphAssertionError.class, view::isReservedExit),
-                    "rejected outcome", "kind", RejectionKind.RESERVED_EXIT, RejectionKind.DETACHED);
+                    Context.REJECTED_OUTCOME, Property.KIND, RejectionKind.RESERVED_EXIT, RejectionKind.DETACHED);
             assertFailure(assertThrows(GraphAssertionError.class, view::hasNoTransition),
-                    "rejected outcome", "kind", RejectionKind.NO_TRANSITION, RejectionKind.DETACHED);
+                    Context.REJECTED_OUTCOME, Property.KIND, RejectionKind.NO_TRANSITION, RejectionKind.DETACHED);
             assertEquals(PaymentState.AUTHORIZING, payment.state());
         }
     }
@@ -114,7 +114,7 @@ class SubmachineOutcomeAssertionsTest {
             assertSame(view, view.isReservedExit());
             view.hasReason("PAY leaves PAYING only when its sub-machine ends");
             assertFailure(assertThrows(GraphAssertionError.class, view::isDetached),
-                    "rejected outcome", "kind", RejectionKind.DETACHED, RejectionKind.RESERVED_EXIT);
+                    Context.REJECTED_OUTCOME, Property.KIND, RejectionKind.DETACHED, RejectionKind.RESERVED_EXIT);
             assertEquals(OrderState.PAYING, order.state());
         }
     }
@@ -126,9 +126,9 @@ class SubmachineOutcomeAssertionsTest {
                     assertThat(registry.of(Checkout.ORDERS).execute(order, OrderChange.PAY)).isRejected();
             view.hasNoTransition();
             assertFailure(assertThrows(GraphAssertionError.class, view::isDetached),
-                    "rejected outcome", "kind", RejectionKind.DETACHED, RejectionKind.NO_TRANSITION);
+                    Context.REJECTED_OUTCOME, Property.KIND, RejectionKind.DETACHED, RejectionKind.NO_TRANSITION);
             assertFailure(assertThrows(GraphAssertionError.class, view::isReservedExit),
-                    "rejected outcome", "kind", RejectionKind.RESERVED_EXIT, RejectionKind.NO_TRANSITION);
+                    Context.REJECTED_OUTCOME, Property.KIND, RejectionKind.RESERVED_EXIT, RejectionKind.NO_TRANSITION);
         }
     }
 }

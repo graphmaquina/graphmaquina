@@ -50,8 +50,8 @@ class TransitionAssertionsTest {
     private static final ActionName SHORTCUT_ACTION = new ActionName("shortcut");
 
     private static final Duration TIMEOUT = Duration.ofSeconds(1);
-    private static final String GRAPH = Entity.class.getName() + "/" + State.class.getName();
-    private static final String PREPARE = GRAPH + " NEW -PREPARE->";
+    private static final Context GRAPH = Context.TEST_DOMAIN;
+    private static final Context PREPARE = GRAPH.then(Part.PREPARE_EDGE);
 
     // --- declared metadata is the contract, independent of diagram formats -----------------------
 
@@ -66,7 +66,7 @@ class TransitionAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(longGraph).transition(State.NEW, Id.PREPARE)
                         .hasTimeout(Duration.ofSeconds(1)));
-        assertFailure(error, PREPARE, "timeout", Optional.of(Duration.ofSeconds(1)),
+        assertFailure(error, PREPARE, Property.TIMEOUT, Optional.of(Duration.ofSeconds(1)),
                 Optional.of(Duration.ofSeconds(30)));
     }
 
@@ -81,11 +81,11 @@ class TransitionAssertionsTest {
         GraphAssertionError hook = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(other).transition(State.NEW,
                 Id.PREPARE).hasHookNamed(AUDIT_HOOK));
-        assertFailure(hook, PREPARE, "hook", Optional.of(AUDIT_HOOK), Optional.of(NOTIFY_HOOK));
+        assertFailure(hook, PREPARE, Property.HOOK, Optional.of(AUDIT_HOOK), Optional.of(NOTIFY_HOOK));
         GraphAssertionError failures = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(other).transition(State.NEW, Id.PREPARE)
                         .failsOnExactly(IOException.class));
-        assertFailure(failures, PREPARE, "failsOn", List.of(IOException.class),
+        assertFailure(failures, PREPARE, Property.FAILS_ON, List.of(IOException.class),
                 List.of(UncheckedIOException.class));
     }
 
@@ -162,7 +162,7 @@ class TransitionAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
                         .transition(State.NEW, Id.RECOVER).isAction());
-        assertFailure(error, GRAPH + " NEW -RECOVER->", "kind", TransitionKind.ACTION, TransitionKind.MOVE);
+        assertFailure(error, GRAPH.then(Part.RECOVER_EDGE), Property.KIND, TransitionKind.ACTION, TransitionKind.MOVE);
     }
 
     @Test
@@ -170,7 +170,7 @@ class TransitionAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
                         .transition(State.NEW, Id.PREPARE).isMove());
-        assertFailure(error, PREPARE, "kind", TransitionKind.MOVE, TransitionKind.ACTION);
+        assertFailure(error, PREPARE, Property.KIND, TransitionKind.MOVE, TransitionKind.ACTION);
     }
 
     @Test
@@ -178,7 +178,7 @@ class TransitionAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
                         .transition(State.NEW, Id.PREPARE).hasTarget(State.DONE));
-        assertFailure(error, PREPARE, "target", State.DONE, State.READY);
+        assertFailure(error, PREPARE, Property.TARGET, State.DONE, State.READY);
     }
 
     @Test
@@ -186,7 +186,7 @@ class TransitionAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
                         .transition(State.NEW, Id.PREPARE).hasActionNamed(new ActionName("Prepare")));
-        assertFailure(error, PREPARE, "action", Optional.of(new ActionName("Prepare")),
+        assertFailure(error, PREPARE, Property.ACTION, Optional.of(new ActionName("Prepare")),
                 Optional.of(PREPARE_ACTION));
     }
 
@@ -195,7 +195,7 @@ class TransitionAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
                         .transition(State.NEW, Id.PREPARE).hasNoAction());
-        assertFailure(error, PREPARE, "action", Optional.empty(), Optional.of(PREPARE_ACTION));
+        assertFailure(error, PREPARE, Property.ACTION, Optional.empty(), Optional.of(PREPARE_ACTION));
     }
 
     @Test
@@ -205,7 +205,7 @@ class TransitionAssertionsTest {
                 "the edge is async as a whole because its guard is");
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(graph).transition(State.NEW, Id.PREPARE).hasAsyncAction());
-        assertFailure(error, PREPARE, "async action", Boolean.TRUE, Boolean.FALSE);
+        assertFailure(error, PREPARE, Property.ASYNC_ACTION, Boolean.TRUE, Boolean.FALSE);
     }
 
     @Test
@@ -213,7 +213,7 @@ class TransitionAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
                         .transition(State.NEW, Id.PREPARE).hasSyncAction());
-        assertFailure(error, PREPARE, "sync action", Boolean.TRUE, Boolean.FALSE);
+        assertFailure(error, PREPARE, Property.SYNC_ACTION, Boolean.TRUE, Boolean.FALSE);
     }
 
     @Test
@@ -221,10 +221,10 @@ class TransitionAssertionsTest {
         GraphAssert<Entity, State, Id> graph = GraphAssert.assertThat(TestDomain.graph(TIMEOUT));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> graph.transition(State.NEW, Id.RECOVER).hasAsyncAction()),
-                GRAPH + " NEW -RECOVER->", "async action", Boolean.TRUE, Boolean.FALSE);
+                GRAPH.then(Part.RECOVER_EDGE), Property.ASYNC_ACTION, Boolean.TRUE, Boolean.FALSE);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> graph.transition(State.NEW, Id.RECOVER).hasSyncAction()),
-                GRAPH + " NEW -RECOVER->", "sync action", Boolean.TRUE, Boolean.FALSE);
+                GRAPH.then(Part.RECOVER_EDGE), Property.SYNC_ACTION, Boolean.TRUE, Boolean.FALSE);
     }
 
     @Test
@@ -233,7 +233,7 @@ class TransitionAssertionsTest {
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT)).transition(State.NEW, Id.PREPARE)
                         .hasGuardsExactly(new GuardExpectation(SECOND_GUARD, false),
                                 new GuardExpectation(FIRST_GUARD, false)));
-        assertFailure(error, PREPARE, "guards",
+        assertFailure(error, PREPARE, Property.GUARDS,
                 List.of(new GuardExpectation(SECOND_GUARD, false),
                 new GuardExpectation(FIRST_GUARD, false)),
                 List.of(new GuardExpectation(FIRST_GUARD, false),
@@ -248,7 +248,7 @@ class TransitionAssertionsTest {
                         .hasGuardsExactly(new GuardExpectation(FIRST_GUARD, false),
                                 new GuardExpectation(SECOND_GUARD, false),
                                 new GuardExpectation(FIRST_GUARD, false)));
-        assertFailure(error, PREPARE, "guards",
+        assertFailure(error, PREPARE, Property.GUARDS,
                 List.of(new GuardExpectation(FIRST_GUARD, false),
                 new GuardExpectation(SECOND_GUARD, false),
                         new GuardExpectation(FIRST_GUARD, false)),
@@ -261,7 +261,7 @@ class TransitionAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(syncActionWithAsyncGuard()).transition(State.NEW, Id.PREPARE)
                         .hasGuardsExactly(new GuardExpectation(REMOTE_GUARD, false)));
-        assertFailure(error, PREPARE, "guards",
+        assertFailure(error, PREPARE, Property.GUARDS,
                 List.of(new GuardExpectation(REMOTE_GUARD, false)),
                 List.of(new GuardExpectation(REMOTE_GUARD, true)));
     }
@@ -271,7 +271,7 @@ class TransitionAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
                         .transition(State.NEW, Id.PREPARE).hasNoGuards());
-        assertFailure(error, PREPARE, "guards", List.of(),
+        assertFailure(error, PREPARE, Property.GUARDS, List.of(),
                 List.of(new GuardExpectation(FIRST_GUARD, false),
                 new GuardExpectation(SECOND_GUARD, false)));
     }
@@ -281,7 +281,7 @@ class TransitionAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
                         .transition(State.NEW, Id.PREPARE).hasFailureTransition(Id.FINISH));
-        assertFailure(error, PREPARE, "failure transition", Optional.of(Id.FINISH),
+        assertFailure(error, PREPARE, Property.FAILURE_TRANSITION, Optional.of(Id.FINISH),
                 Optional.of(Id.RECOVER));
     }
 
@@ -290,7 +290,7 @@ class TransitionAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
                         .transition(State.NEW, Id.PREPARE).hasNoFailureTransition());
-        assertFailure(error, PREPARE, "failure transition", Optional.empty(), Optional.of(Id.RECOVER));
+        assertFailure(error, PREPARE, Property.FAILURE_TRANSITION, Optional.empty(), Optional.of(Id.RECOVER));
     }
 
     @Test
@@ -298,7 +298,7 @@ class TransitionAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
                         .transition(State.NEW, Id.PREPARE).failsOnExactly(Exception.class));
-        assertFailure(error, PREPARE, "failsOn", List.of(Exception.class), List.of(IOException.class));
+        assertFailure(error, PREPARE, Property.FAILS_ON, List.of(Exception.class), List.of(IOException.class));
     }
 
     @Test
@@ -309,7 +309,7 @@ class TransitionAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(graph).transition(State.NEW, Id.PREPARE)
                         .failsOnExactly(UncheckedIOException.class, IOException.class, IOException.class));
-        assertFailure(error, PREPARE, "failsOn",
+        assertFailure(error, PREPARE, Property.FAILS_ON,
                 List.of(UncheckedIOException.class, IOException.class, IOException.class),
                 List.of(IOException.class, UncheckedIOException.class, IOException.class));
     }
@@ -320,7 +320,7 @@ class TransitionAssertionsTest {
                 () -> GraphAssert.assertThat(graphWithRepeatedFailureClasses())
                         .transition(State.NEW, Id.PREPARE)
                         .failsOnExactly(IOException.class, UncheckedIOException.class));
-        assertEquals("failsOn", error.property().label());
+        assertEquals(Property.FAILS_ON.text(), error.property().label());
         assertEquals(List.of(IOException.class, UncheckedIOException.class, IOException.class),
                 error.actual());
     }
@@ -330,7 +330,7 @@ class TransitionAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT)).transition(State.NEW, Id.PREPARE)
                         .hasTimeout(Duration.ofMillis(1000).plusNanos(1)));
-        assertFailure(error, PREPARE, "timeout", Optional.of(Duration.ofSeconds(1).plusNanos(1)),
+        assertFailure(error, PREPARE, Property.TIMEOUT, Optional.of(Duration.ofSeconds(1).plusNanos(1)),
                 Optional.of(TIMEOUT));
     }
 
@@ -339,7 +339,7 @@ class TransitionAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
                         .transition(State.NEW, Id.PREPARE).hasNoTimeout());
-        assertFailure(error, PREPARE, "timeout", Optional.empty(), Optional.of(TIMEOUT));
+        assertFailure(error, PREPARE, Property.TIMEOUT, Optional.empty(), Optional.of(TIMEOUT));
     }
 
     @Test
@@ -347,7 +347,7 @@ class TransitionAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
                         .transition(State.NEW, Id.PREPARE).hasHookNamed(NOTIFY_HOOK));
-        assertFailure(error, PREPARE, "hook", Optional.of(NOTIFY_HOOK), Optional.of(AUDIT_HOOK));
+        assertFailure(error, PREPARE, Property.HOOK, Optional.of(NOTIFY_HOOK), Optional.of(AUDIT_HOOK));
     }
 
     @Test
@@ -355,7 +355,7 @@ class TransitionAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
                         .transition(State.NEW, Id.PREPARE).hasNoHook());
-        assertFailure(error, PREPARE, "hook", Optional.empty(), Optional.of(AUDIT_HOOK));
+        assertFailure(error, PREPARE, Property.HOOK, Optional.empty(), Optional.of(AUDIT_HOOK));
     }
 
     @Test
@@ -375,9 +375,9 @@ class TransitionAssertionsTest {
                 GraphAssert.assertThat(TestDomain.graph(TIMEOUT)).transition(State.NEW, Id.ABANDON);
         GraphAssertionError error =
                 assertThrows(GraphAssertionError.class, () -> absent.hasTarget(State.READY));
-        assertFailure(error, GRAPH + " NEW -ABANDON->", "target", State.READY, null);
+        assertFailure(error, GRAPH.then(Part.ABANDON_EDGE), Property.TARGET, State.READY, null);
         assertFailure(assertThrows(GraphAssertionError.class, absent::isMove),
-                GRAPH + " NEW -ABANDON->", "kind", TransitionKind.MOVE, null);
+                GRAPH.then(Part.ABANDON_EDGE), Property.KIND, TransitionKind.MOVE, null);
     }
 
     // --- required expected values stay argument errors ---------------------------------------------
@@ -417,98 +417,98 @@ class TransitionAssertionsTest {
 
     @Test
     void nullDefinitionFailsHasTargetWithContext() {
-        assertNullEdge("target", State.READY, edge -> edge.hasTarget(State.READY));
+        assertNullEdge(Property.TARGET, State.READY, edge -> edge.hasTarget(State.READY));
     }
 
     @Test
     void nullDefinitionFailsIsActionWithContext() {
-        assertNullEdge("kind", TransitionKind.ACTION, TransitionAssert::isAction);
+        assertNullEdge(Property.KIND, TransitionKind.ACTION, TransitionAssert::isAction);
     }
 
     @Test
     void nullDefinitionFailsIsMoveWithContext() {
-        assertNullEdge("kind", TransitionKind.MOVE, TransitionAssert::isMove);
+        assertNullEdge(Property.KIND, TransitionKind.MOVE, TransitionAssert::isMove);
     }
 
     @Test
     void nullDefinitionFailsHasActionNamedWithContext() {
-        assertNullEdge("action", Optional.of(PREPARE_ACTION),
+        assertNullEdge(Property.ACTION, Optional.of(PREPARE_ACTION),
                 edge -> edge.hasActionNamed(PREPARE_ACTION));
     }
 
     @Test
     void nullDefinitionFailsHasNoActionWithContext() {
-        assertNullEdge("action", Optional.empty(), TransitionAssert::hasNoAction);
+        assertNullEdge(Property.ACTION, Optional.empty(), TransitionAssert::hasNoAction);
     }
 
     @Test
     void nullDefinitionFailsHasAsyncActionWithContext() {
-        assertNullEdge("async action", Boolean.TRUE, TransitionAssert::hasAsyncAction);
+        assertNullEdge(Property.ASYNC_ACTION, Boolean.TRUE, TransitionAssert::hasAsyncAction);
     }
 
     @Test
     void nullDefinitionFailsHasSyncActionWithContext() {
-        assertNullEdge("sync action", Boolean.TRUE, TransitionAssert::hasSyncAction);
+        assertNullEdge(Property.SYNC_ACTION, Boolean.TRUE, TransitionAssert::hasSyncAction);
     }
 
     @Test
     void nullDefinitionFailsHasGuardsExactlyWithContext() {
-        assertNullEdge("guards", List.of(new GuardExpectation(FIRST_GUARD, false)),
+        assertNullEdge(Property.GUARDS, List.of(new GuardExpectation(FIRST_GUARD, false)),
                 edge -> edge.hasGuardsExactly(new GuardExpectation(FIRST_GUARD, false)));
     }
 
     @Test
     void nullDefinitionFailsHasNoGuardsWithContext() {
-        assertNullEdge("guards", List.of(), TransitionAssert::hasNoGuards);
+        assertNullEdge(Property.GUARDS, List.of(), TransitionAssert::hasNoGuards);
     }
 
     @Test
     void nullDefinitionFailsHasFailureTransitionWithContext() {
-        assertNullEdge("failure transition", Optional.of(Id.RECOVER),
+        assertNullEdge(Property.FAILURE_TRANSITION, Optional.of(Id.RECOVER),
                 edge -> edge.hasFailureTransition(Id.RECOVER));
     }
 
     @Test
     void nullDefinitionFailsHasNoFailureTransitionWithContext() {
-        assertNullEdge("failure transition", Optional.empty(), TransitionAssert::hasNoFailureTransition);
+        assertNullEdge(Property.FAILURE_TRANSITION, Optional.empty(), TransitionAssert::hasNoFailureTransition);
     }
 
     @Test
     void nullDefinitionFailsFailsOnExactlyWithContext() {
-        assertNullEdge("failsOn", List.of(IOException.class),
+        assertNullEdge(Property.FAILS_ON, List.of(IOException.class),
                 edge -> edge.failsOnExactly(IOException.class));
     }
 
     @Test
     void nullDefinitionFailsHasTimeoutWithContext() {
-        assertNullEdge("timeout", Optional.of(TIMEOUT), edge -> edge.hasTimeout(TIMEOUT));
+        assertNullEdge(Property.TIMEOUT, Optional.of(TIMEOUT), edge -> edge.hasTimeout(TIMEOUT));
     }
 
     @Test
     void nullDefinitionFailsHasNoTimeoutWithContext() {
-        assertNullEdge("timeout", Optional.empty(), TransitionAssert::hasNoTimeout);
+        assertNullEdge(Property.TIMEOUT, Optional.empty(), TransitionAssert::hasNoTimeout);
     }
 
     @Test
     void nullDefinitionFailsHasHookNamedWithContext() {
-        assertNullEdge("hook", Optional.of(AUDIT_HOOK), edge -> edge.hasHookNamed(AUDIT_HOOK));
+        assertNullEdge(Property.HOOK, Optional.of(AUDIT_HOOK), edge -> edge.hasHookNamed(AUDIT_HOOK));
     }
 
     @Test
     void nullDefinitionFailsHasNoHookWithContext() {
-        assertNullEdge("hook", Optional.empty(), TransitionAssert::hasNoHook);
+        assertNullEdge(Property.HOOK, Optional.empty(), TransitionAssert::hasNoHook);
     }
 
     // --- the automatic vocabulary ------------------------------------------------------------------
 
-    private static final String READY_FINISH = GRAPH + " READY -FINISH->";
+    private static final Context READY_FINISH = GRAPH.then(" READY -FINISH->");
 
     @Test
     void anAutomaticEdgeMatchesIsAutomaticAndRefusesIsManual() {
         TransitionAssert<Entity, State, Id> edge =
                 GraphAssert.assertThat(AutomaticDomain.graph()).transition(State.NEW, Id.PREPARE);
         assertSame(edge, edge.isAutomatic());
-        assertFailure(assertThrows(GraphAssertionError.class, edge::isManual), PREPARE, "automatic",
+        assertFailure(assertThrows(GraphAssertionError.class, edge::isManual), PREPARE, Property.AUTOMATIC,
                 Boolean.FALSE, Boolean.TRUE);
     }
 
@@ -517,8 +517,8 @@ class TransitionAssertionsTest {
         TransitionAssert<Entity, State, Id> edge =
                 GraphAssert.assertThat(AutomaticDomain.graph()).transition(State.NEW, Id.RECOVER);
         assertSame(edge, edge.isManual());
-        assertFailure(assertThrows(GraphAssertionError.class, edge::isAutomatic), GRAPH + " NEW -RECOVER->",
-                "automatic", Boolean.TRUE, Boolean.FALSE);
+        assertFailure(assertThrows(GraphAssertionError.class, edge::isAutomatic), GRAPH.then(Part.RECOVER_EDGE),
+                Property.AUTOMATIC, Boolean.TRUE, Boolean.FALSE);
     }
 
     @Test
@@ -529,7 +529,7 @@ class TransitionAssertionsTest {
         TransitionAssert<Entity, State, Id> plain =
                 GraphAssert.assertThat(TestDomain.graph(TIMEOUT)).transition(State.NEW, Id.PREPARE);
         assertFailure(assertThrows(GraphAssertionError.class, plain::onFailureContinues), PREPARE,
-                "failure route continues", Boolean.TRUE, Boolean.FALSE);
+                Property.FAILURE_ROUTE_CONTINUES, Boolean.TRUE, Boolean.FALSE);
     }
 
     @Test
@@ -537,7 +537,7 @@ class TransitionAssertionsTest {
         TransitionAssert<Entity, State, Id> edge =
                 GraphAssert.assertThat(AutomaticDomain.graph()).transition(State.NEW, Id.PREPARE);
         assertFailure(assertThrows(GraphAssertionError.class, edge::onFailureContinues), PREPARE,
-                "failure route continues", Boolean.TRUE, Boolean.FALSE);
+                Property.FAILURE_ROUTE_CONTINUES, Boolean.TRUE, Boolean.FALSE);
     }
 
     @Test
@@ -553,12 +553,13 @@ class TransitionAssertionsTest {
                 GraphAssert.assertThat(AutomaticDomain.graph()).transition(State.NEW, Id.PREPARE);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> edge.recoveryContinues(AutomaticDomain.Refused.class)), PREPARE,
-                "recovery continues for " + AutomaticDomain.Refused.class.getName(), Boolean.TRUE, Boolean.FALSE);
+                new Property("recovery continues for " + AutomaticDomain.Refused.class.getName()), Boolean.TRUE,
+                Boolean.FALSE);
         TransitionAssert<Entity, State, Id> other =
                 GraphAssert.assertThat(AutomaticDomain.graph()).transition(State.READY, Id.FINISH);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> other.recoveryContinues(AutomaticDomain.Declined.class)), READY_FINISH,
-                "recovery rule", AutomaticDomain.Declined.class, List.of());
+                Property.RECOVERY_RULE, AutomaticDomain.Declined.class, List.of());
     }
 
     @Test
@@ -578,33 +579,33 @@ class TransitionAssertionsTest {
 
     @Test
     void nullDefinitionFailsIsAutomaticWithContext() {
-        assertNullEdge("automatic", Boolean.TRUE, TransitionAssert::isAutomatic);
+        assertNullEdge(Property.AUTOMATIC, Boolean.TRUE, TransitionAssert::isAutomatic);
     }
 
     @Test
     void nullDefinitionFailsIsManualWithContext() {
-        assertNullEdge("automatic", Boolean.FALSE, TransitionAssert::isManual);
+        assertNullEdge(Property.AUTOMATIC, Boolean.FALSE, TransitionAssert::isManual);
     }
 
     @Test
     void nullDefinitionFailsOnFailureContinuesWithContext() {
-        assertNullEdge("failure route continues", Boolean.TRUE, TransitionAssert::onFailureContinues);
+        assertNullEdge(Property.FAILURE_ROUTE_CONTINUES, Boolean.TRUE, TransitionAssert::onFailureContinues);
     }
 
     @Test
     void nullDefinitionFailsRecoveryContinuesWithContext() {
-        assertNullEdge("recovery continues", AutomaticDomain.Declined.class,
+        assertNullEdge(Property.RECOVERY_CONTINUES, AutomaticDomain.Declined.class,
                 (TransitionAssert<Entity, State, Id> edge) -> edge.recoveryContinues(AutomaticDomain.Declined.class));
     }
 
     // --- helpers -----------------------------------------------------------------------------------
 
-    private static void assertNullEdge(String property, Object expected,
+    private static void assertNullEdge(Property property, Object expected,
             Consumer<TransitionAssert<Entity, State, Id>> expectation) {
         TransitionAssert<Entity, State, Id> edge =
                 GraphAssert.<Entity, State, Id>assertThat(null).transition(State.NEW, Id.PREPARE);
         GraphAssertionError error = assertThrows(GraphAssertionError.class, () -> expectation.accept(edge));
-        assertFailure(error, "graph NEW -PREPARE->", property, expected, null);
+        assertFailure(error, Context.GRAPH.then(Part.PREPARE_EDGE), property, expected, null);
     }
 
     private static GraphDefinition<Entity, State, Id> syncActionWithAsyncGuard() {

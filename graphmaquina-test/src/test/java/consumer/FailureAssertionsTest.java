@@ -103,7 +103,7 @@ class FailureAssertionsTest {
     void aBodyThatCompletedNormallyIsReportedWithItsOwnFields() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.captureFailure(() -> { }));
-        assertFailure(error, "operation", "failure", "an exception", "completed normally");
+        assertFailure(error, Context.OPERATION, Property.FAILURE, Reported.AN_EXCEPTION, Reported.COMPLETED_NORMALLY);
     }
 
     @Test
@@ -118,20 +118,20 @@ class FailureAssertionsTest {
         CommitFailedException commit = new CommitFailedException(CALL, List.of(), List.of(), "nothing written");
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.assertThat(commit).isAbort()),
-                "failure", "type", TransitionAbortedException.class, commit);
+                Context.FAILURE, Property.TYPE, TransitionAbortedException.class, commit);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.assertThat(commit).isCascadeAbort()),
-                "failure", "type", CascadeException.class, commit);
+                Context.FAILURE, Property.TYPE, CascadeException.class, commit);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.assertThat(commit).isAfterCommit()),
-                "failure", "type", AfterCommitException.class, commit);
+                Context.FAILURE, Property.TYPE, AfterCommitException.class, commit);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.assertThat(commit).isInvalidGraph()),
-                "failure", "type", InvalidGraphException.class, commit);
+                Context.FAILURE, Property.TYPE, InvalidGraphException.class, commit);
         TransitionAbortedException abort = new TransitionAbortedException(CALL, CallPhase.ACTION, details(), "no");
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.assertThat(abort).isCommitFailure()),
-                "failure", "type", CommitFailedException.class, abort);
+                Context.FAILURE, Property.TYPE, CommitFailedException.class, abort);
     }
 
     /**
@@ -149,7 +149,7 @@ class FailureAssertionsTest {
         TransitionFailureAssert.assertThat(aggregate).isCascadeAbort().hasErrorCount(1);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.assertThat(unhandled).isCascadeAbort()),
-                "failure", "type", CascadeException.class, unhandled);
+                Context.FAILURE, Property.TYPE, CascadeException.class, unhandled);
     }
 
     // --- the cause, shared by every failure view ----------------------------------------------------
@@ -163,7 +163,7 @@ class FailureAssertionsTest {
         assertSame(view, view.hasCause(IllegalStateException.class));
         assertSame(view, view.hasCause(RuntimeException.class));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasCause(NumberFormatException.class)),
-                "after-commit failure", "cause", NumberFormatException.class, cause);
+                Context.AFTER_COMMIT_FAILURE, Property.CAUSE, NumberFormatException.class, cause);
     }
 
     @Test
@@ -176,7 +176,7 @@ class FailureAssertionsTest {
                 new TransitionAbortedException(CALL, CallPhase.ACTION, details(), "no", cause)).isAbort();
         assertSame(view, view.hasCauseSameAs(cause));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasCauseSameAs(twin)),
-                "abort", "cause", twin, cause);
+                Context.ABORT, Property.CAUSE, twin, cause);
     }
 
     @Test
@@ -185,14 +185,14 @@ class FailureAssertionsTest {
                 new TransitionAbortedException(CALL, CallPhase.ACTION, details(), "no")).isAbort();
         assertSame(without, without.hasNoCause());
         assertFailure(assertThrows(GraphAssertionError.class, () -> without.hasCause(RuntimeException.class)),
-                "abort", "cause", RuntimeException.class, null);
+                Context.ABORT, Property.CAUSE, RuntimeException.class, null);
         IllegalStateException cause = new IllegalStateException("boom");
         assertFailure(assertThrows(GraphAssertionError.class, () -> without.hasCauseSameAs(cause)),
-                "abort", "cause", cause, null);
+                Context.ABORT, Property.CAUSE, cause, null);
         AbortAssert with = TransitionFailureAssert.assertThat(
                 new TransitionAbortedException(CALL, CallPhase.ACTION, details(), "no", cause)).isAbort();
         assertFailure(assertThrows(GraphAssertionError.class, with::hasNoCause),
-                "abort", "cause", "no cause", cause);
+                Context.ABORT, Property.CAUSE, Reported.NO_CAUSE, cause);
     }
 
     // --- the abort ---------------------------------------------------------------------------------
@@ -210,22 +210,22 @@ class FailureAssertionsTest {
         assertSame(view, view.at(OTHERS, entity, Flag.OFF, Switch.FLIP, Flag.ON));
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> view.at(TestDomain.KEY, new Entity("e", State.NEW), State.NEW, Id.PREPARE, State.READY)),
-                "abort", "key", TestDomain.KEY, OTHERS);
+                Context.ABORT, Property.KEY, TestDomain.KEY, OTHERS);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.at(OTHERS, twin, Flag.OFF, Switch.FLIP, Flag.ON)),
-                "abort", "entity", twin, entity);
+                Context.ABORT, Property.ENTITY, twin, entity);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.at(OTHERS, entity, Flag.ON, Switch.FLIP, Flag.ON)),
-                "abort", "from", Optional.of(Flag.ON), Optional.of(Flag.OFF));
+                Context.ABORT, Property.FROM, Optional.of(Flag.ON), Optional.of(Flag.OFF));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.at(OTHERS, entity, Flag.OFF, Switch.TOGGLE, Flag.ON)),
-                "abort", "transition", Optional.of(Switch.TOGGLE), Optional.of(Switch.FLIP));
+                Context.ABORT, Property.TRANSITION, Optional.of(Switch.TOGGLE), Optional.of(Switch.FLIP));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.at(OTHERS, entity, Flag.OFF, Switch.FLIP, Flag.OFF)),
-                "abort", "to", Optional.of(Flag.OFF), Optional.of(Flag.ON));
+                Context.ABORT, Property.TO, Optional.of(Flag.OFF), Optional.of(Flag.ON));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.atUnresolved(OTHERS, entity, Flag.OFF, Switch.FLIP)),
-                "abort", "to", Optional.empty(), Optional.of(Flag.ON));
+                Context.ABORT, Property.TO, Optional.empty(), Optional.of(Flag.ON));
     }
 
     /** An abort raised before an edge was resolved reports the identifier and no destination at all. */
@@ -238,10 +238,10 @@ class FailureAssertionsTest {
         assertSame(view, view.atUnresolved(OTHERS, entity, Flag.OFF, Switch.FLIP));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.atUnresolved(OTHERS, entity, Flag.OFF, Switch.TOGGLE)),
-                "abort", "transition", Optional.of(Switch.TOGGLE), Optional.of(Switch.FLIP));
+                Context.ABORT, Property.TRANSITION, Optional.of(Switch.TOGGLE), Optional.of(Switch.FLIP));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.at(OTHERS, entity, Flag.OFF, Switch.FLIP, Flag.ON)),
-                "abort", "to", Optional.of(Flag.ON), Optional.empty());
+                Context.ABORT, Property.TO, Optional.of(Flag.ON), Optional.empty());
     }
 
     @Test
@@ -253,10 +253,10 @@ class FailureAssertionsTest {
                         Optional.empty(), List.of(), List.of()), "no edge")).isAbort();
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> view.atUnresolved(TestDomain.KEY, new Entity("e", State.NEW), State.NEW, Id.PREPARE)),
-                "abort", "key", TestDomain.KEY, OTHERS);
+                Context.ABORT, Property.KEY, TestDomain.KEY, OTHERS);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> view.atUnresolved(OTHERS, twin, Flag.OFF, Switch.FLIP)),
-                "abort", "entity", twin, entity);
+                Context.ABORT, Property.ENTITY, twin, entity);
     }
 
     /**
@@ -274,11 +274,11 @@ class FailureAssertionsTest {
         assertSame(view, view.atUnread(OTHERS, entity, Flag.OFF));
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> view.atUnread(TestDomain.KEY, new Entity("e", State.NEW), State.NEW)),
-                "abort", "key", TestDomain.KEY, OTHERS);
+                Context.ABORT, Property.KEY, TestDomain.KEY, OTHERS);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.atUnread(OTHERS, twin, Flag.OFF)),
-                "abort", "entity", twin, entity);
+                Context.ABORT, Property.ENTITY, twin, entity);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.atUnread(OTHERS, entity, Flag.ON)),
-                "abort", "from", Optional.of(Flag.ON), Optional.of(Flag.OFF));
+                Context.ABORT, Property.FROM, Optional.of(Flag.ON), Optional.of(Flag.OFF));
     }
 
     /** {@code atUnread} requires both the identifier and the destination absent, so a destination alone fails it. */
@@ -289,7 +289,7 @@ class FailureAssertionsTest {
                 new AbortDetails(OTHERS, entity, Optional.of(Flag.OFF), Optional.empty(), Optional.of(Flag.ON),
                         Optional.empty(), List.of(), List.of()), "no")).isAbort();
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.atUnread(OTHERS, entity, Flag.OFF)),
-                "abort", "to", Optional.empty(), Optional.of(Flag.ON));
+                Context.ABORT, Property.TO, Optional.empty(), Optional.of(Flag.ON));
     }
 
     @Test
@@ -302,31 +302,31 @@ class FailureAssertionsTest {
         assertSame(executed, executed.atUnreadState(TestDomain.KEY, entity, Id.PREPARE));
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> executed.atUnreadState(TestDomain.KEY, entity, Id.FINISH)),
-                "abort", "transition", Optional.of(Id.FINISH), Optional.of(Id.PREPARE));
+                Context.ABORT, Property.TRANSITION, Optional.of(Id.FINISH), Optional.of(Id.PREPARE));
         assertFailure(assertThrows(GraphAssertionError.class, () -> executed.atUnreadState(TestDomain.KEY, entity)),
-                "abort", "transition", Optional.empty(), Optional.of(Id.PREPARE));
+                Context.ABORT, Property.TRANSITION, Optional.empty(), Optional.of(Id.PREPARE));
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> executed.atUnresolved(TestDomain.KEY, entity, State.NEW, Id.PREPARE)),
-                "abort", "from", Optional.of(State.NEW), Optional.empty());
+                Context.ABORT, Property.FROM, Optional.of(State.NEW), Optional.empty());
         AbortAssert resolved = TransitionFailureAssert.assertThat(new TransitionAbortedException(CALL, CallPhase.ACTION,
                 new AbortDetails(TestDomain.KEY, entity, Optional.of(State.NEW), Optional.of(Id.PREPARE),
                         Optional.of(State.READY), Optional.empty(), List.of(), List.of()), "no")).isAbort();
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> resolved.atUnreadState(TestDomain.KEY, entity, Id.PREPARE)),
-                "abort", "from", Optional.empty(), Optional.of(State.NEW));
+                Context.ABORT, Property.FROM, Optional.empty(), Optional.of(State.NEW));
         Entity twin = new Entity("e", State.NEW);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> executed.atUnreadState(OTHERS, new Other("o"), Switch.FLIP)),
-                "abort", "key", OTHERS, TestDomain.KEY);
+                Context.ABORT, Property.KEY, OTHERS, TestDomain.KEY);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> executed.atUnreadState(TestDomain.KEY, twin, Id.PREPARE)),
-                "abort", "entity", twin, entity);
+                Context.ABORT, Property.ENTITY, twin, entity);
         AbortAssert withDestination = TransitionFailureAssert.assertThat(new TransitionAbortedException(CALL,
                 CallPhase.RESOLVE, new AbortDetails(TestDomain.KEY, entity, Optional.empty(), Optional.of(Id.PREPARE),
                         Optional.of(State.READY), Optional.empty(), List.of(), List.of()), "no")).isAbort();
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> withDestination.atUnreadState(TestDomain.KEY, entity, Id.PREPARE)),
-                "abort", "to", Optional.empty(), Optional.of(State.READY));
+                Context.ABORT, Property.TO, Optional.empty(), Optional.of(State.READY));
         assertThrows(NullPointerException.class, () -> executed.atUnreadState(null, entity, Id.PREPARE));
         assertThrows(NullPointerException.class, () -> executed.atUnreadState(TestDomain.KEY, null, Id.PREPARE));
         assertThrows(NullPointerException.class, () -> executed.atUnreadState(TestDomain.KEY, entity, null));
@@ -344,23 +344,23 @@ class FailureAssertionsTest {
         assertSame(reevaluated, reevaluated.atUnreadState(TestDomain.KEY, entity));
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> reevaluated.atUnreadState(TestDomain.KEY, entity, Id.PREPARE)),
-                "abort", "transition", Optional.of(Id.PREPARE), Optional.empty());
+                Context.ABORT, Property.TRANSITION, Optional.of(Id.PREPARE), Optional.empty());
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> reevaluated.atUnread(TestDomain.KEY, entity, State.NEW)),
-                "abort", "from", Optional.of(State.NEW), Optional.empty());
+                Context.ABORT, Property.FROM, Optional.of(State.NEW), Optional.empty());
         Entity twin = new Entity("e", State.NEW);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> reevaluated.atUnreadState(OTHERS, new Other("o"))),
-                "abort", "key", OTHERS, TestDomain.KEY);
+                Context.ABORT, Property.KEY, OTHERS, TestDomain.KEY);
         assertFailure(assertThrows(GraphAssertionError.class, () -> reevaluated.atUnreadState(TestDomain.KEY, twin)),
-                "abort", "entity", twin, entity);
+                Context.ABORT, Property.ENTITY, twin, entity);
         AbortAssert withState = TransitionFailureAssert.assertThat(new TransitionAbortedException(
                 new MachineCall(TestDomain.KEY, entity,
                         CallRequest.REEVALUATE, Optional.empty(), CallOrigin.APPLICATION), CallPhase.RESOLVE,
                 new AbortDetails(TestDomain.KEY, entity, Optional.of(State.NEW), Optional.empty(), Optional.empty(),
                         Optional.empty(), List.of(), List.of()), "no")).isAbort();
         assertFailure(assertThrows(GraphAssertionError.class, () -> withState.atUnreadState(TestDomain.KEY, entity)),
-                "abort", "from", Optional.empty(), Optional.of(State.NEW));
+                Context.ABORT, Property.FROM, Optional.empty(), Optional.of(State.NEW));
         AbortAssert withDestination = TransitionFailureAssert.assertThat(new TransitionAbortedException(
                 new MachineCall(TestDomain.KEY, entity,
                         CallRequest.REEVALUATE, Optional.empty(), CallOrigin.APPLICATION), CallPhase.RESOLVE,
@@ -368,7 +368,7 @@ class FailureAssertionsTest {
                         Optional.of(State.READY), Optional.empty(), List.of(), List.of()), "no")).isAbort();
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> withDestination.atUnreadState(TestDomain.KEY, entity)),
-                "abort", "to", Optional.empty(), Optional.of(State.READY));
+                Context.ABORT, Property.TO, Optional.empty(), Optional.of(State.READY));
         assertThrows(NullPointerException.class, () -> reevaluated.atUnreadState(null, entity));
         assertThrows(NullPointerException.class, () -> reevaluated.atUnreadState(TestDomain.KEY, null));
     }
@@ -380,13 +380,13 @@ class FailureAssertionsTest {
                 new AbortDetails(OTHERS, entity, Optional.of(Flag.OFF), Optional.of(Switch.FLIP), Optional.of(Flag.ON),
                         Optional.empty(), List.of(), List.of()), "no")).isAbort();
         assertFailure(assertThrows(GraphAssertionError.class, () -> resolved.atUnread(OTHERS, entity, Flag.OFF)),
-                "abort", "transition", Optional.empty(), Optional.of(Switch.FLIP));
+                Context.ABORT, Property.TRANSITION, Optional.empty(), Optional.of(Switch.FLIP));
         AbortAssert unresolved = TransitionFailureAssert.assertThat(
                 new TransitionAbortedException(CALL, CallPhase.ACTION,
                         new AbortDetails(OTHERS, entity, Optional.of(Flag.OFF), Optional.of(Switch.FLIP),
                                 Optional.empty(), Optional.empty(), List.of(), List.of()), "no edge")).isAbort();
         assertFailure(assertThrows(GraphAssertionError.class, () -> unresolved.atUnread(OTHERS, entity, Flag.OFF)),
-                "abort", "transition", Optional.empty(), Optional.of(Switch.FLIP));
+                Context.ABORT, Property.TRANSITION, Optional.empty(), Optional.of(Switch.FLIP));
     }
 
     @Test
@@ -422,9 +422,9 @@ class FailureAssertionsTest {
                 new TransitionAbortedException(CALL, CallPhase.ACTION, details(), "no")).isAbort();
         assertSame(named, named.hasActionNamed(PREPARE_ACTION));
         assertFailure(assertThrows(GraphAssertionError.class, () -> named.hasActionNamed(UNDECLARED_ACTION)),
-                "abort", "action", Optional.of(UNDECLARED_ACTION), Optional.of(PREPARE_ACTION));
+                Context.ABORT, Property.ACTION, Optional.of(UNDECLARED_ACTION), Optional.of(PREPARE_ACTION));
         assertFailure(assertThrows(GraphAssertionError.class, named::hasNoAction),
-                "abort", "action", Optional.empty(), Optional.of(PREPARE_ACTION));
+                Context.ABORT, Property.ACTION, Optional.empty(), Optional.of(PREPARE_ACTION));
         AbortAssert anonymous = TransitionFailureAssert.assertThat(
                 new TransitionAbortedException(CALL, CallPhase.ACTION,
                         new AbortDetails(TestDomain.KEY, new Entity("e", State.NEW), Optional.of(State.NEW),
@@ -433,7 +433,7 @@ class FailureAssertionsTest {
         assertSame(anonymous, anonymous.hasNoAction());
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> anonymous.hasActionNamed(PREPARE_ACTION)),
-                "abort", "action", Optional.of(PREPARE_ACTION), Optional.empty());
+                Context.ABORT, Property.ACTION, Optional.of(PREPARE_ACTION), Optional.empty());
     }
 
     @Test
@@ -447,15 +447,15 @@ class FailureAssertionsTest {
         assertSame(view, view.hasCascadePathExactly(List.of(first, second)));
         GraphAssertionError swapped = assertThrows(GraphAssertionError.class,
                 () -> view.hasCascadePathExactly(List.of(second, first)));
-        assertFailure(swapped, "abort", "cascade path", List.of(second, first), List.of(first, second));
+        assertFailure(swapped, Context.ABORT, Property.CASCADE_PATH, List.of(second, first), List.of(first, second));
         assertEquals("abort: cascade path expected <[Other/Flag, Entity/State#p1]>"
                 + " but was <[Entity/State#p1, Other/Flag]>", swapped.getMessage());
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasCascadePathExactly(List.of(first))),
-                "abort", "cascade path", List.of(first), List.of(first, second));
+                Context.ABORT, Property.CASCADE_PATH, List.of(first), List.of(first, second));
         CascadeStep otherIdentity = new CascadeStep(TestDomain.KEY, Optional.of("p2"));
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> view.hasCascadePathExactly(List.of(otherIdentity, second))),
-                "abort", "cascade path", List.of(otherIdentity, second), List.of(first, second));
+                Context.ABORT, Property.CASCADE_PATH, List.of(otherIdentity, second), List.of(first, second));
     }
 
     @Test
@@ -487,13 +487,13 @@ class FailureAssertionsTest {
         AbortAssert abort = TransitionFailureAssert.assertThat(
                 new TransitionAbortedException(CALL, CallPhase.ACTION, withJournal, "no")).isAbort();
         assertFailure(assertThrows(GraphAssertionError.class, () -> abort.journal().hasSize(2)),
-                "abort.journal", "size", 2, 1);
+                Context.ABORT.then(Part.JOURNAL), Property.SIZE, 2, 1);
         CascadeAbortAssert cascade = TransitionFailureAssert.assertThat(
                 new CascadeException(CALL, withJournal, List.of(elementAbort(new Other("a"))))).isCascadeAbort();
         assertFailure(assertThrows(GraphAssertionError.class, () -> cascade.journal().hasSize(2)),
-                "cascade abort.journal", "size", 2, 1);
+                Context.CASCADE_ABORT.then(Part.JOURNAL), Property.SIZE, 2, 1);
         assertFailure(assertThrows(GraphAssertionError.class, () -> cascade.error(0).journal().hasSize(2)),
-                "cascade abort[0].journal", "size", 2, 0);
+                Context.CASCADE_ABORT.then("[0].journal"), Property.SIZE, 2, 0);
     }
 
     // --- what every failure of a call shares -------------------------------------------------------
@@ -510,13 +510,13 @@ class FailureAssertionsTest {
         assertSame(view, view.hasPhase(CallPhase.COMMIT).hasStatesWritten(StatesWritten.NONE).hasCallSameAs(CALL));
         view.journal().hasActionsExactly(PREPARE_ACTION).hasStatusesExactly(ActionStatus.OK);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasPhase(CallPhase.HOOK)),
-                "call failure", "phase", CallPhase.HOOK, CallPhase.COMMIT);
+                Context.CALL_FAILURE, Property.PHASE, CallPhase.HOOK, CallPhase.COMMIT);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasStatesWritten(StatesWritten.PARTIAL)),
-                "call failure", "states written", StatesWritten.PARTIAL, StatesWritten.NONE);
+                Context.CALL_FAILURE, Property.STATES_WRITTEN, StatesWritten.PARTIAL, StatesWritten.NONE);
         MachineCall other = new MachineCall(TestDomain.KEY, entity,
                 CallRequest.EXECUTE, Optional.of(Id.PREPARE), CallOrigin.APPLICATION);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasCallSameAs(other)),
-                "call failure", "call", other, CALL);
+                Context.CALL_FAILURE, Property.CALL, other, CALL);
         assertThrows(NullPointerException.class, () -> view.hasPhase(null));
         assertThrows(NullPointerException.class, () -> view.hasStatesWritten(null));
         assertThrows(NullPointerException.class, () -> view.hasCallSameAs(null));
@@ -542,36 +542,36 @@ class FailureAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.assertThat(new TransitionAbortedException(CALL, CallPhase.ACTION,
                         details(), "no")).isAbort().hasPhase(CallPhase.GUARD)),
-                "abort", "phase", CallPhase.GUARD, CallPhase.ACTION);
+                Context.ABORT, Property.PHASE, CallPhase.GUARD, CallPhase.ACTION);
         MachineCall other = new MachineCall(TestDomain.KEY, new Entity("e", State.NEW),
                 CallRequest.EXECUTE, Optional.of(Id.PREPARE), CallOrigin.APPLICATION);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.assertThat(new CascadeException(CALL, details(),
                         List.of(elementAbort(new Other("a"))))).isCascadeAbort().hasCallSameAs(other)),
-                "cascade abort", "call", other, CALL);
+                Context.CASCADE_ABORT, Property.CALL, other, CALL);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.assertThat(new CommitFailedException(CALL, List.of(), List.of(),
                         new Other("f"), List.of(), new IllegalStateException("a setter threw")))
                         .isCommitFailure().hasCallSameAs(other)),
-                "commit failure", "call", other, CALL);
+                Context.COMMIT_FAILURE, Property.CALL, other, CALL);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.assertThat(afterCommit(TestDomain.KEY, new Entity("e", State.READY),
                         State.NEW, Id.PREPARE, State.READY, AUDIT_HOOK, new IllegalStateException("audit down")))
                         .isAfterCommit().hasStatesWritten(StatesWritten.NONE)),
-                "after-commit failure", "states written", StatesWritten.NONE, StatesWritten.ALL);
+                Context.AFTER_COMMIT_FAILURE, Property.STATES_WRITTEN, StatesWritten.NONE, StatesWritten.ALL);
         CallFailureAssert callView = TransitionFailureAssert.assertThat(
                 new CommitFailedException(CALL, List.of(), List.of(), "nothing written")).isCallFailure();
         assertFailure(assertThrows(GraphAssertionError.class, () -> callView.journal().hasSize(1)),
-                "call failure.journal", "size", 1, 0);
+                Context.CALL_FAILURE.then(Part.JOURNAL), Property.SIZE, 1, 0);
         CommitFailureAssert commitView = TransitionFailureAssert.assertThat(
                 new CommitFailedException(CALL, List.of(), List.of(), "nothing written")).isCommitFailure();
         assertFailure(assertThrows(GraphAssertionError.class, () -> commitView.journal().hasSize(1)),
-                "commit failure.journal", "size", 1, 0);
+                Context.COMMIT_FAILURE.then(Part.JOURNAL), Property.SIZE, 1, 0);
         AfterCommitAssert afterView = TransitionFailureAssert.assertThat(
                 afterCommit(TestDomain.KEY, new Entity("e", State.READY), State.NEW, Id.PREPARE, State.READY,
                         AUDIT_HOOK, new IllegalStateException("audit down"))).isAfterCommit();
         assertFailure(assertThrows(GraphAssertionError.class, () -> afterView.journal().hasSize(1)),
-                "after-commit failure.journal", "size", 1, 0);
+                Context.AFTER_COMMIT_FAILURE.then(Part.JOURNAL), Property.SIZE, 1, 0);
     }
 
     @Test
@@ -579,10 +579,10 @@ class FailureAssertionsTest {
         IllegalStateException plain = new IllegalStateException("not a call");
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.assertThat(plain).isCallFailure()),
-                "failure", "type", CallFailedException.class, plain);
+                Context.FAILURE, Property.TYPE, CallFailedException.class, plain);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.assertThat(null).isCallFailure()),
-                "failure", "type", CallFailedException.class, null);
+                Context.FAILURE, Property.TYPE, CallFailedException.class, null);
     }
 
     // --- the collected cascade ----------------------------------------------------------------------
@@ -596,12 +596,12 @@ class FailureAssertionsTest {
         CascadeAbortAssert view = TransitionFailureAssert.assertThat(aggregate).isCascadeAbort();
         assertSame(view, view.hasErrorCount(2));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasErrorCount(1)),
-                "cascade abort", "error count", 1, 2);
+                Context.CASCADE_ABORT, Property.ERROR_COUNT, 1, 2);
         view.error(0).at(OTHERS, first, Flag.OFF, Switch.FLIP, Flag.ON);
         view.error(1).at(OTHERS, second, Flag.OFF, Switch.FLIP, Flag.ON);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.error(0).at(OTHERS, second, Flag.OFF, Switch.FLIP, Flag.ON)),
-                "cascade abort[0]", "entity", second, first);
+                Context.CASCADE_ABORT.then("[0]"), Property.ENTITY, second, first);
     }
 
     @Test
@@ -609,7 +609,7 @@ class FailureAssertionsTest {
         CascadeAbortAssert view = TransitionFailureAssert.assertThat(
                 new CascadeException(CALL, details(), List.of(elementAbort(new Other("a"))))).isCascadeAbort();
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.error(1)),
-                "cascade abort", "index 1 present", true, false);
+                Context.CASCADE_ABORT, Property.INDEX_1_PRESENT, true, false);
         assertThrows(IllegalArgumentException.class, () -> view.error(-1));
     }
 
@@ -643,18 +643,18 @@ class FailureAssertionsTest {
         assertSame(view, view.hasFailedEntity(failed));
         assertSame(view, view.hasPendingExactly(never));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasAppliedExactly(twin)),
-                "commit failure[0]", "applied", twin, written);
+                Context.COMMIT_FAILURE.then("[0]"), Property.APPLIED, twin, written);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasPendingExactly(twin)),
-                "commit failure[0]", "pending", twin, never);
+                Context.COMMIT_FAILURE.then("[0]"), Property.PENDING, twin, never);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasFailedEntity(never)),
-                "commit failure", "failed entity", Optional.of(never), Optional.of(failed));
+                Context.COMMIT_FAILURE, Property.FAILED_ENTITY, Optional.of(never), Optional.of(failed));
         assertFailure(assertThrows(GraphAssertionError.class, view::hasNoFailedEntity),
-                "commit failure", "failed entity", Optional.empty(), Optional.of(failed));
+                Context.COMMIT_FAILURE, Property.FAILED_ENTITY, Optional.empty(), Optional.of(failed));
         CommitFailureAssert none = TransitionFailureAssert.assertThat(
                 new CommitFailedException(CALL, List.of(), List.of(never), "the state moved")).isCommitFailure();
         assertSame(none, none.hasNoFailedEntity());
         assertFailure(assertThrows(GraphAssertionError.class, () -> none.hasFailedEntity(failed)),
-                "commit failure", "failed entity", Optional.of(failed), Optional.empty());
+                Context.COMMIT_FAILURE, Property.FAILED_ENTITY, Optional.of(failed), Optional.empty());
     }
 
     @Test
@@ -666,13 +666,13 @@ class FailureAssertionsTest {
                         new IllegalStateException("a setter threw"))).isCommitFailure();
         assertSame(view, view.hasPendingExactly());
         assertFailure(assertThrows(GraphAssertionError.class, view::hasAppliedExactly),
-                "commit failure", "applied size", 0, 2);
+                Context.COMMIT_FAILURE, Property.APPLIED_SIZE, 0, 2);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasAppliedExactly(first)),
-                "commit failure", "applied size", 1, 2);
+                Context.COMMIT_FAILURE, Property.APPLIED_SIZE, 1, 2);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasAppliedExactly(second, first)),
-                "commit failure[0]", "applied", second, first);
+                Context.COMMIT_FAILURE.then("[0]"), Property.APPLIED, second, first);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasPendingExactly(first)),
-                "commit failure", "pending size", 1, 0);
+                Context.COMMIT_FAILURE, Property.PENDING_SIZE, 1, 0);
     }
 
     // --- the after-commit hook ---------------------------------------------------------------------
@@ -686,25 +686,25 @@ class FailureAssertionsTest {
                 afterCommit(OTHERS, entity, Flag.OFF, Switch.FLIP, Flag.ON, AUDIT_HOOK, cause)).isAfterCommit();
         assertSame(view, view.hasHookNamed(AUDIT_HOOK).at(OTHERS, entity, Flag.OFF, Switch.FLIP, Flag.ON));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasHookNamed(new HookName("persist"))),
-                "after-commit failure", "hook", new HookName("persist"), AUDIT_HOOK);
+                Context.AFTER_COMMIT_FAILURE, Property.HOOK, new HookName("persist"), AUDIT_HOOK);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> view.at(TestDomain.KEY, new Entity("e", State.NEW), State.NEW, Id.PREPARE, State.READY)),
-                "after-commit failure", "key", TestDomain.KEY, OTHERS);
+                Context.AFTER_COMMIT_FAILURE, Property.KEY, TestDomain.KEY, OTHERS);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> view.at(OTHERS, twin, Flag.OFF, Switch.FLIP, Flag.ON)),
-                "after-commit failure", "entity", twin, entity);
+                Context.AFTER_COMMIT_FAILURE, Property.ENTITY, twin, entity);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> view.at(OTHERS, entity, Flag.ON, Switch.FLIP, Flag.ON)),
-                "after-commit failure", "from", Flag.ON, Flag.OFF);
+                Context.AFTER_COMMIT_FAILURE, Property.FROM, Flag.ON, Flag.OFF);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> view.at(OTHERS, entity, Flag.OFF, Switch.TOGGLE, Flag.ON)),
-                "after-commit failure", "transition", Switch.TOGGLE, Switch.FLIP);
+                Context.AFTER_COMMIT_FAILURE, Property.TRANSITION, Switch.TOGGLE, Switch.FLIP);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> view.at(OTHERS, entity, Flag.OFF, Switch.FLIP, Flag.OFF)),
-                "after-commit failure", "to", Flag.OFF, Flag.ON);
+                Context.AFTER_COMMIT_FAILURE, Property.TO, Flag.OFF, Flag.ON);
         view.records().hasSize(1);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.records().hasSize(2)),
-                "after-commit failure.records", "size", 2, 1);
+                Context.AFTER_COMMIT_FAILURE.then(Part.RECORDS), Property.SIZE, 2, 1);
     }
 
     // --- null subjects: one case per expectation whose subject can be absent ------------------------
@@ -712,42 +712,42 @@ class FailureAssertionsTest {
     @Test
     void nullSubjectFailsIsAbort() {
         assertFailure(assertThrows(GraphAssertionError.class, () -> TransitionFailureAssert.assertThat(null).isAbort()),
-                "failure", "type", TransitionAbortedException.class, null);
+                Context.FAILURE, Property.TYPE, TransitionAbortedException.class, null);
     }
 
     @Test
     void nullSubjectFailsIsCascadeAbort() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.assertThat(null).isCascadeAbort()),
-                "failure", "type", CascadeException.class, null);
+                Context.FAILURE, Property.TYPE, CascadeException.class, null);
     }
 
     @Test
     void nullSubjectFailsIsCommitFailure() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.assertThat(null).isCommitFailure()),
-                "failure", "type", CommitFailedException.class, null);
+                Context.FAILURE, Property.TYPE, CommitFailedException.class, null);
     }
 
     @Test
     void nullSubjectFailsIsAfterCommit() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.assertThat(null).isAfterCommit()),
-                "failure", "type", AfterCommitException.class, null);
+                Context.FAILURE, Property.TYPE, AfterCommitException.class, null);
     }
 
     @Test
     void nullSubjectFailsIsInvalidGraph() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.assertThat(null).isInvalidGraph()),
-                "failure", "type", InvalidGraphException.class, null);
+                Context.FAILURE, Property.TYPE, InvalidGraphException.class, null);
     }
 
     @Test
     void nullSubjectFailsHasCause() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.assertThat(null).hasCause(RuntimeException.class)),
-                "failure", "cause", RuntimeException.class, null);
+                Context.FAILURE, Property.CAUSE, RuntimeException.class, null);
     }
 
     @Test
@@ -755,28 +755,28 @@ class FailureAssertionsTest {
         IllegalStateException cause = new IllegalStateException("boom");
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.assertThat(null).hasCauseSameAs(cause)),
-                "failure", "cause", cause, null);
+                Context.FAILURE, Property.CAUSE, cause, null);
     }
 
     @Test
     void nullSubjectFailsHasNoCause() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.assertThat(null).hasNoCause()),
-                "failure", "cause", "no cause", null);
+                Context.FAILURE, Property.CAUSE, Reported.NO_CAUSE, null);
     }
 
     @Test
     void nullSubjectFailsHasCodesExactly() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> InvalidGraphAssert.assertThat(null).hasCodesExactly(DiagnosticCode.SG102)),
-                "invalid graph", "codes", List.of(DiagnosticCode.SG102), null);
+                Context.INVALID_GRAPH, Property.CODES, List.of(DiagnosticCode.SG102), null);
     }
 
     @Test
     void nullSubjectFailsHasProblemCount() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> InvalidGraphAssert.assertThat(null).hasProblemCount(1)),
-                "invalid graph", "problem count", 1, null);
+                Context.INVALID_GRAPH, Property.PROBLEM_COUNT, 1, null);
     }
 
     // --- null arguments stay programming errors ----------------------------------------------------

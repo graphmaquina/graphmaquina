@@ -45,6 +45,9 @@ import org.junit.jupiter.api.Test;
  */
 class FlowAssertionsTest {
 
+    private static final Property TRACKING_VALUE = new Property("value of tracking:String");
+    private static final Property NOTE_VALUE = new Property("value of note:String");
+
     private final Parcel parcel = new Parcel("p1", Spot.PACKED);
 
     // --- what a call leaves in its flow ------------------------------------------------------------
@@ -67,7 +70,7 @@ class FlowAssertionsTest {
         assertNotSame(parcel, twin);
         FlowAssert flow = OutcomeAssert.assertThat(Parcels.machine().execute(parcel, Move.SHIP)).flow();
         assertFailure(assertThrows(GraphAssertionError.class, () -> flow.hasEntitySameAs(twin)),
-                "outcome.flow", "entity", twin, parcel,
+                Context.OUTCOME_FLOW, Property.ENTITY, twin, parcel,
                 "outcome.flow: entity expected <Parcel#p1> but was <Parcel#p1> (different instances: expected "
                         + instance(twin) + ", actual " + instance(parcel) + ")");
     }
@@ -80,7 +83,7 @@ class FlowAssertionsTest {
                 OutcomeAssert.assertThat(Parcels.machine().execute(shipped, Move.DELIVER)).isRejected().flow();
         assertSame(flow, flow.hasKeysExactly());
         assertFailure(assertThrows(GraphAssertionError.class, () -> flow.hasEntitySameAs(shipped)),
-                "rejected outcome.flow", "entity", shipped, "none",
+                Context.REJECTED_OUTCOME.then(Part.FLOW), Property.ENTITY, shipped, Reported.NONE,
                 "rejected outcome.flow: entity expected <Parcel#p2> but was <none>");
     }
 
@@ -98,10 +101,10 @@ class FlowAssertionsTest {
     void aKeyWithoutAValueIsToldApartFromAKeyWithAnotherValue() {
         FlowAssert flow = OutcomeAssert.assertThat(Parcels.machine().execute(parcel, Move.SHIP)).flow();
         assertFailure(assertThrows(GraphAssertionError.class, () -> flow.hasValue(Parcels.TRACKING, "T-2")),
-                "outcome.flow", "value of tracking:String", Optional.of("T-2"), Optional.of("T-1"),
+                Context.OUTCOME_FLOW, TRACKING_VALUE, Optional.of("T-2"), Optional.of("T-1"),
                 "outcome.flow: value of tracking:String expected <Optional[T-2]> but was <Optional[T-1]>");
         assertFailure(assertThrows(GraphAssertionError.class, () -> flow.hasValue(Parcels.NOTE, "customs")),
-                "outcome.flow", "value of note:String", Optional.of("customs"), Optional.empty(),
+                Context.OUTCOME_FLOW, NOTE_VALUE, Optional.of("customs"), Optional.empty(),
                 "outcome.flow: value of note:String expected <Optional[customs]> but was <Optional.empty>");
     }
 
@@ -109,7 +112,7 @@ class FlowAssertionsTest {
     void aKeyThatHoldsAValueFailsHasNoValue() {
         FlowAssert flow = OutcomeAssert.assertThat(Parcels.machine().execute(parcel, Move.SHIP)).flow();
         assertFailure(assertThrows(GraphAssertionError.class, () -> flow.hasNoValue(Parcels.TRACKING)),
-                "outcome.flow", "value of tracking:String", Optional.empty(), Optional.of("T-1"),
+                Context.OUTCOME_FLOW, TRACKING_VALUE, Optional.empty(), Optional.of("T-1"),
                 "outcome.flow: value of tracking:String expected <Optional.empty> but was <Optional[T-1]>");
     }
 
@@ -120,14 +123,14 @@ class FlowAssertionsTest {
         List<FlowKey<?>> written = List.of(Parcels.TRACKING, Parcels.WEIGHT);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> flow.hasKeysExactly(Parcels.WEIGHT, Parcels.TRACKING)),
-                "outcome.flow", "keys", List.of(Parcels.WEIGHT, Parcels.TRACKING), written,
+                Context.OUTCOME_FLOW, Property.KEYS, List.of(Parcels.WEIGHT, Parcels.TRACKING), written,
                 "outcome.flow: keys expected <[weight:Integer, tracking:String]> but was "
                         + "<[tracking:String, weight:Integer]>");
         assertFailure(assertThrows(GraphAssertionError.class, () -> flow.hasKeysExactly(Parcels.TRACKING)),
-                "outcome.flow", "keys", List.of(Parcels.TRACKING), written,
+                Context.OUTCOME_FLOW, Property.KEYS, List.of(Parcels.TRACKING), written,
                 "outcome.flow: keys expected <[tracking:String]> but was <[tracking:String, weight:Integer]>");
         assertFailure(assertThrows(GraphAssertionError.class, () -> flow.hasKeysExactly()),
-                "outcome.flow", "keys", List.of(), written,
+                Context.OUTCOME_FLOW, Property.KEYS, List.of(), written,
                 "outcome.flow: keys expected <[]> but was <[tracking:String, weight:Integer]>");
     }
 
@@ -148,11 +151,13 @@ class FlowAssertionsTest {
         TransitionFailureAssert.assertThat(failure).isCallFailure().flow().hasValue(Parcels.NOTE, "customs");
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> TransitionFailureAssert.assertThat(failure).isAbort().flow().hasNoValue(Parcels.NOTE)),
-                "abort.flow", "value of note:String", Optional.empty(), Optional.of("customs"));
+                Context.ABORT.then(Part.FLOW), NOTE_VALUE, Optional.empty(),
+                Optional.of("customs"));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> TransitionFailureAssert.assertThat(failure).isCallFailure().flow()
                                 .hasValue(Parcels.TRACKING, "T-1")),
-                "call failure.flow", "value of tracking:String", Optional.of("T-1"), Optional.empty());
+                Context.CALL_FAILURE.then(Part.FLOW), TRACKING_VALUE, Optional.of("T-1"),
+                Optional.empty());
     }
 
     /**
@@ -167,7 +172,7 @@ class FlowAssertionsTest {
                 .from(Spot.PACKED).hasTransition(Move.SHIP).to(Spot.SHIPPED);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> OutcomeAssert.assertThat(shipped).isApplied().flow().trail().isEmpty()),
-                "applied outcome.flow.trail", "size", 0, 1);
+                Context.APPLIED_OUTCOME.then(".flow.trail"), Property.SIZE, 0, 1);
         Parcel held = new Parcel("p2", Spot.SHIPPED);
         Throwable failure =
                 GraphAssertions.captureFailure(() -> Parcels.machine(Parcels.ticking()).execute(held, Move.HOLD));
@@ -177,12 +182,12 @@ class FlowAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> TransitionFailureAssert.assertThat(failure).isAbort().flow().trail().hops()
                                 .forEntity(Parcels.PARCELS, held).single().to(Spot.DELIVERED)),
-                "abort.flow.trail.hops for Parcel/Spot[0]", "to", Spot.DELIVERED, Spot.HELD,
+                Context.ABORT.then(".flow.trail.hops for Parcel/Spot[0]"), Property.TO, Spot.DELIVERED, Spot.HELD,
                 "abort.flow.trail.hops for Parcel/Spot[0]: to expected <DELIVERED> but was <HELD>");
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> TransitionFailureAssert.assertThat(failure).isCallFailure().flow().trail()
                                 .endsWithFailure(CallPhase.COMMIT)),
-                "call failure.flow.trail[1]", "phase", CallPhase.COMMIT, CallPhase.ACTION);
+                Context.CALL_FAILURE.then(".flow.trail[1]"), Property.PHASE, CallPhase.COMMIT, CallPhase.ACTION);
         OutcomeAssert.assertThat(Parcels.machine().execute(new Parcel("p3", Spot.PACKED), Move.SHIP)).flow()
                 .hasValue(Parcels.TRACKING, "T-1")
                 .trail().isEmpty();
@@ -217,7 +222,8 @@ class FlowAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> done.forEntity(Parcels.PARCELS, parcel).single().isDone().outcome().flow()
                                 .hasNoValue(Parcels.TRACKING)),
-                "reactions for " + Parcels.PARCELS + "[0].outcome.flow", "value of tracking:String",
+                Context.REACTIONS.forKey(Parcels.PARCELS).then("[0].outcome.flow"),
+                TRACKING_VALUE,
                 Optional.empty(), Optional.of("T-1"));
 
         Parcel held = new Parcel("p2", Spot.SHIPPED);
@@ -245,7 +251,8 @@ class FlowAssertionsTest {
         assertSame(flow, flow.hasValue(Parcels.TRACKING, "T-9").hasKeysExactly(Parcels.TRACKING));
         flow.trail().isEmpty();
         assertFailure(assertThrows(GraphAssertionError.class, () -> flow.hasEntitySameAs(parcel)),
-                "flow", "entity", parcel, "none", "flow: entity expected <Parcel#p1> but was <none>");
+                Context.FLOW, Property.ENTITY, parcel, Reported.NONE,
+                "flow: entity expected <Parcel#p1> but was <none>");
     }
 
     // --- arguments ---------------------------------------------------------------------------------
@@ -274,34 +281,34 @@ class FlowAssertionsTest {
     void nullSubjectFailsHasEntitySameAs() {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> FlowAssert.assertThat(null).hasEntitySameAs(parcel)),
-                "flow", "entity", parcel, null);
+                Context.FLOW, Property.ENTITY, parcel, null);
     }
 
     @Test
     void nullSubjectFailsHasValue() {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> FlowAssert.assertThat(null).hasValue(Parcels.TRACKING, "T-1")),
-                "flow", "value of tracking:String", Optional.of("T-1"), null);
+                Context.FLOW, TRACKING_VALUE, Optional.of("T-1"), null);
     }
 
     @Test
     void nullSubjectFailsHasNoValue() {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> FlowAssert.assertThat(null).hasNoValue(Parcels.TRACKING)),
-                "flow", "value of tracking:String", Optional.empty(), null);
+                Context.FLOW, TRACKING_VALUE, Optional.empty(), null);
     }
 
     @Test
     void nullSubjectFailsHasKeysExactly() {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> FlowAssert.assertThat(null).hasKeysExactly(Parcels.TRACKING)),
-                "flow", "keys", List.of(Parcels.TRACKING), null);
+                Context.FLOW, Property.KEYS, List.of(Parcels.TRACKING), null);
     }
 
     @Test
     void nullSubjectFailsTrail() {
         assertFailure(assertThrows(GraphAssertionError.class, () -> FlowAssert.assertThat(null).trail().isEmpty()),
-                "flow.trail", "size", 0, null);
+                Context.FLOW.then(".trail"), Property.SIZE, 0, null);
     }
 
     @Test
@@ -309,7 +316,7 @@ class FlowAssertionsTest {
         Outcome<Parcel, Spot, Move> none = null;
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> OutcomeAssert.assertThat(none).flow().hasValue(Parcels.TRACKING, "T-1")),
-                "outcome.flow", "value of tracking:String", Optional.of("T-1"), null);
+                Context.OUTCOME_FLOW, TRACKING_VALUE, Optional.of("T-1"), null);
     }
 
     // --- helpers -----------------------------------------------------------------------------------

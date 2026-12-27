@@ -92,10 +92,10 @@ class EngineFailureAssertionsTest {
         assertSame(view, view.hasCodesExactly(DiagnosticCode.SG203, DiagnosticCode.SG203));
         assertSame(view, view.hasProblemCount(2));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasCodesExactly(DiagnosticCode.SG203)),
-                "invalid graph", "codes", List.of(DiagnosticCode.SG203),
+                Context.INVALID_GRAPH, Property.CODES, List.of(DiagnosticCode.SG203),
                 List.of(DiagnosticCode.SG203, DiagnosticCode.SG203));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasProblemCount(1)),
-                "invalid graph", "problem count", 1, 2);
+                Context.INVALID_GRAPH, Property.PROBLEM_COUNT, 1, 2);
     }
 
     /**
@@ -111,7 +111,7 @@ class EngineFailureAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionFailureAssert.assertThat(failure).isInvalidGraph().hasCodesExactly(
                         DiagnosticCode.SG203)),
-                "invalid graph", "codes", List.of(DiagnosticCode.SG203), List.of(DiagnosticCode.SG201));
+                Context.INVALID_GRAPH, Property.CODES, List.of(DiagnosticCode.SG203), List.of(DiagnosticCode.SG201));
     }
 
     @Test
@@ -125,7 +125,7 @@ class EngineFailureAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class, () -> InvalidGraphAssert.assertThat(several)
                         .hasCodesExactly(DiagnosticCode.SG203, DiagnosticCode.SG202,
                                 DiagnosticCode.SG203, DiagnosticCode.SG701)),
-                "invalid graph", "codes",
+                Context.INVALID_GRAPH, Property.CODES,
                 List.of(DiagnosticCode.SG203, DiagnosticCode.SG202, DiagnosticCode.SG203,
                         DiagnosticCode.SG701),
                 List.of(DiagnosticCode.SG202, DiagnosticCode.SG203, DiagnosticCode.SG203,
@@ -133,7 +133,7 @@ class EngineFailureAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> InvalidGraphAssert.assertThat(several).hasCodesExactly(DiagnosticCode.SG202,
                         DiagnosticCode.SG203, DiagnosticCode.SG701)),
-                "invalid graph", "codes",
+                Context.INVALID_GRAPH, Property.CODES,
                 List.of(DiagnosticCode.SG202, DiagnosticCode.SG203, DiagnosticCode.SG701),
                 List.of(DiagnosticCode.SG202, DiagnosticCode.SG203, DiagnosticCode.SG203,
                         DiagnosticCode.SG701));

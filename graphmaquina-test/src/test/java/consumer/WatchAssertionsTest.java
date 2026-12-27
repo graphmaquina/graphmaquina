@@ -49,8 +49,8 @@ class WatchAssertionsTest {
     private static final ConditionName FIRST_CONDITION = new ConditionName("first");
     private static final ConditionName SECOND_CONDITION = new ConditionName("second");
 
-    private static final String WATCH =
-            String.class.getName() + "/" + WatchState.class.getName() + " watch WAITING";
+    private static final Context WATCH =
+            Context.graph(String.class, WatchState.class).then(Part.WAITING_WATCH);
 
     @Test
     void watchOrderIsCheckedWithoutEvaluatingConditions() {
@@ -87,17 +87,17 @@ class WatchAssertionsTest {
         MachineKey<String, WatchState, WatchId> other =
                 MachineKey.of(String.class, WatchState.class, WatchId.class);
         assertFailure(assertThrows(GraphAssertionError.class, () -> watch.hasPeer(other)),
-                WATCH, "peer", other, TestDomain.KEY);
+                WATCH, Property.PEER, other, TestDomain.KEY);
         MachineKey<String, State, Id> sameStatesOtherEntity =
                 MachineKey.of(String.class, State.class, Id.class);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> watch.hasPeer(sameStatesOtherEntity)),
-                WATCH, "peer", sameStatesOtherEntity, TestDomain.KEY);
+                WATCH, Property.PEER, sameStatesOtherEntity, TestDomain.KEY);
         MachineKey<Entity, State, WatchId> sameStatesOtherIdentifiers =
                 MachineKey.of(Entity.class, State.class, WatchId.class);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> watch.hasPeer(sameStatesOtherIdentifiers)),
-                WATCH, "peer", sameStatesOtherIdentifiers, TestDomain.KEY);
+                WATCH, Property.PEER, sameStatesOtherIdentifiers, TestDomain.KEY);
     }
 
     // --- rules -------------------------------------------------------------------------------------
@@ -109,10 +109,10 @@ class WatchAssertionsTest {
         assertSame(watch, watch.hasRulesExactly(declared));
         List<WatchRuleExpectation<WatchId>> wrongName = List.of(rule(new ConditionName("set"), WatchId.FINISH));
         assertFailure(assertThrows(GraphAssertionError.class, () -> watch.hasRulesExactly(wrongName)),
-                WATCH, "rules", wrongName, declared);
+                WATCH, Property.RULES, wrongName, declared);
         List<WatchRuleExpectation<WatchId>> wrongTransition = List.of(rule(READY_CONDITION, WatchId.CANCEL));
         assertFailure(assertThrows(GraphAssertionError.class, () -> watch.hasRulesExactly(wrongTransition)),
-                WATCH, "rules", wrongTransition, declared);
+                WATCH, Property.RULES, wrongTransition, declared);
     }
 
     /**
@@ -125,7 +125,7 @@ class WatchAssertionsTest {
         WatchAssert<String, WatchState, WatchId> watch = watch(declared);
         List<WatchRuleExpectation<WatchId>> parallel = List.of(rule(READY_CONDITION, WatchId.AGAIN));
         assertFailure(assertThrows(GraphAssertionError.class, () -> watch.hasRulesExactly(parallel)),
-                WATCH, "rules", parallel, declared);
+                WATCH, Property.RULES, parallel, declared);
     }
 
     @Test
@@ -137,11 +137,11 @@ class WatchAssertionsTest {
         List<WatchRuleExpectation<WatchId>> swapped =
                 List.of(rule(FIRST_CONDITION, WatchId.CANCEL), rule(SECOND_CONDITION, WatchId.FINISH));
         assertFailure(assertThrows(GraphAssertionError.class, () -> watch.hasRulesExactly(swapped)),
-                WATCH, "rules", swapped, declared);
+                WATCH, Property.RULES, swapped, declared);
         List<WatchRuleExpectation<WatchId>> flattened =
                 List.of(rule(FIRST_CONDITION, WatchId.FINISH), rule(SECOND_CONDITION, WatchId.FINISH));
         assertFailure(assertThrows(GraphAssertionError.class, () -> watch.hasRulesExactly(flattened)),
-                WATCH, "rules", flattened, declared);
+                WATCH, Property.RULES, flattened, declared);
     }
 
     @Test
@@ -151,13 +151,13 @@ class WatchAssertionsTest {
         WatchAssert<String, WatchState, WatchId> watch = watch(declared);
         List<WatchRuleExpectation<WatchId>> missing = List.of(rule(FIRST_CONDITION, WatchId.FINISH));
         assertFailure(assertThrows(GraphAssertionError.class, () -> watch.hasRulesExactly(missing)),
-                WATCH, "rules", missing, declared);
+                WATCH, Property.RULES, missing, declared);
         List<WatchRuleExpectation<WatchId>> extra = List.of(rule(FIRST_CONDITION, WatchId.FINISH),
                 rule(SECOND_CONDITION, WatchId.CANCEL), rule(new ConditionName("third"), WatchId.FINISH));
         assertFailure(assertThrows(GraphAssertionError.class, () -> watch.hasRulesExactly(extra)),
-                WATCH, "rules", extra, declared);
+                WATCH, Property.RULES, extra, declared);
         assertFailure(assertThrows(GraphAssertionError.class, () -> watch.hasRulesExactly(List.of())),
-                WATCH, "rules", List.of(), declared);
+                WATCH, Property.RULES, List.of(), declared);
     }
 
     @Test
@@ -168,7 +168,7 @@ class WatchAssertionsTest {
         watch.hasRulesExactly(declared);
         List<WatchRuleExpectation<WatchId>> once = List.of(rule(READY_CONDITION, WatchId.FINISH));
         assertFailure(assertThrows(GraphAssertionError.class, () -> watch.hasRulesExactly(once)),
-                WATCH, "rules", once, declared);
+                WATCH, Property.RULES, once, declared);
     }
 
     // --- absence and arguments ---------------------------------------------------------------------
@@ -178,12 +178,12 @@ class WatchAssertionsTest {
         WatchAssert<String, WatchState, WatchId> watch = GraphAssert
                 .assertThat(watchGraph(List.of(rule(READY_CONDITION, WatchId.FINISH))))
                 .watch(WatchState.DONE);
-        String context = String.class.getName() + "/" + WatchState.class.getName() + " watch DONE";
+        Context context = Context.graph(String.class, WatchState.class).then(" watch DONE");
         assertFailure(assertThrows(GraphAssertionError.class, () -> watch.hasPeer(TestDomain.KEY)),
-                context, "peer", TestDomain.KEY, null);
+                context, Property.PEER, TestDomain.KEY, null);
         List<WatchRuleExpectation<WatchId>> expected = List.of(rule(READY_CONDITION, WatchId.FINISH));
         assertFailure(assertThrows(GraphAssertionError.class, () -> watch.hasRulesExactly(expected)),
-                context, "rules", expected, null);
+                context, Property.RULES, expected, null);
     }
 
     @Test
@@ -220,7 +220,7 @@ class WatchAssertionsTest {
     void nullDefinitionFailsHasPeerWithContext() {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> nullWatch().hasPeer(TestDomain.KEY)),
-                "graph watch WAITING", "peer", TestDomain.KEY, null);
+                Context.GRAPH.then(Part.WAITING_WATCH), Property.PEER, TestDomain.KEY, null);
     }
 
     @Test
@@ -228,7 +228,7 @@ class WatchAssertionsTest {
         List<WatchRuleExpectation<WatchId>> expected = List.of(rule(READY_CONDITION, WatchId.FINISH));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> nullWatch().hasRulesExactly(expected)),
-                "graph watch WAITING", "rules", expected, null);
+                Context.GRAPH.then(Part.WAITING_WATCH), Property.RULES, expected, null);
     }
 
     // --- helpers -----------------------------------------------------------------------------------

@@ -198,7 +198,7 @@ class GraphGoldensTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphGoldens.assertMatches(TestDomain.graph(Duration.ofSeconds(1)),
                         "golden/absent.dot", READ_ONLY));
-        assertEquals("an existing golden resource", error.expected());
+        assertEquals(Reported.EXISTING_GOLDEN, error.expected());
         assertTrue(String.valueOf(error.actual()).contains(GoldenOptions.UPDATE_PROPERTY),
                 String.valueOf(error.actual()));
     }
@@ -211,8 +211,8 @@ class GraphGoldensTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphGoldens.assertMatches(null, RESOURCE));
         assertEquals(RESOURCE, error.context().value());
-        assertEquals("content", error.property().label());
-        assertEquals("matching golden", error.expected());
+        assertEquals(Property.CONTENT.text(), error.property().label());
+        assertEquals(Reported.MATCHING_GOLDEN, error.expected());
         assertNull(error.actual());
     }
 
@@ -266,7 +266,7 @@ class GraphGoldensTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphGoldens.assertMatches(null, RESOURCE, READ_ONLY));
         assertEquals(RESOURCE, error.context().value());
-        assertEquals("content", error.property().label());
+        assertEquals(Property.CONTENT.text(), error.property().label());
         assertNull(error.actual());
     }
 

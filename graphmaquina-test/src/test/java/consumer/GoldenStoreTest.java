@@ -74,8 +74,8 @@ class GoldenStoreTest {
                     () -> GoldenStore.assertMatches(new GoldenResource("golden/x.dot"), "a\nc\n",
                             GoldenOptions.readOnly(loader), DIFF));
             assertEquals("golden/x.dot", error.context().value());
-            assertEquals("content", error.property().label());
-            assertEquals("matching golden", error.expected());
+            assertEquals(Property.CONTENT.text(), error.property().label());
+            assertEquals(Reported.MATCHING_GOLDEN, error.expected());
             assertEquals("<a\nb\n|a\nc\n>", error.actual());
             assertEquals("golden/x.dot: content expected <matching golden> but was <<a\nb\n|a\nc\n>>"
                     + REGENERATE, error.getMessage());
@@ -89,8 +89,8 @@ class GoldenStoreTest {
                     () -> GoldenStore.assertMatches(new GoldenResource("golden/absent.dot"), "a\n",
                             GoldenOptions.readOnly(loader), DIFF));
             assertEquals("golden/absent.dot", error.context().value());
-            assertEquals("content", error.property().label());
-            assertEquals("an existing golden resource", error.expected());
+            assertEquals(Property.CONTENT.text(), error.property().label());
+            assertEquals(Reported.EXISTING_GOLDEN, error.expected());
             assertTrue(String.valueOf(error.actual()).contains("-D" + GoldenOptions.UPDATE_PROPERTY + "=true"),
                     String.valueOf(error.actual()));
             assertTrue(String.valueOf(error.actual()).contains("-D" + GoldenOptions.ROOT_PROPERTY + "="),
@@ -111,8 +111,8 @@ class GoldenStoreTest {
                     () -> GoldenStore.assertMatches(new GoldenResource("golden"), "digraph {}\n",
                             GoldenOptions.readOnly(loader), DIFF));
             assertEquals("golden", error.context().value());
-            assertEquals("content", error.property().label());
-            assertEquals("an existing golden resource", error.expected());
+            assertEquals(Property.CONTENT.text(), error.property().label());
+            assertEquals(Reported.EXISTING_GOLDEN, error.expected());
             assertEquals("a directory", error.actual());
             assertEquals("golden: content expected <an existing golden resource> but was <a directory>",
                     error.getMessage());

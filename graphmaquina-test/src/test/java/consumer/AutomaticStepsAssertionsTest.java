@@ -41,9 +41,6 @@ import org.junit.jupiter.api.Test;
  */
 class AutomaticStepsAssertionsTest {
 
-    private static final String STEPS = "automatic steps";
-    private static final String ABORTED = "aborted automatic step";
-
     // --- the premise: the direct and the recursive check have different scopes ---------------------
 
     @Test
@@ -66,7 +63,8 @@ class AutomaticStepsAssertionsTest {
         AutomaticStepsAssert view = AutomaticStepsAssert.assertThat(List.of(done(entity, applied(entity)),
                 new AutomaticStep.Aborted(TestDomain.KEY, entity, new IllegalStateException("down"))));
         assertSame(view, view.hasSize(2));
-        assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasSize(1)), STEPS, "size", 1, 2);
+        assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasSize(1)), Context.AUTOMATIC_STEPS,
+                Property.SIZE, 1, 2);
     }
 
     @Test
@@ -77,7 +75,7 @@ class AutomaticStepsAssertionsTest {
         empty.hasNoAborted().hasNoAbortedRecursively();
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> AutomaticStepsAssert.assertThat(List.of(done(entity, applied(entity)))).isEmpty()),
-                STEPS, "size", 0, 1);
+                Context.AUTOMATIC_STEPS, Property.SIZE, 0, 1);
     }
 
     @Test
@@ -100,7 +98,8 @@ class AutomaticStepsAssertionsTest {
         AutomaticStepsAssert view = AutomaticStepsAssert.assertThat(List.of(done(entity, applied(entity)),
                 new AutomaticStep.Aborted(TestDomain.KEY, entity, cause)));
         GraphAssertionError error = assertThrows(GraphAssertionError.class, view::hasNoAborted);
-        assertFailure(error, STEPS + "[1]", ABORTED, "none", cause);
+        assertFailure(error, Context.AUTOMATIC_STEPS.then("[1]"), Property.ABORTED_AUTOMATIC_STEP, Reported.NONE,
+                cause);
         assertSame(cause, error.getCause());
     }
 
@@ -112,7 +111,8 @@ class AutomaticStepsAssertionsTest {
         Outcome<Entity, State, Id> inner = withSteps(entity, done(entity, applied(entity)), aborted);
         AutomaticStepsAssert view = AutomaticStepsAssert.assertThat(List.of(done(entity, inner)));
         GraphAssertionError error = assertThrows(GraphAssertionError.class, view::hasNoAbortedRecursively);
-        assertFailure(error, STEPS + "[0].outcome.automaticSteps[1]", ABORTED, "none", cause);
+        assertFailure(error, Context.AUTOMATIC_STEPS.then("[0].outcome.automaticSteps[1]"),
+                Property.ABORTED_AUTOMATIC_STEP, Reported.NONE, cause);
         assertSame(cause, error.getCause());
     }
 
@@ -163,7 +163,7 @@ class AutomaticStepsAssertionsTest {
         view.atIndex(0).isDone();
         view.atIndex(1).isAborted();
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasSize(1)),
-                STEPS + " for " + TestDomain.KEY, "size", 1, 2);
+                Context.AUTOMATIC_STEPS.forKey(TestDomain.KEY), Property.SIZE, 1, 2);
     }
 
     @Test
@@ -172,10 +172,10 @@ class AutomaticStepsAssertionsTest {
         TypedAutomaticStepsAssert<Entity, State, Id> two = AutomaticStepsAssert.assertThat(
                 List.of(done(entity, applied(entity)), done(entity, applied(entity))))
                 .forEntity(TestDomain.KEY, entity);
-        String context = STEPS + " for " + TestDomain.KEY;
-        assertFailure(assertThrows(GraphAssertionError.class, two::single), context, "size", 1, 2);
+        Context context = Context.AUTOMATIC_STEPS.forKey(TestDomain.KEY);
+        assertFailure(assertThrows(GraphAssertionError.class, two::single), context, Property.SIZE, 1, 2);
         assertFailure(assertThrows(GraphAssertionError.class, () -> two.atIndex(2)),
-                context, "index 2 present", Boolean.TRUE, Boolean.FALSE);
+                context, new Property("index 2 present"), Boolean.TRUE, Boolean.FALSE);
         assertEquals("index must not be negative: -1",
                 assertThrows(IllegalArgumentException.class, () -> two.atIndex(-1)).getMessage());
     }
@@ -186,11 +186,13 @@ class AutomaticStepsAssertionsTest {
         AutomaticStepAssert<Entity, State, Id> done = single(done(entity, applied(entity)), entity);
         AutomaticStepAssert<Entity, State, Id> aborted = single(
                 new AutomaticStep.Aborted(TestDomain.KEY, entity, new IllegalStateException("down")), entity);
-        String context = STEPS + " for " + TestDomain.KEY + "[0]";
+        Context context = Context.AUTOMATIC_STEPS.forKey(TestDomain.KEY).then("[0]");
         done.isDone();
         aborted.isAborted();
-        assertFailure(assertThrows(GraphAssertionError.class, done::isAborted), context, "kind", "Aborted", "Done");
-        assertFailure(assertThrows(GraphAssertionError.class, aborted::isDone), context, "kind", "Done", "Aborted");
+        assertFailure(assertThrows(GraphAssertionError.class, done::isAborted), context, Property.KIND,
+                Variant.ABORTED.text(), Variant.DONE.text());
+        assertFailure(assertThrows(GraphAssertionError.class, aborted::isDone), context, Property.KIND,
+                Variant.DONE.text(), Variant.ABORTED.text());
     }
 
     @Test
@@ -208,14 +210,14 @@ class AutomaticStepsAssertionsTest {
         IllegalStateException cause = new IllegalStateException("down");
         AbortedAutomaticStepAssert<Entity, State, Id> view =
                 single(new AutomaticStep.Aborted(TestDomain.KEY, entity, cause), entity).isAborted();
-        String context = STEPS + " for " + TestDomain.KEY + "[0]";
+        Context context = Context.AUTOMATIC_STEPS.forKey(TestDomain.KEY).then("[0]");
         assertSame(view, view.hasCause(IllegalStateException.class).hasCause(RuntimeException.class));
         assertSame(view, view.hasCauseSameAs(cause));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasCause(IllegalArgumentException.class)),
-                context, "cause", IllegalArgumentException.class, cause);
+                context, Property.CAUSE, IllegalArgumentException.class, cause);
         IllegalStateException twin = new IllegalStateException("down");
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasCauseSameAs(twin)),
-                context, "cause", twin, cause);
+                context, Property.CAUSE, twin, cause);
     }
 
     // --- null subjects: one case per expectation whose subject can be absent -----------------------
@@ -224,9 +226,11 @@ class AutomaticStepsAssertionsTest {
     void nullSubjectFailsHasSizeAndIsEmpty() {
         List<AutomaticStep> none = null;
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> AutomaticStepsAssert.assertThat(none).hasSize(1)), STEPS, "size", 1, null);
+                () -> AutomaticStepsAssert.assertThat(none).hasSize(1)), Context.AUTOMATIC_STEPS, Property.SIZE, 1,
+                null);
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> AutomaticStepsAssert.assertThat(none).isEmpty()), STEPS, "size", 0, null);
+                () -> AutomaticStepsAssert.assertThat(none).isEmpty()), Context.AUTOMATIC_STEPS, Property.SIZE, 0,
+                null);
     }
 
     @Test
@@ -234,13 +238,14 @@ class AutomaticStepsAssertionsTest {
         List<AutomaticStep> none = null;
         Entity entity = new Entity("e", State.READY);
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> AutomaticStepsAssert.assertThat(none).hasNoAborted()), STEPS, ABORTED, "none", null);
+                () -> AutomaticStepsAssert.assertThat(none).hasNoAborted()), Context.AUTOMATIC_STEPS,
+                Property.ABORTED_AUTOMATIC_STEP, Reported.NONE, null);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> AutomaticStepsAssert.assertThat(none).hasNoAbortedRecursively()),
-                STEPS, ABORTED, "none", null);
+                Context.AUTOMATIC_STEPS, Property.ABORTED_AUTOMATIC_STEP, Reported.NONE, null);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> AutomaticStepsAssert.assertThat(none).forEntity(TestDomain.KEY, entity)),
-                STEPS, "entity automatic steps", entity, null);
+                Context.AUTOMATIC_STEPS, Property.ENTITY_AUTOMATIC_STEPS, entity, null);
     }
 
     @Test

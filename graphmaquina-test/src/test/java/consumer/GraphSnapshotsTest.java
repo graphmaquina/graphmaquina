@@ -65,8 +65,8 @@ class GraphSnapshotsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class, () -> GraphSnapshots
                 .assertMatches(TestDomain.graph(Duration.ofSeconds(30)), RESOURCE, READ_ONLY));
         assertEquals(RESOURCE, error.context().value());
-        assertEquals("content", error.property().label());
-        assertEquals("matching golden", error.expected());
+        assertEquals(Property.CONTENT.text(), error.property().label());
+        assertEquals(Reported.MATCHING_GOLDEN, error.expected());
         assertEquals("/transitions/NEW/PREPARE/timeout: expected \"PT1S\" but was \"PT30S\"\n",
                 error.actual());
         assertEquals(RESOURCE + ": content expected <matching golden> but was "
@@ -201,8 +201,8 @@ class GraphSnapshotsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphSnapshots.assertMatches(null, RESOURCE));
         assertEquals(RESOURCE, error.context().value());
-        assertEquals("content", error.property().label());
-        assertEquals("matching golden", error.expected());
+        assertEquals(Property.CONTENT.text(), error.property().label());
+        assertEquals(Reported.MATCHING_GOLDEN, error.expected());
         assertNull(error.actual());
     }
 
@@ -236,7 +236,7 @@ class GraphSnapshotsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphSnapshots.assertMatches(null, RESOURCE, READ_ONLY));
         assertEquals(RESOURCE, error.context().value());
-        assertEquals("content", error.property().label());
+        assertEquals(Property.CONTENT.text(), error.property().label());
         assertNull(error.actual());
     }
 
