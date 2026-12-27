@@ -4,6 +4,7 @@ import io.github.graphmaquina.annotation.internal.CompanionMethod;
 import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.codegen.SharedTypeNames;
+import io.github.graphmaquina.codegen.internal.JavaSyntax;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
@@ -31,6 +32,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.TypeMirror;
 
@@ -62,14 +64,14 @@ final class GraphStatements {
             declarations.add(MachineGenerator.renderDefinitionType(child, names) + " " + name);
             declared.add(name);
             tags.add(new DocTag.Param(name, "the definition of "
-                    + DocTag.renderCode(child.facade().getQualifiedName().toString())
+                    + JavaSyntax.renderCode(child.facade().getQualifiedName().toString())
                     + ", which the graph binds as a sub-machine"));
         }
         for (TypeElement dependency : model.instanceDependencies()) {
             VariableName name = variables.parameters().get(ElementNames.type(dependency));
             declarations.add(names.of(dependency) + " " + name);
             declared.add(name);
-            tags.add(new DocTag.Param(name, "the " + DocTag.renderCode(dependency.getQualifiedName().toString())
+            tags.add(new DocTag.Param(name, "the " + JavaSyntax.renderCode(dependency.getQualifiedName().toString())
                     + " whose instance members the graph calls"));
         }
         tags.add(new DocTag.Return("the definition"));
@@ -77,13 +79,13 @@ final class GraphStatements {
                 + MachineGenerator.renderTypeArguments(model.types(), names);
         List<List<String>> statements = statements(model, names, variables, invocations);
         out.javadoc("The definition, built from the annotations of "
-                + DocTag.renderLink(names.of(model.types().facade())) + ". "
+                + JavaSyntax.renderLink(names.of(model.types().facade())) + ". "
                 + (model.children().isEmpty() ? "One parameter"
                         : "One parameter per machine it binds as a sub-machine, which takes its definition, then one")
                 + " per class with instance members.", tags);
-        out.open(Modifiers.PUBLIC_STATIC, MachineGenerator.renderDefinitionType(model.types(), names) + " "
+        out.open(MachineGenerator.renderDefinitionType(model.types(), names) + " "
                 + CompanionMethod.GRAPH + "("
-                + String.join(", ", declarations) + ")");
+                + String.join(", ", declarations) + ")", Modifier.PUBLIC, Modifier.STATIC);
         for (VariableName name : declared) {
             out.line(JavaText.nonNullExpression(objects, name, name) + ";");
         }
@@ -125,16 +127,16 @@ final class GraphStatements {
         List<List<String>> statements = statements(model, names, unbound, invocations);
         out.blank();
         out.javadoc("The definition as the annotations of "
-                + DocTag.renderLink(names.of(model.types().facade())) + " declare it, with no"
+                + JavaSyntax.renderLink(names.of(model.types().facade())) + " declare it, with no"
                 + " collaborator bound, for inspection, structural tests and diagrams."
                 + (model.children().isEmpty() ? "" : " Each machine it binds as a sub-machine is read from the "
-                        + DocTag.renderCode(CompanionMethod.STRUCTURE + "()") + " of that machine's companion.")
+                        + JavaSyntax.renderCode(CompanionMethod.STRUCTURE + "()") + " of that machine's companion.")
                 + " An action, guard, hook or lookup that calls an instance member of a class throws"
                 + " {@code IllegalStateException} when it runs; a static member, a property read and a built-in watch"
                 + " condition run as in {@code graph(...)}. Build machines from {@code graph(...)}.",
                 List.of(new DocTag.Return("the definition, with no collaborator bound")));
-        out.open(Modifiers.PUBLIC_STATIC, MachineGenerator.renderDefinitionType(model.types(), names) + " "
-                + CompanionMethod.STRUCTURE + "()");
+        out.open(MachineGenerator.renderDefinitionType(model.types(), names) + " "
+                + CompanionMethod.STRUCTURE + "()", Modifier.PUBLIC, Modifier.STATIC);
         for (String child : children) {
             out.line(child);
         }
@@ -186,9 +188,9 @@ final class GraphStatements {
             int last = Math.min(statements.size(), first + MachineGenerator.DECLARATIONS_PER_METHOD);
             out.blank();
             out.line("/** Declarations " + (first + 1) + " to " + last + " of the definition "
-                    + DocTag.renderCode(methodText) + " builds, in its order. */");
-            out.open(Modifiers.PRIVATE_STATIC, builderSource + " " + variables.part().orElseThrow() + part + "("
-                    + builderSource + " " + graph + parameterList + ")");
+                    + JavaSyntax.renderCode(methodText) + " builds, in its order. */");
+            out.open(builderSource + " " + variables.part().orElseThrow() + part + "("
+                    + builderSource + " " + graph + parameterList + ")", Modifier.PRIVATE, Modifier.STATIC);
             declare(statements.subList(first, last), graph, out);
             out.returns(graph.value());
             out.close();
@@ -347,11 +349,11 @@ final class GraphStatements {
                 .append(transition.onFailureContinues() ? ".onFailureAndContinue(" : ".onFailure(")
                 .append(names.constantExpression(types, recovery)).append(')'));
         for (TypeMirror type : transition.failsOn()) {
-            line.append(".failsOn(").append(JavaText.classExpression(type)).append(')');
+            line.append(".failsOn(").append(TypeSource.renderClassLiteral(type)).append(')');
         }
         for (RecoveryModel recovery : transition.recoveries()) {
             line.append(recovery.continueChain() ? ".recoverAndContinue(" : ".recover(")
-                    .append(JavaText.classExpression(recovery.kind())).append(", ")
+                    .append(TypeSource.renderClassLiteral(recovery.kind())).append(", ")
                     .append(names.constantExpression(types, recovery.transition()))
                     .append(recoveryTypes(names, recovery.failsOn())).append(')');
         }
@@ -379,7 +381,7 @@ final class GraphStatements {
 
     /** The class literal of each of {@code types}. */
     private static List<String> classExpressions(List<TypeMirror> types) {
-        return types.stream().map((TypeMirror type) -> JavaText.classExpression(type)).toList();
+        return types.stream().map((TypeMirror type) -> TypeSource.renderClassLiteral(type)).toList();
     }
 
     /**

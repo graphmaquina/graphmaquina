@@ -1,30 +1,15 @@
 package io.github.graphmaquina.processor.gen;
 
+import io.github.graphmaquina.codegen.internal.JavaSyntax;
 import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.VariableName;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import java.util.List;
-import javax.lang.model.type.TypeMirror;
 
 /** The Java that several generators write inside a line, each construct spelled here once. */
 final class JavaText {
 
     private JavaText() { }
-
-    /** The class literal of the type {@code typeSource} writes. */
-    static String classExpression(String typeSource) {
-        return typeSource + ".class";
-    }
-
-    /** The class literal of {@code type}. */
-    static String classExpression(SpelledName type) {
-        return classExpression(type.value());
-    }
-
-    /** The class literal of {@code type}, written by its qualified name. */
-    static String classExpression(TypeMirror type) {
-        return classExpression(TypeSource.render(type));
-    }
 
     /** The field {@code field} of the object that runs. */
     static String fieldExpression(VariableName field) {
@@ -53,9 +38,10 @@ final class JavaText {
 
     /** The key of the machine {@code types}. */
     static String keyExpression(Names names, MachineTypes types) {
-        return names.qualifier(CompanionTypes.MACHINE_KEY) + ".of(" + classExpression(names.of(types.entityElement()))
-                + ", " + classExpression(names.of(types.statesElement())) + ", "
-                + classExpression(names.of(types.transitionsElement())) + ")";
+        return names.qualifier(CompanionTypes.MACHINE_KEY) + ".of("
+                + JavaSyntax.renderClassLiteral(names.of(types.entityElement())) + ", "
+                + JavaSyntax.renderClassLiteral(names.of(types.statesElement())) + ", "
+                + JavaSyntax.renderClassLiteral(names.of(types.transitionsElement())) + ")";
     }
 
     static String returnStatement(String expression) {

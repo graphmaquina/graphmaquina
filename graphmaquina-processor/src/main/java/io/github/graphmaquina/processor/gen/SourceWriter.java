@@ -1,9 +1,10 @@
 package io.github.graphmaquina.processor.gen;
 
+import io.github.graphmaquina.codegen.internal.JavaSyntax;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.SpelledName;
 import java.util.List;
-import java.util.Locale;
+import javax.lang.model.element.Modifier;
 
 /**
  * Minimal indented text builder for generated sources. Lines end with "\n".
@@ -37,8 +38,8 @@ final class SourceWriter {
     }
 
     /** A member declared with {@code modifiers} on one line. */
-    SourceWriter line(Modifiers modifiers, String declaration) {
-        return line(modifiers + " " + declaration);
+    SourceWriter line(String declaration, Modifier... modifiers) {
+        return line(JavaSyntax.renderModifiers(modifiers) + declaration);
     }
 
     /** The annotation {@code type}, without arguments, on a line of its own. */
@@ -71,7 +72,7 @@ final class SourceWriter {
      */
     SourceWriter packageDeclaration(PackageName packageName) {
         if (!packageName.isUnnamed()) {
-            line("package " + packageName + ";");
+            line(JavaSyntax.renderPackage(packageName));
             blank();
         }
         return this;
@@ -119,13 +120,13 @@ final class SourceWriter {
     }
 
     /** Opens the body of a member declared with {@code modifiers}. */
-    SourceWriter open(Modifiers modifiers, String declaration) {
-        return open(modifiers + " " + declaration);
+    SourceWriter open(String declaration, Modifier... modifiers) {
+        return open(JavaSyntax.renderModifiers(modifiers) + declaration);
     }
 
     /** Opens the body of the class that {@code declaration} names, declared with {@code modifiers}. */
-    SourceWriter openClass(Modifiers modifiers, String declaration) {
-        return open(modifiers, "class " + declaration);
+    SourceWriter openClass(String declaration, Modifier... modifiers) {
+        return open("class " + declaration, modifiers);
     }
 
     SourceWriter close() {
@@ -151,7 +152,7 @@ final class SourceWriter {
             if (unit == '\n' || (unit >= ' ' && unit <= '~')) {
                 escaped.append(unit);
             } else {
-                escaped.append(String.format(Locale.ROOT, "\\u%04x", (int) unit));
+                escaped.append(JavaSyntax.escapeUnit(unit));
             }
         }
         return escaped.toString();

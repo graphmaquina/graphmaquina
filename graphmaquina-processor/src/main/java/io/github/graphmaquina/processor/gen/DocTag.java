@@ -1,9 +1,8 @@
 package io.github.graphmaquina.processor.gen;
 
-import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.VariableName;
 
-/** A block tag of a documentation comment, which prints as the comment spells it, and the inline tags of its texts. */
+/** A block tag of a documentation comment, which prints as the comment spells it. */
 sealed interface DocTag permits DocTag.Param, DocTag.Return {
 
     /** What the parameter {@code name} is. */
@@ -22,15 +21,5 @@ sealed interface DocTag permits DocTag.Param, DocTag.Return {
         public String toString() {
             return "@return " + description;
         }
-    }
-
-    /** {@code source} as code inside a text. */
-    static String renderCode(String source) {
-        return "{@code " + source + "}";
-    }
-
-    /** A link to {@code type}, as the file writes it, inside a text. */
-    static String renderLink(SpelledName type) {
-        return "{@link " + type + "}";
     }
 }

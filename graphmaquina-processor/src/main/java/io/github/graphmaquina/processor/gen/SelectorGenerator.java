@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor.gen;
 
+import io.github.graphmaquina.codegen.internal.JavaSyntax;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
@@ -11,6 +12,7 @@ import io.github.graphmaquina.processor.model.OperationModel;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import javax.lang.model.element.Modifier;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
@@ -74,17 +76,17 @@ final class SelectorGenerator {
                                Names names, SpelledName objects, SourceWriter out) {
         SpelledName facade = new SpelledName(model.facadeName().value());
         out.blank();
-        out.javadoc("Runs the " + selector.label + " without input that " + DocTag.renderLink(facade)
-                + " declares for " + DocTag.renderCode(TRANSITION.value()) + ", as calling it does"
+        out.javadoc("Runs the " + selector.label + " without input that " + JavaSyntax.renderLink(facade)
+                + " declares for " + JavaSyntax.renderCode(TRANSITION.value()) + ", as calling it does"
                 + selector.effect.describe()
                 + ", and any other identifier with an {@code IllegalArgumentException}, before anything runs.",
                 List.of(new DocTag.Param(ENTITY, "the entity"), new DocTag.Param(TRANSITION, "the identifier"),
                         new DocTag.Return(selector.returnedDescription)));
         out.annotation(names.of(CompanionTypes.OVERRIDE));
-        out.open(Modifiers.PUBLIC, names.of(selector.result)
+        out.open(names.of(selector.result)
                 + MachineGenerator.renderTypeArguments(model.types(), names) + " " + MemberName.of(selector) + "("
                 + names.of(model.types().entityElement()) + " " + ENTITY + ", "
-                + names.of(model.types().transitionsElement()) + " " + TRANSITION + ")");
+                + names.of(model.types().transitionsElement()) + " " + TRANSITION + ")", Modifier.PUBLIC);
         out.line(JavaText.nonNullExpression(objects, ENTITY, ENTITY) + ";");
         out.line(JavaText.nonNullExpression(objects, TRANSITION, TRANSITION) + ";");
         String refusalSource = JavaText.throwSource(names.of(CompanionTypes.ILLEGAL_ARGUMENT));

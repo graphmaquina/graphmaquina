@@ -8,6 +8,7 @@ import io.github.graphmaquina.processor.model.ElementNames;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import javax.lang.model.element.ExecutableElement;
+import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.util.ElementFilter;
 import javax.lang.model.util.Elements;
@@ -57,8 +58,8 @@ record Rethrow(MemberName method, VariableName failure) {
         out.blank();
         out.line("/** Throws what a bound method or an accessor threw, unchanged, which its lambda cannot declare. */");
         out.annotation(names.of(SharedTypeNames.SUPPRESS_WARNINGS), "\"unchecked\"");
-        out.open(Modifiers.PRIVATE_STATIC, "<X extends " + throwable + "> X " + method + "(" + throwable + " " + thrown
-                + ") throws X");
+        out.open("<X extends " + throwable + "> X " + method + "(" + throwable + " " + thrown
+                + ") throws X", Modifier.PRIVATE, Modifier.STATIC);
         out.line("throw (X) " + thrown + ";");
         out.close();
     }
