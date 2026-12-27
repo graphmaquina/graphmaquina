@@ -188,8 +188,11 @@ final class Await {
             return key instanceof Key weak ? weak.get() == stage : key instanceof Probe probe && probe.stage == stage;
         }
 
-        /** The bridge remembered for {@code stage}, if a wait on it ended before it completed. */
-        @SuppressWarnings("unchecked")
+        /**
+         * The bridge remembered for {@code stage}, if a wait on it ended before it completed. The table's keys are of
+         * another type than the probe that looks one up, which is written to equal the key of its stage.
+         */
+        @SuppressWarnings({"unchecked", "CollectionIncompatibleType"})
         <T> Optional<Bridge<T>> find(CompletionStage<T> stage) {
             expunge();
             return bridges.isEmpty() ? Optional.empty()
