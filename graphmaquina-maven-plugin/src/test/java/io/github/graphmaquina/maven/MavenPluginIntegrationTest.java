@@ -584,9 +584,9 @@ class MavenPluginIntegrationTest {
                 + " TicketChange.RECORD_REJECTION, fxr.ProviderRejectedException.class)"), companion);
         String output = fixture.runMain(MavenFixture.PUBLICATIONS);
         assertEquals(List.of(
-                "ROUTED unavailable SCHEDULE_RETRY RETRY_PENDING kind=Unavailable cause=none",
-                "ROUTED rejected RECORD_REJECTION REJECTED_BY_PROVIDER kind=Rejected cause=ProviderRejectedException",
-                "ROUTED invalid MARK_INTEGRATION_FAILED INTEGRATION_FAILED kind=none cause=InvalidResponseException"),
+                "ROUTED UNAVAILABLE SCHEDULE_RETRY RETRY_PENDING kind=Unavailable cause=none",
+                "ROUTED REJECTED RECORD_REJECTION REJECTED_BY_PROVIDER kind=Rejected cause=ProviderRejectedException",
+                "ROUTED INVALID MARK_INTEGRATION_FAILED INTEGRATION_FAILED kind=none cause=InvalidResponseException"),
                 output.lines().filter((String line) -> line.startsWith("ROUTED ")).toList(), output);
     }
 

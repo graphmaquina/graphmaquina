@@ -534,9 +534,9 @@ class StateGraphPluginFunctionalTest {
         assertTrue(companion.contains(".recover(fxr.PublicationFailures.Rejected.class,"
                 + " TicketChange.RECORD_REJECTION, fxr.ProviderRejectedException.class)"), companion);
         assertEquals(List.of(
-                "ROUTED unavailable SCHEDULE_RETRY RETRY_PENDING kind=Unavailable cause=none",
-                "ROUTED rejected RECORD_REJECTION REJECTED_BY_PROVIDER kind=Rejected cause=ProviderRejectedException",
-                "ROUTED invalid MARK_INTEGRATION_FAILED INTEGRATION_FAILED kind=none cause=InvalidResponseException"),
+                "ROUTED UNAVAILABLE SCHEDULE_RETRY RETRY_PENDING kind=Unavailable cause=none",
+                "ROUTED REJECTED RECORD_REJECTION REJECTED_BY_PROVIDER kind=Rejected cause=ProviderRejectedException",
+                "ROUTED INVALID MARK_INTEGRATION_FAILED INTEGRATION_FAILED kind=none cause=InvalidResponseException"),
                 result.getOutput().lines().filter((String line) -> line.startsWith("ROUTED ")).toList(),
                 result::getOutput);
     }

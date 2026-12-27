@@ -907,27 +907,33 @@ public final class PluginFixture {
                 """);
     }
 
-    /** The entity of the publication graph; its id names the failure its publication meets. */
+    /** The entity of the publication graph, and what its id says: the answer its publication gets. */
     private static void addTicket(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fxr.ProviderAnswer"), """
+                package fxr;
+
+                /** The answers of the provider that make a publication fail. */
+                public enum ProviderAnswer { UNAVAILABLE, REJECTED, INVALID }
+                """);
         sources.put(new TypeName("fxr.Ticket"), """
                 package fxr;
 
                 import io.github.graphmaquina.annotation.GraphProperty;
 
-                /** The entity of the publication graph; its id names the failure its publication meets. */
+                /** The entity of the publication graph; its id is the answer its publication gets. */
                 public final class Ticket {
 
-                    private final String id;
+                    private final ProviderAnswer id;
 
                     @GraphProperty
                     private TicketState status = TicketState.READY;
 
-                    public Ticket(String id) {
+                    public Ticket(ProviderAnswer id) {
                         this.id = id;
                     }
 
                     @GraphProperty
-                    public String getId() {
+                    public ProviderAnswer getId() {
                         return id;
                     }
 
@@ -957,11 +963,10 @@ public final class PluginFixture {
                     @GraphAction
                     public ActionOutcome publish(TransitionContext<Ticket, TicketState, TicketChange> context) {
                         return switch (context.entity().getId()) {
-                            case "unavailable" -> ActionOutcome.failed(PublicationFailures.Unavailable.class,
+                            case UNAVAILABLE -> ActionOutcome.failed(PublicationFailures.Unavailable.class,
                                     "provider unavailable");
-                            case "rejected" -> throw new ProviderRejectedException("content rejected");
-                            case "invalid" -> throw new InvalidResponseException("unreadable response");
-                            default -> ActionOutcome.ok();
+                            case REJECTED -> throw new ProviderRejectedException("content rejected");
+                            case INVALID -> throw new InvalidResponseException("unreadable response");
                         };
                     }
                 }
@@ -1024,7 +1029,6 @@ public final class PluginFixture {
 
                 import io.github.graphmaquina.api.Outcome;
                 import io.github.graphmaquina.runtime.StateMachines;
-                import java.util.List;
 
                 /** Publishes one ticket per declared route and prints where the failure of each one took it. */
                 public final class Publications {
@@ -1037,7 +1041,7 @@ public final class PluginFixture {
                                 StateMachines.from(TicketsRuntime.graph(new TicketActions()))
                                         .state(Ticket::getStatus, Ticket::setStatus)
                                         .build());
-                        for (String id : List.of("unavailable", "rejected", "invalid")) {
+                        for (ProviderAnswer id : ProviderAnswer.values()) {
                             Ticket ticket = new Ticket(id);
                             Outcome<Ticket, TicketState, TicketChange> outcome = tickets.publish(ticket);
                             Outcome.Failed<Ticket, TicketState, TicketChange> failed = outcome.asFailed()

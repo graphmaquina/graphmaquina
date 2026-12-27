@@ -388,29 +388,30 @@ class DeclaredCheckedExceptionTest {
                 import io.github.graphmaquina.annotation.GraphProperty;
                 import java.io.IOException;
                 public final class Doc {
+                    public enum Accessor { READ, WRITE, IDENTITY }
                     public final IOException failure = new IOException("row locked");
-                    public String failing = "";
+                    public Accessor failing;
                     @GraphProperty private DocStatus status = DocStatus.DRAFT;
                     @GraphProperty public String id() throws IOException {
-                        if (failing.equals("identity")) throw failure;
+                        if (failing == Accessor.IDENTITY) throw failure;
                         return "doc";
                     }
                     public DocStatus status() throws IOException {
-                        if (failing.equals("read")) throw failure;
+                        if (failing == Accessor.READ) throw failure;
                         return status;
                     }
                     public void status(DocStatus value) throws IOException {
-                        if (failing.equals("write")) throw failure;
+                        if (failing == Accessor.WRITE) throw failure;
                         status = value;
                     }
                 }
                 """);
         sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
 
-        List<String> expected = List.of("read: aborted by it", "write: commit failed by it", "identity: aborted by it");
+        List<String> expected = List.of("READ: aborted by it", "WRITE: commit failed by it", "IDENTITY: aborted by it");
         assertEquals(expected, run(sources, """
                 List<String> ends = new ArrayList<>();
-                for (String failing : List.of("read", "write", "identity")) {
+                for (Doc.Accessor failing : Doc.Accessor.values()) {
                     try (Library library = LibraryRuntime.builder(new DocActions()).build()) {
                         Doc doc = new Doc();
                         doc.failing = failing;
