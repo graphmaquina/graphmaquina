@@ -12,6 +12,8 @@ import static io.github.graphmaquina.fixtures.DocTransition.RETOUCH;
 import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.NO;
+import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -97,7 +99,7 @@ class DraftProblemsTest {
         assertEquals(List.of(DiagnosticCode.SG102), duplicateKey.codes());
         assertTrue(duplicateKey.problems().get(0).message().contains("duplicate transition DRAFT/SUBMIT"));
 
-        InvalidGraphException duplicatePolicy = failing(tail(head().statePolicy(DRAFT, "again")
+        InvalidGraphException duplicatePolicy = failing(tail(head().statePolicy(DRAFT, WHY)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()));
         assertEquals(List.of(DiagnosticCode.SG102), duplicatePolicy.codes());
 
@@ -138,7 +140,7 @@ class DraftProblemsTest {
                 .transition(SUBMIT, DRAFT, REVIEW)
                     .guard(APPROVED, new Approved())
                     .guard(APPROVED,
-                            (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject("no"))
+                            (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(NO))
                     .endTransition()));
         assertEquals(List.of(DiagnosticCode.SG105), named.codes());
         assertEquals("DRAFT -SUBMIT-> REVIEW declares two guards named approved", named.problems().get(0).message());

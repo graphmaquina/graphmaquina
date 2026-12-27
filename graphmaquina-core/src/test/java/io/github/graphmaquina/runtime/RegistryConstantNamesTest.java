@@ -1,6 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.SharedTexts.FOREIGN_TRANSITION;
+import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -102,7 +103,7 @@ class RegistryConstantNamesTest {
     private static final Duration HOUR = Duration.ofHours(1);
 
     private static GraphDefinition<Box, Step, StepMove> steps() {
-        return StateGraph.define(STEPS).initial(Step.RUN).terminal(Step.DONE).statePolicy(Step.RUN, "runs")
+        return StateGraph.define(STEPS).initial(Step.RUN).terminal(Step.DONE).statePolicy(Step.RUN, WHY)
                 .transition(StepMove.ADVANCE, Step.RUN, Step.DONE).endTransition()
                 .build();
     }

@@ -73,6 +73,9 @@ public final class MavenFixture {
     static final GroupId GRAPHMAQUINA = new GroupId("io.github.graphmaquina");
     static final ArtifactId CORE = new ArtifactId("graphmaquina-core");
 
+    /** What the name of the transcript of a child process of a fixture starts with. */
+    static final String TRANSCRIPT_PREFIX = "publications-";
+
     /** An encoding other than the UTF-8 that the POM of a fixture names. */
     static final EncodingName LATIN_1 = new EncodingName("ISO-8859-1");
 
@@ -1339,7 +1342,7 @@ public final class MavenFixture {
         }
         List<String> command = List.of(JavaHome.running().java().toString(),
                 "-classpath", String.join(File.pathSeparator, entries), mainClass.value());
-        Path transcript = Files.createTempFile(directory, "publications-", ".out");
+        Path transcript = Files.createTempFile(directory, TRANSCRIPT_PREFIX, ".out");
         return new ChildRun(mainClass, command, directory, transcript).run(onStart);
     }
 

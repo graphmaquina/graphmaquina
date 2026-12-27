@@ -748,7 +748,7 @@ class MavenPluginIntegrationTest {
     private static void assertNoTranscriptLeft(Path directory) throws IOException {
         try (Stream<Path> entries = Files.list(directory)) {
             assertFalse(entries.anyMatch((Path path) -> path.getFileName().toString()
-                    .startsWith("publications-")), "the runner left its transcript behind");
+                    .startsWith(MavenFixture.TRANSCRIPT_PREFIX)), "the runner left its transcript behind");
         }
     }
 

@@ -29,6 +29,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
+import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.runtime.Role.OTHER;
 import static io.github.graphmaquina.runtime.Role.PEER;
 import static io.github.graphmaquina.runtime.Role.SECOND;
@@ -358,7 +359,7 @@ class CallInvariantTest {
         scenarios.put(new End("action fails with no route", UnhandledFailureException.class, ACTION, NONE),
                 (Recorder recorder) -> run(recorder, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
-                        (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.failed("no")))));
+                        (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.failed(DECLINED)))));
         scenarios.put(aborted("cascaded peer's guard throws", ACTION), (Recorder recorder) -> run(recorder,
                 cascading(cascadeTo(PEER.doc(REVIEW)),
                         (TransitionBuilder<Doc, DocStatus, DocTransition> publish) ->

@@ -1,5 +1,7 @@
 package io.github.graphmaquina.dsl;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.NO;
+import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -113,7 +115,7 @@ class ConstantNamesTest {
         MachineKey<Box, OpaqueStep, OpaqueStepMove> childKey =
                 MachineKey.of(Box.class, OpaqueStep.class, OpaqueStepMove.class);
         GraphDefinition<Box, OpaqueStep, OpaqueStepMove> child = StateGraph.define(childKey)
-                .initial(OpaqueStep.RUN).terminal(OpaqueStep.DONE).statePolicy(OpaqueStep.RUN, "runs")
+                .initial(OpaqueStep.RUN).terminal(OpaqueStep.DONE).statePolicy(OpaqueStep.RUN, WHY)
                 .transition(OpaqueStepMove.STEP, OpaqueStep.RUN, OpaqueStep.DONE).endTransition()
                 .build();
         MachineKey<Box, Opaque, OpaqueMove> key = MachineKey.of(Box.class, Opaque.class, OpaqueMove.class);
@@ -167,8 +169,8 @@ class ConstantNamesTest {
     void draftProblemsNameConstantsByName() {
         GraphBuilder<Box, Shown, ShownMove> builder = StateGraph.define(SHOWN)
                 .initial(Shown.START).terminal(Shown.END)
-                .statePolicy(Shown.START, START_REASON).statePolicy(Shown.START, "again")
-                .reject(Shown.START, ShownMove.BACK, "no").reject(Shown.START, ShownMove.BACK, "still no")
+                .statePolicy(Shown.START, START_REASON).statePolicy(Shown.START, WHY)
+                .reject(Shown.START, ShownMove.BACK, NO).reject(Shown.START, ShownMove.BACK, "still no")
                 .transition(ShownMove.GO, Shown.START, Shown.END).onFailure(ShownMove.BACK).endTransition();
         // A condition left without its execute(...): the chain is dropped and the graph built from its builder.
         builder.watch(Shown.START, SHOWN, (Box box) -> List.of(), (Box peer) -> Optional.<Box>empty())
