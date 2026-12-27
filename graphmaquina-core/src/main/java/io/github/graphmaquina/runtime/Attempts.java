@@ -10,6 +10,7 @@ import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.error.AbortDetails;
 import io.github.graphmaquina.error.AutomaticChainExceededException;
 import io.github.graphmaquina.internal.Interrupts;
+import io.github.graphmaquina.internal.Subject;
 import io.github.graphmaquina.internal.Texts;
 import java.util.ArrayList;
 import java.util.List;
@@ -96,7 +97,7 @@ final class Attempts {
         } catch (Throwable e) {
             Interrupts.keep(e);
             throw Reevaluation.unresolved(machine, entity, observed, CallRequest.ADVANCE, origin, Optional.of(state),
-                    "reading the automatic edges threw ", e);
+                    Subject.Work.READING_AUTOMATIC_EDGES, e);
         }
     }
 
@@ -159,7 +160,7 @@ final class Attempts {
             StepResult<S, T> step = Steps.transition(tx, machine, entity, candidate, 0, input);
             if (!(step instanceof StepResult.Rejected<S, T> rejected)) {
                 if (tx.log().debug()) {
-                    tx.log().debug("candidate " + candidate.name() + " admitted");
+                    tx.log().debug(tried(candidate) + " admitted");
                 }
                 return step;
             }
@@ -172,13 +173,17 @@ final class Attempts {
         return new StepResult.Ignored<>(rejections.get(0).from(), IgnoreReason.NO_CANDIDATE_ADMITTED, rejections);
     }
 
+    /** What the line of a candidate starts with: {@code candidate <T>}. */
+    private static String tried(Enum<?> candidate) {
+        return "candidate " + candidate.name();
+    }
+
     /**
      * The text of the TRACE line of a rejected candidate:
      * {@code candidate <T> refused <kind>[ guard=<name>]: <reason>}, the reason as given.
      */
     private static String refused(StepResult.Rejected<?, ?> rejected) {
-        return "candidate " + rejected.transition().name() + " refused " + rejected.kind().name()
-                + (rejected.guard().isPresent() ? LogLabels.GUARD_PREFIX + rejected.guard().get() : "")
-                + ": " + rejected.reason();
+        return tried(rejected.transition()) + " refused " + rejected.kind().name()
+                + LogField.showGuard(rejected.guard()) + ": " + rejected.reason();
     }
 }

@@ -13,7 +13,7 @@ import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.api.WatchSpec;
 import io.github.graphmaquina.error.UninitializedStateException;
-import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.internal.Subject;
 import java.time.Duration;
 import java.time.InstantSource;
 import java.util.ArrayList;
@@ -258,7 +258,7 @@ final class DefaultStateMachine<E, S extends Enum<S>, T extends Enum<T>> impleme
         if (identity.isPresent()) {
             Object id = identity.get().apply(entity);
             if (id == null) {
-                throw new NullPointerException("identity of " + key() + Messages.NULL_RESULT_SUFFIX);
+                throw new NullPointerException(Subject.identityOf(key()).describeNull());
             }
             return new EntityRef(key(), id, entity);
         }

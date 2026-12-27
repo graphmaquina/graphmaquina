@@ -4,6 +4,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
+import java.util.Optional;
 import lombok.NonNull;
 
 /**
@@ -25,8 +26,13 @@ public final class EdgeTexts {
         return describe(from.value(), transition.value(), to.value());
     }
 
-    /** {@code FROM -ID-> TO}, for an edge that may lack an end, which the caller has already put into words. */
-    public static String describe(@NonNull String fromText, @NonNull String transitionText, @NonNull String toText) {
+    /** {@code FROM -ID-> TO}, for an edge that may lack an end, which {@link #describeState(Optional)} prints. */
+    public static String describe(@NonNull Optional<Enum<?>> from, @NonNull Enum<?> transition,
+                                  @NonNull Optional<Enum<?>> to) {
+        return describe(describeState(from), transition.name(), describeState(to));
+    }
+
+    private static String describe(String fromText, String transitionText, String toText) {
         return fromText + " -" + transitionText + "-> " + toText;
     }
 
@@ -40,9 +46,19 @@ public final class EdgeTexts {
         return from + " -" + transition + "->";
     }
 
+    /** The state alone, or {@code ?} for one that was not read and for a destination that was never selected. */
+    public static String describeState(@NonNull Optional<Enum<?>> state) {
+        return state.isPresent() ? state.get().name() : "?";
+    }
+
     /** {@code <machine>.<STATE>}, which names a state in its machine. */
     public static String describeState(@NonNull MachineKey<?, ?, ?> machine, @NonNull Enum<?> state) {
-        return describeState(new MachineName(machine.toString()), StateName.of(state));
+        return describeState(nameOf(machine), StateName.of(state));
+    }
+
+    /** The name a drawing or a message shows the machine of {@code key} by: what the key prints. */
+    public static MachineName nameOf(@NonNull MachineKey<?, ?, ?> key) {
+        return new MachineName(key.toString());
     }
 
     /** {@code <machine>.<STATE>}, which names a state in its machine. */

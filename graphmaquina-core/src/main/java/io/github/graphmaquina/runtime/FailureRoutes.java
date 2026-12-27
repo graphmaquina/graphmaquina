@@ -57,9 +57,7 @@ final class FailureRoutes {
         T recoveryId = recovery.orElseThrow();
         if (tx.log().trace()) {
             tx.log().trace(depth, "route " + failing.transition().name() + " -> " + recoveryId.name() + " rollback-to="
-                    + savepoint + (failureKind.isPresent()
-                            ? LogLabels.FAILURE_KIND_PREFIX + failureKind.get().getSimpleName() : "")
-                    + LogLabels.REASON_PREFIX + reason + "\"");
+                    + savepoint + LogField.showFailureKind(failureKind) + LogField.showReason(reason));
         }
         TransitionSpec<E, S, T> route = machine.definition().findTransition(from, recoveryId).orElseThrow();
         // The failed action has ended. Keep one frame for the entity, now identifying the recovery edge.
@@ -90,7 +88,7 @@ final class FailureRoutes {
             Transaction tx, DefaultStateMachine<E, S, T> machine, EntityRef ref, TransitionSpec<E, S, T> failing,
             int depth, String reason, Optional<Throwable> cause, Optional<ActionName> actionName) {
         if (tx.log().trace()) {
-            tx.log().trace(depth, "unhandled " + failing.transition().name() + LogLabels.REASON_PREFIX + reason + "\"");
+            tx.log().trace(depth, "unhandled " + failing.transition().name() + LogField.showReason(reason));
         }
         AbortDetails details = tx.details(machine, ref, failing.from(), Optional.of(failing.transition()),
                 Optional.of(failing.to()), actionName);
@@ -143,8 +141,7 @@ final class FailureRoutes {
             uow.journalStatus(journalIndex, ActionStatus.FAILED);
             throw tx.abort(machine, ref, from, Optional.of(recoveryId), Optional.of(route.to()),
                     Optional.of(action.name()), depth,
-                    "the failure route action " + action.name() + " returned failed (" + nested.reason()
-                            + ") after the original failure (" + reason + ")", cause);
+                    describeRecovery(action.name(), Optional.of(nested), reason), cause);
         }
         uow.journalStatus(journalIndex, ActionStatus.OK);
     }
@@ -165,8 +162,17 @@ final class FailureRoutes {
         }
         return tx.poisonIfNested(depth, Transaction.keepingOriginal(tx.unpoisonedAbort(machine, ref, from,
                 Optional.of(recoveryId), Optional.of(route.to()), Optional.of(action.name()),
-                "the failure route action " + action.name() + " threw after the original failure (" + reason + ")",
-                Optional.of(recoveryCause)), cause));
+                describeRecovery(action.name(), Optional.empty(), reason), Optional.of(recoveryCause)), cause));
+    }
+
+    /**
+     * The message of the abort of a recovery whose {@code action} did not succeed, with the {@code reason} of the
+     * failure that called for it: the action {@code returned} a failure or, when that is empty, threw.
+     */
+    private static String describeRecovery(ActionName action, Optional<ActionOutcome.Failed> returned, String reason) {
+        return "the failure route action " + action + (returned.isPresent()
+                ? " returned failed (" + returned.get().reason() + ")" : " threw")
+                + " after the original failure (" + reason + ")";
     }
 
     /**

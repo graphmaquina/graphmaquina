@@ -15,7 +15,7 @@ import io.github.graphmaquina.error.StateMachineException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.internal.Interrupts;
 import io.github.graphmaquina.internal.Messages;
-import io.github.graphmaquina.internal.Texts;
+import io.github.graphmaquina.internal.Subject;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
@@ -319,7 +319,7 @@ sealed class Transaction permits Transaction.Admission {
         Throwable cause = Unwrap.unwrap(error);
         AbortDetails details = new AbortDetails(machine.key(), entity, Optional.empty(), Optional.of(id),
                 Optional.empty(), Optional.empty(), uow.path(), uow.journal());
-        String message = Messages.UNREAD_ENTITY_PREFIX + Texts.show(cause);
+        String message = Subject.of(Subject.Work.READING_ENTITY).describeThrown(cause);
         aborted(message);
         return new TransitionAbortedException(call(), CallPhase.RESOLVE, details, message, cause);
     }
@@ -345,7 +345,7 @@ sealed class Transaction permits Transaction.Admission {
         AbortDetails details = new AbortDetails(callKey, callEntity, from, transition, to, Optional.empty(),
                 uow.path(), uow.journal());
         return new TransitionAbortedException(call(), phase, details,
-                Messages.ENGINE_STOPPED_PREFIX + Texts.show(error), error);
+                Messages.describeStopped(error), error);
     }
 
     /** At depth greater than zero, the failure poisons the UoW: the parent cannot go on as if nothing happened. */
@@ -372,7 +372,7 @@ sealed class Transaction permits Transaction.Admission {
      */
     void tracePoison(int depth, StateMachineException error) {
         if (log.trace()) {
-            log.trace(depth, "poison error=" + CallLog.show(error));
+            log.trace(depth, "poison" + LogField.showError(error));
         }
     }
 

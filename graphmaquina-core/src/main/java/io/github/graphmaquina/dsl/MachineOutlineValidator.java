@@ -7,6 +7,8 @@ import io.github.graphmaquina.graph.Graph;
 import io.github.graphmaquina.graph.StrongComponents;
 import io.github.graphmaquina.internal.DiagnosticMessages;
 import io.github.graphmaquina.internal.EdgeTexts;
+import io.github.graphmaquina.internal.StateMember;
+import io.github.graphmaquina.internal.Subject;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
@@ -51,6 +53,15 @@ public final class MachineOutlineValidator {
         }
     }
 
+    /** What of an edge names a failure route, in the words before the identifier it names. */
+    @RequiredArgsConstructor
+    private enum Route {
+        RECOVERY("recovery "),
+        ON_FAILURE("onFailure = ");
+
+        private final String label;
+    }
+
     /** Problems sorted by code, then by the index of the origin state, then by the index of the identifier. */
     public static List<InvalidGraphException.Problem> validate(@NonNull MachineOutline outline) {
         Problems problems = new Problems();
@@ -83,7 +94,7 @@ public final class MachineOutlineValidator {
             if (byKey.putIfAbsent(edge.key(), edge) != null) {
                 problems.add(DiagnosticCode.SG102,
                         index.stateIndex(edge.from()), index.transitionIndex(edge.transition()),
-                        DiagnosticMessages.DUPLICATE_TRANSITION_PREFIX + edge.key());
+                        DiagnosticMessages.describeDuplicateTransition(edge.from(), edge.transition()));
             }
         }
         return byKey;
@@ -306,10 +317,11 @@ public final class MachineOutlineValidator {
                 if (!action) {
                     problems.add(DiagnosticCode.SG507,
                             index.stateIndex(edge.from()), index.transitionIndex(edge.transition()),
-                            edge.describe() + DiagnosticMessages.RECOVERY_WITHOUT_ACTION_SUFFIX);
+                            DiagnosticMessages.describeRecoveryWithoutAction(edge.from(), edge.transition(),
+                                    edge.to()));
                 } else {
                     for (TransitionName recovery : new LinkedHashSet<>(edge.recoveryTransitions())) {
-                        requireRoute(edge, recovery, "recovery " + recovery, index, byKey, problems);
+                        requireRoute(edge, recovery, Route.RECOVERY, index, byKey, problems);
                     }
                 }
             }
@@ -320,7 +332,7 @@ public final class MachineOutlineValidator {
                             index.stateIndex(edge.from()), index.transitionIndex(edge.transition()),
                             edge.describe() + " declares onFailure without an action");
                 } else {
-                    requireRoute(edge, recovery, "onFailure = " + recovery, index, byKey, problems);
+                    requireRoute(edge, recovery, Route.ON_FAILURE, index, byKey, problems);
                 }
             }
         }
@@ -328,21 +340,21 @@ public final class MachineOutlineValidator {
 
     /**
      * SG301 unless {@code recovery} names an edge, other than {@code edge} itself, that leaves the origin of
-     * {@code edge}; SG114 when that edge is a gate or external. {@code declaration} is how the message quotes what
-     * names it.
+     * {@code edge}; SG114 when that edge is a gate or external. {@code route} is what names it.
      */
-    private static void requireRoute(TransitionOutline edge, TransitionName recovery, String declaration,
+    private static void requireRoute(TransitionOutline edge, TransitionName recovery, Route route,
             OutlineIndex index, Map<EdgeKey, TransitionOutline> byKey, Problems problems) {
+        String declaration = edge.describe() + " declares " + route.label + recovery;
         if (recovery.equals(edge.transition())) {
             problems.add(DiagnosticCode.SG301, index.stateIndex(edge.from()), index.transitionIndex(edge.transition()),
-                    edge.describe() + " declares " + declaration + ", which is its own key");
+                    declaration + ", which is its own key");
         } else if (!byKey.containsKey(new EdgeKey(edge.from(), recovery))) {
             problems.add(DiagnosticCode.SG301, index.stateIndex(edge.from()), index.transitionIndex(edge.transition()),
-                    edge.describe() + " declares " + declaration + ", but no transition " + recovery + " leaves "
+                    declaration + ", but no transition " + recovery + " leaves "
                             + edge.from());
         } else {
             untakeable(byKey.get(new EdgeKey(edge.from(), recovery)), index, problems,
-                    edge.describe() + " declares " + declaration);
+                    declaration);
         }
     }
 
@@ -364,14 +376,13 @@ public final class MachineOutlineValidator {
             Map<EdgeKey, TransitionOutline> byKey, Problems problems) {
         for (WatchOutline watch : outline.watches()) {
             for (TransitionName transition : watch.transitions()) {
+                String rule = Subject.of(StateMember.WATCH, watch.state()) + " executes " + transition;
                 if (!byKey.containsKey(new EdgeKey(watch.state(), transition))) {
                     problems.add(DiagnosticCode.SG401,
                             index.stateIndex(watch.state()), index.transitionIndex(transition),
-                            "the watch of " + watch.state() + " executes " + transition
-                                    + ", but no such transition leaves " + watch.state());
+                            rule + ", but no such transition leaves " + watch.state());
                 } else {
-                    untakeable(byKey.get(new EdgeKey(watch.state(), transition)), index, problems,
-                            "the watch of " + watch.state() + " executes " + transition);
+                    untakeable(byKey.get(new EdgeKey(watch.state(), transition)), index, problems, rule);
                 }
             }
             if (outline.terminals().contains(watch.state())) {
@@ -429,27 +440,27 @@ public final class MachineOutlineValidator {
             int count = declared.getOrDefault(terminal, 0);
             if (count == 0) {
                 problems.add(DiagnosticCode.SG801, node, -1,
-                        where + DiagnosticMessages.describeMissingExit(terminal.value(),
-                                submachine.child().value()));
+                        where + DiagnosticMessages.describeMissingExit(terminal, submachine.child()));
             } else if (count > 1) {
                 problems.add(DiagnosticCode.SG801, node, -1,
-                        where + "the terminal " + terminal + " of " + submachine.child() + " has more than one exit");
+                        where + DiagnosticMessages.describeRepeatedExit(terminal, submachine.child()));
             }
         }
         Set<StateName> terminals = new HashSet<>(submachine.childTerminals());
         for (ExitOutline exit : submachine.exits()) {
             int identifier = index.transitionIndex(exit.transition());
+            String naming = where + "the exit on " + exit.terminal() + " names ";
             if (!terminals.contains(exit.terminal())) {
-                problems.add(DiagnosticCode.SG801, node, identifier, where + "the exit on " + exit.terminal()
-                        + " names no terminal of " + submachine.child());
+                problems.add(DiagnosticCode.SG801, node, identifier,
+                        naming + "no terminal of " + submachine.child());
             }
             if (!byKey.containsKey(new EdgeKey(submachine.state(), exit.transition()))) {
                 problems.add(DiagnosticCode.SG802,
-                        node, identifier, where + "the exit on " + exit.terminal() + " names "
-                        + exit.transition() + ", which has no edge from " + submachine.state());
+                        node, identifier,
+                        naming + exit.transition() + ", which has no edge from " + submachine.state());
             } else {
                 untakeable(byKey.get(new EdgeKey(submachine.state(), exit.transition())), index, problems,
-                        where + "the exit on " + exit.terminal() + " names " + exit.transition());
+                        naming + exit.transition());
             }
         }
     }

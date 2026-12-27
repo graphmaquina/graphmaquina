@@ -4,7 +4,6 @@ import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import java.util.List;
-import java.util.stream.Collectors;
 import lombok.NonNull;
 
 /**
@@ -14,46 +13,56 @@ import lombok.NonNull;
  */
 public final class DiagnosticMessages {
 
-    /** SG102, before the key of an edge declared twice. */
-    public static final String DUPLICATE_TRANSITION_PREFIX = "duplicate transition ";
-
-    /** SG107, after what has a blank name. */
-    public static final String BLANK_NAME_SUFFIX = " has a blank name";
-
-    /** SG507, after the edge that declares recovery rules and no action. */
-    public static final String RECOVERY_WITHOUT_ACTION_SUFFIX = " declares recover without an action";
-
     private DiagnosticMessages() { }
+
+    /** SG102: a second edge leaves {@code from} under the same identifier. */
+    public static String describeDuplicateTransition(@NonNull StateName from, @NonNull TransitionName transition) {
+        return "duplicate transition " + from + "/" + transition;
+    }
+
+    /** SG507: the edge declares recovery rules and no action. */
+    public static String describeRecoveryWithoutAction(@NonNull StateName from, @NonNull TransitionName transition,
+                                                       @NonNull StateName to) {
+        return EdgeTexts.describe(from, transition, to) + " declares recover without an action";
+    }
 
     /** SG102: the state declares a second policy. */
     public static String describeSecondPolicy(@NonNull StateName state) {
-        return "the state " + state + " declares two policies";
+        return Subject.of(state) + " declares two policies";
     }
 
     /** SG102: the state rejects the identifier a second time. */
     public static String describeSecondRejection(@NonNull StateName state, @NonNull TransitionName transition) {
-        return "the state " + state + " rejects " + transition + " twice";
+        return Subject.of(state) + " rejects " + transition + " twice";
     }
 
     /** SG103: the policy that {@code states} share has a blank reason. */
     public static String describeBlankPolicy(@NonNull List<StateName> states) {
-        return "the policy of " + states.stream().map(StateName::value).collect(Collectors.joining(", "))
-                + " has a blank reason";
+        return Subject.policyOf(states).describeBlankReason();
     }
 
     /** SG103: the state rejects the identifier with a blank reason. */
     public static String describeBlankRejection(@NonNull StateName state, @NonNull TransitionName transition) {
-        return "the rejection of " + transition + " in " + state + " has a blank reason";
+        return Subject.rejectionOf(transition, state).describeBlankReason();
     }
 
     /** SG403: the state declares a second watch. */
     public static String describeSecondWatch(@NonNull StateName state) {
-        return "the state " + state + " declares two watches";
+        return Subject.of(state) + " declares two watches";
     }
 
     /** SG801, and the abort of a call that finds it: the child's terminal state selects no exit of its parent. */
-    public static String describeMissingExit(@NonNull String terminalText, @NonNull String childText) {
-        return "the terminal " + terminalText + " of " + childText + " has no exit";
+    public static String describeMissingExit(@NonNull StateName terminal, @NonNull MachineName child) {
+        return describeTerminal(terminal, child) + " has no exit";
+    }
+
+    /** SG801: the child's terminal state selects more than one exit of its parent. */
+    public static String describeRepeatedExit(@NonNull StateName terminal, @NonNull MachineName child) {
+        return describeTerminal(terminal, child) + " has more than one exit";
+    }
+
+    private static String describeTerminal(StateName terminal, MachineName child) {
+        return "the terminal " + terminal + " of " + child;
     }
 
     /** SG804: the exit {@code exit} of a sub-machine is also {@code description}. */

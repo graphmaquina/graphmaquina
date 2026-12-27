@@ -2,8 +2,10 @@ package io.github.graphmaquina.dsl;
 
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.SubmachineSpec;
+import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.Messages;
-import io.github.graphmaquina.name.MachineName;
+import io.github.graphmaquina.internal.StateMember;
+import io.github.graphmaquina.internal.Subject;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
@@ -55,7 +57,7 @@ final class SubmachineDraft<E, S extends Enum<S>, T extends Enum<T>, P, Q extend
     /** Once the graph is built nothing reads this binding any more, so a late call would be lost. */
     private void requireUnbuilt() {
         if (graph.built()) {
-            graph.requireUnbuilt("the sub-machine of " + state.name());
+            graph.requireUnbuilt(Subject.of(StateMember.SUBMACHINE, StateName.of(state)));
         }
     }
 
@@ -87,7 +89,7 @@ final class SubmachineDraft<E, S extends Enum<S>, T extends Enum<T>, P, Q extend
         for (Exit<Q, T> exit : exits) {
             declared.add(new ExitOutline(StateName.of(exit.terminal()), TransitionName.of(exit.transition())));
         }
-        return new SubmachineOutline(StateName.of(state), new MachineName(child.key().toString()), childTerminals,
+        return new SubmachineOutline(StateName.of(state), EdgeTexts.nameOf(child.key()), childTerminals,
                 declared);
     }
 }

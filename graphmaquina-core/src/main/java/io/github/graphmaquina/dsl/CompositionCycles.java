@@ -6,7 +6,6 @@ import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.internal.DiagnosticMessages;
 import io.github.graphmaquina.internal.EdgeTexts;
-import io.github.graphmaquina.name.MachineName;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -63,7 +62,7 @@ final class CompositionCycles {
             MachineKey<?, ?, ?> reached = visit.definition().key();
             if (reached.equals(key)) {
                 problems.add(DiagnosticCode.SG805,
-                        DiagnosticMessages.describeComposition(new MachineName(key.toString()), visit.pathText()));
+                        DiagnosticMessages.describeComposition(EdgeTexts.nameOf(key), visit.pathText()));
                 return;
             }
             if (!visit.ancestors().contains(reached) && expanded.computeIfAbsent(visit.definition(),

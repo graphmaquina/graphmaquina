@@ -12,11 +12,15 @@ import java.util.Optional;
 public class StateMachineException extends RuntimeException {
 
     public StateMachineException(String message) {
-        super(Objects.requireNonNull(message, "message"));
+        super(required(message));
     }
 
     public StateMachineException(String message, Throwable cause) {
-        super(Objects.requireNonNull(message, "message"), Objects.requireNonNull(cause, "cause"));
+        super(required(message), Objects.requireNonNull(cause, "cause"));
+    }
+
+    private static String required(String message) {
+        return Objects.requireNonNull(message, "message");
     }
 
     /**

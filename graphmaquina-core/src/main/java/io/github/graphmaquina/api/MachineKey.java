@@ -1,6 +1,6 @@
 package io.github.graphmaquina.api;
 
-import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.internal.TypeArgument;
 import lombok.NonNull;
 
 /**
@@ -20,7 +20,7 @@ public record MachineKey<E, S extends Enum<S>, T extends Enum<T>>(@NonNull Class
 
     public MachineKey {
         if (entity.isPrimitive()) {
-            throw new IllegalArgumentException("entity" + Messages.PRIMITIVE_TYPE_SUFFIX);
+            throw new IllegalArgumentException(TypeArgument.ENTITY.describePrimitive());
         }
         if (!states.isEnum() || !transitions.isEnum()) {
             throw new IllegalArgumentException("states and transitions must be concrete enum classes");

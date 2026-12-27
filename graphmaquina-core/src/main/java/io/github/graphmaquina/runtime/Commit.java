@@ -52,7 +52,7 @@ final class Commit {
         if (log.trace()) {
             log.trace("commit-check entities=" + changes.size() + " hops=" + hops(entries));
             if (conflict.isPresent()) {
-                log.trace("commit-conflict reason=\"" + conflict.get() + "\"");
+                log.trace("commit-conflict" + LogField.showReason(conflict.get()));
             }
         }
         if (conflict.isPresent()) {

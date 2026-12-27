@@ -52,7 +52,7 @@ public final class FailureTypes {
 
     /** SG302: the guard propagates the type {@code typeText} names, which is forbidden. */
     public static String describeForbiddenPropagation(@NonNull GuardName guard, @NonNull String typeText) {
-        return "the guard " + guard + " propagates " + typeText + ", which it may not; " + FORBIDDEN_THROWABLE_RULE;
+        return Subject.of(guard) + " propagates " + typeText + ", which it may not; " + FORBIDDEN_THROWABLE_RULE;
     }
 
     /** SG302: the recovery rule lists the type {@code typeText} names, which is forbidden. */

@@ -5,7 +5,8 @@ import io.github.graphmaquina.api.FlowEntry;
 import io.github.graphmaquina.api.FlowKey;
 import io.github.graphmaquina.api.FlowView;
 import io.github.graphmaquina.error.StaleContextException;
-import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.internal.Subject;
+import io.github.graphmaquina.internal.TypeArgument;
 import io.github.graphmaquina.name.HookName;
 import java.util.List;
 import java.util.Objects;
@@ -73,6 +74,7 @@ final class FlowHandle implements FlowContext {
 
     /** The value of {@code key} in the call's flow; empty when the call has no flow yet. */
     private static <V> Optional<V> read(UnitOfWork uow, FlowKey<V> key) {
+        requireKey(key);
         Optional<CallFlow> flow = uow.flow();
         return flow.isPresent() ? flow.get().get(key) : Optional.empty();
     }
@@ -83,11 +85,42 @@ final class FlowHandle implements FlowContext {
         return flow.isPresent() ? flow.get().keys() : Set.of();
     }
 
+    /** Puts {@code value} under {@code key} in the call's flow, which it creates if the call has none yet. */
+    private static <V> V write(UnitOfWork uow, Object rootEntity, FlowKey<V> key, V value) {
+        requireKey(key);
+        Objects.requireNonNull(value, "value");
+        V checked = key.type().cast(value);
+        uow.flow(rootEntity).put(key, checked, uow.savepoint());
+        return checked;
+    }
+
+    /** Removes {@code key} from the call's flow, which it creates if the call has none yet. */
+    private static void erase(UnitOfWork uow, Object rootEntity, FlowKey<?> key) {
+        requireKey(key);
+        uow.flow(rootEntity).remove(key, uow.savepoint());
+    }
+
+    private static void requireKey(FlowKey<?> key) {
+        Objects.requireNonNull(key, "key");
+    }
+
+    /** {@code rootEntity} as a {@code type}, which it must be. */
+    private static <E> Optional<E> entityAs(Class<E> type, Object rootEntity) {
+        Objects.requireNonNull(type, "type");
+        if (type.isPrimitive()) {
+            throw new IllegalArgumentException(TypeArgument.ENTITY_TYPE.describePrimitive());
+        }
+        return Optional.of(type.cast(rootEntity));
+    }
+
+    /** How the log prints a put: the key, and the value only when the key is visible. */
+    private static String showPut(FlowKey<?> key, Object value) {
+        return key + (key.visible() ? "=" + CallLog.show(value) : "");
+    }
+
     @Override
     public <V> Optional<V> get(FlowKey<V> key) {
-        UnitOfWork uow = unit.get();
-        Objects.requireNonNull(key, "key");
-        return read(uow, key);
+        return read(unit.get(), key);
     }
 
     @Override
@@ -104,11 +137,7 @@ final class FlowHandle implements FlowContext {
     @Override
     public <E> Optional<E> entity(Class<E> type) {
         unit.get();
-        Objects.requireNonNull(type, "type");
-        if (type.isPrimitive()) {
-            throw new IllegalArgumentException("entity type" + Messages.PRIMITIVE_TYPE_SUFFIX);
-        }
-        return Optional.of(type.cast(rootEntity));
+        return entityAs(type, rootEntity);
     }
 
     @Override
@@ -118,21 +147,15 @@ final class FlowHandle implements FlowContext {
 
     @Override
     public <V> void put(FlowKey<V> key, V value) {
-        UnitOfWork uow = unit.get();
-        Objects.requireNonNull(key, "key");
-        Objects.requireNonNull(value, "value");
-        V checked = key.type().cast(value);
-        uow.flow(rootEntity).put(key, checked, uow.savepoint());
+        V checked = write(unit.get(), rootEntity, key, value);
         if (log.trace()) {
-            log.trace(depth, "flow-put " + key + (key.visible() ? "=" + CallLog.show(checked) : ""));
+            log.trace(depth, "flow-put " + showPut(key, checked));
         }
     }
 
     @Override
     public void remove(FlowKey<?> key) {
-        UnitOfWork uow = unit.get();
-        Objects.requireNonNull(key, "key");
-        uow.flow(rootEntity).remove(key, uow.savepoint());
+        erase(unit.get(), rootEntity, key);
         if (log.trace()) {
             log.trace(depth, "flow-remove " + key);
         }
@@ -192,17 +215,14 @@ final class FlowHandle implements FlowContext {
                 throw new StaleContextException(hop.key(), hop.instance());
             }
             if (Thread.currentThread() != owner) {
-                throw new WrongThreadException("the flow of the hook " + hook
-                        + Messages.WRONG_THREAD_TEXT + "it: " + owner.getName());
+                throw new WrongThreadException(Borrower.HOOK.describeWrongThread(Subject.flowOf(hook), owner));
             }
             return uow;
         }
 
         @Override
         public <V> Optional<V> get(FlowKey<V> key) {
-            UnitOfWork unit = check();
-            Objects.requireNonNull(key, "key");
-            return read(unit, key);
+            return read(check(), key);
         }
 
         @Override
@@ -219,11 +239,7 @@ final class FlowHandle implements FlowContext {
         @Override
         public <E> Optional<E> entity(Class<E> type) {
             check();
-            Objects.requireNonNull(type, "type");
-            if (type.isPrimitive()) {
-                throw new IllegalArgumentException("entity type" + Messages.PRIMITIVE_TYPE_SUFFIX);
-            }
-            return Optional.of(type.cast(rootEntity));
+            return entityAs(type, rootEntity);
         }
 
         @Override
@@ -233,21 +249,15 @@ final class FlowHandle implements FlowContext {
 
         @Override
         public <V> void put(FlowKey<V> key, V value) {
-            UnitOfWork unit = check();
-            Objects.requireNonNull(key, "key");
-            Objects.requireNonNull(value, "value");
-            V checked = key.type().cast(value);
-            unit.flow(rootEntity).put(key, checked, unit.savepoint());
+            V checked = write(check(), rootEntity, key, value);
             if (log.trace()) {
-                log.trace("hook-flow-put " + hook + " " + key + (key.visible() ? "=" + CallLog.show(checked) : ""));
+                log.trace("hook-flow-put " + hook + " " + showPut(key, checked));
             }
         }
 
         @Override
         public void remove(FlowKey<?> key) {
-            UnitOfWork unit = check();
-            Objects.requireNonNull(key, "key");
-            unit.flow(rootEntity).remove(key, unit.savepoint());
+            erase(check(), rootEntity, key);
             if (log.trace()) {
                 log.trace("hook-flow-remove " + hook + " " + key);
             }

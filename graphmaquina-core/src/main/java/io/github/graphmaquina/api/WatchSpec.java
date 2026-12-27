@@ -1,5 +1,8 @@
 package io.github.graphmaquina.api;
 
+import io.github.graphmaquina.internal.StateMember;
+import io.github.graphmaquina.internal.Subject;
+import io.github.graphmaquina.name.StateName;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -30,7 +33,7 @@ public record WatchSpec<E, S extends Enum<S>, T extends Enum<T>, P, Q extends En
     public WatchSpec {
         rules = List.copyOf(rules);
         if (rules.isEmpty()) {
-            throw new IllegalArgumentException("the watch of " + state.name() + " has no rules");
+            throw new IllegalArgumentException(Subject.of(StateMember.WATCH, StateName.of(state)) + " has no rules");
         }
     }
 }

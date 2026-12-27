@@ -17,10 +17,10 @@ import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.error.WatchChainExceededException;
 import io.github.graphmaquina.internal.CallFailureFlows;
-import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.FrozenFlow;
 import io.github.graphmaquina.internal.Interrupts;
-import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.internal.StateMember;
+import io.github.graphmaquina.internal.Subject;
 import io.github.graphmaquina.internal.Texts;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -109,7 +109,7 @@ final class Reevaluation {
         } catch (Throwable e) {
             Interrupts.keep(e);
             throw unresolved(machine, entity, observed, request, origin, Optional.empty(),
-                    Messages.UNREAD_ENTITY_PREFIX, e);
+                    Subject.Work.READING_ENTITY, e);
         }
     }
 
@@ -139,7 +139,7 @@ final class Reevaluation {
         } catch (Throwable e) {
             Interrupts.keep(e);
             throw unresolved(machine, entity, observed, CallRequest.REEVALUATE, origin, Optional.of(state),
-                    "the watch threw ", e);
+                    Subject.Work.WATCHING, e);
         }
     }
 
@@ -177,17 +177,19 @@ final class Reevaluation {
     /**
      * A reevaluation that could not read its entity's state or evaluate its watch, or an advance that could not read
      * its entity's state or the automatic edges of that state, as {@code request} says: an abort in RESOLVE that
-     * carries the failure, unwrapped from CompletionException and ExecutionException. Its caller has already
-     * interrupted the thread again for an InterruptedException that the getter, the watch or the graph threw.
+     * says which {@code work} threw and carries the failure, unwrapped from CompletionException and
+     * ExecutionException. Its caller has already interrupted the thread again for an InterruptedException that the
+     * getter, the watch or the graph threw.
      */
     static <E, S extends Enum<S>, T extends Enum<T>> TransitionAbortedException unresolved(
             DefaultStateMachine<E, S, T> machine, E entity, Optional<Observed> observed, CallRequest request,
-            CallOrigin origin, Optional<Enum<?>> from, String prefix, Throwable error) {
+            CallOrigin origin, Optional<Enum<?>> from, Subject.Work work, Throwable error) {
         Throwable cause = Unwrap.unwrap(error);
         AbortDetails details = new AbortDetails(machine.key(), entity, from, Optional.empty(), Optional.empty(),
                 Optional.empty(), List.of(), List.of());
         MachineCall call = RootCall.callOf(machine, entity, observed, request, origin);
-        return new TransitionAbortedException(call, CallPhase.RESOLVE, details, prefix + Texts.show(cause), cause);
+        return new TransitionAbortedException(call, CallPhase.RESOLVE, details, Subject.of(work).describeThrown(cause),
+                cause);
     }
 
     /**
@@ -199,8 +201,8 @@ final class Reevaluation {
             firstMatch(DefaultStateMachine<E, S, T> machine, WatchSpec<E, S, T, P, Q, U> watch, E entity) {
         Collection<? extends P> peers = watch.peersOf().apply(entity);
         if (peers == null) {
-            throw new NullPointerException("the peersOf of " + EdgeTexts.describeState(machine.key(), watch.state())
-                    + Messages.NULL_RESULT_SUFFIX);
+            throw new NullPointerException(
+                    Subject.of(StateMember.PEERS_OF, machine.key(), watch.state()).describeNull());
         }
         PeerView<P, Q, U> view = DefaultPeerView.committed(machine.registry().machineFor(watch.peer()));
         for (WatchRule<E, S, T, P, Q, U> rule : watch.rules()) {

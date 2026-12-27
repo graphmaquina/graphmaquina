@@ -48,13 +48,12 @@ final class CallLog {
 
     private static final Logger LOGGER = System.getLogger(CallLog.class.getPackageName());
     private static final AtomicLong IDS = new AtomicLong();
-    /** What a log is of, by the label that starts each of its lines before the id. */
-    @RequiredArgsConstructor
+    /** What a log is of, by the label that starts each of its lines before the id: its name in lower case. */
     enum Kind {
-        CALL("call"),
-        CHECK("check");
+        CALL,
+        CHECK;
 
-        private final String label;
+        private final String label = Texts.describeWords(this);
     }
     /**
      * The log of every call or check that finds both levels off: id 0, start 0, and it emits nothing, so its kind
@@ -136,7 +135,7 @@ final class CallLog {
      */
     void debug(String text) {
         if (debug) {
-            emit(Level.DEBUG, kind.label + "=" + id + " " + text);
+            emit(Level.DEBUG, start() + " " + text);
         }
     }
 
@@ -146,7 +145,7 @@ final class CallLog {
      */
     void trace(int depth, String text) {
         if (trace) {
-            emit(Level.TRACE, kind.label + "=" + id + " depth=" + depth + " " + text);
+            emit(Level.TRACE, start() + LogField.showDepth(depth) + " " + text);
         }
     }
 
@@ -156,8 +155,13 @@ final class CallLog {
      */
     void trace(String text) {
         if (trace) {
-            emit(Level.TRACE, kind.label + "=" + id + " " + text);
+            emit(Level.TRACE, start() + " " + text);
         }
+    }
+
+    /** What every line starts with: {@code call=<id>}, or {@code check=<id>} for a check. */
+    private String start() {
+        return kind.label + "=" + id;
     }
 
     private void emit(Level level, String line) {
@@ -195,10 +199,10 @@ final class CallLog {
         for (int index = 0; index < entries.size(); index++) {
             switch (entries.get(index)) {
                 case LogEntry.Hop hop -> debug("committed " + show(hop.ref()) + " " + EdgeTexts.describe(hop.from(),
-                        hop.spec().transition(), hop.to()) + " depth=" + hop.depth());
+                        hop.spec().transition(), hop.to()) + LogField.showDepth(hop.depth()));
                 case LogEntry.Start start -> debug("started " + show(start.ref()) + " " + start.previous().name()
-                        + " -> " + start.initial().name() + LogLabels.PARENT_PREFIX + show(start.parent()) 
-                        + LogLabels.NODE_PREFIX + start.node().name() + " depth=" + start.depth());
+                        + " -> " + start.initial().name() + LogField.showParent(start.parent())
+                        + LogField.showNode(start.node()) + LogField.showDepth(start.depth()));
             }
         }
     }
@@ -217,18 +221,18 @@ final class CallLog {
             }
         }
         Optional<String> reason = outcome.explanation();
-        debug("end" + LogLabels.CODE_PREFIX + outcome.code().name() + " state=" + outcome.recordedState().name()
+        debug("end" + LogField.showCode(outcome.code()) + LogField.showState(outcome.recordedState())
                 + entityField() + " records=" + outcome.records().size() + " starts=" + outcome.starts().size()
                 + " reactions=" + reactions.size() + " aborted=" + aborted
                 + " automatic=" + outcome.automaticSteps().size()
-                + (reason.isPresent() ? LogLabels.REASON_PREFIX + reason.get() + "\"" : "")
-                + LogLabels.ELAPSED_PREFIX + elapsed());
+                + (reason.isPresent() ? LogField.showReason(reason.get()) : "")
+                + LogField.showElapsed(startNanos));
     }
 
     /** {@code failed phase=<phase> written=<states written>[ entity=<ref>] error=<error> elapsed=<us>}. */
     void failed(CallFailure failure) {
         debug("failed phase=" + failure.phase().name() + " written=" + failure.statesWritten().name() + entityField()
-                + LogLabels.ERROR_PREFIX + show(failure.error()) + LogLabels.ELAPSED_PREFIX + elapsed());
+                + LogField.showError(failure.error()) + LogField.showElapsed(startNanos));
     }
 
     /**
@@ -241,27 +245,22 @@ final class CallLog {
     void checked(Eligibility<?, ?, ?> verdict) {
         switch (verdict) {
             case Eligibility.Eligible<?, ?, ?> eligible -> debug("end verdict=ELIGIBLE transition="
-                    + eligible.transition().name() + " state=" + eligible.from().name() + entityField()
-                    + LogLabels.ELAPSED_PREFIX + elapsed());
+                    + eligible.transition().name() + LogField.showState(eligible.from()) + entityField()
+                    + LogField.showElapsed(startNanos));
             case Eligibility.Ineligible<?, ?, ?> ineligible -> debug("end verdict=INELIGIBLE transition="
-                    + ineligible.transition().name() + " kind=" + ineligible.kind().name()
-                    + (ineligible.guard().isPresent() ? LogLabels.GUARD_PREFIX + ineligible.guard().get() : "")
-                    + " state=" + ineligible.from().name() + entityField() + LogLabels.REASON_PREFIX
-                    + ineligible.reason() + "\"" + LogLabels.ELAPSED_PREFIX + elapsed());
+                    + ineligible.transition().name() + LogField.showKind(ineligible.kind())
+                    + LogField.showGuard(ineligible.guard()) + LogField.showState(ineligible.from()) + entityField()
+                    + LogField.showReason(ineligible.reason()) + LogField.showElapsed(startNanos));
         }
     }
 
     /** {@code failed error=<error> elapsed=<us>}: the {@code EligibilityCheckException} the check throws. */
     void checkFailed(EligibilityCheckException failure) {
-        debug("failed" + LogLabels.ERROR_PREFIX + show(failure) + LogLabels.ELAPSED_PREFIX + elapsed());
+        debug("failed" + LogField.showError(failure) + LogField.showElapsed(startNanos));
     }
 
     private String entityField() {
         return entity.isPresent() ? " entity=" + show(entity.get()) : "";
-    }
-
-    private String elapsed() {
-        return showMicros(System.nanoTime() - startNanos);
     }
 
     /**

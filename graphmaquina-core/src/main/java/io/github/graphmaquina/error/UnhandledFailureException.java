@@ -18,13 +18,17 @@ public final class UnhandledFailureException extends TransitionAbortedException 
 
     public UnhandledFailureException(MachineCall call, AbortDetails details, String reason) {
         super(call, CallPhase.ACTION, details,
-                "domain failure without onFailure: " + Objects.requireNonNull(reason, "reason"));
+                describe(reason));
         this.reason = reason;
     }
 
     public UnhandledFailureException(MachineCall call, AbortDetails details, String reason, Throwable cause) {
         super(call, CallPhase.ACTION, details,
-                "domain failure without onFailure: " + Objects.requireNonNull(reason, "reason"), cause);
+                describe(reason), cause);
         this.reason = reason;
+    }
+
+    private static String describe(String reason) {
+        return "domain failure without onFailure: " + Objects.requireNonNull(reason, "reason");
     }
 }

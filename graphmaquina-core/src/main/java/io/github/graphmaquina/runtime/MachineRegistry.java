@@ -24,10 +24,14 @@ import io.github.graphmaquina.error.ReentrantTransitionException;
 import io.github.graphmaquina.error.UnknownFacadeException;
 import io.github.graphmaquina.error.UnknownPeerMachineException;
 import io.github.graphmaquina.internal.CallFailureFlows;
-import io.github.graphmaquina.internal.EdgeTexts;
+import io.github.graphmaquina.internal.Capability;
 import io.github.graphmaquina.internal.FrozenFlow;
 import io.github.graphmaquina.internal.Interrupts;
+import io.github.graphmaquina.internal.ListArgument;
 import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.internal.StateMember;
+import io.github.graphmaquina.internal.Subject;
+import io.github.graphmaquina.internal.TypeArgument;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.UndeclaredThrowableException;
 import java.util.ArrayList;
@@ -103,6 +107,24 @@ public final class MachineRegistry implements AutoCloseable {
      */
     private static final int REFERENCE_SCAN_LIMIT = 8;
 
+    /** The bounds a builder sets, each under the name of its method: none may be below 1. */
+    @RequiredArgsConstructor
+    private enum Limit {
+        MAX_CASCADE_DEPTH("maxCascadeDepth"),
+        MAX_WATCH_CHAIN("maxWatchChain"),
+        MAX_AUTOMATIC_CHAIN("maxAutomaticChain");
+
+        private final String label;
+
+        /** Answers {@code value}, unless this bound refuses it. */
+        int require(int value) {
+            if (value < 1) {
+                throw new IllegalArgumentException(label + " must be greater than or equal to 1");
+            }
+            return value;
+        }
+    }
+
     private final Map<MachineKey<?, ?, ?>, DefaultStateMachine<?, ?, ?>> machines = new LinkedHashMap<>();
     /** The machines in the order they joined, for the scan of {@link #REFERENCE_SCAN_LIMIT}. */
     private final List<DefaultStateMachine<?, ?, ?>> assembled = new ArrayList<>();
@@ -174,8 +196,7 @@ public final class MachineRegistry implements AutoCloseable {
             Optional<ImplicitAsyncEdges.ImplicitEdge<?, ?, ?>> edge =
                     ImplicitAsyncEdges.firstAsyncImplicitEdge(builder.definition(), exitsByChild);
             if (edge.isPresent()) {
-                throw new IllegalStateException("the machine " + builder.key() + " can run the asynchronous edge "
-                        + edge.get().describe() + " implicitly" + Messages.MISSING_TIMEOUT_SUFFIX);
+                throw new IllegalStateException(builder.describeMissingTimeout(edge));
             }
         }
         boolean automatic = false;
@@ -225,7 +246,9 @@ public final class MachineRegistry implements AutoCloseable {
                 ReentrantTransitionException.Refusal.class, CallFailureFlows.class, FrozenFlow.class, Await.class,
                 CallLog.class, CallLog.Kind.class, ChainLevels.class, CommitSummary.class, FlowHandle.Hook.class,
                 Observers.class, Observers.Callback.class, PostCommitScope.class, Reentrancy.class,
-                Submachines.Hold.class, Submit.class, UnitOfWork.class, Watcher.NoOwner.class);
+                Submachines.Hold.class, Submit.class, UnitOfWork.class, Watcher.NoOwner.class, StateMember.class,
+                Subject.Work.class, Borrower.class, Steps.GuardEnd.class, LogField.class,
+                TypeArgument.class, ListArgument.class, Capability.class, Limit.class);
     }
 
     /**
@@ -275,13 +298,11 @@ public final class MachineRegistry implements AutoCloseable {
             SubmachineSpec<E, S, T, ?, ?, ?> spec = submachine.get();
             Optional<StateMachines.Builder<?, ?, ?>> child = Optional.ofNullable(builders.get(spec.childKey()));
             if (child.isEmpty()) {
-                throw new IllegalStateException("the sub-machine of "
-                        + EdgeTexts.describeState(definition.key(), state) + " is "
-                        + spec.childKey() + Messages.UNREGISTERED_SUFFIX);
+                throw new IllegalStateException(Subject.of(StateMember.SUBMACHINE, definition.key(), state) + " is "
+                        + Messages.describeUnregistered(spec.childKey()));
             }
             if (child.get().definition() != spec.child()) {
-                throw new IllegalStateException("the sub-machine of "
-                        + EdgeTexts.describeState(definition.key(), state)
+                throw new IllegalStateException(Subject.of(StateMember.SUBMACHINE, definition.key(), state)
                         + " was built from another definition of " + spec.childKey() + " than the registered machine");
             }
             bindings.computeIfAbsent(spec.childKey(), (MachineKey<?, ?, ?> key) -> new ArrayList<>())
@@ -402,7 +423,7 @@ public final class MachineRegistry implements AutoCloseable {
                         targets.putIfAbsent(watched.owner(), watcher);
                     }
                     if (log.trace()) {
-                        log.trace("watch watcher=" + watcher.machine().key() + " moved=" + CallLog.show(moved) + " "
+                        log.trace("watch" + LogField.showWatch(watcher.machine().key(), moved) + " "
                                 + traced(lookup));
                     }
                 } catch (RuntimeException e) {
@@ -446,8 +467,8 @@ public final class MachineRegistry implements AutoCloseable {
     private static void traceLookupThrew(CallLog log, Watcher<?, ?, ?, ?, ?, ?> watcher, EntityRef moved,
                                          Throwable error) {
         if (log.trace()) {
-            log.trace("watch-lookup-threw watcher=" + watcher.machine().key() + " moved=" + CallLog.show(moved)
-                    + LogLabels.ERROR_PREFIX + CallLog.show(error));
+            log.trace("watch-lookup-threw" + LogField.showWatch(watcher.machine().key(), moved)
+                    + LogField.showError(error));
         }
     }
 
@@ -472,11 +493,11 @@ public final class MachineRegistry implements AutoCloseable {
             Objects.requireNonNull(builder, "builder");
             for (StateMachines.Builder<?, ?, ?> existing : builders) {
                 if (existing.key().equals(builder.key())) {
-                    throw new IllegalStateException("the machine " + builder.key() + " is already in the registry");
+                    throw new IllegalStateException(Subject.of(builder.key()) + " is already in the registry");
                 }
                 if (existing.key().entity().equals(builder.key().entity())
                         && existing.key().states().equals(builder.key().states())) {
-                    throw new IllegalStateException("the machine " + builder.key() + " writes the same state as "
+                    throw new IllegalStateException(Subject.of(builder.key()) + " writes the same state as "
                             + existing.key() + " with a different transition catalogue: "
                             + existing.key().transitions().getSimpleName() + " and "
                             + builder.key().transitions().getSimpleName());
@@ -494,10 +515,7 @@ public final class MachineRegistry implements AutoCloseable {
          */
         public Builder maxCascadeDepth(int depth) {
             requireUnused();
-            if (depth < 1) {
-                throw new IllegalArgumentException("maxCascadeDepth must be greater than or equal to 1");
-            }
-            this.maxCascadeDepth = depth;
+            this.maxCascadeDepth = Limit.MAX_CASCADE_DEPTH.require(depth);
             return this;
         }
 
@@ -509,10 +527,7 @@ public final class MachineRegistry implements AutoCloseable {
          */
         public Builder maxWatchChain(int chain) {
             requireUnused();
-            if (chain < 1) {
-                throw new IllegalArgumentException("maxWatchChain must be greater than or equal to 1");
-            }
-            this.maxWatchChain = chain;
+            this.maxWatchChain = Limit.MAX_WATCH_CHAIN.require(chain);
             return this;
         }
 
@@ -529,10 +544,7 @@ public final class MachineRegistry implements AutoCloseable {
          */
         public Builder maxAutomaticChain(int chain) {
             requireUnused();
-            if (chain < 1) {
-                throw new IllegalArgumentException("maxAutomaticChain must be greater than or equal to 1");
-            }
-            this.maxAutomaticChain = chain;
+            this.maxAutomaticChain = Limit.MAX_AUTOMATIC_CHAIN.require(chain);
             return this;
         }
 
@@ -557,7 +569,7 @@ public final class MachineRegistry implements AutoCloseable {
             for (StateMachines.Builder<?, ?, ?> builder : builders) {
                 if (!builder.hasIdentity()) {
                     throw new IllegalStateException(
-                            "the machine " + builder.key() + " must declare identity(...) within a registry");
+                            Subject.of(builder.key()) + " must declare identity(...) within a registry");
                 }
             }
             Observers registered = observers.isEmpty() ? Observers.NONE : new Observers(observers);

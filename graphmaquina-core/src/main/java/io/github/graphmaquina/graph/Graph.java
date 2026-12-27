@@ -91,11 +91,7 @@ public final class Graph<N> {
      * @throws IllegalArgumentException if the node is not in this graph
      */
     int declarationIndex(N node) {
-        Declaration<N> declaration = declarationIndex.get(node);
-        if (declaration == null) {
-            throw new IllegalArgumentException(Messages.describeUnknownNode(node));
-        }
-        return declaration.position();
+        return declarationOf(node).position();
     }
 
     /** Declaration-order position of a node and the instance the graph stores for it. */
@@ -103,17 +99,19 @@ public final class Graph<N> {
 
     /** The original declared representative, even when the lookup uses an equal but distinct node. */
     N declaredNode(N node) {
+        return declarationOf(node).node();
+    }
+
+    private Declaration<N> declarationOf(N node) {
         Declaration<N> declaration = declarationIndex.get(node);
         if (declaration == null) {
             throw new IllegalArgumentException(Messages.describeUnknownNode(node));
         }
-        return declaration.node();
+        return declaration;
     }
 
     public Set<N> reachableFrom(@NonNull N origin) {
-        if (!nodes.contains(origin)) {
-            throw new IllegalArgumentException(Messages.describeUnknownNode(origin));
-        }
+        requireNode(origin);
         Set<N> visited = new LinkedHashSet<>();
         Deque<N> queue = new ArrayDeque<>();
         queue.addLast(origin);
@@ -129,12 +127,8 @@ public final class Graph<N> {
     }
 
     public Optional<List<N>> shortestPath(@NonNull N from, @NonNull N to) {
-        if (!nodes.contains(from)) {
-            throw new IllegalArgumentException(Messages.describeUnknownNode(from));
-        }
-        if (!nodes.contains(to)) {
-            throw new IllegalArgumentException(Messages.describeUnknownNode(to));
-        }
+        requireNode(from);
+        requireNode(to);
         if (from.equals(to)) {
             return Optional.of(List.of(from));
         }

@@ -1,11 +1,13 @@
 package io.github.graphmaquina.internal;
 
+import io.github.graphmaquina.api.MachineKey;
 import lombok.NonNull;
 
 /**
  * The texts that several classes of the library write in the messages of their exceptions, each declared once, so that
- * one refusal reads the same wherever it is made. Each constant is a constant expression, so a class that uses one does
- * not load this one. Not part of the API.
+ * one refusal reads the same wherever it is made. A text that names something is a method that takes it, called only
+ * once there is something to refuse. A constant is a sentence that names nothing, or one that another module ends its
+ * own with; each is a constant expression, so a class that uses one does not load this one. Not part of the API.
  */
 public final class Messages {
 
@@ -14,9 +16,6 @@ public final class Messages {
 
     /** Refuses a blank reason. */
     public static final String BLANK_REASON_MESSAGE = "reason must not be blank";
-
-    /** Ends the refusal of a null element, after the argument that holds it. */
-    public static final String NULL_ELEMENT_SUFFIX = " contains a null element";
 
     /** Ends the refusal of a primitive class token, after what the token is the type of. */
     public static final String PRIMITIVE_TYPE_SUFFIX = " must be a reference type; use its wrapper class";
@@ -27,37 +26,26 @@ public final class Messages {
     /** Refuses an edge that declares a timeout and no asynchronous action. */
     public static final String TIMEOUT_RULE = "timeout is only allowed on an asynchronous action";
 
-    /** Starts the message of a call or a check that ended on a failure of no callback, before that failure. */
-    public static final String ENGINE_STOPPED_PREFIX = "the engine could not go on: ";
-
-    /** Starts the message of an abort whose entity could not be read, before what reading it threw. */
-    public static final String UNREAD_ENTITY_PREFIX = "reading the entity threw ";
-
-    /** Comes, in a refusal of a thread, between what was used and what its own thread is running. */
-    public static final String WRONG_THREAD_TEXT = " can only be used from the thread running ";
-
-    /** Ends the refusal of a callback or an accessor that answered null, after what names it. */
-    public static final String NULL_RESULT_SUFFIX = " returned null";
-
-    /** Ends the refusal of an asynchronous callback that answered no stage at all, after what names it. */
-    public static final String NULL_STAGE_SUFFIX = " returned a null stage";
-
-    /** Ends the refusal of a machine that needs a timeout for its asynchronous edges, after why it needs one. */
-    public static final String MISSING_TIMEOUT_SUFFIX = " and does not declare asyncTimeout(...)";
-
-    /** Refuses a request for a machine that the registry lacks, before what names the request. */
-    public static final String NO_MACHINE_PREFIX = "no machine is registered for ";
-
-    /** Ends the refusal of a registry that lacks a machine, after what names that machine. */
-    public static final String UNREGISTERED_SUFFIX = ", which is not in the registry";
-
-    /** Ends the refusal of an input by a machine that takes none, after what names the machine. */
-    public static final String NO_INPUT_SUFFIX = " does not support operation input";
-
-    /** Stands for a state that was not read and for a destination that was never selected. */
-    public static final String UNKNOWN_TEXT = "?";
-
     private Messages() { }
+
+    /** Refuses a request for a machine by {@code key}, which the registry lacks. */
+    public static String describeNoMachine(@NonNull MachineKey<?, ?, ?> key) {
+        return describeNoMachine(key.toString());
+    }
+
+    /** Refuses a request for a machine by {@code facade}, which no machine of the registry declares. */
+    public static String describeNoMachine(@NonNull Class<?> facade) {
+        return describeNoMachine("the facade " + facade.getName());
+    }
+
+    private static String describeNoMachine(String requestText) {
+        return "no machine is registered for " + requestText;
+    }
+
+    /** Names {@code key} and says that the registry lacks it, to end the refusal of a graph that points to it. */
+    public static String describeUnregistered(@NonNull MachineKey<?, ?, ?> key) {
+        return key + ", which is not in the registry";
+    }
 
     /** Refuses a node that a graph does not hold, null among them. */
     public static String describeUnknownNode(Object node) {
@@ -66,7 +54,12 @@ public final class Messages {
 
     /** Refuses the null that the {@code ownerOf} of the watch of the state {@code stateText} names returned. */
     public static String describeNullOwner(@NonNull String stateText) {
-        return "the ownerOf of " + stateText + NULL_RESULT_SUFFIX;
+        return Subject.of(StateMember.OWNER_OF, stateText).describeNull();
+    }
+
+    /** Says that a call or a check ended on {@code error}, a failure of no callback. */
+    public static String describeStopped(@NonNull Throwable error) {
+        return "the engine could not go on: " + Texts.show(error);
     }
 
     /** Refuses {@code state}, which is no constant of {@code states}, by its {@code name()}. */

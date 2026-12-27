@@ -130,7 +130,7 @@ public interface TransitionBuilder<E, S extends Enum<S>, T extends Enum<T>> {
      */
     default TransitionBuilder<E, S, T> recover(Class<? extends FailureKind> kind, T transition,
                                                Class<? extends Throwable> failsOn) {
-        return recover(kind, transition, List.of(Objects.requireNonNull(failsOn, "failsOn")));
+        return recover(kind, transition, single(failsOn));
     }
 
     /**
@@ -197,7 +197,7 @@ public interface TransitionBuilder<E, S extends Enum<S>, T extends Enum<T>> {
      */
     default TransitionBuilder<E, S, T> recoverAndContinue(Class<? extends FailureKind> kind, T transition,
                                                           Class<? extends Throwable> failsOn) {
-        return recoverAndContinue(kind, transition, List.of(Objects.requireNonNull(failsOn, "failsOn")));
+        return recoverAndContinue(kind, transition, single(failsOn));
     }
 
     /**
@@ -224,4 +224,8 @@ public interface TransitionBuilder<E, S extends Enum<S>, T extends Enum<T>> {
 
     /** Closes the edge and returns to the graph. */
     GraphBuilder<E, S, T> endTransition();
+
+    private static List<Class<? extends Throwable>> single(Class<? extends Throwable> failsOn) {
+        return List.of(Objects.requireNonNull(failsOn, "failsOn"));
+    }
 }

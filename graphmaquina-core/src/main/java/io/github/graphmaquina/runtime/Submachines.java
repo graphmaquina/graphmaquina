@@ -9,8 +9,10 @@ import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.internal.DiagnosticMessages;
 import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.Interrupts;
-import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.internal.StateMember;
+import io.github.graphmaquina.internal.Subject;
 import io.github.graphmaquina.internal.Texts;
+import io.github.graphmaquina.name.StateName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -193,13 +195,14 @@ final class Submachines {
         if (exit.isEmpty()) {
             throw tx.poisonIfNested(depth, Transaction.keepingOriginal(tx.unpoisonedAbort(machine, ref, from,
                     Optional.of(last), Optional.of(reached), Optional.empty(),
-                    DiagnosticMessages.describeMissingExit(terminal.name(), spec.childKey().toString()) + " in "
+                    DiagnosticMessages.describeMissingExit(StateName.of(terminal),
+                            EdgeTexts.nameOf(spec.childKey())) + " in "
                             + spec.state().name(), Optional.empty()),
                     original));
         }
         if (tx.log().trace()) {
             tx.log().trace(depth, "submachine-exit " + CallLog.show(child) + " terminal=" + terminal.name()
-                    + LogLabels.PARENT_PREFIX + CallLog.show(parentRef) + " exit=" + exit.get().name());
+                    + LogField.showParent(parentRef) + " exit=" + exit.get().name());
         }
         if (depth + 1 > tx.uow().maxDepth()) {
             throw tx.poisonIfNested(depth, Transaction.keepingOriginal(new CascadeDepthExceededException(tx.call(),
@@ -287,11 +290,11 @@ final class Submachines {
             Interrupts.keep(e);
             Throwable cause = Unwrap.unwrap(e);
             throw bindingAbort(tx, machine, ref, from, id, depth,
-                    "the parentOf of " + bindingName(binding) + " threw " + Texts.show(cause), Optional.of(cause));
+                    lookup(StateMember.PARENT_OF, binding).describeThrown(cause), Optional.of(cause));
         }
         if (parent == null) {
             throw bindingAbort(tx, machine, ref, from, id, depth,
-                    "the parentOf of " + bindingName(binding) + Messages.NULL_RESULT_SUFFIX, Optional.empty());
+                    lookup(StateMember.PARENT_OF, binding).describeNull(), Optional.empty());
         }
         if (parent.isEmpty()) {
             return Optional.empty();
@@ -329,11 +332,11 @@ final class Submachines {
             Interrupts.keep(e);
             Throwable cause = Unwrap.unwrap(e);
             throw bindingAbort(tx, machine, ref, from, id, depth,
-                    "the childOf of " + bindingName(binding) + " threw " + Texts.show(cause), Optional.of(cause));
+                    lookup(StateMember.CHILD_OF, binding).describeThrown(cause), Optional.of(cause));
         }
         if (child == null) {
             throw bindingAbort(tx, machine, ref, from, id, depth,
-                    "the childOf of " + bindingName(binding) + Messages.NULL_RESULT_SUFFIX, Optional.empty());
+                    lookup(StateMember.CHILD_OF, binding).describeNull(), Optional.empty());
         }
         if (child.isEmpty()) {
             return Optional.empty();
@@ -441,6 +444,11 @@ final class Submachines {
         return EdgeTexts.describeState(binding.parentKey(), binding.spec().state());
     }
 
+    /** How those aborts name the {@code lookup} of {@code binding}, its parentOf or its childOf; only to throw. */
+    private static Subject lookup(StateMember lookup, SubmachineBinding<?, ?, ?, ?, ?, ?> binding) {
+        return Subject.of(lookup, binding.parentKey(), binding.spec().state());
+    }
+
     /**
      * Starts the child that {@code spec} binds to the node {@code parent} entered: registers it with its machine's
      * identity, reads where it stands, its pending state first, logs the start at the depth of the entering step, in
@@ -464,15 +472,15 @@ final class Submachines {
             throw fatal;
         } catch (Throwable e) {
             Interrupts.keep(e);
-            throw entryAbort(tx, machine, ref, edge, depth, "reading the sub-machine of "
-                    + bindingName(parentMachine, spec) + " threw " + Texts.show(e), Optional.of(e));
+            throw entryAbort(tx, machine, ref, edge, depth, "reading "
+                    + Subject.of(StateMember.SUBMACHINE, parentMachine.key(), spec.state()).describeThrown(e),
+                    Optional.of(e));
         }
         Q initial = childMachine.definition().initial();
         tx.uow().appendStart(new LogEntry.Start(childRef, previous, initial, parentRef, spec.state(), depth));
         if (tx.log().trace()) {
             tx.log().trace(depth, "submachine-start " + CallLog.show(childRef) + " " + previous.name() + " -> "
-                    + initial.name() + LogLabels.PARENT_PREFIX + CallLog.show(parentRef)
-                    + LogLabels.NODE_PREFIX + spec.state().name());
+                    + initial.name() + LogField.showParent(parentRef) + LogField.showNode(spec.state()));
         }
         if (childMachine.bindsSubmachines()) {
             Optional<SubmachineSpec<P, Q, U, ?, ?, ?>> grandchild = childMachine.definition().submachine(initial);
@@ -499,12 +507,12 @@ final class Submachines {
             Interrupts.keep(e);
             Throwable cause = Unwrap.unwrap(e);
             throw entryAbort(tx, machine, ref, edge, depth,
-                    "the childOf of " + bindingName(parentMachine, spec) + " threw " + Texts.show(cause),
+                    Subject.of(StateMember.CHILD_OF, parentMachine.key(), spec.state()).describeThrown(cause),
                     Optional.of(cause));
         }
         if (child == null) {
             throw entryAbort(tx, machine, ref, edge, depth,
-                    "the childOf of " + bindingName(parentMachine, spec) + Messages.NULL_RESULT_SUFFIX,
+                    Subject.of(StateMember.CHILD_OF, parentMachine.key(), spec.state()).describeNull(),
                     Optional.empty());
         }
         if (child.isEmpty()) {
@@ -513,12 +521,6 @@ final class Submachines {
                     Optional.empty());
         }
         return child.get();
-    }
-
-    /** How an abort names the binding of {@code spec}: the parent's key, a dot and the bound state; only to throw. */
-    private static String bindingName(DefaultStateMachine<?, ?, ?> parentMachine,
-                                      SubmachineSpec<?, ?, ?, ?, ?, ?> spec) {
-        return EdgeTexts.describeState(parentMachine.key(), spec.state());
     }
 
     /** An abort of the step that entered a bound node along {@code edge}, before its action ran. */

@@ -6,8 +6,10 @@ import io.github.graphmaquina.api.WatchCondition;
 import io.github.graphmaquina.api.WatchRule;
 import io.github.graphmaquina.api.WatchSpec;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import io.github.graphmaquina.internal.DiagnosticMessages;
+import io.github.graphmaquina.internal.StateMember;
+import io.github.graphmaquina.internal.Subject;
 import io.github.graphmaquina.name.ConditionName;
+import io.github.graphmaquina.name.StateName;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -50,7 +52,7 @@ final class WatchDraft<E, S extends Enum<S>, T extends Enum<T>, P, Q extends Enu
         requireUnbuilt();
         if (label.isBlank()) {
             graph.problems().add(DiagnosticCode.SG107, state.ordinal(), -1,
-                    "a condition of the watch of " + state.name() + DiagnosticMessages.BLANK_NAME_SUFFIX);
+                    Names.Callback.CONDITION.describeBlankName(subject()));
             return pend(new NamedCondition<>(UNNAMED, condition));
         }
         return pend(new NamedCondition<>(new ConditionName(label), condition));
@@ -69,7 +71,7 @@ final class WatchDraft<E, S extends Enum<S>, T extends Enum<T>, P, Q extends Enu
         graph.requireTransition(transition);
         if (pending.isEmpty()) {
             graph.problems().add(DiagnosticCode.SG404, state.ordinal(), transition.ordinal(),
-                    "the watch of " + state.name() + " declares execute(" + transition.name() + ") without when(...)");
+                    subject() + " declares execute(" + transition.name() + ") without when(...)");
             return this;
         }
         rules.add(new WatchRule<>(pending.get(), transition));
@@ -85,13 +87,18 @@ final class WatchDraft<E, S extends Enum<S>, T extends Enum<T>, P, Q extends Enu
     /** Once the graph is built nothing reads this watch any more, so a late call would be lost. */
     private void requireUnbuilt() {
         if (graph.built()) {
-            graph.requireUnbuilt("the watch of " + state.name());
+            graph.requireUnbuilt(subject());
         }
+    }
+
+    /** This watch, as a refusal names it. */
+    private Subject subject() {
+        return Subject.of(StateMember.WATCH, StateName.of(state));
     }
 
     private void reportPending(Problems problems) {
         if (pending.isPresent()) {
-            problems.add(DiagnosticCode.SG404, state.ordinal(), -1, "the watch of " + state.name() + " declares when("
+            problems.add(DiagnosticCode.SG404, state.ordinal(), -1, subject() + " declares when("
                     + pending.get().name() + ") without execute(...)");
         }
     }
@@ -100,7 +107,7 @@ final class WatchDraft<E, S extends Enum<S>, T extends Enum<T>, P, Q extends Enu
         reportPending(problems);
         if (rules.isEmpty()) {
             problems.add(DiagnosticCode.SG404, state.ordinal(), -1,
-                    "the watch of " + state.name() + " declares no when(...).execute(...) rule");
+                    subject() + " declares no when(...).execute(...) rule");
             return Optional.empty();
         }
         return Optional.of(new WatchSpec<>(state, peer, peersOf, ownerOf, rules));

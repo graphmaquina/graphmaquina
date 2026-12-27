@@ -7,9 +7,9 @@ import io.github.graphmaquina.api.ActionStatus;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.internal.Interrupts;
-import io.github.graphmaquina.internal.Messages;
-import io.github.graphmaquina.internal.Texts;
+import io.github.graphmaquina.internal.Subject;
 import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.CallbackName;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
@@ -93,7 +93,7 @@ final class Actions {
         }
         throw tx.abort(machine, ref, transition.from(), Optional.of(transition.transition()),
                 Optional.of(transition.to()), Optional.of(action.name()), depth,
-                "the action " + action.name() + " threw " + Texts.show(cause), Optional.of(cause));
+                Subject.of(action.name()).describeThrown(cause), Optional.of(cause));
     }
 
     /**
@@ -110,8 +110,8 @@ final class Actions {
         if (!log.trace()) {
             return invokeAction(tx, machine, ref, transition, action, ctx);
         }
-        String name = "action " + action.name();
-        log.trace(ctx.depth(), name + " start mode=" + (action instanceof ActionRef.Async ? "async" : "sync"));
+        String line = traced(action);
+        log.trace(ctx.depth(), line + " start mode=" + (action instanceof ActionRef.Async ? "async" : "sync"));
         long started = System.nanoTime();
         ActionOutcome outcome;
         try {
@@ -119,18 +119,21 @@ final class Actions {
         } catch (RuntimeException thrown) {
             Throwable cause = thrown instanceof ActionFailure || thrown instanceof EngineAbort
                     ? thrown.getCause() : thrown;
-            log.trace(ctx.depth(), name + " THREW" + LogLabels.ERROR_PREFIX + cause.getClass().getName()
-                    + LogLabels.ELAPSED_PREFIX + CallLog.showMicros(System.nanoTime() - started));
+            log.trace(ctx.depth(), line + " " + ActionStatus.THREW + LogField.showErrorClass(cause)
+                    + LogField.showElapsed(started));
             throw thrown;
         }
         String end = outcome instanceof ActionOutcome.Failed failed
-                ? " FAILED" + (failed.failureKind().isPresent() ? LogLabels.FAILURE_KIND_PREFIX
-                        + failed.failureKind().get().getSimpleName() : "")
-                        + LogLabels.REASON_PREFIX + failed.reason() + "\""
-                : " OK";
-        log.trace(ctx.depth(), name + end + LogLabels.ELAPSED_PREFIX
-                + CallLog.showMicros(System.nanoTime() - started));
+                ? ActionStatus.FAILED + LogField.showFailureKind(failed.failureKind())
+                        + LogField.showReason(failed.reason())
+                : ActionStatus.OK.name();
+        log.trace(ctx.depth(), line + " " + end + LogField.showElapsed(started));
         return outcome;
+    }
+
+    /** What the TRACE lines of {@code action} start with: {@code action <name>}. */
+    private static String traced(ActionRef<?, ?, ?> action) {
+        return "action " + action.name();
     }
 
     /**
@@ -164,9 +167,7 @@ final class Actions {
             case ActionRef.Async<E, S, T> async -> asyncOutcome(tx, machine, ref, transition, async, ctx);
         };
         if (outcome == null) {
-            throw new EngineAbort(tx.unpoisonedAbort(machine, ref, ctx.from(), Optional.of(ctx.transition()),
-                    Optional.of(ctx.to()), Optional.of(action.name()),
-                    "the action " + action.name() + Messages.NULL_RESULT_SUFFIX, Optional.empty()));
+            throw nullAnswer(tx, machine, ref, action, ctx, Subject.of(action.name()).describeNull());
         }
         return outcome;
     }
@@ -191,47 +192,56 @@ final class Actions {
             throw new ActionFailure(e);
         }
         if (stage == null) {
-            throw new EngineAbort(tx.unpoisonedAbort(machine, ref, ctx.from(), Optional.of(ctx.transition()),
-                    Optional.of(ctx.to()), Optional.of(action.name()),
-                    "the action " + action.name() + Messages.NULL_STAGE_SUFFIX, Optional.empty()));
+            throw nullAnswer(tx, machine, ref, action, ctx, Subject.of(action.name()).describeNullStage());
         }
         long deadline = edgeDeadline(tx, edgeBudget);
         if (tx.log().trace()) {
-            tx.log().trace(ctx.depth(), "action " + action.name() + " awaiting budget=" + (deadline == Long.MAX_VALUE
+            tx.log().trace(ctx.depth(), traced(action) + " awaiting budget=" + (deadline == Long.MAX_VALUE
                     ? "none" : CallLog.showMicros(Math.max(0L, deadline - System.nanoTime()))));
         }
         Optional<ActionOutcome> result = await(tx, machine, ref, ctx.from(), Optional.of(ctx.transition()),
-                Optional.of(ctx.to()), Optional.of(action.name()), "the action " + action.name(), stage, deadline);
+                Optional.of(ctx.to()), action.name(), stage, deadline);
         if (result.isEmpty()) {
-            throw new EngineAbort(tx.unpoisonedAbort(machine, ref, ctx.from(), Optional.of(ctx.transition()),
-                    Optional.of(ctx.to()), Optional.of(action.name()),
-                    "the action " + action.name() + Messages.NULL_RESULT_SUFFIX, Optional.empty()));
+            throw nullAnswer(tx, machine, ref, action, ctx, Subject.of(action.name()).describeNull());
         }
         return result.orElseThrow();
     }
 
+    /** The engine's abort of the step whose {@code action} answered null, in place of an outcome or of a stage. */
+    private static EngineAbort nullAnswer(Transaction tx, DefaultStateMachine<?, ?, ?> machine, EntityRef ref,
+                                          ActionRef<?, ?, ?> action, DefaultTransitionContext<?, ?, ?> ctx,
+                                          String message) {
+        return new EngineAbort(tx.unpoisonedAbort(machine, ref, ctx.from(), Optional.of(ctx.transition()),
+                Optional.of(ctx.to()), Optional.of(action.name()), message, Optional.empty()));
+    }
+
     /**
-     * Waits under the deadline. Timeout, interruption and the refusal of the thread's ForkJoinPool to let it block
-     * are aborts, each caused by what ended the wait, which leave as an EngineAbort that has not poisoned the call: a
-     * nested action's step poisons the call with it once it logged the action's end, a nested guard's evaluation as
-     * soon as it catches it. The user's stage is left running.
+     * Waits under the deadline for the stage that {@code awaited}, an action or a guard, returned. Timeout,
+     * interruption and the refusal of the thread's ForkJoinPool to let it block are aborts, each caused by what ended
+     * the wait, which leave as an EngineAbort that has not poisoned the call: a nested action's step poisons the call
+     * with it once it logged the action's end, a nested guard's evaluation as soon as it catches it. The user's stage
+     * is left running.
      */
     static <R> Optional<R> await(Transaction tx, DefaultStateMachine<?, ?, ?> machine, EntityRef ref, Enum<?> from,
-                                 Optional<Enum<?>> id, Optional<Enum<?>> to, Optional<ActionName> action,
-                                 String description, CompletionStage<R> stage, long deadlineNanos) {
+                                 Optional<Enum<?>> id, Optional<Enum<?>> to, CallbackName awaited,
+                                 CompletionStage<R> stage, long deadlineNanos) {
         try {
             return Await.completedOrAwait(stage, deadlineNanos);
-        } catch (Await.Timeout timeout) {
+        } catch (Await.Timeout | Await.Interrupted | Await.Rejected ended) {
+            Optional<ActionName> action = awaited instanceof ActionName name ? Optional.of(name) : Optional.empty();
             throw new EngineAbort(tx.unpoisonedAbort(machine, ref, from, id, to, action,
-                    "waiting for " + description + " timed out", Optional.of(timeout.getCause())));
-        } catch (Await.Interrupted interrupted) {
-            throw new EngineAbort(tx.unpoisonedAbort(machine, ref, from, id, to, action,
-                    "interrupted while waiting for " + description, Optional.of(interrupted.getCause())));
-        } catch (Await.Rejected rejected) {
-            throw new EngineAbort(tx.unpoisonedAbort(machine, ref, from, id, to, action,
-                    "waiting for " + description + " was refused by the thread's ForkJoinPool",
-                    Optional.of(rejected.getCause())));
+                    describeWait(awaited, ended), Optional.of(ended.getCause())));
         }
+    }
+
+    /** How the message of an abort says that the wait for {@code awaited} ended in {@code ended}. */
+    private static String describeWait(CallbackName awaited, RuntimeException ended) {
+        String waiting = "waiting for " + Subject.of(awaited);
+        if (ended instanceof Await.Timeout) {
+            return waiting + " timed out";
+        }
+        return ended instanceof Await.Interrupted ? "interrupted while " + waiting
+                : waiting + " was refused by the thread's ForkJoinPool";
     }
 
     /**

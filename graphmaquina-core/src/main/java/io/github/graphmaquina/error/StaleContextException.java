@@ -1,6 +1,7 @@
 package io.github.graphmaquina.error;
 
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.internal.Subject;
 import java.util.Objects;
 import lombok.Getter;
 import lombok.NonNull;
@@ -21,7 +22,7 @@ public final class StaleContextException extends StateMachineException {
     private final Object entity;
 
     public StaleContextException(MachineKey<?, ?, ?> key, @NonNull Object entity) {
-        super("the context of " + Objects.requireNonNull(key, "key") + " is no longer valid: the transaction ended");
+        super(Subject.contextOf(Objects.requireNonNull(key, "key")) + " is no longer valid: the transaction ended");
         this.key = key;
         this.entity = entity;
     }
