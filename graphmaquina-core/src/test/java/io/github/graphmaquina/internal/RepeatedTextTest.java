@@ -222,9 +222,8 @@ class RepeatedTextTest {
     /** The texts of every source below {@code sources}, by its file there. */
     private static Map<Path, TextReader> parse(Path sources) throws IOException {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-        try (Stream<Path> files = Files.walk(sources);
-             StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, UTF_8)) {
-            List<Path> java = files.filter((Path file) -> file.toString().endsWith(".java")).toList();
+        try (StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, UTF_8)) {
+            List<Path> java = Repository.javaSources(sources);
             return read(compiler, manager.getJavaFileObjectsFromPaths(java)).entrySet().stream()
                     .collect(Collectors.toMap((Map.Entry<URI, TextReader> file) ->
                             sources.relativize(Path.of(file.getKey())), Map.Entry::getValue,

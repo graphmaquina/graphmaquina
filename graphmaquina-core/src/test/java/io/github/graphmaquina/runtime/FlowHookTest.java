@@ -333,13 +333,12 @@ class FlowHookTest {
                         .afterCommitWith(PERSIST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                                     FlowContext flow = commit.flow();
-                                    refused.add("get: " + describe(thrownBy(() -> flow.get(null))));
                                     refused.addAll(FlowOperation.refusedNulls(flow));
                                     refused.add("put type: " + describe(thrownBy(() -> flow.put(loose, 5))));
                                     refused.add("entity null: " + describe(thrownBy(() -> flow.entity(null))));
                                     refused.add("entity int: " + describe(thrownBy(() -> flow.entity(int.class))));
                                     refused.add("entity Item: " + describe(thrownBy(() -> flow.entity(Item.class))));
-                                    refused.add("keys: " + flow.keys());
+                                    refused.add(FlowOperation.keysOf(flow));
                                 }));
         try (MachineRegistry registry = registry(graph)) {
             assertInstanceOf(Outcome.Applied.class, registry.of(DOCS).execute(doc, SUBMIT));

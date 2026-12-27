@@ -101,14 +101,11 @@ class GraphPartsTest {
 
     /** {@code sources} with {@code count} more edges on the facade {@code Docs}, each of an identifier of its own. */
     private static Map<TypeName, String> filled(Map<TypeName, String> sources, int count) {
-        StringBuilder identifiers = new StringBuilder();
-        StringBuilder edges = new StringBuilder();
-        for (int index = 0; index < count; index++) {
-            identifiers.append(", T").append(index);
-            edges.append("@DocsGraph.Transition(id = T").append(index).append(", from = DRAFT, to = PUBLISHED)\n");
-        }
-        sources.put(FxTypes.DOC_TRANSITION, sources.get(FxTypes.DOC_TRANSITION).replace(" }", identifiers + " }"));
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.DECLARATION, edges
+        NumberedEdges more =
+                NumberedEdges.of(count, FxTypes.DOCS.simpleName(), DocStates.DRAFT, DocStates.PUBLISHED);
+        sources.put(FxTypes.DOC_TRANSITION,
+                sources.get(FxTypes.DOC_TRANSITION).replace(" }", more.identifiers() + " }"));
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.DECLARATION, more.edges()
                 + FacadeTexts.DECLARATION));
         return sources;
     }

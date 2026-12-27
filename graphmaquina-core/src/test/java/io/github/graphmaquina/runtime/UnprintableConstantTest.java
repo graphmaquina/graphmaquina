@@ -69,7 +69,7 @@ class UnprintableConstantTest {
             if (unprintable.isPresent()) {
                 throw Sneaky.raise(unprintable.get());
             }
-            return "stage " + name().toLowerCase(Locale.ROOT);
+            return DisplayTexts.stage(this);
         }
     }
 

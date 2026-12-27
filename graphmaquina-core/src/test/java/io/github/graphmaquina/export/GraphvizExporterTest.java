@@ -57,6 +57,7 @@ import io.github.graphmaquina.fixtures.DocNames;
 import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.fixtures.DotEdges;
 import io.github.graphmaquina.fixtures.Item;
 import io.github.graphmaquina.fixtures.Keys;
 import io.github.graphmaquina.fixtures.Order;
@@ -230,8 +231,7 @@ class GraphvizExporterTest {
         GraphView view = new GraphView(GRAPH, A, Set.of(B), List.of(A, B), List.of(move(A, GO, B)),
                 List.of(new PolicyView(B, "no way back", Map.of(GO, "B is final"))), List.of());
         String rendered = GraphvizExporter.render(view);
-        assertEquals(1,
-                rendered.lines().filter((String line) -> line.contains("->") && !line.contains("initial ->")).count());
+        assertEquals(1, DotEdges.count(rendered));
         assertTrue(rendered.contains(
                 "n1 [label=\"B\"" + TERMINAL + ", tooltip=\"otherwise: no way back; GO: B is final\"];"),
                 rendered);

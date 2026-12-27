@@ -28,6 +28,7 @@ import io.github.graphmaquina.export.GraphView;
 import io.github.graphmaquina.export.GraphvizExporter;
 import io.github.graphmaquina.export.PolicyView;
 import io.github.graphmaquina.export.TransitionView;
+import io.github.graphmaquina.fixtures.DotEdges;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Id;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Names;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.State;
@@ -98,8 +99,7 @@ class GraphExportTest {
         assertEquals(Map.of(TransitionName.of(APPROVE), "approval requires review"), open.rejectionReasons());
         String dot = GraphvizExporter.render(view);
         assertTrue(dot.contains("tooltip=\"otherwise: submit first; APPROVE: approval requires review\""), dot);
-        assertEquals(graph.transitions().size(),
-                dot.lines().filter((String line) -> line.contains("->") && !line.contains("initial ->")).count(), dot);
+        assertEquals(graph.transitions().size(), DotEdges.count(dot), dot);
     }
 
     /** States of a desk whose two first states reject every identifier but CLOSE. */

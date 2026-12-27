@@ -202,16 +202,13 @@ class DiagnosticCodeTest {
      */
     private static List<Path> javaSources() throws IOException {
         List<Path> sources = new ArrayList<>();
-        Path declaration = Repository.root().resolve(ENUM_SOURCE);
         try (Stream<Path> modules = Files.list(Repository.root())) {
             for (Path tree : modules.flatMap((Path module) -> SOURCE_TREES.stream().map(module::resolve))
                     .filter(Files::isDirectory).sorted().toList()) {
-                try (Stream<Path> files = Files.walk(tree)) {
-                    files.filter((Path file) -> file.toString().endsWith(".java") && !file.equals(declaration))
-                            .sorted().forEach(sources::add);
-                }
+                sources.addAll(Repository.javaSources(tree));
             }
         }
+        sources.remove(Repository.root().resolve(ENUM_SOURCE));
         return sources;
     }
 

@@ -102,17 +102,13 @@ class StructureGenerationTest {
     @Test
     void aParentOfMoreThanAHundredDeclarationsHandsItsChildToEachPartOfItsStructure() throws Exception {
         Map<TypeName, String> sources = SubmachineGenerationTest.billing();
-        StringBuilder ids = new StringBuilder();
-        StringBuilder edges = new StringBuilder();
-        for (int t = 0; t < 100; t++) {
-            ids.append(", T").append(t);
-            edges.append("@BookingsGraph.Transition(id = T").append(t).append(", from = REQUESTED, to = CANCELLED)\n");
-        }
+        NumberedEdges more = NumberedEdges.of(100, FxTypes.BOOKINGS.simpleName(), new StateName("REQUESTED"),
+                new StateName("CANCELLED"));
         sources.put(FxTypes.BOOKING_TRANSITION, sources.get(FxTypes.BOOKING_TRANSITION)
-                .replace(CANCEL + " }", CANCEL + ids.toString() + " }"));
+                .replace(CANCEL + " }", CANCEL + more.identifiers() + " }"));
         String declaration = "public interface Bookings";
         sources.put(FxTypes.BOOKINGS, sources.get(FxTypes.BOOKINGS)
-                .replace(declaration, edges + declaration)
+                .replace(declaration, more.edges() + declaration)
                 .replace(FacadeTexts.BOOK_LINE, FacadeTexts.BOOK_LINE
                         + "    default String structurePart1() { return \"bookings\"; }\n"));
 

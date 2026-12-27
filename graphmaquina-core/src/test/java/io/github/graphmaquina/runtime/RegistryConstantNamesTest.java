@@ -47,7 +47,7 @@ class RegistryConstantNamesTest {
 
         @Override
         public String toString() {
-            return "stage " + name().toLowerCase(Locale.ROOT);
+            return DisplayTexts.stage(this);
         }
     }
 

@@ -19,13 +19,13 @@ final class ImpostorNode {
 
     @Override
     public boolean equals(Object other) {
-        log.append("e(").append(tag).append(',').append(other).append(')');
+        LoggingNode.logEquals(log, tag, other);
         return text.equals(other) || other instanceof ImpostorNode impostor && impostor.text.equals(text);
     }
 
     @Override
     public int hashCode() {
-        log.append("h(").append(tag).append(')');
+        LoggingNode.logHashCode(log, tag);
         return text.hashCode();
     }
 

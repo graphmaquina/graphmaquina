@@ -206,9 +206,8 @@ class FlowBagTest {
                         })
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             FlowContext flow = ctx.flow();
-                            refused.add("get: " + describe(thrownBy(() -> flow.get(null))));
                             refused.addAll(FlowOperation.refusedNulls(flow));
-                            refused.add("keys: " + flow.keys());
+                            refused.add(FlowOperation.keysOf(flow));
                             return ActionOutcome.ok();
                         }));
         try (MachineRegistry registry = registry(graph)) {

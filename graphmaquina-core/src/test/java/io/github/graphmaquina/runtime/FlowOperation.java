@@ -24,11 +24,17 @@ enum FlowOperation {
     static final String STALE =
             "StaleContextException: the context of Doc/DocStatus is no longer valid: the transaction ended";
 
-    /** What each write of {@code flow} answers to a null key, and a put to a null value too. */
+    /** What a get and each write of {@code flow} answer to a null key, and a put to a null value too. */
     static List<String> refusedNulls(FlowContext flow) {
-        return List.of("put key: " + describe(thrownBy(() -> flow.put(null, BATCH_ID))),
+        return List.of("get: " + describe(thrownBy(() -> flow.get(null))),
+                "put key: " + describe(thrownBy(() -> flow.put(null, BATCH_ID))),
                 "put value: " + describe(thrownBy(() -> flow.put(BATCH, null))),
                 "remove: " + describe(thrownBy(() -> flow.remove(null))));
+    }
+
+    /** What {@code flow} holds, by its keys. */
+    static String keysOf(FlowContext flow) {
+        return "keys: " + flow.keys();
     }
 
     /** Every operation of {@code flow}: its five reads, and its two writes when it is writable. */
