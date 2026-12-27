@@ -1,5 +1,6 @@
 package io.github.graphmaquina.example;
 
+import static io.github.graphmaquina.example.ShopData.BATCH;
 import static io.github.graphmaquina.test.GraphAssertions.assertThat;
 import static io.github.graphmaquina.test.GraphAssertions.captureFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -162,7 +163,7 @@ class TestingApiTest {
         items.pack(packed);
         StateSnapshot before = track(order, packed, pending);
 
-        assertThat(captureFailure(() -> orders.cancel(order, new BatchId("B-7")))).isCascadeAbort().hasErrorCount(1);
+        assertThat(captureFailure(() -> orders.cancel(order, BATCH))).isCascadeAbort().hasErrorCount(1);
 
         before.assertUnchanged();
     }
@@ -175,7 +176,7 @@ class TestingApiTest {
         Item i2 = new Item(new ItemId("i2"), Optional.of(order));
         StateSnapshot before = track(order, i1, i2);
 
-        assertThat(orders.cancel(order, new BatchId("B-7"))).isApplied().movedTo(OrderStatus.CANCELLED);
+        assertThat(orders.cancel(order, BATCH)).isApplied().movedTo(OrderStatus.CANCELLED);
 
         assertEquals(List.of(
                         new StateChange(OrdersRuntime.KEY, order, Optional.of(OrderStatus.NEW),

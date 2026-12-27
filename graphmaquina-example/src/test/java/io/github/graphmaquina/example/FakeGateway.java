@@ -27,8 +27,8 @@ final class FakeGateway implements PaymentGateway {
         return this;
     }
 
-    FakeGateway decline(String code) {
-        responses.addLast(() -> CompletableFuture.supplyAsync(() -> Charge.declined(code)));
+    FakeGateway decline(DeclineCode reason) {
+        responses.addLast(() -> CompletableFuture.supplyAsync(() -> Charge.declined(reason.code())));
         return this;
     }
 

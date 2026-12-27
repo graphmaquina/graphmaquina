@@ -143,20 +143,20 @@ not the same question: a route may legitimately reach the state another edge als
 An aborted transition throws rather than returning an outcome, so the subject is the throwable.
 `captureFailure` runs the operation and hands back what it threw; it catches no `Error`, so an
 `AssertionError` raised inside the body still fails the test the way it should. The order below has a `PACKED`
-item, which has no `CANCEL` edge, and a `PENDING` one. From
+item, which has no `CANCEL` edge, and a `PENDING` one, and `BATCH` is the `BatchId` the shop's tests cancel with. From
 [OrderFlowTest](../graphmaquina-example/src/test/java/io/github/graphmaquina/example/OrderFlowTest.java):
 
 ```java
-Throwable failure = captureFailure(() -> orders.cancel(order, new BatchId("B-7")));
+Throwable failure = captureFailure(() -> orders.cancel(order, BATCH));
 
 assertThat(failure).isCascadeAbort()
         .hasErrorCount(1).hasPhase(CallPhase.ACTION).hasStatesWritten(StatesWritten.NONE)
         .journal().hasActionsExactly(new ActionName("cancel"), new ActionName("restock"))
         .hasStatusesExactly(ActionStatus.THREW, ActionStatus.OK);
 assertThat(failure).isCascadeAbort().flow()
-        .hasValue(ShopFlow.CANCELLATION, new BatchId("B-7"))
+        .hasValue(ShopFlow.CANCELLATION, BATCH)
         .hasNoValue(ShopFlow.restockOf(packed))
-        .hasValue(ShopFlow.restockOf(pending), new Restock(new BatchId("B-7"), order))
+        .hasValue(ShopFlow.restockOf(pending), new Restock(BATCH, order))
         .trail()
         .hasEntryTypesExactly(FlowEntry.Hop.class, FlowEntry.Hop.class, FlowEntry.Failed.class)
         .hasHopsExactly(OrderTransition.CANCEL, ItemTransition.CANCEL)
@@ -246,7 +246,7 @@ private StateSnapshot track(Order order, Item first, Item second) {
 ```java
 StateSnapshot before = track(order, packed, pending);
 
-assertThat(captureFailure(() -> orders.cancel(order, new BatchId("B-7")))).isCascadeAbort().hasErrorCount(1);
+assertThat(captureFailure(() -> orders.cancel(order, BATCH))).isCascadeAbort().hasErrorCount(1);
 
 before.assertUnchanged();
 ```

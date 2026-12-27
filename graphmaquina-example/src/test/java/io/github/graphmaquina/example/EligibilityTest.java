@@ -1,5 +1,6 @@
 package io.github.graphmaquina.example;
 
+import static io.github.graphmaquina.example.ShopData.BATCH;
 import static io.github.graphmaquina.test.GraphAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -44,7 +45,7 @@ class EligibilityTest {
     @Test
     void aDeclinedOrderMayRetryWhileItsBudgetLasts() {
         Order order = new Order(new OrderId("o1"));
-        gateway.decline("51");
+        gateway.decline(DeclineCode.INSUFFICIENT_FUNDS);
         orders.pay(order);
 
         assertThat(orders.canRetry(order)).isEligible()
@@ -55,7 +56,8 @@ class EligibilityTest {
     @Test
     void anExhaustedBudgetExplainsWhy() {
         Order order = new Order(new OrderId("o1"));
-        gateway.decline("51").decline("51").decline("05");
+        gateway.decline(DeclineCode.INSUFFICIENT_FUNDS).decline(DeclineCode.INSUFFICIENT_FUNDS)
+                .decline(DeclineCode.DO_NOT_HONOR);
         orders.pay(order);
         orders.retry(order);
         orders.pay(order);
@@ -73,9 +75,9 @@ class EligibilityTest {
         Order declined = orderIn(OrderStatus.PAYMENT_DECLINED);
         Order paid = orderIn(OrderStatus.PAID);
 
-        assertThat(orders.canCancel(fresh, new BatchId("c-1"))).isEligible().from(OrderStatus.NEW);
-        assertThat(orders.canCancel(declined, new BatchId("c-1"))).isEligible().from(OrderStatus.PAYMENT_DECLINED);
-        assertThat(orders.canCancel(paid, new BatchId("c-1"))).hasNoTransition()
+        assertThat(orders.canCancel(fresh, BATCH)).isEligible().from(OrderStatus.NEW);
+        assertThat(orders.canCancel(declined, BATCH)).isEligible().from(OrderStatus.PAYMENT_DECLINED);
+        assertThat(orders.canCancel(paid, BATCH)).hasNoTransition()
                 .hasReason("money was charged: requires a refund");
     }
 

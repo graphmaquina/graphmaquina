@@ -1,5 +1,6 @@
 package io.github.graphmaquina.example;
 
+import static io.github.graphmaquina.example.ShopData.BATCH;
 import static io.github.graphmaquina.test.TransitionFailureAssert.captureFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -70,7 +71,7 @@ class IdentifiersTest {
         new Item(new ItemId("i1"), Optional.of(order)).setStatus(ItemStatus.PACKED);
         try (ShopMachines shop = ShopMachinesRuntime.builder(Duration.ofSeconds(10),
                 new OrderActions(new FakeGateway(), new FakeCarrier()), new ItemActions()).build()) {
-            String message = captureFailure(() -> shop.orders().cancel(order, new BatchId("B-7"))).getMessage();
+            String message = captureFailure(() -> shop.orders().cancel(order, BATCH)).getMessage();
             assertTrue(message.contains("Order/OrderStatus#o1"), message);
         }
     }
