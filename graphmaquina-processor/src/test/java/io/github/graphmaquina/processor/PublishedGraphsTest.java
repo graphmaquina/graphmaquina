@@ -48,7 +48,7 @@ class PublishedGraphsTest {
     private static final TypeName SHOP_RUNTIME = new TypeName("cons.ShopRuntime");
     private static final TypeName BILL_ACTIONS = new TypeName("prod.BillActions");
 
-    private static final String PENDING = "META-INF/graphmaquina/pending-exports.json";
+    private static final String PENDING = PublishedJars.PENDING;
     private static final String PUBLISHED = PublishedJars.PUBLISHED;
 
     @TempDir
@@ -157,12 +157,12 @@ class PublishedGraphsTest {
 
     @Test
     void linksAgainstThePublishedIndexOfAProducerAndPublishesOnlyItsOwn() throws IOException {
-        Path jar = PublishedJars.publish(producer(), directory.resolve("producer.jar"), UnaryOperator.identity());
+        Path jar = PublishedJars.publish(producer(), producerJar(), UnaryOperator.identity());
         ManifestProcessors.Recording.reset();
 
         Compilation.Prepared prepared = Compilation.prepare(consumer(), List.of(jar));
-        Compilation.Result result = Compilation.compilePrepared(prepared, List.of("-processor",
-                StateGraphProcessor.class.getName() + ',' + ManifestProcessors.Recording.class.getName()));
+        Compilation.Result result = Compilation.compilePrepared(prepared,
+                SharedParts.running(StateGraphProcessor.class, ManifestProcessors.Recording.class));
 
         assertTrue(result.success(), result.describe());
         assertTrue(result.hasGenerated(ARCHIVES_RUNTIME), result::describe);
@@ -315,7 +315,7 @@ class PublishedGraphsTest {
      */
     @Test
     void reportsAProducerJarWithoutItsExportIndexWhereTheConsumerUsesIt() throws IOException {
-        Path jar = PublishedJars.publish(producer(), directory.resolve("producer.jar"), UnaryOperator.identity());
+        Path jar = PublishedJars.publish(producer(), producerJar(), UnaryOperator.identity());
         PublishedJars.stripIndex(jar);
 
         Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(consumer(), List.of(jar)));
@@ -368,7 +368,7 @@ class PublishedGraphsTest {
     @Test
     void reportsAProducerJarWhoseExportIndexIsStaleWhereTheConsumerUsesWhatItLeavesOut() throws IOException {
         String older = PublishedJars.publishedIndex(olderProducer());
-        Path jar = PublishedJars.publish(producer(), directory.resolve("producer.jar"), (String current) -> older);
+        Path jar = PublishedJars.publish(producer(), producerJar(), (String current) -> older);
 
         Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(consumer(), List.of(jar)));
 
@@ -417,6 +417,11 @@ class PublishedGraphsTest {
 
         assertEquals(DiagnosticCode.SG602, failure.code());
         assertTrue(failure.getMessage().contains("compilationId"), failure.getMessage());
+    }
+
+    /** Where a test packs the producer it publishes. */
+    private Path producerJar() {
+        return directory.resolve("producer.jar");
     }
 
     /** A machine, its entity, two exported actions and a set holding the machine, in a package of their own. */

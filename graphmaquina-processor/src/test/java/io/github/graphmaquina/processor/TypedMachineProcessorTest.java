@@ -70,10 +70,7 @@ class TypedMachineProcessorTest {
     void leavesAStateOfAnotherMachineToJavac() {
         Map<TypeName, String> sources = TypedFixtures.graph(
                 HEADER.replace("initial = DRAFT", "initial = PageStatus.OPEN"), OPERATIONS);
-        sources.put(FxTypes.PAGE_STATUS, """
-                package fx;
-                public enum PageStatus { OPEN, DONE }
-                """);
+        sources.put(FxTypes.PAGE_STATUS, Fixtures.PAGE_STATUS);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -232,7 +229,7 @@ class TypedMachineProcessorTest {
     @Test
     void reportsATerminalStateThatStillExits() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(
-                HEADER.replace("terminals = PUBLISHED", "terminals = {REVIEW, PUBLISHED}"), OPERATIONS));
+                HEADER.replace(SharedParts.ENDS_PUBLISHED, "terminals = {REVIEW, PUBLISHED}"), OPERATIONS));
 
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG202), result.describe());

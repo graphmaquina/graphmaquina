@@ -60,6 +60,9 @@ class UnnamedPackageClassTest {
     private static final TypeName MODEL = new TypeName("shop.Model");
     private static final TypeName BASE_ORDER = new TypeName("shop.BaseOrder");
 
+    /** The options of a compilation whose generated code names a class that another type's source file declares. */
+    private static final List<String> AUXILIARY_CLASSES_ALLOWED = List.of("-Xlint:-auxiliaryclass");
+
     /**
      * A member type {@code Charging} with no member, the homonym of {@code shop.Charging} that a class {@code shop} of
      * the unnamed package nests.
@@ -103,7 +106,7 @@ class UnnamedPackageClassTest {
         sources.put(new TypeName("billing.Payment"), "package billing;\npublic record Payment(long cents) { }\n");
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
                 .replace("import static fx.DocStatus.*;", "import billing.Payment;\nimport static fx.DocStatus.*;")
-                .replace("publish(Doc doc);", "publish(Doc doc, Payment payment);"));
+                .replace(SharedParts.PUBLISH_OPERATION, "publish(Doc doc, Payment payment)"));
 
         Compilation.Result empty = Compilation.compileTyped(beside(sources, UnnamedTypes.FX, ""));
         Compilation.Result members = Compilation.compileTyped(beside(sources, UnnamedTypes.FX, """
@@ -184,7 +187,7 @@ class UnnamedPackageClassTest {
     @Test
     void aClassNamedLikeTheFirstSegmentOfTheLibrarysPackagesTakesNoneOfItsTypes() {
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("action = DocActionsRefs.Publish.class)",
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(SharedParts.PUBLISH_ACTION,
                 "action = DocActionsRefs.Publish.class,\n        failsOn = java.io.UncheckedIOException.class)"));
 
         assertCompiled(Compilation.compileTyped(beside(sources, new TypeName("io"), "")), FxTypes.DOCS_RUNTIME);
@@ -527,7 +530,7 @@ class UnnamedPackageClassTest {
                             return io.github.graphmaquina.api.GuardResult.pass();
                         }
                     }
-                """)), List.of("-Xlint:-auxiliaryclass"));
+                """)), AUXILIARY_CLASSES_ALLOWED);
 
         assertAll(() -> assertCompiled(unmarked, UnnamedTypes.ORDERS_RUNTIME),
                 () -> assertCompiled(guard, UnnamedTypes.ORDERS_RUNTIME));
@@ -590,9 +593,9 @@ class UnnamedPackageClassTest {
 
         // Each homonym marks an action, which makes it a host whose references container names the auxiliary class.
         assertAll(() -> assertCompiled(Compilation.compilePrepared(Compilation.prepare(override),
-                        List.of("-Xlint:-auxiliaryclass")), UnnamedTypes.ORDERS_RUNTIME),
+                        AUXILIARY_CLASSES_ALLOWED), UnnamedTypes.ORDERS_RUNTIME),
                 () -> assertCompiled(Compilation.compilePrepared(Compilation.prepare(alikeBeside),
-                        List.of("-Xlint:-auxiliaryclass"))));
+                        AUXILIARY_CLASSES_ALLOWED)));
     }
 
     /**
@@ -713,8 +716,8 @@ class UnnamedPackageClassTest {
             Files.createDirectories(file.getParent());
             Files.writeString(file, source, StandardCharsets.UTF_8);
             Path classes = Files.createDirectories(root.resolve("classes"));
-            int status = ToolProvider.getSystemJavaCompiler().run(null, null, null, "-proc:none", "-d",
-                    classes.toString(), file.toString());
+            int status = ToolProvider.getSystemJavaCompiler().run(null, null, null, SharedParts.NO_PROCESSING,
+                    "-d", classes.toString(), file.toString());
             assertEquals(0, status, "could not compile " + name);
             return classes;
         } catch (IOException failure) {

@@ -207,7 +207,7 @@ class TypedSubmachineTest {
     @Test
     void sg806ASetThatHoldsTheParentButNotTheChild() {
         Map<TypeName, String> sources = bound(BOUND);
-        sources.put(FxTypes.LIBRARY, sources.get(FxTypes.LIBRARY).replace("    Pages pages();\n", ""));
+        sources.put(FxTypes.LIBRARY, sources.get(FxTypes.LIBRARY).replace(SharedParts.PAGES_ACCESSOR, ""));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -308,7 +308,7 @@ class TypedSubmachineTest {
     void sg608APeerThatIsNoGeneratedMachine() {
         Map<TypeName, String> sources = bound(BOUND);
         Compilation.Prepared prepared = Compilation.prepare(sources);
-        rewrite(prepared, FxTypes.PAGES, sources.get(FxTypes.PAGES).replace("@GenerateGraphApi\n", ""));
+        rewrite(prepared, FxTypes.PAGES, sources.get(FxTypes.PAGES).replace(SharedParts.GENERATED_MACHINE, ""));
 
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
@@ -393,7 +393,7 @@ class TypedSubmachineTest {
                 """);
         sources.put(FxTypes.LIBRARY, sources.get(FxTypes.LIBRARY)
                 .replace("@StateGraphs", "/** The machine set of the review fixture. */ @StateGraphs")
-                .replace("    Pages pages();\n", "    Pages pages();\n    Reviews reviews();\n"));
+                .replace(SharedParts.PAGES_ACCESSOR, SharedParts.PAGES_ACCESSOR + "    Reviews reviews();\n"));
         return sources;
     }
 

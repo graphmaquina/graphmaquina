@@ -120,7 +120,7 @@ class NoJdkCompilerFallbackTest {
 
     private static RefusingLoader loader() throws MalformedURLException {
         List<URL> urls = new ArrayList<>();
-        for (String entry : System.getProperty("java.class.path").split(File.pathSeparator)) {
+        for (String entry : SharedParts.classPath().split(File.pathSeparator)) {
             if (!entry.isEmpty()) {
                 urls.add(Path.of(entry).toUri().toURL());
             }
@@ -138,7 +138,7 @@ class NoJdkCompilerFallbackTest {
         for (Path entry : request.classpath()) {
             entries.add(entry.toString());
         }
-        List<String> options = List.of("-classpath", String.join(File.pathSeparator, entries),
+        List<String> options = List.of(SharedParts.CLASS_PATH, String.join(File.pathSeparator, entries),
                 "-d", request.classesOutput().toString(), "-s", request.processorSourcesOutput().toString(),
                 "-Xlint:all,-serial", "-Werror",
                 "-Agraphmaquina.annotationManifest=" + prepared.generation().annotationManifest());

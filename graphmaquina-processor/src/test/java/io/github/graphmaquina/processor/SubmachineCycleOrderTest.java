@@ -33,7 +33,7 @@ class SubmachineCycleOrderTest {
                     .replace("import io.github.graphmaquina.annotation.GenerateGraphApi;\n",
                             "import io.github.graphmaquina.annotation.GenerateGraphApi;\n"
                                     + "import io.github.graphmaquina.annotation.GraphPeers;\n")
-                    .replace("@GenerateGraphApi\n", PAGES_BINDING));
+                    .replace(SharedParts.GENERATED_MACHINE, PAGES_BINDING));
 
             Compilation.Result result = Compilation.compileTyped(sources);
 

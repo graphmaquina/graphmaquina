@@ -22,6 +22,14 @@ class SetErrorsTest {
     private static final TypeName HOLDER = new TypeName("fx.Holder");
     private static final TypeName DESK_RUNTIME = new TypeName("fx.DeskRuntime");
 
+    /** The two accessors of the shared set, and one that holds the pages under the name of a companion's method. */
+    private static final String DOCS = "Docs docs();";
+    private static final String PAGES = "Pages pages();";
+    private static final String BUILDER = "Pages builder();";
+
+    /** The whole body of the shared set. */
+    private static final String ACCESSORS = "    Docs docs();\n    Pages pages();\n";
+
     private static Compilation.Result library(String source) {
         return Compilation.compileTyped(Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
                 Fixtures.DOCS_BODY, source));
@@ -80,17 +88,15 @@ class SetErrorsTest {
 
     @Test
     void sg510AccessorShapeDuplicatesAndMissingPeer() {
-        assertTrue(library(Fixtures.LIBRARY.replace("Docs docs();",
-                "Docs docs(String name);")).hasError(DiagnosticCode.SG510));
-        assertTrue(library(Fixtures.LIBRARY.replace("Docs docs();",
-                "String docs();")).hasError(DiagnosticCode.SG510));
-        assertTrue(library(Fixtures.LIBRARY.replace("Pages pages();", "Pages pages();\n    Pages more();"))
+        assertTrue(library(Fixtures.LIBRARY.replace(DOCS, "Docs docs(String name);"))
                 .hasError(DiagnosticCode.SG510));
-        Compilation.Result missingPeer = library(Fixtures.LIBRARY.replace("    Pages pages();\n", ""));
+        assertTrue(library(Fixtures.LIBRARY.replace(DOCS, "String docs();")).hasError(DiagnosticCode.SG510));
+        assertTrue(library(Fixtures.LIBRARY.replace(PAGES, PAGES + "\n    Pages more();"))
+                .hasError(DiagnosticCode.SG510));
+        Compilation.Result missingPeer = library(Fixtures.LIBRARY.replace(SharedParts.PAGES_ACCESSOR, ""));
         assertTrue(missingPeer.hasError(DiagnosticCode.SG510), missingPeer.describe());
         assertTrue(missingPeer.errors().get(0).contains("Pages"), missingPeer.describe());
-        assertTrue(library(Fixtures.LIBRARY.replace("    Docs docs();\n    Pages pages();\n",
-                "")).hasError(DiagnosticCode.SG510));
+        assertTrue(library(Fixtures.LIBRARY.replace(ACCESSORS, "")).hasError(DiagnosticCode.SG510));
     }
 
     /**
@@ -176,7 +182,7 @@ class SetErrorsTest {
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
                 }
                 """);
-        sources.put(FxTypes.LIBRARY, Fixtures.LIBRARY.replace("    Docs docs();\n    Pages pages();\n",
+        sources.put(FxTypes.LIBRARY, Fixtures.LIBRARY.replace(ACCESSORS,
                 "    Drafts drafts();\n    Docs docs();\n"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -194,7 +200,7 @@ class SetErrorsTest {
      */
     @Test
     void sg510AnAccessorCollidingWithTheCompanionsBuilderAndRenamedFieldsOtherwise() {
-        Compilation.Result builder = synchronousLibrary("Pages builder();");
+        Compilation.Result builder = synchronousLibrary(BUILDER);
         assertFalse(builder.success(), builder.describe());
         assertEquals(1, builder.countError(DiagnosticCode.SG510), builder.describe());
         assertTrue(builder.errors().get(0).contains("[" + DiagnosticCode.SG510
@@ -205,7 +211,7 @@ class SetErrorsTest {
         Compilation.Result registry = synchronousLibrary("Pages machineRegistry();");
         assertTrue(registry.success(), registry.describe());
 
-        Compilation.Result overload = library(Fixtures.LIBRARY.replace("Pages pages();", "Pages builder();"));
+        Compilation.Result overload = library(Fixtures.LIBRARY.replace(PAGES, BUILDER));
         assertTrue(overload.success(), overload.describe());
     }
 
@@ -213,7 +219,7 @@ class SetErrorsTest {
     private static Compilation.Result synchronousLibrary(String accessor) {
         Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
         sources.put(FxTypes.LIBRARY,
-                Fixtures.LIBRARY.replace("    Docs docs();\n    Pages pages();\n", "    " + accessor + "\n"));
+                Fixtures.LIBRARY.replace(ACCESSORS, "    " + accessor + "\n"));
         return Compilation.compileTyped(sources);
     }
 
@@ -225,14 +231,14 @@ class SetErrorsTest {
     @Test
     void aMachineWithErrorsDoesNotAddSetErrors() {
         String blankPolicy = Fixtures.DOCS_HEADER
-                .replace("otherwise = \"a draft is sent to review\"", "otherwise = \" \"");
+                .replace("otherwise = \"a draft is sent to review\"", SharedParts.BLANK_REASON);
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(blankPolicy + Fixtures.DOCS_WATCH,
                 Fixtures.DOCS_BODY, Fixtures.LIBRARY));
         assertEquals(1, result.errors().size(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG103), result.describe());
 
         Compilation.Result builder = Compilation.compileTyped(Fixtures.withLibrary(blankPolicy, Fixtures.DOCS_BODY,
-                Fixtures.LIBRARY.replace("Pages pages();", "Pages builder();")));
+                Fixtures.LIBRARY.replace(PAGES, BUILDER)));
         assertEquals(1, builder.errors().size(), builder.describe());
         assertTrue(builder.hasError(DiagnosticCode.SG103), builder.describe());
     }
@@ -244,8 +250,8 @@ class SetErrorsTest {
      */
     @Test
     void aBuilderAccessorIsNotReportedBesideAnotherErrorOfTheSet() {
-        Compilation.Result result = library(Fixtures.LIBRARY.replace("Docs docs();", "Docs docs(String name);")
-                .replace("Pages pages();", "Pages builder();"));
+        Compilation.Result result = library(Fixtures.LIBRARY.replace(DOCS, "Docs docs(String name);")
+                .replace(PAGES, BUILDER));
 
         assertEquals(1, result.errors().size(), result.describe());
         assertTrue(result.errors().get(0).contains("[" + DiagnosticCode.SG510

@@ -102,7 +102,7 @@ class SubmachineStructureTest {
                 @DocsPages.Watch(state = REVIEW, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class,
                     rules = @DocsPages.When(allIn = PageStatus.DONE, transition = COMPLETE))
                 """);
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("action = DocActionsRefs.Publish.class)",
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(SharedParts.PUBLISH_ACTION,
                 "action = DocActionsRefs.Publish.class, onFailure = COMPLETE,\n"
                         + "        recoveries = @DocsGraph.Recovery(kind = Lost.class, transition = COMPLETE))"));
         sources.put(new TypeName("fx.Lost"), """
@@ -154,7 +154,7 @@ class SubmachineStructureTest {
                 .replace("import io.github.graphmaquina.annotation.GenerateGraphApi;\n",
                         "import io.github.graphmaquina.annotation.GenerateGraphApi;\n"
                                 + "import io.github.graphmaquina.annotation.GraphPeers;\n")
-                .replace("@GenerateGraphApi\n", """
+                .replace(SharedParts.GENERATED_MACHINE, """
                         @GenerateGraphApi
                         @GraphPeers(Docs.class)
                         @PagesDocs.Submachine(state = OPEN, child = PageRefs.Doc.class, parent = DocRefs.Current.class,

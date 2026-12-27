@@ -40,19 +40,19 @@ class StaticFactoryClashTest {
 
     /**
      * A set holding Pages alone, which is synchronous and binds nothing, so its companion's {@code builder()} takes
-     * nothing: {@code header} follows {@code Machines} among its supertypes, and {@code members} its accessor.
+     * nothing, with {@code members} after its accessor.
      */
-    private static Map<TypeName, String> pagesLibrary(String header, String members) {
+    private static Map<TypeName, String> pagesLibrary(String members) {
         Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
         sources.put(FxTypes.LIBRARY, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
                 @StateGraphs
-                public interface Library extends Machines%s {
+                public interface Library extends Machines {
                     Pages pages();
                 %s}
-                """.formatted(header, members));
+                """.formatted(members));
         return sources;
     }
 
@@ -169,7 +169,7 @@ class StaticFactoryClashTest {
                     }"""));
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
                 .replace("DocActionsRefs.Publish.class", "DocRefs.Publish.class")
-                .replace("publish(Doc doc);", "graph(Doc doc);"));
+                .replace(SharedParts.PUBLISH_OPERATION, "graph(Doc doc)"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -242,7 +242,7 @@ class StaticFactoryClashTest {
 
     @Test
     void sg510ABuilderMethodTheSetDeclares() {
-        Map<TypeName, String> sources = pagesLibrary("", "    default String builder() { return \"library\"; }\n");
+        Map<TypeName, String> sources = pagesLibrary("    default String builder() { return \"library\"; }\n");
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -285,7 +285,9 @@ class StaticFactoryClashTest {
      */
     @Test
     void sg510ABuilderMethodTheSetInherits() {
-        Map<TypeName, String> sources = pagesLibrary(", Named", "");
+        Map<TypeName, String> sources = pagesLibrary("");
+        sources.put(FxTypes.LIBRARY, sources.get(FxTypes.LIBRARY)
+                .replace("extends Machines", "extends Machines, Named"));
         sources.put(FxTypes.NAMED,
                 "package fx;\npublic interface Named {\n    default String builder() { return \"named\"; }\n}\n");
         Compilation.Result inherited = Compilation.compileTyped(sources);
@@ -299,7 +301,7 @@ class StaticFactoryClashTest {
         assertFalse(inherited.hasGenerated(FxTypes.LIBRARY_RUNTIME), inherited.describe());
 
         sources.put(FxTypes.NAMED, "package fx;\npublic interface Named {\n    Pages builder();\n}\n");
-        sources.put(FxTypes.LIBRARY, sources.get(FxTypes.LIBRARY).replace("    Pages pages();\n", ""));
+        sources.put(FxTypes.LIBRARY, sources.get(FxTypes.LIBRARY).replace(SharedParts.PAGES_ACCESSOR, ""));
         Compilation.Result abstractOne = Compilation.compileTyped(sources);
         assertEquals(1, abstractOne.errors().size(), abstractOne.describe());
         assertTrue(abstractOne.errors().get(0).contains(
@@ -312,7 +314,7 @@ class StaticFactoryClashTest {
      */
     @Test
     void aBuilderMethodThatOnlyOverloadsTheCompanionsIsAccepted() {
-        Compilation.Result result = Compilation.compileTyped(pagesLibrary("", """
+        Compilation.Result result = Compilation.compileTyped(pagesLibrary("""
                     default String builder(String name) { return name; }
                     static String builder() { return "static"; }
                 """));

@@ -32,6 +32,9 @@ final class PublishedJars {
     /** Where a published jar, and a directory of classes, carries its export index. */
     static final String PUBLISHED = "META-INF/graphmaquina/exports.json";
 
+    /** Where the processor leaves that index until the completion step publishes it. */
+    static final String PENDING = "META-INF/graphmaquina/pending-exports.json";
+
     /**
      * A producer compiled on its own, packaged with the index its completion step published after {@code index}
      * rewrote it.

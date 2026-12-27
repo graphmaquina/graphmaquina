@@ -85,7 +85,7 @@ class TransitionValuesTest {
     @Test
     void generatesTheKindsOfEdgesAsPinned() throws IOException {
         Map<TypeName, String> sources = TypedFixtures.graph(KINDS_HEADER, KINDS_OPERATIONS);
-        sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, REVIEW, PUBLISHED, RETIRED }\n");
+        sources.put(FxTypes.DOC_STATUS, SharedParts.RETIRED_DOC_STATUS);
         sources.put(FxTypes.DOC_TRANSITION,
                 "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH, RETURN, FAST, PEEK, RETIRE }\n");
 
