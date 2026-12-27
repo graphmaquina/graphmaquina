@@ -4,12 +4,12 @@ import io.github.graphmaquina.annotation.internal.CompanionMethod;
 import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.codegen.SharedTypeNames;
+import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.name.VariableName;
 import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.Messages;
-import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.AutomaticOrderModel;
@@ -31,7 +31,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.TypeMirror;
 
@@ -57,38 +56,38 @@ final class GraphStatements {
         SpelledName objects = names.qualifier(CompanionTypes.OBJECTS);
         List<String> declarations = new ArrayList<>();
         List<VariableName> declared = new ArrayList<>();
-        List<String> tags = new ArrayList<>();
+        List<DocTag> tags = new ArrayList<>();
         for (MachineTypes child : model.children()) {
             VariableName name = variables.definitions().get(ElementNames.type(child.facade()));
             declarations.add(MachineGenerator.renderDefinitionType(child, names) + " " + name);
             declared.add(name);
-            tags.add("@param " + name + " the definition of {@code " + child.facade().getQualifiedName()
-                    + "}, which the graph binds as a sub-machine");
+            tags.add(new DocTag.Param(name, "the definition of "
+                    + DocTag.renderCode(child.facade().getQualifiedName().toString())
+                    + ", which the graph binds as a sub-machine"));
         }
         for (TypeElement dependency : model.instanceDependencies()) {
             VariableName name = variables.parameters().get(ElementNames.type(dependency));
             declarations.add(names.of(dependency) + " " + name);
             declared.add(name);
-            tags.add("@param " + name + " the {@code " + dependency.getQualifiedName()
-                    + "} whose instance members the graph calls");
+            tags.add(new DocTag.Param(name, "the " + DocTag.renderCode(dependency.getQualifiedName().toString())
+                    + " whose instance members the graph calls"));
         }
-        tags.add("@return the definition");
+        tags.add(new DocTag.Return("the definition"));
         String builderSource = names.of(CompanionTypes.GRAPH_BUILDER)
                 + MachineGenerator.renderTypeArguments(model.types(), names);
         List<List<String>> statements = statements(model, names, variables, invocations);
-        out.javadoc("The definition, built from the annotations of {@link "
-                + names.of(model.types().facade()) + "}. "
+        out.javadoc("The definition, built from the annotations of "
+                + DocTag.renderLink(names.of(model.types().facade())) + ". "
                 + (model.children().isEmpty() ? "One parameter"
                         : "One parameter per machine it binds as a sub-machine, which takes its definition, then one")
                 + " per class with instance members.", tags);
-        out.open("public static " + MachineGenerator.renderDefinitionType(model.types(), names) + " "
+        out.open(Modifiers.PUBLIC_STATIC, MachineGenerator.renderDefinitionType(model.types(), names) + " "
                 + CompanionMethod.GRAPH + "("
                 + String.join(", ", declarations) + ")");
         for (VariableName name : declared) {
-            out.line(objects + ".requireNonNull(" + name + ", \"" + name + "\");");
+            out.line(JavaText.nonNullExpression(objects, name, name) + ";");
         }
-        out.line(builderSource + " " + variables.builder() + " = " + names.qualifier(CompanionTypes.STATE_GRAPH)
-                + ".define(" + MachineGenerator.KEY + ");");
+        define(builderSource, names, variables, out);
         declareAndBuild(statements, declared, variables, out);
         partMethods(statements, declarations, builderSource, CompanionMethod.GRAPH + "(...)", variables, out);
     }
@@ -102,7 +101,6 @@ final class GraphStatements {
     static void structure(MachineModel model, Names names, MachineVariables variables, BoundInvocation invocations,
                           SourceWriter out) {
         TypeName companion = MachineGenerator.qualifiedName(model);
-        CompanionMethod structure = CompanionMethod.STRUCTURE;
         List<String> declarations = new ArrayList<>();
         List<VariableName> declared = new ArrayList<>();
         List<String> children = new ArrayList<>();
@@ -112,38 +110,43 @@ final class GraphStatements {
             declarations.add(declaration);
             declared.add(name);
             children.add(declaration + " = " + names.qualifier(ElementNames.companionOf(child.facade())) + "."
-                    + structure + "();");
+                    + CompanionMethod.STRUCTURE + "();");
         }
         Map<TypeName, String> receiverExpressions = new LinkedHashMap<>();
         for (TypeElement dependency : model.instanceDependencies()) {
             TypeName host = ElementNames.type(dependency);
             receiverExpressions.put(host, names.qualifier(CompanionTypes.UNBOUND_COLLABORATOR) + ".<"
                     + names.of(host) + ">of("
-                    + MachineGenerator.quote(host.value()) + ", " + MachineGenerator.quote(companion.value()) + ")");
+                    + new StringLiteral(host.value()) + ", " + new StringLiteral(companion.value()) + ")");
         }
         MachineVariables unbound = variables.unbound(receiverExpressions);
         String builderSource = names.of(CompanionTypes.GRAPH_BUILDER)
                 + MachineGenerator.renderTypeArguments(model.types(), names);
         List<List<String>> statements = statements(model, names, unbound, invocations);
         out.blank();
-        out.javadoc("The definition as the annotations of {@link "
-                + names.of(model.types().facade()) + "} declare it, with no"
+        out.javadoc("The definition as the annotations of "
+                + DocTag.renderLink(names.of(model.types().facade())) + " declare it, with no"
                 + " collaborator bound, for inspection, structural tests and diagrams."
-                + (model.children().isEmpty() ? "" : " Each machine it binds as a sub-machine is read from the {@code "
-                        + structure + "()} of that machine's companion.")
+                + (model.children().isEmpty() ? "" : " Each machine it binds as a sub-machine is read from the "
+                        + DocTag.renderCode(CompanionMethod.STRUCTURE + "()") + " of that machine's companion.")
                 + " An action, guard, hook or lookup that calls an instance member of a class throws"
                 + " {@code IllegalStateException} when it runs; a static member, a property read and a built-in watch"
                 + " condition run as in {@code graph(...)}. Build machines from {@code graph(...)}.",
-                List.of("@return the definition, with no collaborator bound"));
-        out.open("public static " + MachineGenerator.renderDefinitionType(model.types(), names) + " " + structure
-                + "()");
+                List.of(new DocTag.Return("the definition, with no collaborator bound")));
+        out.open(Modifiers.PUBLIC_STATIC, MachineGenerator.renderDefinitionType(model.types(), names) + " "
+                + CompanionMethod.STRUCTURE + "()");
         for (String child : children) {
             out.line(child);
         }
-        out.line(builderSource + " " + unbound.builder() + " = " + names.qualifier(CompanionTypes.STATE_GRAPH)
-                + ".define(" + MachineGenerator.KEY + ");");
+        define(builderSource, names, unbound, out);
         declareAndBuild(statements, declared, unbound, out);
-        partMethods(statements, declarations, builderSource, structure + "()", unbound, out);
+        partMethods(statements, declarations, builderSource, CompanionMethod.STRUCTURE + "()", unbound, out);
+    }
+
+    /** Declares the variable that holds the builder of the graph, typed {@code builderSource}. */
+    private static void define(String builderSource, Names names, MachineVariables variables, SourceWriter out) {
+        out.line(builderSource + " " + variables.builder() + " = " + names.qualifier(CompanionTypes.STATE_GRAPH)
+                + ".define(" + MachineGenerator.KEY + ");");
     }
 
     /**
@@ -162,7 +165,7 @@ final class GraphStatements {
         for (int part = 1; part <= parts; part++) {
             out.line(graph + " = " + variables.part().orElseThrow() + part + "(" + graph + arguments + ");");
         }
-        out.line("return " + graph + ".build();");
+        out.returns(graph + ".build()");
         out.close();
     }
 
@@ -182,12 +185,12 @@ final class GraphStatements {
             int first = (part - 1) * MachineGenerator.DECLARATIONS_PER_METHOD;
             int last = Math.min(statements.size(), first + MachineGenerator.DECLARATIONS_PER_METHOD);
             out.blank();
-            out.line("/** Declarations " + (first + 1) + " to " + last + " of the definition {@code " + methodText
-                    + "} builds, in its order. */");
-            out.open("private static " + builderSource + " " + variables.part().orElseThrow() + part + "("
+            out.line("/** Declarations " + (first + 1) + " to " + last + " of the definition "
+                    + DocTag.renderCode(methodText) + " builds, in its order. */");
+            out.open(Modifiers.PRIVATE_STATIC, builderSource + " " + variables.part().orElseThrow() + part + "("
                     + builderSource + " " + graph + parameterList + ")");
             declare(statements.subList(first, last), graph, out);
-            out.line("return " + graph + ";");
+            out.returns(graph.value());
             out.close();
         }
     }
@@ -246,12 +249,12 @@ final class GraphStatements {
         }
         for (StatePolicyModel policy : model.policies()) {
             statements.add(List.of(".statePolicy(" + names.constantExpression(types, policy.state()) + ", "
-                    + MachineGenerator.quote(policy.otherwise()) + ")"));
+                    + new StringLiteral(policy.otherwise()) + ")"));
         }
         for (RejectionModel rejection : model.rejections()) {
             statements.add(List.of(".reject(" + names.constantExpression(types, rejection.from()) + ", "
                     + names.constantExpression(types, rejection.transition()) + ", "
-                    + MachineGenerator.quote(rejection.reason()) + ")"));
+                    + new StringLiteral(rejection.reason()) + ")"));
         }
         for (TransitionModel transition : model.allTransitions()) {
             for (StateName from : transition.from()) {
@@ -291,7 +294,7 @@ final class GraphStatements {
     private static String transition(MachineModel model, Names names, MachineVariables variables,
                                      BoundInvocation invocations, TransitionModel transition, StateName from) {
         MachineTypes types = model.types();
-        List<VariableName> context = List.of(VariableNames.unique("context", variables.taken()));
+        List<VariableName> context = List.of(variables.contextParameter());
         List<VariableName> entity = List.of(variables.entity());
         StringBuilder line = new StringBuilder(".transition("
                 + names.constantExpression(types, transition.transitionId()) + ", "
@@ -309,15 +312,15 @@ final class GraphStatements {
         if (transition.kind() == TransitionKind.ACTION) {
             Binding action = transition.action().orElseThrow();
             line.append(action.async() ? ".asyncAction(" : ".action(")
-                    .append(MachineGenerator.quote(transition.name().orElseThrow().value()))
+                    .append(new StringLiteral(transition.name().orElseThrow().value()))
                     .append(", ").append(lambda(action, context, true, variables, names, invocations)).append(')');
             transition.timeout().ifPresent((Duration timeout) -> line.append(".timeout(")
-                    .append(names.qualifier(CompanionTypes.DURATION)).append(".parse(\"").append(timeout)
-                    .append("\"))"));
+                    .append(names.qualifier(CompanionTypes.DURATION)).append(".parse(")
+                    .append(new StringLiteral(timeout.toString())).append("))"));
         }
         for (Binding guard : transition.guards()) {
             line.append(guard.async() ? ".asyncGuard(" : ".guard(")
-                    .append(MachineGenerator.quote(guard.methodName().value()))
+                    .append(new StringLiteral(guard.methodName().value()))
                     .append(", ").append(lambda(guard, context, true, variables, names, invocations))
                     .append(propagatedTypes(names, guard.propagates())).append(')');
         }
@@ -325,9 +328,9 @@ final class GraphStatements {
         transition.afterCommit().ifPresent((Binding hook) -> {
             boolean contextual = hook.arguments().size() == 2;
             line.append(contextual ? ".afterCommitWith(" : ".afterCommit(")
-                    .append(MachineGenerator.quote(hook.methodName().value())).append(", ")
-                    .append(lambda(hook, contextual ? hookParameters(entity.get(0), variables) : entity, false,
-                            variables, names, invocations))
+                    .append(new StringLiteral(hook.methodName().value())).append(", ")
+                    .append(lambda(hook, contextual ? variables.hookParameters() : entity, false, variables, names,
+                            invocations))
                     .append(')');
         });
         return line.append(".endTransition()").toString();
@@ -344,11 +347,11 @@ final class GraphStatements {
                 .append(transition.onFailureContinues() ? ".onFailureAndContinue(" : ".onFailure(")
                 .append(names.constantExpression(types, recovery)).append(')'));
         for (TypeMirror type : transition.failsOn()) {
-            line.append(".failsOn(").append(TypeSource.render(type)).append(".class)");
+            line.append(".failsOn(").append(JavaText.classExpression(type)).append(')');
         }
         for (RecoveryModel recovery : transition.recoveries()) {
             line.append(recovery.continueChain() ? ".recoverAndContinue(" : ".recover(")
-                    .append(TypeSource.render(recovery.kind())).append(".class, ")
+                    .append(JavaText.classExpression(recovery.kind())).append(", ")
                     .append(names.constantExpression(types, recovery.transition()))
                     .append(recoveryTypes(names, recovery.failsOn())).append(')');
         }
@@ -363,7 +366,7 @@ final class GraphStatements {
         for (TransitionName id : ids) {
             constants.add(names.constantExpression(types, id));
         }
-        return names.qualifier(CompanionTypes.LIST) + ".of(" + String.join(", ", constants) + ")";
+        return JavaText.listExpression(names, constants);
     }
 
     /**
@@ -371,14 +374,12 @@ final class GraphStatements {
      * nothing for none, {@code , List.of(A.class, B.class)} otherwise, in the order the guard declares them.
      */
     private static String propagatedTypes(Names names, List<TypeMirror> types) {
-        if (types.isEmpty()) {
-            return "";
-        }
-        List<String> classes = new ArrayList<>();
-        for (TypeMirror type : types) {
-            classes.add(TypeSource.render(type) + ".class");
-        }
-        return ", " + names.qualifier(CompanionTypes.LIST) + ".of(" + String.join(", ", classes) + ")";
+        return types.isEmpty() ? "" : ", " + JavaText.listExpression(names, classExpressions(types));
+    }
+
+    /** The class literal of each of {@code types}. */
+    private static List<String> classExpressions(List<TypeMirror> types) {
+        return types.stream().map((TypeMirror type) -> JavaText.classExpression(type)).toList();
     }
 
     /**
@@ -389,13 +390,8 @@ final class GraphStatements {
         if (types.isEmpty()) {
             return "";
         }
-        List<String> classes = new ArrayList<>();
-        for (TypeMirror type : types) {
-            classes.add(TypeSource.render(type) + ".class");
-        }
-        return types.size() == 1
-                ? ", " + classes.get(0)
-                : ", " + names.qualifier(CompanionTypes.LIST) + ".of(" + String.join(", ", classes) + ")";
+        List<String> classes = classExpressions(types);
+        return ", " + (types.size() == 1 ? classes.get(0) : JavaText.listExpression(names, classes));
     }
 
     /**
@@ -406,13 +402,10 @@ final class GraphStatements {
                                       BoundInvocation invocations, WatchModel watch) {
         SpelledName e = names.of(model.types().entityElement());
         SpelledName p = names.of(watch.peer().entityElement());
-        SpelledName q = names.of(watch.peer().statesElement());
-        SpelledName u = names.of(watch.peer().transitionsElement());
         MachineTypes types = model.types();
         VariableName entity = variables.entity();
-        List<VariableName> arguments = conditionParameters(entity, variables);
-        VariableName peer = VariableNames.unique(VariableNames.decapitalized(watch.peer().entityName()),
-                variables.taken());
+        List<VariableName> arguments = variables.conditionParameters();
+        VariableName peer = variables.peerParameter(watch.peer());
         String peers = propertyReader(watch.peers(), e, entity, variables, names, invocations);
         String owners = switch (watch.owner()) {
             case WatchOwner.Read read -> ownerReader(model, read, watch.state(), p, peer, variables, names,
@@ -421,17 +414,13 @@ final class GraphStatements {
         };
         List<String> lines = new ArrayList<>();
         lines.add(".watch(" + names.constantExpression(types, watch.state()) + ", "
-                + names.qualifier(CompanionTypes.MACHINE_KEY) + ".of(" + p + ".class, " + q + ".class, " + u
-                + ".class), " + peers + ", " + owners + ")");
+                + JavaText.keyExpression(names, watch.peer()) + ", " + peers + ", " + owners + ")");
         for (RuleModel rule : watch.rules()) {
             String condition = switch (rule.kind()) {
-                case CONDITION -> MachineGenerator.quote(rule.condition().orElseThrow().methodName().value()) + ", "
+                case CONDITION -> new StringLiteral(rule.condition().orElseThrow().methodName().value()) + ", "
                         + lambda(rule.condition().orElseThrow(), arguments, true, variables, names, invocations);
-                case ALL_IN -> names.qualifier(CompanionTypes.WATCH_CONDITION) + ".allIn("
-                        + names.constantExpression(watch.peer(), rule.peerState().orElseThrow()) + ")";
-                case ANY_IN -> names.qualifier(CompanionTypes.WATCH_CONDITION) + ".anyIn("
-                        + names.constantExpression(watch.peer(), rule.peerState().orElseThrow()) + ")";
-                case NONE_IN -> names.qualifier(CompanionTypes.WATCH_CONDITION) + ".noneIn("
+                case ALL_IN, ANY_IN, NONE_IN -> names.qualifier(CompanionTypes.WATCH_CONDITION) + "."
+                        + MemberName.of(rule.kind()) + "("
                         + names.constantExpression(watch.peer(), rule.peerState().orElseThrow()) + ")";
             };
             lines.add(".when(" + condition + ").execute("
@@ -458,12 +447,12 @@ final class GraphStatements {
                                       VariableName peer, MachineVariables variables, Names names,
                                       BoundInvocation invocations) {
         String call = peer + "." + read.property().method() + "()";
-        String refusal = Messages.describeNullOwner(EdgeTexts.describeState(
-                new MachineName(model.types().entityName() + "/" + model.types().statesName()), state));
+        String refusal = Messages.describeNullOwner(
+                EdgeTexts.describeState(MachineGenerator.runtimeName(model.types()), state));
         String owner = read.optional()
                 ? call
-                : names.qualifier(CompanionTypes.OPTIONAL) + ".of(" + names.qualifier(CompanionTypes.OBJECTS)
-                        + ".requireNonNull(" + call + ", " + MachineGenerator.quote(refusal) + "))";
+                : names.qualifier(CompanionTypes.OPTIONAL) + ".of(" + JavaText.nonNullExpression(
+                        names.qualifier(CompanionTypes.OBJECTS), call, new StringLiteral(refusal)) + ")";
         return MachineGenerator.lambdaExpression(p + " " + peer, owner,
                 invocations.caught(read.property().accessor()).map(names::of), true, variables.rethrow());
     }
@@ -484,8 +473,7 @@ final class GraphStatements {
             SpelledName e = names.of(model.types().entityElement());
             SpelledName p = names.of(child.entityElement());
             VariableName entity = variables.entity();
-            VariableName peer = VariableNames.unique(VariableNames.decapitalized(child.entityName()),
-                    variables.taken());
+            VariableName peer = variables.peerParameter(child);
             line.append(", ").append(propertyReader(submachine.childOf().get(), e, entity, variables, names,
                     invocations));
             String back = submachine.parentOf()
@@ -535,25 +523,5 @@ final class GraphStatements {
     private static String receiverExpression(Binding binding, MachineVariables variables, Names names) {
         return binding.isStatic() ? names.qualifier(binding.owner()).value()
                 : variables.receiverExpressions().get(ElementNames.type(binding.owner()));
-    }
-
-    /**
-     * The three parameters of a condition lambda. They are named against one another as well as against the
-     * enclosing method, because an entity type named {@code Peers} or {@code View} would otherwise give the
-     * lambda two parameters of one name.
-     */
-    private static List<VariableName> conditionParameters(VariableName entity, MachineVariables variables) {
-        Set<VariableName> taken = variables.taken();
-        return List.of(VariableNames.unique(entity, taken), VariableNames.unique("peers", taken),
-                VariableNames.unique("view", taken));
-    }
-
-    /**
-     * Names of a contextual hook lambda's parameters, distinct from each other and from the enclosing method's,
-     * because an entity type named {@code Commit} would otherwise give the lambda two parameters of one name.
-     */
-    private static List<VariableName> hookParameters(VariableName entity, MachineVariables variables) {
-        Set<VariableName> taken = variables.taken();
-        return List.of(VariableNames.unique(entity, taken), VariableNames.unique("commit", taken));
     }
 }

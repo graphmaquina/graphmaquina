@@ -133,7 +133,7 @@ final class TypeSource {
         return switch (value.getValue()) {
             case VariableElement constant -> read((TypeElement) constant.getEnclosingElement()) + "."
                     + constant.getSimpleName();
-            case TypeMirror type -> source(type) + ".class";
+            case TypeMirror type -> JavaText.classExpression(source(type));
             case AnnotationMirror annotation -> annotation(annotation);
             case List<?> values -> "{" + String.join(", ", values.stream()
                     .map(item -> value((AnnotationValue) item)).toList()) + "}";

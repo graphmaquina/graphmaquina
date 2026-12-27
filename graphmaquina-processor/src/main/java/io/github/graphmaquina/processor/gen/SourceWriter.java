@@ -1,6 +1,7 @@
 package io.github.graphmaquina.processor.gen;
 
 import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.SpelledName;
 import java.util.List;
 import java.util.Locale;
 
@@ -12,7 +13,7 @@ import java.util.Locale;
  * included. javac's {@code Filer} writes a generated source in the encoding of the compilation and replaces a
  * character that encoding cannot represent with {@code ?}, which would change a text and break a name. A backslash
  * starts such an escape only after an even run of backslashes, and a generated source holds a backslash only in a
- * string literal, written by {@link MachineGenerator#quote} or by javac's own rendering of an annotation value, where
+ * string literal, written by {@link StringLiteral} or by javac's own rendering of an annotation value, where
  * backslashes come in pairs or start an escape sequence; so no escape written here follows an odd run.</p>
  */
 final class SourceWriter {
@@ -35,6 +36,30 @@ final class SourceWriter {
         return this;
     }
 
+    /** A member declared with {@code modifiers} on one line. */
+    SourceWriter line(Modifiers modifiers, String declaration) {
+        return line(modifiers + " " + declaration);
+    }
+
+    /** The annotation {@code type}, without arguments, on a line of its own. */
+    SourceWriter annotation(SpelledName type) {
+        return line("@" + type);
+    }
+
+    /** The same with {@code argumentSource}. */
+    SourceWriter annotation(SpelledName type, String argumentSource) {
+        return line("@" + type + "(" + argumentSource + ")");
+    }
+
+    SourceWriter returns(String expression) {
+        return line(JavaText.returnStatement(expression));
+    }
+
+    /** Throws a {@code type} whose message is {@code messageExpression}. */
+    SourceWriter throwsNew(SpelledName type, String messageExpression) {
+        return line(JavaText.throwSource(type) + messageExpression + ");");
+    }
+
     SourceWriter blank() {
         text.append('\n');
         return this;
@@ -53,22 +78,22 @@ final class SourceWriter {
     }
 
     /**
-     * {@code javadoc} as a documentation comment, then each of {@code tagLines}, a block tag such as {@code @param} or
-     * {@code @return}, after a blank comment line: on one line when there is no tag and the text is at most
-     * {@code DOC_LINE_WIDTH} characters, else in the multi-line form, each text wrapped at that width. Every public
-     * member of a generated file carries one, with the tags its signature calls for: the author cannot comment a
-     * generated file, and a {@code javadoc} run warns about a member without them.
+     * {@code javadoc} as a documentation comment, then each of {@code tags} after a blank comment line: on one line
+     * when there is no tag and the text is at most {@code DOC_LINE_WIDTH} characters, else in the multi-line form, each
+     * text wrapped at that width. Every public member of a generated file carries one, with the tags its signature
+     * calls for: the author cannot comment a generated file, and a {@code javadoc} run warns about a member without
+     * them.
      */
-    SourceWriter javadoc(String javadoc, List<String> tagLines) {
-        if (tagLines.isEmpty() && javadoc.length() <= DOC_LINE_WIDTH) {
+    SourceWriter javadoc(String javadoc, List<DocTag> tags) {
+        if (tags.isEmpty() && javadoc.length() <= DOC_LINE_WIDTH) {
             return line("/** " + javadoc + " */");
         }
         line("/**");
         wrap(javadoc);
-        if (!tagLines.isEmpty()) {
+        if (!tags.isEmpty()) {
             line(" *");
-            for (String tagLine : tagLines) {
-                wrap(tagLine);
+            for (DocTag tag : tags) {
+                wrap(tag.toString());
             }
         }
         return line(" */");
@@ -91,6 +116,16 @@ final class SourceWriter {
         line(content + " {");
         depth++;
         return this;
+    }
+
+    /** Opens the body of a member declared with {@code modifiers}. */
+    SourceWriter open(Modifiers modifiers, String declaration) {
+        return open(modifiers + " " + declaration);
+    }
+
+    /** Opens the body of the class that {@code declaration} names, declared with {@code modifiers}. */
+    SourceWriter openClass(Modifiers modifiers, String declaration) {
+        return open(modifiers, "class " + declaration);
     }
 
     SourceWriter close() {

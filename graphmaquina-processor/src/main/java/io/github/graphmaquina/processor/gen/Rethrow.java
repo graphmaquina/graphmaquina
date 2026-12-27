@@ -26,7 +26,7 @@ record Rethrow(MemberName method, VariableName failure) {
      * the companion inherits, and a call by a name both have would consider both.
      */
     static Rethrow of(TypeElement implemented, Set<VariableName> taken, Elements elements) {
-        VariableName failure = VariableNames.unique("failure", taken);
+        VariableName failure = VariableNames.unique(CompanionVariable.FAILURE, taken);
         return new Rethrow(VariableNames.uniqueMethod("rethrow", methodNames(implemented, elements)), failure);
     }
 
@@ -39,9 +39,9 @@ record Rethrow(MemberName method, VariableName failure) {
         return methods;
     }
 
-    /** The body of a lambda that runs {@code statement}, catches {@code caught} and throws it on. */
+    /** The body of a lambda that runs {@code statement}, a whole one, catches {@code caught} and throws it on. */
     String catchingBody(String statement, SpelledName caught) {
-        return "{ try { " + statement + "; } catch (" + caught + " " + failure + ") { throw " + method + "(" + failure
+        return "{ try { " + statement + " } catch (" + caught + " " + failure + ") { throw " + method + "(" + failure
                 + "); } }";
     }
 
@@ -53,11 +53,13 @@ record Rethrow(MemberName method, VariableName failure) {
      */
     void write(SourceWriter out, Names names) {
         SpelledName throwable = names.of(CompanionTypes.THROWABLE);
+        VariableName thrown = CompanionVariable.FAILURE.usualName();
         out.blank();
         out.line("/** Throws what a bound method or an accessor threw, unchanged, which its lambda cannot declare. */");
-        out.line("@" + names.of(SharedTypeNames.SUPPRESS_WARNINGS) + "(\"unchecked\")");
-        out.open("private static <X extends " + throwable + "> X " + method + "(" + throwable + " failure) throws X");
-        out.line("throw (X) failure;");
+        out.annotation(names.of(SharedTypeNames.SUPPRESS_WARNINGS), "\"unchecked\"");
+        out.open(Modifiers.PRIVATE_STATIC, "<X extends " + throwable + "> X " + method + "(" + throwable + " " + thrown
+                + ") throws X");
+        out.line("throw (X) " + thrown + ";");
         out.close();
     }
 }

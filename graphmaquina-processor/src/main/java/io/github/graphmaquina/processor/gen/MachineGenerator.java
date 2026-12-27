@@ -6,6 +6,7 @@ import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.name.VariableName;
+import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.Binding;
 import io.github.graphmaquina.processor.model.CheckModel;
@@ -141,13 +142,6 @@ public final class MachineGenerator {
     /** The field every companion declares with the key of its machine: it is part of the companion's public API. */
     static final VariableName KEY = new VariableName("KEY");
 
-    /** What the documentation of a method that only checks says of what it leaves alone. */
-    static final String NO_EFFECT_JAVADOC = ": it writes no state, runs no action and tells no observer.";
-
-    /** What the documentation of every method that takes an argument says of a null one. */
-    static final String NULL_REFUSAL_JAVADOC =
-            " It refuses a null argument with a {@code NullPointerException} that names the parameter";
-
     /** The fields the companion declares under a name it does not choose. */
     public static final Set<VariableName> FIXED_FIELDS = Set.of(KEY);
 
@@ -162,6 +156,11 @@ public final class MachineGenerator {
 
     public static TypeName qualifiedName(MachineModel model) {
         return ElementNames.companionOf(model.types().facade());
+    }
+
+    /** The name the runtime gives the machine {@code types} in its messages, as its {@code MachineKey} prints. */
+    static MachineName runtimeName(MachineTypes types) {
+        return new MachineName(types.entityName() + "/" + types.statesName());
     }
 
     /**
@@ -213,8 +212,8 @@ public final class MachineGenerator {
         SpelledName facade = names.of(model.types().facade());
         SpelledName objects = names.qualifier(CompanionTypes.OBJECTS);
         SourceWriter out = new SourceWriter();
-        openCompanion(out, names, qualifiedName(model), "Generated companion of {@link " + facade
-                + "}: builds its graph and implements its facade.", facade);
+        openCompanion(out, names, qualifiedName(model), "Generated companion of "
+                + DocTag.renderLink(facade) + ": builds its graph and implements its facade.", facade);
         fieldsAndConstructor(model, names, variables, objects, out);
         GraphStatements.graph(model, names, variables, invocations, out);
         GraphStatements.structure(model, names, variables, invocations, out);
@@ -248,9 +247,9 @@ public final class MachineGenerator {
         }
         out.blank();
         out.line("/** " + summary + " Do not edit. */");
-        out.line("@" + names.of(SharedTypeNames.GENERATED_COMPANION));
-        out.line("@" + names.of(SharedTypeNames.SUPPRESS_WARNINGS) + "({\"deprecation\", \"removal\", \"rawtypes\"})");
-        out.open("public final class " + companion.simpleName() + " implements " + implemented);
+        out.annotation(names.of(SharedTypeNames.GENERATED_COMPANION));
+        out.annotation(names.of(SharedTypeNames.SUPPRESS_WARNINGS), "{\"deprecation\", \"removal\", \"rawtypes\"}");
+        out.openClass(Modifiers.PUBLIC_FINAL, companion.simpleName() + " implements " + implemented);
         out.blank();
     }
 
@@ -260,24 +259,20 @@ public final class MachineGenerator {
      */
     private static void fieldsAndConstructor(MachineModel model, Names names, MachineVariables variables,
                                              SpelledName objects, SourceWriter out) {
-        SpelledName e = names.of(model.types().entityElement());
-        SpelledName s = names.of(model.types().statesElement());
-        SpelledName t = names.of(model.types().transitionsElement());
         String generics = renderTypeArguments(model.types(), names);
         VariableName machine = variables.machine();
         out.javadoc("The key of the machine: its entity, state and transition classes.", List.of());
-        out.line("public static final " + names.of(CompanionTypes.MACHINE_KEY) + generics + " " + KEY + " = "
-                + names.qualifier(CompanionTypes.MACHINE_KEY) + ".of(" + e + ".class, " + s + ".class, "
-                + t + ".class);");
+        out.line(Modifiers.PUBLIC_STATIC_FINAL, names.of(CompanionTypes.MACHINE_KEY) + generics + " " + KEY + " = "
+                + JavaText.keyExpression(names, model.types()) + ";");
         out.blank();
-        out.line("private final " + names.of(CompanionTypes.STATE_MACHINE) + generics + " " + machine + ";");
+        out.line(Modifiers.PRIVATE_FINAL, names.of(CompanionTypes.STATE_MACHINE) + generics + " " + machine + ";");
         out.blank();
         out.javadoc("Implements the facade over the given state machine, which every method of it calls.",
-                List.of("@param " + machine + " the state machine of the facade"));
-        out.open("public " + qualifiedName(model).simpleName() + "(" + names.of(CompanionTypes.STATE_MACHINE) + generics
-                + " " + machine + ")");
-        out.line("this." + machine + " = " + objects + ".requireNonNull(" + machine + ", " + quote(machine.value())
-                + ");");
+                List.of(new DocTag.Param(machine, "the state machine of the facade")));
+        out.open(Modifiers.PUBLIC, qualifiedName(model).simpleName() + "(" + names.of(CompanionTypes.STATE_MACHINE)
+                + generics + " " + machine + ")");
+        out.line(JavaText.fieldExpression(machine) + " = " + JavaText.nonNullExpression(objects, machine, machine)
+                + ";");
         out.close();
         out.blank();
     }
@@ -292,13 +287,13 @@ public final class MachineGenerator {
         Parameters parameters = Parameters.of(variables, operation.entityParameter(), operation.inputParameter(),
                 operation.inputType());
         out.blank();
-        out.line("@" + names.of(CompanionTypes.OVERRIDE));
-        out.open("public " + names.of(CompanionTypes.OUTCOME) + renderTypeArguments(model.types(), names) + " "
+        out.annotation(names.of(CompanionTypes.OVERRIDE));
+        out.open(Modifiers.PUBLIC, names.of(CompanionTypes.OUTCOME) + renderTypeArguments(model.types(), names) + " "
                 + operation.name() + "(" + e + " " + parameters.entity() + parameters.declaration() + ")");
         parameters.refuseNull(objects, out);
-        out.line("return " + variables.machine() + ".execute(" + parameters.entity() + ", "
+        out.returns(variables.machine() + ".execute(" + parameters.entity() + ", "
                 + names.constantExpression(model.types(), operation.transitionId())
-                + parameters.argumentsSource() + ");");
+                + parameters.argumentsSource() + ")");
         out.close();
     }
 
@@ -315,23 +310,23 @@ public final class MachineGenerator {
                 check.inputType());
         VariableName target = parameters.entity();
         String transition = names.constantExpression(model.types(), check.transitionId());
-        List<String> tags = new ArrayList<>();
-        tags.add("@param " + target + " the entity to check");
-        parameters.input().ifPresent((VariableName name) -> tags.add("@param " + name
-                + (check.gate() ? " the input the gate's guards read" : " the input of the operation")));
-        tags.add("@return the answer: eligible, or ineligible with the reason");
+        List<DocTag> tags = new ArrayList<>();
+        tags.add(new DocTag.Param(target, "the entity to check"));
+        parameters.input().ifPresent((VariableName name) -> tags.add(new DocTag.Param(name,
+                check.gate() ? "the input the gate's guards read" : "the input of the operation")));
+        tags.add(new DocTag.Return("the answer: eligible, or ineligible with the reason"));
         out.blank();
-        out.javadoc("Asks whether {@code " + transition + "} would be admitted for {@code " + target + "} in the state"
-                + " it is in now, " + (check.gate()
+        out.javadoc("Asks whether " + DocTag.renderCode(transition) + " would be admitted for "
+                + DocTag.renderCode(target.value()) + " in the state it is in now, " + (check.gate()
                         ? "as the gate's guards and its state's policy decide, the only way the gate is asked"
                         : "as the operation that executes it would decide")
-                + ", without running it" + NO_EFFECT_JAVADOC + NULL_REFUSAL_JAVADOC + ".", tags);
-        out.line("@" + names.of(CompanionTypes.OVERRIDE));
-        out.open("public " + names.of(CompanionTypes.ELIGIBILITY) + renderTypeArguments(model.types(), names) + " "
-                + check.name() + "(" + e + " " + target + parameters.declaration() + ")");
+                + ", without running it" + CallEffect.ASKS.describe() + ".", tags);
+        out.annotation(names.of(CompanionTypes.OVERRIDE));
+        out.open(Modifiers.PUBLIC, names.of(CompanionTypes.ELIGIBILITY) + renderTypeArguments(model.types(), names)
+                + " " + check.name() + "(" + e + " " + target + parameters.declaration() + ")");
         parameters.refuseNull(objects, out);
-        out.line("return " + variables.machine() + ".eligibility(" + target + ", " + transition
-                + parameters.argumentsSource() + ");");
+        out.returns(variables.machine() + ".eligibility(" + target + ", " + transition
+                + parameters.argumentsSource() + ")");
         out.close();
     }
 
@@ -350,33 +345,35 @@ public final class MachineGenerator {
         VariableName target = parameters.entity();
         List<String> candidates = new ArrayList<>();
         for (TransitionName candidate : choice.candidates()) {
-            candidates.add("{@code " + names.constantExpression(model.types(), candidate) + "}");
+            candidates.add(DocTag.renderCode(names.constantExpression(model.types(), candidate)));
         }
         String named = String.join(", ", candidates);
-        List<String> tags = new ArrayList<>();
-        tags.add("@param " + target + " the entity of the choice");
-        parameters.input().ifPresent((VariableName name) -> tags.add("@param " + name + " the input of the choice"));
-        tags.add(choice.check()
-                ? "@return the answer: the candidate chosen, with the refusals of the candidates before it, or the"
-                        + " refusal of every candidate"
-                : "@return the outcome: applied or failed, with the candidate that ran as its requested transition, or"
-                        + " ignored with the refusal of every candidate when none is admitted");
+        String entity = DocTag.renderCode(target.value());
+        List<DocTag> tags = new ArrayList<>();
+        tags.add(new DocTag.Param(target, "the entity of the choice"));
+        parameters.input().ifPresent((VariableName name) ->
+                tags.add(new DocTag.Param(name, "the input of the choice")));
+        tags.add(new DocTag.Return(choice.check()
+                ? "the answer: the candidate chosen, with the refusals of the candidates before it, or the refusal of"
+                        + " every candidate"
+                : "the outcome: applied or failed, with the candidate that ran as its requested transition, or ignored"
+                        + " with the refusal of every candidate when none is admitted"));
         out.blank();
         out.javadoc((choice.check()
-                ? "Asks which of " + named + " a choice would run for {@code " + target + "} in the state it is in now,"
-                        + " trying them in this order, without running it" + NO_EFFECT_JAVADOC
-                : "Runs, as one call, the first of " + named + " that is admitted for {@code " + target + "} in the"
-                        + " state it is in now, trying them in this order.")
-                + NULL_REFUSAL_JAVADOC + ".", tags);
-        out.line("@" + names.of(CompanionTypes.OVERRIDE));
-        out.open("public " + names.of(choice.check() ? CompanionTypes.CHOICE_ELIGIBILITY : CompanionTypes.OUTCOME)
+                ? "Asks which of " + named + " a choice would run for " + entity
+                        + " in the state it is in now, trying them in this order, without running it"
+                        + CallEffect.ASKS.describe()
+                : "Runs, as one call, the first of " + named + " that is admitted for " + entity
+                        + " in the state it is in now, trying them in this order" + CallEffect.RUNS.describe())
+                + ".", tags);
+        out.annotation(names.of(CompanionTypes.OVERRIDE));
+        out.open(Modifiers.PUBLIC, names.of(choice.check() ? CompanionTypes.CHOICE_ELIGIBILITY : CompanionTypes.OUTCOME)
                 + renderTypeArguments(model.types(), names) + " " + choice.name() + "(" + e + " " + target
                 + parameters.declaration() + ")");
         parameters.refuseNull(objects, out);
-        out.line("return " + variables.machine() + (choice.check() ? ".chooseEligibility(" : ".choose(") + target
+        out.returns(variables.machine() + (choice.check() ? ".chooseEligibility(" : ".choose(") + target
                 + ", " + GraphStatements.identifiersExpression(names, model.types(), choice.candidates())
-                + parameters.argumentsSource()
-                + ");");
+                + parameters.argumentsSource() + ")");
         out.close();
     }
 
@@ -419,10 +416,9 @@ public final class MachineGenerator {
          * the names the facade declares; a primitive input cannot be null.
          */
         void refuseNull(SpelledName objects, SourceWriter out) {
-            out.line(objects + ".requireNonNull(" + entity + ", " + quote(declaredEntity.value()) + ");");
+            out.line(JavaText.nonNullExpression(objects, entity, declaredEntity) + ";");
             if (inputType.filter((TypeMirror type) -> !type.getKind().isPrimitive()).isPresent()) {
-                out.line(objects + ".requireNonNull(" + input.orElseThrow() + ", "
-                        + quote(declaredInput.orElseThrow().value()) + ");");
+                out.line(JavaText.nonNullExpression(objects, input.orElseThrow(), declaredInput.orElseThrow()) + ";");
             }
         }
     }
@@ -437,30 +433,30 @@ public final class MachineGenerator {
         SpelledName s = names.of(model.types().statesElement());
         SpelledName t = names.of(model.types().transitionsElement());
         String generics = renderTypeArguments(model.types(), names);
-        String override = "@" + names.of(CompanionTypes.OVERRIDE);
         VariableName machine = variables.machine();
         VariableName entity = variables.entity();
+        override(out, names, renderDefinitionType(model.types(), names) + " definition()"
+                + JavaText.returnBody(machine + ".definition()"));
+        override(out, names, names.of(CompanionTypes.OUTCOME) + generics + " reevaluate(" + e + " " + entity + ")"
+                + JavaText.returnBody(machine + ".reevaluate(" + entity + ")"));
+        override(out, names, names.of(CompanionTypes.OUTCOME) + generics + " advance(" + e + " " + entity + ")"
+                + JavaText.returnBody(machine + ".advance(" + entity + ")"));
+        override(out, names, names.of(CompanionTypes.SET) + "<" + t + "> transitionsFrom(" + s + " "
+                + variables.state() + ")"
+                + JavaText.returnBody(machine + ".transitionsFrom(" + variables.state() + ")"));
+        override(out, names, "<R> " + names.of(CompanionTypes.COMPLETABLE_FUTURE) + "<R> async("
+                + names.of(CompanionTypes.SUPPLIER) + "<R> " + variables.call() + ")"
+                + JavaText.returnBody(machine + ".supplyAsync(" + variables.call() + ")"));
+    }
+
+    /**
+     * Writes {@code declaration}, the public method of a companion, body included, that implements one its facade or
+     * its set inherits or declares, on one line after a blank one.
+     */
+    static void override(SourceWriter out, Names names, String declaration) {
         out.blank();
-        out.line(override);
-        out.line("public " + renderDefinitionType(model.types(), names) + " definition() { return " + machine
-                + ".definition(); }");
-        out.blank();
-        out.line(override);
-        out.line("public " + names.of(CompanionTypes.OUTCOME) + generics + " reevaluate(" + e + " " + entity
-                + ") { return " + machine + ".reevaluate(" + entity + "); }");
-        out.blank();
-        out.line(override);
-        out.line("public " + names.of(CompanionTypes.OUTCOME) + generics + " advance(" + e + " " + entity
-                + ") { return " + machine + ".advance(" + entity + "); }");
-        out.blank();
-        out.line(override);
-        out.line("public " + names.of(CompanionTypes.SET) + "<" + t + "> transitionsFrom(" + s + " " + variables.state()
-                + ") { return " + machine + ".transitionsFrom(" + variables.state() + "); }");
-        out.blank();
-        out.line(override);
-        out.line("public <R> " + names.of(CompanionTypes.COMPLETABLE_FUTURE) + "<R> async("
-                + names.of(CompanionTypes.SUPPLIER) + "<R> " + variables.call() + ") { return "
-                + machine + ".supplyAsync(" + variables.call() + "); }");
+        out.annotation(names.of(CompanionTypes.OVERRIDE));
+        out.line(Modifiers.PUBLIC, declaration);
     }
 
     /** How the companion of {@code model} writes its types, from what it claims and what its scope holds already. */
@@ -666,11 +662,7 @@ public final class MachineGenerator {
     static String lambdaExpression(String parametersSource, String callExpression, Optional<SpelledName> caught,
                                    boolean returns, Optional<Rethrow> rethrow) {
         return "(" + parametersSource + ") -> " + caught.map((SpelledName type) -> rethrow.orElseThrow()
-                .catchingBody((returns ? "return " : "") + callExpression, type)).orElse(callExpression);
-    }
-
-    static String quote(String text) {
-        return "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + "\"";
+                .catchingBody(returns ? JavaText.returnStatement(callExpression) : callExpression + ";", type))
+                .orElse(callExpression);
     }
 }
