@@ -9,6 +9,10 @@ import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.ConditionName;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.HookName;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.charset.StandardCharsets;
@@ -90,6 +94,30 @@ class GeneratedScopeTest {
         String companion = result.generated(ShopTypes.ORDERS_RUNTIME);
         assertTrue(companion.contains("@java.lang.Override"), companion);
         assertTrue(companion.contains("graph(shop.Payments payments)"), companion);
+    }
+
+    /**
+     * The facade declares member types named like the four that name the callbacks of a graph, which its companion
+     * inherits. The companion still compiles, and writes the library's own qualified.
+     */
+    @Test
+    void memberTypesOfTheFacadeNamedLikeTheNamesOfCallbacksCaptureNothing() {
+        List<Class<?>> names = List.of(ActionName.class, GuardName.class, HookName.class, ConditionName.class);
+        StringBuilder members = new StringBuilder(Fixtures.DOCS_BODY);
+        for (Class<?> name : names) {
+            members.append("    record ").append(name.getSimpleName()).append("(String value) { }\n");
+        }
+
+        Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
+                Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH.replace("allIn = PageStatus.DONE",
+                        "condition = DocActionsRefs.AllPagesDone.class"), members.toString(), Fixtures.LIBRARY));
+
+        assertTrue(result.success(), result.describe());
+        String companion = result.generated(FxTypes.DOCS_RUNTIME);
+        for (Class<?> name : names) {
+            assertTrue(companion.contains("(new " + name.getName() + "(\""), companion);
+            assertFalse(companion.contains("(new " + name.getSimpleName() + "("), companion);
+        }
     }
 
     /**
