@@ -26,9 +26,12 @@ import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
 import io.github.graphmaquina.test.fixtures.TestDomain.State;
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -116,7 +119,7 @@ class EligibilityAssertionsTest {
     @Test
     void aDetachedSubmachineIsDetached() {
         EligibilityAssert<Entity, State, Id> view =
-                EligibilityAssert.assertThat(ineligible("not held", RejectionKind.DETACHED));
+                EligibilityAssert.assertThat(ineligible(Reason.NOT_HELD, RejectionKind.DETACHED));
         assertSame(view, view.isDetached());
     }
 
@@ -131,14 +134,15 @@ class EligibilityAssertionsTest {
     @Test
     void aReservedExitIsReserved() {
         EligibilityAssert<Entity, State, Id> view =
-                EligibilityAssert.assertThat(ineligible("only the child ends it", RejectionKind.RESERVED_EXIT));
+                EligibilityAssert.assertThat(ineligible(Reason.CHILD_ENDS_IT, RejectionKind.RESERVED_EXIT));
         assertSame(view, view.isReservedExit());
     }
 
     @Test
     void detachmentIsNotAReservedExit() {
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> EligibilityAssert.assertThat(ineligible("not held", RejectionKind.DETACHED)).isReservedExit()),
+                () -> EligibilityAssert.assertThat(ineligible(Reason.NOT_HELD, RejectionKind.DETACHED))
+                        .isReservedExit()),
                 Context.ELIGIBILITY, Property.KIND, RejectionKind.RESERVED_EXIT, RejectionKind.DETACHED,
                 "eligibility: kind expected <RESERVED_EXIT> but was <DETACHED>");
     }
@@ -171,14 +175,7 @@ class EligibilityAssertionsTest {
     }
 
     static Stream<Named<Consumer<EligibilityAssert<Entity, State, Id>>>> expectationsOnlyAnIneligibleAnswerCanMeet() {
-        return Stream.of(
-                named("hasNoTransition", EligibilityAssert::hasNoTransition),
-                named("isRejectedByGuardNamed", (EligibilityAssert<Entity, State, Id> view) ->
-                        view.isRejectedByGuardNamed(FIRST_GUARD)),
-                named("isDetached", EligibilityAssert::isDetached),
-                named("isReservedExit", EligibilityAssert::isReservedExit),
-                named("hasReason", (EligibilityAssert<Entity, State, Id> view) ->
-                        view.hasReason(Reason.NOT_READY.text())));
+        return Arrays.stream(IneligibleExpectation.values()).map(IneligibleExpectation::named);
     }
 
     // --- what both answers report ------------------------------------------------------------------
@@ -252,25 +249,20 @@ class EligibilityAssertionsTest {
     }
 
     static Stream<Arguments> expectationsWithTheirNullSubjectFailure() {
-        return Stream.of(
+        Stream<Arguments> variants = Stream.of(
                 Arguments.of(named("isEligible", EligibilityAssert::isEligible), Property.VARIANT,
                         Variant.ELIGIBLE.text()),
                 Arguments.of(named("isIneligible", EligibilityAssert::isIneligible), Property.VARIANT,
-                        Variant.INELIGIBLE.text()),
-                Arguments.of(named("hasNoTransition", EligibilityAssert::hasNoTransition), Property.VARIANT,
-                        Variant.INELIGIBLE.text()),
-                Arguments.of(named("isRejectedByGuardNamed", (EligibilityAssert<Entity, State, Id> view) ->
-                        view.isRejectedByGuardNamed(FIRST_GUARD)), Property.VARIANT, Variant.INELIGIBLE.text()),
-                Arguments.of(named("isDetached", EligibilityAssert::isDetached), Property.VARIANT,
-                        Variant.INELIGIBLE.text()),
-                Arguments.of(named("isReservedExit", EligibilityAssert::isReservedExit), Property.VARIANT,
-                        Variant.INELIGIBLE.text()),
-                Arguments.of(named("hasReason", (EligibilityAssert<Entity, State, Id> view) ->
-                        view.hasReason(Reason.NOT_READY.text())), Property.VARIANT, Variant.INELIGIBLE.text()),
+                        Variant.INELIGIBLE.text()));
+        Stream<Arguments> refusals = expectationsOnlyAnIneligibleAnswerCanMeet()
+                .map((Named<Consumer<EligibilityAssert<Entity, State, Id>>> expectation) ->
+                        Arguments.of(expectation, Property.VARIANT, Variant.INELIGIBLE.text()));
+        Stream<Arguments> fields = Stream.of(
                 Arguments.of(named("from", (EligibilityAssert<Entity, State, Id> view) -> view.from(State.NEW)),
                         Property.FROM, State.NEW),
                 Arguments.of(named("transition", (EligibilityAssert<Entity, State, Id> view) ->
                         view.transition(Id.PREPARE)), Property.TRANSITION, Id.PREPARE));
+        return Stream.of(variants, refusals, fields).flatMap(Function.identity());
     }
 
     @Test
@@ -309,6 +301,25 @@ class EligibilityAssertionsTest {
 
     // --- fixtures ----------------------------------------------------------------------------------
 
+    /** The expectations that only an ineligible answer can meet, by the name of the method each one calls. */
+    @RequiredArgsConstructor
+    private enum IneligibleExpectation {
+
+        NO_TRANSITION("hasNoTransition", EligibilityAssert::hasNoTransition),
+        GUARD("isRejectedByGuardNamed", (EligibilityAssert<Entity, State, Id> view) ->
+                view.isRejectedByGuardNamed(FIRST_GUARD)),
+        DETACHED("isDetached", EligibilityAssert::isDetached),
+        RESERVED_EXIT("isReservedExit", EligibilityAssert::isReservedExit),
+        REASON("hasReason", (EligibilityAssert<Entity, State, Id> view) -> view.hasReason(Reason.NOT_READY.text()));
+
+        private final String labelText;
+        private final Consumer<EligibilityAssert<Entity, State, Id>> expectation;
+
+        Named<Consumer<EligibilityAssert<Entity, State, Id>>> named() {
+            return Named.of(labelText, expectation);
+        }
+    }
+
     private static StateMachine<Entity, State, Id> engine() {
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(TestDomain.KEY)
                 .initial(State.NEW).terminal(State.DONE).terminal(State.FAILED)
@@ -334,7 +345,7 @@ class EligibilityAssertionsTest {
     }
 
     private static Eligibility<Entity, State, Id> noEdge() {
-        return ineligible(Reason.NOT_READY.text(), RejectionKind.NO_TRANSITION);
+        return ineligible(Reason.NOT_READY, RejectionKind.NO_TRANSITION);
     }
 
     private static Eligibility<Entity, State, Id> guardRejected(GuardName guard) {
@@ -342,8 +353,8 @@ class EligibilityAssertionsTest {
                 RejectionKind.GUARD, Optional.of(guard));
     }
 
-    private static Eligibility<Entity, State, Id> ineligible(String reason, RejectionKind kind) {
-        return new Eligibility.Ineligible<>(entity(State.NEW), State.NEW, Id.PREPARE, reason, kind,
+    private static Eligibility<Entity, State, Id> ineligible(Reason reason, RejectionKind kind) {
+        return new Eligibility.Ineligible<>(entity(State.NEW), State.NEW, Id.PREPARE, reason.text(), kind,
                 Optional.empty());
     }
 }
