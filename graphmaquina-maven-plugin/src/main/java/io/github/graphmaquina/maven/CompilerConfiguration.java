@@ -619,9 +619,9 @@ final class CompilerConfiguration {
             + expected + ", the class output of the project: the completion would find no class of this compilation to"
             + " publish there");
         if (directory.isPresent() && !canonical(absolute(directory.get().value())).equals(canonical(expected))) {
-            throw new MojoExecutionException(directory.get() + writes + "to "
-                + absolute(directory.get().value()) + consequence + " Leave " + CompilerParameter.OUTPUT_DIRECTORY
-                + " unset for that execution,"
+            throw new MojoExecutionException(directory.get() + writes
+                + describeTarget(absolute(directory.get().value())) + consequence
+                + " Leave " + CompilerParameter.OUTPUT_DIRECTORY + " unset for that execution,"
                 + " or move the class output of the project itself with <" + (main ? "outputDirectory"
                 : "testOutputDirectory") + "> in the <build> of the POM.");
         }
@@ -632,7 +632,8 @@ final class CompilerConfiguration {
             Path versions = expected.resolve("META-INF").resolve("versions");
             Optional<Setting> release = settings.setting(CompilerParameter.RELEASE);
             throw new MojoExecutionException(versioned.get() + writes
-                + (release.isPresent() ? "to " + versions.resolve(release.get().value().path()) : "below " + versions)
+                + (release.isPresent() ? describeTarget(versions.resolve(release.get().value().path()))
+                    : "below " + versions)
                 + consequence + " Remove " + CompilerParameter.MULTI_RELEASE_OUTPUT + " from that execution.");
         }
         Optional<Setting> destination = settings.arguments().last(JavacOption.CLASSES_DIRECTORY);
@@ -643,6 +644,11 @@ final class CompilerConfiguration {
                     + " makes javac write its classes to " + written + consequence + " " + ARGUMENT_REMOVAL_ADVICE);
             }
         }
+    }
+
+    /** Where the classes are written, for a message, when that is {@code directory} itself. */
+    private static String describeTarget(Path directory) {
+        return "to " + directory;
     }
 
     private MojoExecutionException compilesNothing(Setting setting, String remedy) {

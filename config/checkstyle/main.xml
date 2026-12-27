@@ -102,11 +102,11 @@
         <!--
             A text is written once. The copies between the files of a module are what RepeatedTextTest, in
             graphmaquina-core, refuses. Annotations are not read, and what only joins two values is admitted:
-            punctuation with two letters at most, one word after a space, and an article.
+            punctuation, one word after a space, and an article.
         -->
         <module name="MultipleStringLiterals">
             <property name="id" value="RepeatedString"/>
-            <property name="ignoreStringsRegexp" value="^&quot;(([^A-Za-z]|\\[a-z])*[A-Za-z]{0,2}([^A-Za-z]|\\[a-z])*|[,;:')&gt;]* [a-z]+( ['(&lt;]?)?|, (and|but|which|or) |(the|an?) )&quot;$"/>
+            <property name="ignoreStringsRegexp" value="^&quot;(([^A-Za-z0-9]|\\[a-z])*|[,;:')&gt;]* [a-z]+( ['(&lt;]?)?|, (and|but|which|or) |(the|an?) )&quot;$"/>
             <message key="multiple.string.literal" value="the text {0} is in this file {1} times: write it once, as a constant of an enum or in a method of the type it is about (config/checkstyle/main.xml)"/>
         </module>
         <!--

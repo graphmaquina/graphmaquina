@@ -116,8 +116,9 @@ final class GraphStatements {
         Map<TypeName, String> receiverExpressions = new LinkedHashMap<>();
         for (TypeElement dependency : model.instanceDependencies()) {
             TypeName host = ElementNames.type(dependency);
-            receiverExpressions.put(host, names.qualifier(CompanionTypes.UNBOUND_COLLABORATOR) + ".of("
-                    + names.of(host) + ".class, " + names.of(MachineGenerator.qualifiedName(model)) + ".class)");
+            receiverExpressions.put(host, JavaText.ofExpression(names.qualifier(CompanionTypes.UNBOUND_COLLABORATOR),
+                    JavaSyntax.renderClassLiteral(names.of(host)) + ", "
+                            + JavaSyntax.renderClassLiteral(names.of(MachineGenerator.qualifiedName(model)))));
         }
         MachineVariables unbound = variables.unbound(receiverExpressions);
         String builderSource = names.of(CompanionTypes.GRAPH_BUILDER)
@@ -452,8 +453,8 @@ final class GraphStatements {
                 .describeNull();
         String owner = read.optional()
                 ? call
-                : names.qualifier(CompanionTypes.OPTIONAL) + ".of(" + JavaText.nonNullExpression(
-                        names.qualifier(CompanionTypes.OBJECTS), call, new StringLiteral(refusal)) + ")";
+                : JavaText.ofExpression(names.qualifier(CompanionTypes.OPTIONAL), JavaText.nonNullExpression(
+                        names.qualifier(CompanionTypes.OBJECTS), call, new StringLiteral(refusal)));
         return MachineGenerator.lambdaExpression(p + " " + peer, owner,
                 invocations.caught(read.property().accessor()).map(names::of), true, variables.rethrow());
     }

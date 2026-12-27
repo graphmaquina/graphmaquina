@@ -36,15 +36,29 @@ final class JavaText {
 
     /** The list of {@code elementExpressions}. */
     static String listExpression(Names names, List<String> elementExpressions) {
-        return names.qualifier(CompanionTypes.LIST) + ".of(" + String.join(", ", elementExpressions) + ")";
+        return ofExpression(names.qualifier(CompanionTypes.LIST), String.join(", ", elementExpressions));
+    }
+
+    /** What the factory {@code of} of {@code type} makes of {@code argumentSource}. */
+    static String ofExpression(SpelledName type, String argumentSource) {
+        return callOfSource(type.value(), argumentSource);
+    }
+
+    /** The machine that {@code registry} has under {@code keySource}. */
+    static String machineExpression(VariableName registry, String keySource) {
+        return callOfSource(registry.value(), keySource);
+    }
+
+    private static String callOfSource(String receiverSource, String argumentSource) {
+        return receiverSource + ".of(" + argumentSource + ")";
     }
 
     /** The key of the machine {@code types}. */
     static String keyExpression(Names names, MachineTypes types) {
-        return names.qualifier(CompanionTypes.MACHINE_KEY) + ".of("
-                + JavaSyntax.renderClassLiteral(names.of(types.entityElement())) + ", "
+        return ofExpression(names.qualifier(CompanionTypes.MACHINE_KEY),
+                JavaSyntax.renderClassLiteral(names.of(types.entityElement())) + ", "
                 + JavaSyntax.renderClassLiteral(names.of(types.statesElement())) + ", "
-                + JavaSyntax.renderClassLiteral(names.of(types.transitionsElement())) + ")";
+                + JavaSyntax.renderClassLiteral(names.of(types.transitionsElement())));
     }
 
     /** The name {@code name} of an action. */
@@ -64,6 +78,11 @@ final class JavaText {
     /** What {@code builder} builds. */
     static String buildExpression(VariableName builder) {
         return builder + ".build()";
+    }
+
+    /** The start of the statement that runs its block when {@code conditionSource} holds. */
+    static String ifSource(String conditionSource) {
+        return "if (" + conditionSource + ")";
     }
 
     static String returnStatement(String expression) {

@@ -237,8 +237,8 @@ public final class SetGenerator {
         out.line(JavaText.fieldExpression(registry) + " = " + registry + ";");
         for (MachineAccessor accessor : model.machines()) {
             out.line(JavaText.fieldExpression(variables.fields().get(accessor.method())) + " = "
-                    + JavaText.newExpression(companionName(accessor, names), registry + ".of("
-                            + companionQualifier(accessor, names) + "." + MachineGenerator.KEY + ")") + ";");
+                    + JavaText.newExpression(companionName(accessor, names), JavaText.machineExpression(registry,
+                            companionQualifier(accessor, names) + "." + MachineGenerator.KEY)) + ";");
         }
         out.close();
         out.blank();
@@ -404,8 +404,8 @@ public final class SetGenerator {
         refuseNull(Setter.TIMEOUT, variables, objects, out);
         for (MachineAccessor accessor : model.machines()) {
             if (model.asynchronous(accessor.machine())) {
-                out.open("if (" + machine + ".equals("
-                        + JavaSyntax.renderClassLiteral(facadeName(accessor, names)) + "))");
+                out.open(JavaText.ifSource(machine + ".equals("
+                        + JavaSyntax.renderClassLiteral(facadeName(accessor, names)) + ")"));
                 out.line(Setting.ASYNC_TIMEOUT.handStatement(variables.builders().get(accessor.method()), timeout));
                 returnBuilder(out);
             }
@@ -540,7 +540,7 @@ public final class SetGenerator {
         out.blank();
         out.line("/** Refuses any use once build() has succeeded: a built set is neither rebuilt nor reconfigured. */");
         out.open(RenderedType.of(void.class) + " " + CHECK_UNUSED + "()", Modifier.PRIVATE);
-        out.open("if (" + used + ")");
+        out.open(JavaText.ifSource(used.value()));
         out.throwsNew(names.of(CompanionTypes.ILLEGAL_STATE), new StringLiteral("this "
                 + qualifiedName(model).simpleName() + ".Builder was already used").toString());
         out.close();

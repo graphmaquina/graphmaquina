@@ -60,7 +60,7 @@ final class CompilationMarkerEmitter {
             "the compilation removes its class file from the class output, so a binary jar never contains it. The",
             "StateGraph Gradle plugin also keeps this source out of the sources jar and the API documentation of its",
             "source set; under Maven, a sources or javadoc plugin may still pick it up from the generated source",
-            "root. " + JavaSource.NOTICE_TEXT + "</p>");
+            "root. " + JavaSource.NOTICE_TEXT);
         source.annotation(new SpelledName(ANNOTATION.simpleName().value()), "\"" + escaped(compilationId) + "\"");
         source.openHolder(simpleName);
         source.closeType();

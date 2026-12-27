@@ -96,6 +96,9 @@ class StringRulesTest {
         "class A { Object a = \"the machine \"; Object b = \"the machine \"; }",
         "class A { Object a(Object b) { return \" is not \" + b + \" is not \"; } }",
         "class A { Object a = \"key\"; Object b = \"key\"; }",
+        // Short is no reason: a digit or a letter tells one thing from another.
+        "class A { Object a = \"b1\"; Object b = \"b1\"; }",
+        "class A { Object a(Object b) { return \"</p>\" + b + \"</p>\"; } }",
     ])
     fun aTextWrittenTwiceIsRefused(source: String) {
         assertEquals(listOf("RepeatedString"), refusals(source), source)

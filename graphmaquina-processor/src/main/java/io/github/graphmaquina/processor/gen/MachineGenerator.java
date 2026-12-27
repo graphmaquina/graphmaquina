@@ -448,8 +448,9 @@ public final class MachineGenerator {
         override(out, names, names.of(CompanionTypes.SET) + "<" + t + "> transitionsFrom(" + s + " "
                 + variables.state() + ")"
                 + JavaText.returnBody(machine + ".transitionsFrom(" + variables.state() + ")"));
-        override(out, names, "<R> " + names.of(CompanionTypes.COMPLETABLE_FUTURE) + "<R> async("
-                + names.of(CompanionTypes.SUPPLIER) + "<R> " + variables.call() + ")"
+        String result = "<R> ";
+        override(out, names, result + names.of(CompanionTypes.COMPLETABLE_FUTURE) + result + "async("
+                + names.of(CompanionTypes.SUPPLIER) + result + variables.call() + ")"
                 + JavaText.returnBody(machine + ".supplyAsync(" + variables.call() + ")"));
     }
 
