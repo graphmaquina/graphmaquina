@@ -32,6 +32,8 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocMachines;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -52,7 +54,7 @@ class GateEdgeTest {
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(RETOUCH, REVIEW, REVIEW).gate()
-                .guard("unlocked", (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                .guard(new GuardName("unlocked"), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         LOCKED_ID.equals(ctx.entity().id())
                                 ? GuardResult.reject("the doc is locked") : GuardResult.pass())
                 .endTransition()
@@ -122,7 +124,7 @@ class GateEdgeTest {
         Doc peer = new Doc("2", REVIEW);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                .action("retouchPeer", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .action(new ActionName("retouchPeer"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     ctx.cascade(DOCS, peer, RETOUCH);
                     return ActionOutcome.ok();
                 })

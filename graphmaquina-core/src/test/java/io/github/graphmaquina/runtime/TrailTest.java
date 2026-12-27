@@ -73,6 +73,7 @@ import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import io.github.graphmaquina.fixtures.TickingClock;
 import io.github.graphmaquina.internal.FrozenFlow;
+import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -202,12 +203,12 @@ class TrailTest {
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard(READY_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(READY_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(clock.reads());
                             seen.add(ctx.flow().trail());
                             return GuardResult.pass();
                         })
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(clock.reads());
                             seen.add(ctx.flow().trail());
                             return ActionOutcome.ok();
@@ -234,14 +235,14 @@ class TrailTest {
         List<List<FlowEntry>> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == thrown) {
                                 throw unavailable;
                             }
                             return ActionOutcome.failed(Declined.class, NO_REVIEWER);
                         })
                         .failsOn(IllegalStateException.class).onFailure(DISCARD),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(ctx.flow().trail());
                             return ActionOutcome.ok();
@@ -280,7 +281,7 @@ class TrailTest {
         IllegalArgumentException refused = new IllegalArgumentException(NO_REVIEWER);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw refused;
                         })
                         .recover(Declined.class, DISCARD, IllegalArgumentException.class));
@@ -338,11 +339,11 @@ class TrailTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> Optional.of(moved))
-                    .when(ALWAYS.value(), (Doc owner, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(SUBMIT)
                     .endWatch()
                 .watch(REVIEW, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> Optional.of(moved))
-                    .when(ALWAYS.value(), (Doc owner, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(SEND_BACK)
                     .endWatch()
                 .build();
@@ -427,22 +428,22 @@ class TrailTest {
         List<List<FlowEntry>> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(ctx.flow().trail());
                             return ActionOutcome.ok();
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .guard("Open", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(new GuardName("Open"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(ctx.flow().trail());
                             return GuardResult.pass();
                         })
-                        .action(COLLECT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(ctx.flow().trail());
                             ctx.cascade(DOCS, child, SUBMIT);
                             seen.add(ctx.flow().trail());
                             return ActionOutcome.ok();
                         })
-                        .afterCommitWith(PERSIST_HOOK.value(),
+                        .afterCommitWith(PERSIST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) ->
                                         seen.add(commit.flow().trail())));
         Outcome<Doc, DocStatus, DocTransition> outcome = recording(graph, clock).build().execute(parent, DISCARD);

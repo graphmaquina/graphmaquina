@@ -19,6 +19,7 @@ import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.CascadeDepthExceededException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.graph.DirectedGraph;
+import io.github.graphmaquina.name.ActionName;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -129,11 +130,11 @@ class SubmachineRecoveryTest {
     private GraphDefinition<Job, JobState, JobChange> jobs() {
         return StateGraph.define(JOBS).initial(JobState.WAITING).terminal(JobState.DONE).terminal(JobState.FAILED)
                 .statePolicy(JobState.WAITING, "a job runs, fails or kicks another")
-                .transition(JobChange.RUN, JobState.WAITING, JobState.DONE).action("Run", failing())
+                .transition(JobChange.RUN, JobState.WAITING, JobState.DONE).action(new ActionName("Run"), failing())
                     .failsOn(IllegalStateException.class).onFailure(JobChange.FAIL).endTransition()
                 .transition(JobChange.FAIL, JobState.WAITING, JobState.FAILED).endTransition()
                 .transition(JobChange.KICK, JobState.WAITING, JobState.DONE)
-                    .action("Kick", (TransitionContext<Job, JobState, JobChange> ctx) -> {
+                    .action(new ActionName("Kick"), (TransitionContext<Job, JobState, JobChange> ctx) -> {
                         ctx.cascade(JOBS, ctx.input(Job.class).orElseThrow(), JobChange.RUN);
                         return ActionOutcome.ok();
                     }).endTransition()
@@ -150,11 +151,13 @@ class SubmachineRecoveryTest {
         return StateGraph.define(BATCHES).initial(BatchState.OPEN).terminal(BatchState.COMPLETE)
                 .statePolicy(BatchState.OPEN, "a batch starts or is sealed")
                 .statePolicy(BatchState.WORKING, "a batch ends").statePolicy(BatchState.SEALING, "a batch is sealed")
-                .transition(BatchChange.START, BatchState.OPEN, BatchState.COMPLETE).action("Start", failing())
+                .transition(BatchChange.START, BatchState.OPEN, BatchState.COMPLETE)
+                    .action(new ActionName("Start"), failing())
                     .failsOn(IllegalStateException.class).onFailure(BatchChange.RETRY).endTransition()
                 .transition(BatchChange.RETRY, BatchState.OPEN, BatchState.WORKING).endTransition()
                 .transition(BatchChange.END, BatchState.WORKING, BatchState.COMPLETE).endTransition()
-                .transition(BatchChange.SEAL, BatchState.OPEN, BatchState.COMPLETE).action("Seal", failing())
+                .transition(BatchChange.SEAL, BatchState.OPEN, BatchState.COMPLETE)
+                    .action(new ActionName("Seal"), failing())
                     .failsOn(IllegalStateException.class).onFailure(BatchChange.RESEAL).endTransition()
                 .transition(BatchChange.RESEAL, BatchState.OPEN, BatchState.SEALING).endTransition()
                 .transition(BatchChange.SEALED, BatchState.SEALING, BatchState.COMPLETE).endTransition()

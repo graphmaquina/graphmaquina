@@ -21,6 +21,7 @@ import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.name.ActionName;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -87,7 +88,8 @@ class SubmachineAsyncDescendantTest {
                 .initial(ChildState.WAIT).terminal(ChildState.DONE)
                 .statePolicy(ChildState.WAIT, "wait for the initial leaf")
                 .transition(ChildId.FINISH, ChildState.WAIT, ChildState.DONE)
-                    .asyncAction("FinishChild", (TransitionContext<Nested, ChildState, ChildId> ctx) -> stage)
+                    .asyncAction(new ActionName("FinishChild"),
+                            (TransitionContext<Nested, ChildState, ChildId> ctx) -> stage)
                     .endTransition()
                 .submachine(ChildState.WAIT, leaf).exit(LeafState.DONE, ChildId.FINISH).endSubmachine().build();
         GraphDefinition<Nested, ParentState, ParentId> parent = StateGraph.define(PARENTS)
@@ -220,7 +222,8 @@ class SubmachineAsyncDescendantTest {
                 .initial(Second.State.BOUND).terminal(Second.State.DONE)
                 .statePolicy(Second.State.BOUND, WAIT_FOR_THE_CHILD)
                 .transition(Second.Id.FINISH, Second.State.BOUND, Second.State.DONE)
-                    .asyncAction("Finish", (TransitionContext<Second.Entity, Second.State, Second.Id> ctx) ->
+                    .asyncAction(new ActionName("Finish"),
+                            (TransitionContext<Second.Entity, Second.State, Second.Id> ctx) ->
                             CompletableFuture.completedFuture(ActionOutcome.ok()))
                     .endTransition()
                 .submachine(Second.State.BOUND, child, (Second.Entity entity) -> Optional.<Child>empty(),
@@ -271,7 +274,7 @@ class SubmachineAsyncDescendantTest {
                 .initial(ChildState.WAIT).terminal(ChildState.DONE)
                 .statePolicy(ChildState.WAIT, "wait for the initial leaf")
                 .transition(ChildId.FINISH, ChildState.WAIT, ChildState.DONE)
-                    .asyncAction("FinishChild", (TransitionContext<Nested, ChildState, ChildId> ctx) ->
+                    .asyncAction(new ActionName("FinishChild"), (TransitionContext<Nested, ChildState, ChildId> ctx) ->
                             CompletableFuture.completedFuture(ActionOutcome.ok())).endTransition()
                 .submachine(ChildState.WAIT, leaf).exit(LeafState.DONE, ChildId.FINISH).endSubmachine().build();
         GraphDefinition<Nested, StepState, StepId> step = StateGraph.define(

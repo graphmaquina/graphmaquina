@@ -10,19 +10,13 @@ import lombok.RequiredArgsConstructor;
 /** Resolves the name used in diagnostics and rendering for an action or guard instance. */
 final class Names {
 
-    /** The callback of an edge or of a watch that a refusal of its name speaks of. */
+    /** The callback of an edge that the refusal of one without a name speaks of. */
     @RequiredArgsConstructor
     enum Callback {
         ACTION("the action"),
-        GUARD("a guard"),
-        CONDITION("a condition");
+        GUARD("a guard");
 
         private final String description;
-
-        /** SG107: this callback of {@code owner}, an edge or a watch, has a blank name. */
-        String describeBlankName(Subject owner) {
-            return describe(owner) + " has a blank name";
-        }
 
         private String describe(Subject owner) {
             return description + " of " + owner;
@@ -41,21 +35,15 @@ final class Names {
     }
 
     /**
-     * The name, which {@code fromLabel} makes of the declared {@code label} or else of the simple name of the class of
-     * {@code instance}; or records SG106/SG107 and returns empty. The label is checked before the name is made, so a
-     * blank one is a problem of the graph like any other instead of the refusal of {@code fromLabel}.
+     * The {@code declared} name, or else the one {@code fromLabel} makes of the simple name of the class of
+     * {@code instance}; or records SG106 and returns empty when neither gives one.
      */
-    static <N extends CallbackName> Optional<N> resolve(Optional<String> label, Object instance,
+    static <N extends CallbackName> Optional<N> resolve(Optional<N> declared, Object instance,
                                                         Function<String, N> fromLabel, Callback callback,
                                                         Subject edge, int fromOrdinal, int toOrdinal,
                                                         Problems problems) {
-        if (label.isPresent()) {
-            if (label.get().isBlank()) {
-                problems.add(DiagnosticCode.SG107, fromOrdinal, toOrdinal,
-                        callback.describeBlankName(edge));
-                return Optional.empty();
-            }
-            return label.map(fromLabel);
+        if (declared.isPresent()) {
+            return declared;
         }
         Optional<String> derived = defaultLabel(instance);
         if (derived.isEmpty()) {

@@ -178,10 +178,10 @@ class RuntimeLogBackendFailureTest {
     @Test
     void anErrorOfTheBackendOnALaterLineReachesTheObservers() {
         GraphDefinition<Doc, DocStatus, DocTransition> rejecting = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(NOT_READY)));
         GraphDefinition<Doc, DocStatus, DocTransition> throwing = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new IllegalStateException(REVIEWER_UNAVAILABLE);
                         }));

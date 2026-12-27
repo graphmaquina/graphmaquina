@@ -9,6 +9,8 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.runtime.StateMachines;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -78,17 +80,18 @@ public final class Parcels {
             .statePolicy(Spot.PACKED, "ship the parcel first")
             .statePolicy(Spot.SHIPPED, "deliver or hold the parcel")
             .transition(Move.SHIP, Spot.PACKED, Spot.SHIPPED)
-                .action("label", (TransitionContext<Parcel, Spot, Move> ctx) -> {
+                .action(new ActionName("label"), (TransitionContext<Parcel, Spot, Move> ctx) -> {
                     ctx.flow().put(TRACKING, TRACKING_NUMBER);
                     ctx.flow().put(WEIGHT, 3);
                     return ActionOutcome.ok();
                 })
                 .endTransition()
             .transition(Move.DELIVER, Spot.SHIPPED, Spot.DELIVERED)
-                .guard("signed", (GuardContext<Parcel, Spot, Move> ctx) -> GuardResult.reject("nobody signed"))
+                .guard(new GuardName("signed"),
+                        (GuardContext<Parcel, Spot, Move> ctx) -> GuardResult.reject("nobody signed"))
                 .endTransition()
             .transition(Move.HOLD, Spot.SHIPPED, Spot.HELD)
-                .action("inspect", (TransitionContext<Parcel, Spot, Move> ctx) -> {
+                .action(new ActionName("inspect"), (TransitionContext<Parcel, Spot, Move> ctx) -> {
                     ctx.flow().put(NOTE, HELD_BY);
                     throw new IllegalStateException("customs closed");
                 })

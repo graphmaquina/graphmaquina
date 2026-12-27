@@ -46,6 +46,7 @@ import io.github.graphmaquina.fixtures.AccountGraphs.AddressVerifier;
 import io.github.graphmaquina.fixtures.AccountStatus;
 import io.github.graphmaquina.fixtures.AccountTransition;
 import io.github.graphmaquina.graph.DirectedGraph;
+import io.github.graphmaquina.name.ActionName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -130,13 +131,13 @@ class AdvanceOnlyChainTest {
                 .statePolicy(DeskStatus.OPEN, "a desk invites")
                 .statePolicy(DeskStatus.INVITED, "an invited desk settles")
                 .transition(DeskMove.INVITE, DeskStatus.OPEN, DeskStatus.INVITED)
-                    .action("invite", (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> {
+                    .action(new ActionName("invite"), (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> {
                         onInvite.accept(ctx);
                         return ActionOutcome.ok();
                     });
         return (automaticInvite ? invite.automatic() : invite).endTransition()
                 .transition(DeskMove.SETTLE, DeskStatus.INVITED, DeskStatus.SETTLED).automatic()
-                    .action("settle", (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> {
+                    .action(new ActionName("settle"), (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> {
                         onSettle.accept(ctx);
                         return ActionOutcome.ok();
                     }).endTransition()

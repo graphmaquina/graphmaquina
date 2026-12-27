@@ -30,6 +30,9 @@ import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.StateMachines;
 import java.util.List;
 import java.util.Optional;
@@ -144,14 +147,17 @@ public final class AccountGraphs {
                 .endTransition()
                 .transition(TOUCH, PASSWORD_SET, PASSWORD_SET).endTransition()
                 .transition(COMPLETE_INFO, PASSWORD_SET, INFO_SET).automatic()
-                    .guard("infoComplete", (GuardContext<Account, AccountStatus, AccountTransition> ctx) ->
+                    .guard(new GuardName("infoComplete"),
+                            (GuardContext<Account, AccountStatus, AccountTransition> ctx) ->
                             ctx.entity().infoComplete() ? GuardResult.pass() : GuardResult.reject(INFO_INCOMPLETE))
                     .endTransition()
                 .transition(COMPLETE_ADDRESS, INFO_SET, ADDRESS_SET).automatic()
-                    .guard("addressComplete", (GuardContext<Account, AccountStatus, AccountTransition> ctx) ->
+                    .guard(new GuardName("addressComplete"),
+                            (GuardContext<Account, AccountStatus, AccountTransition> ctx) ->
                             ctx.entity().addressComplete()
                                     ? GuardResult.pass() : GuardResult.reject(ADDRESS_INCOMPLETE))
-                    .action("verify", (TransitionContext<Account, AccountStatus, AccountTransition> ctx) ->
+                    .action(new ActionName("verify"),
+                            (TransitionContext<Account, AccountStatus, AccountTransition> ctx) ->
                             verifier.verify(ctx.entity()));
         address = continuing
                 ? address.recoverAndContinue(AddressFailures.Unverifiable.class, FLAG)
@@ -161,7 +167,7 @@ public final class AccountGraphs {
                 .transition(REQUEST_REVIEW, FLAGGED, REVIEW).automatic().endTransition()
                 .transition(CLOSE, REVIEW, CLOSED).endTransition()
                 .transition(ACTIVATE_PREMIUM, ADDRESS_SET, PREMIUM).automatic()
-                    .guard("premium", (GuardContext<Account, AccountStatus, AccountTransition> ctx) ->
+                    .guard(new GuardName("premium"), (GuardContext<Account, AccountStatus, AccountTransition> ctx) ->
                             ctx.entity().premium() ? GuardResult.pass() : GuardResult.reject(NOT_PREMIUM))
                     .endTransition()
                 .transition(ACTIVATE, ADDRESS_SET, ACTIVE).automatic().endTransition()
@@ -172,6 +178,6 @@ public final class AccountGraphs {
     /** {@code edge} with {@code hook} as its after-commit hook, named passwordSet, when there is one. */
     private static TransitionBuilder<Account, AccountStatus, AccountTransition> hooked(
             TransitionBuilder<Account, AccountStatus, AccountTransition> edge, Optional<Consumer<Account>> hook) {
-        return hook.isPresent() ? edge.afterCommit("passwordSet", hook.get()) : edge;
+        return hook.isPresent() ? edge.afterCommit(new HookName("passwordSet"), hook.get()) : edge;
     }
 }

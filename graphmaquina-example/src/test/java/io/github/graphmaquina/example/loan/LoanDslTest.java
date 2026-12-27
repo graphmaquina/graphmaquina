@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.test.snapshot.GraphSnapshot;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -33,11 +34,12 @@ class LoanDslTest {
                 .statePolicy(RETURNED, Loans.CLOSED_REASON)
                 .statePolicy(LOST, Loans.CLOSED_REASON)
                 .transition(REQUEST_EXTENSION, BORROWED, BORROWED).gate()
-                    .guard("beforeDue", guards::beforeDue)
-                    .guard("noWaitingReader", guards::noWaitingReader, unavailable)
-                    .guard("notHeldForCourse", guards::notHeldForCourse, unavailable)
+                    .guard(new GuardName("beforeDue"), guards::beforeDue)
+                    .guard(new GuardName("noWaitingReader"), guards::noWaitingReader, unavailable)
+                    .guard(new GuardName("notHeldForCourse"), guards::notHeldForCourse, unavailable)
                     .endTransition()
-                .transition(MARK_OVERDUE, BORROWED, OVERDUE).guard("pastDue", guards::pastDue).endTransition()
+                .transition(MARK_OVERDUE, BORROWED, OVERDUE).guard(new GuardName("pastDue"), guards::pastDue)
+                    .endTransition()
                 .transition(RETURN, BORROWED, RETURNED).endTransition()
                 .transition(RETURN, OVERDUE, RETURNED).endTransition()
                 .transition(REPORT_LOST, BORROWED, LOST).external().endTransition()

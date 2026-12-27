@@ -181,7 +181,7 @@ class ForkJoinWaitTest {
             AsyncTransitionAction<Doc, DocStatus, DocTransition> submit, Optional<Duration> timeout,
             Duration asyncTimeout) {
         TransitionBuilder<Doc, DocStatus, DocTransition> submitting = docStates()
-                .transition(SUBMIT, DRAFT, REVIEW).asyncAction(SUBMIT_ACTION.value(), submit);
+                .transition(SUBMIT, DRAFT, REVIEW).asyncAction(SUBMIT_ACTION, submit);
         if (timeout.isPresent()) {
             submitting = submitting.timeout(timeout.get());
         }
@@ -355,7 +355,7 @@ class ForkJoinWaitTest {
         EligibilityCheckException error;
         try (ForkJoinPool pool = capped()) {
             StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(DocGraphs.docs(
-                    (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(REMOTE_GUARD.value(),
+                    (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(REMOTE_GUARD,
                             (GuardContext<Doc, DocStatus, DocTransition> ctx) -> new CompletableFuture<GuardResult>()
                                     .completeOnTimeout(GuardResult.pass(), 5, TimeUnit.SECONDS))))
                     .state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofSeconds(10)).build();

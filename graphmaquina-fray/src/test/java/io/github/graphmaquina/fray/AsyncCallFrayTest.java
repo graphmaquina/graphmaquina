@@ -93,7 +93,7 @@ class AsyncCallFrayTest {
     void aCallAndItsStageCanShareAPool() {
         ForkJoinPool pool = new ForkJoinPool(2);
         StateMachine<Ticket, State, Move> machine = Ticket.machine((TransitionBuilder<Ticket, State, Move> edge) ->
-                edge.asyncAction(ACTION.value(), (TransitionContext<Ticket, State, Move> context) ->
+                edge.asyncAction(ACTION, (TransitionContext<Ticket, State, Move> context) ->
                         CompletableFuture.supplyAsync(ActionOutcome::ok, pool))).asyncExecutor(pool).build();
         assertApplied(ticket, machine.async().execute(ticket, Move.FINISH).join());
         budget.assertNotSpent();
@@ -106,24 +106,24 @@ class AsyncCallFrayTest {
         StateMachine<Ticket, State, Move> notified =
                 Ticket.machine(AsyncCallFrayTest::succeed).asyncExecutor(threads).build();
         StateMachine<Ticket, State, Move> machine = Ticket.machine((TransitionBuilder<Ticket, State, Move> edge) ->
-                succeed(edge).afterCommit(HOOK.value(), (Ticket committed) ->
+                succeed(edge).afterCommit(HOOK, (Ticket committed) ->
                         assertApplied(other, notified.async().execute(other, Move.FINISH).join()))).build();
         assertApplied(ticket, machine.execute(ticket, Move.FINISH));
     }
 
     private TransitionBuilder<Ticket, State, Move> waitForStage(TransitionBuilder<Ticket, State, Move> edge) {
-        return edge.asyncAction(ACTION.value(), (TransitionContext<Ticket, State, Move> context) -> stage);
+        return edge.asyncAction(ACTION, (TransitionContext<Ticket, State, Move> context) -> stage);
     }
 
     private static StateMachine<Ticket, State, Move> aborting() {
         return Ticket.machine((TransitionBuilder<Ticket, State, Move> edge) ->
-                edge.action(ACTION.value(), (TransitionContext<Ticket, State, Move> context) -> {
+                edge.action(ACTION, (TransitionContext<Ticket, State, Move> context) -> {
                     throw new IllegalStateException();
                 })).build();
     }
 
     private static TransitionBuilder<Ticket, State, Move> succeed(TransitionBuilder<Ticket, State, Move> edge) {
-        return edge.action(ACTION.value(), (TransitionContext<Ticket, State, Move> context) -> ActionOutcome.ok());
+        return edge.action(ACTION, (TransitionContext<Ticket, State, Move> context) -> ActionOutcome.ok());
     }
 
     /** Either the call applies or its deadline ends it, and the ticket's state agrees. */

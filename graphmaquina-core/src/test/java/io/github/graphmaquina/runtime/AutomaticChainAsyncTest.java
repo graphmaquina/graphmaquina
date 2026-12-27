@@ -23,6 +23,7 @@ import io.github.graphmaquina.fixtures.AccountGraphs.AddressFailures;
 import io.github.graphmaquina.fixtures.AccountGraphs.AddressVerifier;
 import io.github.graphmaquina.fixtures.AccountStatus;
 import io.github.graphmaquina.fixtures.AccountTransition;
+import io.github.graphmaquina.name.ActionName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -93,11 +94,14 @@ class AutomaticChainAsyncTest {
                 .statePolicy(Leg.S2, RUNNING_POLICY).statePolicy(Leg.S3, RUNNING_POLICY)
                 .transition(Run.RUN_1, Leg.S0, Leg.S1).endTransition()
                 .transition(Run.RUN_2, Leg.S1, Leg.S2).automatic()
-                    .asyncAction("run2", (TransitionContext<Runner, Leg, Run> ctx) -> stage.apply(2)).endTransition()
+                    .asyncAction(new ActionName("run2"), (TransitionContext<Runner, Leg, Run> ctx) -> stage.apply(2))
+                    .endTransition()
                 .transition(Run.RUN_3, Leg.S2, Leg.S3).automatic()
-                    .asyncAction("run3", (TransitionContext<Runner, Leg, Run> ctx) -> stage.apply(3)).endTransition()
+                    .asyncAction(new ActionName("run3"), (TransitionContext<Runner, Leg, Run> ctx) -> stage.apply(3))
+                    .endTransition()
                 .transition(Run.RUN_4, Leg.S3, Leg.S4).automatic()
-                    .asyncAction("run4", (TransitionContext<Runner, Leg, Run> ctx) -> stage.apply(4)).endTransition()
+                    .asyncAction(new ActionName("run4"), (TransitionContext<Runner, Leg, Run> ctx) -> stage.apply(4))
+                    .endTransition()
                 .build();
         return StateMachines.from(graph).state(Runner::leg, Runner::setLeg).identity(Runner::id)
                 .asyncTimeout(asyncTimeout).build();

@@ -22,6 +22,7 @@ import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocMachines;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.GuardName;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -56,7 +57,7 @@ class UninitializedStateAccessorTest {
         Doc peer = new Doc("2", null);
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(PUBLISH_PEER.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(PUBLISH_PEER, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(DOCS, peer, PUBLISH);
                             return ActionOutcome.ok();
                         }))).of(DOCS);
@@ -78,7 +79,7 @@ class UninitializedStateAccessorTest {
     void aGuardFailureGivesNone() {
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard("boom", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(new GuardName("boom"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new IllegalStateException(BOOM);
                         }))).of(DOCS);
 

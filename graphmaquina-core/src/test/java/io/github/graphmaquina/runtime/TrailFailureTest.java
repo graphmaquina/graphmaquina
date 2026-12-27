@@ -109,10 +109,10 @@ class TrailFailureTest {
         TickingClock clock = new TickingClock();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 ActionOutcome.failed(NO_REVIEWER)),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .action(COLLECT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(DOCS, child, SUBMIT);
                             return ActionOutcome.ok();
                         }));
@@ -147,14 +147,14 @@ class TrailFailureTest {
         List<CallFailure> failures = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == aborting) {
                                 throw new IllegalStateException(REVIEWER_UNAVAILABLE);
                             }
                             return ActionOutcome.ok();
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .action(COLLECT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascadeAll(DOCS, List.of(aborting, applied), SUBMIT, CascadePolicy.COLLECT);
                             return ActionOutcome.ok();
                         }));
@@ -207,13 +207,13 @@ class TrailFailureTest {
         List<CallFailure> failures = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommitWith(
-                        PERSIST_HOOK.value(), (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
+                        PERSIST_HOOK, (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                             if (committed == hooked) {
                                 throw unreachable;
                             }
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .action(COLLECT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(DOCS, child, SUBMIT);
                             throw unavailable;
                         }));
@@ -269,7 +269,7 @@ class TrailFailureTest {
         Doc doc = new Doc("1", DRAFT);
         TickingClock clock = new TickingClock();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(NOTHING_TO_REVIEW)));
         StateMachine<Doc, DocStatus, DocTransition> machine = recording(graph, clock).build();
         Outcome<Doc, DocStatus, DocTransition> guarded = machine.execute(doc, SUBMIT);
@@ -328,7 +328,7 @@ class TrailFailureTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> Optional.of(moved))
-                    .when(BROKEN.value(), (Doc owner, Collection<? extends Doc> peers,
+                    .when(BROKEN, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> {
                         throw new IllegalStateException("broken condition");
                     }).execute(SUBMIT)
@@ -378,11 +378,11 @@ class TrailFailureTest {
     private static GraphDefinition<Doc, DocStatus, DocTransition> graphRejecting(Doc rejected) {
         Doc child = new Doc("2", DRAFT);
         return docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> ctx.entity() == rejected
                                 ? GuardResult.reject(NOTHING_TO_REVIEW) : GuardResult.pass()),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .action(COLLECT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(DOCS, child, SUBMIT);
                             return ActionOutcome.ok();
                         }));
@@ -513,7 +513,7 @@ class TrailFailureTest {
         };
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommitWith(
-                        PERSIST_HOOK.value(), (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
+                        PERSIST_HOOK, (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                             throw new IllegalStateException("store unreachable");
                         }));
         List<CallFailure> failures = new ArrayList<>();
@@ -555,10 +555,10 @@ class TrailFailureTest {
             }
         };
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(NOTHING_TO_REVIEW)),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .action(COLLECT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             try {
                                 ctx.cascade(DOCS, child, SUBMIT);
                             } catch (TransitionAbortedException abort) {
@@ -586,7 +586,7 @@ class TrailFailureTest {
         InstantSource silent = () -> null;
         Doc rejected = new Doc("2", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> ctx.entity() == rejected
                                 ? GuardResult.reject(NOTHING_TO_REVIEW) : GuardResult.pass()));
         StateMachine<Doc, DocStatus, DocTransition> machine = recording(graph, silent).build();

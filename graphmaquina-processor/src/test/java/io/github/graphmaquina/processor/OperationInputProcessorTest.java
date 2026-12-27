@@ -201,7 +201,7 @@ class OperationInputProcessorTest {
             Compilation.Result result = Compilation.compileTyped(twoOperations(move));
             assertTrue(result.success(), move + "\n" + result.describe());
             // The move variant really is one: no edge of it runs an action at all.
-            assertEquals(!move, result.generated(FxTypes.DOCS_RUNTIME).contains(".action(\"publish\""),
+            assertEquals(!move, result.generated(FxTypes.DOCS_RUNTIME).contains(".action(new ActionName(\"publish\")"),
                     () -> result.generated(FxTypes.DOCS_RUNTIME));
             assertEquals(true, result.load(FxTypes.CONSUMER).getMethod("check", boolean.class).invoke(null, move));
         }

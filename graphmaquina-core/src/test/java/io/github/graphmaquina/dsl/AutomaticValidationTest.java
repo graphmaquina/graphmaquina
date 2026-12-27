@@ -196,7 +196,7 @@ class AutomaticValidationTest {
     private static GraphBuilder<Doc, DocStatus, DocTransition> oneGuardedOneNot(List<DocTransition> order) {
         return docs()
                 .transition(SUBMIT, DRAFT, REVIEW).automatic().endTransition()
-                .transition(DISCARD, DRAFT, ARCHIVED).automatic().guard(CallbackNames.OPEN.value(), OPEN)
+                .transition(DISCARD, DRAFT, ARCHIVED).automatic().guard(CallbackNames.OPEN, OPEN)
                         .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
@@ -258,7 +258,7 @@ class AutomaticValidationTest {
      */
     private static GraphBuilder<Doc, DocStatus, DocTransition> routeBackToDraft() {
         return docs().allowsCycle(DRAFT).terminal(PUBLISHED)
-                .transition(SUBMIT, DRAFT, ARCHIVED).automatic().action(CallbackNames.SUBMIT.value(), SUCCEEDS)
+                .transition(SUBMIT, DRAFT, ARCHIVED).automatic().action(CallbackNames.SUBMIT, SUCCEEDS)
                         .recoverAndContinue(Declined.class, DISCARD).endTransition()
                 .transition(DISCARD, DRAFT, REVIEW).endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT).automatic().endTransition()
@@ -274,7 +274,7 @@ class AutomaticValidationTest {
     @Test
     void sg206CycleClosedByAContinuingOnFailure() {
         GraphBuilder<Doc, DocStatus, DocTransition> graph = docs().allowsCycle(DRAFT).terminal(PUBLISHED)
-                .transition(SUBMIT, DRAFT, ARCHIVED).automatic().action(CallbackNames.SUBMIT.value(), SUCCEEDS)
+                .transition(SUBMIT, DRAFT, ARCHIVED).automatic().action(CallbackNames.SUBMIT, SUCCEEDS)
                         .onFailureAndContinue(DISCARD).endTransition()
                 .transition(DISCARD, DRAFT, REVIEW).endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT).automatic().endTransition()
@@ -286,7 +286,7 @@ class AutomaticValidationTest {
     @Test
     void aRouteThatDoesNotContinueClosesNoAutomaticCycle() {
         GraphBuilder<Doc, DocStatus, DocTransition> graph = docs().allowsCycle(DRAFT).terminal(PUBLISHED)
-                .transition(SUBMIT, DRAFT, ARCHIVED).automatic().action(CallbackNames.SUBMIT.value(), SUCCEEDS)
+                .transition(SUBMIT, DRAFT, ARCHIVED).automatic().action(CallbackNames.SUBMIT, SUCCEEDS)
                         .recover(Declined.class, DISCARD).endTransition()
                 .transition(DISCARD, DRAFT, REVIEW).endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT).automatic().endTransition()
@@ -314,7 +314,7 @@ class AutomaticValidationTest {
     @Test
     void sg305ContinuingRuleIntoAStateWithoutAutomatic() {
         GraphBuilder<Doc, DocStatus, DocTransition> graph = docs()
-                .transition(SUBMIT, DRAFT, REVIEW).action(CallbackNames.SUBMIT.value(), SUCCEEDS)
+                .transition(SUBMIT, DRAFT, REVIEW).action(CallbackNames.SUBMIT, SUCCEEDS)
                         .recoverAndContinue(Declined.class, DISCARD).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -326,7 +326,7 @@ class AutomaticValidationTest {
     @Test
     void sg305ContinuingOnFailureIntoAStateWithoutAutomatic() {
         GraphBuilder<Doc, DocStatus, DocTransition> graph = docs()
-                .transition(SUBMIT, DRAFT, REVIEW).action(CallbackNames.SUBMIT.value(), SUCCEEDS)
+                .transition(SUBMIT, DRAFT, REVIEW).action(CallbackNames.SUBMIT, SUCCEEDS)
                         .onFailureAndContinue(DISCARD).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -338,7 +338,7 @@ class AutomaticValidationTest {
     @Test
     void aContinuingRouteIntoAnAutomaticStateIsFine() {
         GraphBuilder<Doc, DocStatus, DocTransition> graph = docs()
-                .transition(SUBMIT, DRAFT, REVIEW).action(CallbackNames.SUBMIT.value(), SUCCEEDS)
+                .transition(SUBMIT, DRAFT, REVIEW).action(CallbackNames.SUBMIT, SUCCEEDS)
                         .recoverAndContinue(Declined.class, DISCARD).endTransition()
                 .transition(DISCARD, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).automatic().endTransition()
@@ -349,7 +349,7 @@ class AutomaticValidationTest {
     @Test
     void aRouteThatDoesNotContinueNeedsNoAutomaticEdgeAtItsDestination() {
         GraphBuilder<Doc, DocStatus, DocTransition> graph = docs()
-                .transition(SUBMIT, DRAFT, REVIEW).action(CallbackNames.SUBMIT.value(), SUCCEEDS)
+                .transition(SUBMIT, DRAFT, REVIEW).action(CallbackNames.SUBMIT, SUCCEEDS)
                         .recover(Declined.class, DISCARD).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()

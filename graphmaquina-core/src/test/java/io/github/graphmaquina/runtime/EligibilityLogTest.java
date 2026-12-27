@@ -37,6 +37,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -133,7 +134,7 @@ class EligibilityLogTest {
     /** The doc graph whose SUBMIT edge has the guard {@link #HAS_TITLE}. */
     static GraphDefinition<Doc, DocStatus, DocTransition> titled() {
         return docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) ->
-                submit.guard(HAS_TITLE.value(), EligibilityLogTest::hasTitle));
+                submit.guard(HAS_TITLE, EligibilityLogTest::hasTitle));
     }
 
     /** What one check of {@code id} for {@code doc} logs at {@code level}, as {@link #lines} reads it. */
@@ -204,7 +205,7 @@ class EligibilityLogTest {
     @Test
     void traceLinesNameAnAsynchronousGuardThatPasses() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(REMOTE_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(REMOTE_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> CompletableFuture.supplyAsync(
                                 GuardResult::pass, CompletableFuture.delayedExecutor(20, TimeUnit.MILLISECONDS))));
         try (MachineRegistry registry = registry(graph, Duration.ofSeconds(10));
@@ -348,7 +349,7 @@ class EligibilityLogTest {
     void aCheckRefusedAsReentrantLogsNothing() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> machine = new AtomicReference<>();
         GraphDefinition<Doc, DocStatus, DocTransition> asking = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(ASKS_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(ASKS_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             machine.get().eligibility(ctx.entity(), PUBLISH);
                             return GuardResult.pass();
@@ -367,10 +368,11 @@ class EligibilityLogTest {
                 .initial(TicketState.OPEN).terminal(TicketState.REVIEW).terminal(TicketState.FAILED)
                 .statePolicy(TicketState.OPEN, "a ticket is submitted or declined")
                 .transition(TicketTransition.SUBMIT, TicketState.OPEN, TicketState.REVIEW)
-                    .guard(HAS_TITLE.value(), (GuardContext<Ticket, TicketState, TicketTransition> ctx) ->
+                    .guard(HAS_TITLE, (GuardContext<Ticket, TicketState, TicketTransition> ctx) ->
                             ctx.entity().title().isEmpty()
                                     ? GuardResult.reject("a ticket needs a title") : GuardResult.pass())
-                    .action("register", (TransitionContext<Ticket, TicketState, TicketTransition> ctx) ->
+                    .action(new ActionName("register"),
+                            (TransitionContext<Ticket, TicketState, TicketTransition> ctx) ->
                             ActionOutcome.ok())
                     .onFailure(TicketTransition.DECLINE)
                     .endTransition()

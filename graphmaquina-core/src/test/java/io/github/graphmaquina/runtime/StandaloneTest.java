@@ -32,6 +32,7 @@ import io.github.graphmaquina.fixtures.Facades;
 import io.github.graphmaquina.fixtures.Item;
 import io.github.graphmaquina.fixtures.ItemStatus;
 import io.github.graphmaquina.fixtures.ItemTransition;
+import io.github.graphmaquina.name.ConditionName;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -49,7 +50,7 @@ class StandaloneTest {
         Doc peer = new Doc("2", REVIEW);
         AtomicReference<DocStatus> seen = new AtomicReference<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
-                .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION.value(),
+                .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     ctx.cascade(Facades.Docs.class, peer, PUBLISH);
                     seen.set(ctx.peer(Facades.Docs.class).stateOf(peer));
@@ -78,7 +79,7 @@ class StandaloneTest {
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(PUBLISHED, DOCS, (Doc doc) -> List.of(doc),
                         (Doc moved) -> moved == watched ? Optional.of(observer) : Optional.<Doc>empty())
-                    .when(ALWAYS.value(), (Doc doc, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(ARCHIVE)
                     .endWatch()
                 .build();
@@ -100,7 +101,7 @@ class StandaloneTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(REVIEW, ITEMS, (Doc doc) -> List.<Item>of(), (Item item) -> Optional.<Doc>empty())
-                    .when("packed", (Doc doc, Collection<? extends Item> items,
+                    .when(new ConditionName("packed"), (Doc doc, Collection<? extends Item> items,
                             PeerView<Item, ItemStatus, ItemTransition> view) -> true)
                         .execute(PUBLISH)
                     .endWatch()

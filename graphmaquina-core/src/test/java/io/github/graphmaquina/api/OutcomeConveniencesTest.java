@@ -19,6 +19,8 @@ import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocMachines;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -34,11 +36,11 @@ class OutcomeConveniencesTest {
     private static StateMachine<Doc, DocStatus, DocTransition> machine() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = DocGraphs.docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                .guard("ready", (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                .guard(new GuardName("ready"), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         HELD.equals(ctx.entity().id()) ? GuardResult.reject("the doc is held") : GuardResult.pass())
                 .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED)
-                .action("fail", (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                .action(new ActionName("fail"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                         ActionOutcome.failed("the archive is closed"))
                 .onFailure(SEND_BACK)
                 .endTransition()

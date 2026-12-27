@@ -165,7 +165,7 @@ class AutomaticChainCallsTest {
                 .initial(ParentStatus.OPEN).terminal(ParentStatus.DONE)
                 .statePolicy(ParentStatus.OPEN, "a parent completes")
                 .transition(ParentStep.COMPLETE, ParentStatus.OPEN, ParentStatus.DONE)
-                .action(CASCADES_ACTION.value(), (TransitionContext<Parent, ParentStatus, ParentStep> ctx) -> {
+                .action(CASCADES_ACTION, (TransitionContext<Parent, ParentStatus, ParentStep> ctx) -> {
                     ctx.cascadeAll(ITEMS, ctx.entity().items, Step.GO, CascadePolicy.FAIL_FAST);
                     return ActionOutcome.ok();
                 })

@@ -1,8 +1,11 @@
 package io.github.graphmaquina.processor.gen;
 
 import io.github.graphmaquina.codegen.internal.JavaSyntax;
+import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.SpelledName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.name.VariableName;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import java.util.List;
 
@@ -42,6 +45,20 @@ final class JavaText {
                 + JavaSyntax.renderClassLiteral(names.of(types.entityElement())) + ", "
                 + JavaSyntax.renderClassLiteral(names.of(types.statesElement())) + ", "
                 + JavaSyntax.renderClassLiteral(names.of(types.transitionsElement())) + ")";
+    }
+
+    /** The name {@code name} of an action. */
+    static String nameExpression(Names names, ActionName name) {
+        return nameExpression(names, CompanionTypes.ACTION_NAME, new StringLiteral(name.value()));
+    }
+
+    /** The name, of the type {@code nameType}, of the callback the method {@code method} is. */
+    static String nameExpression(Names names, TypeName nameType, MemberName method) {
+        return nameExpression(names, nameType, new StringLiteral(method.value()));
+    }
+
+    private static String nameExpression(Names names, TypeName nameType, StringLiteral label) {
+        return newExpression(names.of(nameType), label.toString());
     }
 
     /** What {@code builder} builds. */

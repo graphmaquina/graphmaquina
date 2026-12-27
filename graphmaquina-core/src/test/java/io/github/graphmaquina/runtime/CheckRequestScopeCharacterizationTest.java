@@ -13,6 +13,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.GuardName;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.List;
@@ -48,14 +49,16 @@ class CheckRequestScopeCharacterizationTest {
         Doc peer = PEER.doc(DRAFT);
         Doc refused = new Doc("3", DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(DocGraphs.docs(
-                submit -> submit.guard("nested", (GuardContext<Doc, DocStatus, DocTransition> context) -> {
+                submit -> submit.guard(new GuardName("nested"),
+                        (GuardContext<Doc, DocStatus, DocTransition> context) -> {
                     log.append("submit:").append(context.now().getEpochSecond()).append(' ');
                     if (context.entity() != peer) {
                         self.get().eligibility(peer, DISCARD);
                     }
                     return GuardResult.pass();
                 }),
-                discard -> discard.guard("plain", (GuardContext<Doc, DocStatus, DocTransition> context) -> {
+                discard -> discard.guard(new GuardName("plain"),
+                        (GuardContext<Doc, DocStatus, DocTransition> context) -> {
                     log.append("discard:").append(context.now().getEpochSecond()).append(' ');
                     return context.entity() == refused ? GuardResult.reject("not this one") : GuardResult.pass();
                 })))

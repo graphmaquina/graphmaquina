@@ -161,7 +161,7 @@ abstract class AsyncRecoveryHarness {
     GraphDefinition<Ticket, TicketState, TicketChange> tickets(
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> publish) {
         return tickets(publish, (TransitionBuilder<Ticket, TicketState, TicketChange> retry) ->
-                retry.action(RETRY_ACTION.value(), recording(RETRY_ACTION)));
+                retry.action(RETRY_ACTION, recording(RETRY_ACTION)));
     }
 
     /**

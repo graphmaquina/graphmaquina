@@ -156,7 +156,7 @@ class UnprintableFailureMessageTest {
     void anActionsUnreadableFailureIsTheCauseOfItsAbort() {
         UnreadableMessage failure = new UnreadableMessage();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw failure;
                         }),
@@ -172,7 +172,7 @@ class UnprintableFailureMessageTest {
     void aDeclaredFailureWhoseMessageCannotBeReadStillTakesItsRoute() {
         UnreadableMessage failure = new UnreadableMessage();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw failure;
                         }).failsOn(UnreadableMessage.class).onFailure(DISCARD),
@@ -191,7 +191,7 @@ class UnprintableFailureMessageTest {
     void aGuardsUnreadableFailureIsTheCauseOfItsAbort() {
         UnreadableMessage failure = new UnreadableMessage();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw failure;
                         }),
@@ -237,7 +237,7 @@ class UnprintableFailureMessageTest {
         UnreadableMessage failure = new UnreadableMessage();
         List<String> events = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(DOCS, peer, PUBLISH);
                             return ActionOutcome.ok();
@@ -265,7 +265,7 @@ class UnprintableFailureMessageTest {
         UnreadableMessage failure = new UnreadableMessage();
         boolean[] acted = {false};
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             acted[0] = true;
                             return ActionOutcome.ok();
@@ -291,7 +291,7 @@ class UnprintableFailureMessageTest {
         UnreadableMessage failure = new UnreadableMessage();
         List<String> events = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(DOCS, peer, PUBLISH);
                             peerId.onHash = () -> {
@@ -320,7 +320,7 @@ class UnprintableFailureMessageTest {
         AssertionError fatal = new AssertionError("the message read failed");
         List<String> events = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(DOCS, peer, PUBLISH);
                             peerId.onHash = () -> {

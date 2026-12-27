@@ -52,7 +52,7 @@ class AutomaticDslRefusalTest {
 
     /** The edge DRAFT -SUBMIT-> REVIEW with an action, still open. */
     private static TransitionBuilder<Doc, DocStatus, DocTransition> submit() {
-        return base().transition(SUBMIT, DRAFT, REVIEW).action(CallbackNames.SUBMIT.value(), SUCCEEDS);
+        return base().transition(SUBMIT, DRAFT, REVIEW).action(CallbackNames.SUBMIT, SUCCEEDS);
     }
 
     /** The message of the NullPointerException that {@code call} throws. */

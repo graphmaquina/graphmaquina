@@ -63,7 +63,7 @@ class HookContextRetentionTest {
         List<CommitContext<DocStatus, DocTransition>> kept = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         Object large = new byte[8_000_000];
                         written.add(new WeakReference<>(large));
                         // A write of another key in between keeps the put in the log: a remove right after it
@@ -73,7 +73,7 @@ class HookContextRetentionTest {
                         ctx.flow().remove(LARGE);
                         return ActionOutcome.ok();
                     })
-                    .afterCommitWith("Keep",
+                    .afterCommitWith(new HookName("Keep"),
                             (Doc doc, CommitContext<DocStatus, DocTransition> commit) -> kept.add(commit))
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()

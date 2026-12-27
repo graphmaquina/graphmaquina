@@ -11,6 +11,7 @@ import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.HandWrittenGraph;
 import io.github.graphmaquina.fixtures.Probe;
+import io.github.graphmaquina.name.ActionName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -87,11 +88,13 @@ class BoundTerminalStateTest {
                 .initial(InnerState.RUNNING).terminal(InnerState.DONE).allowsCycle(InnerState.PAUSED)
                 .statePolicy(InnerState.RUNNING, "it finishes or pauses")
                 .statePolicy(InnerState.PAUSED, "it retries or finishes")
-                .transition(InnerId.FINISH, InnerState.RUNNING, InnerState.DONE).action("Finish", finish)
+                .transition(InnerId.FINISH, InnerState.RUNNING, InnerState.DONE)
+                    .action(new ActionName("Finish"), finish)
                     .onFailure(InnerId.GIVE_UP).endTransition()
                 .transition(InnerId.GIVE_UP, InnerState.RUNNING, InnerState.PAUSED).endTransition()
                 .transition(InnerId.PAUSE, InnerState.RUNNING, InnerState.PAUSED).endTransition()
-                .transition(InnerId.RETRY, InnerState.PAUSED, InnerState.PAUSED).action("Retry", retry).endTransition()
+                .transition(InnerId.RETRY, InnerState.PAUSED, InnerState.PAUSED).action(new ActionName("Retry"), retry)
+                    .endTransition()
                 .transition(InnerId.FINISH, InnerState.PAUSED, InnerState.DONE).endTransition();
         if (leafExit.isPresent()) {
             graph.submachine(InnerState.RUNNING, leaf).exit(LeafState.ENDED, leafExit.get()).endSubmachine();
@@ -133,7 +136,8 @@ class BoundTerminalStateTest {
         GraphDefinition<Nest, OuterState, OuterId> outer = StateGraph.define(OUTER)
                 .initial(OuterState.HOLDING).terminal(OuterState.DONE)
                 .statePolicy(OuterState.HOLDING, "it waits for the middle machine")
-                .transition(OuterId.FINISH, OuterState.HOLDING, OuterState.DONE).action("Exit", outerExit)
+                .transition(OuterId.FINISH, OuterState.HOLDING, OuterState.DONE)
+                    .action(new ActionName("Exit"), outerExit)
                     .endTransition()
                 .submachine(OuterState.HOLDING, middle, Optional::of, parentOfMiddle)
                     .exit(MiddleState.NODE, OuterId.FINISH).exit(MiddleState.CLOSED, OuterId.FINISH).endSubmachine()

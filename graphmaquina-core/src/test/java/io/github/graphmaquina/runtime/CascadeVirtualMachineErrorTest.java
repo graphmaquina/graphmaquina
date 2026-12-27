@@ -97,11 +97,11 @@ class CascadeVirtualMachineErrorTest {
      */
     private StateMachine<Doc, DocStatus, DocTransition> machine() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
-                .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION.value(), submit)
+                .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION, submit)
                     .failsOn(GatewayException.class).onFailure(DISCARD).endTransition()
-                .transition(PUBLISH, REVIEW, PUBLISHED).action(PUBLISH_ACTION.value(), publish).endTransition()
-                .transition(ARCHIVE, PUBLISHED, ARCHIVED).action(ARCHIVE_ACTION.value(), archive).endTransition()
-                .transition(DISCARD, DRAFT, ARCHIVED).action(DISCARD_ACTION.value(), discard).endTransition()
+                .transition(PUBLISH, REVIEW, PUBLISHED).action(PUBLISH_ACTION, publish).endTransition()
+                .transition(ARCHIVE, PUBLISHED, ARCHIVED).action(ARCHIVE_ACTION, archive).endTransition()
+                .transition(DISCARD, DRAFT, ARCHIVED).action(DISCARD_ACTION, discard).endTransition()
                 .build();
         return MachineRegistry.builder()
                 .add(StateMachines.from(graph).state(Doc::status, Doc::setStatus).identity(Doc::id))
@@ -442,10 +442,10 @@ class CascadeVirtualMachineErrorTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS)
                 .initial(DRAFT).terminal(ARCHIVED).terminal(PUBLISHED)
                 .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x")
-                .transition(SUBMIT, DRAFT, REVIEW).asyncAction(SUBMIT_ACTION.value(), submitting)
+                .transition(SUBMIT, DRAFT, REVIEW).asyncAction(SUBMIT_ACTION, submitting)
                     .failsOn(GatewayException.class).onFailure(DISCARD).endTransition()
-                .transition(PUBLISH, REVIEW, PUBLISHED).action(PUBLISH_ACTION.value(), publish).endTransition()
-                .transition(DISCARD, DRAFT, ARCHIVED).asyncAction(DISCARD_ACTION.value(), discarding).endTransition()
+                .transition(PUBLISH, REVIEW, PUBLISHED).action(PUBLISH_ACTION, publish).endTransition()
+                .transition(DISCARD, DRAFT, ARCHIVED).asyncAction(DISCARD_ACTION, discarding).endTransition()
                 .build();
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(graph)
                 .state(Doc::status, Doc::setStatus).identity(Doc::id).asyncTimeout(Duration.ofSeconds(30)).build();

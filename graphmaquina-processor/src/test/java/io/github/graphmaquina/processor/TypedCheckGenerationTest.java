@@ -271,7 +271,8 @@ class TypedCheckGenerationTest {
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
         assertEquals(1, occurrences(generated, "stateMachine.execute("), generated);
         assertEquals(1, occurrences(generated, "stateMachine.eligibility("), generated);
-        assertEquals(1, occurrences(result.beforeStructure(FxTypes.DOCS_RUNTIME), ".action(\"publish\""), generated);
+        assertEquals(1, occurrences(result.beforeStructure(FxTypes.DOCS_RUNTIME),
+                ".action(new ActionName(\"publish\")"), generated);
     }
 
     /** The check of an operation of a state that holds a sub-machine is no exit: it draws no {@code SG804}. */

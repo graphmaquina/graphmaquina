@@ -67,6 +67,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -117,9 +118,9 @@ class CallFailureTest {
             TransitionAction<Doc, DocStatus, DocTransition> submit,
             TransitionAction<Doc, DocStatus, DocTransition> publish) {
         return docStates()
-                .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION.value(), submit).endTransition()
+                .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION, submit).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
-                .transition(PUBLISH, REVIEW, PUBLISHED).action(PUBLISH_ACTION.value(), publish).endTransition()
+                .transition(PUBLISH, REVIEW, PUBLISHED).action(PUBLISH_ACTION, publish).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
     }
@@ -129,7 +130,7 @@ class CallFailureTest {
         IllegalStateException boom = new IllegalStateException(BOOM);
         StateMachine<Doc, DocStatus, DocTransition> guarded = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard(CAN_SUBMIT_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(CAN_SUBMIT_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw boom;
                         })), Doc::setStatus);
         Doc first = new Doc("1", DRAFT);
@@ -146,7 +147,7 @@ class CallFailureTest {
 
         StateMachine<Doc, DocStatus, DocTransition> acting = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw boom;
                         })), Doc::setStatus);
         TransitionAbortedException action = assertThrows(TransitionAbortedException.class,
@@ -164,7 +165,7 @@ class CallFailureTest {
     void aGuardThatReturnsNullOrTimesOutAbortsTheCallInGuard() {
         StateMachine<Doc, DocStatus, DocTransition> returningNull = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard(CAN_SUBMIT_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> null)),
+                        .guard(CAN_SUBMIT_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> null)),
                 Doc::setStatus);
         Doc first = new Doc("1", DRAFT);
         TransitionAbortedException nullVerdict = assertThrows(TransitionAbortedException.class,
@@ -176,7 +177,7 @@ class CallFailureTest {
 
         StateMachine<Doc, DocStatus, DocTransition> neverAnswering = StateMachines.from(docs(
                         (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                                .asyncGuard(CAN_SUBMIT_GUARD.value(),
+                                .asyncGuard(CAN_SUBMIT_GUARD,
                                         (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                                         new CompletableFuture<GuardResult>())))
                 .state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofMillis(100)).build();
@@ -197,7 +198,7 @@ class CallFailureTest {
     void anActionThatReturnsNullOrTimesOutAbortsTheCallInActionAndIsJournaled() {
         StateMachine<Doc, DocStatus, DocTransition> returningNull = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> null)),
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> null)),
                 Doc::setStatus);
         Doc first = new Doc("1", DRAFT);
         TransitionAbortedException nullOutcome = assertThrows(TransitionAbortedException.class,
@@ -210,7 +211,7 @@ class CallFailureTest {
 
         StateMachine<Doc, DocStatus, DocTransition> neverFinishing = StateMachines.from(docs(
                         (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                                .asyncAction(SUBMIT_ACTION.value(),
+                                .asyncAction(SUBMIT_ACTION,
                                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                         new CompletableFuture<ActionOutcome>())
                                 .timeout(Duration.ofMillis(100))))
@@ -290,11 +291,11 @@ class CallFailureTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc doc) -> List.of(doc), (Doc moved) -> Optional.of(moved))
-                    .when(ALWAYS.value(), (Doc doc, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(SUBMIT)
                     .endWatch()
                 .watch(REVIEW, DOCS, (Doc doc) -> List.of(doc), (Doc moved) -> Optional.of(moved))
-                    .when(ALWAYS.value(), (Doc doc, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(SEND_BACK)
                     .endWatch()
                 .build();
@@ -324,7 +325,7 @@ class CallFailureTest {
     void anActionThatFailsWithoutARouteIsAnAbortInAction() {
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 ActionOutcome.failed(NO_CONTENT))), Doc::setStatus);
         UnhandledFailureException error = assertThrows(UnhandledFailureException.class,
                 () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
@@ -340,14 +341,14 @@ class CallFailureTest {
         Doc peer = PEER.doc(REVIEW);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ctx.cascade(DOCS, peer, PUBLISH);
                         return ActionOutcome.ok();
                     })
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .guard("CanPublish", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .guard(new GuardName("CanPublish"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                         throw boom;
                     })
                     .endTransition()
@@ -370,14 +371,14 @@ class CallFailureTest {
         Doc peer = PEER.doc(REVIEW);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ctx.cascade(DOCS, peer, PUBLISH);
                         return ActionOutcome.ok();
                     })
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action(PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(PUBLISH_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         throw boom;
                     })
                     .endTransition()
@@ -401,7 +402,7 @@ class CallFailureTest {
     void aPreCheckConflictWritesNothingAndKeepsTheActionsThatRan() {
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.entity().setStatus(PUBLISHED);
                             return ActionOutcome.ok();
                         })), Doc::setStatus);
@@ -442,15 +443,15 @@ class CallFailureTest {
         List<String> hooks = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ctx.cascade(DOCS, peer, PUBLISH);
                         return ActionOutcome.ok();
                     })
-                    .afterCommit("Submitted", (Doc doc) -> hooks.add("submitted " + doc.id()))
+                    .afterCommit(new HookName("Submitted"), (Doc doc) -> hooks.add("submitted " + doc.id()))
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .afterCommit("Published", (Doc doc) -> {
+                    .afterCommit(new HookName("Published"), (Doc doc) -> {
                         throw boom;
                     })
                     .endTransition()
@@ -494,7 +495,7 @@ class CallFailureTest {
         IllegalStateException boom = new IllegalStateException(BOOM);
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                                .action(SUBMIT_ACTION.value(),
+                                .action(SUBMIT_ACTION,
                                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                                             throw boom;
                                         })))
@@ -518,12 +519,12 @@ class CallFailureTest {
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED)
-                    .action(ARCHIVE_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(ARCHIVE_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         throw boom;
                     })
                     .endTransition()
                 .watch(PUBLISHED, DOCS, (Doc doc) -> List.of(doc), (Doc moved) -> Optional.<Doc>empty())
-                    .when(ALWAYS.value(), (Doc doc, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(ARCHIVE)
                     .endWatch()
                 .build();

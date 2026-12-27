@@ -26,6 +26,7 @@ import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.GraphAssertionError;
@@ -655,7 +656,7 @@ class TransitionRecorderTest {
                 .initial(ShipmentStatus.OPEN).terminal(ShipmentStatus.SENT)
                 .statePolicy(ShipmentStatus.OPEN, "an open shipment only sends")
                 .transition(Sending.SEND, ShipmentStatus.OPEN, ShipmentStatus.SENT)
-                    .action("SendShipment",
+                    .action(new ActionName("SendShipment"),
                             (TransitionContext<Shipment, ShipmentStatus, Sending> ctx) -> ActionOutcome.ok())
                     .endTransition()
                 .watch(ShipmentStatus.OPEN, PARCELS, Shipment::parcels, Parcel::shipment)

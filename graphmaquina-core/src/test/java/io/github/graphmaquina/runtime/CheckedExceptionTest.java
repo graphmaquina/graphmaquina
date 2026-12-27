@@ -109,9 +109,9 @@ class CheckedExceptionTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
-                .transition(ARCHIVE, PUBLISHED, ARCHIVED).action(ARCHIVE_ACTION.value(), archive).endTransition()
+                .transition(ARCHIVE, PUBLISHED, ARCHIVED).action(ARCHIVE_ACTION, archive).endTransition()
                 .watch(PUBLISHED, DOCS, (Doc doc) -> List.of(doc), ownerOf)
-                    .when(RULE.value(), rule).execute(ARCHIVE)
+                    .when(RULE, rule).execute(ARCHIVE)
                     .endWatch()
                 .build();
         return MachineRegistry.builder()
@@ -185,7 +185,7 @@ class CheckedExceptionTest {
         IOException upload = new IOException(UPLOAD_FAILED);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw Sneaky.raise(upload);
                         })
                         .failsOn(IOException.class).onFailure(DISCARD)));
@@ -201,7 +201,7 @@ class CheckedExceptionTest {
         IOException upload = new IOException(UPLOAD_FAILED);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw Sneaky.raise(upload);
                         })));
         Doc doc = new Doc("1", DRAFT);
@@ -218,7 +218,7 @@ class CheckedExceptionTest {
         IOException upload = new IOException(UPLOAD_FAILED);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .asyncAction(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .asyncAction(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw Sneaky.raise(upload);
                         })
                         .failsOn(IOException.class).onFailure(DISCARD)));
@@ -233,12 +233,12 @@ class CheckedExceptionTest {
         IOException quota = new IOException("quota service down");
         StateMachine<Doc, DocStatus, DocTransition> sync = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard(CAN_SUBMIT_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(CAN_SUBMIT_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw Sneaky.raise(quota);
                         })));
         StateMachine<Doc, DocStatus, DocTransition> async = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .asyncGuard(CAN_SUBMIT_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .asyncGuard(CAN_SUBMIT_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw Sneaky.raise(quota);
                         })));
         for (StateMachine<Doc, DocStatus, DocTransition> machine : List.of(sync, async)) {
@@ -255,7 +255,7 @@ class CheckedExceptionTest {
         IOException mail = new IOException("mail server down");
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .afterCommit(NOTIFY_HOOK.value(), (Doc doc) -> {
+                        .afterCommit(NOTIFY_HOOK, (Doc doc) -> {
                             throw Sneaky.raise(mail);
                         })));
         Doc doc = new Doc("1", DRAFT);
@@ -388,7 +388,7 @@ class CheckedExceptionTest {
         Doc doc = new Doc("1", DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == doc) {
                                 throw broken;
                             }
@@ -410,7 +410,7 @@ class CheckedExceptionTest {
         Doc doc = new Doc("1", DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .afterCommit(NOTIFY_HOOK.value(), (Doc committed) -> {
+                        .afterCommit(NOTIFY_HOOK, (Doc committed) -> {
                             if (committed == doc) {
                                 throw broken;
                             }
@@ -494,31 +494,31 @@ class CheckedExceptionTest {
     private static void addActionPaths(Map<String, GraphDefinition<Doc, DocStatus, DocTransition>> paths,
             StateMachineException engine) {
         paths.put("sync action, bare", docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw engine;
                         })));
         paths.put("sync action, in CompletionException", docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new CompletionException(engine);
                         })));
         paths.put("sync action, in ExecutionException", docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw Sneaky.raise(new ExecutionException(engine));
                         })));
         paths.put("async action before its stage, in CompletionException", docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new CompletionException(engine);
                         })));
         paths.put("async action, completing its stage", docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.failedFuture(engine))));
         paths.put("async action, completing its stage in CompletionException", docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.failedFuture(new CompletionException(engine)))));
     }
@@ -526,22 +526,22 @@ class CheckedExceptionTest {
     private static void addGuardPaths(Map<String, GraphDefinition<Doc, DocStatus, DocTransition>> paths,
             StateMachineException engine) {
         paths.put("sync guard, bare", docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw engine;
                         })));
         paths.put("sync guard, in CompletionException", docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new CompletionException(engine);
                         })));
         paths.put("async guard before its stage, in CompletionException", docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(CAN_SUBMIT_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new CompletionException(engine);
                         })));
         paths.put("async guard, completing its stage", docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(CAN_SUBMIT_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.failedFuture(engine))));
     }
@@ -551,11 +551,11 @@ class CheckedExceptionTest {
             Supplier<RuntimeException> thrown) {
         return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                             ActionOutcome.failed(DECLINED))
                     .onFailure(DISCARD).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED)
-                    .action(DISCARD_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(DISCARD_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         throw thrown.get();
                     }).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -591,13 +591,13 @@ class CheckedExceptionTest {
     void anEngineExceptionFromAnotherCallBecomesTheCauseOfThisCallsAbort() {
         IllegalStateException ledger = new IllegalStateException(LEDGER_DOWN);
         StateMachine<Doc, DocStatus, DocTransition> other = standalone(docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw ledger;
                         })));
         Doc elsewhere = new Doc("2", DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             other.async().execute(elsewhere, SUBMIT).join();
                             return ActionOutcome.ok();
@@ -632,17 +632,17 @@ class CheckedExceptionTest {
     private static void addDeepActionPaths(Map<String, GraphDefinition<Doc, DocStatus, DocTransition>> paths,
             CompletionException deep) {
         paths.put("sync action", docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw deep;
                         })));
         paths.put("async action before its stage", docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw deep;
                         })));
         paths.put("async action, completing its stage", docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.failedFuture(deep))));
     }
@@ -650,17 +650,17 @@ class CheckedExceptionTest {
     private static void addDeepGuardPaths(Map<String, GraphDefinition<Doc, DocStatus, DocTransition>> paths,
             CompletionException deep) {
         paths.put("sync guard", docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw deep;
                         })));
         paths.put("async guard before its stage", docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(CAN_SUBMIT_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw deep;
                         })));
         paths.put("async guard, completing its stage", docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(CAN_SUBMIT_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.failedFuture(deep))));
     }
@@ -675,7 +675,7 @@ class CheckedExceptionTest {
         CompletionException cycle = cycle();
         assertSame(cycle, cycle.getCause().getCause(), "the two wrappers must be each other's cause");
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw cycle;
                         })));
@@ -695,7 +695,7 @@ class CheckedExceptionTest {
         AssertionError broken = new AssertionError(INVARIANT_BROKEN);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .asyncAction(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .asyncAction(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.failedFuture(broken))));
         Doc doc = new Doc("1", DRAFT);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,

@@ -135,21 +135,21 @@ class EligibilityParityTest {
             TransitionGuard<Doc, DocStatus, DocTransition> second,
             TransitionGuard<Doc, DocStatus, DocTransition> third) {
         return (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard(A_GUARD.value(), first).guard(B_GUARD.value(), second).guard(C_GUARD.value(), third);
+                .guard(A_GUARD, first).guard(B_GUARD, second).guard(C_GUARD, third);
     }
 
     /** SUBMIT with a guard that passes and an asynchronous one, remote, that rejects. */
     private static UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> remoteRejects() {
         return (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard("local", passing())
-                .asyncGuard(REMOTE_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                .guard(new GuardName("local"), passing())
+                .asyncGuard(REMOTE_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         CompletableFuture.completedFuture(GuardResult.reject("remote said no")));
     }
 
     /** SUBMIT with a guard that rejects unless the input is a String. */
     private static UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> needsNote() {
         return (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard(NEEDS_NOTE.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                .guard(NEEDS_NOTE, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         ctx.input(String.class).map((String note) -> GuardResult.pass())
                                 .orElseGet(() -> GuardResult.reject("a note is required")));
     }
@@ -231,11 +231,11 @@ class EligibilityParityTest {
                                                                        Optional<GuardName> rejecting) {
         GuardProbe<Doc, DocStatus, DocTransition> b = noting(B_GUARD, seen, rejecting);
         return registered(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard(A_GUARD.value(), noting(A_GUARD, seen, rejecting))
-                .asyncGuard(B_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                .guard(A_GUARD, noting(A_GUARD, seen, rejecting))
+                .asyncGuard(B_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         CompletableFuture.completedFuture(b.test(ctx)))
-                .guard(C_GUARD.value(), noting(C_GUARD, seen, rejecting))
-                .guard(D_GUARD.value(), noting(D_GUARD, seen, rejecting))));
+                .guard(C_GUARD, noting(C_GUARD, seen, rejecting))
+                .guard(D_GUARD, noting(D_GUARD, seen, rejecting))));
     }
 
     static Stream<Arguments> rejectingGuards() {

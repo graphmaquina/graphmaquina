@@ -36,6 +36,7 @@ import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import io.github.graphmaquina.fixtures.Probe;
 import io.github.graphmaquina.fixtures.Thrown;
+import io.github.graphmaquina.name.HookName;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -129,7 +130,7 @@ class AsyncSubmissionTest {
             TransitionAction<Doc, DocStatus, DocTransition> submit, Consumer<Doc> followUp) {
         return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), submit).afterCommit("FollowUp", followUp)
+                    .action(SUBMIT_ACTION, submit).afterCommit(new HookName("FollowUp"), followUp)
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()

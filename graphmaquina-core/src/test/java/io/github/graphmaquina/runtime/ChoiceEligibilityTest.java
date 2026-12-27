@@ -55,7 +55,7 @@ class ChoiceEligibilityTest {
     void chosenListsTheCandidatesRefusedBeforeIt() {
         Doc doc = new Doc("1", DRAFT);
         ChoiceEligibility<Doc, DocStatus, DocTransition> answer = registry(docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(NOT_READY))))
                 .of(DOCS).chooseEligibility(doc, List.of(PUBLISH, SUBMIT, DISCARD));
         assertEquals(new ChoiceEligibility.Chosen<>(doc, DRAFT, DISCARD, List.of(
@@ -91,11 +91,11 @@ class ChoiceEligibilityTest {
         AtomicInteger writes = new AtomicInteger();
         StateMachine<Doc, DocStatus, DocTransition> machine = registry(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard(READY_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(READY_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add("guard " + ctx.input());
                             return GuardResult.pass();
                         })
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add("action");
                             return ActionOutcome.ok();
                         })), (Doc doc, DocStatus status) -> {

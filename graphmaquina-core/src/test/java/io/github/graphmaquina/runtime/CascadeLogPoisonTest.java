@@ -22,6 +22,7 @@ import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.fixtures.LibraryLog;
 import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Handler;
@@ -88,9 +89,9 @@ class CascadeLogPoisonTest {
         return StateGraph.define(key).initial(State.A).terminal(State.B)
                 .statePolicy(State.A, STATE_A_POLICY)
                 .transition(Step.GO, State.A, State.B)
-                .guard("allowed", (GuardContext<Node, State, Step> ctx) -> ctx.entity().blocked
+                .guard(new GuardName("allowed"), (GuardContext<Node, State, Step> ctx) -> ctx.entity().blocked
                         ? GuardResult.reject("blocked") : GuardResult.pass())
-                .action(CASCADE_ACTION.value(), (TransitionContext<Node, State, Step> ctx) -> {
+                .action(CASCADE_ACTION, (TransitionContext<Node, State, Step> ctx) -> {
                     if (ctx.entity() == root) {
                         try {
                             cascadeAsTheScenarioSays(scenario, ctx, key, missing, root);
@@ -161,7 +162,7 @@ class CascadeLogPoisonTest {
         return StateGraph.define(key).initial(State.A).terminal(State.B)
                 .statePolicy(State.A, STATE_A_POLICY)
                 .transition(Step.GO, State.A, State.B)
-                .action(CASCADE_ACTION.value(), (TransitionContext<Node, State, Step> ctx) -> {
+                .action(CASCADE_ACTION, (TransitionContext<Node, State, Step> ctx) -> {
                     Node node = ctx.entity();
                     List<Node> elements = cyclic(scenario) && node == root ? List.of(root) : node.children;
                     if (!elements.isEmpty()) {

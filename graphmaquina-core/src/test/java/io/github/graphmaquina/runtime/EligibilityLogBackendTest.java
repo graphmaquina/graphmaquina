@@ -170,7 +170,7 @@ class EligibilityLogBackendTest {
 
     /** A doc graph whose SUBMIT edge has the asynchronous guard {@code waits}, which never completes its stage. */
     private static GraphDefinition<Doc, DocStatus, DocTransition> waiting() {
-        return docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(WAITS_GUARD.value(),
+        return docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(WAITS_GUARD,
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> new CompletableFuture<GuardResult>()));
     }
 

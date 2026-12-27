@@ -24,6 +24,10 @@ import io.github.graphmaquina.api.WatchCondition;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.ConditionName;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.HookName;
 import java.lang.ref.WeakReference;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -56,16 +60,19 @@ class LoaderRetentionTest {
         public void run() {
             GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                     .transition(SUBMIT, DRAFT, REVIEW)
-                        .guard("Aa", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
-                        .guard("BB", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
-                        .action("send", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
-                        .afterCommit("notify", (Doc doc) -> { }).endTransition()
+                        .guard(new GuardName("Aa"),
+                                (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
+                        .guard(new GuardName("BB"),
+                                (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
+                        .action(new ActionName("send"),
+                                (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
+                        .afterCommit(new HookName("notify"), (Doc doc) -> { }).endTransition()
                     .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                     .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                     .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                     .watch(PUBLISHED, DOCS, (Doc doc) -> List.of(), (Doc peer) -> Optional.empty())
                         .when(WatchCondition.allIn(ARCHIVED)).execute(ARCHIVE)
-                        .when("abandoned", (Doc doc, Collection<? extends Doc> peers,
+                        .when(new ConditionName("abandoned"), (Doc doc, Collection<? extends Doc> peers,
                                            PeerView<Doc, DocStatus, DocTransition> view) -> false)
                             .execute(ARCHIVE).endWatch()
                     .build();

@@ -50,7 +50,7 @@ class HookTrailReadsTest {
         }
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .afterCommitWith(AUDIT_HOOK.value(),
+                        .afterCommitWith(AUDIT_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                                     read.add(commit.flow().trail());
                                     commit.flow().put(HIDDEN_NOTE, committed.id());
@@ -58,13 +58,13 @@ class HookTrailReadsTest {
                                     notes.add(commit.flow().get(HIDDEN_NOTE));
                                 }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .action(COLLECT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             for (Doc child : children) {
                                 ctx.cascade(DOCS, child, SUBMIT);
                             }
                             return ActionOutcome.ok();
                         })
-                        .afterCommitWith(PERSIST_HOOK.value(),
+                        .afterCommitWith(PERSIST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) ->
                                         read.add(commit.flow().trail())));
         Outcome<Doc, DocStatus, DocTransition> outcome =
@@ -99,7 +99,7 @@ class HookTrailReadsTest {
         List<List<FlowEntry>> read = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .afterCommitWith(AUDIT_HOOK.value(),
+                        .afterCommitWith(AUDIT_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                                     read.add(commit.flow().trail());
                                     read.add(commit.flow().trail());

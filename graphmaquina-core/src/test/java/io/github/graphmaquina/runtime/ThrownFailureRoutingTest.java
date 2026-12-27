@@ -49,6 +49,8 @@ import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketChange;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketState;
 import io.github.graphmaquina.fixtures.Sneaky;
 import io.github.graphmaquina.graph.DirectedGraph;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.HookName;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.util.ArrayList;
@@ -95,7 +97,7 @@ class ThrownFailureRoutingTest {
             TransitionAction<Ticket, TicketState, TicketChange> action,
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> rules) {
         return RecoveryFixtures.graph((TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                rules.apply(publish.action(PUBLISH_ACTION.value(), action)));
+                rules.apply(publish.action(PUBLISH_ACTION, action)));
     }
 
     /** A PUBLISH action that throws {@code failure} every time, whatever its type, checked ones included. */
@@ -520,8 +522,8 @@ class ThrownFailureRoutingTest {
 
         GraphDefinition<Ticket, TicketState, TicketChange> guarded = RecoveryFixtures.graph(
                 (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> rules.apply(publish
-                        .action(PUBLISH_ACTION.value(), publishes)
-                        .guard("reachable", (GuardContext<Ticket, TicketState, TicketChange> ctx) -> {
+                        .action(PUBLISH_ACTION, publishes)
+                        .guard(new GuardName("reachable"), (GuardContext<Ticket, TicketState, TicketChange> ctx) -> {
                             throw down;
                         })));
         Ticket blocked = new Ticket("T-1");
@@ -545,8 +547,8 @@ class ThrownFailureRoutingTest {
 
         GraphDefinition<Ticket, TicketState, TicketChange> notifying = RecoveryFixtures.graph(
                 (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> rules.apply(publish
-                        .action(PUBLISH_ACTION.value(), publishes)
-                        .afterCommit("notify", (Ticket ticket) -> {
+                        .action(PUBLISH_ACTION, publishes)
+                        .afterCommit(new HookName("notify"), (Ticket ticket) -> {
                             throw down;
                         })));
         Ticket notified = new Ticket("T-3");

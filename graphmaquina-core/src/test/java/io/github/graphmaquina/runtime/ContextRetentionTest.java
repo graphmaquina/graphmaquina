@@ -29,6 +29,7 @@ import io.github.graphmaquina.error.StaleContextException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.GuardName;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
@@ -60,11 +61,11 @@ class ContextRetentionTest {
         List<WeakReference<Object>> written = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .guard("Keep", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .guard(new GuardName("Keep"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                         kept.add(fromGuard.apply(ctx));
                         return GuardResult.pass();
                     })
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         kept.add(fromAction.apply(ctx));
                         Object large = new byte[8_000_000];
                         written.add(new WeakReference<>(large));

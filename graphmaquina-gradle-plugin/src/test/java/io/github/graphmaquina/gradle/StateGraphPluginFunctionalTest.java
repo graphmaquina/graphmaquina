@@ -452,7 +452,7 @@ class StateGraphPluginFunctionalTest {
         fixture.run(JAR, REFRESH_DEPENDENCIES);
         Path runtime = Path.of(fixture.request(MAIN).get(PROCESSOR_SOURCES_OUTPUT.key()).getAsString())
                 .resolve("fx/OrdersRuntime.java");
-        assertTrue(Files.readString(runtime).contains(".afterCommit(\"save\""));
+        assertTrue(Files.readString(runtime).contains(".afterCommit(new HookName(\"save\")"));
         assertTrue(fixture.jarContains(new ArchiveEntry("fx/PersistenceRefs$Save.class")));
         sources.put(ORDERS, original);
         fixture.writeSources(sources);

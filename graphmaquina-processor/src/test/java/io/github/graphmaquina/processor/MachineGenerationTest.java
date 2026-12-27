@@ -104,11 +104,13 @@ class MachineGenerationTest {
                 "public static GraphDefinition<Doc, DocStatus, DocTransition> graph(DocActions docActions)"), source);
         assertTrue(source.contains(".statePolicy(DocStatus.DRAFT, \"a draft is sent to review\")"), source);
         assertTrue(source.contains(".transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)"
-                + ".action(\"publish\", (context) -> docActions.publish(context))"), source);
-        assertTrue(source.contains(".guard(\"approved\", (context) -> docActions.approved(context))"), source);
+                + ".action(new ActionName(\"publish\"), (context) -> docActions.publish(context))"), source);
+        assertTrue(source.contains(".guard(new GuardName(\"approved\"), (context) -> docActions.approved(context))"),
+                source);
         assertTrue(source.contains(".onFailure(DocTransition.RETURN)"), source);
-        assertTrue(source.contains(".afterCommit(\"notify\", (doc) -> docActions.notify(doc))"), source);
-        assertTrue(source.contains(".asyncAction(\"archive\", (context) -> docActions.archiveAsync(context))"), source);
+        assertTrue(source.contains(".afterCommit(new HookName(\"notify\"), (doc) -> docActions.notify(doc))"), source);
+        assertTrue(source.contains(".asyncAction(new ActionName(\"archive\"),"
+                + " (context) -> docActions.archiveAsync(context))"), source);
         assertTrue(source.contains(".timeout(Duration.parse(\"PT2S\"))"), source);
         assertTrue(source.contains(".endTransition()"), source);
         assertTrue(source.contains("return stateMachine.execute(doc, DocTransition.SUBMIT);"), source);
@@ -262,7 +264,8 @@ class MachineGenerationTest {
         assertTrue(source.contains("stateMachine.execute(doc, DocTransition.AUTO_PUBLISH)"));
 
         assertTrue(source.contains(".transition(DocTransition.AUTO_PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)"
-                + ".action(\"autoPublish\", (context) -> docActions.autoPublish(context)).endTransition()"), source);
+                + ".action(new ActionName(\"autoPublish\"),"
+                + " (context) -> docActions.autoPublish(context)).endTransition()"), source);
     }
 
     /**
@@ -308,7 +311,7 @@ class MachineGenerationTest {
                         "guards = DocActionsRefs.Ready.class")));
         assertTrue(result.success(), result.describe());
         String source = result.generated(FxTypes.DOCS_RUNTIME);
-        assertTrue(source.contains(".guard(\"ready\", (context) -> DocActions.ready(context))"), source);
+        assertTrue(source.contains(".guard(new GuardName(\"ready\"), (context) -> DocActions.ready(context))"), source);
         assertTrue(source.contains(".reject(DocStatus.DRAFT, DocTransition.ARCHIVE, \"never\")"), source);
         assertTrue(source.contains(".watch(DocStatus.REVIEW, MachineKey.of(Page.class, PageStatus.class,"
                 + " PageTransition.class), (Doc doc) -> doc.getPages(), (Page page) -> page.doc())"), source);
@@ -380,7 +383,7 @@ class MachineGenerationTest {
 
             assertTrue(result.success(), result.describe());
             String source = result.generated(new TypeName("fx.MainsRuntime"));
-            assertTrue(source.contains(".when(\"ready\", (" + entity.parameters + ") -> rules.ready("
+            assertTrue(source.contains(".when(new ConditionName(\"ready\"), (" + entity.parameters + ") -> rules.ready("
                     + entity.parameters + ")).execute(MainTransition.CLOSE)"), source);
         }
     }

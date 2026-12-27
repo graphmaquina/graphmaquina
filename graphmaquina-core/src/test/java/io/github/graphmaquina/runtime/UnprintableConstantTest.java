@@ -30,6 +30,7 @@ import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.DisplayTexts;
 import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.Sneaky;
+import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -134,13 +135,13 @@ class UnprintableConstantTest {
                                                              Optional<Paper> refused) {
         return paperStates()
                 .transition(Move.SUBMIT, Stage.DRAFT, Stage.REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Paper, Stage, Move> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Paper, Stage, Move> ctx) -> {
                         submit.accept(ctx);
                         return ActionOutcome.ok();
                     })
                     .endTransition()
                 .transition(Move.PUBLISH, Stage.REVIEW, Stage.PUBLISHED)
-                    .guard("NotRefused", (GuardContext<Paper, Stage, Move> ctx) ->
+                    .guard(new GuardName("NotRefused"), (GuardContext<Paper, Stage, Move> ctx) ->
                             refused.isPresent() && ctx.entity() == refused.get()
                                     ? GuardResult.reject(REFUSAL) : GuardResult.pass())
                     .endTransition()
@@ -237,7 +238,7 @@ class UnprintableConstantTest {
         IllegalArgumentException guardFailure = new IllegalArgumentException("the guard failed");
         GraphDefinition<Paper, Stage, Move> graph = paperStates()
                 .transition(Move.SUBMIT, Stage.DRAFT, Stage.REVIEW)
-                    .guard("Broken", (GuardContext<Paper, Stage, Move> ctx) -> {
+                    .guard(new GuardName("Broken"), (GuardContext<Paper, Stage, Move> ctx) -> {
                         Stage.unprintable = Optional.of(failure(kind));
                         throw guardFailure;
                     })
@@ -307,7 +308,8 @@ class UnprintableConstantTest {
         GraphDefinition<Paper, Stage, Move> papers = paperStates()
                 .transition(Move.SUBMIT, Stage.DRAFT, Stage.REVIEW).endTransition()
                 .transition(Move.PUBLISH, Stage.REVIEW, Stage.PUBLISHED)
-                    .guard("Approved", (GuardContext<Paper, Stage, Move> ctx) -> GuardResult.reject("not approved"))
+                    .guard(new GuardName("Approved"),
+                            (GuardContext<Paper, Stage, Move> ctx) -> GuardResult.reject("not approved"))
                     .endTransition()
                 .transition(Move.ARCHIVE, Stage.PUBLISHED, Stage.ARCHIVED).endTransition()
                 .submachine(Stage.REVIEW, seals)

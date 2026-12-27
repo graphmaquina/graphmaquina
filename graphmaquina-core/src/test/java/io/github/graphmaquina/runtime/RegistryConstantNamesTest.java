@@ -16,6 +16,8 @@ import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.DisplayTexts;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.ConditionName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -118,7 +120,7 @@ class RegistryConstantNamesTest {
                 ? boxStates()
                         .transition(Move.GO, Stage.START, Stage.WAIT).endTransition()
                         .transition(Move.FINISH, Stage.WAIT, Stage.END)
-                            .asyncAction("finish", (TransitionContext<Box, Stage, Move> ctx) ->
+                            .asyncAction(new ActionName("finish"), (TransitionContext<Box, Stage, Move> ctx) ->
                                     CompletableFuture.completedFuture(ActionOutcome.ok()))
                             .endTransition()
                         .submachine(Stage.WAIT, child).exit(Step.DONE, Move.FINISH).endSubmachine()
@@ -146,7 +148,8 @@ class RegistryConstantNamesTest {
                 .transition(Move.GO, Stage.START, Stage.WAIT).endTransition()
                 .transition(Move.FINISH, Stage.WAIT, Stage.END).endTransition()
                 .watch(Stage.WAIT, STEPS, (Box box) -> List.<Box>of(), (Box peer) -> Optional.<Box>empty())
-                    .when("never", (Box box, Collection<? extends Box> peers, PeerView<Box, Step, StepMove> view)
+                    .when(new ConditionName("never"),
+                            (Box box, Collection<? extends Box> peers, PeerView<Box, Step, StepMove> view)
                             -> false)
                     .execute(Move.FINISH)
                     .endWatch()
@@ -212,7 +215,7 @@ class RegistryConstantNamesTest {
         List<String> refusals = new ArrayList<>();
         GraphDefinition<Box, Stage, Move> graph = boxStates()
                 .transition(Move.GO, Stage.START, Stage.WAIT)
-                    .action("go", (TransitionContext<Box, Stage, Move> ctx) -> {
+                    .action(new ActionName("go"), (TransitionContext<Box, Stage, Move> ctx) -> {
                         for (Foreign foreign : Foreign.values()) {
                             try {
                                 ctx.cascade((MachineKey) BOXES, new Box(), (Enum) foreign);

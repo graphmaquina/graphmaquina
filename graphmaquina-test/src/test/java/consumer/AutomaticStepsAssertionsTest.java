@@ -288,7 +288,7 @@ class AutomaticStepsAssertionsTest {
                                 .transition(Id.PREPARE, State.NEW, State.READY).endTransition()
                                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                                 .transition(Id.FINISH, State.READY, State.DONE).automatic()
-                                    .action(FINISH_ACTION.value(), (TransitionContext<Entity, State, Id> ctx) ->
+                                    .action(FINISH_ACTION, (TransitionContext<Entity, State, Id> ctx) ->
                                             ActionOutcome.ok()).endTransition()
                                 .build())
                         .state(Entity::state, Entity::setState).identity(Entity::id)).build()) {

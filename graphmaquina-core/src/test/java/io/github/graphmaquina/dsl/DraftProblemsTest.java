@@ -32,6 +32,7 @@ import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.ConditionName;
 import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.util.Collection;
@@ -46,7 +47,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * What {@code build()} reports for the declarations of one graph, one code at a time: duplicates (SG102), blank
- * reasons (SG103), guards declared twice or under one name and names that are missing or blank (SG105 to SG107), the
+ * reasons (SG103), guards declared twice or under one name and names that are missing (SG105 and SG106), the
  * initial state (SG201), forbidden failsOn types (SG302), watches (SG403, SG404), edge declarations that need an
  * action, that are repeated or that are never closed (SG507), non-positive timeouts (SG511), and the order the problems
  * come in.
@@ -137,8 +138,8 @@ class DraftProblemsTest {
     void sg105TwoGuardsOfOneName() {
         InvalidGraphException named = failing(tail(head()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .guard(APPROVED.value(), new Approved())
-                    .guard(APPROVED.value(),
+                    .guard(APPROVED, new Approved())
+                    .guard(APPROVED,
                             (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject("no"))
                     .endTransition()));
         assertEquals(List.of(DiagnosticCode.SG105), named.codes());
@@ -156,22 +157,6 @@ class DraftProblemsTest {
                 .transition(SUBMIT, DRAFT, REVIEW)
                     .action((TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
                     .endTransition())).codes());
-    }
-
-    @Test
-    void sg107BlankExplicitName() {
-        assertEquals(List.of(DiagnosticCode.SG107), failing(tail(head()
-                .transition(SUBMIT, DRAFT, REVIEW).guard(" ", new Approved()).endTransition())).codes());
-    }
-
-    @Test
-    void sg107ABlankConditionName() {
-        InvalidGraphException error = failing(watchOnDraft(watchable())
-                .when(" ", (Doc doc, Collection<? extends Doc> peers,
-                        PeerView<Doc, DocStatus, DocTransition> view) -> true)
-                .execute(SUBMIT).endWatch());
-        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG107,
-                "a condition of the watch of DRAFT has a blank name")), error.problems());
     }
 
     @Test
@@ -256,7 +241,7 @@ class DraftProblemsTest {
                         submit.action(new Publish()).failsOn(RuntimeException.class)));
         assertEquals(List.of(DiagnosticCode.SG302), besideAPlainSubmit(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) ->
-                        submit.guard(APPROVED.value(), approved, List.of(RuntimeException.class))));
+                        submit.guard(APPROVED, approved, List.of(RuntimeException.class))));
         assertEquals(List.of(DiagnosticCode.SG105), besideAPlainSubmit(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(approved).guard(approved)));
     }
@@ -342,7 +327,7 @@ class DraftProblemsTest {
                 .endTransition())).codes());
         assertEquals(List.of(DiagnosticCode.SG511), failing(tail(head()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .asyncAction(SLOW.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                    .asyncAction(SLOW, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                             java.util.concurrent.CompletableFuture.completedFuture(ActionOutcome.ok()))
                     .timeout(Duration.ZERO).endTransition())).codes());
     }
@@ -354,18 +339,19 @@ class DraftProblemsTest {
     @Test
     void sg507TwoActionsOnOneEdge() {
         InvalidGraphException sync = failing(tail(head()
-                .transition(SUBMIT, DRAFT, REVIEW).action("charge", new Publish()).action(new Publish())
+                .transition(SUBMIT, DRAFT, REVIEW).action(new ActionName("charge"), new Publish()).action(new Publish())
                 .endTransition()));
         assertEquals(List.of(DiagnosticCode.SG507), sync.codes());
         assertEquals("DRAFT -SUBMIT-> REVIEW declares 2 actions, but an edge runs at most one",
                 sync.problems().get(0).message());
 
         assertEquals(List.of(DiagnosticCode.SG507), failing(tail(head()
-                .transition(SUBMIT, DRAFT, REVIEW).asyncAction(SLOW.value(), slow()).asyncAction("slower", slow())
+                .transition(SUBMIT, DRAFT, REVIEW).asyncAction(SLOW, slow())
+                    .asyncAction(new ActionName("slower"), slow())
                 .endTransition())).codes());
 
         InvalidGraphException mixed = failing(tail(head()
-                .transition(SUBMIT, DRAFT, REVIEW).action(new Publish()).asyncAction(SLOW.value(), slow())
+                .transition(SUBMIT, DRAFT, REVIEW).action(new Publish()).asyncAction(SLOW, slow())
                 .endTransition()));
         assertEquals(List.of(DiagnosticCode.SG507), mixed.codes());
         assertEquals("DRAFT -SUBMIT-> REVIEW declares both a synchronous and an asynchronous action",
@@ -387,7 +373,7 @@ class DraftProblemsTest {
     @Test
     void sg507TwoTimeouts() {
         InvalidGraphException timeouts = failing(tail(head()
-                .transition(SUBMIT, DRAFT, REVIEW).asyncAction(SLOW.value(), slow())
+                .transition(SUBMIT, DRAFT, REVIEW).asyncAction(SLOW, slow())
                 .timeout(Duration.ofSeconds(1)).timeout(Duration.ofSeconds(9)).endTransition()));
         assertEquals(List.of(DiagnosticCode.SG507), timeouts.codes());
         assertEquals("DRAFT -SUBMIT-> REVIEW declares 2 timeouts, but an edge has at most one",
@@ -421,8 +407,10 @@ class DraftProblemsTest {
     void problemsAreSortedByCodeThenByOriginAndIdentifier() {
         Approved approved = new Approved();
         InvalidGraphException error = failing(tail(head()
-                .transition(SUBMIT, DRAFT, REVIEW).guard(" ", new Approved()).endTransition()
+                .transition(SUBMIT, DRAFT, REVIEW)
+                    .guard((GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
+                    .endTransition()
                 .transition(RETOUCH, DRAFT, ARCHIVED).guard(approved).guard(approved).endTransition()));
-        assertEquals(List.of(DiagnosticCode.SG105, DiagnosticCode.SG107), error.codes());
+        assertEquals(List.of(DiagnosticCode.SG105, DiagnosticCode.SG106), error.codes());
     }
 }

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.GuardName;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -70,10 +71,10 @@ class GuardPropagatesProcessorTest {
         return sources;
     }
 
-    /** The {@code .guard("kycReady", ...)} declaration the companion of {@code result} writes. */
+    /** The {@code .guard(new GuardName("kycReady"), ...)} declaration the companion of {@code result} writes. */
     private static String declaration(Compilation.Result result) {
         return result.generated(FxTypes.DOCS_RUNTIME).lines()
-                .filter((String line) -> line.contains(".guard(\"kycReady\"")).findFirst().orElseThrow();
+                .filter((String line) -> line.contains(".guard(new GuardName(\"kycReady\")")).findFirst().orElseThrow();
     }
 
     @Test

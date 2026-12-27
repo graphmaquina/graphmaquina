@@ -83,8 +83,8 @@ class HugeTimeoutTest {
             TransitionAction<Doc, DocStatus, DocTransition> submit,
             AsyncTransitionAction<Doc, DocStatus, DocTransition> publish, Optional<Duration> timeout) {
         TransitionBuilder<Doc, DocStatus, DocTransition> publishing = docStates()
-                .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION.value(), submit).endTransition()
-                .transition(PUBLISH, REVIEW, PUBLISHED).asyncAction(PUBLISH_ACTION.value(), publish);
+                .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION, submit).endTransition()
+                .transition(PUBLISH, REVIEW, PUBLISHED).asyncAction(PUBLISH_ACTION, publish);
         if (timeout.isPresent()) {
             publishing = publishing.timeout(timeout.get());
         }

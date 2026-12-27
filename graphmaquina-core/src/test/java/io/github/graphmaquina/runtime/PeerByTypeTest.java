@@ -37,6 +37,7 @@ import io.github.graphmaquina.fixtures.OrderGraphs;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import io.github.graphmaquina.fixtures.Thrown;
+import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -267,7 +268,7 @@ class PeerByTypeTest {
             TransitionAction<Doc, DocStatus, DocTransition> action) {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW)
-                    .guard("Peeks", guard).action(SUBMIT_ACTION.value(), action).endTransition()
+                    .guard(new GuardName("Peeks"), guard).action(SUBMIT_ACTION, action).endTransition()
                 .transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED).endTransition()
                 .transition(DocTransition.ARCHIVE, DocStatus.PUBLISHED, DocStatus.ARCHIVED).endTransition()
                 .build();

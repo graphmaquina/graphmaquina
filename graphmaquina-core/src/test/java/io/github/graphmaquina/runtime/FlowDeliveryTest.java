@@ -80,6 +80,7 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Fatal;
 import io.github.graphmaquina.internal.FrozenFlow;
+import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -130,13 +131,13 @@ class FlowDeliveryTest {
         List<String> lines = new ArrayList<>(List.of(RESERVED));
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(BATCH, "b-1");
                             ctx.flow().put(LINES, lines);
                             ctx.flow().put(COUNT, 1);
                             return ActionOutcome.ok();
                         })
-                        .afterCommitWith(PERSIST_HOOK.value(),
+                        .afterCommitWith(PERSIST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                                     commit.flow().remove(COUNT);
                                     commit.flow().put(NOTE, "n-1");
@@ -167,12 +168,12 @@ class FlowDeliveryTest {
         Doc doc = new Doc("1", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(PARENT, "p");
                             return ActionOutcome.failed(NO_REVIEWER);
                         })
                         .onFailure(DISCARD),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(RECOVERED, "r");
                             return ActionOutcome.ok();
@@ -194,14 +195,14 @@ class FlowDeliveryTest {
         Doc doc = new Doc("1", DRAFT);
         List<Object> read = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             read.add(ctx.flow().get(BATCH));
                             read.add(ctx.flow().keys());
                             read.add(ctx.flow().entity(Doc.class).orElseThrow());
                             return GuardResult.reject(NOTHING_TO_REVIEW);
                         }),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.guard("Closed",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.guard(new GuardName("Closed"),
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(CLOSED)));
         try (MachineRegistry registry = registry(graph)) {
             StateMachine<Doc, DocStatus, DocTransition> machine = registry.of(DOCS);
@@ -246,11 +247,11 @@ class FlowDeliveryTest {
         List<Object> read = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard(READY_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(READY_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             read.add(ctx.flow().keys());
                             return GuardResult.pass();
                         })
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             read.add(ctx.flow().get(BATCH));
                             read.add(ctx.flow().keys());
                             read.add(ctx.flow().entity().orElseThrow());
@@ -259,7 +260,7 @@ class FlowDeliveryTest {
                             }
                             return ActionOutcome.ok();
                         })
-                        .afterCommitWith(PERSIST_HOOK.value(),
+                        .afterCommitWith(PERSIST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                                     read.add(commit.flow().get(NOTE));
                                     read.add(commit.flow().keys());
@@ -292,7 +293,7 @@ class FlowDeliveryTest {
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(ctx.flow().keys());
                             if (ctx.entity() == removing) {
                                 ctx.flow().remove(BATCH);
@@ -320,7 +321,7 @@ class FlowDeliveryTest {
         Doc doc = new Doc("1", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .afterCommitWith(PERSIST_HOOK.value(),
+                        .afterCommitWith(PERSIST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) ->
                                         commit.flow().put(NOTE, "n-1")));
         Outcome<Doc, DocStatus, DocTransition> outcome;
@@ -339,12 +340,12 @@ class FlowDeliveryTest {
                 new AtomicReference<>(Optional.empty());
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(CHILD, "c");
                             return ActionOutcome.ok();
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .action(COLLECT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(PARENT, "p");
                             cascaded.set(Optional.of(ctx.cascade(DOCS, child, SUBMIT)));
                             return ActionOutcome.ok();
@@ -369,13 +370,13 @@ class FlowDeliveryTest {
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ctx.flow().put(BATCH, "root");
                         return ActionOutcome.ok();
                     })
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action(PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(PUBLISH_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         seen.add(ctx.flow().get(BATCH));
                         ctx.flow().put(NOTE, "reaction");
                         return ActionOutcome.ok();
@@ -384,7 +385,7 @@ class FlowDeliveryTest {
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(REVIEW, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> Optional.of(moved))
-                    .when(ALWAYS.value(), (Doc owner, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(PUBLISH)
                     .endWatch()
                 .build();
@@ -408,7 +409,7 @@ class FlowDeliveryTest {
         Doc doc = new Doc("1", DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(BATCH, "b-1");
                             throw new IllegalStateException(REVIEWER_UNAVAILABLE);
                         })));
@@ -428,12 +429,12 @@ class FlowDeliveryTest {
         Doc child = new Doc("2", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(CHILD, "c");
                             throw new IllegalStateException(REVIEWER_UNAVAILABLE);
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .action(COLLECT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(PARENT, "p");
                             try {
                                 ctx.cascade(DOCS, child, SUBMIT);
@@ -460,7 +461,7 @@ class FlowDeliveryTest {
         Doc doc = new Doc("1", DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(BATCH, "b-1");
                             return ActionOutcome.failed(NO_REVIEWER);
                         })));
@@ -471,7 +472,7 @@ class FlowDeliveryTest {
         Doc declared = new Doc("4", DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> throwing = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(BATCH, "b-4");
                             throw new IllegalStateException(REVIEWER_UNAVAILABLE);
                         })
@@ -484,12 +485,12 @@ class FlowDeliveryTest {
         Doc child = new Doc("3", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(CHILD, "c");
                             return ActionOutcome.failed(NO_REVIEWER);
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .action(COLLECT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(PARENT, "p");
                             ctx.cascade(DOCS, child, SUBMIT);
                             return ActionOutcome.ok();
@@ -514,13 +515,13 @@ class FlowDeliveryTest {
         List<String> ran = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(CHILD, "c");
                             ran.add(ctx.entity().id());
                             return ActionOutcome.ok();
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .action(COLLECT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(PARENT, "p");
                             ctx.cascade(DOCS, child, SUBMIT);
                             return ActionOutcome.failed("nothing to collect");
@@ -544,12 +545,12 @@ class FlowDeliveryTest {
         Doc failing = new Doc("2", DRAFT);
         Doc passing = new Doc("3", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(CHILD, ctx.entity().id());
                             return ctx.entity() == failing ? ActionOutcome.failed(NO_REVIEWER) : ActionOutcome.ok();
                         }),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(PARENT, "p");
                             ctx.cascadeAll(DOCS, List.of(failing, passing), SUBMIT, CascadePolicy.COLLECT);
@@ -572,7 +573,7 @@ class FlowDeliveryTest {
         Doc moved = new Doc("1", DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> conflicting = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(BATCH, "b-1");
                             ctx.entity().setStatus(PUBLISHED);
                             return ActionOutcome.ok();
@@ -585,7 +586,7 @@ class FlowDeliveryTest {
         Doc unwritable = new Doc("2", DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> refusing = StateMachines.from(docs(
                         (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                                .action(REVIEW_ACTION.value(),
+                                .action(REVIEW_ACTION,
                                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                                             ctx.flow().put(BATCH, "b-2");
                                             return ActionOutcome.ok();
@@ -610,18 +611,18 @@ class FlowDeliveryTest {
         Doc child = new Doc("2", DRAFT);
         IllegalStateException boom = new IllegalStateException(PERSISTENCE_UNAVAILABLE);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommitWith(SECOND_HOOK.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommitWith(SECOND_HOOK,
                         (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                             commit.flow().put(COUNT, 2);
                             throw boom;
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .action(COLLECT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(BATCH, "b-1");
                             ctx.cascade(DOCS, child, SUBMIT);
                             return ActionOutcome.ok();
                         })
-                        .afterCommitWith(FIRST_HOOK.value(),
+                        .afterCommitWith(FIRST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) ->
                                         commit.flow().put(NOTE, "n-1")));
         AfterCommitException error;
@@ -643,13 +644,13 @@ class FlowDeliveryTest {
         Doc otherDoc = OTHER.doc(DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> other = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(NOTE, "other");
                             throw new IllegalStateException("other failed");
                         })));
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(BATCH, "b-1");
                             other.async().execute(otherDoc, SUBMIT).join();
                             return ActionOutcome.ok();
@@ -707,7 +708,7 @@ class FlowDeliveryTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> Optional.of(moved))
-                    .when(BROKEN.value(), (Doc owner, Collection<? extends Doc> peers,
+                    .when(BROKEN, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> {
                         throw new IllegalStateException("broken condition");
                     }).execute(SUBMIT)
@@ -723,11 +724,11 @@ class FlowDeliveryTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> Optional.of(moved))
-                    .when(ALWAYS.value(), (Doc owner, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(SUBMIT)
                     .endWatch()
                 .watch(REVIEW, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> Optional.of(moved))
-                    .when(ALWAYS.value(), (Doc owner, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(SEND_BACK)
                     .endWatch()
                 .build();
@@ -739,14 +740,14 @@ class FlowDeliveryTest {
         Fatal fatal = new Fatal(INVARIANT_BROKEN);
         StateMachine<Doc, DocStatus, DocTransition> acting = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(BATCH, "b-1");
                             throw fatal;
                         })));
         assertSame(fatal, assertThrows(Fatal.class, () -> acting.execute(new Doc("1", DRAFT), SUBMIT)));
         StateMachine<Doc, DocStatus, DocTransition> hooked = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .afterCommitWith(PERSIST_HOOK.value(),
+                        .afterCommitWith(PERSIST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                                     commit.flow().put(NOTE, "n-1");
                                     throw fatal;
@@ -776,7 +777,7 @@ class FlowDeliveryTest {
         Doc aborted = new Doc("2", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(BATCH, ctx.entity().id());
                             if (ctx.entity() == aborted) {
                                 throw new IllegalStateException(REVIEWER_UNAVAILABLE);
@@ -853,11 +854,11 @@ class FlowDeliveryTest {
             AtomicReference<Optional<FlowContext>> kept, AtomicReference<Optional<FlowView>> guardView, Doc failing) {
         return docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard(READY_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(READY_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             guardView.set(Optional.of(ctx.flow()));
                             return GuardResult.pass();
                         })
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             kept.set(Optional.of(ctx.flow()));
                             ctx.flow().put(BATCH, ctx.entity().id());
                             if (ctx.entity() == failing) {

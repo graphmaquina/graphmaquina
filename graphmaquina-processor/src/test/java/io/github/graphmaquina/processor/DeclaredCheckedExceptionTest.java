@@ -294,9 +294,9 @@ class DeclaredCheckedExceptionTest {
         assertEquals(List.of("notified threw it, REVIEW", "recorded threw it, PUBLISHED"),
                 result.run(FxTypes.SCENARIO));
         String docs = result.generated(FxTypes.DOCS_RUNTIME);
-        assertTrue(docs.contains(".afterCommit(\"notified\", (doc) -> { try { docActions.notified(doc); }"
+        assertTrue(docs.contains(".afterCommit(new HookName(\"notified\"), (doc) -> { try { docActions.notified(doc); }"
                 + " catch (Exception failure) { throw rethrow(failure); } })"), docs);
-        assertTrue(docs.contains(".afterCommitWith(\"recorded\", (doc, commit) ->"
+        assertTrue(docs.contains(".afterCommitWith(new HookName(\"recorded\"), (doc, commit) ->"
                 + " { try { docActions.recorded(doc, commit); }"
                 + " catch (Throwable failure) { throw rethrow(failure); } })"), docs);
     }
@@ -448,7 +448,8 @@ class DeclaredCheckedExceptionTest {
         assertTrue(result.success(), result.describe());
         String docs = result.generated(FxTypes.DOCS_RUNTIME);
         String library = result.generated(FxTypes.LIBRARY_RUNTIME);
-        assertTrue(docs.contains(".action(\"publish\", (context) -> docActions.publish(context))"), docs);
+        assertTrue(docs.contains(".action(new ActionName(\"publish\"), (context) -> docActions.publish(context))"),
+                docs);
         assertTrue(library.contains("(Doc entity, DocStatus state) -> entity.status(state))"), library);
         assertFalse(docs.contains("rethrow") || docs.contains("catch ("), docs);
         assertFalse(library.contains("rethrow") || library.contains("catch ("), library);
@@ -542,8 +543,9 @@ class DeclaredCheckedExceptionTest {
 
         assertEquals("failed by it, DRAFT", result.run(FxTypes.SCENARIO));
         String docs = result.generated(FxTypes.DOCS_RUNTIME);
-        assertTrue(docs.contains(".action(\"submit\", (context) -> DocActions.submit(context))"), docs);
-        assertTrue(docs.contains(".action(\"publish\", (context) -> { try { return DocActions.publish(context); }"
+        assertTrue(docs.contains(".action(new ActionName(\"submit\"), (context) -> DocActions.submit(context))"), docs);
+        assertTrue(docs.contains(".action(new ActionName(\"publish\"), (context) ->"
+                + " { try { return DocActions.publish(context); }"
                 + " catch (Exception failure) { throw rethrow(failure); } })"), docs);
     }
 

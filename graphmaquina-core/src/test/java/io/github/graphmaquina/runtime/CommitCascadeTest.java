@@ -22,6 +22,7 @@ import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.ActionName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -82,7 +83,7 @@ class CommitCascadeTest {
             AtomicReference<Optional<TransitionContext<Doc, DocStatus, DocTransition>>> retained) {
         return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                .action("remember", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .action(new ActionName("remember"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     if (ctx.entity() == root) {
                         retained.set(Optional.of(ctx));
                     } else {

@@ -98,7 +98,7 @@ class RollbackCascadeTest {
         };
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         retained.add(ctx);
                         ctx.cascade(DOCS, first, PUBLISH);
                         arm.run();
@@ -107,7 +107,7 @@ class RollbackCascadeTest {
                     .onFailure(DISCARD)
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED)
-                    .action(ARCHIVE_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(ARCHIVE_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         seen.add(ctx.peer(DOCS).stateOf(second));
                         return ActionOutcome.ok();
                     })
@@ -134,7 +134,7 @@ class RollbackCascadeTest {
         List<TransitionContext<Doc, DocStatus, DocTransition>> retained = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         retained.add(ctx);
                         ctx.cascade(DOCS, first, PUBLISH);
                         firstId.onHash = () -> {
@@ -192,7 +192,7 @@ class RollbackCascadeTest {
             List<DocStatus> seen, List<TransitionContext<Doc, DocStatus, DocTransition>> retained) {
         return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         if (ctx.entity() == root) {
                             ctx.cascade(DOCS, second, SUBMIT);
                             ctx.cascade(DOCS, nested, SUBMIT);
@@ -214,7 +214,7 @@ class RollbackCascadeTest {
                     .onFailure(DISCARD)
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED)
-                    .action(ARCHIVE_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(ARCHIVE_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         seen.add(ctx.peer(DOCS).stateOf(second));
                         ctx.cascade(DOCS, second, ARCHIVE);
                         return ActionOutcome.ok();
@@ -235,7 +235,7 @@ class RollbackCascadeTest {
         List<TransitionContext<Doc, DocStatus, DocTransition>> retained = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         retained.add(ctx);
                         try {
                             ctx.cascadeAll(DOCS, List.of(element), PUBLISH, CascadePolicy.COLLECT);
@@ -247,7 +247,7 @@ class RollbackCascadeTest {
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action(PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(PUBLISH_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         elementId.onHash = () -> {
                             elementId.onHash = () -> { };
                             try {
@@ -279,7 +279,7 @@ class RollbackCascadeTest {
         List<TransitionContext<Doc, DocStatus, DocTransition>> retained = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         retained.add(ctx);
                         ctx.cascade(DOCS, first, PUBLISH);
                         firstId.onHash = () -> {
@@ -297,7 +297,7 @@ class RollbackCascadeTest {
                     .onFailure(DISCARD)
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED)
-                    .action(ARCHIVE_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(ARCHIVE_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         firstId.onHash = () -> { };
                         seen.add(ctx.from());
                         return ActionOutcome.ok();

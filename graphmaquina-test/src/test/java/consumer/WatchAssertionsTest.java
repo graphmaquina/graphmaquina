@@ -63,8 +63,8 @@ class WatchAssertionsTest {
         GraphDefinition<String, WatchState, WatchId> graph = base()
                 .watch(WatchState.WAITING, TestDomain.KEY, owner -> List.<Entity>of(),
                         peer -> Optional.of(EntityId.OWNER.text()))
-                    .when(FIRST_CONDITION.value(), condition).execute(WatchId.FINISH)
-                    .when(SECOND_CONDITION.value(), condition).execute(WatchId.FINISH)
+                    .when(FIRST_CONDITION, condition).execute(WatchId.FINISH)
+                    .when(SECOND_CONDITION, condition).execute(WatchId.FINISH)
                     .endWatch()
                 .build();
         WatchAssert<String, WatchState, WatchId> watch =
@@ -257,7 +257,7 @@ class WatchAssertionsTest {
                 .watch(WatchState.WAITING, TestDomain.KEY, owner -> List.<Entity>of(),
                         peer -> Optional.of(EntityId.OWNER.text()));
         for (WatchRuleExpectation<WatchId> rule : rules) {
-            watch = watch.when(rule.condition().value(), condition).execute(rule.transition());
+            watch = watch.when(rule.condition(), condition).execute(rule.transition());
         }
         return watch.endWatch().build();
     }

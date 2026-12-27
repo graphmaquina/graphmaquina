@@ -90,7 +90,7 @@ public final class PublicationFixture {
             TransitionAction<Ticket, TicketState, TicketChange> action) {
         TransitionBuilder<Ticket, TicketState, TicketChange> publish = states()
                 .transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED)
-                .action(PUBLISH_ACTION.value(), action);
+                .action(PUBLISH_ACTION, action);
         return remainingEdges(rules(publish).endTransition());
     }
 
@@ -99,7 +99,7 @@ public final class PublicationFixture {
             AsyncTransitionAction<Ticket, TicketState, TicketChange> action) {
         TransitionBuilder<Ticket, TicketState, TicketChange> publish = states()
                 .transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED)
-                .asyncAction(PUBLISH_ACTION.value(), action);
+                .asyncAction(PUBLISH_ACTION, action);
         return remainingEdges(rules(publish).endTransition());
     }
 

@@ -28,6 +28,8 @@ import io.github.graphmaquina.fixtures.Billing.BookingTransition;
 import io.github.graphmaquina.fixtures.Billing.Payment;
 import io.github.graphmaquina.fixtures.Billing.PaymentStatus;
 import io.github.graphmaquina.fixtures.Billing.PaymentTransition;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -411,12 +413,12 @@ class SubmachineExitReentryTest {
                 .statePolicy(TokenState.CALLED, "move")
                 .transition(TokenId.CALL, TokenState.QUEUED, TokenState.CALLED).endTransition()
                 .transition(TokenId.MOVE, TokenState.CALLED, TokenState.SERVED)
-                    .action("Move", (TransitionContext<Token, TokenState, TokenId> ctx) -> {
+                    .action(new ActionName("Move"), (TransitionContext<Token, TokenState, TokenId> ctx) -> {
                         ctx.cascade(OFFICES, office, OfficeId.OPEN_UP);
                         return ActionOutcome.ok();
                     }).endTransition()
                 .transition(TokenId.SERVE, TokenState.QUEUED, TokenState.SERVED)
-                    .action("Serve", (TransitionContext<Token, TokenState, TokenId> ctx) -> {
+                    .action(new ActionName("Serve"), (TransitionContext<Token, TokenState, TokenId> ctx) -> {
                         ctx.entity().serves++;
                         if (ctx.entity().serves == 1) {
                             firstServe.accept(ctx);
@@ -438,7 +440,7 @@ class SubmachineExitReentryTest {
                 .statePolicy(DeskState.WAITING, "resume")
                 .statePolicy(DeskState.SERVING, "wait for the token")
                 .transition(DeskId.START, DeskState.NEW, DeskState.WAITING)
-                    .action("Start", (TransitionContext<Desk, DeskState, DeskId> ctx) -> {
+                    .action(new ActionName("Start"), (TransitionContext<Desk, DeskState, DeskId> ctx) -> {
                         ctx.cascade(TOKENS, token, TokenId.MOVE);
                         ctx.cascade(STAMPS, token.stamp, StampId.STAMP);
                         return ActionOutcome.ok();
@@ -474,7 +476,7 @@ class SubmachineExitReentryTest {
                 .initial(StampState.BLANK).terminal(StampState.STAMPED)
                 .statePolicy(StampState.BLANK, "relay the renewal")
                 .transition(StampId.STAMP, StampState.BLANK, StampState.STAMPED)
-                    .action("Relay", (TransitionContext<Relay, StampState, StampId> ctx) -> {
+                    .action(new ActionName("Relay"), (TransitionContext<Relay, StampState, StampId> ctx) -> {
                         ctx.cascade(DESKS, desk, DeskId.RENEW);
                         return ActionOutcome.ok();
                     }).endTransition()
@@ -530,7 +532,7 @@ class SubmachineExitReentryTest {
                 .statePolicy(MemberState.READY, "wait for the leaf")
                 .statePolicy(MemberState.PARKED, "settle later")
                 .transition(MemberId.SETTLE, MemberState.READY, MemberState.SETTLED)
-                    .action("Settle", (TransitionContext<Member, MemberState, MemberId> ctx) -> {
+                    .action(new ActionName("Settle"), (TransitionContext<Member, MemberState, MemberId> ctx) -> {
                         if (ctx.entity() != first) {
                             return ActionOutcome.failed("the second settlement waits");
                         }
@@ -809,10 +811,11 @@ class SubmachineExitReentryTest {
                 .initial(RacingChildState.PENDING).terminal(RacingChildState.END)
                 .statePolicy(RacingChildState.PENDING, "wait for completion")
                 .transition(RacingChildId.COMPLETE, RacingChildState.PENDING, RacingChildState.END)
-                    .asyncAction("Park", (TransitionContext<Racing, RacingChildState, RacingChildId> ctx) -> {
+                    .asyncAction(new ActionName("Park"),
+                            (TransitionContext<Racing, RacingChildState, RacingChildId> ctx) -> {
                         invoked.complete(true);
                         return release;
-                    }).afterCommitWith("ChildAudit",
+                    }).afterCommitWith(new HookName("ChildAudit"),
                             (Racing value, CommitContext<RacingChildState, RacingChildId> hop) ->
                             runs.childHooks.incrementAndGet()).endTransition().build();
     }
@@ -830,21 +833,23 @@ class SubmachineExitReentryTest {
                 .statePolicy(RacingParentState.BOUND, WAIT_FOR_THE_CHILD)
                 .statePolicy(RacingParentState.NEXT, "wait for the restarted child")
                 .transition(RacingParentId.INTERRUPT, RacingParentState.BOUND, RacingParentState.NEXT)
-                    .afterCommitWith("InterruptionAudit",
+                    .afterCommitWith(new HookName("InterruptionAudit"),
                             (Racing value, CommitContext<RacingParentState, RacingParentId> hop) ->
                                     runs.interruptionHooks.incrementAndGet()).endTransition()
                 .transition(RacingParentId.FINISH, RacingParentState.BOUND, RacingParentState.DONE)
-                    .action("OldExit", (TransitionContext<Racing, RacingParentState, RacingParentId> ctx) -> {
+                    .action(new ActionName("OldExit"),
+                            (TransitionContext<Racing, RacingParentState, RacingParentId> ctx) -> {
                         runs.oldExitActions.incrementAndGet();
                         return ActionOutcome.ok();
-                    }).afterCommitWith("ExitAudit",
+                    }).afterCommitWith(new HookName("ExitAudit"),
                             (Racing value, CommitContext<RacingParentState, RacingParentId> hop) ->
                             runs.exitHooks.incrementAndGet()).endTransition()
                 .transition(RacingParentId.FINISH, RacingParentState.NEXT, RacingParentState.DONE)
-                    .action("NewExit", (TransitionContext<Racing, RacingParentState, RacingParentId> ctx) -> {
+                    .action(new ActionName("NewExit"),
+                            (TransitionContext<Racing, RacingParentState, RacingParentId> ctx) -> {
                         runs.newExitActions.incrementAndGet();
                         return ActionOutcome.ok();
-                    }).afterCommitWith("ExitAudit",
+                    }).afterCommitWith(new HookName("ExitAudit"),
                             (Racing value, CommitContext<RacingParentState, RacingParentId> hop) ->
                             runs.exitHooks.incrementAndGet()).endTransition()
                 .watch(RacingParentState.BOUND, children, (Racing entity) -> List.of(entity), (Racing entity) -> {

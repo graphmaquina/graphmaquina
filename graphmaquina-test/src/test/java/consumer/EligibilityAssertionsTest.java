@@ -317,7 +317,7 @@ class EligibilityAssertionsTest {
                 .transition(Id.PREPARE, State.NEW, State.READY).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE)
-                    .guard(PAID_GUARD.value(), (GuardContext<Entity, State, Id> context) ->
+                    .guard(PAID_GUARD, (GuardContext<Entity, State, Id> context) ->
                             GuardResult.reject(Reason.NOT_PAID.text()))
                     .endTransition()
                 .build();

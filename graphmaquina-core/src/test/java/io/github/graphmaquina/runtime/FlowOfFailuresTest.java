@@ -79,7 +79,7 @@ class FlowOfFailuresTest {
         Doc root = ROOT.doc(DRAFT);
         Doc refused = REFUSED.doc(DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(HIDDEN_NOTE, FAILING_NOTE);
                             try {
@@ -106,7 +106,7 @@ class FlowOfFailuresTest {
         Doc root = ROOT.doc(DRAFT);
         Doc refused = REFUSED.doc(DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(HIDDEN_NOTE, FAILING_NOTE);
                             try {
@@ -132,7 +132,7 @@ class FlowOfFailuresTest {
     private static GraphDefinition<Doc, DocStatus, DocTransition> collecting(
             Doc root, Doc child, Consumer<TransitionContext<Doc, DocStatus, DocTransition>> poison) {
         return docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == root) {
                                 ctx.flow().put(HIDDEN_NOTE, ROOT.id());
@@ -201,13 +201,13 @@ class FlowOfFailuresTest {
         Doc root = ROOT.doc(DRAFT);
         Doc child = CHILD.doc(REVIEW);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(HIDDEN_NOTE, PARENT.id());
                             ctx.cascadeAll(DOCS, List.of(child), PUBLISH, CascadePolicy.COLLECT);
                             return ActionOutcome.ok();
                         }),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.action(PUBLISH_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.action(PUBLISH_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.failed("no route")));
         try (MachineRegistry registry = MachineRegistry.builder().add(StateMachines.from(graph)
                 .state(Doc::status, Doc::setStatus).identity(Doc::id).clock(EPOCH).recordTrail()).build()) {
@@ -227,7 +227,7 @@ class FlowOfFailuresTest {
         Doc refused = REFUSED.doc(DRAFT);
         List<PoisonedUnitOfWorkException> refusals = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(HIDDEN_NOTE, ROOT.id());
                             try {
@@ -256,7 +256,7 @@ class FlowOfFailuresTest {
         Doc root = ROOT.doc(DRAFT);
         List<TransitionContext<Doc, DocStatus, DocTransition>> retained = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             retained.add(ctx);
                             return ActionOutcome.ok();

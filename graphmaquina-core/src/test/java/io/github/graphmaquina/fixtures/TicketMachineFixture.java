@@ -74,7 +74,7 @@ public final class TicketMachineFixture {
         return states()
             .transition(Id.SUBMIT, State.OPEN, State.REVIEW).endTransition()
             .transition(Id.APPROVE, State.REVIEW, State.DONE)
-                .action(Names.MANUAL.value(), logging(Names.MANUAL))
+                .action(Names.MANUAL, logging(Names.MANUAL))
                 .endTransition();
     }
 

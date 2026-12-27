@@ -18,6 +18,8 @@ import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.CallFailedException;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -117,7 +119,7 @@ class HeldLookupReentryTest {
         return StateGraph.define(NODES).initial(Status.A)
                 .terminal(Status.B).statePolicy(Status.A, "a node only goes")
                 .transition(Step.GO, Status.A, Status.B)
-                .guard("checks", checks);
+                .guard(new GuardName("checks"), checks);
     }
 
     /** A guard that passes, and that adds to {@code seen} what {@code guarded}'s check of {@code x} answers. */
@@ -226,7 +228,7 @@ class HeldLookupReentryTest {
                     }
                     return GuardResult.pass();
                 })
-                .action("acts", (TransitionContext<Node, Status, Step> ctx) -> {
+                .action(new ActionName("acts"), (TransitionContext<Node, Status, Step> ctx) -> {
                     if (ctx.entity() == x) {
                         ctx.cascade(NODES, z, Step.GO);
                         throw new IllegalStateException("x fails");
@@ -262,7 +264,7 @@ class HeldLookupReentryTest {
         x.id.onCompare = Optional.of(() ->
                 x.id.onCompare = Optional.of(() -> kept.get().cascade(NODES, cascaded, Step.GO)));
         GraphDefinition<Node, Status, Step> graph = going(asking(guarded, x, nodes, seen))
-                .action(CASCADES_ACTION.value(), (TransitionContext<Node, Status, Step> ctx) -> {
+                .action(CASCADES_ACTION, (TransitionContext<Node, Status, Step> ctx) -> {
                     if (ctx.entity() == root) {
                         kept.set(ctx);
                         for (int value = 100; value < 140; value++) {
@@ -288,7 +290,7 @@ class HeldLookupReentryTest {
                 .initial(ParentStatus.OPEN).terminal(ParentStatus.DONE)
                 .statePolicy(ParentStatus.OPEN, "a parent only completes")
                 .transition(ParentStep.COMPLETE, ParentStatus.OPEN, ParentStatus.DONE)
-                .action(CASCADES_ACTION.value(), (TransitionContext<Parent, ParentStatus, ParentStep> ctx) -> {
+                .action(CASCADES_ACTION, (TransitionContext<Parent, ParentStatus, ParentStep> ctx) -> {
                     kept.set(ctx);
                     for (Node node : ctx.entity().nodes) {
                         ctx.cascade(NODES, node, Step.GO);

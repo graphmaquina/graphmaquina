@@ -864,7 +864,7 @@ class ReactionAssertionsTest {
                 .initial(ShipmentStatus.OPEN).terminal(ShipmentStatus.SENT)
                 .statePolicy(ShipmentStatus.OPEN, "an open shipment only sends")
                 .transition(Sending.SEND, ShipmentStatus.OPEN, ShipmentStatus.SENT)
-                    .action(SEND_SHIPMENT.value(),
+                    .action(SEND_SHIPMENT,
                             (TransitionContext<Shipment, ShipmentStatus, Sending> ctx) -> sendShipment.process(ctx))
                     .endTransition()
                 .watch(ShipmentStatus.OPEN, PARCELS, Shipment::parcels, Parcel::shipment)

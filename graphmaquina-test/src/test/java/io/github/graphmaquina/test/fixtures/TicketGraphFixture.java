@@ -5,6 +5,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import java.util.ArrayList;
@@ -45,7 +46,8 @@ public final class TicketGraphFixture {
             .statePolicy(State.REVIEW, "review required")
             .transition(Id.SUBMIT, State.OPEN, State.REVIEW).endTransition()
             .transition(Id.APPROVE, State.REVIEW, State.DONE)
-                .action("manual", ctx -> { ctx.entity().calls.add("manual"); return ActionOutcome.ok(); })
+                .action(new ActionName("manual"),
+                        ctx -> { ctx.entity().calls.add("manual"); return ActionOutcome.ok(); })
                 .endTransition();
     }
     public static MachineRegistry registry(GraphDefinition<Ticket,State,Id> graph) {

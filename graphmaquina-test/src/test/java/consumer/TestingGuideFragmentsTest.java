@@ -74,6 +74,7 @@ class TestingGuideFragmentsTest {
             import io.github.graphmaquina.dsl.TransitionBuilder;
             import io.github.graphmaquina.error.AmbiguousParentException;
             import io.github.graphmaquina.name.ActionName;
+            import io.github.graphmaquina.name.GuardName;
             import io.github.graphmaquina.name.HookName;
             import io.github.graphmaquina.runtime.MachineRegistry;
             import io.github.graphmaquina.runtime.StateMachines;
@@ -159,14 +160,14 @@ class TestingGuideFragmentsTest {
                 static GraphDefinition<Publication, PublicationState, PublicationChange> graph(
                         TransitionAction<Publication, PublicationState, PublicationChange> action) {
                     return declare((TransitionBuilder<Publication, PublicationState, PublicationChange> publish) ->
-                            publish.action("publish", action));
+                            publish.action(new ActionName("publish"), action));
                 }
 
                 /** Builds the same publication graph with an asynchronous action. */
                 static GraphDefinition<Publication, PublicationState, PublicationChange> asyncGraph(
                         AsyncTransitionAction<Publication, PublicationState, PublicationChange> action) {
                     return declare((TransitionBuilder<Publication, PublicationState, PublicationChange> publish) ->
-                            publish.asyncAction("publish", action));
+                            publish.asyncAction(new ActionName("publish"), action));
                 }
 
                 /** The publication graph of the guide's recovery section, PUBLISH given its action by withAction. */
@@ -314,7 +315,7 @@ class TestingGuideFragmentsTest {
                 static GraphDefinition<Order, OrderState, OrderChange> asyncOrders(
                         AsyncTransitionAction<Order, OrderState, OrderChange> action) {
                     return orders((TransitionBuilder<Order, OrderState, OrderChange> pay) ->
-                            pay.asyncAction("pay", action));
+                            pay.asyncAction(new ActionName("pay"), action));
                 }
 
                 /** The order graph whose PAYING holds the order's own charge instead of its payment. */

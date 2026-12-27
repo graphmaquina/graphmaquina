@@ -127,7 +127,7 @@ class RawThrowableTest {
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             broken.set(true);
                             return ActionOutcome.ok();
                         }));
@@ -150,7 +150,7 @@ class RawThrowableTest {
     void aHookThatThrowsItEndsInHookAll() {
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommit(NOTIFY_HOOK.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommit(NOTIFY_HOOK,
                         (Doc doc) -> {
                             throw sneaky(RAW);
                         }));
@@ -173,7 +173,7 @@ class RawThrowableTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(PUBLISHED, DOCS, (Doc doc) -> List.of(watched), owner::apply)
-                    .when(RULE.value(), condition).execute(ARCHIVE)
+                    .when(RULE, condition).execute(ARCHIVE)
                     .endWatch()
                 .build();
     }
@@ -308,7 +308,7 @@ class RawThrowableTest {
     void aSyncActionThatThrowsOneItListsInFailsOnTakesTheFailureRoute() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw sneaky(FAILURE);
                         })
                         .failsOn(RawFailure.class).onFailure(DISCARD));
@@ -326,7 +326,7 @@ class RawThrowableTest {
     void aSyncActionThatThrowsOneFailsOnDoesNotListIsAnActionAbortWithAThrewJournal() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw sneaky(FAILURE);
                         })
                         .failsOn(IOException.class).onFailure(DISCARD));
@@ -347,7 +347,7 @@ class RawThrowableTest {
     void aSyncGuardThatThrowsItIsAGuardAbortCarryingIt() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard(CAN_SUBMIT_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(CAN_SUBMIT_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw sneaky(RAW);
                         }));
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
@@ -365,7 +365,7 @@ class RawThrowableTest {
     void anAsyncActionThatThrowsBeforeReturningAStageIsAnActionAbortWithAThrewJournal() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .asyncAction(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .asyncAction(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw sneaky(RAW);
                         }));
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
@@ -385,7 +385,7 @@ class RawThrowableTest {
     void anAsyncGuardThatThrowsBeforeReturningAStageIsAGuardAbortCarryingIt() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .asyncGuard(CAN_SUBMIT_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .asyncGuard(CAN_SUBMIT_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw sneaky(RAW);
                         }));
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
@@ -405,7 +405,7 @@ class RawThrowableTest {
         AtomicReference<Throwable> received = new AtomicReference<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             try {
                                 ctx.cascade(DOCS, peer, PUBLISH);
                             } catch (RuntimeException e) {

@@ -829,17 +829,17 @@ class RecordAssertionsTest {
         GraphDefinition<Box, Crate, Handling> boxes = StateGraph.define(BOXES)
                 .initial(Crate.OPEN).terminal(Crate.SEALED).terminal(Crate.DISCARDED)
                 .statePolicy(Crate.OPEN, "an open box either seals or is discarded")
-                .transition(Handling.SEAL, Crate.OPEN, Crate.SEALED).action(SEAL_BOX.value(),
+                .transition(Handling.SEAL, Crate.OPEN, Crate.SEALED).action(SEAL_BOX,
                         (TransitionContext<Box, Crate, Handling> ctx) -> sealBox.process(ctx))
                     .endTransition()
-                .transition(Handling.DISCARD, Crate.OPEN, Crate.DISCARDED).action(DROP_BOX.value(),
+                .transition(Handling.DISCARD, Crate.OPEN, Crate.DISCARDED).action(DROP_BOX,
                         (TransitionContext<Box, Crate, Handling> ctx) -> dropBox.process(ctx))
                     .endTransition()
                 .build();
         GraphDefinition<Tag, TagState, Sticking> tags = StateGraph.define(TAGS)
                 .initial(TagState.LOOSE).terminal(TagState.STUCK)
                 .statePolicy(TagState.LOOSE, "a loose tag only sticks")
-                .transition(Sticking.STICK, TagState.LOOSE, TagState.STUCK).action(STICK_TAG.value(),
+                .transition(Sticking.STICK, TagState.LOOSE, TagState.STUCK).action(STICK_TAG,
                         (TransitionContext<Tag, TagState, Sticking> ctx) -> stickTag.process(ctx))
                     .endTransition()
                 .build();

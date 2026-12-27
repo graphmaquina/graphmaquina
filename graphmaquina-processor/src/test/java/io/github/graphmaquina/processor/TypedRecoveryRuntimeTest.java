@@ -130,6 +130,9 @@ class TypedRecoveryRuntimeTest {
             import io.github.graphmaquina.annotation.internal.GeneratedCompanion;
             import io.github.graphmaquina.api.Eligibility;
             import java.time.Duration;
+            import io.github.graphmaquina.name.ActionName;
+            import io.github.graphmaquina.name.GuardName;
+            import io.github.graphmaquina.name.HookName;
             import io.github.graphmaquina.annotation.internal.UnboundCollaborator;
 
             /** Generated companion of {@link Docs}: builds its graph and implements its facade. Do not edit. */
@@ -171,11 +174,13 @@ class TypedRecoveryRuntimeTest {
                     graph = graph.transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT).endTransition();
                     graph = graph.transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).endTransition();
                     graph = graph.transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)\
-            .action("publish", (context) -> docActions.publish(context)).guard("approved", (context) -> \
-            docActions.approved(context)).onFailure(DocTransition.RETURN).afterCommit("notify", (doc) -> \
+            .action(new ActionName("publish"), (context) -> docActions.publish(context))\
+            .guard(new GuardName("approved"), (context) -> \
+            docActions.approved(context)).onFailure(DocTransition.RETURN).afterCommit(new HookName("notify"), (doc) -> \
             docActions.notify(doc)).endTransition();
                     graph = graph.transition(DocTransition.ARCHIVE, DocStatus.PUBLISHED, DocStatus.ARCHIVED)\
-            .asyncAction("archive", (context) -> docActions.archiveAsync(context)).timeout(Duration.parse("PT2S"))\
+            .asyncAction(new ActionName("archive"), (context) -> docActions.archiveAsync(context))\
+            .timeout(Duration.parse("PT2S"))\
             .endTransition();
                     return graph.build();
                 }
@@ -200,12 +205,15 @@ class TypedRecoveryRuntimeTest {
                     graph = graph.transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT).endTransition();
                     graph = graph.transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).endTransition();
                     graph = graph.transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)\
-            .action("publish", (context) -> UnboundCollaborator.<DocActions>of("fx.DocActions", "fx.DocsRuntime")\
-            .publish(context)).guard("approved", (context) -> UnboundCollaborator.<DocActions>of("fx.DocActions", \
-            "fx.DocsRuntime").approved(context)).onFailure(DocTransition.RETURN).afterCommit("notify", (doc) -> \
+            .action(new ActionName("publish"), (context) -> UnboundCollaborator.<DocActions>of("fx.DocActions", \
+            "fx.DocsRuntime")\
+            .publish(context))\
+            .guard(new GuardName("approved"), (context) -> UnboundCollaborator.<DocActions>of("fx.DocActions", \
+            "fx.DocsRuntime").approved(context)).onFailure(DocTransition.RETURN)\
+            .afterCommit(new HookName("notify"), (doc) -> \
             UnboundCollaborator.<DocActions>of("fx.DocActions", "fx.DocsRuntime").notify(doc)).endTransition();
                     graph = graph.transition(DocTransition.ARCHIVE, DocStatus.PUBLISHED, DocStatus.ARCHIVED)\
-            .asyncAction("archive", (context) -> UnboundCollaborator.<DocActions>of("fx.DocActions", \
+            .asyncAction(new ActionName("archive"), (context) -> UnboundCollaborator.<DocActions>of("fx.DocActions", \
             "fx.DocsRuntime").archiveAsync(context)).timeout(Duration.parse("PT2S")).endTransition();
                     return graph.build();
                 }
@@ -409,7 +417,7 @@ class TypedRecoveryRuntimeTest {
                 + ".recover(fx.PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,"
                 + " List.of(fx.ServiceUnavailableException.class, java.io.UncheckedIOException.class))"
                 + ".recover(fx.PublicationFailures.Rejected.class, TicketChange.RECORD_REJECTION)"
-                + ".afterCommit(\"published\", (ticket) -> ticketActions.published(ticket))"
+                + ".afterCommit(new HookName(\"published\"), (ticket) -> ticketActions.published(ticket))"
                 + ".endTransition()"), tickets);
         assertEquals(List.of("SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING",
                 "SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING",
@@ -592,7 +600,7 @@ class TypedRecoveryRuntimeTest {
         List<String> routed = List.of(
                 "RECORD_REJECTION to REJECTED_BY_PROVIDER, Rejected, no cause, REJECTED_BY_PROVIDER",
                 "SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING");
-        assertTrue(asynchronous.generated(FxTypes.TICKETS_RUNTIME).contains(".asyncAction(\"publish\""),
+        assertTrue(asynchronous.generated(FxTypes.TICKETS_RUNTIME).contains(".asyncAction(new ActionName(\"publish\")"),
                 asynchronous.generated(FxTypes.TICKETS_RUNTIME));
         assertEquals(routed, run(synchronous));
         assertEquals(routed, run(asynchronous));

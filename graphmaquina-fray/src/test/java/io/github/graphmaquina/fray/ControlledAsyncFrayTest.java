@@ -45,7 +45,7 @@ class ControlledAsyncFrayTest {
     @FrayTest(ignoreTimedBlock = false, systemTimeDelegateType = SystemTimeDelegateType.MOCK)
     void concurrentInvocationsAreAnsweredOnTheirOwn() {
         StateMachine<Ticket, State, Move> machine = Ticket.machine((TransitionBuilder<Ticket, State, Move> edge) ->
-                edge.asyncGuard(GUARD.value(), guard).asyncAction(ACTION.value(), action))
+                edge.asyncGuard(GUARD, guard).asyncAction(ACTION, action))
                 .asyncExecutor(threads).build();
         Ticket other = new Ticket();
         CompletableFuture<Outcome<Ticket, State, Move>> call = machine.async().execute(ticket, Move.FINISH);
@@ -102,7 +102,7 @@ class ControlledAsyncFrayTest {
     @FrayTest
     void closingTheGuardReleasesOrRefusesTheCall() throws InterruptedException {
         StateMachine<Ticket, State, Move> machine = Ticket.machine((TransitionBuilder<Ticket, State, Move> edge) ->
-                edge.asyncGuard(GUARD.value(), guard).action(ACTION.value(),
+                edge.asyncGuard(GUARD, guard).action(ACTION,
                         (TransitionContext<Ticket, State, Move> context) -> ActionOutcome.ok())).build();
         threads.execute(() -> {
             Throwable cause = assertThrows(TransitionAbortedException.class,
@@ -126,7 +126,7 @@ class ControlledAsyncFrayTest {
     }
 
     private StateMachine<Ticket, State, Move> controlledAction() {
-        return Ticket.machine((TransitionBuilder<Ticket, State, Move> edge) -> edge.asyncAction(ACTION.value(), action))
+        return Ticket.machine((TransitionBuilder<Ticket, State, Move> edge) -> edge.asyncAction(ACTION, action))
                 .asyncExecutor(threads).build();
     }
 

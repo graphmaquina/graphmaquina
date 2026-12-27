@@ -106,7 +106,7 @@ class EligibilityFailureTest {
     /** A machine whose guard {@code boom} throws {@code thrown}. */
     private static StateMachine<Doc, DocStatus, DocTransition> throwing(RuntimeException thrown) {
         return machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard("boom", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(new GuardName("boom"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     throw thrown;
                 }));
     }
@@ -119,7 +119,7 @@ class EligibilityFailureTest {
     /** A machine whose asynchronous guard {@code remote} completes its stage exceptionally with {@code failure}. */
     private static StateMachine<Doc, DocStatus, DocTransition> asyncCompletingWith(Throwable failure) {
         return timed((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .asyncGuard(REMOTE_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                .asyncGuard(REMOTE_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         CompletableFuture.<GuardResult>failedFuture(failure)),
                 Duration.ofSeconds(10));
     }
@@ -127,13 +127,13 @@ class EligibilityFailureTest {
     /** A machine whose guard {@code silent} answers null. */
     private static StateMachine<Doc, DocStatus, DocTransition> nullVerdict() {
         return machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard("silent", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> null));
+                .guard(new GuardName("silent"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> null));
     }
 
     /** A machine whose asynchronous guard {@code stuck} never completes, under a deadline of 50 ms. */
     private static StateMachine<Doc, DocStatus, DocTransition> neverCompletes() {
         return timed((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .asyncGuard("stuck", (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                .asyncGuard(new GuardName("stuck"), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         new CompletableFuture<GuardResult>()),
                 Duration.ofMillis(50));
     }
@@ -199,7 +199,7 @@ class EligibilityFailureTest {
     private static StateMachine<Doc, DocStatus, DocTransition> asyncReturning(
             Supplier<CompletionStage<GuardResult>> stage) {
         return timed((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .asyncGuard(REMOTE_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> stage.get()),
+                .asyncGuard(REMOTE_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> stage.get()),
                 Duration.ofSeconds(10));
     }
 
@@ -305,7 +305,7 @@ class EligibilityFailureTest {
      */
     private static StateMachine<Doc, DocStatus, DocTransition> interruptedWhileWaiting() {
         return timed((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .asyncGuard(WAITS_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .asyncGuard(WAITS_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     Thread.currentThread().interrupt();
                     return new CompletableFuture<GuardResult>();
                 }),
@@ -356,7 +356,7 @@ class EligibilityFailureTest {
     /** A machine whose guard throws {@code fatal}. */
     private static StateMachine<Doc, DocStatus, DocTransition> throwingError(AssertionError fatal) {
         return machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard("fatal", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(new GuardName("fatal"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     throw fatal;
                 }));
     }
@@ -397,7 +397,7 @@ class EligibilityFailureTest {
         List<Eligibility<Doc, DocStatus, DocTransition>> answers = new ArrayList<>();
         Doc other = new Doc("2", DRAFT);
         self.set(machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard(ASKS_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(ASKS_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     answers.add(self.get().eligibility(other, DISCARD));
                     return GuardResult.pass();
                 })));
@@ -412,7 +412,7 @@ class EligibilityFailureTest {
         List<ReentrantTransitionException> caught = new ArrayList<>();
         Doc other = new Doc("2", DRAFT);
         self.set(machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .action(ASKS_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .action(ASKS_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     caught.add(assertThrows(ReentrantTransitionException.class,
                             () -> self.get().eligibility(other, DISCARD, "input")));
                     return ActionOutcome.ok();
@@ -469,7 +469,7 @@ class EligibilityFailureTest {
         AtomicReference<ReentrantTransitionException> caught = new AtomicReference<>();
         Doc other = new Doc("2", DRAFT);
         self.set(machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard("moves", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(new GuardName("moves"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     caught.set(assertThrows(ReentrantTransitionException.class,
                             () -> nested.apply(self.get(), other)));
                     throw caught.get();
@@ -489,7 +489,7 @@ class EligibilityFailureTest {
         Doc doc = new Doc("1", DRAFT);
         Doc other = new Doc("2", DRAFT);
         self.set(machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard(ASKS_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(ASKS_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     answers.add(self.get().eligibility(other, DISCARD));
                     return GuardResult.pass();
                 })));
@@ -536,7 +536,7 @@ class EligibilityFailureTest {
                             () -> self.get().eligibility(other, DISCARD)));
                     return Optional.<Doc>empty();
                 })
-                    .when(ALWAYS.value(), (Doc doc, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(PUBLISH)
                     .endWatch()
                 .build();
@@ -551,7 +551,8 @@ class EligibilityFailureTest {
     void refusalsBeforeStart() {
         GuardProbe<Doc, DocStatus, DocTransition> guard = new GuardProbe<>();
         StateMachine<Doc, DocStatus, DocTransition> m = machine(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard("counts", guard));
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(new GuardName("counts"),
+                        guard));
         Doc doc = new Doc("1", DRAFT);
         assertEquals("entity is marked non-null but is null",
                 assertThrows(NullPointerException.class, () -> m.eligibility(null, SUBMIT)).getMessage());

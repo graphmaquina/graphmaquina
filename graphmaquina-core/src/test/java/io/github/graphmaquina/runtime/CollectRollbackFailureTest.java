@@ -119,7 +119,7 @@ class CollectRollbackFailureTest {
             Doc child, ArmedId childId, IllegalStateException hashFailure, List<RuntimeException> caught) {
         return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         try {
                             ctx.cascadeAll(DOCS, List.of(child), PUBLISH, CascadePolicy.COLLECT);
                         } catch (RuntimeException thrown) {
@@ -129,7 +129,7 @@ class CollectRollbackFailureTest {
                     })
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action(PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(PUBLISH_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ctx.flow().put(HIDDEN_NOTE, "written by the child");
                         childId.onHash = () -> {
                             throw hashFailure;
@@ -163,7 +163,7 @@ class CollectRollbackFailureTest {
         List<String> ran = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ran.add("submit " + ctx.entity().id());
                         try {
                             if (ctx.entity() == root) {
@@ -178,7 +178,7 @@ class CollectRollbackFailureTest {
                     })
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action(PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(PUBLISH_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ran.add("publish " + ctx.entity().id());
                         elementId.onHash = () -> {
                             elementId.onHash = () -> { };

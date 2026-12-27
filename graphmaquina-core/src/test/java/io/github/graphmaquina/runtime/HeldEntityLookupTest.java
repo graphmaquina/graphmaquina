@@ -17,6 +17,8 @@ import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.CallFailedException;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -214,7 +216,7 @@ class HeldEntityLookupTest {
                     .initial(ParentStatus.OPEN).terminal(ParentStatus.DONE)
                     .statePolicy(ParentStatus.OPEN, "a parent only completes")
                     .transition(ParentStep.COMPLETE, ParentStatus.OPEN, ParentStatus.DONE)
-                    .action(CASCADES_ACTION.value(), (TransitionContext<Parent, ParentStatus, ParentStep> ctx) -> {
+                    .action(CASCADES_ACTION, (TransitionContext<Parent, ParentStatus, ParentStep> ctx) -> {
                         ctx.cascadeAll(CHILDREN, List.copyOf(ctx.entity().children.stream()
                                 .map((Node node) -> (Child) node).toList()), Step.GO, policy);
                         return ActionOutcome.ok();
@@ -239,7 +241,7 @@ class HeldEntityLookupTest {
             return StateGraph.define(CHILDREN).initial(Status.A)
                     .terminal(Status.B).statePolicy(Status.A, "a child only goes")
                     .transition(Step.GO, Status.A, Status.B)
-                    .guard("checks", (GuardContext<Child, Status, Step> ctx) -> {
+                    .guard(new GuardName("checks"), (GuardContext<Child, Status, Step> ctx) -> {
                         if (!checking) {
                             checking = true;
                             try {
@@ -250,7 +252,7 @@ class HeldEntityLookupTest {
                         }
                         return GuardResult.pass();
                     })
-                    .action("maybeThrows", (TransitionContext<Child, Status, Step> ctx) -> {
+                    .action(new ActionName("maybeThrows"), (TransitionContext<Child, Status, Step> ctx) -> {
                         if (ctx.entity().id.value == throwing) {
                             throw new IllegalStateException("child " + throwing + " fails");
                         }

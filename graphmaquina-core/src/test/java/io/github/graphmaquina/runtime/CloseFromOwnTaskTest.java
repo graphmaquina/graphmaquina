@@ -22,6 +22,8 @@ import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.HookName;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -56,7 +58,7 @@ class CloseFromOwnTaskTest {
                                                                              List<Throwable> refusals) {
         return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action("CloseRegistry", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(new ActionName("CloseRegistry"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         try {
                             registry.get().close();
                         } catch (RuntimeException e) {
@@ -66,7 +68,8 @@ class CloseFromOwnTaskTest {
                     })
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED)
-                    .afterCommit("SubmitAnother", (Doc doc) -> registry.get().of(DOCS).execute(new Doc("another",
+                    .afterCommit(new HookName("SubmitAnother"),
+                            (Doc doc) -> registry.get().of(DOCS).execute(new Doc("another",
                             DRAFT), SUBMIT))
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -134,7 +137,7 @@ class CloseFromOwnTaskTest {
         CountDownLatch registered = new CountDownLatch(1);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action("Wait", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(new ActionName("Wait"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         try {
                             assertTrue(registered.await(5, TimeUnit.SECONDS), "the dependent was not registered");
                         } catch (InterruptedException e) {

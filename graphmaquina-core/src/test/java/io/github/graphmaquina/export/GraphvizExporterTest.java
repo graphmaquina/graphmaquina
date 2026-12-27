@@ -191,10 +191,12 @@ class GraphvizExporterTest {
                 .statePolicy(DocStatus.REVIEW, "review only publishes")
                 .statePolicy(DocStatus.PUBLISHED, "published only archives")
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW)
-                    .action("A", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
+                    .action(new ActionName("A"),
+                            (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
                     .onFailure(DocTransition.DISCARD).endTransition()
                 .transition(DocTransition.PUBLISH, DocStatus.DRAFT, DocStatus.REVIEW)
-                    .action("B", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
+                    .action(new ActionName("B"),
+                            (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
                     .onFailure(DocTransition.DISCARD).endTransition()
                 .transition(DocTransition.DISCARD, DocStatus.DRAFT, DocStatus.ARCHIVED).endTransition()
                 .transition(DocTransition.SEND_BACK, DocStatus.REVIEW, DocStatus.PUBLISHED).endTransition()
@@ -470,7 +472,7 @@ class GraphvizExporterTest {
     void oneRuleIsOneFragmentOfItsEdgeLabel() {
         GraphView view = GraphView.of(RecoveryFixtures.graph(
                 (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish
-                        .action(RecoveryFixtures.PUBLISH_ACTION.value(), PUBLISHES)
+                        .action(RecoveryFixtures.PUBLISH_ACTION, PUBLISHES)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY)));
         assertEquals(List.of(new RecoveryView(UNAVAILABLE_RULE.kind(), SCHEDULE_RETRY, List.of(), false)),
                 edge(view, READY, PUBLISH).recoveries());
@@ -721,9 +723,9 @@ class GraphvizExporterTest {
     void anAutomaticEdgeIsMarkedAuto() {
         GraphView view = GraphView.of(docs()
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).automatic()
-                    .action(CallbackNames.SUBMIT.value(), SUCCEEDS).endTransition()
+                    .action(CallbackNames.SUBMIT, SUCCEEDS).endTransition()
                 .transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)
-                    .action(CallbackNames.PUBLISH.value(), SUCCEEDS).endTransition()
+                    .action(CallbackNames.PUBLISH, SUCCEEDS).endTransition()
                 .transition(DocTransition.ARCHIVE, DocStatus.PUBLISHED, DocStatus.ARCHIVED).automatic()
                     .endTransition()
                 .build());
@@ -748,7 +750,7 @@ class GraphvizExporterTest {
         GraphView view = GraphView.of(docs()
                 .transition(DocTransition.DISCARD, DocStatus.DRAFT, DocStatus.ARCHIVED).automatic().endTransition()
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).automatic()
-                    .guard("open", OPEN).endTransition()
+                    .guard(new GuardName("open"), OPEN).endTransition()
                 .transition(DocTransition.RETOUCH, DocStatus.DRAFT, DocStatus.PUBLISHED).endTransition()
                 .transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED).automatic()
                     .endTransition()
@@ -771,12 +773,12 @@ class GraphvizExporterTest {
     void aContinuingRouteOfAGraphReachesTheLabel() {
         GraphView view = GraphView.of(docs()
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).automatic()
-                    .action(CallbackNames.SUBMIT.value(), SUCCEEDS)
+                    .action(CallbackNames.SUBMIT, SUCCEEDS)
                     .recoverAndContinue(Declined.class, DocTransition.RETOUCH)
                     .endTransition()
                 .transition(DocTransition.RETOUCH, DocStatus.DRAFT, DocStatus.PUBLISHED).endTransition()
                 .transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)
-                    .action(CallbackNames.PUBLISH.value(), SUCCEEDS)
+                    .action(CallbackNames.PUBLISH, SUCCEEDS)
                     .onFailureAndContinue(DocTransition.SEND_BACK).endTransition()
                 .transition(DocTransition.SEND_BACK, DocStatus.REVIEW, DocStatus.PUBLISHED).endTransition()
                 .transition(DocTransition.ARCHIVE, DocStatus.PUBLISHED, DocStatus.ARCHIVED).automatic()
@@ -826,12 +828,12 @@ class GraphvizExporterTest {
     private static GraphDefinition<Ticket, TicketState, TicketChange> twoRules(
             TransitionAction<Ticket, TicketState, TicketChange> action, boolean reversed) {
         return RecoveryFixtures.graph((TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> reversed
-                ? publish.action(RecoveryFixtures.PUBLISH_ACTION.value(), action)
+                ? publish.action(RecoveryFixtures.PUBLISH_ACTION, action)
                         .recover(PublicationFailures.Rejected.class, TicketChange.RECORD_REJECTION,
                                 ProviderRejectedException.class)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                 ServiceUnavailableException.class)
-                : publish.action(RecoveryFixtures.PUBLISH_ACTION.value(), action)
+                : publish.action(RecoveryFixtures.PUBLISH_ACTION, action)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                 ServiceUnavailableException.class)
                         .recover(PublicationFailures.Rejected.class, TicketChange.RECORD_REJECTION,
@@ -859,18 +861,18 @@ class GraphvizExporterTest {
                 .statePolicy(TicketState.REJECTED_BY_PROVIDER, "close the rejected ticket")
                 .statePolicy(TicketState.INTEGRATION_FAILED, "close after manual review")
                 .transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED)
-                    .action(RecoveryFixtures.PUBLISH_ACTION.value(), PUBLISHES)
+                    .action(RecoveryFixtures.PUBLISH_ACTION, PUBLISHES)
                     .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                             ServiceUnavailableException.class)
                     .recover(PublicationFailures.Rejected.class, TicketChange.RECORD_REJECTION,
                             ProviderRejectedException.class)
                     .endTransition()
                 .transition(TicketChange.PUBLISH, TicketState.RETRY_PENDING, TicketState.PUBLISHED)
-                    .action(RecoveryFixtures.PUBLISH_ACTION.value(), PUBLISHES)
+                    .action(RecoveryFixtures.PUBLISH_ACTION, PUBLISHES)
                     .recover(PublicationFailures.Rejected.class, TicketChange.RECORD_REJECTION)
                     .endTransition()
                 .transition(TicketChange.PUBLISH, TicketState.INTEGRATION_FAILED, TicketState.PUBLISHED)
-                    .action(RecoveryFixtures.PUBLISH_ACTION.value(), PUBLISHES).endTransition()
+                    .action(RecoveryFixtures.PUBLISH_ACTION, PUBLISHES).endTransition()
                 .transition(TicketChange.SCHEDULE_RETRY, TicketState.READY, TicketState.RETRY_PENDING).endTransition()
                 .transition(TicketChange.RECORD_REJECTION, TicketState.READY, TicketState.REJECTED_BY_PROVIDER)
                     .endTransition()

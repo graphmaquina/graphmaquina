@@ -564,7 +564,7 @@ class MavenPluginIntegrationTest {
         MavenResult first = fixture.run(MavenPhase.PACKAGE);
         assertEquals(0, first.exitCode(), first.output());
         Path runtime = fixture.projectDirectory().resolve("target/generated-sources/annotations/fx/OrdersRuntime.java");
-        assertTrue(Files.readString(runtime).contains(".afterCommit(\"save\""));
+        assertTrue(Files.readString(runtime).contains(".afterCommit(new HookName(\"save\")"));
         sources.put(SharedDomain.ORDERS, original);
         fixture.writeSources(sources);
         MavenResult second = fixture.run(MavenPhase.PACKAGE);

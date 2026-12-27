@@ -68,7 +68,7 @@ class AutomaticChainValidationTest {
         if (submitIsAutomatic) {
             submit = submit.automatic();
         }
-        submit = submit.action(CallbackNames.SUBMIT.value(), SUCCEEDS);
+        submit = submit.action(CallbackNames.SUBMIT, SUCCEEDS);
         submit = viaRecovery
                 ? submit.recoverAndContinue(Declined.class, DISCARD)
                 : submit.onFailureAndContinue(DISCARD);

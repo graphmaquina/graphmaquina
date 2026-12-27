@@ -132,14 +132,14 @@ public final class RecoveryFixtures {
     public static GraphDefinition<Ticket, TicketState, TicketChange> exampleGraph(
             TransitionAction<Ticket, TicketState, TicketChange> action) {
         return graph((TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                exampleRules(publish.action(PUBLISH_ACTION.value(), action)));
+                exampleRules(publish.action(PUBLISH_ACTION, action)));
     }
 
     /** The example graph with an asynchronous PUBLISH action named "publish". */
     public static GraphDefinition<Ticket, TicketState, TicketChange> exampleAsyncGraph(
             AsyncTransitionAction<Ticket, TicketState, TicketChange> action) {
         return graph((TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                exampleRules(publish.asyncAction(PUBLISH_ACTION.value(), action)));
+                exampleRules(publish.asyncAction(PUBLISH_ACTION, action)));
     }
 
     /**
@@ -148,7 +148,7 @@ public final class RecoveryFixtures {
      */
     public static UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> unavailable() {
         return (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> exampleRules(
-                publish.action(PUBLISH_ACTION.value(), (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
+                publish.action(PUBLISH_ACTION, (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                     ctx.entity().calls.add(PUBLISH_ACTION.value());
                     return ActionOutcome.failed(PublicationFailures.Unavailable.class, "provider busy");
                 }));

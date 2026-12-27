@@ -32,6 +32,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocMachines;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.List;
@@ -96,8 +97,8 @@ class GuardMemoTest {
             TransitionGuard<Doc, DocStatus, DocTransition> submit,
             TransitionGuard<Doc, DocStatus, DocTransition> discard) {
         return machine((GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
-                .transition(SUBMIT, DRAFT, REVIEW).guard(SUBMIT_GUARD.value(), submit).endTransition()
-                .transition(DISCARD, DRAFT, ARCHIVED).guard("discard", discard).endTransition());
+                .transition(SUBMIT, DRAFT, REVIEW).guard(SUBMIT_GUARD, submit).endTransition()
+                .transition(DISCARD, DRAFT, ARCHIVED).guard(new GuardName("discard"), discard).endTransition());
     }
 
     /** SUBMIT guarded by {@code first}, then by {@code second}; DISCARD by nothing. */
@@ -105,7 +106,8 @@ class GuardMemoTest {
             TransitionGuard<Doc, DocStatus, DocTransition> first,
             TransitionGuard<Doc, DocStatus, DocTransition> second) {
         return machine((GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
-                .transition(SUBMIT, DRAFT, REVIEW).guard("first", first).guard("second", second).endTransition()
+                .transition(SUBMIT, DRAFT, REVIEW).guard(new GuardName("first"), first)
+                    .guard(new GuardName("second"), second).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition());
     }
 
@@ -189,12 +191,14 @@ class GuardMemoTest {
         Doc three = new Doc("3", DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(
                 (GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
-                        .transition(SUBMIT, DRAFT, REVIEW).guard("own", this::readsItsOwnValue)
-                        .action("discardOthers", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .transition(SUBMIT, DRAFT, REVIEW).guard(new GuardName("own"), this::readsItsOwnValue)
+                        .action(new ActionName("discardOthers"),
+                                (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascadeAll(DOCS, List.of(two, three), DISCARD, CascadePolicy.FAIL_FAST);
                             return ActionOutcome.ok();
                         }).endTransition()
-                        .transition(DISCARD, DRAFT, ARCHIVED).guard("own", this::readsItsOwnValue).endTransition());
+                        .transition(DISCARD, DRAFT, ARCHIVED).guard(new GuardName("own"), this::readsItsOwnValue)
+                            .endTransition());
 
         assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc("1", DRAFT), SUBMIT).status());
         assertEquals(List.of(ARCHIVED, ARCHIVED), List.of(two.status(), three.status()));
@@ -236,7 +240,7 @@ class GuardMemoTest {
         StateMachine<Doc, DocStatus, DocTransition> propagating = machine(
                 (GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
                         .transition(SUBMIT, DRAFT, REVIEW)
-                            .guard(SUBMIT_GUARD.value(), failing, List.of(KycUnavailable.class))
+                            .guard(SUBMIT_GUARD, failing, List.of(KycUnavailable.class))
                         .endTransition()
                         .transition(DISCARD, DRAFT, ARCHIVED).endTransition());
 

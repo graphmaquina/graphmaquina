@@ -29,6 +29,7 @@ import io.github.graphmaquina.fixtures.TicketMachineFixture.Id;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Names;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.State;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Ticket;
+import io.github.graphmaquina.name.ConditionName;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
@@ -134,7 +135,7 @@ class OutcomeClassificationTest {
     @Test void aReevaluationWhoseRulesAllFailIsNoRuleMatched() {
         GraphDefinition<Ticket, State, Id> graph = TicketMachineFixture.builder()
                 .watch(REVIEW, KEY, (Ticket ticket) -> List.of(peer), (Ticket moved) -> Optional.empty())
-                    .when(Names.NEVER_HOLDS.value(), (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(Names.NEVER_HOLDS, (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket, State, Id> view) -> false)
                         .execute(APPROVE)
                     .endWatch().build();
@@ -149,7 +150,7 @@ class OutcomeClassificationTest {
     @Test void aReevaluationCanEndInAGuardRejection() {
         GraphDefinition<Ticket, State, Id> graph = guarded()
                 .watch(REVIEW, KEY, (Ticket ticket) -> List.of(peer), (Ticket moved) -> Optional.empty())
-                    .when("always", (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(new ConditionName("always"), (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket, State, Id> view) -> true)
                         .execute(AUTO_APPROVE)
                     .endWatch().build();
@@ -168,7 +169,7 @@ class OutcomeClassificationTest {
         GraphDefinition<Ticket, State, Id> graph = TicketMachineFixture.states()
                 .transition(SUBMIT, OPEN, REVIEW).endTransition()
                 .transition(APPROVE, REVIEW, DONE)
-                    .action(Names.APPROVE.value(), (TransitionContext<Ticket, State, Id> ctx) -> {
+                    .action(Names.APPROVE, (TransitionContext<Ticket, State, Id> ctx) -> {
                         cascaded.add(ctx.cascade(KEY, target, SUBMIT));
                         return ActionOutcome.ok();
                     })
@@ -219,7 +220,8 @@ class OutcomeClassificationTest {
     private static GraphBuilder<Ticket, State, Id> guarded() {
         return TicketMachineFixture.builder()
                 .transition(AUTO_APPROVE, REVIEW, DONE)
-                    .guard("automatic", (GuardContext<Ticket, State, Id> ctx) -> GuardResult.reject(NOT_AUTOMATIC))
+                    .guard(new GuardName("automatic"),
+                            (GuardContext<Ticket, State, Id> ctx) -> GuardResult.reject(NOT_AUTOMATIC))
                     .endTransition();
     }
 
@@ -228,11 +230,11 @@ class OutcomeClassificationTest {
         return TicketMachineFixture.states()
                 .transition(SUBMIT, OPEN, REVIEW).endTransition()
                 .transition(APPROVE, REVIEW, DONE)
-                    .action(Names.APPROVE.value(), approve)
+                    .action(Names.APPROVE, approve)
                     .onFailure(FAIL).failsOn(GatewayException.class)
                     .endTransition()
                 .transition(FAIL, REVIEW, DONE)
-                    .action(Names.RECOVER.value(), (TransitionContext<Ticket, State, Id> ctx) -> ActionOutcome.ok())
+                    .action(Names.RECOVER, (TransitionContext<Ticket, State, Id> ctx) -> ActionOutcome.ok())
                     .endTransition()
                 .build();
     }

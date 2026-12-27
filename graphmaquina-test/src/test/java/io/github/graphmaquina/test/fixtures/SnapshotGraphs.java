@@ -15,6 +15,7 @@ import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.dsl.WatchBuilder;
 import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
 import java.io.IOException;
 import java.time.Duration;
@@ -161,7 +162,7 @@ public final class SnapshotGraphs {
         return StateGraph.define(STEP_KEY).initial(initial).terminal(Step.C).allowsCycle(Step.A)
                 .statePolicy(Step.A, "a only goes to b").statePolicy(Step.B, "b is open")
                 .transition(Move.ADVANCE, Step.A, Step.B)
-                    .action(CallbackNames.ADVANCE_ACTION.value(), STEP_ACTION).endTransition()
+                    .action(CallbackNames.ADVANCE_ACTION, STEP_ACTION).endTransition()
                 .transition(Move.BACK, Step.B, Step.A).endTransition()
                 .transition(Move.SKIP, Step.B, Step.C).endTransition()
                 .build();
@@ -175,8 +176,8 @@ public final class SnapshotGraphs {
     public static GraphDefinition<String, Step, Move> asyncGuardGraph() {
         return StateGraph.define(STEP_KEY).initial(Step.A).terminal(Step.C)
                 .statePolicy(Step.A, "a advances or skips").statePolicy(Step.B, "b only finishes")
-                .transition(Move.ADVANCE, Step.A, Step.B).action(CallbackNames.ADVANCE_ACTION.value(), STEP_ACTION)
-                    .asyncGuard("quota", STEP_ASYNC_GUARD).endTransition()
+                .transition(Move.ADVANCE, Step.A, Step.B).action(CallbackNames.ADVANCE_ACTION, STEP_ACTION)
+                    .asyncGuard(new GuardName("quota"), STEP_ASYNC_GUARD).endTransition()
                 .transition(Move.SKIP, Step.A, Step.C).endTransition()
                 .transition(Move.SKIP, Step.B, Step.C).endTransition()
                 .build();
@@ -217,7 +218,7 @@ public final class SnapshotGraphs {
         return StateGraph.define(FLOW_KEY).initial(Flow.OPEN).terminal(Flow.CLOSED)
                 .statePolicy(Flow.OPEN, "stay put")
                 .transition(transition, Flow.OPEN, Flow.CLOSED)
-                    .action(CallbackNames.CLOSE_ACTION.value(), FLOW_ACTION).endTransition()
+                    .action(CallbackNames.CLOSE_ACTION, FLOW_ACTION).endTransition()
                 .build();
     }
 
@@ -343,11 +344,11 @@ public final class SnapshotGraphs {
                     .statePolicy(State.NEW, Policy.PREPARE_FIRST.text())
                     .statePolicy(State.READY, policyReason)
                     .reject(State.READY, Id.PREPARE, rejectReason)
-                    .transition(Id.PREPARE, State.NEW, State.READY).asyncAction(actionName.value(), ACTION);
-            edge = reversedGuards ? secondGuard(edge).guard(CallbackNames.FIRST_GUARD.value(), FIRST_GUARD)
-                    : secondGuard(edge.guard(CallbackNames.FIRST_GUARD.value(), FIRST_GUARD));
+                    .transition(Id.PREPARE, State.NEW, State.READY).asyncAction(actionName, ACTION);
+            edge = reversedGuards ? secondGuard(edge).guard(CallbackNames.FIRST_GUARD, FIRST_GUARD)
+                    : secondGuard(edge.guard(CallbackNames.FIRST_GUARD, FIRST_GUARD));
             GraphBuilder<String, State, Id> graph = edge.timeout(timeout)
-                    .onFailure(onFailure).failsOn(failsOn).afterCommit(hookName.value(), HOOK)
+                    .onFailure(onFailure).failsOn(failsOn).afterCommit(hookName, HOOK)
                     .endTransition()
                     .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                     .transition(Id.FINISH, State.NEW, State.DONE).endTransition()
@@ -357,8 +358,8 @@ public final class SnapshotGraphs {
         }
 
         private TransitionBuilder<String, State, Id> secondGuard(TransitionBuilder<String, State, Id> edge) {
-            String name = CallbackNames.SECOND_GUARD.value();
-            return asyncSecondGuard ? edge.asyncGuard(name, ASYNC_GUARD) : edge.guard(name, SECOND_GUARD);
+            return asyncSecondGuard ? edge.asyncGuard(CallbackNames.SECOND_GUARD, ASYNC_GUARD)
+                    : edge.guard(CallbackNames.SECOND_GUARD, SECOND_GUARD);
         }
 
         private GraphBuilder<String, State, Id> watch(GraphBuilder<String, State, Id> graph) {
@@ -374,11 +375,11 @@ public final class SnapshotGraphs {
             WatchBuilder<String, State, Id, P, TestDomain.State, TestDomain.Id> watch =
                     graph.watch(State.READY, peer, owner -> List.<P>of(), other -> Optional.of(EntityId.OWNER.text()));
             if (reversedRules) {
-                return watch.when(CallbackNames.STALLED_CONDITION.value(), condition).execute(Id.ABANDON)
-                        .when(CallbackNames.READY_CONDITION.value(), condition).execute(Id.FINISH).endWatch();
+                return watch.when(CallbackNames.STALLED_CONDITION, condition).execute(Id.ABANDON)
+                        .when(CallbackNames.READY_CONDITION, condition).execute(Id.FINISH).endWatch();
             }
-            return watch.when(CallbackNames.READY_CONDITION.value(), condition).execute(Id.FINISH)
-                    .when(CallbackNames.STALLED_CONDITION.value(), condition).execute(Id.ABANDON).endWatch();
+            return watch.when(CallbackNames.READY_CONDITION, condition).execute(Id.FINISH)
+                    .when(CallbackNames.STALLED_CONDITION, condition).execute(Id.ABANDON).endWatch();
         }
     }
 
@@ -421,7 +422,7 @@ public final class SnapshotGraphs {
                     .statePolicy(TicketState.REJECTED_BY_PROVIDER, "close the rejected ticket")
                     .statePolicy(TicketState.INTEGRATION_FAILED, "close after manual review")
                     .transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED)
-                    .action(CallbackNames.PUBLISH_ACTION.value(), PUBLISH_ACTION);
+                    .action(CallbackNames.PUBLISH_ACTION, PUBLISH_ACTION);
             for (RecoveryRule<TicketChange> rule : rules) {
                 publish = publish.recover(rule.kind(), rule.transition(), rule.failsOn());
             }
@@ -441,13 +442,13 @@ public final class SnapshotGraphs {
                     .endTransition();
             if (republished) {
                 graph = graph.transition(TicketChange.PUBLISH, TicketState.RETRY_PENDING, TicketState.PUBLISHED)
-                        .action(CallbackNames.PUBLISH_ACTION.value(), PUBLISH_ACTION)
+                        .action(CallbackNames.PUBLISH_ACTION, PUBLISH_ACTION)
                         .recover(PublicationFailures.Rejected.class, TicketChange.RECORD_REJECTION)
                         .endTransition()
                         .transition(TicketChange.RECORD_REJECTION, TicketState.RETRY_PENDING,
                                 TicketState.REJECTED_BY_PROVIDER).endTransition()
                         .transition(TicketChange.PUBLISH, TicketState.INTEGRATION_FAILED, TicketState.PUBLISHED)
-                        .action(CallbackNames.PUBLISH_ACTION.value(), PUBLISH_ACTION).endTransition();
+                        .action(CallbackNames.PUBLISH_ACTION, PUBLISH_ACTION).endTransition();
             }
             return graph.build();
         }

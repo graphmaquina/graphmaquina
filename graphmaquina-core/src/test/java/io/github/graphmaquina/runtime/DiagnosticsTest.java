@@ -28,6 +28,7 @@ import io.github.graphmaquina.error.UnhandledFailureException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -62,7 +63,7 @@ class DiagnosticsTest {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard("Peeks", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(new GuardName("Peeks"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             self.get().execute(other, DISCARD);
                             return GuardResult.pass();
                         })));
@@ -87,7 +88,7 @@ class DiagnosticsTest {
         List<String> messages = new ArrayList<>();
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         self.set(standalone(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard("Checks", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(new GuardName("Checks"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     messages.add(assertThrows(ReentrantTransitionException.class,
                             () -> self.get().eligibility(root, DISCARD)).getMessage());
                     return GuardResult.pass();
@@ -106,7 +107,7 @@ class DiagnosticsTest {
         List<String> messages = new ArrayList<>();
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         self.set(standalone(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard(READS_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(READS_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     if (ctx.entity() == root) {
                         self.get().eligibility(new Doc("2", DRAFT), SUBMIT);
                     } else {
@@ -134,7 +135,7 @@ class DiagnosticsTest {
         AtomicReference<TransitionContext<Doc, DocStatus, DocTransition>> kept = new AtomicReference<>();
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         self.set(standalone(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard("Moves", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(new GuardName("Moves"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     if (ctx.entity() == step) {
                         self.get().eligibility(other, SUBMIT);
                     } else if (ctx.entity() == other) {
@@ -143,7 +144,7 @@ class DiagnosticsTest {
                     }
                     return GuardResult.pass();
                 }), (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                .action(KEEPS_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .action(KEEPS_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     kept.set(ctx);
                     ctx.cascade(DOCS, step, SUBMIT);
                     return ActionOutcome.ok();
@@ -164,7 +165,7 @@ class DiagnosticsTest {
         CountDownLatch release = new CountDownLatch(1);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             inside.countDown();
                             try {
                                 release.await(10, TimeUnit.SECONDS);
@@ -196,7 +197,7 @@ class DiagnosticsTest {
         IllegalStateException anonymous = new IllegalStateException() { };
         StateMachine<Doc, DocStatus, DocTransition> routed = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw anonymous;
                         })
                         .failsOn(IllegalStateException.class).onFailure(DISCARD)));
@@ -206,7 +207,7 @@ class DiagnosticsTest {
 
         StateMachine<Doc, DocStatus, DocTransition> unrouted = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw anonymous;
                         })
                         .failsOn(IllegalStateException.class)));

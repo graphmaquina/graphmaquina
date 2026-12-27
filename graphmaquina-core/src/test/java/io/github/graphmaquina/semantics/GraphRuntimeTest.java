@@ -29,6 +29,9 @@ import io.github.graphmaquina.fixtures.TicketMachineFixture.Names;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.State;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Ticket;
 import io.github.graphmaquina.fixtures.TicketMachineFixture;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,7 +47,7 @@ class GraphRuntimeTest {
 
     @Test void invokesTheSelectedParallelTransition() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder().transition(AUTO_APPROVE, REVIEW, DONE)
-            .action(Names.AUTO.value(), TicketMachineFixture.logging(Names.AUTO))
+            .action(Names.AUTO, TicketMachineFixture.logging(Names.AUTO))
             .endTransition().build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Ticket ticket = new Ticket(1, REVIEW);
@@ -68,8 +71,8 @@ class GraphRuntimeTest {
     @Test void explicitSelfLoopRunsItsActionAndHook() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder().allowsCycle(REVIEW)
             .transition(RETOUCH, REVIEW, REVIEW)
-            .action(Names.TOUCH.value(), TicketMachineFixture.logging(Names.TOUCH))
-            .afterCommitWith("touched", (ticket, commit) -> ticket.calls.add(commit.transition().name()))
+            .action(Names.TOUCH, TicketMachineFixture.logging(Names.TOUCH))
+            .afterCommitWith(new HookName("touched"), (ticket, commit) -> ticket.calls.add(commit.transition().name()))
             .endTransition().build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Ticket ticket = new Ticket(1, REVIEW);
@@ -86,11 +89,12 @@ class GraphRuntimeTest {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.states()
             .transition(SUBMIT, OPEN, REVIEW).endTransition()
             .transition(APPROVE, REVIEW, DONE)
-                .guard("inputGuard", ctx -> { seen.add(ctx.input()); return GuardResult.pass(); })
-                .action("failed", ctx -> { seen.add(ctx.input()); return ActionOutcome.failed(DECLINED); })
+                .guard(new GuardName("inputGuard"), ctx -> { seen.add(ctx.input()); return GuardResult.pass(); })
+                .action(new ActionName("failed"),
+                        ctx -> { seen.add(ctx.input()); return ActionOutcome.failed(DECLINED); })
                 .onFailure(FAIL).endTransition()
             .transition(FAIL, REVIEW, DONE)
-                .action(Names.RECOVER.value(), ctx -> { seen.add(ctx.input()); return ActionOutcome.ok(); })
+                .action(Names.RECOVER, ctx -> { seen.add(ctx.input()); return ActionOutcome.ok(); })
                 .endTransition().build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Outcome<Ticket,State,Id> outcome = registry.of(KEY).execute(new Ticket(1, REVIEW), APPROVE, payload);
@@ -149,8 +153,8 @@ class GraphRuntimeTest {
     @Test void aGuardRejectionNamesTheGuardAndSkipsTheAction() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder()
             .transition(AUTO_APPROVE, REVIEW, DONE)
-                .guard(Names.NEVER_ADMITS.value(), ctx -> GuardResult.reject("not automatic"))
-                .action(Names.AUTO.value(), TicketMachineFixture.logging(Names.AUTO))
+                .guard(Names.NEVER_ADMITS, ctx -> GuardResult.reject("not automatic"))
+                .action(Names.AUTO, TicketMachineFixture.logging(Names.AUTO))
                 .endTransition().build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Ticket ticket = new Ticket(1, REVIEW);
@@ -185,7 +189,7 @@ class GraphRuntimeTest {
         List<String> evaluated = new ArrayList<>();
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder()
             .transition(AUTO_APPROVE, REVIEW, DONE)
-                .guard("never evaluated", (GuardContext<Ticket, State, Id> ctx) -> {
+                .guard(new GuardName("never evaluated"), (GuardContext<Ticket, State, Id> ctx) -> {
                     evaluated.add("never evaluated");
                     return GuardResult.reject("transitionsFrom evaluated a guard");
                 })

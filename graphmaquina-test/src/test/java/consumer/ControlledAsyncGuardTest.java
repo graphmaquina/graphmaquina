@@ -18,6 +18,7 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.AsyncAssertions;
@@ -383,7 +384,7 @@ class ControlledAsyncGuardTest {
                 .initial(Status.NEW).terminal(Status.SENT)
                 .statePolicy(Status.NEW, "only sending")
                 .transition(Move.SEND, Status.NEW, Status.SENT)
-                    .asyncAction("send", action).asyncGuard(GATE_GUARD.value(), guard).endTransition()
+                    .asyncAction(new ActionName("send"), action).asyncGuard(GATE_GUARD, guard).endTransition()
                 .build();
         return MachineRegistry.builder()
                 .add(StateMachines.from(graph).state(Parcel::status, Parcel::setStatus)

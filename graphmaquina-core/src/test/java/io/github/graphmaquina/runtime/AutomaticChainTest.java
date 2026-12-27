@@ -38,6 +38,8 @@ import io.github.graphmaquina.fixtures.AccountGraphs.AddressVerifier;
 import io.github.graphmaquina.fixtures.AccountStatus;
 import io.github.graphmaquina.fixtures.AccountTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.HookName;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -267,7 +269,7 @@ class AutomaticChainTest {
                 .statePolicy(TaskStatus.OPEN, "an open task is finished")
                 .statePolicy(TaskStatus.BLOCKED, "a blocked task is escalated")
                 .transition(TaskTransition.FINISH, TaskStatus.OPEN, TaskStatus.DONE)
-                    .action("finish", (TransitionContext<Task, TaskStatus, TaskTransition> ctx) ->
+                    .action(new ActionName("finish"), (TransitionContext<Task, TaskStatus, TaskTransition> ctx) ->
                             ActionOutcome.failed("the task is blocked"))
                     .onFailureAndContinue(TaskTransition.BLOCK)
                     .endTransition()
@@ -295,7 +297,7 @@ class AutomaticChainTest {
                 .statePolicy(TaskStatus.OPEN, "an open task is finished")
                 .statePolicy(TaskStatus.BLOCKED, "a blocked task is escalated")
                 .transition(TaskTransition.FINISH, TaskStatus.OPEN, TaskStatus.DONE)
-                    .afterCommit("finished", (Task task) -> onFinish.accept(task)).endTransition()
+                    .afterCommit(new HookName("finished"), (Task task) -> onFinish.accept(task)).endTransition()
                 .transition(TaskTransition.BLOCK, TaskStatus.OPEN, TaskStatus.BLOCKED).endTransition()
                 .transition(TaskTransition.ESCALATE, TaskStatus.BLOCKED, TaskStatus.ESCALATED).automatic()
                     .endTransition()

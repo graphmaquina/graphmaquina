@@ -15,6 +15,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Sneaky;
+import io.github.graphmaquina.name.HookName;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -84,7 +85,7 @@ class PostCommitScopeTest {
             List<Boolean> seen, boolean withAutomaticEdge) {
         GraphBuilder<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW)
-                    .afterCommit("seen", (Doc doc) -> seen.add(PostCommitScope.anyOpen())).endTransition()
+                    .afterCommit(new HookName("seen"), (Doc doc) -> seen.add(PostCommitScope.anyOpen())).endTransition()
                 .transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED).endTransition();
         TransitionBuilder<Doc, DocStatus, DocTransition> archive =
                 graph.transition(DocTransition.ARCHIVE, DocStatus.PUBLISHED, DocStatus.ARCHIVED);

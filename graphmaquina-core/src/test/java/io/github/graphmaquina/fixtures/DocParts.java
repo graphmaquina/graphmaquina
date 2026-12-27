@@ -45,6 +45,7 @@ public final class DocParts {
     public static final ConditionName ALWAYS = new ConditionName("always");
     public static final ConditionName RULE = new ConditionName("rule");
     public static final ConditionName BROKEN = new ConditionName("broken");
+    public static final ConditionName BLOCKS = new ConditionName("blocks");
 
     private DocParts() { }
 }

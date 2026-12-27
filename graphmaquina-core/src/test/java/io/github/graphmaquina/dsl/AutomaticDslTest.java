@@ -87,7 +87,7 @@ class AutomaticDslTest {
     /** {@code edge} with an action, which succeeds. */
     private static TransitionBuilder<Doc, DocStatus, DocTransition> withAction(
             TransitionBuilder<Doc, DocStatus, DocTransition> edge) {
-        return edge.action(CallbackNames.SUBMIT.value(), SUCCEEDS);
+        return edge.action(CallbackNames.SUBMIT, SUCCEEDS);
     }
 
     private static TransitionBuilder<Doc, DocStatus, DocTransition> plain(
@@ -103,7 +103,7 @@ class AutomaticDslTest {
     private static TransitionBuilder<Doc, DocStatus, DocTransition> guardedAutomatic(
             TransitionBuilder<Doc, DocStatus, DocTransition> edge) {
         return edge.automatic()
-                .guard(CallbackNames.OPEN.value(),
+                .guard(CallbackNames.OPEN,
                         (GuardContext<Doc, DocStatus, DocTransition> context) -> GuardResult.pass());
     }
 

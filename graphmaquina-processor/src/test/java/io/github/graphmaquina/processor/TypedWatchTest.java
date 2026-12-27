@@ -43,7 +43,8 @@ class TypedWatchTest {
         String companion = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(companion.contains(".watch(DocStatus.REVIEW, MachineKey.of(Page.class, PageStatus.class,"
                 + " PageTransition.class), (Doc doc) -> doc.pages(), (Page page) -> page.doc())"), companion);
-        int condition = companion.indexOf(".when(\"ready\", (doc, peers, view) -> docActions.ready(");
+        int condition = companion.indexOf(
+                ".when(new ConditionName(\"ready\"), (doc, peers, view) -> docActions.ready(");
         int filter = companion.indexOf(".when(WatchCondition.allIn(PageStatus.DONE)).execute(DocTransition.PUBLISH)");
         assertTrue(condition > 0 && filter > condition, companion);
     }

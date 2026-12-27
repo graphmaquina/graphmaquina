@@ -81,9 +81,9 @@ class OperationInputTest {
                                                TransitionAction<Entity, S, T> recovery) {
         GraphDefinition<Entity, S, T> graph = states()
                 .transition(T.WORK, S.OPEN, S.DONE)
-                    .action(WORK_ACTION.value(), action).guard(ELIGIBLE_GUARD.value(), guard)
+                    .action(WORK_ACTION, action).guard(ELIGIBLE_GUARD, guard)
                     .onFailure(T.RECOVER).failsOn(IllegalStateException.class).endTransition()
-                .transition(T.RECOVER, S.OPEN, S.FAILED).action("recover", recovery).endTransition()
+                .transition(T.RECOVER, S.OPEN, S.FAILED).action(new ActionName("recover"), recovery).endTransition()
                 .build();
         return StateMachines.from(graph).state((Entity e) -> e.state, (Entity e, S s) -> e.state = s)
                 .asyncExecutor(Runnable::run).build();
@@ -224,20 +224,20 @@ class OperationInputTest {
         List<Optional<?>> seen = new ArrayList<>();
         GraphDefinition<Entity, S, T> watched = states()
                 .transition(T.WORK, S.OPEN, S.DONE)
-                    .action(WORK_ACTION.value(), (TransitionContext<Entity, S, T> ctx) -> {
+                    .action(WORK_ACTION, (TransitionContext<Entity, S, T> ctx) -> {
                         seen.add(ctx.input());
                         return ActionOutcome.ok();
                     })
                     .endTransition()
                 .transition(T.WATCH_IT, S.OPEN, S.FAILED)
-                    .action("watched", (TransitionContext<Entity, S, T> ctx) -> {
+                    .action(new ActionName("watched"), (TransitionContext<Entity, S, T> ctx) -> {
                         seen.add(ctx.input());
                         return ActionOutcome.ok();
                     })
                     .endTransition()
                 .watch(S.OPEN, KEY, (Entity e) -> List.of(peer),
                         (Entity moved) -> moved == peer ? Optional.of(owner) : Optional.<Entity>empty())
-                    .when(ALWAYS.value(), (Entity e, Collection<? extends Entity> peers,
+                    .when(ALWAYS, (Entity e, Collection<? extends Entity> peers,
                             PeerView<Entity, S, T> view) -> true).execute(T.WATCH_IT)
                     .endWatch()
                 .build();
@@ -280,11 +280,11 @@ class OperationInputTest {
         CompletableFuture<Void> release = new CompletableFuture<>();
         GraphDefinition<Entity, S, T> graph = states()
                 .transition(T.WORK, S.OPEN, S.DONE)
-                    .asyncAction(WORK_ACTION.value(), (TransitionContext<Entity, S, T> ctx) -> {
+                    .asyncAction(WORK_ACTION, (TransitionContext<Entity, S, T> ctx) -> {
                         assertSame(expected.get(ctx.entity()), ctx.input(Verdict.class).orElseThrow());
                         return CompletableFuture.completedFuture(ActionOutcome.ok());
                     })
-                    .asyncGuard(ELIGIBLE_GUARD.value(), (GuardContext<Entity, S, T> ctx) -> {
+                    .asyncGuard(ELIGIBLE_GUARD, (GuardContext<Entity, S, T> ctx) -> {
                         Verdict value = ctx.input(Verdict.class).orElseThrow();
                         assertSame(expected.get(ctx.entity()), value);
                         bothEntered.countDown();

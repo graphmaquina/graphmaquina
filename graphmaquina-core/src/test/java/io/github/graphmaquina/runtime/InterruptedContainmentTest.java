@@ -5,6 +5,7 @@ import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocParts.ALWAYS;
+import static io.github.graphmaquina.fixtures.DocParts.BLOCKS;
 import static io.github.graphmaquina.fixtures.DocParts.CLEANUP_ACTION;
 import static io.github.graphmaquina.fixtures.DocParts.NOTIFY_HOOK;
 import static io.github.graphmaquina.fixtures.DocParts.READY_GUARD;
@@ -240,7 +241,7 @@ class InterruptedContainmentTest {
         Doc doc = new Doc("1", DRAFT);
         FlowKey<Object> note = FlowKey.visible("note", Object.class);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(note, BLOCKING_TEXT);
                             return ActionOutcome.ok();
@@ -313,7 +314,7 @@ class InterruptedContainmentTest {
             return Instant.EPOCH;
         };
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new IllegalArgumentException("the action failed");
                         }));
@@ -336,7 +337,7 @@ class InterruptedContainmentTest {
     void aRoutedFailureWhoseMessageReadIsInterruptedTakesItsRouteAndKeepsTheInterrupt() {
         Doc doc = new Doc("1", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new BlockingMessage();
                         }).failsOn(BlockingMessage.class).onFailure(DISCARD));
@@ -353,7 +354,7 @@ class InterruptedContainmentTest {
     void anActionThatIsInterruptedTakesTheRouteOfItsFailsOnAndKeepsTheInterrupt() {
         Doc doc = new Doc("1", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             block();
                             return ActionOutcome.ok();
@@ -378,12 +379,12 @@ class InterruptedContainmentTest {
         Map<Class<? extends Throwable>, UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>>> routes =
                 new LinkedHashMap<>();
         routes.put(InterruptedException.class, (TransitionBuilder<Doc, DocStatus, DocTransition> submit) ->
-                submit.action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                submit.action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     block();
                     return ActionOutcome.ok();
                 }).failsOn(InterruptedException.class).onFailure(DISCARD));
         routes.put(BlockingMessage.class, (TransitionBuilder<Doc, DocStatus, DocTransition> submit) ->
-                submit.action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                submit.action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     throw new BlockingMessage();
                 }).failsOn(BlockingMessage.class).onFailure(DISCARD));
         for (Map.Entry<Class<? extends Throwable>, UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>>>
@@ -393,7 +394,7 @@ class InterruptedContainmentTest {
                     CompletableFuture.delayedExecutor(200, TimeUnit.MILLISECONDS));
             StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(route.getValue(),
                     (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                            .asyncAction(CLEANUP_ACTION.value(),
+                            .asyncAction(CLEANUP_ACTION,
                                     (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> pending)))
                     .state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofSeconds(5)).build();
             Interrupted<TransitionAbortedException> called =
@@ -413,15 +414,15 @@ class InterruptedContainmentTest {
     @Test
     void aRecoveryThatNeedNotWaitAfterARoutedInterruptCompletesAndKeepsTheInterrupt() {
         List<UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>>> recoveries = List.of(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(CLEANUP_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(CLEANUP_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok()),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .asyncAction(CLEANUP_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .asyncAction(CLEANUP_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.completedFuture(ActionOutcome.ok())));
         for (UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> recovery : recoveries) {
             Doc doc = new Doc("1", DRAFT);
             StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(
-                    (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                    (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                             (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                                 block();
                                 return ActionOutcome.ok();
@@ -441,7 +442,7 @@ class InterruptedContainmentTest {
     void anActionThatIsInterruptedWithNoRouteAbortsTheCallAndKeepsTheInterrupt() {
         Doc doc = new Doc("1", DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             block();
                             return ActionOutcome.ok();
@@ -456,7 +457,7 @@ class InterruptedContainmentTest {
     void anAsyncActionThatIsInterruptedBeforeItReturnsItsStageAbortsTheCallAndKeepsTheInterrupt() {
         Doc doc = new Doc("1", DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             block();
                             return CompletableFuture.completedFuture(ActionOutcome.ok());
@@ -471,7 +472,7 @@ class InterruptedContainmentTest {
     void aGuardThatIsInterruptedAbortsTheCallAndKeepsTheInterrupt() {
         Doc doc = new Doc("1", DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             block();
                             return GuardResult.pass();
@@ -486,7 +487,7 @@ class InterruptedContainmentTest {
     void anAsyncGuardThatIsInterruptedBeforeItReturnsItsStageAbortsTheCallAndKeepsTheInterrupt() {
         Doc doc = new Doc("1", DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(READY_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             block();
                             return CompletableFuture.completedFuture(GuardResult.pass());
@@ -502,7 +503,7 @@ class InterruptedContainmentTest {
     void aStageThatCompletesWithAnInterruptLeavesTheCallingThreadUninterrupted() {
         Doc doc = new Doc("1", DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> CompletableFuture.failedFuture(
                                 new InterruptedException("interrupted elsewhere")))))
                 .state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofSeconds(5)).build();
@@ -529,7 +530,7 @@ class InterruptedContainmentTest {
                     block();
                     return Optional.<Doc>empty();
                 })
-                    .when(ALWAYS.value(), (Doc owner, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(ARCHIVE)
                 .endWatch()
                 .build();
@@ -605,7 +606,7 @@ class InterruptedContainmentTest {
 
     private static String hook() {
         return ended(() -> docMachine(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) ->
-                submit.afterCommit(NOTIFY_HOOK.value(), (Doc doc) -> block())), Doc::status, Doc::setStatus).build()
+                submit.afterCommit(NOTIFY_HOOK, (Doc doc) -> block())), Doc::status, Doc::setStatus).build()
                 .execute(new Doc("1", DRAFT), SUBMIT));
     }
 
@@ -627,7 +628,7 @@ class InterruptedContainmentTest {
     private static String cascadedPeerGetter() {
         Doc peer = new Doc("2", REVIEW);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(DOCS, peer, PUBLISH);
                             return ActionOutcome.ok();
@@ -651,7 +652,7 @@ class InterruptedContainmentTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> Optional.of(moved))
-                    .when("blocks", (Doc owner, Collection<? extends Doc> peers,
+                    .when(BLOCKS, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> {
                         block();
                         return true;

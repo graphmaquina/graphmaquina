@@ -27,6 +27,8 @@ import io.github.graphmaquina.fixtures.DocNames;
 import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
@@ -86,7 +88,8 @@ class EdgeKindValidationTest {
     void sg111AGateWithAnAction() {
         assertEquals(GATE_FAULT, codes(with((GraphBuilder<Doc, DocStatus, DocTransition> graph) ->
                 graph.transition(RETOUCH, REVIEW, REVIEW).gate()
-                        .action("touch", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
+                        .action(new ActionName("touch"),
+                                (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
                         .endTransition())));
     }
 
@@ -99,7 +102,7 @@ class EdgeKindValidationTest {
     @Test
     void sg111AGateWithAHook() {
         assertEquals(GATE_FAULT, codes(with((GraphBuilder<Doc, DocStatus, DocTransition> graph) ->
-                graph.transition(RETOUCH, REVIEW, REVIEW).gate().afterCommit("notify", (Doc doc) -> { })
+                graph.transition(RETOUCH, REVIEW, REVIEW).gate().afterCommit(new HookName("notify"), (Doc doc) -> { })
                         .endTransition())));
     }
 
@@ -119,7 +122,7 @@ class EdgeKindValidationTest {
     void sg112AnExternalEdgeWithAGuard() {
         assertEquals(EXTERNAL_FAULT, codes(with((GraphBuilder<Doc, DocStatus, DocTransition> graph) ->
                 graph.transition(SEND_BACK, PUBLISHED, DRAFT).external()
-                        .guard(CallbackNames.OPEN.value(),
+                        .guard(CallbackNames.OPEN,
                                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
                         .endTransition()
                         .allowsCycle(DRAFT))));
@@ -129,7 +132,8 @@ class EdgeKindValidationTest {
     void sg112AnExternalEdgeWithAnAction() {
         assertEquals(EXTERNAL_FAULT, codes(with((GraphBuilder<Doc, DocStatus, DocTransition> graph) ->
                 graph.transition(SEND_BACK, PUBLISHED, DRAFT).external()
-                        .action("touch", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
+                        .action(new ActionName("touch"),
+                                (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
                         .endTransition()
                         .allowsCycle(DRAFT))));
     }
@@ -144,7 +148,8 @@ class EdgeKindValidationTest {
     @Test
     void sg112AnExternalEdgeWithAHook() {
         assertEquals(EXTERNAL_FAULT, codes(with((GraphBuilder<Doc, DocStatus, DocTransition> graph) ->
-                graph.transition(SEND_BACK, PUBLISHED, DRAFT).external().afterCommit("notify", (Doc doc) -> { })
+                graph.transition(SEND_BACK, PUBLISHED, DRAFT).external().afterCommit(new HookName("notify"),
+                        (Doc doc) -> { })
                         .endTransition()
                         .allowsCycle(DRAFT))));
     }
@@ -212,7 +217,7 @@ class EdgeKindValidationTest {
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(RETOUCH, REVIEW, REVIEW).gate().endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                .action(CallbackNames.PUBLISH.value(),
+                .action(CallbackNames.PUBLISH,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
                 .onFailure(RETOUCH)
                 .endTransition()
@@ -225,7 +230,8 @@ class EdgeKindValidationTest {
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED)
-                .action("archive", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
+                .action(new ActionName("archive"),
+                        (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
                 .onFailure(SEND_BACK)
                 .endTransition()
                 .transition(SEND_BACK, PUBLISHED, DRAFT).external().endTransition()
@@ -238,7 +244,7 @@ class EdgeKindValidationTest {
         return retouch.apply(docs()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                .action(CallbackNames.PUBLISH.value(),
+                .action(CallbackNames.PUBLISH,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
                 .onFailure(RETOUCH)
                 .endTransition()

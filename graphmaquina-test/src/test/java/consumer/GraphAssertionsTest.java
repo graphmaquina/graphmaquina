@@ -540,7 +540,7 @@ class GraphAssertionsTest {
                 .statePolicy(State.NEW, PREPARE_FIRST.text())
                 .statePolicy(State.READY, FINISH_ONLY.text())
                 .transition(Id.PREPARE, State.NEW, State.READY)
-                    .action(PREPARE_ACTION.value(), ctx -> ActionOutcome.ok()).endTransition()
+                    .action(PREPARE_ACTION, ctx -> ActionOutcome.ok()).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
                 .build();
@@ -552,8 +552,8 @@ class GraphAssertionsTest {
                 .statePolicy(State.NEW, PREPARE_FIRST.text())
                 .statePolicy(State.READY, FINISH_ONLY.text())
                 .transition(Id.PREPARE, State.NEW, State.READY)
-                    .action(PREPARE_ACTION.value(), ctx -> ActionOutcome.ok())
-                    .asyncGuard(REMOTE_GUARD.value(), ctx -> CompletableFuture.completedFuture(GuardResult.pass()))
+                    .action(PREPARE_ACTION, ctx -> ActionOutcome.ok())
+                    .asyncGuard(REMOTE_GUARD, ctx -> CompletableFuture.completedFuture(GuardResult.pass()))
                     .endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
@@ -567,7 +567,7 @@ class GraphAssertionsTest {
                 .statePolicy(State.READY, FINISH_ONLY.text())
                 .reject(State.NEW, Id.ABANDON, NEVER_ABANDONED)
                 .transition(Id.PREPARE, State.NEW, State.READY)
-                    .action(PREPARE_ACTION.value(), ctx -> ActionOutcome.ok()).endTransition()
+                    .action(PREPARE_ACTION, ctx -> ActionOutcome.ok()).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
                 .build();
@@ -599,7 +599,7 @@ class GraphAssertionsTest {
                 .transition(WatchId.FINISH, WatchState.WAITING, WatchState.DONE).endTransition()
                 .watch(WatchState.WAITING, TestDomain.KEY, owner -> List.<Entity>of(),
                         peer -> Optional.of(EntityId.OWNER.text()))
-                    .when(READY_CONDITION.value(),
+                    .when(READY_CONDITION,
                             (owner, peers, view) -> { throw new AssertionError("the condition ran"); })
                         .execute(WatchId.FINISH)
                     .endWatch()

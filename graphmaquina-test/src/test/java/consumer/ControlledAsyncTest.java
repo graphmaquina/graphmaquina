@@ -296,7 +296,7 @@ class ControlledAsyncTest {
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
                 .statePolicy(State.NEW, PREPARE_FIRST.text()).statePolicy(State.READY, FINISH_ONLY.text())
-                .transition(Id.PREPARE, State.NEW, State.READY).asyncAction(PREPARE_ACTION.value(), action)
+                .transition(Id.PREPARE, State.NEW, State.READY).asyncAction(PREPARE_ACTION, action)
                     .onFailure(Id.RECOVER).failsOn(IllegalStateException.class).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()

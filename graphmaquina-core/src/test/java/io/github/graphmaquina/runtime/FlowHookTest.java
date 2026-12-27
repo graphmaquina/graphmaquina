@@ -52,6 +52,7 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Item;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.FlowKeys.Counted;
 import io.github.graphmaquina.runtime.FlowKeys.Odd;
 import java.util.ArrayList;
@@ -98,12 +99,12 @@ class FlowHookTest {
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(BATCH, "b-1");
                             ctx.flow().put(COUNT, 2);
                             return ActionOutcome.ok();
                         })
-                        .afterCommitWith(PERSIST_HOOK.value(),
+                        .afterCommitWith(PERSIST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                                     seen.add(commit.flow().get(BATCH));
                                     seen.add(commit.flow().get(COUNT));
@@ -125,20 +126,20 @@ class FlowHookTest {
         Doc child = new Doc("2", DRAFT);
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommitWith(SECOND_HOOK.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommitWith(SECOND_HOOK,
                         (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                             seen.add(commit.flow().get(NOTE));
                             seen.add(commit.flow().get(BATCH));
                             seen.add(List.copyOf(commit.flow().keys()));
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .action(COLLECT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(BATCH, "b-1");
                             ctx.flow().put(COUNT, 1);
                             ctx.cascade(DOCS, child, SUBMIT);
                             return ActionOutcome.ok();
                         })
-                        .afterCommitWith(FIRST_HOOK.value(),
+                        .afterCommitWith(FIRST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                                     commit.flow().put(NOTE, "n-1");
                                     commit.flow().remove(BATCH);
@@ -162,7 +163,8 @@ class FlowHookTest {
         List<Object> owns = new ArrayList<>();
         List<Object> read = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommitWith("Peer",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) ->
+                        submit.afterCommitWith(new HookName("Peer"),
                         (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                             owns.add(committed);
                             roots.add(commit.flow().entity().orElseThrow());
@@ -170,12 +172,13 @@ class FlowHookTest {
                             read.add(commit.flow().get(BATCH));
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .action(COLLECT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(BATCH, "b-1");
                             ctx.cascade(DOCS, child, SUBMIT);
                             return ActionOutcome.ok();
                         })
-                        .afterCommitWith("Root", (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
+                        .afterCommitWith(new HookName("Root"),
+                                (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                             owns.add(committed);
                             roots.add(commit.flow().entity().orElseThrow());
                             read.add(commit.flow().get(BATCH));
@@ -207,17 +210,17 @@ class FlowHookTest {
                 new AtomicReference<>(Optional.empty());
         Map<FlowOperation, String> inTheLaterHook = new EnumMap<>(FlowOperation.class);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommitWith(SECOND_HOOK.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommitWith(SECOND_HOOK,
                         (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                             second.set(Optional.of(commit));
                             inTheLaterHook.putAll(outcomes(first.get().orElseThrow().flow()));
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .action(COLLECT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(DOCS, child, SUBMIT);
                             return ActionOutcome.ok();
                         })
-                        .afterCommitWith(FIRST_HOOK.value(),
+                        .afterCommitWith(FIRST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) ->
                                         first.set(Optional.of(commit))));
         try (MachineRegistry registry = registry(graph)) {
@@ -245,7 +248,7 @@ class FlowHookTest {
         IllegalStateException boom = new IllegalStateException(PERSISTENCE_UNAVAILABLE);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .afterCommitWith(PERSIST_HOOK.value(),
+                        .afterCommitWith(PERSIST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                                     commit.flow().put(BATCH, "b-1");
                                     retained.set(Optional.of(commit.flow()));
@@ -269,7 +272,7 @@ class FlowHookTest {
                 new AtomicReference<>(Optional.empty());
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .afterCommitWith(PERSIST_HOOK.value(),
+                        .afterCommitWith(PERSIST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) ->
                                         retained.set(Optional.of(commit.flow()))));
         try (MachineRegistry registry = registry(graph)) {
@@ -294,7 +297,7 @@ class FlowHookTest {
         List<Object> afterwards = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .afterCommitWith(PERSIST_HOOK.value(),
+                        .afterCommitWith(PERSIST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                                     owner.set(Optional.of(Thread.currentThread().getName()));
                                     FlowOperation.on(commit.flow()).forEach((FlowOperation operation, Runnable run) ->
@@ -322,7 +325,7 @@ class FlowHookTest {
         List<String> refused = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .afterCommitWith(PERSIST_HOOK.value(),
+                        .afterCommitWith(PERSIST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                                     FlowContext flow = commit.flow();
                                     refused.add("get: " + describe(thrownBy(() -> flow.get(null))));
@@ -361,11 +364,12 @@ class FlowHookTest {
         List<String> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(BATCH, "outer");
                             return ActionOutcome.ok();
                         })
-                        .afterCommitWith("Outer", (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
+                        .afterCommitWith(new HookName("Outer"),
+                                (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                             FlowContext flow = commit.flow();
                             seen.add("outer hook before: " + flow.get(BATCH));
                             seen.add("nested call: " + machine.get().orElseThrow().execute(inner, DISCARD).code());
@@ -374,13 +378,14 @@ class FlowHookTest {
                             seen.add("outer hook wrote: " + flow.get(NOTE) + " " + flow.keys());
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .action(COLLECT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add("inner action: " + ctx.flow().get(BATCH) + " "
                                     + ctx.flow().entity().orElseThrow());
                             ctx.flow().put(BATCH, "inner");
                             return ActionOutcome.ok();
                         })
-                        .afterCommitWith("Inner", (Doc committed, CommitContext<DocStatus, DocTransition> commit) ->
+                        .afterCommitWith(new HookName("Inner"),
+                                (Doc committed, CommitContext<DocStatus, DocTransition> commit) ->
                                 seen.add("inner hook: " + commit.flow().get(BATCH) + " "
                                         + commit.flow().entity().orElseThrow())));
         try (MachineRegistry registry = registry(graph)) {
@@ -410,16 +415,16 @@ class FlowHookTest {
         IllegalStateException boom = new IllegalStateException(PERSISTENCE_UNAVAILABLE);
         List<String> ran = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommitWith(SECOND_HOOK.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommitWith(SECOND_HOOK,
                         (Doc committed, CommitContext<DocStatus, DocTransition> commit) ->
                                 ran.add(committed.id() + " " + commit.flow().keys())),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .action(COLLECT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(BATCH, "b-1");
                             ctx.cascade(DOCS, child, SUBMIT);
                             return ActionOutcome.ok();
                         })
-                        .afterCommitWith(FIRST_HOOK.value(),
+                        .afterCommitWith(FIRST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                                     throw boom;
                                 }));
@@ -454,7 +459,7 @@ class FlowHookTest {
                 };
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(NOTE, "n-" + ctx.entity().id());
                             if (ctx.entity() == declined) {
                                 return ActionOutcome.failed(DECLINED);
@@ -465,9 +470,9 @@ class FlowHookTest {
                             return ActionOutcome.ok();
                         })
                         .onFailure(DISCARD)
-                        .afterCommitWith("Assign", assign),
+                        .afterCommitWith(new HookName("Assign"), assign),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) ->
-                        discard.afterCommitWith("Assign", assign));
+                        discard.afterCommitWith(new HookName("Assign"), assign));
         try (MachineRegistry registry = registry(graph)) {
             StateMachine<Doc, DocStatus, DocTransition> machine = registry.of(DOCS);
             assertEquals(OutcomeCode.APPLIED, machine.execute(shipped, SUBMIT).code());
@@ -521,7 +526,7 @@ class FlowHookTest {
         Doc doc = new Doc("1", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .afterCommitWith(PERSIST_HOOK.value(),
+                        .afterCommitWith(PERSIST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                                     commit.flow().put(NOTE, "n-1");
                                     commit.flow().put(BATCH, "b-1");
@@ -553,7 +558,7 @@ class FlowHookTest {
         Counted counted = new Counted();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .afterCommitWith(PERSIST_HOOK.value(),
+                        .afterCommitWith(PERSIST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                                     commit.flow().put(COUNTED, counted);
                                     commit.flow().remove(COUNTED);

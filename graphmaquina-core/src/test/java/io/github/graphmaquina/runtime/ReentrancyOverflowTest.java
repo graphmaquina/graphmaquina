@@ -24,6 +24,7 @@ import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocMachines;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -172,7 +173,7 @@ class ReentrancyOverflowTest {
     private static StateMachine<Doc, DocStatus, DocTransition> deeper(int limit) {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         self.set(DocMachines.registry(DocGraphs.docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) ->
-                submit.guard("deeper", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                submit.guard(new GuardName("deeper"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     int next = Integer.parseInt(ctx.entity().id()) + 1;
                     if (next < limit) {
                         self.get().eligibility(new Doc(String.valueOf(next), DRAFT), SUBMIT);

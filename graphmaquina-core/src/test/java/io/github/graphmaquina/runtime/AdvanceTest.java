@@ -158,11 +158,14 @@ class AdvanceTest {
                 .statePolicy(LaneStatus.READY, "a ready lane goes fast or slow")
                 .transition(LaneTransition.PREPARE, LaneStatus.WAITING, LaneStatus.READY);
         return (automaticPrepare ? prepare.automatic() : prepare).endTransition()
-                .transition(LaneTransition.PARK, LaneStatus.WAITING, LaneStatus.PARKED).guard("park", park)
+                .transition(LaneTransition.PARK, LaneStatus.WAITING, LaneStatus.PARKED)
+                    .guard(new GuardName("park"), park)
                     .endTransition()
-                .transition(LaneTransition.GO_FAST, LaneStatus.READY, LaneStatus.FAST).automatic().guard("fast", fast)
+                .transition(LaneTransition.GO_FAST, LaneStatus.READY, LaneStatus.FAST).automatic()
+                    .guard(new GuardName("fast"), fast)
                     .endTransition()
-                .transition(LaneTransition.GO_SLOW, LaneStatus.READY, LaneStatus.SLOW).automatic().guard("slow", slow)
+                .transition(LaneTransition.GO_SLOW, LaneStatus.READY, LaneStatus.SLOW).automatic()
+                    .guard(new GuardName("slow"), slow)
                     .endTransition()
                 .automaticOrder(LaneStatus.READY, List.of(LaneTransition.GO_FAST, LaneTransition.GO_SLOW))
                 .build();

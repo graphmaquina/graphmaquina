@@ -34,6 +34,7 @@ import io.github.graphmaquina.fixtures.TicketMachineFixture.State;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Ticket;
 import io.github.graphmaquina.fixtures.TicketMachineFixture;
 import io.github.graphmaquina.graph.DirectedGraph;
+import io.github.graphmaquina.name.ConditionName;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
@@ -167,8 +168,8 @@ class GraphExportTest {
     @Test void labelsCarryIdentityActionGuardsAndRouting() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder()
                 .transition(AUTO_APPROVE, REVIEW, DONE)
-                    .action(Names.AUTO.value(), ctx -> ActionOutcome.ok())
-                    .guard("ready", ctx -> GuardResult.pass())
+                    .action(Names.AUTO, ctx -> ActionOutcome.ok())
+                    .guard(new GuardName("ready"), ctx -> GuardResult.pass())
                     .onFailure(APPROVE).endTransition().build();
         TransitionView auto = GraphView.of(graph).transitions().get(2);
         assertEquals(Optional.of(Names.AUTO), auto.action());
@@ -235,19 +236,19 @@ class GraphExportTest {
                 .transition(AUTO_APPROVE, REVIEW, DONE).endTransition()
                 .transition(FAIL, REVIEW, DONE).endTransition()
                 .watch(REVIEW, KEY, (Ticket ticket) -> List.of(peer), (Ticket owner) -> Optional.empty())
-                    .when("r0", (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(new ConditionName("r0"), (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket,State,Id> view) -> true)
                         .execute(APPROVE)
-                    .when("r1", (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(new ConditionName("r1"), (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket,State,Id> view) -> true)
                         .execute(AUTO_APPROVE)
-                    .when("r2", (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(new ConditionName("r2"), (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket,State,Id> view) -> true)
                         .execute(APPROVE)
-                    .when("r3", (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(new ConditionName("r3"), (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket,State,Id> view) -> true)
                         .execute(AUTO_APPROVE)
-                    .when("r4", (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(new ConditionName("r4"), (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket,State,Id> view) -> true)
                         .execute(APPROVE)
                 .endWatch().build();

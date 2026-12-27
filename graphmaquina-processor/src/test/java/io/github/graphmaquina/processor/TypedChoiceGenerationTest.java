@@ -167,7 +167,8 @@ class TypedChoiceGenerationTest {
         assertTrue(generated.contains("return stateMachine.execute(doc, DocTransition.PUBLISH);"), generated);
         assertTrue(generated.contains(
                 "return stateMachine.choose(doc, List.of(DocTransition.PUBLISH, DocTransition.APPROVE));"), generated);
-        assertEquals(1, occurrences(result.beforeStructure(FxTypes.DOCS_RUNTIME), ".action(\"publish\""), generated);
+        assertEquals(1, occurrences(result.beforeStructure(FxTypes.DOCS_RUNTIME),
+                ".action(new ActionName(\"publish\")"), generated);
     }
 
     /**

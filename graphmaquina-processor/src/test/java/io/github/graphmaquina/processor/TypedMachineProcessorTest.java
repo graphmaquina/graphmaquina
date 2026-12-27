@@ -40,7 +40,8 @@ class TypedMachineProcessorTest {
         assertTrue(companion.contains(
                 "public Outcome<Doc, DocStatus, DocTransition> execute(Doc entity, DocTransition transition)"),
                 companion);
-        assertTrue(companion.contains(".action(\"publish\", (context) -> docActions.publish(context))"), companion);
+        assertTrue(companion.contains(".action(new ActionName(\"publish\"), (context) -> docActions.publish(context))"),
+                companion);
     }
 
     @Test
@@ -153,8 +154,10 @@ class TypedMachineProcessorTest {
 
         assertTrue(result.success(), result.describe());
         String companion = result.generated(FxTypes.DOCS_RUNTIME);
-        assertTrue(companion.contains(".guard(\"approved\", (context) -> docActions.approved(context))"), companion);
-        assertTrue(companion.contains(".afterCommit(\"notified\", (doc) -> docActions.notified(doc))"), companion);
+        assertTrue(companion.contains(".guard(new GuardName(\"approved\"), (context) -> docActions.approved(context))"),
+                companion);
+        assertTrue(companion.contains(".afterCommit(new HookName(\"notified\"), (doc) -> docActions.notified(doc))"),
+                companion);
     }
 
     @Test

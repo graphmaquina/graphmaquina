@@ -37,6 +37,7 @@ import io.github.graphmaquina.fixtures.Item;
 import io.github.graphmaquina.fixtures.ItemStatus;
 import io.github.graphmaquina.fixtures.ItemTransition;
 import io.github.graphmaquina.fixtures.OrderReasons;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -61,7 +62,8 @@ class CommitContextHooksTest {
         GraphBuilder<Doc, DocStatus, DocTransition> builder = StateGraph.define(DOCS).initial(DRAFT)
                 .statePolicy(DRAFT, "a draft moves forward");
         builder.transition(SUBMIT, DRAFT, REVIEW)
-                .afterCommitWith("review", (doc, context) -> seen.add(context.to() + ":" + context.isTerminal()))
+                .afterCommitWith(new HookName("review"),
+                        (doc, context) -> seen.add(context.to() + ":" + context.isTerminal()))
                 .endTransition()
                 .transition(PUBLISH, DRAFT, PUBLISHED).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition();
@@ -113,11 +115,11 @@ class CommitContextHooksTest {
     @Test
     void plainAndContextualHooksCountAsOneHookPerEdge() {
         assertThrows(IllegalStateException.class, () -> StateGraph.define(DOCS)
-                .transition(SUBMIT, DRAFT, REVIEW).afterCommit("plain", doc -> { })
-                .afterCommitWith("contextual", (doc, context) -> { }));
+                .transition(SUBMIT, DRAFT, REVIEW).afterCommit(new HookName("plain"), doc -> { })
+                .afterCommitWith(new HookName("contextual"), (doc, context) -> { }));
         assertThrows(IllegalStateException.class, () -> StateGraph.define(DOCS)
-                .transition(SUBMIT, DRAFT, REVIEW).afterCommitWith("contextual", (doc, context) -> { })
-                .afterCommit("plain", doc -> { }));
+                .transition(SUBMIT, DRAFT, REVIEW).afterCommitWith(new HookName("contextual"), (doc, context) -> { })
+                .afterCommit(new HookName("plain"), doc -> { }));
     }
 
     @Test
@@ -129,11 +131,12 @@ class CommitContextHooksTest {
         GraphDefinition<Item, ItemStatus, ItemTransition> items = items(hook);
         Item item = new Item("1", ItemStatus.PENDING, Optional.empty());
         GraphDefinition<Doc, DocStatus, DocTransition> docs = docStates()
-                .transition(SUBMIT, DRAFT, REVIEW).action("pack", context -> {
+                .transition(SUBMIT, DRAFT, REVIEW).action(new ActionName("pack"), context -> {
                     context.cascade(ITEMS, item, ItemTransition.START_PACKING);
                     context.cascade(ITEMS, item, ItemTransition.PACK);
                     return ActionOutcome.ok();
-                }).afterCommitWith("root", (doc, context) -> seen.add("root:" + context.isTerminal())).endTransition()
+                }).afterCommitWith(new HookName("root"),
+                        (doc, context) -> seen.add("root:" + context.isTerminal())).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
@@ -155,12 +158,12 @@ class CommitContextHooksTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action(PUBLISH_ACTION.value(), context -> ActionOutcome.failed(NOT_READY))
+                    .action(PUBLISH_ACTION, context -> ActionOutcome.failed(NOT_READY))
                     .onFailure(DISCARD).endTransition()
-                .transition(DISCARD, REVIEW, ARCHIVED).action("close", context -> ActionOutcome.ok())
-                    .afterCommitWith("closed", hook).endTransition()
-                .transition(ARCHIVE, PUBLISHED, ARCHIVED).action(ARCHIVE_ACTION.value(), context -> ActionOutcome.ok())
-                    .afterCommitWith("archived", hook).endTransition()
+                .transition(DISCARD, REVIEW, ARCHIVED).action(new ActionName("close"), context -> ActionOutcome.ok())
+                    .afterCommitWith(new HookName("closed"), hook).endTransition()
+                .transition(ARCHIVE, PUBLISHED, ARCHIVED).action(ARCHIVE_ACTION, context -> ActionOutcome.ok())
+                    .afterCommitWith(new HookName("archived"), hook).endTransition()
                 .build();
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(graph);
         assertInstanceOf(Outcome.Failed.class, machine.execute(new Doc("1", REVIEW), PUBLISH));
@@ -171,9 +174,9 @@ class CommitContextHooksTest {
     @Test
     void blankHookNamesFailWhenDeclaredRatherThanAtBuild() {
         assertThrows(IllegalArgumentException.class, () -> StateGraph.define(DOCS)
-                .transition(SUBMIT, DRAFT, REVIEW).afterCommit(" ", doc -> { }));
+                .transition(SUBMIT, DRAFT, REVIEW).afterCommit(new HookName(" "), doc -> { }));
         assertThrows(IllegalArgumentException.class, () -> StateGraph.define(DOCS)
-                .transition(SUBMIT, DRAFT, REVIEW).afterCommitWith(" ", (doc, context) -> { }));
+                .transition(SUBMIT, DRAFT, REVIEW).afterCommitWith(new HookName(" "), (doc, context) -> { }));
     }
 
     /**
@@ -188,16 +191,16 @@ class CommitContextHooksTest {
         GraphDefinition<Item, ItemStatus, ItemTransition> items = items(itemHook);
         Item item = new Item("1", ItemStatus.PENDING, Optional.empty());
         GraphDefinition<Doc, DocStatus, DocTransition> docs = docStates()
-                .transition(SUBMIT, DRAFT, REVIEW).action("pack", context -> {
+                .transition(SUBMIT, DRAFT, REVIEW).action(new ActionName("pack"), context -> {
                     context.cascade(ITEMS, item, ItemTransition.START_PACKING);
                     context.cascade(ITEMS, item, ItemTransition.PACK);
                     return ActionOutcome.failed("nothing to pack");
-                }).afterCommitWith("submitted", (doc, context) -> seen.add("submitted"))
+                }).afterCommitWith(new HookName("submitted"), (doc, context) -> seen.add("submitted"))
                     .onFailure(DISCARD).endTransition()
-                .transition(DISCARD, DRAFT, ARCHIVED).action("close", context -> {
+                .transition(DISCARD, DRAFT, ARCHIVED).action(new ActionName("close"), context -> {
                     seen.add("peer:" + context.peer(ITEMS).stateOf(item));
                     return ActionOutcome.ok();
-                }).afterCommitWith("closed",
+                }).afterCommitWith(new HookName("closed"),
                         (doc, context) -> seen.add("closed:" + context.from() + ":" + context.to()))
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -226,23 +229,23 @@ class CommitContextHooksTest {
                 .statePolicy(ItemStatus.PENDING, "an item starts packing first")
                 .statePolicy(ItemStatus.PACKING, OrderReasons.NOT_BACK_TO_PENDING)
                 .transition(ItemTransition.START_PACKING, ItemStatus.PENDING, ItemStatus.PACKING)
-                    .afterCommitWith("packing", hook).endTransition()
+                    .afterCommitWith(new HookName("packing"), hook).endTransition()
                 .transition(ItemTransition.CANCEL, ItemStatus.PENDING, ItemStatus.CANCELLED).endTransition()
                 .transition(ItemTransition.PACK, ItemStatus.PACKING, ItemStatus.PACKED)
-                    .afterCommitWith("packed", hook).endTransition()
+                    .afterCommitWith(new HookName("packed"), hook).endTransition()
                 .build();
     }
 
     private static GraphDefinition<Doc, DocStatus, DocTransition> graph(
             BiConsumer<Doc, CommitContext<DocStatus, DocTransition>> hook, boolean fail) {
         return docStates()
-                .transition(SUBMIT, DRAFT, REVIEW).afterCommitWith(COMMITTED_HOOK.value(), hook).endTransition()
-                .transition(PUBLISH, REVIEW, PUBLISHED).asyncAction(PUBLISH_ACTION.value(), context ->
+                .transition(SUBMIT, DRAFT, REVIEW).afterCommitWith(COMMITTED_HOOK, hook).endTransition()
+                .transition(PUBLISH, REVIEW, PUBLISHED).asyncAction(PUBLISH_ACTION, context ->
                         CompletableFuture.completedFuture(
                                 fail ? ActionOutcome.failed(NOT_READY) : ActionOutcome.ok()))
-                    .afterCommitWith(COMMITTED_HOOK.value(), hook).onFailure(SEND_BACK).endTransition()
-                .transition(SEND_BACK, REVIEW, ARCHIVED).afterCommitWith(COMMITTED_HOOK.value(), hook).endTransition()
-                .transition(ARCHIVE, PUBLISHED, ARCHIVED).afterCommitWith(COMMITTED_HOOK.value(), hook).endTransition()
+                    .afterCommitWith(COMMITTED_HOOK, hook).onFailure(SEND_BACK).endTransition()
+                .transition(SEND_BACK, REVIEW, ARCHIVED).afterCommitWith(COMMITTED_HOOK, hook).endTransition()
+                .transition(ARCHIVE, PUBLISHED, ARCHIVED).afterCommitWith(COMMITTED_HOOK, hook).endTransition()
                 .build();
     }
 

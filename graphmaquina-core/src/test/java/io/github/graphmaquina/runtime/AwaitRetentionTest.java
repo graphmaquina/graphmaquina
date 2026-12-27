@@ -141,7 +141,7 @@ class AwaitRetentionTest {
             Function<TransitionContext<Doc, DocStatus, DocTransition>, CompletionStage<ActionOutcome>> action,
             Optional<Duration> edgeTimeout, Duration asyncTimeout) {
         TransitionBuilder<Doc, DocStatus, DocTransition> submitting = docStates()
-                .transition(SUBMIT, DRAFT, REVIEW).asyncAction(SUBMIT_ACTION.value(), action::apply);
+                .transition(SUBMIT, DRAFT, REVIEW).asyncAction(SUBMIT_ACTION, action::apply);
         if (edgeTimeout.isPresent()) {
             submitting = submitting.timeout(edgeTimeout.orElseThrow());
         }
@@ -161,7 +161,7 @@ class AwaitRetentionTest {
     private static StateMachine<Doc, DocStatus, DocTransition> guarded(CompletionStage<GuardResult> stage) {
         return StateMachines.from(docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .asyncGuard(READY_GUARD.value(),
+                    .asyncGuard(READY_GUARD,
                             (GuardContext<Doc, DocStatus, DocTransition> ctx) -> stage).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()

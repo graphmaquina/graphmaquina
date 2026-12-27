@@ -334,9 +334,9 @@ class EngineFailureAssertionsTest {
                 .initial(ParcelStatus.HELD).terminal(ParcelStatus.SENT).terminal(ParcelStatus.LOST)
                 .statePolicy(ParcelStatus.HELD, "a held parcel is either sent or lost")
                 .transition(Delivery.SEND, ParcelStatus.HELD, ParcelStatus.SENT)
-                    .action(SEND_ACTION.value(),
+                    .action(SEND_ACTION,
                             (TransitionContext<Parcel, ParcelStatus, Delivery> ctx) -> send.process(ctx))
-                    .afterCommit(AUDIT_HOOK.value(), (Parcel parcel) -> audit.accept(parcel))
+                    .afterCommit(AUDIT_HOOK, (Parcel parcel) -> audit.accept(parcel))
                     .endTransition()
                 .transition(Delivery.LOSE, ParcelStatus.HELD, ParcelStatus.LOST).endTransition()
                 .build();
@@ -388,12 +388,12 @@ class EngineFailureAssertionsTest {
                 .transition(Step.PUBLISH, Phase.REVIEW, Phase.PUBLISHED).endTransition()
                 .transition(Step.ARCHIVE, Phase.PUBLISHED, Phase.ARCHIVED).endTransition()
                 .watch(Phase.DRAFT, DOCS, (Doc doc) -> List.of(doc), (Doc doc) -> Optional.of(doc))
-                    .when(ALWAYS.value(),
+                    .when(ALWAYS,
                             (Doc doc, Collection<? extends Doc> peers, PeerView<Doc, Phase, Step> view) -> true)
                         .execute(Step.SUBMIT)
                     .endWatch()
                 .watch(Phase.REVIEW, DOCS, (Doc doc) -> List.of(doc), (Doc doc) -> Optional.of(doc))
-                    .when(ALWAYS.value(),
+                    .when(ALWAYS,
                             (Doc doc, Collection<? extends Doc> peers, PeerView<Doc, Phase, Step> view) -> true)
                         .execute(Step.SEND_BACK)
                     .endWatch()

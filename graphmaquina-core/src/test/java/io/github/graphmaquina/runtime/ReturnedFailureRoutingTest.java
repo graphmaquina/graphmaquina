@@ -36,6 +36,7 @@ import io.github.graphmaquina.fixtures.RecoveryFixtures.Ticket;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketChange;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketState;
 import io.github.graphmaquina.graph.DirectedGraph;
+import io.github.graphmaquina.name.ActionName;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -67,7 +68,7 @@ class ReturnedFailureRoutingTest {
             TransitionAction<Ticket, TicketState, TicketChange> action,
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> rules) {
         return RecoveryFixtures.graph((TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                rules.apply(publish.action(PUBLISH_ACTION.value(), action)));
+                rules.apply(publish.action(PUBLISH_ACTION, action)));
     }
 
     /** A PUBLISH action that returns {@code outcome} every time. */
@@ -198,14 +199,14 @@ class ReturnedFailureRoutingTest {
                 returning(ActionOutcome.failed(PublicationFailures.Unavailable.class, PROVIDER_BUSY));
         GraphDefinition<Ticket, TicketState, TicketChange> twoEdges = RecoveryFixtures.states()
                 .transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED)
-                        .action(PUBLISH_ACTION.value(), unavailable)
+                        .action(PUBLISH_ACTION, unavailable)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY)
                         .endTransition()
                 .transition(TicketChange.SCHEDULE_RETRY, TicketState.READY, TicketState.RETRY_PENDING).endTransition()
                 .transition(TicketChange.RECORD_REJECTION, TicketState.READY, TicketState.REJECTED_BY_PROVIDER)
                         .endTransition()
                 .transition(TicketChange.RETRY, TicketState.RETRY_PENDING, TicketState.READY)
-                        .action("retry", unavailable)
+                        .action(new ActionName("retry"), unavailable)
                         .recover(PublicationFailures.Unavailable.class, TicketChange.MARK_INTEGRATION_FAILED)
                         .endTransition()
                 .transition(TicketChange.MARK_INTEGRATION_FAILED, TicketState.RETRY_PENDING,

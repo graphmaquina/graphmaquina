@@ -14,6 +14,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.GraphSnapshots;
 import java.util.List;
@@ -31,9 +32,10 @@ class ProfileDslTest {
                 .initial(DRAFT).terminal(COMPLETE).allowsCycle(DRAFT).allowsCycle(NAMED)
                 .statePolicy(DRAFT, Profiles.DRAFT_REASON)
                 .statePolicy(NAMED, Profiles.NAMED_REASON)
-                .transition(NAME, DRAFT, NAMED).automatic().guard("hasName", ProfileGuards::hasName).endTransition()
+                .transition(NAME, DRAFT, NAMED).automatic().guard(new GuardName("hasName"), ProfileGuards::hasName)
+                    .endTransition()
                 .transition(ProfileTransition.COMPLETE, NAMED, COMPLETE).automatic()
-                    .guard("hasAddress", ProfileGuards::hasAddress)
+                    .guard(new GuardName("hasAddress"), ProfileGuards::hasAddress)
                     .endTransition()
                 .transition(EDIT, DRAFT, DRAFT).endTransition()
                 .transition(EDIT, NAMED, NAMED).endTransition()

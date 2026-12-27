@@ -314,7 +314,7 @@ final class GraphStatements {
         if (transition.kind() == TransitionKind.ACTION) {
             Binding action = transition.action().orElseThrow();
             line.append(action.async() ? ".asyncAction(" : ".action(")
-                    .append(new StringLiteral(transition.name().orElseThrow().value()))
+                    .append(JavaText.nameExpression(names, transition.name().orElseThrow()))
                     .append(", ").append(lambda(action, context, true, variables, names, invocations)).append(')');
             transition.timeout().ifPresent((Duration timeout) -> line.append(".timeout(")
                     .append(names.qualifier(CompanionTypes.DURATION)).append(".parse(")
@@ -322,7 +322,7 @@ final class GraphStatements {
         }
         for (Binding guard : transition.guards()) {
             line.append(guard.async() ? ".asyncGuard(" : ".guard(")
-                    .append(new StringLiteral(guard.methodName().value()))
+                    .append(JavaText.nameExpression(names, CompanionTypes.GUARD_NAME, guard.methodName()))
                     .append(", ").append(lambda(guard, context, true, variables, names, invocations))
                     .append(propagatedTypes(names, guard.propagates())).append(')');
         }
@@ -330,7 +330,7 @@ final class GraphStatements {
         transition.afterCommit().ifPresent((Binding hook) -> {
             boolean contextual = hook.arguments().size() == 2;
             line.append(contextual ? ".afterCommitWith(" : ".afterCommit(")
-                    .append(new StringLiteral(hook.methodName().value())).append(", ")
+                    .append(JavaText.nameExpression(names, CompanionTypes.HOOK_NAME, hook.methodName())).append(", ")
                     .append(lambda(hook, contextual ? variables.hookParameters() : entity, false, variables, names,
                             invocations))
                     .append(')');
@@ -419,7 +419,8 @@ final class GraphStatements {
                 + JavaText.keyExpression(names, watch.peer()) + ", " + peers + ", " + owners + ")");
         for (RuleModel rule : watch.rules()) {
             String condition = switch (rule.kind()) {
-                case CONDITION -> new StringLiteral(rule.condition().orElseThrow().methodName().value()) + ", "
+                case CONDITION -> JavaText.nameExpression(names, CompanionTypes.CONDITION_NAME,
+                        rule.condition().orElseThrow().methodName()) + ", "
                         + lambda(rule.condition().orElseThrow(), arguments, true, variables, names, invocations);
                 case ALL_IN, ANY_IN, NONE_IN -> names.qualifier(CompanionTypes.WATCH_CONDITION) + "."
                         + MemberName.of(rule.kind()) + "("

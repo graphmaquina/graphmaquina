@@ -40,6 +40,7 @@ import io.github.graphmaquina.fixtures.OrderReasons;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import io.github.graphmaquina.graph.DirectedGraph;
+import io.github.graphmaquina.name.ActionName;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -374,7 +375,7 @@ class SubmachineDslTest {
                 .statePolicy(PAID, OrderReasons.PAID_SHIPS)
                 .statePolicy(PAYMENT_DECLINED, OrderReasons.DECLINED_RETRIED)
                 .transition(CHARGE, NEW, PAID)
-                    .action("charge", (TransitionContext<Order, OrderStatus, OrderTransition> ctx) ->
+                    .action(new ActionName("charge"), (TransitionContext<Order, OrderStatus, OrderTransition> ctx) ->
                             ActionOutcome.ok())
                     .onFailure(DECLINE).recover(Declined.class, CANCEL)
                     .endTransition()

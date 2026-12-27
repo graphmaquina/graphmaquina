@@ -383,7 +383,7 @@ class StateWriteProbeTest {
         return StateGraph.define(ORDER).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
                 .statePolicy(State.NEW, Policy.UNREAD.text()).statePolicy(State.READY, Policy.UNREAD.text())
-                .transition(Id.PREPARE, State.NEW, State.READY).action(PREPARE_ACTION.value(), prepare).endTransition()
+                .transition(Id.PREPARE, State.NEW, State.READY).action(PREPARE_ACTION, prepare).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
                 .build();

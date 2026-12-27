@@ -38,6 +38,7 @@ import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.GuardName;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
@@ -127,7 +128,7 @@ class UnprintableFailurePoisonTest {
     /** An action that runs {@code cascade} and keeps whatever it throws in {@code caught}, then returns ok. */
     private static UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> catching(
             Function<TransitionContext<Doc, DocStatus, DocTransition>, Object> cascade, List<Throwable> caught) {
-        return (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+        return (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     try {
                         cascade.apply(ctx);
@@ -318,7 +319,7 @@ class UnprintableFailurePoisonTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 catching((TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                         ctx.cascadeAll(DOCS, List.of(refused), PUBLISH, CascadePolicy.COLLECT), caught),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.guard("Refuse",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.guard(new GuardName("Refuse"),
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             int[] prints = {0};
                             rootId.print = () -> {
@@ -358,7 +359,7 @@ class UnprintableFailurePoisonTest {
                     ran.add(root);
                     return ctx.cascade(DOCS, peer, PUBLISH);
                 }, caught),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.action(PUBLISH_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.action(PUBLISH_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ran.add(peer);
                             return ActionOutcome.ok();

@@ -21,6 +21,7 @@ import io.github.graphmaquina.fixtures.TicketMachineFixture.Names;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.State;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Ticket;
 import io.github.graphmaquina.fixtures.TicketMachineFixture;
+import io.github.graphmaquina.name.ConditionName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import java.util.Collection;
 import java.util.List;
@@ -38,16 +39,16 @@ class GraphWatchTest {
         GraphBuilder<Ticket,State,Id> builder = TicketMachineFixture.states()
                 .transition(SUBMIT, OPEN, REVIEW).endTransition()
                 .transition(APPROVE, REVIEW, DONE)
-                    .action(Names.MANUAL.value(), TicketMachineFixture.logging(Names.MANUAL))
+                    .action(Names.MANUAL, TicketMachineFixture.logging(Names.MANUAL))
                     .endTransition()
                 .transition(AUTO_APPROVE, REVIEW, DONE)
-                    .action(Names.AUTO.value(), TicketMachineFixture.logging(Names.AUTO))
+                    .action(Names.AUTO, TicketMachineFixture.logging(Names.AUTO))
                     .endTransition();
         return builder.watch(REVIEW, KEY, (Ticket ticket) -> List.of(peer), (Ticket p) -> Optional.empty())
-                .when("automatic", (Ticket ticket, Collection<? extends Ticket> peers,
+                .when(new ConditionName("automatic"), (Ticket ticket, Collection<? extends Ticket> peers,
                         PeerView<Ticket,State,Id> view) -> automatic.test(ticket))
                     .execute(AUTO_APPROVE)
-                .when("manual", (Ticket ticket, Collection<? extends Ticket> peers,
+                .when(new ConditionName("manual"), (Ticket ticket, Collection<? extends Ticket> peers,
                         PeerView<Ticket,State,Id> view) -> true)
                     .execute(APPROVE)
                 .endWatch().build();
@@ -79,7 +80,7 @@ class GraphWatchTest {
                 .transition(SUBMIT, OPEN, REVIEW).endTransition()
                 .transition(APPROVE, REVIEW, DONE).endTransition()
                 .watch(REVIEW, KEY, (Ticket ticket) -> List.of(peer), (Ticket p) -> Optional.empty())
-                    .when(Names.NEVER_HOLDS.value(), (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(Names.NEVER_HOLDS, (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket,State,Id> view) -> false)
                         .execute(APPROVE)
                     .endWatch().build();
@@ -106,13 +107,13 @@ class GraphWatchTest {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.states().allowsCycle(REVIEW)
                 .transition(SUBMIT, OPEN, REVIEW).endTransition()
                 .transition(APPROVE, REVIEW, DONE)
-                    .action(Names.MANUAL.value(), TicketMachineFixture.logging(Names.MANUAL))
+                    .action(Names.MANUAL, TicketMachineFixture.logging(Names.MANUAL))
                     .endTransition()
                 .transition(Id.RETOUCH, REVIEW, REVIEW)
-                    .action(Names.TOUCH.value(), TicketMachineFixture.logging(Names.TOUCH))
+                    .action(Names.TOUCH, TicketMachineFixture.logging(Names.TOUCH))
                     .endTransition()
                 .watch(REVIEW, KEY, (Ticket ticket) -> List.of(peer), (Ticket moved) -> Optional.of(owner))
-                    .when("always", (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(new ConditionName("always"), (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket,State,Id> view) -> true)
                         .execute(APPROVE)
                     .endWatch().build();
@@ -140,10 +141,10 @@ class GraphWatchTest {
                 .transition(SUBMIT, OPEN, REVIEW).endTransition()
                 .transition(APPROVE, REVIEW, DONE).endTransition()
                 .transition(Id.RETOUCH, REVIEW, REVIEW)
-                    .action(Names.TOUCH.value(), TicketMachineFixture.logging(Names.TOUCH))
+                    .action(Names.TOUCH, TicketMachineFixture.logging(Names.TOUCH))
                     .endTransition()
                 .watch(REVIEW, KEY, (Ticket ticket) -> List.of(peer), (Ticket p) -> Optional.empty())
-                    .when("always", (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(new ConditionName("always"), (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket,State,Id> view) -> true)
                         .execute(Id.RETOUCH)
                     .endWatch().build();

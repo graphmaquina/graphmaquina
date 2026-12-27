@@ -87,7 +87,7 @@ class RecoveryDslTest {
     /** {@code publish} with its action, which succeeds. */
     private static TransitionBuilder<Ticket, TicketState, TicketChange> withAction(
             TransitionBuilder<Ticket, TicketState, TicketChange> publish) {
-        return publish.action(CallbackNames.PUBLISH.value(), SUCCEEDS);
+        return publish.action(CallbackNames.PUBLISH, SUCCEEDS);
     }
 
     private static InvalidGraphException refused(
@@ -422,10 +422,10 @@ class RecoveryDslTest {
         GraphBuilder<Ticket, TicketState, TicketChange> builder = StateGraph.define(RecoveryFixtures.KEY)
                 .initial(TicketState.READY)
                 .transition(TicketChange.PUBLISH, TicketState.RETRY_PENDING, TicketState.PUBLISHED)
-                        .action(CallbackNames.PUBLISH.value(), SUCCEEDS)
+                        .action(CallbackNames.PUBLISH, SUCCEEDS)
                         .recover(Open.class, TicketChange.RETRY).endTransition()
                 .transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED)
-                        .action(CallbackNames.PUBLISH.value(), SUCCEEDS)
+                        .action(CallbackNames.PUBLISH, SUCCEEDS)
                         .recover(Open.class, TicketChange.SCHEDULE_RETRY).endTransition();
         InvalidGraphException error = assertThrows(InvalidGraphException.class, builder::build);
         String open = Open.class.getName() + NOT_A_FAILURE_KIND;

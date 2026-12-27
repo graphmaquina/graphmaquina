@@ -46,6 +46,7 @@ import io.github.graphmaquina.fixtures.Order;
 import io.github.graphmaquina.fixtures.OrderReasons;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.HookName;
 import java.util.ArrayList;
 import java.util.List;
@@ -65,14 +66,16 @@ class HooksTest {
     private GraphDefinition<Doc, DocStatus, DocTransition> docs(Consumer<Doc> onReview, Consumer<Doc> onPublished,
                                                                 Consumer<Doc> onArchived) {
         return docStates().allowsCycle(REVIEW)
-                .transition(SUBMIT, DRAFT, REVIEW).afterCommit("onReview", onReview).endTransition()
+                .transition(SUBMIT, DRAFT, REVIEW).afterCommit(new HookName("onReview"), onReview).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action(PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                    .action(PUBLISH_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                             ActionOutcome.failed(NOT_READY))
-                    .onFailure(SEND_BACK).afterCommit("onPublished", onPublished).endTransition()
+                    .onFailure(SEND_BACK).afterCommit(new HookName("onPublished"), onPublished).endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT)
-                    .afterCommit("onBackToDraft", (Doc doc) -> log.add("back:" + doc.id())).endTransition()
-                .transition(ARCHIVE, PUBLISHED, ARCHIVED).afterCommit("onArchived", onArchived).endTransition()
+                    .afterCommit(new HookName("onBackToDraft"), (Doc doc) -> log.add("back:" + doc.id()))
+                    .endTransition()
+                .transition(ARCHIVE, PUBLISHED, ARCHIVED).afterCommit(new HookName("onArchived"), onArchived)
+                    .endTransition()
                 .build();
     }
 
@@ -150,7 +153,8 @@ class HooksTest {
                 .statePolicy(ItemStatus.PACKING, OrderReasons.NOT_BACK_TO_PENDING)
                 .transition(ItemTransition.START_PACKING, ItemStatus.PENDING, ItemStatus.PACKING).endTransition()
                 .transition(ItemTransition.CANCEL, ItemStatus.PENDING, ItemStatus.CANCELLED)
-                    .afterCommit("itemCancelled", (Item item) -> log.add("item:" + item.id())).endTransition()
+                    .afterCommit(new HookName("itemCancelled"), (Item item) -> log.add("item:" + item.id()))
+                    .endTransition()
                 .transition(ItemTransition.PACK, ItemStatus.PACKING, ItemStatus.PACKED).endTransition()
                 .transition(ItemTransition.CANCEL, ItemStatus.PACKING, ItemStatus.CANCELLED).endTransition()
                 .build();
@@ -159,11 +163,12 @@ class HooksTest {
                 .terminal(OrderStatus.PAID).terminal(OrderStatus.PAYMENT_DECLINED)
                 .statePolicy(OrderStatus.NEW, "a new order is charged or cancelled")
                 .transition(OrderTransition.CANCEL, OrderStatus.NEW, OrderStatus.CANCELLED)
-                    .action("cancel", (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
+                    .action(new ActionName("cancel"), (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
                         ctx.cascadeAll(ITEMS, ctx.entity().items(), ItemTransition.CANCEL, CascadePolicy.COLLECT);
                         log.add("action");
                         return ActionOutcome.ok();
-                    }).afterCommit("orderCancelled", (Order order) -> log.add("order:" + order.id())).endTransition()
+                    }).afterCommit(new HookName("orderCancelled"),
+                            (Order order) -> log.add("order:" + order.id())).endTransition()
                 .transition(OrderTransition.CHARGE, OrderStatus.NEW, OrderStatus.PAID).endTransition()
                 .transition(OrderTransition.SHIP, OrderStatus.NEW, OrderStatus.SHIPPED).endTransition()
                 .transition(OrderTransition.DECLINE, OrderStatus.NEW, OrderStatus.PAYMENT_DECLINED).endTransition()
@@ -188,13 +193,14 @@ class HooksTest {
     void theJournalOfAFailedHookSaysHowARoutedActionAndItsRecoveryEnded() {
         StateMachine<Doc, DocStatus, DocTransition> docs = machine(DocGraphs.docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("send", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(new ActionName("send"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new IllegalStateException(NO_REVIEWER);
                         })
                         .failsOn(IllegalStateException.class).onFailure(DISCARD),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .action("undo", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
-                        .afterCommit("onArchived", (Doc doc) -> {
+                        .action(new ActionName("undo"),
+                                (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
+                        .afterCommit(new HookName("onArchived"), (Doc doc) -> {
                             throw new IllegalStateException(LEDGER_DOWN);
                         })));
         AfterCommitException error = assertThrows(AfterCommitException.class,

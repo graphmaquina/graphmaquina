@@ -189,11 +189,11 @@ class RuntimeLogTraceTest {
         Doc doc = new Doc("1", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> reviewed = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard(READY_GUARD.value(),
+                        .guard(READY_GUARD,
                                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 ActionOutcome.ok())
-                        .afterCommit(NOTIFY_HOOK.value(), (Doc target) -> { }));
+                        .afterCommit(NOTIFY_HOOK, (Doc target) -> { }));
         try (MachineRegistry registry = registry(reviewed); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             registry.of(DOCS).execute(doc, SUBMIT);
             assertEquals(List.of(
@@ -216,7 +216,7 @@ class RuntimeLogTraceTest {
         Doc reviewed = new Doc("1", REVIEW);
         Doc draft = new Doc("2", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> guarded = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(NO_REVIEWER)));
         try (MachineRegistry registry = registry(guarded); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             registry.of(DOCS).execute(reviewed, SUBMIT);
@@ -241,12 +241,12 @@ class RuntimeLogTraceTest {
         Doc away = new Doc("2", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> refusing = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 ctx.entity() == busy
                                         ? ActionOutcome.failed(Busy.class, "the reviewer is busy")
                                         : ActionOutcome.failed("the reviewer is away"))
                         .recover(Busy.class, DISCARD).onFailure(DISCARD),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok()));
         try (MachineRegistry registry = registry(refusing); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             assertEquals(OutcomeCode.FAILURE_ROUTED, registry.of(DOCS).execute(busy, SUBMIT).code());
@@ -286,7 +286,7 @@ class RuntimeLogTraceTest {
     void aFailureWithoutARouteIsTracedAsUnhandled() {
         Doc doc = new Doc("1", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> unrouted = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 ActionOutcome.failed("the reviewer is away")));
         try (MachineRegistry registry = registry(unrouted); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
@@ -313,7 +313,7 @@ class RuntimeLogTraceTest {
         Doc aborted = new Doc("2", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> throwing = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == routed) {
                                 throw new GatewayException("the gateway is down");
                             }
@@ -357,7 +357,7 @@ class RuntimeLogTraceTest {
         UnreadableFailure unreadable = new UnreadableFailure();
         GraphDefinition<Doc, DocStatus, DocTransition> poisoned = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             try {
                                 ctx.cascade(DOCS, reviewed, SUBMIT);
                             } catch (TransitionAbortedException failure) {
@@ -393,12 +393,12 @@ class RuntimeLogTraceTest {
         Doc unbounded = new Doc("1", DRAFT);
         Doc bounded = new Doc("2", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> answering = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(REVIEW_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(REVIEW_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.completedFuture(ActionOutcome.ok())));
         GraphDefinition<Doc, DocStatus, DocTransition> silent = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .asyncAction(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .asyncAction(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 new CompletableFuture<ActionOutcome>())
                         .timeout(Duration.ofMillis(20)));
         try (MachineRegistry fast = registry(answering, Duration.ofNanos(Long.MAX_VALUE));
@@ -591,7 +591,7 @@ class RuntimeLogTraceTest {
     private static GraphDefinition<Doc, DocStatus, DocTransition> collectingWhatCannotStart(Doc cyclic, Doc root,
                                                                                             Doc middle, Doc deep) {
         return docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == cyclic) {
                                 ctx.cascadeAll(DOCS, List.of(cyclic), SUBMIT, CascadePolicy.COLLECT);
@@ -837,7 +837,7 @@ class RuntimeLogTraceTest {
     void aCommitConflictIsTraced() {
         Doc doc = new Doc("1", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> meddling = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.entity().setStatus(PUBLISHED);
                             return ActionOutcome.ok();
@@ -869,9 +869,9 @@ class RuntimeLogTraceTest {
         AtomicInteger reads = new AtomicInteger();
         GraphDefinition<Doc, DocStatus, DocTransition> reviewed = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard(READY_GUARD.value(),
+                        .guard(READY_GUARD,
                                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 ActionOutcome.ok()));
         List<Integer> counts = new ArrayList<>();
         try (MachineRegistry registry = MachineRegistry.builder()
@@ -931,13 +931,13 @@ class RuntimeLogTraceTest {
         Doc fatal = new Doc("2", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard(READY_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(READY_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == guarded) {
                                 throw new IllegalStateException("no reviewer list");
                             }
                             return GuardResult.pass();
                         })
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new Fatal("out of reviewers");
                         }));
         try (MachineRegistry registry = registry(graph); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
@@ -968,11 +968,11 @@ class RuntimeLogTraceTest {
         Doc second = new Doc("c2", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new Fatal("out of reviewers");
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .action(COLLECT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == single) {
                                 ctx.cascade(DOCS, first, SUBMIT);
                             } else {
@@ -1065,7 +1065,7 @@ class RuntimeLogTraceTest {
                 .watch(DRAFT, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> {
                     throw new IllegalStateException("no owner index");
                 })
-                    .when(ALWAYS.value(), (Doc owner, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true)
                         .execute(SUBMIT)
                     .endWatch()
@@ -1098,7 +1098,7 @@ class RuntimeLogTraceTest {
                 .watch(DRAFT, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> {
                     throw Sneaky.raise(new IOException("no owner index"));
                 })
-                    .when(ALWAYS.value(), (Doc owner, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true)
                         .execute(SUBMIT)
                     .endWatch()
@@ -1123,7 +1123,7 @@ class RuntimeLogTraceTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc watcher) -> List.of(doc), (Doc moved) -> Optional.of(owner))
-                    .when(ALWAYS.value(), (Doc watcher, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc watcher, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true)
                         .execute(SUBMIT)
                     .endWatch()
@@ -1158,9 +1158,9 @@ class RuntimeLogTraceTest {
         Doc traced = new Doc("2", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> reviewed = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard(READY_GUARD.value(),
+                        .guard(READY_GUARD,
                                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 ActionOutcome.ok()));
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(reviewed).state(Doc::status, Doc::setStatus)

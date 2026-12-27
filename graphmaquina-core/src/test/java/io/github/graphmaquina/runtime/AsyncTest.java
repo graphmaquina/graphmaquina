@@ -346,7 +346,7 @@ class AsyncTest {
                 .terminal(OrderStatus.PAID).terminal(OrderStatus.PAYMENT_DECLINED)
                 .statePolicy(OrderStatus.NEW, "x")
                 .transition(OrderTransition.CHARGE, OrderStatus.NEW, OrderStatus.PAID)
-                    .asyncAction(CHARGE_ACTION.value(),
+                    .asyncAction(CHARGE_ACTION,
                         (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
                             entered.countDown();
                             return never;
@@ -360,7 +360,7 @@ class AsyncTest {
     private static GraphDefinition<Doc, DocStatus, DocTransition> docsBlockedOnReview(
             CompletableFuture<ActionOutcome> never, CountDownLatch entered) {
         return docStates()
-                .transition(SUBMIT, DRAFT, REVIEW).asyncAction(REVIEW_ACTION.value(),
+                .transition(SUBMIT, DRAFT, REVIEW).asyncAction(REVIEW_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             entered.countDown();
                             return never;
@@ -444,7 +444,7 @@ class AsyncTest {
     void asyncGuardIsAwaited() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .asyncGuard(SLOW_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                    .asyncGuard(SLOW_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                             CompletableFuture.supplyAsync(() -> GuardResult.reject(DocReasons.NOT_YET), virtual))
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -463,7 +463,7 @@ class AsyncTest {
     void anEdgeTimeoutOnlyShortensTheDeadline() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .asyncAction("Slow",
+                    .asyncAction(new ActionName("Slow"),
                             (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> new CompletableFuture<>())
                     .timeout(Duration.ofMillis(200)).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -490,7 +490,7 @@ class AsyncTest {
         List<String> ends = new ArrayList<>();
         for (InterruptedStage stage : InterruptedStage.values()) {
             TransitionBuilder<Doc, DocStatus, DocTransition> submitting = docStates()
-                    .transition(SUBMIT, DRAFT, REVIEW).asyncAction(INTERRUPTING_ACTION.value(),
+                    .transition(SUBMIT, DRAFT, REVIEW).asyncAction(INTERRUPTING_ACTION,
                             (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                                 Thread.currentThread().interrupt();
                                 return stage == InterruptedStage.COMPLETE
@@ -617,8 +617,8 @@ class AsyncTest {
             CompletionStage<ActionOutcome> action, Duration budget) {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .asyncGuard("CompletedGuard", guard::apply)
-                    .asyncAction("CompletedAction",
+                    .asyncGuard(new GuardName("CompletedGuard"), guard::apply)
+                    .asyncAction(new ActionName("CompletedAction"),
                             (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> action).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition().build();

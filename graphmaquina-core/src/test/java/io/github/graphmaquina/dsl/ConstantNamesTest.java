@@ -20,6 +20,7 @@ import io.github.graphmaquina.api.WatchSpec;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.DisplayTexts;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.ConditionName;
 import java.time.Duration;
 import java.util.List;
@@ -120,18 +121,20 @@ class ConstantNamesTest {
                 .statePolicy(Opaque.START, START_REASON).statePolicy(Opaque.WAIT, "waits for its child")
                 .reject(Opaque.START, OpaqueMove.FINISH, "nothing to finish yet")
                 .transition(OpaqueMove.GO, Opaque.START, Opaque.WAIT)
-                    .guard(CallbackNames.OPEN.value(),
+                    .guard(CallbackNames.OPEN,
                             (GuardContext<Box, Opaque, OpaqueMove> ctx) -> GuardResult.pass())
-                    .action("go", (TransitionContext<Box, Opaque, OpaqueMove> ctx) -> ActionOutcome.ok())
+                    .action(new ActionName("go"),
+                            (TransitionContext<Box, Opaque, OpaqueMove> ctx) -> ActionOutcome.ok())
                     .onFailure(OpaqueMove.BACK)
                     .endTransition()
                 .transition(OpaqueMove.BACK, Opaque.START, Opaque.END)
-                    .action("back", (TransitionContext<Box, Opaque, OpaqueMove> ctx) -> ActionOutcome.ok())
+                    .action(new ActionName("back"),
+                            (TransitionContext<Box, Opaque, OpaqueMove> ctx) -> ActionOutcome.ok())
                     .recover(Jammed.class, OpaqueMove.GO)
                     .endTransition()
                 .transition(OpaqueMove.FINISH, Opaque.WAIT, Opaque.END).endTransition()
                 .watch(Opaque.START, childKey, (Box box) -> List.of(), (Box peer) -> Optional.<Box>empty())
-                    .when("never", (Box box, java.util.Collection<? extends Box> peers,
+                    .when(new ConditionName("never"), (Box box, java.util.Collection<? extends Box> peers,
                             PeerView<Box, OpaqueStep, OpaqueStepMove> view) -> false)
                     .execute(OpaqueMove.GO)
                     .endWatch()
@@ -168,7 +171,7 @@ class ConstantNamesTest {
                 .transition(ShownMove.GO, Shown.START, Shown.END).onFailure(ShownMove.BACK).endTransition();
         // A condition left without its execute(...): the chain is dropped and the graph built from its builder.
         builder.watch(Shown.START, SHOWN, (Box box) -> List.of(), (Box peer) -> Optional.<Box>empty())
-                .when("pending", ConstantNamesTest::never);
+                .when(new ConditionName("pending"), ConstantNamesTest::never);
         builder.watch(Shown.START, SHOWN, (Box box) -> List.of(), (Box peer) -> Optional.<Box>empty()).endWatch();
         InvalidGraphException error = assertThrows(InvalidGraphException.class, builder::build);
         assertEquals(List.of(
@@ -197,7 +200,8 @@ class ConstantNamesTest {
         assertEquals("build() was already called on the graph Box/Shown, so START -GO-> END can no longer change",
                 assertThrows(IllegalStateException.class, () -> edge.endTransition()).getMessage());
         assertEquals("build() was already called on the graph Box/Shown, so the watch of START can no longer change",
-                assertThrows(IllegalStateException.class, () -> watch.when("late", ConstantNamesTest::never))
+                assertThrows(IllegalStateException.class, () -> watch.when(new ConditionName("late"),
+                        ConstantNamesTest::never))
                         .getMessage());
     }
 

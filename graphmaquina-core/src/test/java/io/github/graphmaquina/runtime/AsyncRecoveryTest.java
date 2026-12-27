@@ -111,7 +111,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
         RegisteredStage<ActionOutcome> stage = registeredStage();
         StateMachine<Ticket, TicketState, TicketChange> machine = machine(tickets(
                 (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> rules.apply(publish.asyncAction(
-                        PUBLISH_ACTION.value(), (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
+                        PUBLISH_ACTION, (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                             ctx.entity().calls.add(PUBLISH_ACTION.value());
                             return stage;
                         }))));
@@ -269,14 +269,14 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
         return (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> {
             TransitionBuilder<Ticket, TicketState, TicketChange> configured;
             if (path == StagePath.SYNC_FACADE) {
-                configured = publish.action(PUBLISH_ACTION.value(),
+                configured = publish.action(PUBLISH_ACTION,
                         (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                             assertSame(input, ctx.input(Request.class).orElseThrow());
                             ctx.entity().calls.add(PUBLISH_ACTION.value());
                             return result;
                         });
             } else {
-                configured = publish.asyncAction(PUBLISH_ACTION.value(),
+                configured = publish.asyncAction(PUBLISH_ACTION,
                         (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                             assertSame(input, ctx.input(Request.class).orElseThrow());
                             ctx.entity().calls.add(PUBLISH_ACTION.value());
@@ -354,7 +354,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
         CompletableFuture<TransitionAbortedException> poisoned = pending();
         StateMachine<Ticket, TicketState, TicketChange> machine = machine(tickets(
                 (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish
-                        .asyncAction(PUBLISH_ACTION.value(),
+                        .asyncAction(PUBLISH_ACTION,
                                 (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                                     ctx.entity().calls.add(PUBLISH_ACTION.value());
                                     if (ctx.entity() == peer) {
@@ -401,12 +401,12 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
         bounded(() -> {
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> sync =
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> RecoveryFixtures.exampleRules(
-                            publish.action(PUBLISH_ACTION.value(),
+                            publish.action(PUBLISH_ACTION,
                                     (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
                                     ActionOutcome.failed(PublicationFailures.Rejected.class, CONTENT_REFUSED)));
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> async =
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> RecoveryFixtures.exampleRules(
-                            publish.asyncAction(PUBLISH_ACTION.value(),
+                            publish.asyncAction(PUBLISH_ACTION,
                                     (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
                                     CompletableFuture.completedFuture(ActionOutcome.failed(
                                             PublicationFailures.Rejected.class, CONTENT_REFUSED))));
@@ -447,19 +447,19 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
             ProviderRejectedException rejected = new ProviderRejectedException(CONTENT_REFUSED);
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> syncThrows =
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> RecoveryFixtures.exampleRules(
-                            publish.action(PUBLISH_ACTION.value(),
+                            publish.action(PUBLISH_ACTION,
                                     (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                                         throw rejected;
                                     }));
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> asyncThrows =
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> RecoveryFixtures.exampleRules(
-                            publish.asyncAction(PUBLISH_ACTION.value(),
+                            publish.asyncAction(PUBLISH_ACTION,
                                     (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                                         throw rejected;
                                     }));
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> asyncFails =
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> RecoveryFixtures.exampleRules(
-                            publish.asyncAction(PUBLISH_ACTION.value(),
+                            publish.asyncAction(PUBLISH_ACTION,
                                     (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
                                     CompletableFuture.<ActionOutcome>failedFuture(rejected)));
             Map<String, Publication> paths = new LinkedHashMap<>();
@@ -511,7 +511,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
             for (Map.Entry<String, Throwable> completion : completions.entrySet()) {
                 paths.put(completion.getKey() + ", direct call", (Ticket ticket, Request input) ->
                         machine(tickets((TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                                rules.apply(publish.asyncAction(PUBLISH_ACTION.value(),
+                                rules.apply(publish.asyncAction(PUBLISH_ACTION,
                                         (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
                                                 CompletableFuture.<ActionOutcome>failedFuture(completion.getValue())))))
                                 .execute(ticket, TicketChange.PUBLISH, input));
@@ -545,7 +545,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
             CompletableFuture<ActionOutcome> stage = pending();
             StateMachine<Ticket, TicketState, TicketChange> machine = machine(RecoveryFixtures.graph(
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish
-                            .asyncAction(PUBLISH_ACTION.value(),
+                            .asyncAction(PUBLISH_ACTION,
                                     (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                                         ctx.entity().calls.add(PUBLISH_ACTION.value());
                                         return stage;
@@ -569,7 +569,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
             TimeoutException clientTimeout = new TimeoutException("the provider did not answer in time");
             StateMachine<Ticket, TicketState, TicketChange> machine = machine(RecoveryFixtures.graph(
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish
-                            .asyncAction(PUBLISH_ACTION.value(),
+                            .asyncAction(PUBLISH_ACTION,
                                     (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
                                     CompletableFuture.<ActionOutcome>failedFuture(clientTimeout))
                             .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
@@ -592,7 +592,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
             CompletableFuture<ActionOutcome> stage = pending();
             StateMachine<Ticket, TicketState, TicketChange> machine = machine(RecoveryFixtures.graph(
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish
-                            .asyncAction(PUBLISH_ACTION.value(),
+                            .asyncAction(PUBLISH_ACTION,
                                     (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                                         ctx.entity().calls.add(PUBLISH_ACTION.value());
                                         Thread.currentThread().interrupt();
@@ -622,7 +622,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
             CompletableFuture<ActionOutcome> stage = pending();
             StateMachine<Ticket, TicketState, TicketChange> machine = machine(RecoveryFixtures.graph(
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish
-                            .asyncAction(PUBLISH_ACTION.value(),
+                            .asyncAction(PUBLISH_ACTION,
                                     (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                                         ctx.entity().calls.add(PUBLISH_ACTION.value());
                                         return stage;
@@ -839,7 +839,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
             RegisteredStage<ActionOutcome> secondStage = registeredStage();
             StateMachine<Ticket, TicketState, TicketChange> machine = machine(tickets(
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> RecoveryFixtures.exampleRules(
-                            publish.asyncAction(PUBLISH_ACTION.value(),
+                            publish.asyncAction(PUBLISH_ACTION,
                                     (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                                         ctx.entity().calls.add(PUBLISH_ACTION.value());
                                         return ctx.entity() == first ? firstStage : secondStage;
@@ -894,7 +894,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
                     : overIllegalState().entrySet()) {
                 StateMachine<Ticket, TicketState, TicketChange> machine = machine(tickets(
                         (TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                                scenario.getValue().apply(publish.asyncAction(PUBLISH_ACTION.value(),
+                                scenario.getValue().apply(publish.asyncAction(PUBLISH_ACTION,
                                         (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                                             ctx.entity().calls.add(PUBLISH_ACTION.value());
                                             CompletableFuture<ActionOutcome> cancelled = new CompletableFuture<>();

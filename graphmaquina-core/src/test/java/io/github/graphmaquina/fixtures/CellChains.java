@@ -6,6 +6,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import java.util.concurrent.atomic.AtomicReference;
@@ -47,7 +48,7 @@ public final class CellChains {
                 .terminal(CellStatus.DONE)
                 .statePolicy(CellStatus.IDLE, "a cell goes")
                 .transition(CellTransition.GO, CellStatus.IDLE, CellStatus.DONE)
-                    .action("Go", (TransitionContext<Cell, CellStatus, CellTransition> ctx) -> {
+                    .action(new ActionName("Go"), (TransitionContext<Cell, CellStatus, CellTransition> ctx) -> {
                         Cell cell = ctx.entity();
                         cell.entered = true;
                         return padded(padding, () -> {

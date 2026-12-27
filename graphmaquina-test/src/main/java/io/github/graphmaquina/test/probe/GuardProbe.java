@@ -45,13 +45,13 @@ public final class GuardProbe<E, S extends Enum<S>, T extends Enum<T>> implement
     }
 
     /**
-     * The trace reports {@code label} exactly as given and nothing checks it against the graph, so pass the name
+     * The trace reports {@code name} exactly as given and nothing checks it against the graph, so pass the name
      * the graph gives this guard if the trace is to read like the graph. A null argument raises
-     * {@link NullPointerException} and a blank label {@link IllegalArgumentException}.
+     * {@link NullPointerException}.
      */
-    public static <E, S extends Enum<S>, T extends Enum<T>> GuardProbe<E, S, T> create(@NonNull String label,
+    public static <E, S extends Enum<S>, T extends Enum<T>> GuardProbe<E, S, T> create(@NonNull GuardName name,
             @NonNull CallTrace trace) {
-        return new GuardProbe<>(new GuardName(label), trace);
+        return new GuardProbe<>(name, trace);
     }
 
     /** Queues one verdict, answered after every response queued before it. */

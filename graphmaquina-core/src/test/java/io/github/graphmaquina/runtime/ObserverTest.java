@@ -64,6 +64,7 @@ import io.github.graphmaquina.fixtures.Order;
 import io.github.graphmaquina.fixtures.OrderGraphs;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
+import io.github.graphmaquina.name.ActionName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -201,7 +202,7 @@ class ObserverTest {
         Recorder recorder = new Recorder();
         AtomicReference<MachineRegistry> self = new AtomicReference<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             self.get().of(DOCS).execute(new Doc("2", DRAFT), DISCARD);
                             return ActionOutcome.ok();
@@ -252,15 +253,15 @@ class ObserverTest {
         IllegalStateException boom = new IllegalStateException(BOOM);
         Map<String, Scenario> scenarios = new LinkedHashMap<>();
         scenarios.put("guard", new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard(CAN_SUBMIT_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(CAN_SUBMIT_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     throw boom;
                 })), Doc::setStatus));
         scenarios.put("action", new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     throw boom;
                 })), Doc::setStatus));
         scenarios.put("pre-check", new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     ctx.entity().setStatus(PUBLISHED);
                     return ActionOutcome.ok();
                 })), Doc::setStatus));
@@ -268,7 +269,7 @@ class ObserverTest {
             throw boom;
         }));
         scenarios.put("hook", new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .afterCommit(NOTIFY_HOOK.value(), (Doc doc) -> {
+                .afterCommit(NOTIFY_HOOK, (Doc doc) -> {
                     throw boom;
                 })), Doc::setStatus));
         List<String> ends = new ArrayList<>();
@@ -295,14 +296,14 @@ class ObserverTest {
         AssertionError broken = new AssertionError("broken");
         Map<String, Scenario> scenarios = new LinkedHashMap<>();
         scenarios.put("action", new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     throw broken;
                 })), Doc::setStatus));
         scenarios.put("setter", new Scenario(plain(), (Doc doc, DocStatus status) -> {
             throw broken;
         }));
         scenarios.put("hook", new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .afterCommit(NOTIFY_HOOK.value(), (Doc doc) -> {
+                .afterCommit(NOTIFY_HOOK, (Doc doc) -> {
                     throw broken;
                 })), Doc::setStatus));
         List<String> ends = new ArrayList<>();
@@ -334,7 +335,7 @@ class ObserverTest {
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(PUBLISHED, DOCS, (Doc doc) -> List.of(watched),
                         (Doc moved) -> moved == watched ? Optional.of(observer) : Optional.<Doc>empty())
-                    .when(BROKEN.value(), (Doc doc, Collection<? extends Doc> peers,
+                    .when(BROKEN, (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> {
                         throw broken;
                     }).execute(ARCHIVE)
@@ -362,11 +363,11 @@ class ObserverTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc doc) -> List.of(doc), (Doc moved) -> Optional.of(moved))
-                    .when(ALWAYS.value(), (Doc doc, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(SUBMIT)
                     .endWatch()
                 .watch(REVIEW, DOCS, (Doc doc) -> List.of(doc), (Doc moved) -> Optional.of(moved))
-                    .when(ALWAYS.value(), (Doc doc, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(SEND_BACK)
                     .endWatch()
                 .build();
@@ -402,13 +403,13 @@ class ObserverTest {
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED)
-                    .action(ARCHIVE_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(ARCHIVE_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         throw boom;
                     })
                     .endTransition()
                 .watch(PUBLISHED, DOCS, (Doc doc) -> List.of(watched),
                         (Doc moved) -> moved == watched ? Optional.of(observer) : Optional.<Doc>empty())
-                    .when(ALWAYS.value(), (Doc doc, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(ARCHIVE)
                     .endWatch()
                 .build();
@@ -568,7 +569,7 @@ class ObserverTest {
     void elapsedCoversTheWholeCall() {
         long[] inside = new long[1];
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             long start = System.nanoTime();
                             LockSupport.parkNanos(Duration.ofMillis(20).toNanos());
@@ -602,7 +603,7 @@ class ObserverTest {
     void concurrentCallsAreObservedEachOnItsOwnThread() throws Exception {
         CountDownLatch bothInside = new CountDownLatch(2);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             bothInside.countDown();
                             try {
@@ -648,7 +649,7 @@ class ObserverTest {
         Doc doc = new Doc("1", DRAFT);
         AtomicReference<Throwable> thrown = new AtomicReference<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Refuse",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(new ActionName("Refuse"),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             thrown.set(new TransitionAbortedException(recorder.calls.get(0), CallPhase.GUARD,
                                     new AbortDetails(DOCS, doc, Optional.of(DRAFT), Optional.of(SUBMIT),

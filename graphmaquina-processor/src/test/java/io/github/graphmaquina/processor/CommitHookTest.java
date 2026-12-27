@@ -79,7 +79,8 @@ class CommitHookTest {
                 fixture(HookParameters.ENTITY, "calls.add(doc.status().toString());"));
         assertTrue(result.success(), result.describe());
         String runtime = result.generated(FxTypes.DOCS_RUNTIME);
-        assertTrue(runtime.contains(".afterCommit(\"notified\", (doc) -> docActions.notified(doc))"), runtime);
+        assertTrue(runtime.contains(".afterCommit(new HookName(\"notified\"), (doc) -> docActions.notified(doc))"),
+                runtime);
         assertEquals("[REVIEW, PUBLISHED]", result.run(PROBE_NAME));
     }
 
@@ -96,7 +97,7 @@ class CommitHookTest {
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
         String runtime = result.generated(FxTypes.DOCS_RUNTIME);
-        assertTrue(runtime.contains(".asyncAction(\"publish\""), runtime);
+        assertTrue(runtime.contains(".asyncAction(new ActionName(\"publish\")"), runtime);
         assertEquals("[REVIEW:MOVE:false, PUBLISHED:ACTION:true]", result.run(PROBE_NAME));
     }
 
@@ -171,7 +172,7 @@ class CommitHookTest {
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
         String runtime = result.generated(new TypeName("fx.CommitsRuntime"));
-        assertTrue(runtime.contains(".afterCommitWith(\"notified\", (commit, commit2) ->"
+        assertTrue(runtime.contains(".afterCommitWith(new HookName(\"notified\"), (commit, commit2) ->"
                 + " commitActions.notified(commit, commit2))"), runtime);
         assertEquals("[REVIEW, PUBLISHED]", result.run(PROBE_NAME));
     }

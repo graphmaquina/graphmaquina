@@ -72,7 +72,7 @@ class ChoiceTest {
     /** A guard named {@code name} that rejects every call with {@code reason}. */
     private static UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> refusedBy(GuardName name,
                                                                                               String reason) {
-        return (TransitionBuilder<Doc, DocStatus, DocTransition> edge) -> edge.guard(name.value(),
+        return (TransitionBuilder<Doc, DocStatus, DocTransition> edge) -> edge.guard(name,
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(reason));
     }
 
@@ -103,17 +103,17 @@ class ChoiceTest {
     void theInputReachesTheGuardsAndTheAction() {
         List<String> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add("SUBMIT guard " + ctx.input());
                             return GuardResult.reject(DRAFT_NOT_READY);
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .guard("unused", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(new GuardName("unused"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add("DISCARD guard " + ctx.input());
                             return GuardResult.pass();
                         })
-                        .action(DISCARD_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(DISCARD_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add("DISCARD action " + ctx.input());
                             return ActionOutcome.ok();
                         }));
@@ -170,7 +170,7 @@ class ChoiceTest {
     void anAdmittedCandidateWhoseActionFailsByARouteIsFailedWithThatCandidate() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 ActionOutcome.failed("the reviewers are away"))
                         .onFailure(DISCARD));
         Doc doc = new Doc("1", DRAFT);
@@ -285,7 +285,7 @@ class ChoiceTest {
         Doc other = new Doc("2", DRAFT);
         List<StateMachine<Doc, DocStatus, DocTransition>> machine = new ArrayList<>();
         machine.add(registry(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(
-                ASKS_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                ASKS_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     refusals.add(refusal(() -> machine.get(0).choose(other, List.of(SUBMIT))));
                     return GuardResult.pass();
                 }))).of(DOCS));

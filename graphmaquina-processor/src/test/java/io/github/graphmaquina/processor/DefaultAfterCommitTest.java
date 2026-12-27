@@ -20,7 +20,7 @@ class DefaultAfterCommitTest {
 
     private static long hooks(Compilation.Result result, HookName name) {
         return result.beforeStructure(FxTypes.DOCS_RUNTIME).lines()
-            .filter(line -> line.contains(".afterCommit(\"" + name + "\""))
+            .filter(line -> line.contains(".afterCommit(new HookName(\"" + name + "\")"))
             .count();
     }
 
@@ -152,7 +152,7 @@ class DefaultAfterCommitTest {
             .filter(line -> line.contains(".transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.REVIEW)"))
             .findFirst().orElseThrow(() -> new AssertionError(result.generated(FxTypes.DOCS_RUNTIME)));
         assertEquals(1, selfLoop.split("\\.afterCommit\\(", -1).length - 1, selfLoop);
-        assertTrue(selfLoop.contains(".afterCommit(\"persist\""), selfLoop);
+        assertTrue(selfLoop.contains(".afterCommit(new HookName(\"persist\")"), selfLoop);
     }
 
     @Test void invalidExplicitHookDoesNotFallBackSilently() {

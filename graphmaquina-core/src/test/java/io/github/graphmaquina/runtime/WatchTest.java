@@ -59,6 +59,7 @@ import io.github.graphmaquina.fixtures.OrderGraphs;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import io.github.graphmaquina.fixtures.Probe;
+import io.github.graphmaquina.name.ConditionName;
 import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -119,17 +120,17 @@ class WatchTest {
     private MachineRegistry docsWatching(Doc observer, Role watched,
             Probe<Doc, DocStatus, DocTransition> onSubmit) {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates().allowsCycle(REVIEW)
-                .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION.value(), onSubmit)
-                    .afterCommit(ON_REVIEW.value(), (Doc doc) -> hook(ON_REVIEW, doc)).endTransition()
+                .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION, onSubmit)
+                    .afterCommit(ON_REVIEW, (Doc doc) -> hook(ON_REVIEW, doc)).endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT)
-                    .afterCommit(ON_DRAFT.value(), (Doc doc) -> hook(ON_DRAFT, doc)).endTransition()
+                    .afterCommit(ON_DRAFT, (Doc doc) -> hook(ON_DRAFT, doc)).endTransition()
                 .transition(RETOUCH, REVIEW, REVIEW)
-                    .afterCommit(ON_RETOUCH.value(), (Doc doc) -> hook(ON_RETOUCH, doc)).endTransition()
+                    .afterCommit(ON_RETOUCH, (Doc doc) -> hook(ON_RETOUCH, doc)).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(PUBLISHED, DOCS, (Doc doc) -> List.of(doc),
                         (Doc moved) -> moved.id().equals(watched.id()) ? Optional.of(observer) : Optional.<Doc>empty())
-                    .when(ALWAYS.value(), (Doc doc, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true)
                         .execute(ARCHIVE)
                     .endWatch()
@@ -154,7 +155,7 @@ class WatchTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(PUBLISHED, DOCS, peersOf, ownerOf)
-                    .when(RULE.value(), condition).execute(ARCHIVE)
+                    .when(RULE, condition).execute(ARCHIVE)
                     .endWatch()
                 .build();
         return MachineRegistry.builder()
@@ -225,7 +226,7 @@ class WatchTest {
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(PUBLISHED, DOCS, (Doc doc) -> { calls.add("peers"); return List.of(peer); },
                         (Doc doc) -> Optional.<Doc>empty())
-                    .when("first", (Doc doc, Collection<? extends Doc> peers,
+                    .when(new ConditionName("first"), (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> {
                         calls.add("first");
                         assertEquals(DOCS, view.key());
@@ -234,7 +235,7 @@ class WatchTest {
                         assertEquals(PUBLISHED, view.stateOf(peer));
                         return false;
                     }).execute(ARCHIVE)
-                    .when("second", (Doc doc, Collection<? extends Doc> peers,
+                    .when(new ConditionName("second"), (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> {
                         calls.add("second");
                         assertEquals(PUBLISHED, view.stateOf(peer));
@@ -252,7 +253,7 @@ class WatchTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(PUBLISHED, DOCS, (Doc doc) -> List.of(peer), (Doc doc) -> Optional.<Doc>empty())
-                    .when("null peer", (Doc doc, Collection<? extends Doc> peers,
+                    .when(new ConditionName("null peer"), (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> {
                         NullPointerException error = assertThrows(NullPointerException.class,
                                 () -> view.stateOf(null));
@@ -586,12 +587,12 @@ class WatchTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc d) -> List.of(d), (Doc d) -> Optional.of(d))
-                    .when(ALWAYS.value(), (Doc d, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc d, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true)
                         .execute(SUBMIT)
                     .endWatch()
                 .watch(REVIEW, DOCS, (Doc d) -> List.of(d), (Doc d) -> Optional.of(d))
-                    .when(ALWAYS.value(), (Doc d, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc d, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true)
                         .execute(SEND_BACK)
                     .endWatch()

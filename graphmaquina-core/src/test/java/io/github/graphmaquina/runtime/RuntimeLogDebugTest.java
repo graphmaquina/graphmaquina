@@ -71,6 +71,7 @@ import io.github.graphmaquina.fixtures.OrderMachines;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import io.github.graphmaquina.fixtures.Probe;
+import io.github.graphmaquina.name.ActionName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -128,7 +129,7 @@ class RuntimeLogDebugTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc doc) -> List.of(doc), (Doc moved) -> Optional.<Doc>empty())
-                    .when(RULE.value(), rule).execute(SUBMIT)
+                    .when(RULE, rule).execute(SUBMIT)
                     .endWatch()
                 .build();
     }
@@ -151,7 +152,7 @@ class RuntimeLogDebugTest {
         Doc reviewed = new Doc("1", REVIEW);
         Doc draft = new Doc("2", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> guarded = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(NO_REVIEWER)));
         try (MachineRegistry registry = registry(guarded); LibraryLog log = LibraryLog.runtime(Level.FINE)) {
             registry.of(DOCS).execute(reviewed, SUBMIT);
@@ -171,7 +172,7 @@ class RuntimeLogDebugTest {
         Doc doc = new Doc("1", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> refusing = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 ActionOutcome.failed("the reviewer is away"))
                         .onFailure(DISCARD));
         try (MachineRegistry registry = registry(refusing); LibraryLog log = LibraryLog.runtime(Level.FINE)) {
@@ -189,7 +190,7 @@ class RuntimeLogDebugTest {
     void anAbortBeforeTheCommitLogsItsPhaseAndItsError() {
         Doc doc = new Doc("1", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> broken = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new IllegalStateException("no reviewer list");
                         }));
@@ -223,7 +224,7 @@ class RuntimeLogDebugTest {
     void aHookFailureLogsTheCommittedHopsFirst() {
         Doc doc = new Doc("1", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> notifying = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommit(NOTIFY_HOOK.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommit(NOTIFY_HOOK,
                         (Doc target) -> {
                             throw new IllegalStateException("mail is down");
                         }));
@@ -243,13 +244,13 @@ class RuntimeLogDebugTest {
     void anErrorEndsTheLinesOfItsCallWithoutAFailedLine() {
         Doc acting = new Doc("1", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> fatalAction = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new Fatal("out of reviewers");
                         }));
         Doc hooked = new Doc("2", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> fatalHook = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommit(NOTIFY_HOOK.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommit(NOTIFY_HOOK,
                         (Doc target) -> {
                             throw new Fatal("out of mail");
                         }));
@@ -348,12 +349,12 @@ class RuntimeLogDebugTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc d) -> List.of(d), (Doc d) -> Optional.of(d))
-                    .when(ALWAYS.value(), (Doc d, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc d, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true)
                         .execute(SUBMIT)
                     .endWatch()
                 .watch(REVIEW, DOCS, (Doc d) -> List.of(d), (Doc d) -> Optional.of(d))
-                    .when(ALWAYS.value(), (Doc d, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc d, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true)
                         .execute(SEND_BACK)
                     .endWatch()
@@ -463,7 +464,7 @@ class RuntimeLogDebugTest {
                 .transition(ItemTransition.PACK, ItemStatus.PACKING, ItemStatus.PACKED).endTransition()
                 .transition(ItemTransition.CANCEL, ItemStatus.PENDING, ItemStatus.CANCELLED).endTransition()
                 .watch(ItemStatus.PENDING, ITEMS, (Item item) -> List.of(item), (Item moved) -> Optional.<Item>empty())
-                    .when(ALWAYS.value(), (Item owner, Collection<? extends Item> peers,
+                    .when(ALWAYS, (Item owner, Collection<? extends Item> peers,
                             PeerView<Item, ItemStatus, ItemTransition> view) -> true)
                         .execute(ItemTransition.START_PACKING)
                     .endWatch()
@@ -621,7 +622,7 @@ class RuntimeLogDebugTest {
     void aLevelRaisedDuringACallReachesTheNextCall() {
         Doc doc = new Doc("1", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> raising = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Raise",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(new ActionName("Raise"),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             Logger.getLogger(CallLog.class.getPackageName()).setLevel(Level.FINE);
                             return ActionOutcome.ok();
@@ -646,7 +647,7 @@ class RuntimeLogDebugTest {
                 new AtomicReference<>(Optional.empty());
         List<Class<?>> refused = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> reentrant = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Again",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(new ActionName("Again"),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             refused.add(assertThrows(ReentrantTransitionException.class,
                                     () -> machine.get().orElseThrow().execute(ctx.entity(), PUBLISH)).getClass());
@@ -671,7 +672,7 @@ class RuntimeLogDebugTest {
         AtomicReference<Optional<StateMachine<Doc, DocStatus, DocTransition>>> machine =
                 new AtomicReference<>(Optional.empty());
         GraphDefinition<Doc, DocStatus, DocTransition> reentrant = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Again",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(new ActionName("Again"),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             assertThrows(ReentrantTransitionException.class,
                                     () -> machine.get().orElseThrow().reevaluate(ctx.entity()));
@@ -695,7 +696,7 @@ class RuntimeLogDebugTest {
     void anAttemptThatFollowsACallThatLoggedNothingNamesNoTrigger() {
         GraphDefinition<Doc, DocStatus, DocTransition> chaining = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action("Raise", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(new ActionName("Raise"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         Logger.getLogger(CallLog.class.getPackageName()).setLevel(Level.FINE);
                         return ActionOutcome.ok();
                     }).endTransition()

@@ -21,6 +21,7 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.AppliedOutcomeAssert;
 import io.github.graphmaquina.test.EntityStateAssert;
@@ -695,7 +696,7 @@ class OutcomeAssertionsTest {
                 .statePolicy(Docs.DRAFT, "draft only reviews")
                 .statePolicy(Docs.REVIEW, "review returns or archives")
                 .transition(Step.REVIEW, Docs.DRAFT, Docs.REVIEW)
-                    .afterCommit("onReview", (Paper paper) -> holder.get(0).execute(paper, Step.RETURN))
+                    .afterCommit(new HookName("onReview"), (Paper paper) -> holder.get(0).execute(paper, Step.RETURN))
                     .endTransition()
                 .transition(Step.RETURN, Docs.REVIEW, Docs.DRAFT).endTransition()
                 .transition(Step.ARCHIVE, Docs.REVIEW, Docs.ARCHIVED).endTransition()

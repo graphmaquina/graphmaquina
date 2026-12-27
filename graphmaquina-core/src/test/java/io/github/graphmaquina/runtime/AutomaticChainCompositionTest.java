@@ -33,6 +33,8 @@ import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionRecord;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.HookName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -181,7 +183,7 @@ class AutomaticChainCompositionTest {
                 .statePolicy(TODO, "a job starts").statePolicy(DOING, "a job is checked")
                 .statePolicy(CHECKED, "a checked job finishes").statePolicy(STAGED, "a staged job ships")
                 .statePolicy(HELD, "a held job is released")
-                .transition(START, TODO, DOING).afterCommit("started", (Job job) -> onStart.accept(job))
+                .transition(START, TODO, DOING).afterCommit(new HookName("started"), (Job job) -> onStart.accept(job))
                     .endTransition()
                 .transition(CHECK, DOING, CHECKED).automatic().endTransition()
                 .transition(FINISH, CHECKED, DONE).automatic().endTransition()
@@ -190,11 +192,11 @@ class AutomaticChainCompositionTest {
                 .transition(SHIP, STAGED, DONE).automatic().endTransition()
                 .transition(LIFT, CHECKED, STAGED).endTransition()
                 .transition(TRY, DOING, STAGED)
-                    .action("try", (TransitionContext<Job, JobStatus, JobTransition> ctx) ->
+                    .action(new ActionName("try"), (TransitionContext<Job, JobStatus, JobTransition> ctx) ->
                             ActionOutcome.failed("the job is not ready"))
                     .onFailure(HOLD).endTransition()
                 .transition(HOLD, DOING, HELD)
-                    .action("hold", (TransitionContext<Job, JobStatus, JobTransition> ctx) -> {
+                    .action(new ActionName("hold"), (TransitionContext<Job, JobStatus, JobTransition> ctx) -> {
                         onHold.accept(ctx);
                         return ActionOutcome.ok();
                     }).endTransition()
@@ -207,7 +209,7 @@ class AutomaticChainCompositionTest {
         return StateGraph.define(BOARDS).initial(BoardStatus.OPEN).terminal(BoardStatus.NUDGED)
                 .statePolicy(BoardStatus.OPEN, "a board is nudged")
                 .transition(BoardTransition.NUDGE, BoardStatus.OPEN, BoardStatus.NUDGED)
-                    .action("nudge", (TransitionContext<Board, BoardStatus, BoardTransition> ctx) -> {
+                    .action(new ActionName("nudge"), (TransitionContext<Board, BoardStatus, BoardTransition> ctx) -> {
                         nudge.accept(ctx);
                         return ActionOutcome.ok();
                     }).endTransition()

@@ -49,9 +49,9 @@ class ProbesFrayTest {
     @FrayTest
     void anActionProbeServesEachCallTheResponseOfItsPosition() throws InterruptedException {
         ActionProbe<Ticket, State, Move> probe =
-                ActionProbe.<Ticket, State, Move>create(ACTION.value(), trace).thenReturn(ActionOutcome.ok())
+                ActionProbe.<Ticket, State, Move>create(ACTION, trace).thenReturn(ActionOutcome.ok())
                         .thenThrow(REFUSAL);
-        finishTwo(Ticket.machine((TransitionBuilder<Ticket, State, Move> edge) -> edge.action(ACTION.value(), probe))
+        finishTwo(Ticket.machine((TransitionBuilder<Ticket, State, Move> edge) -> edge.action(ACTION, probe))
                 .build());
         assertServedInOrder(probe.calls().snapshot(), probe.calls().snapshot().get(1).entity());
     }
@@ -59,18 +59,18 @@ class ProbesFrayTest {
     @FrayTest
     void aGuardProbeServesEachCallTheResponseOfItsPosition() throws InterruptedException {
         GuardProbe<Ticket, State, Move> probe =
-                GuardProbe.<Ticket, State, Move>create(GUARD.value(), trace).thenReturn(GuardResult.pass())
+                GuardProbe.<Ticket, State, Move>create(GUARD, trace).thenReturn(GuardResult.pass())
                         .thenThrow(REFUSAL);
         finishTwo(Ticket.machine((TransitionBuilder<Ticket, State, Move> edge) ->
-                succeed(edge).guard(GUARD.value(), probe)).build());
+                succeed(edge).guard(GUARD, probe)).build());
         assertServedInOrder(probe.calls().snapshot(), probe.calls().snapshot().get(1).entity());
     }
 
     @FrayTest
     void aHookProbeServesEachCallTheResponseOfItsPosition() throws InterruptedException {
-        HookProbe<Ticket> probe = HookProbe.<Ticket>create(HOOK.value(), trace).thenSucceed().thenThrow(REFUSAL);
+        HookProbe<Ticket> probe = HookProbe.<Ticket>create(HOOK, trace).thenSucceed().thenThrow(REFUSAL);
         finishTwo(Ticket.machine((TransitionBuilder<Ticket, State, Move> edge) ->
-                succeed(edge).afterCommit(HOOK.value(), probe)).build());
+                succeed(edge).afterCommit(HOOK, probe)).build());
         assertServedInOrder(probe.calls().snapshot(), probe.calls().snapshot().get(1));
     }
 
@@ -103,7 +103,7 @@ class ProbesFrayTest {
     }
 
     private static TransitionBuilder<Ticket, State, Move> succeed(TransitionBuilder<Ticket, State, Move> edge) {
-        return edge.action(ACTION.value(), (TransitionContext<Ticket, State, Move> context) -> ActionOutcome.ok());
+        return edge.action(ACTION, (TransitionContext<Ticket, State, Move> context) -> ActionOutcome.ok());
     }
 
     /** Finishes two tickets on two threads, and keeps in {@link #refused} each one whose call failed. */

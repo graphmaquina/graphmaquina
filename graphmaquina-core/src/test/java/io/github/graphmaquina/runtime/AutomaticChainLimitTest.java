@@ -26,6 +26,8 @@ import io.github.graphmaquina.fixtures.AccountStatus;
 import io.github.graphmaquina.fixtures.AccountTransition;
 import io.github.graphmaquina.fixtures.GuardProbe;
 import io.github.graphmaquina.fixtures.Probe;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import java.util.List;
 import java.util.Optional;
 import lombok.Getter;
@@ -81,8 +83,8 @@ class AutomaticChainLimitTest {
             graph = graph.transition(Climb.values()[rung - 1], Rung.values()[rung - 1], Rung.values()[rung])
                     .automatic().endTransition();
         }
-        return graph.transition(Climb.CLIMB_12, Rung.R11, Rung.R12).automatic().guard("top", top)
-                .action("reach", reach).endTransition()
+        return graph.transition(Climb.CLIMB_12, Rung.R11, Rung.R12).automatic().guard(new GuardName("top"), top)
+                .action(new ActionName("reach"), reach).endTransition()
                 .build();
     }
 

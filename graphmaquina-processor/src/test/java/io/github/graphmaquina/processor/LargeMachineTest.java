@@ -16,6 +16,8 @@ import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.export.GraphView;
 import io.github.graphmaquina.export.GraphvizExporter;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import java.lang.reflect.Constructor;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -220,9 +222,9 @@ class LargeMachineTest {
             int from = t % (STATES - 1);
             TransitionBuilder edge = graph.transition(transition(transitions, t),
                     state(states, from), state(states, from + 1));
-            edge = edge.action("advance", (TransitionAction) (context) -> ActionOutcome.ok());
+            edge = edge.action(new ActionName("advance"), (TransitionAction) (context) -> ActionOutcome.ok());
             if (t % 10 == 0) {
-                edge = edge.guard("allowed", (TransitionGuard) (context) -> GuardResult.pass());
+                edge = edge.guard(new GuardName("allowed"), (TransitionGuard) (context) -> GuardResult.pass());
             }
             graph = edge.endTransition();
         }

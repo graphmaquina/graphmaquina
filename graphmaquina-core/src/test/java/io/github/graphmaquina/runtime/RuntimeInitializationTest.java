@@ -40,6 +40,8 @@ import io.github.graphmaquina.fixtures.CellTransition;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.HookName;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.net.URL;
@@ -358,19 +360,20 @@ class RuntimeInitializationTest {
         private static GraphDefinition<Doc, DocStatus, DocTransition> graph(FlowKey<String> note) {
             return docStates()
                     .transition(SUBMIT, DRAFT, REVIEW)
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 submit(ctx, note))
-                        .afterCommitWith("Note", (Doc doc, CommitContext<DocStatus, DocTransition> commit) ->
+                        .afterCommitWith(new HookName("Note"),
+                                (Doc doc, CommitContext<DocStatus, DocTransition> commit) ->
                                 commit.flow().put(note, doc.id()))
                         .endTransition()
                     .transition(PUBLISH, REVIEW, PUBLISHED)
-                        .guard("Throws", (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .guard(new GuardName("Throws"), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                                 throwsForBadAndRejectsRejected(ctx))
-                        .action(PUBLISH_ACTION.value(),
+                        .action(PUBLISH_ACTION,
                                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> publish(ctx))
                         .endTransition()
                     .transition(ARCHIVE, PUBLISHED, ARCHIVED)
-                        .asyncAction(ARCHIVE_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .asyncAction(ARCHIVE_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.completedFuture(ActionOutcome.ok()))
                         .endTransition()
                     .transition(RETOUCH, PUBLISHED, ARCHIVED).automatic().endTransition()
@@ -473,7 +476,7 @@ class RuntimeInitializationTest {
             Marker.DEEP.print(deep == null ? "returned" : deep.getClass().getName());
             GraphDefinition<Doc, DocStatus, DocTransition> guarded = docStates()
                     .transition(SUBMIT, DRAFT, REVIEW)
-                        .guard("Throws", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(new GuardName("Throws"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new IllegalStateException("the guard failed");
                         })
                         .endTransition()

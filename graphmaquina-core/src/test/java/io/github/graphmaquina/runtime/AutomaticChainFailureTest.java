@@ -52,6 +52,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GuardProbe;
+import io.github.graphmaquina.name.ConditionName;
 import io.github.graphmaquina.name.HookName;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -104,17 +105,17 @@ class AutomaticChainFailureTest {
      */
     private MachineRegistry pipeline() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
-                .transition(SUBMIT, DRAFT, REVIEW).afterCommit(SUBMIT_HOOK.value(), (Doc doc) -> hook(SUBMIT_HOOK, doc))
+                .transition(SUBMIT, DRAFT, REVIEW).afterCommit(SUBMIT_HOOK, (Doc doc) -> hook(SUBMIT_HOOK, doc))
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).automatic()
-                    .action(PUBLISH_ACTION.value(),
+                    .action(PUBLISH_ACTION,
                             (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> publish(ctx))
-                    .afterCommit(PUBLISH_HOOK.value(), (Doc doc) -> hook(PUBLISH_HOOK, doc)).endTransition()
+                    .afterCommit(PUBLISH_HOOK, (Doc doc) -> hook(PUBLISH_HOOK, doc)).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).automatic().endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc doc) -> List.of(doc),
                         (Doc moved) -> moved.status() == PUBLISHED ? Optional.of(watcher) : Optional.<Doc>empty())
-                    .when("published", (Doc doc, Collection<? extends Doc> peers,
+                    .when(new ConditionName("published"), (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true)
                         .execute(DISCARD)
                     .endWatch()

@@ -97,7 +97,7 @@ class PropagationTest {
         IllegalStateException boom = new IllegalStateException(OTHER_CALL_FAILED);
         Map<String, StateMachine<Doc, DocStatus, DocTransition>> others = new LinkedHashMap<>();
         others.put("abort", standalone(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     throw boom;
                 }))));
         UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> plain = UnaryOperator.identity();
@@ -107,7 +107,7 @@ class PropagationTest {
                 })
                 .build());
         others.put("hook", standalone(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .afterCommit(NOTIFY_HOOK.value(), (Doc doc) -> {
+                .afterCommit(NOTIFY_HOOK, (Doc doc) -> {
                     throw boom;
                 }))));
         return others;
@@ -118,24 +118,24 @@ class PropagationTest {
             StateMachine<Doc, DocStatus, DocTransition> other) {
         Map<String, GraphDefinition<Doc, DocStatus, DocTransition>> joins = new LinkedHashMap<>();
         joins.put("action joining it", docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     other.async().execute(OTHER.doc(DRAFT), SUBMIT).join();
                     return ActionOutcome.ok();
                 })));
         joins.put("async action completing with it", docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .asyncAction(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .asyncAction(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 other.async().execute(OTHER.doc(DRAFT), SUBMIT)
                                         .thenApply((Outcome<Doc, DocStatus, DocTransition> outcome) ->
                                                 ActionOutcome.ok()))));
         joins.put("async guard completing with it", docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .asyncGuard(CAN_SUBMIT_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .asyncGuard(CAN_SUBMIT_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                                 other.async().execute(OTHER.doc(DRAFT), SUBMIT)
                                         .thenApply((Outcome<Doc, DocStatus, DocTransition> outcome) ->
                                                 GuardResult.pass()))));
         joins.put("guard joining it", docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard(CAN_SUBMIT_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(CAN_SUBMIT_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     other.async().execute(OTHER.doc(DRAFT), SUBMIT).join();
                     return GuardResult.pass();
                 })));
@@ -179,7 +179,7 @@ class PropagationTest {
         AtomicReference<RuntimeException> seen = new AtomicReference<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             try {
                                 ctx.cascade(DOCS, peer, PUBLISH);
                             } catch (RuntimeException failure) {
@@ -201,7 +201,7 @@ class PropagationTest {
         Doc peer = PEER.doc(DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             try {
                                 ctx.cascade(DOCS, peer, PUBLISH);
                             } catch (TransitionAbortedException failure) {
@@ -220,7 +220,7 @@ class PropagationTest {
         AtomicReference<RuntimeException> failed = new AtomicReference<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             try {
                                 ctx.cascade(DOCS, peer, PUBLISH);
                             } catch (TransitionAbortedException failure) {
@@ -241,7 +241,7 @@ class PropagationTest {
         AtomicReference<RuntimeException> caught = new AtomicReference<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             try {
                                 ctx.cascade(ITEMS, new Item("i1", ItemStatus.PACKING, Optional.empty()),
                                         ItemTransition.PACK);
@@ -267,14 +267,14 @@ class PropagationTest {
         List<String> published = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ctx.cascadeAll(DOCS, List.of(first, twin, last), PUBLISH, CascadePolicy.COLLECT);
                         return ActionOutcome.ok();
                     })
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action(PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(PUBLISH_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         published.add(ctx.entity().id());
                         return ActionOutcome.ok();
                     })
@@ -306,7 +306,7 @@ class PropagationTest {
         AtomicReference<RuntimeException> caught = new AtomicReference<>();
         StateMachine<Doc, DocStatus, DocTransition> single = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             try {
                                 ctx.cascade(DOCS, unset, PUBLISH);
                             } catch (RuntimeException failure) {
@@ -342,14 +342,14 @@ class PropagationTest {
             List<String> published) {
         return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ctx.cascadeAll(DOCS, List.of(unset, last), PUBLISH, CascadePolicy.COLLECT);
                         return ActionOutcome.ok();
                     })
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action(PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(PUBLISH_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         published.add(ctx.entity().id());
                         return ActionOutcome.ok();
                     })
@@ -364,13 +364,13 @@ class PropagationTest {
         IllegalStateException boom = new IllegalStateException(OTHER_CALL_FAILED);
         StateMachine<Doc, DocStatus, DocTransition> other = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw boom;
                         })));
         Doc elsewhere = OTHER.doc(DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .afterCommit(NOTIFY_HOOK.value(), (Doc doc) -> other.execute(elsewhere, SUBMIT))));
+                        .afterCommit(NOTIFY_HOOK, (Doc doc) -> other.execute(elsewhere, SUBMIT))));
         Doc doc = new Doc("1", DRAFT);
         AfterCommitException error = assertThrows(AfterCommitException.class, () -> machine.execute(doc, SUBMIT));
         assertSame(doc, error.call().entity());
@@ -388,11 +388,11 @@ class PropagationTest {
         AtomicReference<RuntimeException> rethrown = new AtomicReference<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                             ActionOutcome.failed(DECLINED))
                     .onFailure(DISCARD).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED)
-                    .action(DISCARD_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(DISCARD_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         try {
                             ctx.cascade(DOCS, peer, PUBLISH);
                         } catch (RuntimeException failure) {
@@ -402,7 +402,7 @@ class PropagationTest {
                         return ActionOutcome.ok();
                     }).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action(PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(PUBLISH_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         throw new IllegalStateException("could not publish");
                     }).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
@@ -425,14 +425,14 @@ class PropagationTest {
         List<String> ran = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ctx.cascadeAll(DOCS, List.of(first, second), PUBLISH, CascadePolicy.COLLECT);
                         return ActionOutcome.ok();
                     })
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action(PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(PUBLISH_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         if (ctx.entity() == first) {
                             ctx.cascade(DOCS, unset, PUBLISH);
                         }
@@ -460,14 +460,14 @@ class PropagationTest {
         AtomicReference<RuntimeException> caught = new AtomicReference<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ctx.cascade(DOCS, first, PUBLISH);
                         return ActionOutcome.ok();
                     })
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action(PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(PUBLISH_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         try {
                             ctx.cascade(DOCS, second, ARCHIVE);
                         } catch (TransitionAbortedException failure) {
@@ -478,7 +478,7 @@ class PropagationTest {
                     })
                     .endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED)
-                    .action(ARCHIVE_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(ARCHIVE_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         throw new IllegalStateException("could not archive");
                     })
                     .endTransition()
@@ -498,7 +498,7 @@ class PropagationTest {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> machine = new AtomicReference<>();
         GraphDefinition<Doc, DocStatus, DocTransition> dsl = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             machine.get().execute(OTHER.doc(DRAFT), SUBMIT);
                             return ActionOutcome.ok();
                         })

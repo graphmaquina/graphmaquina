@@ -55,11 +55,11 @@ class GraphCascadeTest {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.states()
             .transition(SUBMIT, OPEN, REVIEW).endTransition()
             .transition(APPROVE, REVIEW, DONE)
-                .action(Names.APPROVE.value(), ctx -> ActionOutcome.failed(DECLINED))
+                .action(Names.APPROVE, ctx -> ActionOutcome.failed(DECLINED))
                 .onFailure(FAIL).endTransition()
             .transition(FAIL, REVIEW, DONE)
-                .action(Names.RECOVER.value(), TicketMachineFixture.logging(Names.RECOVER))
-                .afterCommitWith(RECOVERED.value(), (ticket, commit) -> ticket.calls.add(commit.transition().name()))
+                .action(Names.RECOVER, TicketMachineFixture.logging(Names.RECOVER))
+                .afterCommitWith(RECOVERED, (ticket, commit) -> ticket.calls.add(commit.transition().name()))
                 .endTransition().build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Ticket ticket = new Ticket(1, REVIEW);
@@ -76,17 +76,17 @@ class GraphCascadeTest {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.states()
                 .transition(SUBMIT, OPEN, REVIEW).endTransition()
                 .transition(APPROVE, REVIEW, DONE)
-                    .action(Names.APPROVE.value(), ctx -> ActionOutcome.failed(DECLINED))
+                    .action(Names.APPROVE, ctx -> ActionOutcome.failed(DECLINED))
                     .onFailure(FAIL).endTransition()
                 .transition(FAIL, REVIEW, DONE)
-                    .guard(Names.NEVER_ADMITS.value(), ctx -> {
+                    .guard(Names.NEVER_ADMITS, ctx -> {
                         guards.add(Names.NEVER_ADMITS.value());
                         return GuardResult.reject("blocked");
                     })
-                    .action(Names.RECOVER.value(), ctx -> ActionOutcome.failed("cannot recover either"))
+                    .action(Names.RECOVER, ctx -> ActionOutcome.failed("cannot recover either"))
                     .onFailure(AUTO_APPROVE).endTransition()
                 .transition(AUTO_APPROVE, REVIEW, DONE)
-                    .action(Names.AUTO.value(), TicketMachineFixture.logging(Names.AUTO))
+                    .action(Names.AUTO, TicketMachineFixture.logging(Names.AUTO))
                     .endTransition().build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Ticket ticket = new Ticket(1, REVIEW);
@@ -103,7 +103,7 @@ class GraphCascadeTest {
     @Test void twoIdentifiersToTheSameDestinationDoNotMerge() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder()
                 .transition(AUTO_APPROVE, REVIEW, DONE)
-                    .action(Names.AUTO.value(), TicketMachineFixture.logging(Names.AUTO))
+                    .action(Names.AUTO, TicketMachineFixture.logging(Names.AUTO))
                     .endTransition().build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Ticket manual = new Ticket(1, REVIEW);
@@ -121,7 +121,7 @@ class GraphCascadeTest {
     @Test void recursionOnAnEntityInFlightFailsEvenWithTheSameIdentifier() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.states()
                 .transition(SUBMIT, OPEN, REVIEW)
-                    .action(Names.SUBMIT.value(), ctx -> {
+                    .action(Names.SUBMIT, ctx -> {
                         ctx.cascade(KEY, ctx.entity(), SUBMIT);
                         return ActionOutcome.ok();
                     })
@@ -141,13 +141,13 @@ class GraphCascadeTest {
     @Test void recursionDuringRecoveryReportsTheRecoveringIdentity() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.states()
                 .transition(SUBMIT, OPEN, REVIEW).endTransition()
-                .transition(APPROVE, REVIEW, DONE).action(Names.APPROVE.value(), ctx -> ActionOutcome.failed(DECLINED))
+                .transition(APPROVE, REVIEW, DONE).action(Names.APPROVE, ctx -> ActionOutcome.failed(DECLINED))
                     .onFailure(FAIL).endTransition()
-                .transition(FAIL, REVIEW, DONE).action(Names.RECOVER.value(), ctx -> {
+                .transition(FAIL, REVIEW, DONE).action(Names.RECOVER, ctx -> {
                     assertEquals(FAIL, ctx.transition());
                     ctx.cascade(KEY, ctx.entity(), FAIL);
                     return ActionOutcome.ok();
-                }).afterCommit("hook", ticket -> ticket.calls.add("hook")).endTransition().build();
+                }).afterCommit(new HookName("hook"), ticket -> ticket.calls.add("hook")).endTransition().build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Ticket ticket = new Ticket(1, REVIEW);
             CascadeCycleException error = assertThrows(CascadeCycleException.class,
@@ -165,13 +165,13 @@ class GraphCascadeTest {
         List<String> steps = new ArrayList<>();
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.states()
                 .transition(SUBMIT, OPEN, REVIEW)
-                    .action(Names.SUBMIT.value(), ctx -> {
+                    .action(Names.SUBMIT, ctx -> {
                         steps.add("submit@" + ctx.depth());
                         return ActionOutcome.ok();
                     })
                     .endTransition()
                 .transition(APPROVE, REVIEW, DONE)
-                    .action(Names.APPROVE.value(), ctx -> {
+                    .action(Names.APPROVE, ctx -> {
                         if (ctx.depth() == 0) {
                             ctx.cascade(KEY, peer, SUBMIT);
                             ctx.cascade(KEY, peer, APPROVE);
@@ -194,19 +194,20 @@ class GraphCascadeTest {
         List<String> hooks = new ArrayList<>();
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.states()
                 .transition(SUBMIT, OPEN, REVIEW)
-                    .afterCommit("submitted", ticket -> hooks.add("submitted:" + ticket.id)).endTransition()
+                    .afterCommit(new HookName("submitted"), ticket -> hooks.add("submitted:" + ticket.id))
+                    .endTransition()
                 .transition(APPROVE, REVIEW, DONE)
-                    .action(Names.APPROVE.value(), ctx -> {
+                    .action(Names.APPROVE, ctx -> {
                         ctx.cascade(KEY, peer, SUBMIT);
                         return ActionOutcome.failed(DECLINED);
                     })
                     .onFailure(FAIL).endTransition()
                 .transition(FAIL, REVIEW, DONE)
-                    .action(Names.RECOVER.value(), ctx -> {
+                    .action(Names.RECOVER, ctx -> {
                         ctx.entity().calls.add("recover from " + ctx.from());
                         return ActionOutcome.ok();
                     })
-                    .afterCommit(RECOVERED.value(), ticket -> hooks.add("recovered:" + ticket.id)).endTransition()
+                    .afterCommit(RECOVERED, ticket -> hooks.add("recovered:" + ticket.id)).endTransition()
                 .build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Ticket owner = new Ticket(1, REVIEW);
@@ -224,7 +225,7 @@ class GraphCascadeTest {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.states()
                 .transition(SUBMIT, OPEN, REVIEW).endTransition()
                 .transition(APPROVE, REVIEW, DONE)
-                    .action(Names.APPROVE.value(), ctx -> {
+                    .action(Names.APPROVE, ctx -> {
                         ctx.cascade(KEY, peer, APPROVE);
                         return ActionOutcome.ok();
                     })
@@ -243,7 +244,7 @@ class GraphCascadeTest {
     @Test void aFailureWithoutARouteIsUnhandled() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder()
                 .transition(AUTO_APPROVE, REVIEW, DONE)
-                    .action(Names.AUTO.value(), ctx -> ActionOutcome.failed(DECLINED)).endTransition().build();
+                    .action(Names.AUTO, ctx -> ActionOutcome.failed(DECLINED)).endTransition().build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Ticket ticket = new Ticket(1, REVIEW);
             assertThrows(UnhandledFailureException.class, () -> registry.of(KEY).execute(ticket, AUTO_APPROVE));
@@ -261,9 +262,10 @@ class GraphCascadeTest {
         Ticket child = new Ticket(2, REVIEW);
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.states()
                 .transition(SUBMIT, OPEN, REVIEW)
-                    .afterCommit("submitted", ticket -> hooks.add("submitted:" + ticket.id)).endTransition()
+                    .afterCommit(new HookName("submitted"), ticket -> hooks.add("submitted:" + ticket.id))
+                    .endTransition()
                 .transition(APPROVE, REVIEW, DONE)
-                    .action(Names.APPROVE.value(), ctx -> {
+                    .action(Names.APPROVE, ctx -> {
                         if (ctx.depth() == 0) {
                             ctx.cascade(KEY, peer, SUBMIT);
                             ctx.cascade(KEY, child, APPROVE);
@@ -272,16 +274,16 @@ class GraphCascadeTest {
                         ctx.cascade(KEY, peer, AUTO_APPROVE);
                         return ActionOutcome.failed(DECLINED);
                     })
-                    .afterCommit("approved", ticket -> hooks.add("approved:" + ticket.id))
+                    .afterCommit(new HookName("approved"), ticket -> hooks.add("approved:" + ticket.id))
                     .onFailure(FAIL).endTransition()
                 .transition(AUTO_APPROVE, REVIEW, DONE)
-                    .afterCommit("auto", ticket -> hooks.add("auto:" + ticket.id)).endTransition()
+                    .afterCommit(new HookName("auto"), ticket -> hooks.add("auto:" + ticket.id)).endTransition()
                 .transition(FAIL, REVIEW, DONE)
-                    .action(Names.RECOVER.value(), ctx -> {
+                    .action(Names.RECOVER, ctx -> {
                         seen.add(ctx.peer(KEY).stateOf(peer));
                         return ActionOutcome.ok();
                     })
-                    .afterCommit(RECOVERED.value(), ticket -> hooks.add("recovered:" + ticket.id)).endTransition()
+                    .afterCommit(RECOVERED, ticket -> hooks.add("recovered:" + ticket.id)).endTransition()
                 .build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Ticket owner = new Ticket(1, REVIEW);

@@ -49,7 +49,7 @@ class TypedCardinalityTest {
         Compilation.Result one = Compilation.compileTyped(TypedFixtures.graph(HEADER,
                 publish(FacadeTexts.NOTIFIED_HOOK)));
         assertTrue(one.success(), one.describe());
-        assertTrue(one.generated(FxTypes.DOCS_RUNTIME).contains(".afterCommit(\"notified\""),
+        assertTrue(one.generated(FxTypes.DOCS_RUNTIME).contains(".afterCommit(new HookName(\"notified\")"),
                 one.generated(FxTypes.DOCS_RUNTIME));
 
         Compilation.Result many = Compilation.compileTyped(TypedFixtures.graph(HEADER,
@@ -88,7 +88,8 @@ class TypedCardinalityTest {
                 HEADER.replace("to = DRAFT)", "to = DRAFT, action = DocActionsRefs.Publish.class)"), publish("")));
         assertTrue(one.success(), one.describe());
         assertTrue(one.generated(FxTypes.DOCS_RUNTIME).contains(
-                ".transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT).action(\"publish\""),
+                ".transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT)"
+                        + ".action(new ActionName(\"publish\")"),
                 one.generated(FxTypes.DOCS_RUNTIME));
 
         Compilation.Result many = Compilation.compileTyped(TypedFixtures.graph(

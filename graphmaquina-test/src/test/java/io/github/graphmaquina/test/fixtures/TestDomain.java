@@ -67,11 +67,11 @@ public final class TestDomain {
                 .statePolicy(State.READY, Policy.FINISH_ONLY.text())
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
-                .transition(Id.PREPARE, State.NEW, State.READY).asyncAction(PREPARE_ACTION.value(), action)
-                    .guard(FIRST_GUARD.value(), ctx -> GuardResult.pass())
-                    .guard(SECOND_GUARD.value(), ctx -> GuardResult.pass())
+                .transition(Id.PREPARE, State.NEW, State.READY).asyncAction(PREPARE_ACTION, action)
+                    .guard(FIRST_GUARD, ctx -> GuardResult.pass())
+                    .guard(SECOND_GUARD, ctx -> GuardResult.pass())
                     .timeout(timeout).onFailure(Id.RECOVER).failsOn(IOException.class)
-                    .afterCommit(AUDIT_HOOK.value(), entity -> { })
+                    .afterCommit(AUDIT_HOOK, entity -> { })
                     .endTransition()
                 .build();
     }

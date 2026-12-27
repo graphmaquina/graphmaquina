@@ -28,6 +28,7 @@ import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.ActionName;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.time.DayOfWeek;
@@ -69,7 +70,7 @@ class TransactionClassifyTest {
     private static GraphDefinition<Doc, DocStatus, DocTransition> graph() {
         return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                .action("refuse", (TransitionContext<Doc, DocStatus, DocTransition> context) ->
+                .action(new ActionName("refuse"), (TransitionContext<Doc, DocStatus, DocTransition> context) ->
                         ActionOutcome.failed(REFUSAL))
                 .onFailure(ARCHIVE).endTransition()
                 .transition(ARCHIVE, DRAFT, ARCHIVED).endTransition()

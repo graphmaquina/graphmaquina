@@ -534,7 +534,7 @@ public final class MachineGenerator {
      * {@code Duration}, {@code Optional}, {@code WatchCondition}, {@code List}, {@code ChoiceEligibility} and
      * {@code AutomaticChain} where an edge, a watch, a recovery rule that lists two throwable types or more, a guard
      * that declares the types it propagates, an automatic order, a choice or a chain that runs only on advance needs
-     * them,
+     * them, then the type of the name of each kind of callback the graph declares,
      * then the model's other types, then, where a lambda catches what a call throws, {@code Throwable} and the types
      * the lambdas catch.
      */
@@ -558,6 +558,7 @@ public final class MachineGenerator {
             Names.claim(types, ElementNames.companionOf(child.facade()));
         }
         claimWhereNeeded(types, model);
+        claimCallbackNames(types, model);
         claimMachineTypes(types, model.types());
         for (TypeElement dependency : model.instanceDependencies()) {
             Names.claim(types, dependency);
@@ -618,6 +619,27 @@ public final class MachineGenerator {
         }
         if (GraphStatements.declaresChain(model)) {
             Names.claim(types, SharedTypeNames.AUTOMATIC_CHAIN);
+        }
+    }
+
+    /**
+     * Claims in {@code types}, in this order, {@code ActionName}, {@code GuardName}, {@code HookName} and
+     * {@code ConditionName}, each when the graph of {@code model} declares a callback of its kind.
+     */
+    private static void claimCallbackNames(Map<TypeName, PackageName> types, MachineModel model) {
+        List<TransitionModel> transitions = model.allTransitions();
+        if (transitions.stream().anyMatch((TransitionModel transition) -> transition.name().isPresent())) {
+            Names.claim(types, CompanionTypes.ACTION_NAME);
+        }
+        if (transitions.stream().anyMatch((TransitionModel transition) -> !transition.guards().isEmpty())) {
+            Names.claim(types, CompanionTypes.GUARD_NAME);
+        }
+        if (transitions.stream().anyMatch((TransitionModel transition) -> transition.afterCommit().isPresent())) {
+            Names.claim(types, CompanionTypes.HOOK_NAME);
+        }
+        if (model.watches().stream().flatMap((WatchModel watch) -> watch.rules().stream())
+                .anyMatch((RuleModel rule) -> rule.kind() == RuleKind.CONDITION)) {
+            Names.claim(types, CompanionTypes.CONDITION_NAME);
         }
     }
 

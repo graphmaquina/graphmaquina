@@ -56,6 +56,7 @@ import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GatewayException;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -120,13 +121,13 @@ class SingleMachineTest {
             .statePolicy(DRAFT, "a draft can only be sent to review or discarded")
             .statePolicy(REVIEW, "in review it can only be published or sent back")
             .statePolicy(PUBLISHED, "published can only be archived")
-            .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION.value(), submit)
-                .guard(G1.value(), g1).guard(G2.value(), g2)
+            .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION, submit)
+                .guard(G1, g1).guard(G2, g2)
                 .onFailure(DISCARD).failsOn(GatewayException.class).endTransition()
             .transition(DISCARD, DRAFT, ARCHIVED)
-                .action(DISCARD_ACTION.value(), discard).guard(ARCHIVE_GUARD.value(), archiveGuard)
+                .action(DISCARD_ACTION, discard).guard(ARCHIVE_GUARD, archiveGuard)
                 .endTransition()
-            .transition(PUBLISH, REVIEW, PUBLISHED).action(PUBLISH_ACTION.value(), publish).endTransition()
+            .transition(PUBLISH, REVIEW, PUBLISHED).action(PUBLISH_ACTION, publish).endTransition()
             .transition(SEND_BACK, REVIEW, DRAFT).endTransition()
             .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
             .build();
@@ -480,16 +481,16 @@ class SingleMachineTest {
         AtomicReference<TransitionContext<Doc, DocStatus, DocTransition>> recovery = new AtomicReference<>();
         GraphDefinition<Doc, DocStatus, DocTransition> keeping = DocGraphs.docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> toReview) -> toReview
-                        .guard("Keep", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(new GuardName("Keep"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             guard.set(ctx);
                             return GuardResult.pass();
                         })
-                        .action("Keep", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(new ActionName("Keep"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             action.set(ctx);
                             return ActionOutcome.failed(NO_REVIEWER);
                         }).onFailure(DISCARD),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> toArchive) -> toArchive
-                        .action("Recover", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(new ActionName("Recover"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             recovery.set(ctx);
                             return ActionOutcome.ok();
                         }));
@@ -595,7 +596,7 @@ class SingleMachineTest {
         Probe retouch = new Probe();
         GraphDefinition<Doc, DocStatus, DocTransition> looping = docStates().allowsCycle(REVIEW)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
-                .transition(RETOUCH, REVIEW, REVIEW).action("Retouch", retouch).endTransition()
+                .transition(RETOUCH, REVIEW, REVIEW).action(new ActionName("Retouch"), retouch).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();

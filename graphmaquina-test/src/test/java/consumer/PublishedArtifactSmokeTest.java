@@ -70,6 +70,7 @@ class PublishedArtifactSmokeTest {
             import io.github.graphmaquina.error.AfterCommitException;
             import io.github.graphmaquina.error.CallFailedException;
             import io.github.graphmaquina.name.ActionName;
+            import io.github.graphmaquina.name.GuardName;
             import io.github.graphmaquina.name.HookName;
             import io.github.graphmaquina.runtime.MachineRegistry;
             import io.github.graphmaquina.runtime.StateMachines;
@@ -97,7 +98,7 @@ class PublishedArtifactSmokeTest {
                 private static final MachineKey<Entity, State, Id> KEY =
                         MachineKey.of(Entity.class, State.class, Id.class);
 
-                private static GraphDefinition<Entity, State, Id> graph(String action) {
+                private static GraphDefinition<Entity, State, Id> graph(ActionName action) {
                     return StateGraph.define(KEY).initial(State.NEW).terminal(State.DONE)
                             .statePolicy(State.NEW, "finish first")
                             .transition(Id.FINISH, State.NEW, State.DONE)
@@ -106,7 +107,7 @@ class PublishedArtifactSmokeTest {
                 }
 
                 public static void main(String[] args) throws Exception {
-                    GraphDefinition<Entity, State, Id> definition = graph("finish");
+                    GraphDefinition<Entity, State, Id> definition = graph(new ActionName("finish"));
                     assertThat(definition).hasInitial(State.NEW).hasTerminalsExactly(State.DONE)
                             .hasTransitionsExactly(State.NEW, Id.FINISH)
                             .hasNoTransition(State.NEW, Id.ABANDON)
@@ -119,7 +120,8 @@ class PublishedArtifactSmokeTest {
                         throw new AssertionError(
                                 "the published snapshot must start with the graphmaquina-snapshot-v1 line");
                     }
-                    GraphDiff diff = GraphDiff.compare(snapshot, GraphSnapshot.capture(graph("complete")));
+                    GraphDiff diff = GraphDiff.compare(snapshot,
+                            GraphSnapshot.capture(graph(new ActionName("complete"))));
                     if (!List.of(new GraphDiff.Change(
                             new SnapshotPath("/transitions/NEW/FINISH/action/name"),
                             Optional.of("finish"), Optional.of("complete"))).equals(diff.changes())) {
@@ -164,14 +166,16 @@ class PublishedArtifactSmokeTest {
                     }
                     CallTrace trace = CallTrace.create();
                     GuardProbe<Entity, State, Id> guard =
-                            GuardProbe.<Entity, State, Id>create("gate", trace).thenReturn(GuardResult.pass());
+                            GuardProbe.<Entity, State, Id>create(new GuardName("gate"), trace)
+                                    .thenReturn(GuardResult.pass());
                     ActionProbe<Entity, State, Id> action =
-                            ActionProbe.<Entity, State, Id>create("finish", trace).thenReturn(ActionOutcome.ok());
+                            ActionProbe.<Entity, State, Id>create(new ActionName("finish"), trace)
+                                    .thenReturn(ActionOutcome.ok());
                     GraphDefinition<Entity, State, Id> inputGraph = StateGraph.define(KEY)
                             .initial(State.NEW).terminal(State.DONE)
                             .statePolicy(State.NEW, "finish first")
                             .transition(Id.FINISH, State.NEW, State.DONE)
-                            .action("finish", action).guard("gate", guard)
+                            .action(new ActionName("finish"), action).guard(new GuardName("gate"), guard)
                             .endTransition().build();
                     StateMachine<Entity, State, Id> inputMachine = StateMachines.from(inputGraph)
                             .state(value -> value.state, (value, state) -> value.state = state)
@@ -231,7 +235,7 @@ class PublishedArtifactSmokeTest {
                             .terminal(State.DONE)
                             .statePolicy(State.NEW, "finish first")
                             .transition(Id.FINISH, State.NEW, State.DONE)
-                            .afterCommit("audit", (Entity value) -> {
+                            .afterCommit(new HookName("audit"), (Entity value) -> {
                                 throw new IllegalStateException("audit down");
                             })
                             .endTransition().build();
@@ -425,7 +429,7 @@ class PublishedArtifactSmokeTest {
                     ProviderRejectedException rejected = new ProviderRejectedException("content rejected");
                     InvalidResponseException invalid = new InvalidResponseException("unreadable response");
                     ActionProbe<Ticket, TicketState, TicketChange> probe =
-                            ActionProbe.<Ticket, TicketState, TicketChange>create("publish", trace)
+                            ActionProbe.<Ticket, TicketState, TicketChange>create(new ActionName("publish"), trace)
                                     .thenReturn(ActionOutcome.failed(PublicationFailures.Unavailable.class,
                                             "provider down"))
                                     .thenThrow(rejected)
@@ -433,7 +437,7 @@ class PublishedArtifactSmokeTest {
                                     .thenThrow(invalid);
                     GraphDefinition<Ticket, TicketState, TicketChange> definition =
                             graph((TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                                    publish.action("publish", probe));
+                                    publish.action(new ActionName("publish"), probe));
 
                     // The declared rules, read back from the definition in declaration order.
                     List<Class<? extends Throwable>> unavailableTypes = List.of(ServiceUnavailableException.class);
@@ -558,7 +562,7 @@ class PublishedArtifactSmokeTest {
                             ControlledAsyncAction.create()) {
                         StateMachine<Ticket, TicketState, TicketChange> asyncMachine =
                                 machine(graph((TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                                        publish.asyncAction("publish", controlled)));
+                                        publish.asyncAction(new ActionName("publish"), controlled)));
                         CompletableFuture<Outcome<Ticket, TicketState, TicketChange>> completion = null;
                         CompletableFuture<Outcome<Ticket, TicketState, TicketChange>> failing = null;
                         PendingInvocation<ActionCall<Ticket, TicketState, TicketChange>, ActionOutcome> pending = null;
@@ -618,6 +622,7 @@ class PublishedArtifactSmokeTest {
             import io.github.graphmaquina.api.GraphDefinition;
             import io.github.graphmaquina.api.MachineKey;
             import io.github.graphmaquina.dsl.StateGraph;
+            import io.github.graphmaquina.name.HookName;
             import io.github.graphmaquina.runtime.MachineRegistry;
             import io.github.graphmaquina.runtime.StateMachines;
             import io.github.graphmaquina.test.StartsAssert;
@@ -680,7 +685,7 @@ class PublishedArtifactSmokeTest {
                             .statePolicy(TicketState.OPEN, "submit the ticket first")
                             .statePolicy(TicketState.REVIEW, "the check decides")
                             .transition(TicketChange.SUBMIT, TicketState.OPEN, TicketState.REVIEW)
-                            .afterCommit("audit", (Ticket ticket) -> audit.run()).endTransition()
+                            .afterCommit(new HookName("audit"), (Ticket ticket) -> audit.run()).endTransition()
                             .transition(TicketChange.ACCEPT, TicketState.REVIEW, TicketState.DONE).endTransition()
                             .transition(TicketChange.REJECT, TicketState.REVIEW, TicketState.DROPPED).endTransition()
                             .transition(TicketChange.DROP, TicketState.REVIEW, TicketState.DROPPED).endTransition()

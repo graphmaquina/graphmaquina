@@ -98,7 +98,7 @@ class EntityRefTextTest {
         });
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ctx.cascade(DOCS, first, PUBLISH);
                         ctx.cascade(DOCS, second, PUBLISH);
                         return ActionOutcome.ok();

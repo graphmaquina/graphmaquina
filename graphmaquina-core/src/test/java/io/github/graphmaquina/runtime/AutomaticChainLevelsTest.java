@@ -24,6 +24,9 @@ import io.github.graphmaquina.fixtures.AccountStatus;
 import io.github.graphmaquina.fixtures.AccountTransition;
 import io.github.graphmaquina.fixtures.StepTexts;
 import io.github.graphmaquina.fixtures.TickingClock;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.ConditionName;
+import io.github.graphmaquina.name.HookName;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -112,13 +115,13 @@ class AutomaticChainLevelsTest {
             Bounce push = Bounce.push(step);
             graph = graph.statePolicy(from, "a ball goes up")
                     .transition(Bounce.up(step), from, to).automatic()
-                        .action("up", (TransitionContext<Ball, Height, Bounce> ctx) -> {
+                        .action(new ActionName("up"), (TransitionContext<Ball, Height, Bounce> ctx) -> {
                             for (Ball partner : ctx.entity().partners()) {
                                 ctx.cascade(BALLS, partner, push);
                             }
                             return ActionOutcome.ok();
                         })
-                        .afterCommit("up", (Ball ball) -> onUp.accept(ball)).endTransition()
+                        .afterCommit(new HookName("up"), (Ball ball) -> onUp.accept(ball)).endTransition()
                     .transition(push, from, to).endTransition();
         }
         return MachineRegistry.builder().maxAutomaticChain(maxAutomaticChain)
@@ -142,7 +145,7 @@ class AutomaticChainLevelsTest {
                     .transition(Hop.bounce(round), answered, Level.values()[2 * round + 2]).automatic()
                         .endTransition()
                     .watch(waiting, RELAYS, (Relay owner) -> owner.partner().stream().toList(), Relay::partner)
-                        .when("partnerBounced", (Relay owner, Collection<? extends Relay> peers,
+                        .when(new ConditionName("partnerBounced"), (Relay owner, Collection<? extends Relay> peers,
                                 PeerView<Relay, Level, Hop> view) -> peers.stream()
                                 .allMatch((Relay peer) -> peer.level().ordinal() % 2 == 0))
                         .execute(answer)

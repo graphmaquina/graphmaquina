@@ -56,14 +56,14 @@ class RejectedClockFailureTest {
     private static GraphDefinition<Doc, DocStatus, DocTransition> guarded() {
         return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .guard(READY_GUARD.value(),
+                    .guard(READY_GUARD,
                             (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(NOT_READY))
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc owner) -> List.of(owner), (Doc moved) -> Optional.of(moved))
-                    .when(ALWAYS.value(), (Doc owner, Collection<? extends Doc> peers,
+                    .when(ALWAYS, (Doc owner, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(SUBMIT)
                     .endWatch()
                 .build();

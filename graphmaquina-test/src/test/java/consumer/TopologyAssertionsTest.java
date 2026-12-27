@@ -9,6 +9,7 @@ import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.test.GraphAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.TopologyAssert;
@@ -335,7 +336,7 @@ class TopologyAssertionsTest {
                 .initial(Loop.A).allowsCycle(Loop.A)
                 .statePolicy(Loop.A, "go forward").statePolicy(Loop.B, "keep going")
                 .statePolicy(Loop.C, "go back")
-                .transition(Turn.RETRY, Loop.A, Loop.A).action("retry", ctx -> ActionOutcome.ok())
+                .transition(Turn.RETRY, Loop.A, Loop.A).action(new ActionName("retry"), ctx -> ActionOutcome.ok())
                     .endTransition()
                 .transition(Turn.FORWARD, Loop.A, Loop.B).endTransition()
                 .transition(Turn.ONWARD, Loop.B, Loop.C).endTransition()

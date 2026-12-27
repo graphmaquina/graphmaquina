@@ -42,6 +42,9 @@ import io.github.graphmaquina.error.UninitializedStateException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.ConditionName;
+import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -78,7 +81,7 @@ class ResolveFailureTest {
                     }
                     return List.of(doc);
                 }, (Doc moved) -> Optional.<Doc>empty())
-                    .when(RULE.value(), (Doc doc, Collection<? extends Doc> peers,
+                    .when(RULE, (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> {
                         if (failing == Lookup.CONDITION) {
                             throw boom;
@@ -173,7 +176,7 @@ class ResolveFailureTest {
         IllegalStateException boom = new IllegalStateException(OTHER_CALL_FAILED);
         GraphDefinition<Doc, DocStatus, DocTransition> failingSubmit = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         throw boom;
                     })
                     .endTransition()
@@ -189,7 +192,7 @@ class ResolveFailureTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(PUBLISHED, DOCS, (Doc doc) -> List.of(doc), (Doc moved) -> Optional.<Doc>empty())
-                    .when("joins", (Doc doc, Collection<? extends Doc> peers,
+                    .when(new ConditionName("joins"), (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> {
                         other.async().execute(elsewhere, SUBMIT).join();
                         return true;
@@ -259,7 +262,7 @@ class ResolveFailureTest {
     private static GraphDefinition<Doc, DocStatus, DocTransition> threeEntities(Doc a, Doc b, AtomicBoolean armed) {
         return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ctx.cascade(DOCS, a, PUBLISH);
                         ctx.cascade(DOCS, a, ARCHIVE);
                         ctx.cascade(DOCS, b, PUBLISH);
@@ -421,7 +424,7 @@ class ResolveFailureTest {
         return StateGraph.define(stages).initial(Stage.OPEN)
                 .terminal(Stage.CLOSED).statePolicy(Stage.OPEN, "x").statePolicy(Stage.WORKING, "x")
                 .transition(StageStep.START, Stage.OPEN, Stage.WORKING)
-                    .action("Start", (TransitionContext<Ticket, Stage, StageStep> ctx) -> {
+                    .action(new ActionName("Start"), (TransitionContext<Ticket, Stage, StageStep> ctx) -> {
                         if (ctx.entity() == root) {
                             ctx.cascade(stages, peer, StageStep.START);
                             ctx.cascade(reviews, root, ReviewStep.APPROVE);
@@ -440,11 +443,11 @@ class ResolveFailureTest {
     private static GraphDefinition<Doc, DocStatus, DocTransition> guardArmed(Runnable arm, AtomicInteger hooks) {
         return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .guard("Arm", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .guard(new GuardName("Arm"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                         arm.run();
                         return GuardResult.pass();
                     })
-                    .afterCommit(AUDIT_HOOK.value(), (Doc doc) -> hooks.incrementAndGet())
+                    .afterCommit(AUDIT_HOOK, (Doc doc) -> hooks.incrementAndGet())
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -562,15 +565,15 @@ class ResolveFailureTest {
         Doc peer = PEER.doc(REVIEW);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         identity.onHash = () -> ctx.cascade(DOCS, peer, PUBLISH);
                         return ActionOutcome.ok();
                     })
-                    .afterCommit(AUDIT_HOOK.value(), (Doc doc) -> hooks.incrementAndGet())
+                    .afterCommit(AUDIT_HOOK, (Doc doc) -> hooks.incrementAndGet())
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .afterCommit(AUDIT_HOOK.value(), (Doc doc) -> hooks.incrementAndGet()).endTransition()
+                    .afterCommit(AUDIT_HOOK, (Doc doc) -> hooks.incrementAndGet()).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
         try (MachineRegistry registry = MachineRegistry.builder()

@@ -4,8 +4,14 @@ import static io.github.graphmaquina.fixtures.AsyncDeadlines.GENEROUS;
 import static io.github.graphmaquina.fixtures.AsyncDeadlines.HOUR;
 import static io.github.graphmaquina.fixtures.AsyncDeadlines.SHORT;
 import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
+import static io.github.graphmaquina.fixtures.Billing.CANCEL_ACTION;
+import static io.github.graphmaquina.fixtures.Billing.CAPTURE_ACTION;
+import static io.github.graphmaquina.fixtures.Billing.CONFIRM_ACTION;
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
 import static io.github.graphmaquina.fixtures.Billing.RISKS;
+import static io.github.graphmaquina.fixtures.Billing.SETTLED_GUARD;
+import static io.github.graphmaquina.fixtures.Billing.SETTLE_ACTION;
+import static io.github.graphmaquina.fixtures.Billing.TAKE_DEPOSIT_ACTION;
 import static io.github.graphmaquina.fixtures.RecordTexts.described;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -39,6 +45,7 @@ import io.github.graphmaquina.fixtures.Billing.PaymentTransition;
 import io.github.graphmaquina.fixtures.Billing.RiskStatus;
 import io.github.graphmaquina.fixtures.Billing.RiskTransition;
 import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -98,9 +105,6 @@ class SubmachineAsyncTest {
         }
     }
 
-    private static final ActionName TAKE_DEPOSIT_ACTION = new ActionName("TakeDeposit");
-    private static final ActionName SETTLE_ACTION = new ActionName("Settle");
-
     /** A synchronous booking action that succeeds. */
     private static final TransitionAction<Booking, BookingStatus, BookingTransition> SUCCEEDS =
             (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> ActionOutcome.ok();
@@ -126,10 +130,10 @@ class SubmachineAsyncTest {
             payments(Optional.empty(), true);
     private final GraphDefinition<Booking, BookingStatus, BookingTransition> bookings = bookings(payments,
             (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge) -> edge.action(
-                    TAKE_DEPOSIT_ACTION.value(),
+                    TAKE_DEPOSIT_ACTION,
                     (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> book.apply(ctx)),
             (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge) -> edge.asyncAction(
-                    SETTLE_ACTION.value(), settle));
+                    SETTLE_ACTION, settle));
 
     private static String thread() {
         return Thread.currentThread().getName();
@@ -153,11 +157,11 @@ class SubmachineAsyncTest {
         TransitionBuilder<Payment, PaymentStatus, PaymentTransition> capturing =
                 graph.transition(PaymentTransition.CAPTURE, PaymentStatus.AUTHORIZING, PaymentStatus.CAPTURED);
         if (asynchronous) {
-            holding.asyncAction("Hold", hold);
-            capturing.asyncAction("Capture", capture);
+            holding.asyncAction(new ActionName("Hold"), hold);
+            capturing.asyncAction(CAPTURE_ACTION, capture);
         }
         holding.endTransition();
-        capturing.afterCommit("Trace", (Payment payment) -> trace.add("hook " + payment + "@" + thread()))
+        capturing.afterCommit(new HookName("Trace"), (Payment payment) -> trace.add("hook " + payment + "@" + thread()))
                 .endTransition()
                 .transition(PaymentTransition.DECLINE, PaymentStatus.AUTHORIZING, PaymentStatus.DECLINED)
                     .endTransition()
@@ -197,7 +201,7 @@ class SubmachineAsyncTest {
                 .endTransition();
         depositPaid.apply(graph.transition(BookingTransition.DEPOSIT_PAID, BookingStatus.DEPOSIT,
                         BookingStatus.BALANCE))
-                .afterCommit("Trace", (Booking booking) -> trace.add("hook " + booking + "@" + thread()))
+                .afterCommit(new HookName("Trace"), (Booking booking) -> trace.add("hook " + booking + "@" + thread()))
                 .endTransition();
         cancel.apply(graph.transition(BookingTransition.CANCEL, BookingStatus.DEPOSIT, BookingStatus.CANCELLED))
                 .endTransition();
@@ -495,7 +499,8 @@ class SubmachineAsyncTest {
         Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
         GraphDefinition<Booking, BookingStatus, BookingTransition> reassigning = bookings(payments,
                 UnaryOperator.identity(), UnaryOperator.identity(),
-                (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge) -> edge.action("Reassign",
+                (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge) ->
+                        edge.action(new ActionName("Reassign"),
                         (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) -> {
                             ctx.entity().attachDeposit(replacement);
                             return ActionOutcome.ok();
@@ -554,7 +559,7 @@ class SubmachineAsyncTest {
         StateMachines.Builder<Payment, PaymentStatus, PaymentTransition> payment = paymentMachine(plain);
         MachineRegistry.Builder builder = MachineRegistry.builder()
                 .add(bookingMachine(bookings(plain, (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge)
-                        -> edge.asyncAction(SETTLE_ACTION.value(), settle))).asyncTimeout(HOUR))
+                        -> edge.asyncAction(SETTLE_ACTION, settle))).asyncTimeout(HOUR))
                 .add(payment);
         IllegalStateException error = assertThrows(IllegalStateException.class, builder::build);
         assertEquals("the machine Payment/PaymentStatus can run the asynchronous edge Booking/BookingStatus.DEPOSIT"
@@ -571,7 +576,8 @@ class SubmachineAsyncTest {
         GraphDefinition<Payment, PaymentStatus, PaymentTransition> plain = payments(Optional.empty(), false);
         MachineRegistry.Builder builder = MachineRegistry.builder()
                 .add(bookingMachine(bookings(plain, (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge)
-                        -> edge.asyncGuard("Settled", (GuardContext<Booking, BookingStatus, BookingTransition> ctx)
+                        -> edge.asyncGuard(SETTLED_GUARD,
+                                (GuardContext<Booking, BookingStatus, BookingTransition> ctx)
                                 -> CompletableFuture.completedFuture(GuardResult.pass())))).asyncTimeout(HOUR))
                 .add(paymentMachine(plain));
         IllegalStateException error = assertThrows(IllegalStateException.class, builder::build);
@@ -590,7 +596,7 @@ class SubmachineAsyncTest {
         GraphDefinition<Payment, PaymentStatus, PaymentTransition> checked = payments(Optional.of(risks), false);
         MachineRegistry.Builder builder = MachineRegistry.builder()
                 .add(bookingMachine(bookings(checked, (TransitionBuilder<Booking, BookingStatus, BookingTransition>
-                        edge) -> edge.asyncAction(SETTLE_ACTION.value(), settle))).asyncTimeout(HOUR))
+                        edge) -> edge.asyncAction(SETTLE_ACTION, settle))).asyncTimeout(HOUR))
                 .add(paymentMachine(checked).asyncTimeout(HOUR))
                 .add(StateMachines.from(risks).state(Payment::risk, Payment::setRisk).identity(Payment::id));
         IllegalStateException error = assertThrows(IllegalStateException.class, builder::build);
@@ -609,9 +615,9 @@ class SubmachineAsyncTest {
         MachineRegistry.Builder builder = MachineRegistry.builder()
                 .add(bookingMachine(bookings(plain, UnaryOperator.identity(),
                         (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge) ->
-                                edge.action(SETTLE_ACTION.value(), SUCCEEDS).onFailure(BookingTransition.CANCEL),
+                                edge.action(SETTLE_ACTION, SUCCEEDS).onFailure(BookingTransition.CANCEL),
                         (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge) ->
-                                edge.asyncAction("CancelBooking", SUCCEEDS_LATER),
+                                edge.asyncAction(CANCEL_ACTION, SUCCEEDS_LATER),
                         UnaryOperator.identity(), Optional.empty())).asyncTimeout(HOUR))
                 .add(paymentMachine(plain));
         IllegalStateException error = assertThrows(IllegalStateException.class, builder::build);
@@ -632,7 +638,7 @@ class SubmachineAsyncTest {
                 .add(bookingMachine(bookings(plain, UnaryOperator.identity(), UnaryOperator.identity(),
                         UnaryOperator.identity(),
                         (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge) ->
-                                edge.asyncAction("Confirm", SUCCEEDS_LATER),
+                                edge.asyncAction(CONFIRM_ACTION, SUCCEEDS_LATER),
                         Optional.of(risks))).asyncTimeout(HOUR))
                 .add(paymentMachine(plain))
                 .add(StateMachines.from(risks).state(Payment::risk, Payment::setRisk).identity(Payment::id)
@@ -654,9 +660,9 @@ class SubmachineAsyncTest {
         GraphDefinition<Payment, PaymentStatus, PaymentTransition> checked = payments(Optional.of(risks), false);
         GraphDefinition<Booking, BookingStatus, BookingTransition> asyncBooking = bookings(checked,
                 (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge) ->
-                        edge.asyncAction(TAKE_DEPOSIT_ACTION.value(), SUCCEEDS_LATER),
+                        edge.asyncAction(TAKE_DEPOSIT_ACTION, SUCCEEDS_LATER),
                 (TransitionBuilder<Booking, BookingStatus, BookingTransition> edge) ->
-                        edge.action(SETTLE_ACTION.value(), SUCCEEDS).onFailure(BookingTransition.CANCEL),
+                        edge.action(SETTLE_ACTION, SUCCEEDS).onFailure(BookingTransition.CANCEL),
                 UnaryOperator.identity(), UnaryOperator.identity(), Optional.of(risks));
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(bookingMachine(asyncBooking).asyncTimeout(HOUR))

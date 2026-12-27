@@ -61,6 +61,8 @@ import io.github.graphmaquina.fixtures.Facades;
 import io.github.graphmaquina.fixtures.Item;
 import io.github.graphmaquina.fixtures.ItemStatus;
 import io.github.graphmaquina.fixtures.ItemTransition;
+import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -157,7 +159,7 @@ class CallInvariantTest {
             TransitionAction<Doc, DocStatus, DocTransition> submit,
             UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> publish) {
         return publish.apply(docStates()
-                        .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION.value(), submit).endTransition()
+                        .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION, submit).endTransition()
                         .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                         .transition(PUBLISH, REVIEW, PUBLISHED))
                 .endTransition()
@@ -180,7 +182,7 @@ class CallInvariantTest {
     /** Another machine whose SUBMIT action throws, which a call can join. */
     private static StateMachine<Doc, DocStatus, DocTransition> failingElsewhere(RuntimeException boom) {
         return StateMachines.from(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw boom;
                         })))
                 .state(Doc::status, Doc::setStatus).build();
@@ -196,7 +198,7 @@ class CallInvariantTest {
     /** Another machine whose SUBMIT hook throws, after its states were written. */
     private static StateMachine<Doc, DocStatus, DocTransition> failingHookElsewhere(RuntimeException boom) {
         return StateMachines.from(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .afterCommit(NOTIFY_HOOK.value(), (Doc doc) -> {
+                .afterCommit(NOTIFY_HOOK, (Doc doc) -> {
                     throw boom;
                 }))).state(Doc::status, Doc::setStatus).build();
     }
@@ -204,7 +206,7 @@ class CallInvariantTest {
     /** A sync action of this call that joins a call of {@code other}, whose failure the join throws. */
     private static GraphDefinition<Doc, DocStatus, DocTransition> joiningAction(
             StateMachine<Doc, DocStatus, DocTransition> other) {
-        return docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+        return docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     other.async().execute(OTHER.doc(DRAFT), SUBMIT).join();
                     return ActionOutcome.ok();
@@ -311,13 +313,13 @@ class CallInvariantTest {
                 Doc::setStatus, Doc::id));
         scenarios.put("condition throws", (Recorder recorder) -> conditionThrows(recorder, boom));
         scenarios.put("guard throws a library exception", (Recorder recorder) -> execute(recorder, docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new StateMachineException("not mine");
                         })), Doc::status, Doc::setStatus, Doc::id));
         scenarios.put("action starts a call", (Recorder recorder) -> actionStartsACall(recorder));
         scenarios.put("cascade to an unknown machine", (Recorder recorder) -> execute(recorder, docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(ITEMS, new Item("i1", ItemStatus.PACKING, Optional.empty()),
                                     ItemTransition.PACK);
@@ -334,7 +336,7 @@ class CallInvariantTest {
                     throw boom;
                 }, Doc::id));
         scenarios.put("hook throws", (Recorder recorder) -> execute(recorder, docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommit(NOTIFY_HOOK.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommit(NOTIFY_HOOK,
                         (Doc doc) -> {
                             throw boom;
                         })), Doc::status, Doc::setStatus, Doc::id));
@@ -345,45 +347,46 @@ class CallInvariantTest {
     /** Failures of guards and actions of the root call and of the peers it cascades to. */
     private static void addGuardAndActionFailures(Map<String, Scenario> scenarios, RuntimeException boom) {
         scenarios.put("sync guard throws", (Recorder recorder) -> run(recorder, docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw boom;
                         }))));
         scenarios.put("async guard throws", (Recorder recorder) -> run(recorder, docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(CAN_SUBMIT_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.<GuardResult>failedFuture(boom)))));
         scenarios.put("guard returns null", (Recorder recorder) -> run(recorder, docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> null))));
         scenarios.put("guard times out", (Recorder recorder) -> run(recorder, docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(CAN_SUBMIT_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> new CompletableFuture<GuardResult>()))));
         scenarios.put("action throws", (Recorder recorder) -> run(recorder, docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw boom;
                         }))));
         scenarios.put("action returns null", (Recorder recorder) -> run(recorder, docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> null))));
         scenarios.put("action times out", (Recorder recorder) -> run(recorder, docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 new CompletableFuture<ActionOutcome>()).timeout(Duration.ofMillis(100)))));
         scenarios.put("action fails with no route", (Recorder recorder) -> run(recorder, docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.failed("no")))));
         scenarios.put("cascaded peer's guard throws", (Recorder recorder) -> run(recorder,
                 cascading(cascadeTo(PEER.doc(REVIEW)),
-                        (TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.guard("CanPublish",
+                        (TransitionBuilder<Doc, DocStatus, DocTransition> publish) ->
+                                publish.guard(new GuardName("CanPublish"),
                                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                                     throw boom;
                                 }))));
         scenarios.put("cascaded peer's action throws", (Recorder recorder) -> run(recorder,
                 cascading(cascadeTo(PEER.doc(REVIEW)),
                         (TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.action(
-                                PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                                PUBLISH_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                                     throw boom;
                                 }))));
     }
@@ -418,7 +421,7 @@ class CallInvariantTest {
         scenarios.put("hook throws in a multi-hop cascade", (Recorder recorder) -> run(recorder,
                 cascading(cascadeTo(PEER.doc(REVIEW)),
                         (TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.afterCommit(
-                                "Published", (Doc doc) -> {
+                                new HookName("Published"), (Doc doc) -> {
                                     throw boom;
                                 }))));
         scenarios.put("another call's failure through an action's stage",
@@ -434,7 +437,7 @@ class CallInvariantTest {
      */
     private static void addWiringAndRootStateFailures(Map<String, Scenario> scenarios, RuntimeException boom) {
         scenarios.put("PoisonedUnitOfWorkException the action lets through", (Recorder recorder) -> run(recorder,
-                docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             try {
                                 ctx.cascade(DOCS, PEER.doc(DRAFT), PUBLISH);
@@ -467,7 +470,7 @@ class CallInvariantTest {
                 (String name, CallFailedException failure) -> assertNull(failure.getCause()),
                 (Recorder recorder) -> run(recorder, docs(
                         (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(
-                                SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                                SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                                     ctx.entity().setStatus(PUBLISHED);
                                     return ActionOutcome.ok();
                                 })))));
@@ -491,7 +494,7 @@ class CallInvariantTest {
                 (String name, CallFailedException failure) -> assertSame(caught.get(), failure, name),
                 (Recorder recorder) -> run(recorder, docs(
                         (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(
-                                SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                                SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                                     try {
                                         ctx.cascade(DOCS, PEER.doc(DRAFT), PUBLISH);
                                     } catch (TransitionAbortedException failure) {
@@ -511,7 +514,7 @@ class CallInvariantTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(PUBLISHED, DOCS, (Doc doc) -> List.of(doc), (Doc moved) -> Optional.<Doc>empty())
-                    .when(RULE.value(), (Doc doc, Collection<? extends Doc> peers,
+                    .when(RULE, (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> {
                         throw boom;
                     }).execute(ARCHIVE)
@@ -525,7 +528,7 @@ class CallInvariantTest {
     private static void actionStartsACall(Recorder recorder) {
         AtomicReference<MachineRegistry> self = new AtomicReference<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             self.get().of(DOCS).execute(new Doc("2", DRAFT), DISCARD);
                             return ActionOutcome.ok();
@@ -562,7 +565,7 @@ class CallInvariantTest {
                 .watch(PUBLISHED, DOCS, (Doc doc) -> {
                     throw boom;
                 }, (Doc moved) -> Optional.<Doc>empty())
-                    .when(RULE.value(), (Doc doc, Collection<? extends Doc> peers,
+                    .when(RULE, (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(ARCHIVE)
                     .endWatch()
                 .build();
@@ -575,7 +578,7 @@ class CallInvariantTest {
         Doc second = SECOND.doc(REVIEW);
         Doc third = THIRD.doc(REVIEW);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = cascading(cascadeTo(second),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.action(PUBLISH_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.action(PUBLISH_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == second) {
                                 ctx.cascade(DOCS, third, PUBLISH);
@@ -592,7 +595,7 @@ class CallInvariantTest {
     private static void anotherCallsFailureThroughAStage(Recorder recorder, RuntimeException boom) {
         StateMachine<Doc, DocStatus, DocTransition> other = failingElsewhere(boom);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 other.async().execute(OTHER.doc(DRAFT), SUBMIT)
                                         .thenApply((Outcome<Doc, DocStatus, DocTransition> outcome) ->
@@ -606,7 +609,7 @@ class CallInvariantTest {
     private static void guardJoinsAnAbortedCall(Recorder recorder, RuntimeException boom) {
         StateMachine<Doc, DocStatus, DocTransition> other = failingElsewhere(boom);
         run(recorder, docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(
-                CAN_SUBMIT_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                CAN_SUBMIT_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     other.async().execute(OTHER.doc(DRAFT), SUBMIT).join();
                     return GuardResult.pass();
                 })));
@@ -615,7 +618,7 @@ class CallInvariantTest {
     private static void guardStartsACall(Recorder recorder) {
         AtomicReference<MachineRegistry> self = new AtomicReference<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD.value(),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             self.get().of(DOCS).execute(new Doc("2", DRAFT), DISCARD);
                             return GuardResult.pass();
@@ -633,7 +636,7 @@ class CallInvariantTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(PUBLISHED, DOCS, (Doc doc) -> List.of(doc), (Doc moved) -> Optional.<Doc>empty())
-                    .when(RULE.value(), (Doc doc, Collection<? extends Doc> peers,
+                    .when(RULE, (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> {
                         self.get().of(DOCS).execute(new Doc("2", DRAFT), SUBMIT);
                         return true;
@@ -653,7 +656,7 @@ class CallInvariantTest {
         Recorder recorder = new Recorder();
         try (MachineRegistry registry = registry(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw boom;
                         })), Doc::status, Doc::setStatus, Doc::id, recorder)) {
             CompletionException wrapped = assertThrows(CompletionException.class,
@@ -686,7 +689,7 @@ class CallInvariantTest {
             assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
                 StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(docs(
                                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                                        .asyncAction(SUBMIT_ACTION.value(),
+                                        .asyncAction(SUBMIT_ACTION,
                                                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> stage)))
                         .state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofSeconds(30)).build();
                 Doc doc = new Doc("1", DRAFT);

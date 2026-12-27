@@ -24,6 +24,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.GuardName;
 import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.CancellationException;
@@ -49,7 +50,7 @@ class GuardPropagatesValidationTest {
                 .statePolicy(DRAFT, DocReasons.DRAFT_SUBMITTED)
                 .statePolicy(REVIEW, DocReasons.REVIEW_PUBLISHED)
                 .statePolicy(PUBLISHED, DocReasons.PUBLICATION_ARCHIVED)
-                .transition(SUBMIT, DRAFT, REVIEW).guard("kycReady", OPEN, types).endTransition()
+                .transition(SUBMIT, DRAFT, REVIEW).guard(new GuardName("kycReady"), OPEN, types).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition();
     }

@@ -44,6 +44,7 @@ import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.PublicationFailures;
 import io.github.graphmaquina.graph.DirectedEdge;
 import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.ConditionName;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
 import java.io.IOException;
@@ -183,7 +184,7 @@ class GraphBuilderTest {
                 .statePolicy(DRAFT, ANY_REASON).statePolicy(REVIEW, ANY_REASON).statePolicy(PUBLISHED, ANY_REASON)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action(PUBLISH_ACTION.value(),
+                    .action(PUBLISH_ACTION,
                             (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
                     .endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT).endTransition()
@@ -227,21 +228,21 @@ class GraphBuilderTest {
                 twice.getMessage());
         List<Executable> late = List.of(
                 () -> submit.action(new Publish()),
-                () -> submit.action(CallbackNames.PUBLISH.value(), new Publish()),
+                () -> submit.action(CallbackNames.PUBLISH, new Publish()),
                 () -> submit.asyncAction(SLOW),
-                () -> submit.asyncAction("slow", SLOW),
+                () -> submit.asyncAction(new ActionName("slow"), SLOW),
                 () -> submit.guard(PASS),
-                () -> submit.guard(PASSES.value(), PASS),
+                () -> submit.guard(PASSES, PASS),
                 () -> submit.asyncGuard(ASYNC_PASS),
-                () -> submit.asyncGuard(PASSES.value(), ASYNC_PASS),
+                () -> submit.asyncGuard(PASSES, ASYNC_PASS),
                 () -> submit.onFailure(RETOUCH),
                 () -> submit.failsOn(IOException.class),
                 () -> submit.recover(PublicationFailures.Unavailable.class, RETOUCH),
                 () -> submit.recover(PublicationFailures.Unavailable.class, RETOUCH, IOException.class),
                 () -> submit.recover(PublicationFailures.Unavailable.class, RETOUCH, List.of(IOException.class)),
                 () -> submit.timeout(Duration.ofSeconds(1)),
-                () -> submit.afterCommit("audit", (Doc doc) -> { }),
-                () -> submit.afterCommitWith("audit",
+                () -> submit.afterCommit(new HookName("audit"), (Doc doc) -> { }),
+                () -> submit.afterCommitWith(new HookName("audit"),
                         (Doc doc, CommitContext<DocStatus, DocTransition> commit) -> { }));
         for (Executable call : late) {
             assertEquals(twice.getMessage(), assertThrows(IllegalStateException.class, call).getMessage());
@@ -255,8 +256,8 @@ class GraphBuilderTest {
                 StateGraph.define(DOCS).initial(DRAFT).transition(SUBMIT, DRAFT, REVIEW);
         submit.endTransition();
         List<Executable> late = List.of(
-                () -> submit.guard(PASSES.value(), PASS, List.of(IOException.class)),
-                () -> submit.asyncGuard(PASSES.value(), ASYNC_PASS, List.of(IOException.class)),
+                () -> submit.guard(PASSES, PASS, List.of(IOException.class)),
+                () -> submit.asyncGuard(PASSES, ASYNC_PASS, List.of(IOException.class)),
                 submit::gate,
                 submit::external);
         for (Executable call : late) {
@@ -290,7 +291,7 @@ class GraphBuilderTest {
         }
         List<Executable> onTheWatch = List.of(
                 () -> watch.when(WatchCondition.anyIn(ARCHIVED)),
-                () -> watch.when("stalled", (Doc doc, Collection<? extends Doc> peers,
+                () -> watch.when(new ConditionName("stalled"), (Doc doc, Collection<? extends Doc> peers,
                         PeerView<Doc, DocStatus, DocTransition> view) -> true),
                 () -> rule.execute(SEND_BACK));
         for (Executable call : onTheWatch) {
@@ -333,11 +334,11 @@ class GraphBuilderTest {
                 .initial(DRAFT).terminal(ARCHIVED)
                 .statePolicy(DRAFT, ANY_REASON).statePolicy(REVIEW, ANY_REASON).statePolicy(PUBLISHED, ANY_REASON)
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .afterCommit("noteReview", (Doc doc) -> seen.add("review")).endTransition()
+                    .afterCommit(new HookName("noteReview"), (Doc doc) -> seen.add("review")).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action(CallbackNames.PUBLISH.value(),
+                    .action(CallbackNames.PUBLISH,
                             (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
-                    .afterCommit("notePublished", (Doc doc) -> seen.add("published")).endTransition()
+                    .afterCommit(new HookName("notePublished"), (Doc doc) -> seen.add("published")).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
         assertEquals(new HookName("noteReview"),
@@ -354,7 +355,7 @@ class GraphBuilderTest {
     void afterCommitTwiceOnTheSameEdgeIsAnError() {
         assertThrows(IllegalStateException.class, () -> StateGraph.define(DOCS)
                 .initial(DRAFT)
-                .transition(SUBMIT, DRAFT, REVIEW).afterCommit("a", (Doc doc) -> { })
-                .afterCommit("b", (Doc doc) -> { }));
+                .transition(SUBMIT, DRAFT, REVIEW).afterCommit(new HookName("a"), (Doc doc) -> { })
+                .afterCommit(new HookName("b"), (Doc doc) -> { }));
     }
 }

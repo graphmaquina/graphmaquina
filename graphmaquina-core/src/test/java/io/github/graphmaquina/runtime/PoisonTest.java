@@ -49,6 +49,7 @@ import io.github.graphmaquina.fixtures.ItemTransition;
 import io.github.graphmaquina.fixtures.Probe;
 import io.github.graphmaquina.fixtures.Sneaky;
 import io.github.graphmaquina.fixtures.Thrown;
+import io.github.graphmaquina.name.GuardName;
 import java.io.IOException;
 import java.util.AbstractCollection;
 import java.util.ArrayList;
@@ -101,14 +102,14 @@ class PoisonTest {
      */
     private StateMachine<Doc, DocStatus, DocTransition> machine(boolean discardRuns) {
         TransitionBuilder<Doc, DocStatus, DocTransition> discarding = docStates()
-                .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION.value(), submit)
+                .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION, submit)
                     .failsOn(GatewayException.class).onFailure(DISCARD).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action(PUBLISH_ACTION.value(), publish).guard("InStock", inStock)
+                    .action(PUBLISH_ACTION, publish).guard(new GuardName("InStock"), inStock)
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED);
         if (discardRuns) {
-            discarding = discarding.action(DISCARD_ACTION.value(), discard);
+            discarding = discarding.action(DISCARD_ACTION, discard);
         }
         GraphDefinition<Doc, DocStatus, DocTransition> graph = discarding.endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()

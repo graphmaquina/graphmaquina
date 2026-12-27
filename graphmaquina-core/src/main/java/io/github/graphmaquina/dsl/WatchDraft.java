@@ -28,9 +28,6 @@ import lombok.RequiredArgsConstructor;
 final class WatchDraft<E, S extends Enum<S>, T extends Enum<T>, P, Q extends Enum<Q>, U extends Enum<U>>
         implements WatchBuilder<E, S, T, P, Q, U>, WatchRuleBuilder<E, S, T, P, Q, U> {
 
-    /** Stands in for the blank name of a condition, so that its rule is still checked; no graph is built with it. */
-    private static final ConditionName UNNAMED = new ConditionName("(unnamed)");
-
     private final DefaultGraphBuilder<E, S, T> graph;
     @Getter(AccessLevel.PACKAGE)
     private final S state;
@@ -47,15 +44,10 @@ final class WatchDraft<E, S extends Enum<S>, T extends Enum<T>, P, Q extends Enu
     }
 
     @Override
-    public WatchRuleBuilder<E, S, T, P, Q, U> when(@NonNull String label,
+    public WatchRuleBuilder<E, S, T, P, Q, U> when(@NonNull ConditionName name,
                                                    @NonNull WatchCondition<E, P, Q, U> condition) {
         requireUnbuilt();
-        if (label.isBlank()) {
-            graph.problems().add(DiagnosticCode.SG107, state.ordinal(), -1,
-                    Names.Callback.CONDITION.describeBlankName(subject()));
-            return pend(new NamedCondition<>(UNNAMED, condition));
-        }
-        return pend(new NamedCondition<>(new ConditionName(label), condition));
+        return pend(new NamedCondition<>(name, condition));
     }
 
     /** A condition still waiting for its execute(...) is reported as SG404 before the new one takes its place. */
