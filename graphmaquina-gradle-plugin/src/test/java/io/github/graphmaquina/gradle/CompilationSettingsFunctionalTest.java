@@ -1090,9 +1090,8 @@ class CompilationSettingsFunctionalTest {
     @Test
     void runsEveryStepOverTheGeneratorClasspathTheGenerationTaskWasGiven() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        Path markerJar = Path.of("marker.jar");
         try (ZipOutputStream marker = new ZipOutputStream(
-                Files.newOutputStream(fixture.projectDirectory().resolve(markerJar)))) {
+                Files.newOutputStream(fixture.projectDirectory().resolve("marker.jar")))) {
             marker.putNextEntry(new ZipEntry("marker.txt"));
             marker.closeEntry();
         }
@@ -1110,8 +1109,10 @@ class CompilationSettingsFunctionalTest {
                     .filter((String line) -> line.contains("CodegenMain " + step.operation() + " --request"))
                     .toList();
             assertFalse(launches.isEmpty(), "no launch of " + step.operation() + " was logged");
-            assertTrue(launches.stream().allMatch((String line) -> line.contains(markerJar.toString())),
-                    step.operation() + " did not run over the generator classpath of the generation task: " + launches);
+            for (String launch : launches) {
+                assertTrue(launch.contains("marker.jar"), step.operation()
+                        + " did not run over the generator classpath of the generation task: " + launches);
+            }
         }
     }
 
