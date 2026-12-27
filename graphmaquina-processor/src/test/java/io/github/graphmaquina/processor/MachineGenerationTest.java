@@ -532,7 +532,7 @@ class MachineGenerationTest {
         S published = constant(states, new StateName("PUBLISHED"));
         T publish = constant(catalog, new TransitionName("PUBLISH"));
         T returned = constant(catalog, new TransitionName("RETURN"));
-        T archive = constant(catalog, new TransitionName("ARCHIVE"));
+        T archive = constant(catalog, TypedFixtures.ARCHIVE);
         TransitionSpec<Object, S, T> publishing = definition.findTransition(review, publish).orElseThrow();
         assertEquals(TransitionKind.ACTION, publishing.kind());
         assertEquals(new ActionName("publish"), publishing.action().orElseThrow().name());

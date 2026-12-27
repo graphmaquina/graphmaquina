@@ -26,8 +26,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class FixtureSources {
 
-    private static final String EXTENSION = ".java";
-
     /** How the watch of {@link #watchOwner} finds the owner of an item. */
     static final String OWNER_LOOKUP = "ownerLookup = OrderLookupsRefs.OrderOf.class,";
 
@@ -38,9 +36,10 @@ final class FixtureSources {
     static Map<TypeName, String> read(Path root) {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         try (Stream<Path> walk = Files.walk(root)) {
-            for (Path file : walk.filter((Path entry) -> entry.toString().endsWith(EXTENSION)).sorted().toList()) {
+            for (Path file : walk.filter((Path entry) -> entry.toString().endsWith(Compilation.SOURCE_SUFFIX))
+                    .sorted().toList()) {
                 String relative = root.relativize(file).toString().replace(File.separatorChar, '.');
-                sources.put(new TypeName(relative.substring(0, relative.length() - EXTENSION.length())),
+                sources.put(new TypeName(relative.substring(0, relative.length() - Compilation.SOURCE_SUFFIX.length())),
                         Files.readString(file, StandardCharsets.UTF_8));
             }
         } catch (IOException failure) {

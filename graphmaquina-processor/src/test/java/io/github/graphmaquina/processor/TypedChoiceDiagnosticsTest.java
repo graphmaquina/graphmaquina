@@ -129,7 +129,7 @@ class TypedChoiceDiagnosticsTest {
     @Test
     void aChoiceOfAnIdentifierNoEdgeDeclaresIsRefused() {
         Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
-                choice(PICK, Parameters.ENTITY, TypedFixtures.PUBLISH, new TransitionName("ARCHIVE"))));
+                choice(PICK, Parameters.ENTITY, TypedFixtures.PUBLISH, TypedFixtures.ARCHIVE)));
 
         assertEquals(List.of("[" + DiagnosticCode.SG516 + "] pick names ARCHIVE, which no edge of Docs declares: each"
                 + " candidate of a Choice is the identifier of an edge"), result.errors(), result.describe());

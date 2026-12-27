@@ -715,7 +715,7 @@ class UnnamedPackageClassTest {
             Path file = Compilation.sourceFile(root.resolve("src"), name);
             Files.createDirectories(file.getParent());
             Files.writeString(file, source, StandardCharsets.UTF_8);
-            Path classes = Files.createDirectories(root.resolve("classes"));
+            Path classes = Files.createDirectories(root.resolve(Compilation.CLASSES));
             int status = ToolProvider.getSystemJavaCompiler().run(null, null, null, Compilation.NO_PROCESSING,
                     "-d", classes.toString(), file.toString());
             assertEquals(0, status, "could not compile " + name);

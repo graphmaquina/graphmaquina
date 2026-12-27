@@ -49,7 +49,7 @@ class TypedAutomaticChainTest {
 
         assertTrue(result.success(), result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
-        int structure = generated.indexOf(" structure() {");
+        int structure = CompanionMembers.structureIndex(generated);
         String call = ".automaticChain(AutomaticChain.ON_ADVANCE)";
         assertTrue(generated.substring(0, structure).contains(call), generated);
         assertTrue(generated.substring(structure).contains(call), generated);

@@ -305,7 +305,7 @@ class RepeatedCompilationTest {
         try (Stream<Path> walk = Files.walk(classes)) {
             for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
                 String name = classes.relativize(file).toString().replace(File.separatorChar, '/');
-                if (name.startsWith(prefix) && name.endsWith(".class")) {
+                if (name.startsWith(prefix) && name.endsWith(PublishedJars.CLASS_SUFFIX)) {
                     found.add(name);
                 }
             }

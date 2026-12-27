@@ -168,7 +168,7 @@ class InheritedMembersTest {
                 .invoke(null, java.time.Duration.ofSeconds(5), docActions.getConstructor().newInstance());
         try (AutoCloseable library = (AutoCloseable) builder.getClass()
                 .getMethod(CompanionMembers.BUILD.value()).invoke(builder)) {
-            Object docs = library.getClass().getMethod("docs").invoke(library);
+            Object docs = library.getClass().getMethod(CompanionMembers.DOCS.value()).invoke(library);
             Class<?> docClass = result.load(FxTypes.DOC);
             Object doc = docClass.getConstructor(String.class).newInstance("d1");
             Object outcome = result.load(REEVALUABLE).getMethod("reevaluate", Object.class).invoke(docs, doc);

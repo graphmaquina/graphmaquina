@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import static io.github.graphmaquina.processor.CompanionMembers.DOCS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -40,7 +41,6 @@ import org.junit.jupiter.api.function.Executable;
  */
 class SetGenerationTest {
 
-    private static final MemberName DOCS = new MemberName("docs");
     private static final MemberName PAGES = new MemberName("pages");
     private static final MemberName RECORD_TRAIL = new MemberName("recordTrail");
 
@@ -469,8 +469,8 @@ class SetGenerationTest {
      * shared with every twin.
      */
     private static void twin(Map<TypeName, String> sources, PackageName name) {
-        sources.put(new TypeName(name + ".Status"), "package " + name + ";\npublic enum Status { OPEN, DONE }\n");
-        sources.put(new TypeName(name + ".Step"), "package " + name + ";\npublic enum Step { FINISH }\n");
+        sources.put(new TypeName(name + ".Status"), Fixtures.declaring(name) + "public enum Status { OPEN, DONE }\n");
+        sources.put(new TypeName(name + ".Step"), Fixtures.declaring(name) + "public enum Step { FINISH }\n");
         sources.put(new TypeName(name + ".Thing"), """
                 package %s;
                 import io.github.graphmaquina.annotation.GraphProperty;

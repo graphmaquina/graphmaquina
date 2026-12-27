@@ -58,6 +58,12 @@ final class Compilation {
      */
     private static final Path TEMPORARY_ROOT = temporaryRoot();
 
+    /** What the name of a source file ends with. */
+    static final String SOURCE_SUFFIX = ".java";
+
+    /** The directory of the class output, in that of a compilation. */
+    static final Path CLASSES = Path.of("classes");
+
     /** One prepared fixture: the request the generator ran for and what it produced, manifest included. */
     record Prepared(GenerationRequest request, GenerationResult generation) { }
 
@@ -146,7 +152,7 @@ final class Compilation {
          */
         String beforeStructure(TypeName companion) {
             String source = generated(companion);
-            int structure = source.indexOf(" structure() {");
+            int structure = CompanionMembers.structureIndex(source);
             return structure < 0 ? source : source.substring(0, source.lastIndexOf("/**", structure));
         }
 
@@ -379,7 +385,7 @@ final class Compilation {
             List<Path> classpath = new ArrayList<>(classpath());
             classpath.addAll(extraClasspath);
             return new GenerationRequest(project, List.of(originals), List.copyOf(classpath),
-                    project.resolve("bootstrap"), project.resolve("processor"), project.resolve("classes"),
+                    project.resolve("bootstrap"), project.resolve("processor"), project.resolve(CLASSES),
                     project.resolve("work"), new CompilationId(COMPILATION_ID), release, encoding);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -391,7 +397,7 @@ final class Compilation {
      * asked of the library, whose own files the tests look for.
      */
     static Path sourceFile(Path root, TypeName type) {
-        return root.resolve(type.value().replace('.', File.separatorChar) + ".java");
+        return root.resolve(type.value().replace('.', File.separatorChar) + SOURCE_SUFFIX);
     }
 
     /**
@@ -519,7 +525,7 @@ final class Compilation {
         }
         try (Stream<Path> walk = Files.walk(root)) {
             return walk.filter(Files::isRegularFile)
-                    .filter(file -> file.getFileName().toString().endsWith(".java"))
+                    .filter(file -> file.getFileName().toString().endsWith(SOURCE_SUFFIX))
                     .sorted()
                     .toList();
         } catch (IOException e) {

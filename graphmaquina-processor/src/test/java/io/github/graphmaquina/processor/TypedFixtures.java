@@ -14,6 +14,7 @@ final class TypedFixtures {
 
     /** The one transition of {@link #minimal()}. */
     static final TransitionName PUBLISH = new TransitionName("PUBLISH");
+    static final TransitionName ARCHIVE = new TransitionName("ARCHIVE");
 
     /** The header of a machine that takes a draft to review and publishes it: three states, one of them terminal. */
     static final String REVIEW_HEADER = """

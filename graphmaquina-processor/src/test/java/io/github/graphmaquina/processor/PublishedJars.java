@@ -32,6 +32,8 @@ final class PublishedJars {
     /** Where a published jar, and a directory of classes, carries its export index. */
     static final String PUBLISHED = "META-INF/graphmaquina/exports.json";
 
+    /** What the name of a class file ends with. */
+    static final String CLASS_SUFFIX = ".class";
     /** The jar of the producer of a test that packs one alone. */
     static final Path PRODUCER = Path.of("producer.jar");
 
@@ -113,7 +115,7 @@ final class PublishedJars {
 
     /** Where the class file of {@code type}, a top-level type, stands in a jar and in a class output. */
     static String classFile(TypeName type) {
-        return type.value().replace('.', '/') + ".class";
+        return type.value().replace('.', '/') + CLASS_SUFFIX;
     }
 
     /** Every file under {@code root}, in a stable order. */

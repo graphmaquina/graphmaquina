@@ -58,7 +58,7 @@ class MissingGenericTypeTest {
                 """.formatted(type));
         Path classes = PublishedJars.classes(library, List.of());
         for (String missing : List.of("Plain", "Box", "Pair", "Box$Item", "Box$Nested")) {
-            Files.delete(classes.resolve("gone/" + missing + ".class"));
+            Files.delete(classes.resolve("gone/" + missing + PublishedJars.CLASS_SUFFIX));
         }
         Map<TypeName, String> sources = TypedFixtures.watching();
         sources.put(FxTypes.DOC_ACTIONS, HOST);

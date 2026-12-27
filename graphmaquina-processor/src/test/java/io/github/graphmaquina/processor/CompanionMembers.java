@@ -1,6 +1,8 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.lang.reflect.Method;
 
 /**
@@ -18,7 +20,24 @@ final class CompanionMembers {
     /** The method of that builder that gives the set. */
     static final MemberName BUILD = new MemberName("build");
 
+    /** The method of the companion of {@code Library} that gives the machine {@code Docs}. */
+    static final MemberName DOCS = new MemberName("docs");
+
+    /** The method of a machine's companion that gives what its annotations declare. */
+    static final MemberName STRUCTURE = new MemberName("structure");
+
     private CompanionMembers() { }
+
+    /** The definition that the {@code structure()} of {@code companion} returns. */
+    static GraphDefinition<?, ?, ?> structure(Compilation.Result result, TypeName companion)
+            throws ReflectiveOperationException {
+        return (GraphDefinition<?, ?, ?>) result.load(companion).getMethod(STRUCTURE.value()).invoke(null);
+    }
+
+    /** Where {@code structure()} is declared in {@code source}, that of a companion, or a negative number. */
+    static int structureIndex(String source) {
+        return source.indexOf(" " + STRUCTURE + "() {");
+    }
 
     /** The method of the companion of {@code Docs} that publishes a document with an input of {@code input}. */
     static Method publishing(Compilation.Result result, Class<?> input) throws ReflectiveOperationException {

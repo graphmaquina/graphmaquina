@@ -970,10 +970,10 @@ class SubmachineGenerationTest {
 
     /** The states, the identifiers, the entity and the lookup of {@code parent}, in its package. */
     private static void putParentDomain(Map<TypeName, String> sources, QualifiedParent parent) {
-        sources.put(new TypeName(parent.home + ".State"), "package " + parent.home
-                + ";\n/** Parent states with equal simple names. */\npublic enum State { BOUND, DONE }\n");
-        sources.put(new TypeName(parent.home + ".Id"), "package " + parent.home
-                + ";\n/** Parent identifiers with equal simple names. */\npublic enum Id { FINISH }\n");
+        sources.put(new TypeName(parent.home + ".State"), Fixtures.declaring(parent.home)
+                + "/** Parent states with equal simple names. */\npublic enum State { BOUND, DONE }\n");
+        sources.put(new TypeName(parent.home + ".Id"), Fixtures.declaring(parent.home)
+                + "/** Parent identifiers with equal simple names. */\npublic enum Id { FINISH }\n");
         sources.put(new TypeName(parent.home + ".Entity"), """
                 package %s;
                 import io.github.graphmaquina.annotation.GraphProperty;

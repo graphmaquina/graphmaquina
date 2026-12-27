@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import static io.github.graphmaquina.processor.CompanionMembers.structure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -53,7 +54,7 @@ class StructureGenerationTest {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal());
 
         assertTrue(result.success(), result.describe());
-        int modifiers = result.load(FxTypes.DOCS_RUNTIME).getMethod("structure").getModifiers();
+        int modifiers = result.load(FxTypes.DOCS_RUNTIME).getMethod(CompanionMembers.STRUCTURE.value()).getModifiers();
         assertTrue(Modifier.isPublic(modifiers) && Modifier.isStatic(modifiers));
         String companion = result.generated(FxTypes.DOCS_RUNTIME);
         String comment = "\n" + " ".repeat(5) + "* ";
@@ -87,7 +88,7 @@ class StructureGenerationTest {
 
         assertTrue(result.success(), result.describe());
         String bookings = result.generated(FxTypes.BOOKINGS_RUNTIME);
-        String structure = bookings.substring(bookings.indexOf(" structure() {"));
+        String structure = bookings.substring(CompanionMembers.structureIndex(bookings));
         assertTrue(structure.contains("{\n" + " ".repeat(8) + "GraphDefinition<Payment, PaymentStatus,"
                 + " PaymentTransition> paymentsGraph = PaymentsRuntime.structure();\n"), structure);
         assertTrue(structure.contains(".submachine(BookingStatus.DEPOSIT, paymentsGraph, (Booking booking) ->"
@@ -162,10 +163,5 @@ class StructureGenerationTest {
         return (GraphDefinition<?, ?, ?>) result.load(FxTypes.BOOKINGS_RUNTIME)
                 .getMethod(CompanionMembers.GRAPH.value(), GraphDefinition.class, ledger)
                 .invoke(null, payments, ledger.getDeclaredConstructor().newInstance());
-    }
-
-    /** The definition {@code companion}'s {@code structure()} returns. */
-    static GraphDefinition<?, ?, ?> structure(Compilation.Result result, TypeName companion) throws Exception {
-        return (GraphDefinition<?, ?, ?>) result.load(companion).getMethod("structure").invoke(null);
     }
 }

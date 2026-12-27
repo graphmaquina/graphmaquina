@@ -71,7 +71,7 @@ class TypedCheckDiagnosticsTest {
     @Test
     void checkOfAnUndeclaredIdentifierIsNotExecutedByAnyOperation() {
         Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
-                check(new TransitionName("ARCHIVE"), new MemberName("canArchive"), Parameters.ENTITY)));
+                check(TypedFixtures.ARCHIVE, new MemberName("canArchive"), Parameters.ENTITY)));
 
         assertTrue(result.hasError(DiagnosticCode.SG512), result.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG512 + "] canArchive checks ARCHIVE" + NO_OPERATION),

@@ -304,7 +304,7 @@ class AnnotationSourcesTest {
         Path file = Compilation.sourceFile(directory, type);
         Files.createDirectories(file.getParent());
         Files.writeString(file, source, StandardCharsets.UTF_8);
-        Path classes = Files.createDirectories(directory.resolve("classes"));
+        Path classes = Files.createDirectories(directory.resolve(Compilation.CLASSES));
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         DiagnosticCollector<JavaFileObject> collector = new DiagnosticCollector<>();
         try (StandardJavaFileManager manager =

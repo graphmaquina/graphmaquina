@@ -8,7 +8,6 @@ import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.output.CompilationOutputs;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -18,7 +17,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 import javax.annotation.processing.Processor;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
@@ -121,8 +119,8 @@ class NoJdkCompilerFallbackTest {
             DiagnosticCollector<JavaFileObject> diagnostics) throws Exception {
         GenerationRequest request = prepared.request();
         CompilationOutputs.prepare(request);
-        List<Path> files = new ArrayList<>(javaFiles(request.sources().get(0)));
-        files.addAll(javaFiles(request.sourcesOutput()));
+        List<Path> files = new ArrayList<>(Compilation.javaFiles(request.sources().get(0)));
+        files.addAll(Compilation.javaFiles(request.sourcesOutput()));
         List<String> options = new ArrayList<>(Compilation.classpathOption(request.classpath()));
         options.addAll(List.of(
                 "-d", request.classesOutput().toString(), "-s", request.processorSourcesOutput().toString(),
@@ -141,15 +139,6 @@ class NoJdkCompilerFallbackTest {
                     manager.getJavaFileObjectsFromPaths(files));
             task.setProcessors(List.of(processor));
             return Boolean.TRUE.equals(task.call());
-        }
-    }
-
-    private static List<Path> javaFiles(Path root) throws IOException {
-        if (!Files.isDirectory(root)) {
-            return List.of();
-        }
-        try (Stream<Path> walk = Files.walk(root)) {
-            return walk.filter((Path file) -> file.toString().endsWith(".java")).sorted().toList();
         }
     }
 }

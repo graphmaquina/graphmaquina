@@ -162,7 +162,7 @@ class ExactInvocationTest {
         Object builder = builders.get(0).invoke(null, host);
         Object library = builder.getClass().getMethod(CompanionMembers.BUILD.value()).invoke(builder);
         try {
-            Object docs = companion.getMethod("docs").invoke(library);
+            Object docs = companion.getMethod(CompanionMembers.DOCS.value()).invoke(library);
             Class<?> docClass = result.load(FxTypes.DOC);
             Class<?> pageClass = result.load(FxTypes.PAGE);
             Object doc = docClass.getConstructor(String.class).newInstance("d1");

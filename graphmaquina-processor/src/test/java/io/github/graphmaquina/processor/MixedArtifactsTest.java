@@ -233,7 +233,7 @@ class MixedArtifactsTest {
     /** The class output of {@code sources} compiled over {@code classpath} without any processor. */
     private Path compiled(Map<TypeName, String> sources, List<Path> classpath) throws IOException {
         Path root = directory.resolve("other");
-        Path classes = Files.createDirectories(root.resolve("classes"));
+        Path classes = Files.createDirectories(root.resolve(Compilation.CLASSES));
         List<String> arguments = new ArrayList<>(List.of(Compilation.NO_PROCESSING, "-d", classes.toString()));
         arguments.addAll(Compilation.classpathOption(classpath));
         for (Map.Entry<TypeName, String> source : sources.entrySet()) {

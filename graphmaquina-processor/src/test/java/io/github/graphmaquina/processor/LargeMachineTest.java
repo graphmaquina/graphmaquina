@@ -81,8 +81,7 @@ class LargeMachineTest {
         assertTrue(companion.contains(
                 "private static GraphBuilder<Item, ItemStatus, ItemTransition> structurePart31("),
                 companion.substring(0, 4000));
-        GraphDefinition<?, ?, ?> structure =
-                (GraphDefinition<?, ?, ?>) result.load(ITEMS_RUNTIME).getMethod("structure").invoke(null);
+        GraphDefinition<?, ?, ?> structure = CompanionMembers.structure(result, ITEMS_RUNTIME);
         assertEquals(GraphView.of(dsl), GraphView.of(structure));
     }
 
@@ -124,8 +123,7 @@ class LargeMachineTest {
                 + "        graph = structurePart2(graph);\n        return graph.build();\n"), companion);
         assertTrue(companion.contains("private static GraphBuilder<Item, ItemStatus, ItemTransition> structurePart2("
                 + "GraphBuilder<Item, ItemStatus, ItemTransition> graph)"), companion);
-        GraphDefinition<?, ?, ?> structure =
-                (GraphDefinition<?, ?, ?>) result.load(ITEMS_RUNTIME).getMethod("structure").invoke(null);
+        GraphDefinition<?, ?, ?> structure = CompanionMembers.structure(result, ITEMS_RUNTIME);
         assertEquals(GraphvizExporter.render(GraphView.of(twin(result, edges))),
                 GraphvizExporter.render(GraphView.of(structure)));
     }

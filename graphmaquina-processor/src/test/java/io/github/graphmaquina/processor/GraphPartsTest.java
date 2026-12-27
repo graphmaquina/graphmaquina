@@ -114,6 +114,6 @@ class GraphPartsTest {
     /** The graph {@code DocsRuntime.structure()} builds, once the companion of {@code result} compiled. */
     private static GraphDefinition<?, ?, ?> structure(Compilation.Result result) throws ReflectiveOperationException {
         assertTrue(result.success(), result.describe());
-        return (GraphDefinition<?, ?, ?>) result.load(FxTypes.DOCS_RUNTIME).getMethod("structure").invoke(null);
+        return CompanionMembers.structure(result, FxTypes.DOCS_RUNTIME);
     }
 }

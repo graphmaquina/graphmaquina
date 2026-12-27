@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -26,6 +27,11 @@ final class Fixtures {
 
     /** The one transition between {@link #TWO_DOC_STATES}. */
     static final String ONE_DOC_TRANSITION = "package fx;\npublic enum DocTransition { PUBLISH }\n";
+
+    /** The first line of a source of the package {@code name}. */
+    static String declaring(PackageName name) {
+        return "package " + name + ";\n";
+    }
 
     /** The first line of a source of the package {@code fx}. */
     static final String PACKAGE = "package fx;\n";
