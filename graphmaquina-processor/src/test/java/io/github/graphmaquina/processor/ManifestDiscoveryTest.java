@@ -213,7 +213,7 @@ class ManifestDiscoveryTest {
     @Test
     void reportsAManifestTheOptionNamesButNothingWrote() {
         Compilation.Result result = Compilation.compileRaw(TypedFixtures.minimal(),
-                List.of("-A" + ProcessorOption.ANNOTATION_MANIFEST + '=' + absentManifest()));
+                List.of(Compilation.manifestOption(absentManifest().toString())));
 
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG602), result.describe());
@@ -224,7 +224,7 @@ class ManifestDiscoveryTest {
     @Test
     void reportsAnOptionThatNoPathCanSpell() {
         Compilation.Result result = Compilation.compileRaw(TypedFixtures.minimal(),
-                List.of("-A" + ProcessorOption.ANNOTATION_MANIFEST + "=work/\0/annotation-manifest.json"));
+                List.of(Compilation.manifestOption("work/\0/annotation-manifest.json")));
 
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG602), result.describe());

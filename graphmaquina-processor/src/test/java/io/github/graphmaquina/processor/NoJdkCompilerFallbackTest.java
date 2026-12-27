@@ -122,9 +122,9 @@ class NoJdkCompilerFallbackTest {
         List<Path> files = new ArrayList<>(Compilation.javaFiles(request.sources().get(0)));
         files.addAll(Compilation.javaFiles(request.sourcesOutput()));
         List<String> options = new ArrayList<>(Compilation.classpathOption(request.classpath()));
-        options.addAll(List.of(
-                "-d", request.classesOutput().toString(), "-s", request.processorSourcesOutput().toString(),
-                Compilation.manifestOption(prepared)));
+        options.addAll(Compilation.outputOption(request.classesOutput()));
+        options.addAll(Compilation.generatedSourcesOption(request.processorSourcesOutput()));
+        options.add(Compilation.manifestOption(prepared));
         options.addAll(Compilation.STRICT);
         Processor processor = (Processor) loader.loadClass(StateGraphProcessor.class.getName())
                 .getDeclaredConstructor().newInstance();

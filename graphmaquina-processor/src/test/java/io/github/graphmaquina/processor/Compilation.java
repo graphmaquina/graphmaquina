@@ -233,8 +233,48 @@ final class Compilation {
 
     /** The option that has javac, or javadoc, read the classes of {@code entries}, in that order. */
     static List<String> classpathOption(List<Path> entries) {
-        return List.of("-classpath", entries.stream().map(Path::toString)
-                .collect(Collectors.joining(File.pathSeparator)));
+        return List.of("-classpath", joined(entries));
+    }
+
+    /** The option that has javac look in {@code roots}, in that order, for a source it was not given. */
+    static List<String> sourcePathOption(List<Path> roots) {
+        return List.of("-sourcepath", joined(roots));
+    }
+
+    /** The option that has javac write its classes, or javadoc its pages, in {@code directory}. */
+    static List<String> outputOption(Path directory) {
+        return List.of("-d", directory.toString());
+    }
+
+    /** The option that has javac write the sources its processors generate in {@code directory}. */
+    static List<String> generatedSourcesOption(Path directory) {
+        return List.of("-s", directory.toString());
+    }
+
+    /** The option that has javac, or javadoc, read the sources in {@code encoding}. */
+    static List<String> encodingOption(Charset encoding) {
+        return List.of("-encoding", encoding.name());
+    }
+
+    /** The option that has javac compile for the Java of {@code release}. */
+    static List<String> releaseOption(int release) {
+        return List.of("--release", String.valueOf(release));
+    }
+
+    private static String joined(List<Path> paths) {
+        return paths.stream().map(Path::toString).collect(Collectors.joining(File.pathSeparator));
+    }
+
+    /**
+     * Compiles {@code files} into {@code classes} by plain javac with the options {@code extra} and answers its exit
+     * status: no annotation processor runs, although the test's class path holds one.
+     */
+    static int compileUnprocessed(List<Path> files, Path classes, List<String> extra) {
+        List<String> arguments = new ArrayList<>(outputOption(classes));
+        arguments.add(NO_PROCESSING);
+        arguments.addAll(extra);
+        files.forEach((Path file) -> arguments.add(file.toString()));
+        return ToolProvider.getSystemJavaCompiler().run(null, null, null, arguments.toArray(new String[0]));
     }
 
     /**
@@ -383,7 +423,7 @@ final class Compilation {
         files.addAll(javaFiles(request.sourcesOutput()));
         List<String> options = new ArrayList<>(standardOptions(request));
         options.add(manifestOption(prepared));
-        options.addAll(List.of("-sourcepath", originals + File.pathSeparator + request.sourcesOutput()));
+        options.addAll(sourcePathOption(List.of(originals, request.sourcesOutput())));
         options.addAll(extra);
         return run(files, options, request);
     }
@@ -484,7 +524,12 @@ final class Compilation {
 
     /** The option that names the manifest the generator wrote for {@code prepared}. */
     static String manifestOption(Prepared prepared) {
-        return "-Agraphmaquina.annotationManifest=" + prepared.generation().annotationManifest();
+        return manifestOption(prepared.generation().annotationManifest().toString());
+    }
+
+    /** The same option, naming the manifest by {@code pathText}, which need not be the text of a path. */
+    static String manifestOption(String pathText) {
+        return "-Agraphmaquina.annotationManifest=" + pathText;
     }
 
     /** javac compiles against the very classpath the request names, so both stages see one set of dependencies. */
@@ -498,10 +543,9 @@ final class Compilation {
         entries.addAll(extraClasspath);
         List<String> options = new ArrayList<>(processors(StateGraphProcessor.class));
         options.addAll(classpathOption(entries));
-        options.addAll(List.of(
-                "-d", request.classesOutput().toString(),
-                "-s", request.processorSourcesOutput().toString(),
-                "-encoding", request.encoding().name()));
+        options.addAll(outputOption(request.classesOutput()));
+        options.addAll(generatedSourcesOption(request.processorSourcesOutput()));
+        options.addAll(encodingOption(request.encoding()));
         options.addAll(STRICT);
         return options;
     }

@@ -18,7 +18,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -713,8 +712,7 @@ class UnnamedPackageClassTest {
             Files.createDirectories(file.getParent());
             Files.writeString(file, source, StandardCharsets.UTF_8);
             Path classes = Files.createDirectories(root.resolve(Compilation.CLASSES));
-            int status = ToolProvider.getSystemJavaCompiler().run(null, null, null, Compilation.NO_PROCESSING,
-                    "-d", classes.toString(), file.toString());
+            int status = Compilation.compileUnprocessed(List.of(file), classes, List.of());
             assertEquals(0, status, "could not compile " + name);
             return classes;
         } catch (IOException failure) {

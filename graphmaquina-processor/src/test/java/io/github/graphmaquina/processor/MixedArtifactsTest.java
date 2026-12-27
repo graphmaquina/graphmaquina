@@ -17,7 +17,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
-import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -221,8 +220,9 @@ class MixedArtifactsTest {
             copy(producer.request().sources().get(0), archive);
             copy(producer.request().sourcesOutput(), archive);
         }
-        return Compilation.compileWithoutLifecycle(Compilation.prepare(consumer),
-                List.of("-sourcepath", sources.toString(), Compilation.IMPLICIT_CLASSES));
+        List<String> options = new ArrayList<>(Compilation.sourcePathOption(List.of(sources)));
+        options.add(Compilation.IMPLICIT_CLASSES);
+        return Compilation.compileWithoutLifecycle(Compilation.prepare(consumer), options);
     }
 
     /** Puts the class file {@code classes} holds of {@code type} in the place of the one in {@code jar}. */
@@ -237,16 +237,14 @@ class MixedArtifactsTest {
     private Path compiled(Map<TypeName, String> sources, List<Path> classpath) throws IOException {
         Path root = directory.resolve("other");
         Path classes = Files.createDirectories(root.resolve(Compilation.CLASSES));
-        List<String> arguments = new ArrayList<>(List.of(Compilation.NO_PROCESSING, "-d", classes.toString()));
-        arguments.addAll(Compilation.classpathOption(classpath));
+        List<Path> files = new ArrayList<>();
         for (Map.Entry<TypeName, String> source : sources.entrySet()) {
             Path file = Compilation.sourceFile(root, source.getKey());
             Files.createDirectories(file.getParent());
             Files.writeString(file, source.getValue(), StandardCharsets.UTF_8);
-            arguments.add(file.toString());
+            files.add(file);
         }
-        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
-                arguments.toArray(new String[0])));
+        assertEquals(0, Compilation.compileUnprocessed(files, classes, Compilation.classpathOption(classpath)));
         return classes;
     }
 

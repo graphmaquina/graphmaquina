@@ -115,8 +115,9 @@ class GeneratedJavadocTest {
 
     private static List<String> options(GenerationRequest request, Doclint doclint) {
         List<String> options = new ArrayList<>(Compilation.classpathOption(classpath(request)));
-        options.addAll(List.of("-d", Compilation.temporaryDirectory().toString(), "-encoding",
-                request.encoding().name(), "-quiet", "-Xmaxwarns", "10000"));
+        options.addAll(Compilation.outputOption(Compilation.temporaryDirectory()));
+        options.addAll(Compilation.encodingOption(request.encoding()));
+        options.addAll(List.of("-quiet", "-Xmaxwarns", "10000"));
         options.addAll(doclint.options);
         return options;
     }

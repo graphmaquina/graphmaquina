@@ -106,7 +106,7 @@ class ModuleImportCompilationTest {
                 "module imports are Java " + RELEASE + " syntax; this test runs on Java " + feature);
 
         Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(sources(), RELEASE),
-                List.of("--release", String.valueOf(RELEASE)));
+                Compilation.releaseOption(RELEASE));
 
         assertTrue(result.success(), result::describe);
         assertEquals("failed by the IOException, DRAFT", result.run(FxTypes.SCENARIO));
