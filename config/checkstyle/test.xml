@@ -21,7 +21,8 @@
 
     Two rules on Strings, StringCompared and ConstantAsText, are narrower than those of the same names in main.xml: a
     test writes out the texts it expects. StringRulesTest, in buildSrc, holds what they refuse and admit. What a test
-    file writes three times outside its assertions is refused by RepeatedTextTest, in graphmaquina-core.
+    file writes three times outside its assertions, and what several test files of a module declare or write alike, is
+    refused by RepeatedTextTest, in graphmaquina-core.
 -->
 <module name="Checker">
     <property name="severity" value="error"/>
