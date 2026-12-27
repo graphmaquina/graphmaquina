@@ -11,6 +11,7 @@ import org.apache.maven.model.PluginExecution;
  * {@code META-INF/maven/plugin.xml}, which is what Maven reads; a test compares the two. Those of the compiler are the
  * ones of maven-compiler-plugin 3.15.0.
  */
+@Getter(AccessLevel.PACKAGE)
 @RequiredArgsConstructor
 enum PluginGoal {
 
@@ -26,7 +27,6 @@ enum PluginGoal {
      *
      * @return maven-compiler-plugin or this plugin
      */
-    @Getter(AccessLevel.PACKAGE)
     private final Coordinates plugin;
 
     /**
@@ -34,7 +34,6 @@ enum PluginGoal {
      *
      * @return the default phase
      */
-    @Getter(AccessLevel.PACKAGE)
     private final DefaultPhase defaultPhase;
 
     /** The position of this goal among those of {@code execution}, negative when the execution does not run it. */

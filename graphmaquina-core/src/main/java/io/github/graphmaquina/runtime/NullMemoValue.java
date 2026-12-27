@@ -1,6 +1,8 @@
 package io.github.graphmaquina.runtime;
 
 import io.github.graphmaquina.api.MemoKey;
+import lombok.AccessLevel;
+import lombok.Getter;
 
 /**
  * What {@code memo} throws when its supplier answers null: the engine turns it into the abort a guard that returns null
@@ -12,15 +14,11 @@ final class NullMemoValue extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     /** The key whose supplier answered null. */
+    @Getter(AccessLevel.PACKAGE)
     private final transient MemoKey<?> key;
 
     NullMemoValue(MemoKey<?> key) {
         super("the supplier of the memo key " + key.name() + " answered null", null, false, false);
         this.key = key;
-    }
-
-    /** The key whose supplier answered null. */
-    MemoKey<?> key() {
-        return key;
     }
 }

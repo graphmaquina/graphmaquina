@@ -1,6 +1,7 @@
 package io.github.graphmaquina.codegen.name;
 
 import java.nio.file.Path;
+import lombok.Getter;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
@@ -14,16 +15,13 @@ public enum FileKind {
     JSON_DOCUMENT(".json", "JSON document");
 
     private final String suffix;
+    /** This kind as a diagnostic names it, such as {@code class file}. */
+    @Getter
     private final String description;
 
     /** Whether the name of {@code file} ends in the suffix of this kind, even when nothing stands before it. */
     public boolean endsNameOf(@NonNull Path file) {
         return file.getFileName().toString().endsWith(suffix);
-    }
-
-    /** This kind as a diagnostic names it, such as {@code class file}. */
-    public String description() {
-        return description;
     }
 
     /** The suffix a file name of this kind ends in, such as {@code .class}. */

@@ -19,7 +19,4 @@ import lombok.NonNull;
  */
 public record StateWrite<E, S extends Enum<S>>(@NonNull E entity, @NonNull S requested, @NonNull WriteStatus status,
         @NonNull Optional<RuntimeException> cause) {
-
-    public StateWrite {
-    }
 }

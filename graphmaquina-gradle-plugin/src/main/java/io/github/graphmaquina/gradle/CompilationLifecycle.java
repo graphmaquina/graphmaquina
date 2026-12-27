@@ -1,5 +1,7 @@
 package io.github.graphmaquina.gradle;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.gradle.api.Action;
 import org.gradle.api.GradleException;
 import org.gradle.api.Task;
@@ -85,16 +87,11 @@ public final class CompilationLifecycle {
      * <p>Instances are created through {@code ObjectFactory.newInstance}, which implements the property getters
      * and injects {@link ExecOperations}.</p>
      */
+    @RequiredArgsConstructor(access = AccessLevel.PROTECTED)
     public abstract static class LifecycleAction implements Action<Task> {
 
+        /** The service that starts the generator process. */
         private final ExecOperations execOperations;
-
-        /**
-         * @param execOperations the service that starts the generator process
-         */
-        protected LifecycleAction(ExecOperations execOperations) {
-            this.execOperations = execOperations;
-        }
 
         /**
          * The launcher the generation task of this source set runs the generator under, by convention the one of the

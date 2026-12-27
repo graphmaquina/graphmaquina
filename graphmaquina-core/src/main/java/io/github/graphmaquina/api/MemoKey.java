@@ -1,6 +1,9 @@
 package io.github.graphmaquina.api;
 
 import java.util.Objects;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 
 /**
  * The key of a value that a guard keeps for its entity for the rest of the request with {@link GuardContext#memo}, one
@@ -10,13 +13,12 @@ import java.util.Objects;
  *
  * @param <V> the type of the value the key keeps
  */
+@Getter
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class MemoKey<V> {
 
+    /** The name the key was created with. */
     private final String name;
-
-    private MemoKey(String name) {
-        this.name = name;
-    }
 
     /**
      * A new key named {@code name}.
@@ -30,11 +32,6 @@ public final class MemoKey<V> {
             throw new IllegalArgumentException("a memo key needs a name that is not blank");
         }
         return new MemoKey<>(name);
-    }
-
-    /** The name the key was created with. */
-    public String name() {
-        return name;
     }
 
     /** The name of the key. */

@@ -40,13 +40,12 @@ import lombok.NonNull;
  * carries what was thrown, which poisons the transaction in place of the nested abort and holds it as suppressed. What
  * the caller finally receives therefore depends on the enclosing steps.
  */
+@Getter
 public class TransitionAbortedException extends CallFailedException {
 
-    @Getter
     private final AbortDetails details;
 
     /** RESOLVE, GUARD or ACTION: an abort always happens before the commit. */
-    @Getter
     private final CallPhase phase;
 
     /**

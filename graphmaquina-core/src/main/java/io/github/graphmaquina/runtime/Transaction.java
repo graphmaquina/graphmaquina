@@ -70,6 +70,7 @@ sealed class Transaction permits Transaction.Admission {
      * of an advance moves it back to RESOLVE before each automatic edge it tries, as {@link Attempts} says. The root
      * moves it on to COMMIT, HOOK, REACTIONS and AUTOMATIC_STEPS.
      */
+    @Getter(AccessLevel.PACKAGE)
     private CallPhase phase = CallPhase.RESOLVE;
     private boolean writing;
     /**
@@ -82,7 +83,8 @@ sealed class Transaction permits Transaction.Admission {
      * that step throws or when the clock cannot date its rejection; empty before.
      */
     private Optional<RootStep> rootStep = Optional.empty();
-    /** The log of the call: {@link CallLog#OFF} when the call found both levels off. */
+    /** The log of the call this transaction runs: {@link CallLog#OFF} when the call found both levels off. */
+    @Getter(AccessLevel.PACKAGE)
     private final CallLog log;
     /**
      * Set by the first statement of the catch of every cascade, with a store, which needs neither stack nor memory: a
@@ -118,9 +120,6 @@ sealed class Transaction permits Transaction.Admission {
                 }, Optional.empty(), CallLog.OFF);
     }
 
-    /** The log of the call this transaction runs. */
-    CallLog log() { return log; }
-
     /** The call this transaction runs: created the first time it is needed, the same instance afterwards. */
     MachineCall call() {
         if (call.isEmpty()) {
@@ -144,9 +143,6 @@ sealed class Transaction permits Transaction.Admission {
         }
         return new CallFailure(phase, statesWritten(), thrown);
     }
-
-    /** Where the call stands now. */
-    CallPhase phase() { return phase; }
 
     /** Keeps {@code context}, a context the call handed out, for {@link #invalidate}. */
     void track(ContextHandle context) {
@@ -512,9 +508,14 @@ sealed class Transaction permits Transaction.Admission {
      */
     static final class Admission extends Transaction {
 
-        /** See {@link #guardInFlight()}. */
+        /** The guard that {@link #guarding} kept last: while a guard runs, that guard; empty before the first. */
+        @Getter(AccessLevel.PACKAGE)
         private Optional<GuardName> guardInFlight = Optional.empty();
-        /** See {@link #abortReason()}. */
+        /**
+         * The message of the last abort that {@link #unpoisonedAbort}, and so {@link #abort}, or {@link #unread}
+         * built, as it was before {@link TransitionAbortedException} composed its own from it; empty before the first.
+         */
+        @Getter(AccessLevel.PACKAGE)
         private Optional<String> abortReason = Optional.empty();
 
         Admission(@NonNull MachineRegistry registry, @NonNull UnitOfWork uow, @NonNull MachineKey<?, ?, ?> callKey,
@@ -546,21 +547,10 @@ sealed class Transaction permits Transaction.Admission {
             guardInFlight = Optional.of(guard);
         }
 
-        /** The guard that {@link #guarding} kept last: while a guard runs, that guard; empty before the first. */
-        @Override
-        Optional<GuardName> guardInFlight() { return guardInFlight; }
-
         /** Keeps {@code message} as the message of the last abort. */
         @Override
         void aborted(String message) {
             abortReason = Optional.of(message);
         }
-
-        /**
-         * The message of the last abort that {@link #unpoisonedAbort}, and so {@link #abort}, or {@link #unread}
-         * built, as it was before {@link TransitionAbortedException} composed its own from it; empty before the first.
-         */
-        @Override
-        Optional<String> abortReason() { return abortReason; }
     }
 }

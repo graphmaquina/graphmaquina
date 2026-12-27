@@ -15,6 +15,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import lombok.NonNull;
+import lombok.Setter;
 
 /**
  * An {@link AsyncTransitionAction} that never answers on its own: every invocation parks on a stage of its
@@ -55,6 +56,12 @@ public final class ControlledAsyncAction<E, S extends Enum<S>, T extends Enum<T>
     // The handles published and not yet taken, and the flag below, are guarded by the monitor of invocations,
     // which is also what a waiting awaitInvocation sleeps on, so that close can wake it.
     private final Deque<PendingInvocation<ActionCall<E, S, T>, ActionOutcome>> arrivals = new ArrayDeque<>();
+    /**
+     * Replaces the side effect run on the engine's thread as each invocation is entered. It receives the live
+     * context, which the engine invalidates when the transaction ends, so read it now rather than storing it.
+     */
+    @Setter
+    @NonNull
     private volatile Consumer<TransitionContext<E, S, T>> onCall = context -> { };
     private boolean closed;
 
@@ -62,15 +69,6 @@ public final class ControlledAsyncAction<E, S extends Enum<S>, T extends Enum<T>
 
     public static <E, S extends Enum<S>, T extends Enum<T>> ControlledAsyncAction<E, S, T> create() {
         return new ControlledAsyncAction<>();
-    }
-
-    /**
-     * Replaces the side effect run on the engine's thread as each invocation is entered. It receives the live
-     * context, which the engine invalidates when the transaction ends, so read it now rather than storing it.
-     */
-    public ControlledAsyncAction<E, S, T> onCall(@NonNull Consumer<TransitionContext<E, S, T>> onCall) {
-        this.onCall = onCall;
-        return this;
     }
 
     /**

@@ -10,18 +10,16 @@ import lombok.RequiredArgsConstructor;
  * A book on loan. The machine reads and writes its state, which starts at BORROWED; the inventory system writes LOST
  * itself when it reports the book lost.
  */
+@Getter
 @RequiredArgsConstructor
 public final class Loan {
 
     @GraphProperty
-    @Getter
     @NonNull
     private final LoanId id;
-    @Getter
     @NonNull
     private final Instant dueAt;
     @GraphProperty
-    @Getter
     private LoanStatus status = LoanStatus.BORROWED;
 
     public void setStatus(@NonNull LoanStatus status) {

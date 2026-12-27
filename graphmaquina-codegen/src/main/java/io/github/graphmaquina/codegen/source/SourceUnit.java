@@ -23,9 +23,6 @@ public record SourceUnit(@NonNull CompilationUnitTree tree, @NonNull SourceLocat
     /** What an import on demand spells in place of the name of a type. */
     private static final SimpleName ON_DEMAND = new SimpleName("*");
 
-    public SourceUnit {
-    }
-
     /** What the names this unit spells resolve against: its package and its imports. */
     TypeHeader.Scope scope() {
         List<SpelledName> singleImports = new ArrayList<>();

@@ -26,6 +26,9 @@ import javax.lang.model.element.NestingKind;
 import javax.lang.model.element.TypeElement;
 import javax.tools.FileObject;
 import javax.tools.StandardLocation;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Reserves the companion names of each round's top-level declarations for the whole compilation, and refuses, at
@@ -35,30 +38,37 @@ import javax.tools.StandardLocation;
  * writes. An existing type that is this processor's own output of a previous compilation, which the build did not
  * retire, is reported as such.
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class RuntimeNameCheck {
 
     private final ProcessingEnvironment environment;
+    /** The manifest of the compilation, empty when none could be trusted. */
     private final Optional<CompileManifest> manifest;
     private final Diagnostics diagnostics;
-    private final Map<TypeName, TypeElement> runtimeOrigins = new LinkedHashMap<>();
-    private final Map<FoldedName, TypeName> runtimeCases = new LinkedHashMap<>();
-    private final Set<TypeName> refused = new HashSet<>();
-    private Set<TypeName> previousInventory;
-
-    /** {@code manifest} is the manifest of the compilation, empty when none could be trusted. */
-    RuntimeNameCheck(ProcessingEnvironment environment, Optional<CompileManifest> manifest, Diagnostics diagnostics) {
-        this.environment = environment;
-        this.manifest = manifest;
-        this.diagnostics = diagnostics;
-    }
-
     /**
      * The qualified name of every companion reserved so far, mapped to the facade or the set it is for: what
      * {@link CompanionScope} counts among the types of a companion's package.
      */
-    Map<TypeName, TypeElement> companions() {
-        return runtimeOrigins;
-    }
+    @Getter(AccessLevel.PACKAGE)
+    private final Map<TypeName, TypeElement> companions = new LinkedHashMap<>();
+    private final Map<FoldedName, TypeName> runtimeCases = new LinkedHashMap<>();
+    private final Set<TypeName> refused = new HashSet<>();
+    /**
+     * The qualified names the previous run of this processor generated, read once from the inventory the manifest
+     * names; none when there is no manifest, no inventory yet, or one that cannot be read, so that nothing which
+     * is not certainly this processor's own output is ever taken for it.
+     */
+    @Getter(value = AccessLevel.PRIVATE, lazy = true)
+    private final Set<TypeName> previousInventory = manifest.map((CompileManifest compiled) -> {
+        try {
+            Path inventory = compiled.processorInventory();
+            return Files.isRegularFile(inventory)
+                    ? Set.copyOf(ManifestCodec.readProcessorInventory(inventory))
+                    : Set.<TypeName>of();
+        } catch (IOException | CodegenException unreadable) {
+            return Set.<TypeName>of();
+        }
+    }).orElse(Set.of());
 
     /** Whether the companion of the declaration of the qualified name {@code declaration} was refused. */
     boolean refused(TypeName declaration) {
@@ -123,7 +133,7 @@ final class RuntimeNameCheck {
      */
     private boolean reserve(TypeElement type, TypeName name) {
         TypeName declared = ElementNames.type(type);
-        TypeElement previous = runtimeOrigins.putIfAbsent(name, type);
+        TypeElement previous = companions.putIfAbsent(name, type);
         if (previous != null) {
             if (!previous.getQualifiedName().contentEquals(type.getQualifiedName())) {
                 diagnostics.error(DiagnosticCode.SG603, ProcessorSubject.GENERATED_RUNTIME.describe(name)
@@ -137,7 +147,7 @@ final class RuntimeNameCheck {
         Optional<String> foldedNames = twin == null ? Optional.empty() : describeFoldedNames();
         if (foldedNames.isPresent()) {
             diagnostics.error(DiagnosticCode.SG603, "the generated runtimes " + twin + " of "
-                    + runtimeOrigins.get(twin).getQualifiedName() + " and " + name + " of "
+                    + companions.get(twin).getQualifiedName() + " and " + name + " of "
                     + type.getQualifiedName() + foldedNames.get(), type);
             refused.add(declared);
             return false;
@@ -208,26 +218,5 @@ final class RuntimeNameCheck {
         }
         return !round.getRootElements().contains(topLevel)
                 && previousInventory().contains(ElementNames.type(existing));
-    }
-
-    /**
-     * The qualified names the previous run of this processor generated, read once from the inventory the manifest
-     * names; none when there is no manifest, no inventory yet, or one that cannot be read, so that nothing which
-     * is not certainly this processor's own output is ever taken for it.
-     */
-    private Set<TypeName> previousInventory() {
-        if (previousInventory == null) {
-            previousInventory = manifest.map((CompileManifest compiled) -> {
-                try {
-                    Path inventory = compiled.processorInventory();
-                    return Files.isRegularFile(inventory)
-                            ? Set.copyOf(ManifestCodec.readProcessorInventory(inventory))
-                            : Set.<TypeName>of();
-                } catch (IOException | CodegenException unreadable) {
-                    return Set.<TypeName>of();
-                }
-            }).orElse(Set.of());
-        }
-        return previousInventory;
     }
 }

@@ -10,6 +10,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import lombok.Getter;
 import lombok.NonNull;
+import lombok.Setter;
 
 /**
  * A {@link TransitionAction} whose answers are written by the test instead of by a domain. Every invocation is
@@ -40,6 +41,13 @@ public final class ActionProbe<E, S extends Enum<S>, T extends Enum<T>> implemen
     private final ProbeCalls<ActionCall<E, S, T>> calls;
     private final ResponseScript<ActionOutcome> script;
     private final Object entry = new Object();
+    /**
+     * Replaces the side effect run on every call the script answers, a throwing response included but not a
+     * call the script no longer covers. It receives the live context, which the engine invalidates when the
+     * transaction ends, so read it now rather than storing it.
+     */
+    @Setter
+    @NonNull
     private volatile Consumer<TransitionContext<E, S, T>> onCall = context -> { };
 
     private ActionProbe(ActionName name, CallTrace trace) {
@@ -74,16 +82,6 @@ public final class ActionProbe<E, S extends Enum<S>, T extends Enum<T>> implemen
     /** Sets the outcome answered by every call the queue no longer covers; a later call replaces it. */
     public ActionProbe<E, S, T> otherwiseReturn(@NonNull ActionOutcome outcome) {
         script.otherwise(() -> outcome);
-        return this;
-    }
-
-    /**
-     * Replaces the side effect run on every call the script answers, a throwing response included but not a
-     * call the script no longer covers. It receives the live context, which the engine invalidates when the
-     * transaction ends, so read it now rather than storing it.
-     */
-    public ActionProbe<E, S, T> onCall(@NonNull Consumer<TransitionContext<E, S, T>> onCall) {
-        this.onCall = onCall;
         return this;
     }
 

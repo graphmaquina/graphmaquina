@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import lombok.Getter;
 import lombok.NonNull;
+import lombok.Setter;
 
 /**
  * A {@link Consumer} for the after-commit hook of an edge, scripted like {@link ActionProbe} but with nothing to
@@ -29,6 +30,12 @@ public final class HookProbe<E> implements Consumer<E> {
     private final ProbeCalls<E> calls;
     private final ResponseScript<Boolean> script;
     private final Object entry = new Object();
+    /**
+     * Replaces the side effect run on every call the script answers, a throwing response included but not a
+     * call the script no longer covers, with the entity the hook was handed.
+     */
+    @Setter
+    @NonNull
     private volatile Consumer<E> onCall = entity -> { };
 
     private HookProbe(HookName name, CallTrace trace) {
@@ -62,15 +69,6 @@ public final class HookProbe<E> implements Consumer<E> {
     /** Makes every call the queue no longer covers succeed. */
     public HookProbe<E> otherwiseSucceed() {
         script.otherwise(() -> Boolean.TRUE);
-        return this;
-    }
-
-    /**
-     * Replaces the side effect run on every call the script answers, a throwing response included but not a
-     * call the script no longer covers, with the entity the hook was handed.
-     */
-    public HookProbe<E> onCall(@NonNull Consumer<E> onCall) {
-        this.onCall = onCall;
         return this;
     }
 

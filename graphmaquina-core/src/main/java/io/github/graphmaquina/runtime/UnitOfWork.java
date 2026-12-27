@@ -94,13 +94,16 @@ final class UnitOfWork {
     /** Whether a start was ever appended: until one is, every entry of the log is a hop. */
     private boolean started;
     /**
-     * Whether a rollback is undoing the pending index, whose identities' equals and hashCode it calls: the transaction
-     * refuses a cascade meanwhile.
+     * Whether a rollback is undoing the pending index, whose identities' equals and hashCode it calls, as
+     * {@link #rollbackTo} says: the transaction refuses a cascade meanwhile.
      */
+    @Getter(AccessLevel.PACKAGE)
     private boolean rollingBack;
     /**
-     * The call's flow; empty until a step or a hook of the call first writes to it, unless the call records its trail.
+     * The call's flow, if the call records its trail or a write of a step or a hook of the call created it; empty
+     * otherwise. Reading it never creates the flow.
      */
+    @Getter(AccessLevel.PACKAGE)
     private Optional<CallFlow> flow = Optional.empty();
     /** The clock of the call's trail; empty when the root machine does not record its trail. */
     private Optional<InstantSource> clock = Optional.empty();
@@ -186,12 +189,6 @@ final class UnitOfWork {
         return flow.get();
     }
 
-    /**
-     * The call's flow, if the call records its trail or a write of the call created it; empty otherwise. It never
-     * creates the flow.
-     */
-    Optional<CallFlow> flow() { return flow; }
-
     /** Whether the call has its flow: it records its trail, or a write of a step or a hook of the call created it. */
     boolean hasFlow() { return flow.isPresent(); }
 
@@ -260,9 +257,6 @@ final class UnitOfWork {
             rollbackFlow(log.size());
         }
     }
-
-    /** Whether a rollback is undoing the pending index, as {@link #rollbackTo} says. */
-    boolean rollingBack() { return rollingBack; }
 
     private void rollbackFlow(int savepoint) {
         if (flow.isPresent()) {

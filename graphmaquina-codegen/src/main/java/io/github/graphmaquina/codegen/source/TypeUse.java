@@ -53,9 +53,6 @@ public sealed interface TypeUse {
     /** A use of a declared type parameter, identified by the declaration that owns it. */
     record Variable(@NonNull TypeParameterName name, @NonNull TypeParameterKey key) implements TypeUse {
 
-        public Variable {
-        }
-
         @Override
         public RenderedType render() {
             return new RenderedType(name.value());
@@ -64,9 +61,6 @@ public sealed interface TypeUse {
 
     /** An array of another use. */
     record Array(@NonNull TypeUse component) implements TypeUse {
-
-        public Array {
-        }
 
         @Override
         public RenderedType render() {
@@ -102,9 +96,6 @@ public sealed interface TypeUse {
 
     /** A use of a primitive type or of {@code void}, which its kind names. */
     record Primitive(@NonNull TypeKind kind) implements TypeUse {
-
-        public Primitive {
-        }
 
         /** The keyword of the type. */
         @Override

@@ -15,7 +15,4 @@ import lombok.NonNull;
  * @param to destination node
  */
 public record DirectedEdge<N, L>(@NonNull N from, @NonNull L transition, @NonNull N to) {
-
-    public DirectedEdge {
-    }
 }

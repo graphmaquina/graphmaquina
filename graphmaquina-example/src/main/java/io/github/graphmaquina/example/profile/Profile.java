@@ -10,19 +10,16 @@ import lombok.RequiredArgsConstructor;
  * A profile that a user fills in. The machine reads and writes its state, which starts at DRAFT; the application sets
  * the name and the address as they arrive, and each is absent until it does.
  */
+@Getter
 @RequiredArgsConstructor
 public final class Profile {
 
     @GraphProperty
-    @Getter
     @NonNull
     private final ProfileId id;
     @GraphProperty
-    @Getter
     private ProfileStatus status = ProfileStatus.DRAFT;
-    @Getter
     private Optional<ProfileName> name = Optional.empty();
-    @Getter
     private Optional<PostalAddress> address = Optional.empty();
 
     public void setStatus(@NonNull ProfileStatus status) {

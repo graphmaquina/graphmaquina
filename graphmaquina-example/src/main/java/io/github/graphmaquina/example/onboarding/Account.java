@@ -10,21 +10,17 @@ import lombok.RequiredArgsConstructor;
  * three facts its automatic steps guard on as the data arrives: whether the personal info and the address are
  * complete, and whether the account is premium.
  */
+@Getter
 @RequiredArgsConstructor
 public final class Account {
 
     @GraphProperty
-    @Getter
     @NonNull
     private final AccountId id;
     @GraphProperty
-    @Getter
     private AccountStatus status = AccountStatus.NEW;
-    @Getter
     private boolean infoComplete;
-    @Getter
     private boolean addressComplete;
-    @Getter
     private boolean premium;
 
     public void setStatus(@NonNull AccountStatus status) {

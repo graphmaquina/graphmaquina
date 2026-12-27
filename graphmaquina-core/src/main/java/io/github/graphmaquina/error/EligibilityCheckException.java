@@ -25,7 +25,7 @@ public final class EligibilityCheckException extends StateMachineException {
     /** The guard the check was running; empty when it failed outside one. */
     private final Optional<GuardName> guard;
 
-    /** See {@link #guardFailure()}; Lombok generates no accessor, since the class declares it. */
+    /** What the guard {@link #guard()} names threw, or completed its stage with, once unwrapped; empty otherwise. */
     private final Optional<Throwable> guardFailure;
 
     /** A failure of a check that no guard's own throwable caused. */
@@ -55,11 +55,5 @@ public final class EligibilityCheckException extends StateMachineException {
         if (cause.isPresent()) {
             initCause(cause.get());
         }
-    }
-
-    /** What the guard {@link #guard()} names threw, or completed its stage with, once unwrapped; empty otherwise. */
-    @Override
-    public Optional<Throwable> guardFailure() {
-        return guardFailure;
     }
 }

@@ -18,7 +18,4 @@ import lombok.NonNull;
  */
 public record RecordedTransition(long sequence, @NonNull MachineKey<?, ?, ?> key, @NonNull Outcome<?, ?, ?> outcome,
         @NonNull Optional<Object> projection) {
-
-    public RecordedTransition {
-    }
 }

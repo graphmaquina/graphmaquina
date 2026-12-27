@@ -22,9 +22,6 @@ import lombok.NonNull;
 public record GuardCall<E, S extends Enum<S>, T extends Enum<T>>(@NonNull E entity, @NonNull S from,
         @NonNull T transition, @NonNull S to, @NonNull Optional<?> input) {
 
-    public GuardCall {
-    }
-
     /** Creates a call with no operation input. */
     public GuardCall(E entity, S from, T transition, S to) {
         this(entity, from, transition, to, Optional.empty());

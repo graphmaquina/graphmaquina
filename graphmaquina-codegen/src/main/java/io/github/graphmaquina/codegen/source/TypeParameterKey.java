@@ -28,9 +28,6 @@ public record TypeParameterKey(@NonNull Owner owner, int position) {
 
     /** The class, interface, enum, record or annotation {@code type}. */
     public record OfType(@NonNull TypeName type) implements Owner {
-
-        public OfType {
-        }
     }
 
     /**

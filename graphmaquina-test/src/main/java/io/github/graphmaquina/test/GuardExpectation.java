@@ -9,7 +9,4 @@ import lombok.NonNull;
  * and repeated names are both significant.
  */
 public record GuardExpectation(@NonNull GuardName name, boolean async) {
-
-    public GuardExpectation {
-    }
 }

@@ -11,6 +11,7 @@ import java.util.RandomAccess;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 
 /**
  * A call's journal as the runtime hands it out with a failure: the first {@code size} slots of the array the call keeps
@@ -24,17 +25,14 @@ import lombok.Getter;
  * {@code indexOf(null)} and {@code lastIndexOf(null)} with -1, as the contract of List allows, instead of throwing
  * NullPointerException. Not part of the API.
  */
+@RequiredArgsConstructor
 public final class JournalSnapshot extends AbstractList<ActionRecord> implements RandomAccess {
 
+    /** The array whose first {@code size} slots are the entries, which whoever passes it never writes again. */
     private final ActionRecord[] entries;
+    /** How many slots of the array are entries. */
     @Getter
     private final int size;
-
-    /** The first {@code size} slots of {@code entries}, which whoever passes them never writes again. */
-    public JournalSnapshot(ActionRecord[] entries, int size) {
-        this.entries = entries;
-        this.size = size;
-    }
 
     @Override
     public ActionRecord get(int index) {

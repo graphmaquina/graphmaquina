@@ -11,7 +11,4 @@ import lombok.NonNull;
  */
 public record PropertyDescriptor(@NonNull TypeName declaringType, @NonNull MemberName logicalName,
         @NonNull MemberName declarationName, boolean directGetter, @NonNull SourceLocation origin) {
-
-    public PropertyDescriptor {
-    }
 }

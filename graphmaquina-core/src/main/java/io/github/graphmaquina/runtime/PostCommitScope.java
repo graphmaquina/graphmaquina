@@ -7,6 +7,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 
 /**
  * The post-commit of a root call, from its hooks to its automatic chains, as the entities that calls nested in it
@@ -26,6 +28,7 @@ import java.util.Set;
  * that interrupts the rest of its closing leaves a closed scope behind, which no commit reports to and which the next
  * scope opened or closed on the thread drops.
  */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class PostCommitScope {
 
     /**
@@ -61,11 +64,6 @@ final class PostCommitScope {
      * {@link #close()}.
      */
     boolean closed;
-
-    private PostCommitScope(Optional<PostCommitScope>[] innermost, Optional<PostCommitScope> parent) {
-        this.innermost = innermost;
-        this.parent = parent;
-    }
 
     /**
      * Whether this thread keeps a scope, which a commit reports its entities to: a commit lists them only then, so one

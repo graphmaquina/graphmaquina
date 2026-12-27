@@ -1,12 +1,14 @@
 package io.github.graphmaquina.test;
 
 import io.github.graphmaquina.test.internal.LabelStyle;
+import lombok.Getter;
 
 /**
  * The properties that the assertions of this module check under a label that never varies. The few that name a
  * position, a key or a type as well are the records of {@link CheckedProperty}. The label is the constant's name in
  * words, or in camel case for the two that are named like the member of the definition they check.
  */
+@Getter
 public enum FixedProperty implements CheckedProperty {
 
     ABORTED_AUTOMATIC_STEP,
@@ -121,11 +123,6 @@ public enum FixedProperty implements CheckedProperty {
 
     FixedProperty(LabelStyle style) {
         label = style.label(this);
-    }
-
-    @Override
-    public String label() {
-        return label;
     }
 
     @Override

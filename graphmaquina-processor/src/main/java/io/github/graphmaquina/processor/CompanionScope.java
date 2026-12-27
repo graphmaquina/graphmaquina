@@ -23,6 +23,8 @@ import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
 import javax.lang.model.util.ElementFilter;
 import javax.lang.model.util.Elements;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Refuses, as {@code SG603}, a facade or a set whose generated companion would write a name that the companion's
@@ -73,24 +75,18 @@ import javax.lang.model.util.Elements;
  *       reserved in a later round would take: that type, or that companion's facade or set.</li>
  * </ul>
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class CompanionScope {
 
     private final Elements elements;
     private final Diagnostics diagnostics;
+    /**
+     * Maps the qualified name of every companion the processor reserves in this compilation to the facade or the set
+     * it is for; the processor reserves the names of a round's companions before it checks any of them.
+     */
     private final Map<TypeName, TypeElement> companions;
     private final Map<PackageName, List<WrittenCompanion>> written = new LinkedHashMap<>();
     private final Set<TakenName> reported = new HashSet<>();
-
-    /**
-     * {@code companions} maps the qualified name of every companion the processor reserves in this compilation to
-     * the facade or the set it is for; the processor reserves the names of a round's companions before it checks
-     * any of them.
-     */
-    CompanionScope(Elements elements, Diagnostics diagnostics, Map<TypeName, TypeElement> companions) {
-        this.elements = elements;
-        this.diagnostics = diagnostics;
-        this.companions = companions;
-    }
 
     /** Where the companion reads a name that something else takes, named after its constant. */
     private enum Place {

@@ -64,19 +64,19 @@ import lombok.RequiredArgsConstructor;
  * <p>The registry also answers which machines the export indexes of a trusted manifest list, this compilation's own
  * and its dependencies'.</p>
  */
+@Getter(AccessLevel.PACKAGE)
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class ManifestRegistry {
 
     private static final Set<TypeName> FIXED = fixed();
 
-    private final Set<TypeName> supported;
+    /** Every annotation type javac must match this processor against, fixed and generated alike. */
+    private final Set<TypeName> supportedAnnotationTypes;
 
     /** The manifest of this compilation, empty when none could be trusted. */
-    @Getter(AccessLevel.PACKAGE)
     private final Optional<CompileManifest> manifest;
 
     /** Why no manifest could be trusted, to be reported once as {@code SG602}. */
-    @Getter(AccessLevel.PACKAGE)
     private final Optional<String> failureReason;
 
     /** The registry a processor holds before {@code init}: the fixed set and nothing else. */
@@ -120,11 +120,6 @@ final class ManifestRegistry {
 
     private static String describeManifest(String pathText) {
         return "the annotation manifest " + pathText;
-    }
-
-    /** Every annotation type javac must match this processor against, fixed and generated alike. */
-    Set<TypeName> supportedAnnotationTypes() {
-        return supported;
     }
 
     /** Whether the index of this compilation names the machine {@code name}, which one of its sources declares. */

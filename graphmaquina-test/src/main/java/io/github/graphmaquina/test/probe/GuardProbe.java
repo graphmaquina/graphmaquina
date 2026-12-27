@@ -10,6 +10,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import lombok.Getter;
 import lombok.NonNull;
+import lombok.Setter;
 
 /**
  * A {@link TransitionGuard} whose verdicts are written by the test instead of by a domain. It behaves exactly
@@ -35,6 +36,13 @@ public final class GuardProbe<E, S extends Enum<S>, T extends Enum<T>> implement
     private final ProbeCalls<GuardCall<E, S, T>> calls;
     private final ResponseScript<GuardResult> script;
     private final Object entry = new Object();
+    /**
+     * Replaces the side effect run on every call the script answers, a throwing response included but not a
+     * call the script no longer covers. It receives the live context, which the engine invalidates when the
+     * transaction ends, so read it now rather than storing it.
+     */
+    @Setter
+    @NonNull
     private volatile Consumer<GuardContext<E, S, T>> onCall = context -> { };
 
     private GuardProbe(GuardName name, CallTrace trace) {
@@ -69,16 +77,6 @@ public final class GuardProbe<E, S extends Enum<S>, T extends Enum<T>> implement
     /** Sets the verdict answered by every call the queue no longer covers; a later call replaces it. */
     public GuardProbe<E, S, T> otherwiseReturn(@NonNull GuardResult result) {
         script.otherwise(() -> result);
-        return this;
-    }
-
-    /**
-     * Replaces the side effect run on every call the script answers, a throwing response included but not a
-     * call the script no longer covers. It receives the live context, which the engine invalidates when the
-     * transaction ends, so read it now rather than storing it.
-     */
-    public GuardProbe<E, S, T> onCall(@NonNull Consumer<GuardContext<E, S, T>> onCall) {
-        this.onCall = onCall;
         return this;
     }
 

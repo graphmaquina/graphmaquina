@@ -17,7 +17,4 @@ import lombok.NonNull;
  */
 public record StateChange(@NonNull MachineKey<?, ?, ?> key, @NonNull Object entity, @NonNull Optional<Enum<?>> before,
                           @NonNull Optional<Enum<?>> after) {
-
-    public StateChange {
-    }
 }

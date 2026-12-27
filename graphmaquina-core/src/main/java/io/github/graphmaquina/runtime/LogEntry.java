@@ -48,9 +48,6 @@ sealed interface LogEntry permits LogEntry.Hop, LogEntry.Start {
             int depth)
             implements LogEntry {
 
-        public Start {
-        }
-
         @Override
         public Enum<?> from() { return previous; }
 

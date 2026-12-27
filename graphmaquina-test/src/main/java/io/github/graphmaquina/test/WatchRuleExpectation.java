@@ -14,7 +14,4 @@ import lombok.NonNull;
  * @param transition identifier of the transition the rule executes
  */
 public record WatchRuleExpectation<T extends Enum<T>>(@NonNull ConditionName condition, @NonNull T transition) {
-
-    public WatchRuleExpectation {
-    }
 }

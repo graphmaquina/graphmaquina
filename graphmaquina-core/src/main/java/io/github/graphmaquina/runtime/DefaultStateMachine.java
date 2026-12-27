@@ -61,23 +61,46 @@ final class DefaultStateMachine<E, S extends Enum<S>, T extends Enum<T>> impleme
      * it was asked for without allocating an Optional.
      */
     private final List<Optional<Enum<?>>> presentTransitions;
-    /** See {@link #bindingsAsChild()}. */
+    /**
+     * The bindings in which this machine is the child, in the order the registry indexed them: the order of its
+     * builders, then of each parent's states. Immutable, and empty for a machine that no definition binds.
+     */
+    @Getter(AccessLevel.PACKAGE)
     private final List<SubmachineBinding<?, ?, ?, ?, ?, ?>> bindingsAsChild;
-    /** See {@link #bindsSubmachines()}. */
+    /** Whether some state of this machine's own definition holds a sub-machine, as the builder's validation read. */
+    @Getter(AccessLevel.PACKAGE)
     private final boolean bindsSubmachines;
-    /** See {@link #chainsOnAdvanceOnly()}. */
+    /**
+     * Whether this machine's definition is {@link AutomaticChain#ON_ADVANCE}, so only an advance that the application
+     * made chains its entity, as {@link AutomaticChains#run} says; read once per build, as the builder validates, and
+     * handed to the constructor, so the post-commit, which asks outside any attempt, runs no application code to know
+     * it.
+     */
+    @Getter(AccessLevel.PACKAGE)
     private final boolean chainsOnAdvanceOnly;
-    /** See {@link #hasBindings()}. */
+    /**
+     * Whether this machine takes part in a binding: its own definition binds a sub-machine, or some definition binds
+     * it as one. Computed once, at construction.
+     */
+    @Getter(AccessLevel.PACKAGE)
     private final boolean hasBindings;
-    /** See {@link #trail()}. */
+    /** The clock of the trail of every root call this machine starts; empty when it records no trail. */
+    @Getter(AccessLevel.PACKAGE)
     private final Optional<InstantSource> trail;
-    /** See {@link #clock()}. */
+    /** The clock of every request this machine starts, as {@link RequestScope} says, the trail's when it has one. */
+    @Getter(AccessLevel.PACKAGE)
     private final InstantSource clock;
-    /** See {@link #releasedTransaction()}. */
-    private final Transaction released;
-    /** The key the builder's validation read from the definition, which {@link #key()} answers. */
+    /**
+     * The transaction of no call that a context of this machine holds once invalidated, in place of its call's, as
+     * {@link Transaction#released} says; made once, at construction, so that invalidating a context allocates nothing.
+     */
+    @Getter(AccessLevel.PACKAGE)
+    private final Transaction releasedTransaction;
+    /** The key the builder's validation read from the definition, answered without reading the definition. */
+    @Getter
     private final MachineKey<E, S, T> key;
-    /** See {@link #watches()}. */
+    /** The watch of each state that declares one, in state order, as the builder's validation read them. */
+    @Getter(AccessLevel.PACKAGE)
     private final List<WatchSpec<E, S, T, ?, ?, ?>> watches;
 
     /**
@@ -108,43 +131,8 @@ final class DefaultStateMachine<E, S extends Enum<S>, T extends Enum<T>> impleme
         this.trail = trail;
         this.clock = clock;
         this.watches = validated.watches();
-        this.released = Transaction.released(registry, key);
+        this.releasedTransaction = Transaction.released(registry, key);
     }
-
-    /**
-     * The bindings in which this machine is the child, in the order the registry indexed them: the order of its
-     * builders, then of each parent's states. Immutable, and empty for a machine that no definition binds.
-     */
-    List<SubmachineBinding<?, ?, ?, ?, ?, ?>> bindingsAsChild() { return bindingsAsChild; }
-
-    /** Whether some state of this machine's own definition holds a sub-machine, as the builder's validation read. */
-    boolean bindsSubmachines() { return bindsSubmachines; }
-
-    /**
-     * Whether this machine's definition is {@link AutomaticChain#ON_ADVANCE}, so only an advance that the application
-     * made chains its entity, as {@link AutomaticChains#run} says; read once per build, as the builder validates, and
-     * handed to the constructor, so the post-commit, which asks outside any attempt, runs no application code to know
-     * it.
-     */
-    boolean chainsOnAdvanceOnly() { return chainsOnAdvanceOnly; }
-
-    /** The clock of the trail of every root call this machine starts; empty when it records no trail. */
-    Optional<InstantSource> trail() { return trail; }
-
-    /** The clock of every request this machine starts, as {@link RequestScope} says, the trail's when it has one. */
-    InstantSource clock() { return clock; }
-
-    /**
-     * The transaction of no call that a context of this machine holds once invalidated, in place of its call's, as
-     * {@link Transaction#released} says; made once, at construction, so that invalidating a context allocates nothing.
-     */
-    Transaction releasedTransaction() { return released; }
-
-    /**
-     * Whether this machine takes part in a binding: its own definition binds a sub-machine, or some definition binds
-     * it as one. Computed once, at construction.
-     */
-    boolean hasBindings() { return hasBindings; }
 
     /** {@code Optional.of(constant)} for each constant of {@code type}, in ordinal order. */
     private static List<Optional<Enum<?>>> present(Class<? extends Enum<?>> type) {
@@ -154,13 +142,6 @@ final class DefaultStateMachine<E, S extends Enum<S>, T extends Enum<T>> impleme
         }
         return List.copyOf(present);
     }
-
-    /** The key the builder's validation read from the definition, answered without reading the definition. */
-    @Override
-    public MachineKey<E, S, T> key() { return key; }
-
-    /** The watch of each state that declares one, in state order, as the builder's validation read them. */
-    List<WatchSpec<E, S, T, ?, ?, ?>> watches() { return watches; }
 
     @Override
     public Set<T> transitionsFrom(@NonNull S state) {

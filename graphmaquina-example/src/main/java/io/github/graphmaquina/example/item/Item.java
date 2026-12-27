@@ -8,18 +8,15 @@ import lombok.Getter;
 import lombok.NonNull;
 
 /** The item's state, optionally owned by the order it belongs to, and the batch it went back to stock in. */
+@Getter
 public final class Item {
 
     @GraphProperty
-    @Getter
     private final ItemId id;
     @GraphProperty
-    @Getter
     private ItemStatus status = ItemStatus.PENDING;
     @GraphProperty
-    @Getter
     private final Optional<Order> order;
-    @Getter
     private Optional<BatchId> restockedIn = Optional.empty();
 
     public Item(@NonNull ItemId id, @NonNull Optional<Order> order) {

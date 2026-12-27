@@ -30,9 +30,6 @@ import lombok.NonNull;
 public record ActionCall<E, S extends Enum<S>, T extends Enum<T>>(@NonNull E entity, @NonNull S from,
         @NonNull T transition, @NonNull S to, int depth, @NonNull Optional<?> input) {
 
-    public ActionCall {
-    }
-
     /** Creates a call with no operation input. */
     public ActionCall(E entity, S from, T transition, S to, int depth) {
         this(entity, from, transition, to, depth, Optional.empty());

@@ -6,15 +6,14 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
 /** A payment. It holds no reference to what it pays for: {@link BillingLookups} finds that. */
+@Getter
 @RequiredArgsConstructor
 public final class Payment {
 
     @GraphProperty
-    @Getter
     @NonNull
     private final PaymentId id;
     @GraphProperty
-    @Getter
     private PaymentStatus status = PaymentStatus.AUTHORIZING;
 
     public void setStatus(@NonNull PaymentStatus status) {

@@ -4,6 +4,7 @@ import io.github.graphmaquina.api.MachineKey;
 import java.util.Objects;
 import lombok.Getter;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 
 /**
  * execute, reevaluate, advance, choose or an eligibility check, of eligibility or chooseEligibility, was called on a
@@ -66,6 +67,7 @@ import lombok.NonNull;
 public final class ReentrantTransitionException extends StateMachineException {
 
     /** What was refused, which picks the message; {@code key()} and {@code entity()} name what each refusal says. */
+    @RequiredArgsConstructor
     public enum Refusal {
 
         /**
@@ -106,11 +108,6 @@ public final class ReentrantTransitionException extends StateMachineException {
 
         private final String prefix;
         private final String suffix;
-
-        Refusal(String prefix, String suffix) {
-            this.prefix = prefix;
-            this.suffix = suffix;
-        }
     }
 
     private final MachineKey<?, ?, ?> key;

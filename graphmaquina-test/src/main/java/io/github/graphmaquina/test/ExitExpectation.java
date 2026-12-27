@@ -13,9 +13,6 @@ import lombok.NonNull;
  */
 public record ExitExpectation<Q extends Enum<Q>, T extends Enum<T>>(@NonNull Q terminal, @NonNull T transition) {
 
-    public ExitExpectation {
-    }
-
     /** The exit through which {@code terminal} leaves the bound state: {@code transition}. */
     public static <Q extends Enum<Q>, T extends Enum<T>> ExitExpectation<Q, T> exit(Q terminal, T transition) {
         return new ExitExpectation<>(terminal, transition);

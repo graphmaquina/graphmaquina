@@ -14,7 +14,4 @@ import lombok.NonNull;
  *        for a hook, the entity it was handed
  */
 public record TraceEvent(long sequence, @NonNull CallbackName name, @NonNull Object call) {
-
-    public TraceEvent {
-    }
 }

@@ -75,9 +75,5 @@ public final class GraphDiff {
      * @param actualText the value of the second snapshot, empty when it does not carry the path
      */
     public record Change(@NonNull SnapshotPath path, @NonNull Optional<String> expectedText,
-            @NonNull Optional<String> actualText) {
-
-        public Change {
-        }
-    }
+            @NonNull Optional<String> actualText) { }
 }
