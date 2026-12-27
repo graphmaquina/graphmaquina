@@ -8,6 +8,8 @@ import static io.github.graphmaquina.runtime.Publications.PUBLISH_ACTION;
 import static io.github.graphmaquina.runtime.Publications.REJECTION_ACTION;
 import static io.github.graphmaquina.runtime.Publications.RETRY_ACTION;
 import static io.github.graphmaquina.runtime.Publications.logged;
+import static io.github.graphmaquina.runtime.Publications.writtenTicket;
+import static io.github.graphmaquina.runtime.Role.PEER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -361,7 +363,7 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
                     (TransitionBuilder<Ticket, TicketState, TicketChange> retry) -> retry.action(RETRY_ACTION.value(),
                             (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                                 try {
-                                    ctx.cascade(RecoveryFixtures.KEY, new Ticket("peer"), TicketChange.CLOSE);
+                                    ctx.cascade(RecoveryFixtures.KEY, new Ticket(PEER.id()), TicketChange.CLOSE);
                                 } catch (TransitionAbortedException failure) {
                                     caught.set(failure);
                                 }
@@ -469,8 +471,8 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
                     ends.add(failure.getKey() + ": " + error.getClass().getSimpleName() + " with "
                             + (cause == null ? "no cause" : cause == refused ? "the thrown exception"
                                     : cause.getClass().getSimpleName())
-                            + ", journal " + journal(error) + ", calls " + ticket.calls + "; ticket " + ticket.state
-                            + " after " + ticket.stateWrites + " write(s)");
+                            + ", journal " + journal(error) + ", calls " + ticket.calls + "; "
+                            + writtenTicket(ticket));
                 }
             } finally {
                 unanswered.complete(ActionOutcome.ok());

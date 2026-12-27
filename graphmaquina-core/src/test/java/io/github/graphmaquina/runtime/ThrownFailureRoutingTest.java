@@ -10,6 +10,8 @@ import static io.github.graphmaquina.runtime.Publications.GARBLED_BODY;
 import static io.github.graphmaquina.runtime.Publications.PROVIDER_DOWN;
 import static io.github.graphmaquina.runtime.Publications.PUBLISH_ACTION;
 import static io.github.graphmaquina.runtime.Publications.READ_TIMED_OUT;
+import static io.github.graphmaquina.runtime.Publications.kindOf;
+import static io.github.graphmaquina.runtime.Publications.overIllegalState;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -116,7 +118,7 @@ class ThrownFailureRoutingTest {
         try {
             Outcome.Failed<Ticket, TicketState, TicketChange> failed = publishFails(machine, ticket);
             end = failed.failureTransition() + ", kind "
-                    + failed.failureKind().map(Class::getSimpleName).orElse("none") + ", cause "
+                    + kindOf(failed) + ", cause "
                     + (failed.cause().orElseThrow() == failure ? "the exception" : failed.cause());
         } catch (TransitionAbortedException aborted) {
             end = "aborted by " + (aborted.getCause() == failure ? "the exception" : aborted.getCause());
@@ -322,17 +324,9 @@ class ThrownFailureRoutingTest {
      */
     @Test
     void aCancellationExceptionIsNeverRoutedByATypeThatAcceptsIt() {
-        Map<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> edges =
-                new LinkedHashMap<>();
-        edges.put("rule", (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish
-                .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
-                        IllegalStateException.class)
-                .onFailure(TicketChange.MARK_INTEGRATION_FAILED));
-        edges.put("failsOn", (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish
-                .failsOn(IllegalStateException.class).onFailure(TicketChange.MARK_INTEGRATION_FAILED));
         List<String> ends = new ArrayList<>();
         for (Map.Entry<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> edge
-                : edges.entrySet()) {
+                : overIllegalState().entrySet()) {
             CancellationException cancelled = new CancellationException("cancelled by the provider");
             StateMachine<Ticket, TicketState, TicketChange> machine =
                     RecoveryFixtures.machine(publishing(throwing(cancelled), edge.getValue()));

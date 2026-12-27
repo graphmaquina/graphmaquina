@@ -12,6 +12,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.runtime.DocParts.ALWAYS;
 import static io.github.graphmaquina.runtime.DocParts.REMOTE_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static io.github.graphmaquina.runtime.GivenReasons.BOOM;
 import static io.github.graphmaquina.runtime.GivenReasons.REFUSAL;
@@ -337,7 +338,7 @@ class EligibilityCheckTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
                     .guard("verdict", guard)
-                    .action("submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         effects.add(Effect.ACTION);
                         return ActionOutcome.ok();
                     })

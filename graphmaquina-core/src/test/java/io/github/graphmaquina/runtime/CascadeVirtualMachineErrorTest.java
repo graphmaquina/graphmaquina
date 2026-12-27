@@ -48,10 +48,7 @@ import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GatewayException;
 import io.github.graphmaquina.fixtures.Probe;
 import java.io.IOException;
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.net.URISyntaxException;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -62,7 +59,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.spi.ToolProvider;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -650,7 +646,7 @@ class CascadeVirtualMachineErrorTest {
 
         /** The code of the only method of {@code type} named {@code name}. */
         static MethodCode of(Class<?> type, String name) throws IOException, URISyntaxException {
-            List<String> lines = javapListing(type);
+            List<String> lines = Javap.code(type);
             List<Integer> declarations = new ArrayList<>();
             for (int index = 0; index < lines.size(); index++) {
                 String line = lines.get(index);
@@ -660,17 +656,6 @@ class CascadeVirtualMachineErrorTest {
             }
             assertEquals(1, declarations.size(), "methods named " + name + " in " + type.getName());
             return parse(lines, declarations.get(0) + 1);
-        }
-
-        /** The lines {@code javap -c -p} prints for the compiled {@code type}. */
-        private static List<String> javapListing(Class<?> type) throws URISyntaxException {
-            Path classes = Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());
-            StringWriter out = new StringWriter();
-            StringWriter err = new StringWriter();
-            int code = ToolProvider.findFirst("javap").orElseThrow().run(new PrintWriter(out), new PrintWriter(err),
-                    "-c", "-p", "-cp", classes.toString(), type.getName());
-            assertEquals(0, code, "javap " + type.getName() + ": " + err);
-            return out.toString().lines().toList();
         }
 
         /** Whether {@code line} declares the method {@code name}, as the listing indents a member. */

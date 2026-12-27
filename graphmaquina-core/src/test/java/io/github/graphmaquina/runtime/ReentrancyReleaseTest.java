@@ -3,15 +3,10 @@ package io.github.graphmaquina.runtime;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.PrintWriter;
-import java.io.StringWriter;
-import java.net.URISyntaxException;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.spi.ToolProvider;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -58,7 +53,7 @@ class ReentrancyReleaseTest {
             "DefaultTransitionContext | cascadeAll(java.lang.Class | runtime/Cascades.cascadeAll | UnitOfWork.guards"})
     void theReleaseStoresBeforeItCallsOnBothWaysOut(String type, String method, String call, String fields)
             throws Exception {
-        List<String> lines = javap(Class.forName("io.github.graphmaquina.runtime." + type));
+        List<String> lines = Javap.code(Class.forName("io.github.graphmaquina.runtime." + type));
         List<Instruction> code = new ArrayList<>();
         List<int[]> handlers = new ArrayList<>();
         parse(lines, method, code, handlers);
@@ -131,16 +126,5 @@ class ReentrancyReleaseTest {
         member = member.substring(member.indexOf(' ') + 1);
         int descriptor = member.indexOf(':');
         return " " + (descriptor < 0 ? member : member.substring(0, descriptor));
-    }
-
-    /** The lines {@code javap -c -p} prints for the compiled {@code type}. */
-    private static List<String> javap(Class<?> type) throws URISyntaxException {
-        Path classes = Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());
-        StringWriter out = new StringWriter();
-        StringWriter err = new StringWriter();
-        int code = ToolProvider.findFirst("javap").orElseThrow().run(new PrintWriter(out), new PrintWriter(err),
-                "-c", "-p", "-cp", classes.toString(), type.getName());
-        assertEquals(0, code, "javap " + type.getName() + ": " + err);
-        return out.toString().lines().toList();
     }
 }

@@ -12,6 +12,8 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
+import static io.github.graphmaquina.runtime.DocParts.PUBLISH_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
 import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
@@ -61,14 +63,10 @@ class HooksTest {
 
     private GraphDefinition<Doc, DocStatus, DocTransition> docs(Consumer<Doc> onReview, Consumer<Doc> onPublished,
                                                                 Consumer<Doc> onArchived) {
-        return StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED).allowsCycle(REVIEW)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "in review it is published or sent back")
-                .statePolicy(PUBLISHED, "published only archives")
+        return docStates().allowsCycle(REVIEW)
                 .transition(SUBMIT, DRAFT, REVIEW).afterCommit("onReview", onReview).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action("publish", (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                    .action(PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                             ActionOutcome.failed(NOT_READY))
                     .onFailure(SEND_BACK).afterCommit("onPublished", onPublished).endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT)

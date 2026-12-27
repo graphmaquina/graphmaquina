@@ -1,5 +1,9 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.runtime.Role.CHILD;
+import static io.github.graphmaquina.runtime.Role.FIRST;
+import static io.github.graphmaquina.runtime.Role.REFUSED;
+import static io.github.graphmaquina.runtime.Role.ROOT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -114,10 +118,10 @@ class CascadeLogPoisonTest {
             @ConvertWith(EnumArgument.class) BrokenCascade scenario) {
         MachineKey<Node, State, Step> key = MachineKey.of(Node.class, State.class, Step.class);
         MachineKey<Missing, State, Step> missing = MachineKey.of(Missing.class, State.class, Step.class);
-        Node first = new Node("first", false, List.of());
-        Node refused = new Node("refused", true, List.of());
+        Node first = new Node(FIRST.id(), false, List.of());
+        Node refused = new Node(REFUSED.id(), true, List.of());
         Node last = new Node("last", false, List.of());
-        Node root = new Node("root", false, List.of(first, refused, last));
+        Node root = new Node(ROOT.id(), false, List.of(first, refused, last));
         AssertionError fatal = new AssertionError("the TRACE backend failed");
         List<Error> caught = new ArrayList<>();
         GraphDefinition<Node, State, Step> graph = graphWhoseRootCatchesTheCascadeError(scenario, key, missing, root,
@@ -190,8 +194,8 @@ class CascadeLogPoisonTest {
             @ConvertWith(EnumArgument.class) CollectedAbort scenario) {
         MachineKey<Node, State, Step> key = MachineKey.of(Node.class, State.class, Step.class);
         Node grandchild = new Node("grandchild", false, List.of());
-        Node child = new Node("child", false, List.of(grandchild));
-        Node root = new Node("root", false, List.of(child));
+        Node child = new Node(CHILD.id(), false, List.of(grandchild));
+        Node root = new Node(ROOT.id(), false, List.of(child));
         AssertionError fatal = new AssertionError("the TRACE backend failed");
         List<Error> caught = new ArrayList<>();
         GraphDefinition<Node, State, Step> graph = graphWhoseRootCollectsItsElements(scenario, key, root, caught);

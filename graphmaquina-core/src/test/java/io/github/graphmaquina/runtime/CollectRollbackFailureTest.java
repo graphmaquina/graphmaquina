@@ -81,7 +81,7 @@ class CollectRollbackFailureTest {
     void anIdentityThatStopsACollectRollbackReachesTheActionAsAnAbortOfTheCascade() {
         Doc root = ROOT.doc(DRAFT);
         Doc child = CHILD.doc(REVIEW);
-        ArmedId childId = new ArmedId("child");
+        ArmedId childId = new ArmedId(CHILD.id());
         IllegalStateException hashFailure = new IllegalStateException("identity hash failed during rollback");
         List<RuntimeException> caught = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = graphWhoseChildArmsItsIdentityBeforeFailing(

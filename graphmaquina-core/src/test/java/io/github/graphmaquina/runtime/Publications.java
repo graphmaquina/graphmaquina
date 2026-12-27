@@ -1,17 +1,21 @@
 package io.github.graphmaquina.runtime;
 
 import io.github.graphmaquina.api.GraphDefinition;
+import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
+import io.github.graphmaquina.fixtures.RecoveryFixtures.PublicationFailures;
 import io.github.graphmaquina.fixtures.RecoveryFixtures;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.Ticket;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketChange;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketState;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.CallbackName;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
@@ -50,6 +54,26 @@ final class Publications {
     /** The state of {@code ticket} and how many times the engine wrote it. */
     static String writtenTicket(Ticket ticket) {
         return "ticket " + ticket.state + " after " + ticket.stateWrites + " write(s)";
+    }
+
+    /**
+     * PUBLISH over IllegalStateException, declared in a recovery rule to SCHEDULE_RETRY or in failsOn; either way
+     * with an onFailure. The keys are the scenario names.
+     */
+    static Map<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> overIllegalState() {
+        Map<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> configurations =
+                new LinkedHashMap<>();
+        configurations.put("rule", (TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
+                publish.recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
+                        IllegalStateException.class).onFailure(TicketChange.MARK_INTEGRATION_FAILED));
+        configurations.put("failsOn", (TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
+                publish.failsOn(IllegalStateException.class).onFailure(TicketChange.MARK_INTEGRATION_FAILED));
+        return configurations;
+    }
+
+    /** The simple name of the failure kind of {@code failed}, or {@code none}. */
+    static String kindOf(Outcome.Failed<?, ?, ?> failed) {
+        return failed.failureKind().map(Class::getSimpleName).orElse("none");
     }
 
     /** The states of the publication graph, each with its policy, and no edge yet. */

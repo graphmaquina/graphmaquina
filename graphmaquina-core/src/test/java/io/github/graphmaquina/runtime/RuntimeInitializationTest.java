@@ -40,8 +40,6 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import java.io.IOException;
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -60,7 +58,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.spi.ToolProvider;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -256,7 +253,6 @@ class RuntimeInitializationTest {
     /** What javap prints for each class of the call packages, by binary name. */
     private static Map<String, String> javapOfCallPackages() throws IOException, URISyntaxException {
         Path classes = mainClasses();
-        ToolProvider javap = ToolProvider.findFirst("javap").orElseThrow();
         Map<String, String> printed = new TreeMap<>();
         for (String name : mainClassNames()) {
             String path = name.replace('.', '/');
@@ -264,11 +260,7 @@ class RuntimeInitializationTest {
                     && path.indexOf('/', root.length()) < 0)) {
                 continue;
             }
-            StringWriter out = new StringWriter();
-            StringWriter err = new StringWriter();
-            int code = javap.run(new PrintWriter(out), new PrintWriter(err), "-p", "-cp", classes.toString(), name);
-            assertEquals(0, code, "javap " + name + ": " + err);
-            printed.put(name, out.toString());
+            printed.put(name, Javap.members(classes, name));
         }
         return printed;
     }

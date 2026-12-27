@@ -1,6 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.runtime.Publications.RETRY_ACTION;
+import static io.github.graphmaquina.runtime.Publications.kindOf;
 import static io.github.graphmaquina.runtime.Publications.writtenTicket;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -215,7 +216,7 @@ abstract class AsyncRecoveryHarness {
                 .map((Throwable value) -> value == thrown ? "the thrown exception" : "cause " + value)
                 .orElse("no cause");
         return outcome.code() + " " + failed.get().failureTransition() + " to " + failed.get().movedTo() + ", kind "
-                + failed.get().failureKind().map(Class::getSimpleName).orElse("none") + ", " + cause + state;
+                + kindOf(failed.get()) + ", " + cause + state;
     }
 
     /** Each action of the abort's journal, as {@code name STATUS}. */

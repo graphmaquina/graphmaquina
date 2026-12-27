@@ -18,6 +18,8 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.ACCOUNTS;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.StepTexts.described;
+import static io.github.graphmaquina.runtime.DocParts.PUBLISH_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static io.github.graphmaquina.runtime.GivenReasons.ADDRESS_UNVERIFIABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -37,7 +39,6 @@ import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.AfterCommitException;
 import io.github.graphmaquina.error.CommitFailedException;
 import io.github.graphmaquina.error.TransitionAbortedException;
@@ -102,15 +103,12 @@ class AutomaticChainFailureTest {
      * from DRAFT and discards itself once a doc moved to PUBLISHED.
      */
     private MachineRegistry pipeline() {
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded")
-                .statePolicy(REVIEW, "a doc in review is published")
-                .statePolicy(PUBLISHED, "a published doc is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).afterCommit(SUBMIT_HOOK.value(), (Doc doc) -> hook(SUBMIT_HOOK, doc))
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).automatic()
-                    .action("publish", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> publish(ctx))
+                    .action(PUBLISH_ACTION.value(),
+                            (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> publish(ctx))
                     .afterCommit(PUBLISH_HOOK.value(), (Doc doc) -> hook(PUBLISH_HOOK, doc)).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).automatic().endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()

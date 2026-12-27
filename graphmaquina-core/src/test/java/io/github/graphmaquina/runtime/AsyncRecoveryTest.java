@@ -7,7 +7,12 @@ import static io.github.graphmaquina.runtime.Publications.PUBLISH_ACTION;
 import static io.github.graphmaquina.runtime.Publications.REJECTION_ACTION;
 import static io.github.graphmaquina.runtime.Publications.RETRY_ACTION;
 import static io.github.graphmaquina.runtime.Publications.logged;
+import static io.github.graphmaquina.runtime.Publications.overIllegalState;
 import static io.github.graphmaquina.runtime.Publications.writtenTicket;
+import static io.github.graphmaquina.runtime.Role.FIRST;
+import static io.github.graphmaquina.runtime.Role.PEER;
+import static io.github.graphmaquina.runtime.Role.ROOT;
+import static io.github.graphmaquina.runtime.Role.SECOND;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -339,8 +344,8 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
      * {@code alreadyCompleted} and otherwise once the engine registered on it.
      */
     private void assertThePoisonWinsBeforeTheMessageIsRead(boolean alreadyCompleted) throws Exception {
-        Ticket peer = new Ticket("peer");
-        Ticket root = new Ticket("root");
+        Ticket peer = new Ticket(PEER.id());
+        Ticket root = new Ticket(ROOT.id());
         UnreadableFailure unreadable = new UnreadableFailure();
         RegisteredStage<ActionOutcome> stage = registeredStage();
         CompletableFuture<TransitionAbortedException> poisoned = pending();
@@ -665,6 +670,14 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
     /** One throwable, called {@code name}, and how the action of PUBLISH lets it out. */
     private record Escape(String name, Throwable failure, Delivery delivery) {
 
+        static Escape completion(CompletionException failure, Delivery delivery) {
+            return new Escape("a CompletionException", failure, delivery);
+        }
+
+        static Escape execution(ExecutionException failure, Delivery delivery) {
+            return new Escape("an ExecutionException", failure, delivery);
+        }
+
         String scenario() {
             return name + " " + delivery.label;
         }
@@ -694,10 +707,10 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
         bounded(() -> {
             ServiceUnavailableException down = new ServiceUnavailableException(PROVIDER_DOWN);
             List<Escape> escapes = List.of(
-                    new Escape("a CompletionException", new CompletionException(down), Delivery.THROWN),
-                    new Escape("an ExecutionException", new ExecutionException(down), Delivery.THROWN),
-                    new Escape("a CompletionException", new CompletionException(down), Delivery.COMPLETING),
-                    new Escape("an ExecutionException", new ExecutionException(down), Delivery.COMPLETING),
+                    Escape.completion(new CompletionException(down), Delivery.THROWN),
+                    Escape.execution(new ExecutionException(down), Delivery.THROWN),
+                    Escape.completion(new CompletionException(down), Delivery.COMPLETING),
+                    Escape.execution(new ExecutionException(down), Delivery.COMPLETING),
                     new Escape("nested wrappers", new CompletionException(new ExecutionException(down)),
                             Delivery.COMPLETING));
             List<String> ends = new ArrayList<>();
@@ -758,10 +771,10 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
             CompletionException completion = new CompletionException("nothing to unwrap", null);
             ExecutionException execution = new ExecutionException("nothing to unwrap", null);
             assertEachAbortsWithItselfAsCause(List.of(
-                    new Escape("a CompletionException", completion, Delivery.COMPLETING),
-                    new Escape("an ExecutionException", execution, Delivery.COMPLETING),
-                    new Escape("a CompletionException", completion, Delivery.THROWN),
-                    new Escape("an ExecutionException", execution, Delivery.THROWN)));
+                    Escape.completion(completion, Delivery.COMPLETING),
+                    Escape.execution(execution, Delivery.COMPLETING),
+                    Escape.completion(completion, Delivery.THROWN),
+                    Escape.execution(execution, Delivery.THROWN)));
         });
     }
 
@@ -817,8 +830,8 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
     @Test
     void twoPublicationsCompletedInReverseOrderKeepTheirOwnRecovery() throws Exception {
         bounded(() -> {
-            Ticket first = new Ticket("first");
-            Ticket second = new Ticket("second");
+            Ticket first = new Ticket(FIRST.id());
+            Ticket second = new Ticket(SECOND.id());
             RegisteredStage<ActionOutcome> firstStage = registeredStage();
             RegisteredStage<ActionOutcome> secondStage = registeredStage();
             StateMachine<Ticket, TicketState, TicketChange> machine = machine(tickets(
@@ -851,22 +864,6 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
             assertEquals(logged(PUBLISH_ACTION, RETRY_ACTION), first.calls);
             assertEquals(logged(PUBLISH_ACTION, REJECTION_ACTION), second.calls);
         });
-    }
-
-    /**
-     * PUBLISH over IllegalStateException, declared in a recovery rule to SCHEDULE_RETRY or in failsOn; either way
-     * with an onFailure. The keys are the scenario names.
-     */
-    private static Map<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>>
-            overIllegalState() {
-        Map<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> configurations =
-                new LinkedHashMap<>();
-        configurations.put("rule", (TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                publish.recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
-                        IllegalStateException.class).onFailure(TicketChange.MARK_INTEGRATION_FAILED));
-        configurations.put("failsOn", (TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                publish.failsOn(IllegalStateException.class).onFailure(TicketChange.MARK_INTEGRATION_FAILED));
-        return configurations;
     }
 
     /**

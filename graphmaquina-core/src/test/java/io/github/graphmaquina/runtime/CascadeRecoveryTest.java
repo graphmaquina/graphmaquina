@@ -6,8 +6,14 @@ import static io.github.graphmaquina.runtime.Publications.PROVIDER_BUSY;
 import static io.github.graphmaquina.runtime.Publications.PROVIDER_DOWN;
 import static io.github.graphmaquina.runtime.Publications.PUBLISH_ACTION;
 import static io.github.graphmaquina.runtime.Publications.RETRY_ACTION;
+import static io.github.graphmaquina.runtime.Publications.kindOf;
 import static io.github.graphmaquina.runtime.Publications.logged;
 import static io.github.graphmaquina.runtime.Publications.writtenTicket;
+import static io.github.graphmaquina.runtime.Role.FIRST;
+import static io.github.graphmaquina.runtime.Role.PEER;
+import static io.github.graphmaquina.runtime.Role.REFUSED;
+import static io.github.graphmaquina.runtime.Role.ROOT;
+import static io.github.graphmaquina.runtime.ThrownNames.withCause;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -267,7 +273,7 @@ class CascadeRecoveryTest {
                                     Outcome.Failed<Listing, ListingState, ListingChange> failed =
                                             peer.asFailed().orElseThrow();
                                     seen.add(peer.code() + " " + failed.failureTransition() + " to " + failed.movedTo()
-                                            + ", kind " + failed.failureKind().map(Class::getSimpleName).orElse("none")
+                                            + ", kind " + kindOf(failed)
                                             + ", " + failed.records().size() + " record(s)");
                                     return parent.apply(ctx);
                                 })),
@@ -305,8 +311,7 @@ class CascadeRecoveryTest {
                             registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH);
                     end = outcome.code() + " " + hops(outcome);
                 } catch (TransitionAbortedException error) {
-                    end = error.getClass().getSimpleName() + " caused by "
-                            + error.getCause().getClass().getSimpleName();
+                    end = withCause(error);
                 }
                 ends.add(parent.getKey() + ": saw " + seen + "; " + end + "; " + writtenTicket(ticket) + "; "
                         + written(listing));
@@ -566,8 +571,8 @@ class CascadeRecoveryTest {
     @Test
     void aNestedActionThatReturnsNullOnAPoisonedUnitOfWorkHandsTheRootThePoison() {
         Listing listing = new Listing("l1");
-        Ticket root = new Ticket("root");
-        Ticket peer = new Ticket("peer");
+        Ticket root = new Ticket(ROOT.id());
+        Ticket peer = new Ticket(PEER.id());
         AtomicReference<TransitionAbortedException> deep = new AtomicReference<>();
         AtomicReference<TransitionAbortedException> atRoot = new AtomicReference<>();
         GraphDefinition<Ticket, TicketState, TicketChange> ticketGraph = tickets(
@@ -606,7 +611,7 @@ class CascadeRecoveryTest {
     @Test
     void collectGathersThePoisonTheNullReturningPeerEndsInAndRunsTheOtherPeer() {
         Listing listing = new Listing("l1");
-        Ticket root = new Ticket("root");
+        Ticket root = new Ticket(ROOT.id());
         Ticket p1 = new Ticket("p1");
         Ticket p2 = new Ticket("p2");
         AtomicReference<TransitionAbortedException> caught = new AtomicReference<>();
@@ -654,7 +659,7 @@ class CascadeRecoveryTest {
         MachineKey<Listing, TicketState, TicketChange> unregistered =
                 MachineKey.of(Listing.class, TicketState.class, TicketChange.class);
         Listing listing = new Listing("l1");
-        Ticket root = new Ticket("root");
+        Ticket root = new Ticket(ROOT.id());
         Ticket p1 = new Ticket("p1");
         Ticket p2 = new Ticket("p2");
         AtomicReference<TransitionAbortedException> caught = new AtomicReference<>();
@@ -841,7 +846,7 @@ class CascadeRecoveryTest {
     @Test
     void aRecoveryCascadeUnderCollectRollsBackEachFailedElementAndPoisons() {
         for (boolean recoveryCatches : List.of(false, true)) {
-            Listing first = new Listing("first");
+            Listing first = new Listing(FIRST.id());
             Listing failing = new Listing("failing");
             Listing last = new Listing("last");
             Listing touched = new Listing("touched");
@@ -880,7 +885,7 @@ class CascadeRecoveryTest {
     @Test
     void aRecoveryCascadeUnderCollectSeesThePeersRoutedFailureWithItsKind() {
         Listing accepted = new Listing("accepted");
-        Listing refused = new Listing("refused");
+        Listing refused = new Listing(REFUSED.id());
         List<String> seen = new ArrayList<>();
         GraphDefinition<Ticket, TicketState, TicketChange> ticketGraph = tickets(unavailable(),
                 (TransitionBuilder<Ticket, TicketState, TicketChange> retry) -> retry

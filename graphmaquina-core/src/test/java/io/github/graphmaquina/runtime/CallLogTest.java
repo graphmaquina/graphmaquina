@@ -102,14 +102,6 @@ class CallLogTest {
         }
     }
 
-    /** An identity value whose {@code toString()} throws. */
-    private record BrokenId(String id) {
-        @Override
-        public String toString() {
-            throw new IllegalStateException("no text for " + id);
-        }
-    }
-
     /** DRAFT -SUBMIT-> REVIEW -PUBLISH-> PUBLISHED -ARCHIVE-> ARCHIVED. */
     private static GraphDefinition<Doc, DocStatus, DocTransition> graph() {
         return docStates()

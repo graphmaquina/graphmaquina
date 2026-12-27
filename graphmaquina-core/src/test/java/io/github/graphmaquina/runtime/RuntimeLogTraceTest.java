@@ -130,14 +130,6 @@ class RuntimeLogTraceTest {
         }
     }
 
-    /** An identity value whose {@code toString()} throws. */
-    private record BrokenId(String id) {
-        @Override
-        public String toString() {
-            throw new IllegalStateException("no text for " + id);
-        }
-    }
-
     /** An identity value that counts how many times it was printed. */
     private record CountedId(String id, AtomicInteger printed) {
         @Override

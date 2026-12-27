@@ -11,6 +11,8 @@ import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
+import static io.github.graphmaquina.runtime.DocParts.ARCHIVE_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.PUBLISH_ACTION;
 import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
 import static io.github.graphmaquina.runtime.GivenReasons.PERSISTENCE_UNAVAILABLE;
@@ -149,16 +151,14 @@ class CommitContextHooksTest {
         BiConsumer<Doc, CommitContext<DocStatus, DocTransition>> hook = (doc, context) -> seen.add(
                 context.from() + ":" + context.transition() + ":" + context.to() + ":" + context.kind()
                         + ":" + context.isTerminal());
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "in review it is published or discarded")
-                .statePolicy(PUBLISHED, "published only archives")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
-                .transition(PUBLISH, REVIEW, PUBLISHED).action("publish", context -> ActionOutcome.failed(NOT_READY))
+                .transition(PUBLISH, REVIEW, PUBLISHED)
+                    .action(PUBLISH_ACTION.value(), context -> ActionOutcome.failed(NOT_READY))
                     .onFailure(DISCARD).endTransition()
                 .transition(DISCARD, REVIEW, ARCHIVED).action("close", context -> ActionOutcome.ok())
                     .afterCommitWith("closed", hook).endTransition()
-                .transition(ARCHIVE, PUBLISHED, ARCHIVED).action("archive", context -> ActionOutcome.ok())
+                .transition(ARCHIVE, PUBLISHED, ARCHIVED).action(ARCHIVE_ACTION.value(), context -> ActionOutcome.ok())
                     .afterCommitWith("archived", hook).endTransition()
                 .build();
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(graph);
@@ -234,12 +234,9 @@ class CommitContextHooksTest {
 
     private static GraphDefinition<Doc, DocStatus, DocTransition> graph(
             BiConsumer<Doc, CommitContext<DocStatus, DocTransition>> hook, boolean fail) {
-        return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "in review it is published or sent back")
-                .statePolicy(PUBLISHED, "published only archives")
+        return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).afterCommitWith(COMMITTED_HOOK.value(), hook).endTransition()
-                .transition(PUBLISH, REVIEW, PUBLISHED).asyncAction("publish", context ->
+                .transition(PUBLISH, REVIEW, PUBLISHED).asyncAction(PUBLISH_ACTION.value(), context ->
                         CompletableFuture.completedFuture(
                                 fail ? ActionOutcome.failed(NOT_READY) : ActionOutcome.ok()))
                     .afterCommitWith(COMMITTED_HOOK.value(), hook).onFailure(SEND_BACK).endTransition()

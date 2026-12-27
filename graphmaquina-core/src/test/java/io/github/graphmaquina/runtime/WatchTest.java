@@ -14,6 +14,7 @@ import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
 import static io.github.graphmaquina.runtime.DocParts.ALWAYS;
 import static io.github.graphmaquina.runtime.DocParts.RULE;
+import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
 import static io.github.graphmaquina.runtime.Role.CHILD;
@@ -40,7 +41,6 @@ import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionRecord;
 import io.github.graphmaquina.api.WatchCondition;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.AfterCommitException;
 import io.github.graphmaquina.error.ReentrantTransitionException;
 import io.github.graphmaquina.error.StateMachineException;
@@ -118,12 +118,8 @@ class WatchTest {
      */
     private MachineRegistry docsWatching(Doc observer, Role watched,
             Probe<Doc, DocStatus, DocTransition> onSubmit) {
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED).allowsCycle(REVIEW)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "in review it is published, retouched or sent back")
-                .statePolicy(PUBLISHED, "published only archives")
-                .transition(SUBMIT, DRAFT, REVIEW).action("submit", onSubmit)
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates().allowsCycle(REVIEW)
+                .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION.value(), onSubmit)
                     .afterCommit(ON_REVIEW.value(), (Doc doc) -> hook(ON_REVIEW, doc)).endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT)
                     .afterCommit(ON_DRAFT.value(), (Doc doc) -> hook(ON_DRAFT, doc)).endTransition()
