@@ -19,13 +19,15 @@
     that starts with a block comment and is followed by code on the same line.
     Every property not set here keeps its Checkstyle default, for example recordMaximum of JavaNCSS.
 
-    The two rules on Strings forbid a String that stands for a type. A String may be text for people, source or a
-    document being written, or a value at the boundary, on the line where it enters or leaves. A name, a code, a kind,
-    a path or an option has a type of its own (an enum, a record with one "value", a Class, a Path), so that a typo or
-    a swapped pair does not compile. A checker cannot tell a text from a type, so the name has to say it, with its
-    last word: fooText, FOO_TEXT or text. Renaming a type to pass is not a way out, and is what the review of a change
-    has to look for. "spelling" is for a text at the boundary that becomes a type in that method, and "label" for the
-    name that a call of the DSL declares. StringRulesTest, in buildSrc, holds what the rules refuse and admit.
+    Two rules on Strings, StringAsType and StringCompared, forbid a String that stands for a type. A String may be
+    text for people, source or a document being written, or a value at the boundary, on the line where it enters or
+    leaves. A name, a code, a kind, a path or an option has a type of its own (an enum, a record with one "value", a
+    Class, a Path), so that a typo or a swapped pair does not compile. A checker cannot tell a text from a type, so
+    the name has to say it, with its last word: fooText, FOO_TEXT or text. Renaming a type to pass is not a way out,
+    and is what the review of a change has to look for. "spelling" is for a text at the boundary that becomes a type
+    in that method, and "label" for the name that a call of the DSL declares. Two more, RepeatedString and
+    ConstantAsText, forbid a text written twice and the name of a constant written as text. StringRulesTest, in
+    buildSrc, holds what the four refuse and admit.
 -->
 <module name="Checker">
     <property name="severity" value="error"/>
@@ -96,6 +98,28 @@
                     ./DOT/IDENT[last()][matches(@text, '^(equals|equalsIgnoreCase|contentEquals|compareTo)$')]
                     and (./DOT/STRING_LITERAL or ./ELIST/EXPR/STRING_LITERAL)] | //LITERAL_CASE//STRING_LITERAL"/>
             <message key="matchxpath.match" value="a String literal decides here: compare a constant of an enum or of another type (config/checkstyle/main.xml)"/>
+        </module>
+        <!--
+            A text is written once. The copies between the files of a module are what RepeatedTextTest, in
+            graphmaquina-core, refuses. Annotations are not read, and what only joins two values is admitted:
+            punctuation with two letters at most, one word after a space, and an article.
+        -->
+        <module name="MultipleStringLiterals">
+            <property name="id" value="RepeatedString"/>
+            <property name="ignoreStringsRegexp" value="^&quot;(([^A-Za-z]|\\[a-z])*[A-Za-z]{0,2}([^A-Za-z]|\\[a-z])*|[,;:')&gt;]* [a-z]+( ['(&lt;]?)?|, (and|but|which|or) |(the|an?) )&quot;$"/>
+            <message key="multiple.string.literal" value="the text {0} is in this file {1} times: write it once, as a constant of an enum or in a method of the type it is about (config/checkstyle/main.xml)"/>
+        </module>
+        <!--
+            A name in upper case is how Java writes the constant of an enum, so a literal with one is a constant that
+            no compiler checks. Admitted: the directories of three version control systems, and the one argument of a
+            type for names, such as new VariableName("KEY"), which is where a name gets its type.
+        -->
+        <module name="MatchXpath">
+            <property name="id" value="ConstantAsText"/>
+            <property name="query" value="//STRING_LITERAL[matches(@text, '^&quot;?[A-Z][A-Z0-9]+(_[A-Z0-9]+)*&quot;?$')
+                and not(matches(@text, '^&quot;?(CVS|RCS|SCCS)&quot;?$')) and not(ancestor::ANNOTATION)
+                and not(parent::EXPR/parent::ELIST[count(./EXPR) = 1]/parent::LITERAL_NEW/IDENT[matches(@text, 'Name$')])]"/>
+            <message key="matchxpath.match" value="a String literal holds the name of a constant: take it from an enum (config/checkstyle/main.xml)"/>
         </module>
     </module>
 </module>

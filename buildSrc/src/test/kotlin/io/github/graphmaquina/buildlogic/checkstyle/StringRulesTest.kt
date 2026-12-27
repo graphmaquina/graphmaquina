@@ -26,7 +26,7 @@ class StringRulesTest {
         "class A { void run(String... states) { } }",
         "class A { A(String state) { } }",
         "class A { private String state; }",
-        "class A { static final String STATE = \"NEW\"; }",
+        "class A { static final String STATE = \"new\"; }",
         "class A { java.util.List<String> states; }",
         "class A { java.util.Map<String, Integer> byState; }",
         "class A { String[] states; }",
@@ -81,14 +81,53 @@ class StringRulesTest {
 
     @ParameterizedTest
     @ValueSource(strings = [
-        "class A { boolean is(Object a) { return \"NEW\".equals(a); } }",
-        "class A { boolean is(Object a) { return a.equals(\"NEW\"); } }",
+        "class A { boolean is(Object a) { return \"new\".equals(a); } }",
+        "class A { boolean is(Object a) { return a.equals(\"new\"); } }",
         "class A { boolean is(Object a) { return a.toString().equalsIgnoreCase(\"new\"); } }",
-        "class A { int is(Object a) { switch (a.toString()) { case \"NEW\": return 1; default: return 0; } } }",
-        "class A { int is(Object a) { return switch (a.toString()) { case \"NEW\" -> 1; default -> 0; }; } }",
+        "class A { int is(Object a) { switch (a.toString()) { case \"new\": return 1; default: return 0; } } }",
+        "class A { int is(Object a) { return switch (a.toString()) { case \"new\" -> 1; default -> 0; }; } }",
     ])
     fun aLiteralThatDecidesIsRefused(source: String) {
         assertEquals(listOf("StringCompared"), refusals(source), source)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = [
+        "class A { Object a = \"the machine \"; Object b = \"the machine \"; }",
+        "class A { Object a(Object b) { return \" is not \" + b + \" is not \"; } }",
+        "class A { Object a = \"key\"; Object b = \"key\"; }",
+    ])
+    fun aTextWrittenTwiceIsRefused(source: String) {
+        assertEquals(listOf("RepeatedString"), refusals(source), source)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = [
+        "class A { Object a = \"NEW\"; }",
+        "class A { Object a = java.util.List.of(\"IN_REVIEW\"); }",
+        "class A { Object a = new Object(\"NEW\"); }",
+        "class A { Object a = new StateName(\"NEW\", 1); }",
+        "enum A { A(\"NEW\"); A(Object a) { } }",
+    ])
+    fun theNameOfAConstantInALiteralIsRefused(source: String) {
+        assertEquals(listOf("ConstantAsText"), refusals(source), source)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = [
+        // What only joins two values.
+        "class A { Object a(Object b) { return b + \" in \" + b + \" in \" + b; } }",
+        "class A { Object a(Object b) { return b + \", and \" + b + \", and \" + b; } }",
+        "class A { Object a(Object b) { return \"the \" + b + \"\\n\" + \"the \" + b + \"\\n\"; } }",
+        "class A { Object a(Object b) { return b + \" twice\" + b + \" twice\"; } }",
+        "class A { @Named(\"a.name\") Object a; @Named(\"a.name\") Object b; @Named(\"NEW\") Object c; }",
+        // No name of a constant: one letter, a word of a sentence, a directory of a version control system.
+        "class A { Object a = \"A\"; Object b = \"The state NEW\"; Object c = \"CVS\"; }",
+        // The one place where a name gets its type.
+        "class A { Object a = new StateName(\"NEW\"); }",
+    ])
+    fun whatJoinsTwoValuesAndATypedNameAreAdmitted(source: String) {
+        assertEquals(emptyList<String>(), refusals(source), source)
     }
 
     /** The rules on Strings that refuse `source`, in the order of their violations. */
