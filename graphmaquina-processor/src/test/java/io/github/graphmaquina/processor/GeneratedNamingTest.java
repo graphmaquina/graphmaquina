@@ -182,7 +182,7 @@ class GeneratedNamingTest {
         sources.put("fx.DocsRuntime", "package fx; public class DocsRuntime {}");
         Compilation.Result result = Compilation.compileTyped(sources);
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG603.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG603), result.describe());
         assertTrue(result.describe().contains("fx.DocsRuntime"), result.describe());
         assertFalse(result.hasGenerated("fx.DocsRuntime"));
     }
@@ -210,9 +210,9 @@ class GeneratedNamingTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG603.name()), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG103.name()), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG510.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG603), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG103), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG510), result.describe());
         assertEquals(3, result.errors().size(), result.describe());
     }
 
@@ -246,8 +246,8 @@ class GeneratedNamingTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG603.name()), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG103.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG603), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG103), result.describe());
         assertEquals(2, result.errors().size(), result.describe());
         assertTrue(result.hasGenerated("fx.DocsRuntime"), result.describe());
     }
@@ -271,8 +271,8 @@ class GeneratedNamingTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG603.name()), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG510.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG603), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG510), result.describe());
         assertTrue(result.errors().stream().anyMatch((String error) -> error.contains(
                 "[" + DiagnosticCode.SG510 + "] builder() is the static builder() the companion of __ declares")),
                 result.describe());
@@ -518,7 +518,7 @@ class GeneratedNamingTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG603.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG603), result.describe());
         assertTrue(result.errors().get(0).contains("the companion OrdersRuntime of Orders writes Hosts.Payments, but in"
                 + " its scope Hosts names the member type Orders.Hosts, not the type Hosts of the unnamed package:"
                 + " rename that member type or the type Hosts"), result.describe());
@@ -602,6 +602,6 @@ class GeneratedNamingTest {
         sources.put("fx.__", LIBRARY.replace("interface Library ", "interface __ "));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG603.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG603), result.describe());
     }
 }

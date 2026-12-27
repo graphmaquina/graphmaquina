@@ -194,7 +194,7 @@ class LaterRoundValuesTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG102.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG102), result.describe());
         assertEquals(1, result.errors().stream().filter((String error) -> error.contains("[SG")).count(),
                 result.describe());
         assertTrue(result.errors().stream().anyMatch((String error) -> error.contains("cannot find symbol")),

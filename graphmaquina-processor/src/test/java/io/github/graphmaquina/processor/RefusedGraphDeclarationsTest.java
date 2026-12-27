@@ -49,7 +49,7 @@ class RefusedGraphDeclarationsTest {
         Compilation.Result result = header("@DocsGraph.Transition(id = ARCHIVE, from = {}, to = ARCHIVED)\n");
 
         assertEquals(1, result.errors().size(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG507.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG507), result.describe());
     }
 
     /** The second method is no operation, so the edge it repeats is not counted as declared twice. */

@@ -39,7 +39,7 @@ class AccessibilityTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG505.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG505), result.describe());
         assertTrue(result.errors().get(0).contains("billing.Charges") && result.errors().get(0).contains("shop"),
                 result.describe());
         assertFalse(result.hasGenerated("shop.OrdersRuntime"), result.describe());
@@ -69,7 +69,7 @@ class AccessibilityTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG505.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG505), result.describe());
         assertTrue(result.errors().get(0).contains("billing.Outer"), result.describe());
         assertFalse(result.hasGenerated("shop.OrdersRuntime"), result.describe());
     }
@@ -97,7 +97,7 @@ class AccessibilityTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG510.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG510), result.describe());
         assertTrue(result.errors().get(0).contains("shop.Order") && result.errors().get(0).contains("shop.Payments"),
                 result.describe());
         assertFalse(result.hasGenerated("app.ShopRuntime"), result.describe());
@@ -142,7 +142,7 @@ class AccessibilityTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG509.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG509), result.describe());
         assertTrue(result.errors().get(0).contains("pages.Page"), result.describe());
         assertFalse(result.hasGenerated("docs.DocsRuntime"), result.describe());
     }

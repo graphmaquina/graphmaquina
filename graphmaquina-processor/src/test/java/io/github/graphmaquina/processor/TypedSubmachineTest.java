@@ -193,12 +193,12 @@ class TypedSubmachineTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG601.name()), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG509.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG601), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG509), result.describe());
         assertTrue(result.errors().contains("[" + DiagnosticCode.SG509
                 + "] fx.Pages declares its entity as fx.Page<java.lang.String>, a"
                 + " parameterized type, which a parent cannot bind as its sub-machine"), result.describe());
-        assertEquals(0, result.countError(DiagnosticCode.SG605.name()), result.describe());
+        assertEquals(0, result.countError(DiagnosticCode.SG605), result.describe());
     }
 
     /** A set that holds the parent but not its child could not build the binding. */
@@ -309,7 +309,7 @@ class TypedSubmachineTest {
 
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG608.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG608), result.describe());
         assertTrue(result.errors().contains("[" + DiagnosticCode.SG608
                 + "] fx.Pages is not a @GenerateGraphApi machine: the vocabulary of a"
                 + " pair is typed with the peer's own states, which only a generated API declares"), result.describe());

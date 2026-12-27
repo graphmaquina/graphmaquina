@@ -63,7 +63,7 @@ class PublishedGraphsTest {
 
         Compilation.Result result = Compilation.compileWithImplicitSources(prepared, List.of("fx.Client"));
 
-        assertEquals(1, result.countError(DiagnosticCode.SG602.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG602), result.describe());
         assertTrue(result.errors().get(0).contains("fx.Docs") && result.errors().get(0).contains("implicitly"),
                 result.describe());
         assertFalse(Files.exists(prepared.request().classesOutput().resolve(PENDING)), result.describe());
@@ -94,7 +94,7 @@ class PublishedGraphsTest {
                 + "] fx.Library holds fx.Docs, which this compilation never processed, so neither"
                 + " gets a companion: javac does not process a source it compiles implicitly, from the source path,"
                 + " so pass every source of the compilation to javac"), result.errors(), result.describe());
-        assertEquals(5, result.lineOf(DiagnosticCode.SG602.name()), result.describe());
+        assertEquals(5, result.lineOf(DiagnosticCode.SG602), result.describe());
         assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
         assertFalse(result.hasGenerated("fx.LibraryRuntime"), result.describe());
         assertFalse(Files.exists(prepared.request().classesOutput().resolve(PENDING)), result.describe());
@@ -139,7 +139,7 @@ class PublishedGraphsTest {
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG404.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG404), result.describe());
         assertFalse(Files.exists(prepared.request().classesOutput().resolve(PENDING)), result::describe);
         assertFalse(Files.exists(prepared.request().classesOutput().resolve(PUBLISHED)), result::describe);
         assertFalse(Files.exists(ManifestCodec.readCompile(prepared.generation().annotationManifest())
@@ -318,7 +318,7 @@ class PublishedGraphsTest {
                 "[" + DiagnosticCode.SG602 + "] cons.Shelf holds prod.Bills, but prod.Bills" + unlisted(jar)),
                 result.errors(),
                 result.describe());
-        assertTrue(result.lineOf(DiagnosticCode.SG602.name()) > 0, result.describe());
+        assertTrue(result.lineOf(DiagnosticCode.SG602) > 0, result.describe());
         assertFalse(result.hasGenerated("cons.ArchivesRuntime"), result.describe());
         assertFalse(result.hasGenerated("cons.ShelfRuntime"), result.describe());
     }

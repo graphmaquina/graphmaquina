@@ -5,6 +5,7 @@ import io.github.graphmaquina.codegen.GenerationResult;
 import io.github.graphmaquina.codegen.StateGraphCodegen;
 import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.output.CompilationOutputs;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -68,11 +69,11 @@ final class Compilation {
             return errors;
         }
 
-        boolean hasError(String code) {
+        boolean hasError(DiagnosticCode code) {
             return countError(code) > 0;
         }
 
-        long countError(String code) {
+        long countError(DiagnosticCode code) {
             long count = 0;
             for (String error : errors()) {
                 if (error.contains("[" + code + "]")) {
@@ -83,7 +84,7 @@ final class Compilation {
         }
 
         /** Line of the first error carrying the code, or -1. */
-        long lineOf(String code) {
+        long lineOf(DiagnosticCode code) {
             for (Diagnostic<? extends JavaFileObject> diagnostic : diagnostics) {
                 if (diagnostic.getKind() == Diagnostic.Kind.ERROR
                         && diagnostic.getMessage(null).contains("[" + code + "]")) {

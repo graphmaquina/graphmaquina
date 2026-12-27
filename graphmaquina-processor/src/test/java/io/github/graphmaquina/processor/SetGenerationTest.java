@@ -116,7 +116,7 @@ class SetGenerationTest {
         Compilation.Result overload = Compilation.compileTyped(Fixtures.withLibrary(
                 Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY.replace(
                         "    Pages pages();\n", "    Pages pages();\n    void close(boolean now);\n")));
-        assertEquals(1, overload.countError(DiagnosticCode.SG510.name()), overload.describe());
+        assertEquals(1, overload.countError(DiagnosticCode.SG510), overload.describe());
         assertTrue(overload.errors().get(0).contains("close must be a no-argument accessor"), overload.describe());
     }
 

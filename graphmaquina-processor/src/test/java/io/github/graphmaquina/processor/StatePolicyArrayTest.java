@@ -92,7 +92,7 @@ class StatePolicyArrayTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG102.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG102), result.describe());
         assertTrue(result.errors().stream().anyMatch(
                 (String error) -> error.contains("the state DRAFT declares two policies")), result.describe());
     }
@@ -105,7 +105,7 @@ class StatePolicyArrayTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG102.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG102), result.describe());
         assertTrue(result.errors().stream().anyMatch(
                 (String error) -> error.contains("the state REVIEW declares two policies")), result.describe());
     }

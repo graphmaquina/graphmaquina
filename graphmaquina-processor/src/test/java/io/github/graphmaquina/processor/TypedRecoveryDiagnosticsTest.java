@@ -157,12 +157,12 @@ class TypedRecoveryDiagnosticsTest {
         assertEquals(List.of("[" + DiagnosticCode.SG302
                 + "] recover(fx.PublicationFailures$Unavailable, SCHEDULE_RETRY) does not allow"
                 + " java.lang.RuntimeException" + FORBIDDEN), catchAll.errors(), catchAll.describe());
-        assertEquals(RecoveryFixtures.PUBLISH_LINE + 4, catchAll.lineOf(DiagnosticCode.SG302.name()),
+        assertEquals(RecoveryFixtures.PUBLISH_LINE + 4, catchAll.lineOf(DiagnosticCode.SG302),
                 catchAll.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG302
                 + "] recover(fx.PublicationFailures$Rejected, RECORD_REJECTION) does not allow"
                 + " fx.Adapter$Halted" + FORBIDDEN), cancellation.errors(), cancellation.describe());
-        assertEquals(RecoveryFixtures.PUBLISH_LINE + 3, cancellation.lineOf(DiagnosticCode.SG302.name()),
+        assertEquals(RecoveryFixtures.PUBLISH_LINE + 3, cancellation.lineOf(DiagnosticCode.SG302),
                 cancellation.describe());
     }
 
@@ -204,7 +204,7 @@ class TypedRecoveryDiagnosticsTest {
 
             assertEquals(List.of("[" + DiagnosticCode.SG303 + "] " + kind.getKey() + NOT_A_KIND), result.errors(),
                     result.describe());
-            assertEquals(RecoveryFixtures.PUBLISH_LINE + 2, result.lineOf(DiagnosticCode.SG303.name()),
+            assertEquals(RecoveryFixtures.PUBLISH_LINE + 2, result.lineOf(DiagnosticCode.SG303),
                     result.describe());
         }
     }
@@ -226,7 +226,7 @@ class TypedRecoveryDiagnosticsTest {
         assertEquals(List.of("[" + DiagnosticCode.SG304
                 + "] failure kind fx.PublicationFailures$Unavailable is declared by more than one"
                 + " recover"), result.errors(), result.describe());
-        assertEquals(RecoveryFixtures.PUBLISH_LINE + 5, result.lineOf(DiagnosticCode.SG304.name()), result.describe());
+        assertEquals(RecoveryFixtures.PUBLISH_LINE + 5, result.lineOf(DiagnosticCode.SG304), result.describe());
     }
 
     /** A kind that is not a failure kind and that two rules name is refused once, where it first appears. */
@@ -253,8 +253,8 @@ class TypedRecoveryDiagnosticsTest {
         assertEquals(List.of("[" + DiagnosticCode.SG303 + "] fx.Open" + NOT_A_KIND,
                 "[" + DiagnosticCode.SG304 + "] failure kind fx.Open is declared by more than one recover"),
                 result.errors(), result.describe());
-        assertEquals(RecoveryFixtures.PUBLISH_LINE + 3, result.lineOf(DiagnosticCode.SG303.name()), result.describe());
-        assertEquals(RecoveryFixtures.PUBLISH_LINE + 5, result.lineOf(DiagnosticCode.SG304.name()), result.describe());
+        assertEquals(RecoveryFixtures.PUBLISH_LINE + 3, result.lineOf(DiagnosticCode.SG303), result.describe());
+        assertEquals(RecoveryFixtures.PUBLISH_LINE + 5, result.lineOf(DiagnosticCode.SG304), result.describe());
     }
 
     /**
@@ -295,13 +295,13 @@ class TypedRecoveryDiagnosticsTest {
 
         List<String> refused = List.of("[" + DiagnosticCode.SG304 + "] fx.ServiceUnavailableException" + REPEATED);
         assertEquals(refused, withinARule.errors(), withinARule.describe());
-        assertEquals(RecoveryFixtures.PUBLISH_LINE + 4, withinARule.lineOf(DiagnosticCode.SG304.name()),
+        assertEquals(RecoveryFixtures.PUBLISH_LINE + 4, withinARule.lineOf(DiagnosticCode.SG304),
                 withinARule.describe());
         assertEquals(refused, acrossRules.errors(), acrossRules.describe());
-        assertEquals(RecoveryFixtures.PUBLISH_LINE + 6, acrossRules.lineOf(DiagnosticCode.SG304.name()),
+        assertEquals(RecoveryFixtures.PUBLISH_LINE + 6, acrossRules.lineOf(DiagnosticCode.SG304),
                 acrossRules.describe());
         assertEquals(refused, ruleAndFailsOn.errors(), ruleAndFailsOn.describe());
-        assertEquals(RecoveryFixtures.PUBLISH_LINE + 5, ruleAndFailsOn.lineOf(DiagnosticCode.SG304.name()),
+        assertEquals(RecoveryFixtures.PUBLISH_LINE + 5, ruleAndFailsOn.lineOf(DiagnosticCode.SG304),
                 ruleAndFailsOn.describe());
     }
 
@@ -342,7 +342,7 @@ class TypedRecoveryDiagnosticsTest {
 
         assertEquals(List.of("[" + DiagnosticCode.SG507 + "] recoveries need an action"), result.errors(),
                 result.describe());
-        assertEquals(RecoveryFixtures.RETRY_LINE, result.lineOf(DiagnosticCode.SG507.name()), result.describe());
+        assertEquals(RecoveryFixtures.RETRY_LINE, result.lineOf(DiagnosticCode.SG507), result.describe());
     }
 
     @Test
@@ -358,7 +358,7 @@ class TypedRecoveryDiagnosticsTest {
         assertEquals(List.of("[" + DiagnosticCode.SG301
                 + "] READY -PUBLISH-> PUBLISHED declares recovery PUBLISH, which is its own key"),
                 result.errors(), result.describe());
-        assertEquals(RecoveryFixtures.DEFINITION_LINE, result.lineOf(DiagnosticCode.SG301.name()), result.describe());
+        assertEquals(RecoveryFixtures.DEFINITION_LINE, result.lineOf(DiagnosticCode.SG301), result.describe());
     }
 
     /**
@@ -382,7 +382,7 @@ class TypedRecoveryDiagnosticsTest {
         assertEquals(List.of("[" + DiagnosticCode.SG301
                 + "] RETRY_PENDING -PUBLISH-> PUBLISHED declares recovery RECORD_REJECTION, but no"
                 + " transition RECORD_REJECTION leaves RETRY_PENDING"), result.errors(), result.describe());
-        assertEquals(RecoveryFixtures.DEFINITION_LINE, result.lineOf(DiagnosticCode.SG301.name()), result.describe());
+        assertEquals(RecoveryFixtures.DEFINITION_LINE, result.lineOf(DiagnosticCode.SG301), result.describe());
     }
 
     /**
@@ -421,10 +421,10 @@ class TypedRecoveryDiagnosticsTest {
         assertEquals(List.of(), valid.diagnostics(), valid.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG303 + "] lib.Outages$Open" + NOT_A_KIND), open.errors(),
                 open.describe());
-        assertEquals(RecoveryFixtures.PUBLISH_LINE + 2, open.lineOf(DiagnosticCode.SG303.name()), open.describe());
+        assertEquals(RecoveryFixtures.PUBLISH_LINE + 2, open.lineOf(DiagnosticCode.SG303), open.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG304 + "] lib.Outages$DownException" + REPEATED), repeated.errors(),
                 repeated.describe());
-        assertEquals(RecoveryFixtures.PUBLISH_LINE + 4, repeated.lineOf(DiagnosticCode.SG304.name()),
+        assertEquals(RecoveryFixtures.PUBLISH_LINE + 4, repeated.lineOf(DiagnosticCode.SG304),
                 repeated.describe());
     }
 
@@ -454,7 +454,7 @@ class TypedRecoveryDiagnosticsTest {
         assertTrue(result.diagnostics().stream().anyMatch((Diagnostic<? extends JavaFileObject> diagnostic) ->
                 diagnostic.getKind() == Diagnostic.Kind.ERROR
                         && "compiler.err.not.def.public.cant.access".equals(diagnostic.getCode())), result.describe());
-        assertEquals(0, result.countError(DiagnosticCode.SG303.name()), result.describe());
+        assertEquals(0, result.countError(DiagnosticCode.SG303), result.describe());
         assertFalse(result.errors().stream().anyMatch((String error) -> error.startsWith("[SG")), result.describe());
     }
 
@@ -479,11 +479,11 @@ class TypedRecoveryDiagnosticsTest {
             sources.put("fx.Tickets", source);
             Compilation.Result result = Compilation.compileTyped(sources);
             assertEquals(5, result.errors().size(), form + "\n" + result.describe());
-            assertLocation(result, DiagnosticCode.SG303.name(), 0, source, "Open.class", 0);
-            assertLocation(result, DiagnosticCode.SG304.name(), 0, source, "Open.class", 1);
-            assertLocation(result, DiagnosticCode.SG302.name(), 0, source, "RuntimeException.class", 0);
-            assertLocation(result, DiagnosticCode.SG302.name(), 1, source, "RuntimeException.class", 1);
-            assertLocation(result, DiagnosticCode.SG304.name(), 1, source, "RuntimeException.class", 1);
+            assertLocation(result, DiagnosticCode.SG303, 0, source, "Open.class", 0);
+            assertLocation(result, DiagnosticCode.SG304, 0, source, "Open.class", 1);
+            assertLocation(result, DiagnosticCode.SG302, 0, source, "RuntimeException.class", 0);
+            assertLocation(result, DiagnosticCode.SG302, 1, source, "RuntimeException.class", 1);
+            assertLocation(result, DiagnosticCode.SG304, 1, source, "RuntimeException.class", 1);
         }
     }
 
@@ -498,7 +498,7 @@ class TypedRecoveryDiagnosticsTest {
                         result.errors(),
                         result.describe());
                 int occurrence = fallbackFirst && duplicateFallback ? 2 : 1;
-                assertLocation(result, DiagnosticCode.SG304.name(), 0, sources.get("fx.Tickets"),
+                assertLocation(result, DiagnosticCode.SG304, 0, sources.get("fx.Tickets"),
                         "ServiceUnavailableException.class",
                         occurrence);
             }
@@ -518,7 +518,7 @@ class TypedRecoveryDiagnosticsTest {
         Compilation.Result result = Compilation.compileTyped(sources);
         assertEquals(List.of("[" + DiagnosticCode.SG304 + "] fx.ServiceUnavailableException" + REPEATED),
                 result.errors(), result.describe());
-        assertLocation(result, DiagnosticCode.SG304.name(), 0, sources.get("fx.Tickets"),
+        assertLocation(result, DiagnosticCode.SG304, 0, sources.get("fx.Tickets"),
                 "ServiceUnavailableException.class", 1);
         Compilation.Result fallback = Compilation.compileTyped(RecoveryFixtures.sources("""
                 @TicketsGraph.Transition(id = PUBLISH, from = READY, to = PUBLISHED,
@@ -549,11 +549,11 @@ class TypedRecoveryDiagnosticsTest {
                 "[" + DiagnosticCode.SG304 + "] java.lang.RuntimeException" + REPEATED),
                 result.errors(), result.describe());
         for (int occurrence = 0; occurrence < 3; occurrence++) {
-            assertLocation(result, DiagnosticCode.SG302.name(), occurrence, sources.get("fx.Tickets"),
+            assertLocation(result, DiagnosticCode.SG302, occurrence, sources.get("fx.Tickets"),
                     "RuntimeException.class",
                     occurrence);
         }
-        assertLocation(result, DiagnosticCode.SG304.name(), 0, sources.get("fx.Tickets"), "RuntimeException.class", 1);
+        assertLocation(result, DiagnosticCode.SG304, 0, sources.get("fx.Tickets"), "RuntimeException.class", 1);
     }
 
     /** An unreadable sibling leaves SG302 on the full forbidden edge-level literal, in either array order. */
@@ -581,7 +581,7 @@ class TypedRecoveryDiagnosticsTest {
                     + FORBIDDEN),
                     result.errors().stream().filter((String message) -> message.startsWith("[SG")).toList(),
                     result.describe());
-            assertLocation(result, DiagnosticCode.SG302.name(), 0, sources.get("fx.Tickets"), "RuntimeException.class",
+            assertLocation(result, DiagnosticCode.SG302, 0, sources.get("fx.Tickets"), "RuntimeException.class",
                     0);
         }
     }
@@ -639,7 +639,7 @@ class TypedRecoveryDiagnosticsTest {
                 + " java.lang.RuntimeException" + FORBIDDEN),
                 result.errors().stream().filter((String message) -> message.startsWith("[SG")).toList(),
                 result.describe());
-        assertLocation(result, DiagnosticCode.SG302.name(), 0, sources.get("fx.Tickets"), "RuntimeException.class", 0);
+        assertLocation(result, DiagnosticCode.SG302, 0, sources.get("fx.Tickets"), "RuntimeException.class", 0);
     }
 
     /** An unreadable sibling leaves SG302 on the full forbidden literal of a rule, in either array order. */
@@ -669,13 +669,13 @@ class TypedRecoveryDiagnosticsTest {
                     + " java.lang.RuntimeException" + FORBIDDEN),
                     result.errors().stream().filter((String message) -> message.startsWith("[SG")).toList(),
                     result.describe());
-            assertLocation(result, DiagnosticCode.SG302.name(), 0, sources.get("fx.Tickets"), "RuntimeException.class",
+            assertLocation(result, DiagnosticCode.SG302, 0, sources.get("fx.Tickets"), "RuntimeException.class",
                     0);
         }
     }
 
     /** Pins the full expression span and javac's preferred class-literal position, including repeated text. */
-    private static void assertLocation(Compilation.Result result, String code, int diagnosticIndex,
+    private static void assertLocation(Compilation.Result result, DiagnosticCode code, int diagnosticIndex,
             String source, String literal, int occurrence) {
         List<Diagnostic<? extends JavaFileObject>> matching = result.diagnostics().stream()
                 .filter((Diagnostic<? extends JavaFileObject> diagnostic) ->

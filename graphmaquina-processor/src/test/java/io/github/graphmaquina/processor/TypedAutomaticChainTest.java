@@ -73,8 +73,8 @@ class TypedAutomaticChainTest {
                 Fixtures.DOCS_HEADER.replace("@DocsGraph.Definition(", "@DocsGraph.Definition(" + ON_ADVANCE),
                 Fixtures.DOCS_BODY));
 
-        assertTrue(result.hasError(DiagnosticCode.SG110.name()), result.describe());
-        assertEquals(Fixtures.HEADER_LINE, result.lineOf(DiagnosticCode.SG110.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG110), result.describe());
+        assertEquals(Fixtures.HEADER_LINE, result.lineOf(DiagnosticCode.SG110), result.describe());
     }
 
     /** A manual publish whose failure route continues into the draft, whose submit is the automatic edge. */
@@ -90,7 +90,7 @@ class TypedAutomaticChainTest {
                 Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
                 """));
 
-        assertTrue(result.hasError(DiagnosticCode.SG306.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG306), result.describe());
     }
 
     /** The commit of an operation chains no doc, and {@code advance} runs the whole ladder to its end. */

@@ -202,7 +202,7 @@ class GeneratedScopeTest {
                         "import billing.Payment;\nimport static shop.OrderStatus.*;")
                 .replace("pay(Order order);", "pay(Order order, Payment payment);"));
         Compilation.Result typed = Compilation.compileTyped(packageType);
-        assertEquals(1, typed.countError(DiagnosticCode.SG603.name()), typed.describe());
+        assertEquals(1, typed.countError(DiagnosticCode.SG603), typed.describe());
         assertTrue(typed.errors().get(0).contains("billing.Payment") && typed.errors().get(0).contains("shop.billing")
                 && typed.errors().get(0).contains("Orders"), typed.describe());
         assertFalse(typed.hasGenerated("shop.OrdersRuntime"), typed.describe());
@@ -267,7 +267,7 @@ class GeneratedScopeTest {
                 + " scope billing names the type shop.billing, not a package: rename that type or the package"
                 + " billing"), listed.errors(), listed.describe());
         assertEquals(listed.errors(), unlisted.errors(), unlisted.describe());
-        assertEquals("Orders.java", source(unlisted, DiagnosticCode.SG603.name()), unlisted.describe());
+        assertEquals("Orders.java", source(unlisted, DiagnosticCode.SG603), unlisted.describe());
         assertFalse(unlisted.hasGenerated("shop.OrdersRuntime"), unlisted.describe());
     }
 
@@ -276,7 +276,7 @@ class GeneratedScopeTest {
     void sg603AConstantOfTheFacadeNamedLikeAPackageTheCompanionWrites() {
         Compilation.Result constant = Compilation.compileTyped(
                 guardedBy("billing", "    String billing = \"audit\";\n"));
-        assertEquals(1, constant.countError(DiagnosticCode.SG603.name()), constant.describe());
+        assertEquals(1, constant.countError(DiagnosticCode.SG603), constant.describe());
         assertTrue(constant.errors().get(0).contains("billing.Checks")
                 && constant.errors().get(0).contains("Orders.billing"),
                 constant.describe());
@@ -317,7 +317,7 @@ class GeneratedScopeTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG603.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG603), result.describe());
         assertTrue(result.errors().get(0).contains("the companion OrdersRuntime of shop.Orders writes the type"
                 + " shop.OrderStatus as OrderStatus, but in its expressions OrderStatus names the constant"
                 + " Orders.OrderStatus: rename that constant"), result.describe());
@@ -348,7 +348,7 @@ class GeneratedScopeTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG603.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG603), result.describe());
         assertTrue(result.errors().get(0).contains(
                 "the companion OrdersRuntime of shop.Orders writes billing.Level, but"
                 + " in its expressions billing names the constant Orders.billing, not a package: rename that constant"
@@ -360,7 +360,7 @@ class GeneratedScopeTest {
     @Test
     void sg603APackageNamedLikeTheKeyFieldOfTheCompanion() {
         Compilation.Result key = Compilation.compileTyped(guardedBy("KEY", ""));
-        assertEquals(1, key.countError(DiagnosticCode.SG603.name()), key.describe());
+        assertEquals(1, key.countError(DiagnosticCode.SG603), key.describe());
         assertTrue(key.errors().get(0).contains("KEY.Checks") && key.errors().get(0).contains("KEY"), key.describe());
         assertFalse(key.hasGenerated("shop.OrdersRuntime"), key.describe());
     }
@@ -386,7 +386,7 @@ class GeneratedScopeTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG603.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG603), result.describe());
         assertTrue(result.errors().get(0).contains("fx.b") && result.errors().get(0).contains("Both"),
                 result.describe());
         assertFalse(result.hasGenerated("fx.BothRuntime"), result.describe());
@@ -530,7 +530,7 @@ class GeneratedScopeTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(2, result.countError(DiagnosticCode.SG603.name()), result.describe());
+        assertEquals(2, result.countError(DiagnosticCode.SG603), result.describe());
         assertTrue(result.errors().stream().anyMatch((String error) -> error.contains("the companion OrdersRuntime of"
                 + " shop.Orders writes OrdersRuntime.Payment, but in its scope OrdersRuntime names the companion"
                 + " OrdersRuntime itself, not a package: rename the package OrdersRuntime")), result.describe());
@@ -571,7 +571,7 @@ class GeneratedScopeTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG603.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG603), result.describe());
         assertTrue(result.errors().get(0).contains(
                 "the companion ShopRuntime of shop.Shop writes OrdersRuntime.Executor,"
                 + " but in its scope OrdersRuntime names the companion shop.OrdersRuntime this processor reserves for"
@@ -598,12 +598,12 @@ class GeneratedScopeTest {
 
         Compilation.Result result = withAnotherProcessor(sources, Map.of("shop.Shop", SHOP));
 
-        assertEquals(1, result.countError(DiagnosticCode.SG603.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG603), result.describe());
         assertTrue(result.errors().get(0).contains("the companion OrdersRuntime of shop.Orders, written in an earlier"
                 + " round, writes ShopRuntime.Reason, but in its scope ShopRuntime would name the companion"
                 + " shop.ShopRuntime of shop.Shop, which this round reserves, not a package: rename shop.Shop or the"
                 + " package ShopRuntime"), result.describe());
-        assertEquals("Shop.java", source(result, DiagnosticCode.SG603.name()), result.describe());
+        assertEquals("Shop.java", source(result, DiagnosticCode.SG603), result.describe());
         assertTrue(result.hasGenerated("shop.OrdersRuntime"), result.describe());
         assertFalse(result.hasGenerated("shop.ShopRuntime"), result.describe());
     }
@@ -627,7 +627,7 @@ class GeneratedScopeTest {
                 "shop.billing", "package shop;\npublic final class billing { }\n",
                 "shop.Override", "package shop;\npublic final class Override { }\n"));
 
-        assertEquals(2, result.countError(DiagnosticCode.SG603.name()), result.describe());
+        assertEquals(2, result.countError(DiagnosticCode.SG603), result.describe());
         assertTrue(result.errors().stream().anyMatch((String error) -> error.contains("the companion OrdersRuntime of"
                 + " shop.Orders, written in an earlier round, writes billing.Payment, but in its scope billing now"
                 + " names the type shop.billing, new in a later round, not a package: rename that type or the package"
@@ -636,7 +636,7 @@ class GeneratedScopeTest {
                 + " shop.Orders, written in an earlier round, writes the type java.lang.Override as Override, but in"
                 + " its scope Override now names the type shop.Override, new in a later round: rename that type")),
                 result.describe());
-        assertEquals("Orders.java", source(result, DiagnosticCode.SG603.name()), result.describe());
+        assertEquals("Orders.java", source(result, DiagnosticCode.SG603), result.describe());
     }
 
     /**
@@ -659,11 +659,11 @@ class GeneratedScopeTest {
         Compilation.Result result = Compilation.compileWithoutLifecycle(Compilation.prepare(sources), List.of(
                 "-processor", AnotherProcessor.class.getName() + "," + StateGraphProcessor.class.getName()));
 
-        assertEquals(1, result.countError(DiagnosticCode.SG599.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG599), result.describe());
         assertTrue(result.errors().stream()
                 .anyMatch((String error) -> error.contains("could not write shop.OrdersRuntime")),
                 result.describe());
-        assertEquals(0, result.countError(DiagnosticCode.SG603.name()), result.describe());
+        assertEquals(0, result.countError(DiagnosticCode.SG603), result.describe());
     }
 
     /** Compiles {@code sources} with the processor and {@link AnotherProcessor}, which generates {@code generated}. */
@@ -674,7 +674,7 @@ class GeneratedScopeTest {
     }
 
     /** The file name of the source the first error carrying {@code code} is reported in. */
-    private static String source(Compilation.Result result, String code) {
+    private static String source(Compilation.Result result, DiagnosticCode code) {
         for (Diagnostic<? extends JavaFileObject> diagnostic : result.diagnostics()) {
             if (diagnostic.getKind() == Diagnostic.Kind.ERROR
                     && diagnostic.getMessage(null).contains("[" + code + "]")) {

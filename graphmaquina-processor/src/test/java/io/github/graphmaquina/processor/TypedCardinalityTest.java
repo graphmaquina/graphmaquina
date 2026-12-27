@@ -36,7 +36,7 @@ class TypedCardinalityTest {
         Compilation.Result many = Compilation.compileTyped(TypedFixtures.graph(HEADER,
                 publish(", onFailure = {RETURN, SUBMIT}")));
         assertFalse(many.success(), many.describe());
-        assertTrue(many.hasError(DiagnosticCode.SG607.name()), many.describe());
+        assertTrue(many.hasError(DiagnosticCode.SG607), many.describe());
     }
 
     @Test
@@ -54,7 +54,7 @@ class TypedCardinalityTest {
         Compilation.Result many = Compilation.compileTyped(TypedFixtures.graph(HEADER,
                 publish(", afterCommit = {DocActionsRefs.Notified.class, DocActionsRefs.Notified.class}")));
         assertFalse(many.success(), many.describe());
-        assertTrue(many.hasError(DiagnosticCode.SG607.name()), many.describe());
+        assertTrue(many.hasError(DiagnosticCode.SG607), many.describe());
     }
 
     @Test
@@ -72,7 +72,7 @@ class TypedCardinalityTest {
         Compilation.Result many = Compilation.compileTyped(TypedFixtures.graph(HEADER,
                 TypedFixtures.archive(", timeout = {@Timeout(seconds = 1), @Timeout(seconds = 2)}")));
         assertFalse(many.success(), many.describe());
-        assertTrue(many.hasError(DiagnosticCode.SG607.name()), many.describe());
+        assertTrue(many.hasError(DiagnosticCode.SG607), many.describe());
     }
 
     @Test
@@ -95,7 +95,7 @@ class TypedCardinalityTest {
                         "to = DRAFT, action = {DocActionsRefs.Publish.class, DocActionsRefs.Publish.class})"),
                 publish("")));
         assertFalse(many.success(), many.describe());
-        assertTrue(many.hasError(DiagnosticCode.SG607.name()), many.describe());
+        assertTrue(many.hasError(DiagnosticCode.SG607), many.describe());
     }
 
     /** The operations of the fixture, publishing with the synchronous action and {@code extra} declared on it. */

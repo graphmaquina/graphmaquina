@@ -54,7 +54,7 @@ class StaticFactoryClashTest {
     }
 
     /** {@code file:line} of the first error of {@code code}, the simple name of its source file. */
-    private static String at(Compilation.Result result, String code) {
+    private static String at(Compilation.Result result, DiagnosticCode code) {
         for (Diagnostic<? extends JavaFileObject> diagnostic : result.diagnostics()) {
             if (diagnostic.getKind() == Diagnostic.Kind.ERROR
                     && diagnostic.getMessage(null).contains("[" + code + "]")) {
@@ -91,7 +91,7 @@ class StaticFactoryClashTest {
                 + " parameter for a machine without sub-machines and without instance dependencies: give the method"
                 + " another name"),
                 result.errors(), result.describe());
-        assertEquals(line(sources, "fx.Pages", "default String graph()"), at(result, DiagnosticCode.SG504.name()),
+        assertEquals(line(sources, "fx.Pages", "default String graph()"), at(result, DiagnosticCode.SG504),
                 result.describe());
         assertFalse(result.hasGenerated("fx.PagesRuntime"), result.describe());
 
@@ -103,7 +103,7 @@ class StaticFactoryClashTest {
                 + " declares, which takes every class with instance members the machine binds: give the method"
                 + " another name"),
                 erased.errors(), erased.describe());
-        assertEquals(line(generic, "fx.Docs", "String graph(T actions)"), at(erased, DiagnosticCode.SG504.name()),
+        assertEquals(line(generic, "fx.Docs", "String graph(T actions)"), at(erased, DiagnosticCode.SG504),
                 erased.describe());
     }
 
@@ -118,7 +118,7 @@ class StaticFactoryClashTest {
                 + "] structure() is the static structure() the generated PagesRuntime declares, which takes no"
                 + " parameter: give the method another name"),
                 result.errors(), result.describe());
-        assertEquals(line(sources, "fx.Pages", "default String structure()"), at(result, DiagnosticCode.SG504.name()),
+        assertEquals(line(sources, "fx.Pages", "default String structure()"), at(result, DiagnosticCode.SG504),
                 result.describe());
         assertFalse(result.hasGenerated("fx.PagesRuntime"), result.describe());
     }
@@ -138,7 +138,7 @@ class StaticFactoryClashTest {
                 + "] Pages inherits structure() from fx.Named, but the generated PagesRuntime declares a static"
                 + " structure(), which takes no parameter: give that method another name"),
                 inherited.errors(), inherited.describe());
-        assertEquals(line(named, "fx.Pages", "public interface Pages"), at(inherited, DiagnosticCode.SG504.name()),
+        assertEquals(line(named, "fx.Pages", "public interface Pages"), at(inherited, DiagnosticCode.SG504),
                 inherited.describe());
     }
 
@@ -173,7 +173,7 @@ class StaticFactoryClashTest {
                 + "] graph(Doc) is the static graph(Doc) the generated DocsRuntime declares, which"
                 + " takes every class with instance members the machine binds: give the method another name"),
                 result.errors(), result.describe());
-        assertEquals(line(sources, "fx.Docs", "graph(Doc doc);"), at(result, DiagnosticCode.SG504.name()),
+        assertEquals(line(sources, "fx.Docs", "graph(Doc doc);"), at(result, DiagnosticCode.SG504),
                 result.describe());
         assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
     }
@@ -194,7 +194,7 @@ class StaticFactoryClashTest {
                 + "] Pages inherits graph() from fx.Named, but the generated PagesRuntime declares a"
                 + " static graph(), which takes no parameter for a machine without sub-machines and without instance"
                 + " dependencies: give that method another name"), inherited.errors(), inherited.describe());
-        assertEquals(line(named, "fx.Pages", "public interface Pages"), at(inherited, DiagnosticCode.SG504.name()),
+        assertEquals(line(named, "fx.Pages", "public interface Pages"), at(inherited, DiagnosticCode.SG504),
                 inherited.describe());
         assertFalse(inherited.hasGenerated("fx.PagesRuntime"), inherited.describe());
 
@@ -204,7 +204,7 @@ class StaticFactoryClashTest {
         generic.put("fx.Docs", generic.get("fx.Docs").replace("extends Machine<Doc, DocStatus, DocTransition>",
                 "extends Machine<Doc, DocStatus, DocTransition>, Graphed<DocActions>"));
         Compilation.Result erased = Compilation.compileTyped(generic);
-        assertEquals(1, erased.countError(DiagnosticCode.SG504.name()), erased.describe());
+        assertEquals(1, erased.countError(DiagnosticCode.SG504), erased.describe());
         assertTrue(erased.errors().get(0).contains("Docs inherits graph(DocActions) from fx.Graphed, but the generated"
                 + " DocsRuntime declares a static graph(DocActions), which takes every class with instance members the"
                 + " machine binds"), erased.describe());
@@ -246,7 +246,7 @@ class StaticFactoryClashTest {
                 + "] builder() is the static builder() the generated LibraryRuntime declares, which"
                 + " takes no parameter for a set without asynchronous machines and without instance dependencies: give"
                 + " the method another name"), result.errors(), result.describe());
-        assertEquals(line(sources, "fx.Library", "default String builder()"), at(result, DiagnosticCode.SG510.name()),
+        assertEquals(line(sources, "fx.Library", "default String builder()"), at(result, DiagnosticCode.SG510),
                 result.describe());
         assertFalse(result.hasGenerated("fx.LibraryRuntime"), result.describe());
     }
@@ -269,7 +269,7 @@ class StaticFactoryClashTest {
                 + " generated LibraryRuntime declares, which takes the timeout shared by the set's asynchronous"
                 + " machines, then every class with instance members its machines use: give the method another name"),
                 result.errors(), result.describe());
-        assertEquals(line(sources, "fx.Library", "default String builder("), at(result, DiagnosticCode.SG510.name()),
+        assertEquals(line(sources, "fx.Library", "default String builder("), at(result, DiagnosticCode.SG510),
                 result.describe());
         assertFalse(result.hasGenerated("fx.LibraryRuntime"), result.describe());
     }
@@ -290,7 +290,7 @@ class StaticFactoryClashTest {
                 + " declares a static builder(), which takes no parameter for a set without asynchronous machines and"
                 + " without instance dependencies: give that method another name"), inherited.errors(),
                 inherited.describe());
-        assertEquals(line(sources, "fx.Library", "@StateGraphs"), at(inherited, DiagnosticCode.SG510.name()),
+        assertEquals(line(sources, "fx.Library", "@StateGraphs"), at(inherited, DiagnosticCode.SG510),
                 inherited.describe());
         assertFalse(inherited.hasGenerated("fx.LibraryRuntime"), inherited.describe());
 

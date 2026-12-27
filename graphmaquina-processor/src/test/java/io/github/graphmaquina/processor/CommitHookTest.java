@@ -81,7 +81,7 @@ class CommitHookTest {
     void rejectsAnUnrelatedSecondParameterAtExport() {
         Compilation.Result result = Compilation.compileTyped(fixture("Doc doc, String context", ""));
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG604.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG604), result.describe());
     }
 
     @Test
@@ -90,7 +90,7 @@ class CommitHookTest {
         sources.put("fx.OtherStatus", "package fx; public enum OtherStatus { OPEN, CLOSED }");
         Compilation.Result result = Compilation.compileTyped(sources);
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG505.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG505), result.describe());
     }
 
     @Test
@@ -102,7 +102,7 @@ class CommitHookTest {
                 """));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG505.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG505), result.describe());
     }
 
     @Test
@@ -158,7 +158,7 @@ class CommitHookTest {
                 "Doc doc, CommitContext<?, ?> context"}) {
             Compilation.Result result = Compilation.compileTyped(fixture(parameters, ""));
             assertFalse(result.success(), result.describe());
-            assertTrue(result.hasError(DiagnosticCode.SG505.name()), result.describe());
+            assertTrue(result.hasError(DiagnosticCode.SG505), result.describe());
         }
     }
 
@@ -168,10 +168,10 @@ class CommitHookTest {
         nonVoid.put("fx.DocActions", edit(nonVoid.get("fx.DocActions"), "void notified", "boolean notified"));
         Compilation.Result returned = Compilation.compileTyped(nonVoid);
         assertFalse(returned.success(), returned.describe());
-        assertTrue(returned.hasError(DiagnosticCode.SG604.name()), returned.describe());
+        assertTrue(returned.hasError(DiagnosticCode.SG604), returned.describe());
         Compilation.Result extra = Compilation.compileTyped(fixture(CONTEXTUAL + ", String extra", ""));
         assertFalse(extra.success(), extra.describe());
-        assertTrue(extra.hasError(DiagnosticCode.SG604.name()), extra.describe());
+        assertTrue(extra.hasError(DiagnosticCode.SG604), extra.describe());
     }
 
     private static String run(Compilation.Result result) throws Exception {

@@ -179,7 +179,7 @@ class TypedChoiceDiagnosticsTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertEquals(1, result.errors().size(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG302.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG302), result.describe());
     }
 
     @Test

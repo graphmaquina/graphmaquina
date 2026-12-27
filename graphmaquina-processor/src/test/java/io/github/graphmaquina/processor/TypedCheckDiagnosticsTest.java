@@ -46,7 +46,7 @@ class TypedCheckDiagnosticsTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertTrue(result.hasError(DiagnosticCode.SG512.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG512), result.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG512 + "] canFail checks FAIL" + NO_OPERATION), result.errors(),
                 result.describe());
     }
@@ -59,7 +59,7 @@ class TypedCheckDiagnosticsTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertTrue(result.hasError(DiagnosticCode.SG512.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG512), result.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG512 + "] canComplete checks COMPLETE" + NO_OPERATION),
                 result.errors(),
                 result.describe());
@@ -70,7 +70,7 @@ class TypedCheckDiagnosticsTest {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc",
                 check("ARCHIVE", "canArchive(Doc doc)")));
 
-        assertTrue(result.hasError(DiagnosticCode.SG512.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG512), result.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG512 + "] canArchive checks ARCHIVE" + NO_OPERATION),
                 result.errors(), result.describe());
     }
@@ -96,7 +96,7 @@ class TypedCheckDiagnosticsTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertTrue(result.hasError(DiagnosticCode.SG302.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG302), result.describe());
         assertEquals(1, result.errors().size(), result.describe());
     }
 
@@ -105,7 +105,7 @@ class TypedCheckDiagnosticsTest {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc, String reason",
                 check("PUBLISH", "canPublish(Doc doc)")));
 
-        assertTrue(result.hasError(DiagnosticCode.SG513.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG513
                 + "] canPublish must be declared as Eligibility<Doc, DocStatus, DocTransition>"
                 + " canPublish(Doc, java.lang.String), the parameters of publish"), result.errors(), result.describe());
@@ -116,7 +116,7 @@ class TypedCheckDiagnosticsTest {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc",
                 check("PUBLISH", "canPublish(Doc doc, String reason)")));
 
-        assertTrue(result.hasError(DiagnosticCode.SG513.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG513
                 + "] canPublish must be declared as Eligibility<Doc, DocStatus, DocTransition>"
                 + " canPublish(Doc), the parameters of publish"), result.errors(), result.describe());
@@ -127,7 +127,7 @@ class TypedCheckDiagnosticsTest {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc",
                 check("PUBLISH", "canPublish(Object doc)")));
 
-        assertTrue(result.hasError(DiagnosticCode.SG513.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
     }
 
     @Test
@@ -135,7 +135,7 @@ class TypedCheckDiagnosticsTest {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc, String reason",
                 check("PUBLISH", "canPublish(Doc doc, CharSequence reason)")));
 
-        assertTrue(result.hasError(DiagnosticCode.SG513.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
     }
 
     @Test
@@ -145,7 +145,7 @@ class TypedCheckDiagnosticsTest {
                     Outcome<Doc, DocStatus, DocTransition> canPublish(Doc doc);
                 """));
 
-        assertTrue(result.hasError(DiagnosticCode.SG513.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
     }
 
     /** The operation takes a {@code String[]}, so only the varargs of the check sets it apart. */
@@ -154,7 +154,7 @@ class TypedCheckDiagnosticsTest {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc, String[] reasons",
                 check("PUBLISH", "canPublish(Doc doc, String... reasons)")));
 
-        assertTrue(result.hasError(DiagnosticCode.SG513.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG513
                 + "] canPublish must be declared as Eligibility<Doc, DocStatus, DocTransition>"
                 + " canPublish(Doc, java.lang.String[]), the parameters of publish"), result.errors(),
@@ -166,7 +166,7 @@ class TypedCheckDiagnosticsTest {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc",
                 "    @DocsGraph.Check(id = PUBLISH)\n    <X> " + ELIGIBILITY + " canPublish(Doc doc);\n"));
 
-        assertTrue(result.hasError(DiagnosticCode.SG513.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
     }
 
     @Test
@@ -174,7 +174,7 @@ class TypedCheckDiagnosticsTest {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc",
                 check("PUBLISH", "canPublish(Doc doc)") + check("PUBLISH", "mayPublish(Doc doc)")));
 
-        assertTrue(result.hasError(DiagnosticCode.SG514.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG514), result.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG514
                 + "] mayPublish checks PUBLISH, which canPublish checks already: an operation or a gate has"
                 + " one Check at most"), result.errors(), result.describe());
@@ -189,7 +189,7 @@ class TypedCheckDiagnosticsTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertTrue(result.hasError(DiagnosticCode.SG514.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG514), result.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG514
                 + "] publish carries a Transition and a Check: a Check is declared on a method of"
                 + " its own, apart from the operation it checks"), result.errors(), result.describe());
@@ -204,7 +204,7 @@ class TypedCheckDiagnosticsTest {
                     }
                 """));
 
-        assertTrue(result.hasError(DiagnosticCode.SG504.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG504), result.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG504
                 + "] canPublish is a default method, so its fx.DocsGraph.Check is never read: a"
                 + " Check is declared on an abstract method of Docs"), result.errors(), result.describe());

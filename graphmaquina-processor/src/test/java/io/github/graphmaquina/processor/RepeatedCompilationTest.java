@@ -104,8 +104,8 @@ class RepeatedCompilationTest {
         Compilation.Result rerun = Compilation.recompileWithoutLifecycle(prepared);
 
         assertFalse(rerun.success(), rerun.describe());
-        assertEquals(0, rerun.countError(DiagnosticCode.SG603.name()), rerun.describe());
-        assertEquals(2, rerun.countError(DiagnosticCode.SG602.name()), rerun.describe());
+        assertEquals(0, rerun.countError(DiagnosticCode.SG603), rerun.describe());
+        assertEquals(2, rerun.countError(DiagnosticCode.SG602), rerun.describe());
         assertTrue(rerun.errors().stream().allMatch((String error) -> error.contains("previous compilation")
                 && error.contains("prepare-compile")), rerun.describe());
     }

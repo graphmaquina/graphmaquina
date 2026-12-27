@@ -96,7 +96,7 @@ class ManifestDiscoveryTest {
         Compilation.Result result = Compilation.compileRaw(Map.of("thirdparty.MapperImpl", FOREIGN_GENERATED),
                 List.of("-Xlint:-processing"));
 
-        assertEquals(0, result.countError(DiagnosticCode.SG602.name()), result.describe());
+        assertEquals(0, result.countError(DiagnosticCode.SG602), result.describe());
         assertTrue(result.success(), result.describe());
     }
 
@@ -168,7 +168,7 @@ class ManifestDiscoveryTest {
         Compilation.Result result = Compilation.compileRaw(UNGENERATED, List.of());
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG602.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG602), result.describe());
         assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG602 + "]")
                 && error.contains(ProcessorOption.ANNOTATION_MANIFEST.toString())), result::describe);
         assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
@@ -186,7 +186,7 @@ class ManifestDiscoveryTest {
                 List.of("-A" + ProcessorOption.ANNOTATION_MANIFEST + '=' + absentManifest()));
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG602.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG602), result.describe());
         assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG602 + "]")
                 && error.contains("annotation-manifest.json") && error.contains("does not exist")),
                 result::describe);
@@ -199,7 +199,7 @@ class ManifestDiscoveryTest {
                 List.of("-A" + ProcessorOption.ANNOTATION_MANIFEST + "=work/\0/annotation-manifest.json"));
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG602.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG602), result.describe());
         assertTrue(result.errors().stream().anyMatch((String error) -> error.startsWith("[" + DiagnosticCode.SG602
                 + "] the annotation manifest work/\0/annotation-manifest.json is not a usable path: ")),
                 result::describe);
@@ -378,7 +378,7 @@ class ManifestDiscoveryTest {
     /** Exactly one SG602, naming the manifest and the claim that no longer holds. */
     private static void assertSingleManifestError(Compilation.Result result, String cause) {
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG602.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG602), result.describe());
         assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG602 + "]")
                 && error.contains("annotation-manifest.json") && error.contains(cause)), result::describe);
     }

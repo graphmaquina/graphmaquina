@@ -34,7 +34,7 @@ class MisplacedSubmachineVocabularyTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(2, result.countError(DiagnosticCode.SG606.name()), result.describe());
+        assertEquals(2, result.countError(DiagnosticCode.SG606), result.describe());
         assertEquals(2, result.errors().size(), result.describe());
         assertTrue(result.errors().stream().anyMatch((String error) -> error.contains("fx.DocsPages.Submachine is read")
                 && error.contains("never read on fx.DocService")), result.describe());

@@ -32,8 +32,8 @@ class SetErrorsTest {
     @Test
     void sg502NotAnInterfaceOrNotMachines() {
         assertTrue(library(Fixtures.LIBRARY.replace("public interface Library extends Machines",
-                "public abstract class Library implements Machines")).hasError(DiagnosticCode.SG502.name()));
-        assertTrue(library(Fixtures.LIBRARY.replace(" extends Machines", "")).hasError(DiagnosticCode.SG502.name()));
+                "public abstract class Library implements Machines")).hasError(DiagnosticCode.SG502));
+        assertTrue(library(Fixtures.LIBRARY.replace(" extends Machines", "")).hasError(DiagnosticCode.SG502));
     }
 
     @Test
@@ -53,7 +53,7 @@ class SetErrorsTest {
                 }
                 """);
         Compilation.Result result = Compilation.compileTyped(sources);
-        assertTrue(result.hasError(DiagnosticCode.SG502.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG502), result.describe());
         assertFalse(result.hasGenerated("fx.LibraryRuntime"), result.describe());
     }
 
@@ -77,16 +77,16 @@ class SetErrorsTest {
     @Test
     void sg510AccessorShapeDuplicatesAndMissingPeer() {
         assertTrue(library(Fixtures.LIBRARY.replace("Docs docs();",
-                "Docs docs(String name);")).hasError(DiagnosticCode.SG510.name()));
+                "Docs docs(String name);")).hasError(DiagnosticCode.SG510));
         assertTrue(library(Fixtures.LIBRARY.replace("Docs docs();",
-                "String docs();")).hasError(DiagnosticCode.SG510.name()));
+                "String docs();")).hasError(DiagnosticCode.SG510));
         assertTrue(library(Fixtures.LIBRARY.replace("Pages pages();", "Pages pages();\n    Pages more();"))
-                .hasError(DiagnosticCode.SG510.name()));
+                .hasError(DiagnosticCode.SG510));
         Compilation.Result missingPeer = library(Fixtures.LIBRARY.replace("    Pages pages();\n", ""));
-        assertTrue(missingPeer.hasError(DiagnosticCode.SG510.name()), missingPeer.describe());
+        assertTrue(missingPeer.hasError(DiagnosticCode.SG510), missingPeer.describe());
         assertTrue(missingPeer.errors().get(0).contains("Pages"), missingPeer.describe());
         assertTrue(library(Fixtures.LIBRARY.replace("    Docs docs();\n    Pages pages();\n",
-                "")).hasError(DiagnosticCode.SG510.name()));
+                "")).hasError(DiagnosticCode.SG510));
     }
 
     /**
@@ -131,7 +131,7 @@ class SetErrorsTest {
                 }
                 """);
         Compilation.Result different = Compilation.compileTyped(catalogues);
-        assertEquals(1, different.countError(DiagnosticCode.SG510.name()), different.describe());
+        assertEquals(1, different.countError(DiagnosticCode.SG510), different.describe());
         assertTrue(different.errors().get(0).contains("reviews") && different.errors().get(0).contains("docs"),
                 different.describe());
         assertFalse(different.hasGenerated("fx.DeskRuntime"), different.describe());
@@ -141,7 +141,7 @@ class SetErrorsTest {
                 .replace("DocsGraph", "CopiesGraph").replace("interface Docs ", "interface Copies "));
         same.put("fx.Desk", catalogues.get("fx.Desk").replace("Reviews reviews();", "Copies copies();"));
         Compilation.Result identical = Compilation.compileTyped(same);
-        assertEquals(1, identical.countError(DiagnosticCode.SG510.name()), identical.describe());
+        assertEquals(1, identical.countError(DiagnosticCode.SG510), identical.describe());
         assertFalse(identical.hasGenerated("fx.DeskRuntime"), identical.describe());
     }
 
@@ -191,7 +191,7 @@ class SetErrorsTest {
     void sg510AnAccessorCollidingWithTheCompanionsBuilderAndRenamedFieldsOtherwise() {
         Compilation.Result builder = synchronousLibrary("Pages builder();");
         assertFalse(builder.success(), builder.describe());
-        assertEquals(1, builder.countError(DiagnosticCode.SG510.name()), builder.describe());
+        assertEquals(1, builder.countError(DiagnosticCode.SG510), builder.describe());
         assertTrue(builder.errors().get(0).contains("[" + DiagnosticCode.SG510
                 + "] builder() is the static builder() the generated"
                 + " LibraryRuntime declares"), builder.describe());
@@ -224,12 +224,12 @@ class SetErrorsTest {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(blankPolicy + Fixtures.DOCS_WATCH,
                 Fixtures.DOCS_BODY, Fixtures.LIBRARY));
         assertEquals(1, result.errors().size(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG103.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG103), result.describe());
 
         Compilation.Result builder = Compilation.compileTyped(Fixtures.withLibrary(blankPolicy, Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY.replace("Pages pages();", "Pages builder();")));
         assertEquals(1, builder.errors().size(), builder.describe());
-        assertTrue(builder.hasError(DiagnosticCode.SG103.name()), builder.describe());
+        assertTrue(builder.hasError(DiagnosticCode.SG103), builder.describe());
     }
 
     /**

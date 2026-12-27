@@ -278,7 +278,7 @@ class OperationInputProcessorTest {
                 "publish(Doc doc, String a, String b)", "publish(Doc doc, String... values)")) {
             Compilation.Result result = Compilation.compileTyped(source(declaration));
             assertFalse(result.success());
-            assertTrue(result.hasError(DiagnosticCode.SG504.name()), result.describe());
+            assertTrue(result.hasError(DiagnosticCode.SG504), result.describe());
             assertFalse(result.hasGenerated("fx.DocsRuntime"));
         }
         Map<String, String> generic = source("publish(Doc doc, I input)");
@@ -286,7 +286,7 @@ class OperationInputProcessorTest {
                 .replace("Outcome<Doc, DocStatus, DocTransition> publish",
                         "<I> Outcome<Doc, DocStatus, DocTransition> publish"));
         Compilation.Result result = Compilation.compileTyped(generic);
-        assertTrue(result.hasError(DiagnosticCode.SG504.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG504), result.describe());
     }
 
     @Test

@@ -39,7 +39,7 @@ class GuardNamesPerEdgeTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG105.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG105), result.describe());
         List<String> errors = result.errors();
         assertTrue(errors.stream().anyMatch((String error) -> error.contains(
                 "the guards fx.DocActionsRefs.Approved and fx.ReviewsRefs.Approved share the name approved")),

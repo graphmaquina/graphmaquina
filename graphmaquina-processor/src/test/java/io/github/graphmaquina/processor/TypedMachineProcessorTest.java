@@ -62,7 +62,7 @@ class TypedMachineProcessorTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG607.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG607), result.describe());
     }
 
     @Test
@@ -112,7 +112,7 @@ class TypedMachineProcessorTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG606.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG606), result.describe());
     }
 
     /**
@@ -179,7 +179,7 @@ class TypedMachineProcessorTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG105.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG105), result.describe());
     }
 
     @Test
@@ -194,7 +194,7 @@ class TypedMachineProcessorTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG302.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG302), result.describe());
     }
 
     @Test
@@ -206,7 +206,7 @@ class TypedMachineProcessorTest {
                 """, OPERATIONS));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG701.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG701), result.describe());
     }
 
     @Test
@@ -215,7 +215,7 @@ class TypedMachineProcessorTest {
                 HEADER.replace("\"a review is published\"", "\"\""), OPERATIONS));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG103.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG103), result.describe());
     }
 
     /** A self-loop is a real edge now; only the cycle it takes part in has to be authorised. */
@@ -225,7 +225,7 @@ class TypedMachineProcessorTest {
                 OPERATIONS.replace("from = REVIEW, to = PUBLISHED", "from = REVIEW, to = REVIEW")));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG204.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG204), result.describe());
     }
 
     @Test
@@ -234,7 +234,7 @@ class TypedMachineProcessorTest {
                 HEADER.replace("terminals = PUBLISHED", "terminals = {REVIEW, PUBLISHED}"), OPERATIONS));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG202.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG202), result.describe());
     }
 
     @Test
@@ -244,7 +244,7 @@ class TypedMachineProcessorTest {
                 OPERATIONS));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG702.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG702), result.describe());
     }
 
     @Test
@@ -256,7 +256,7 @@ class TypedMachineProcessorTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG203.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG203), result.describe());
     }
 
     @Test
@@ -267,6 +267,6 @@ class TypedMachineProcessorTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG204.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG204), result.describe());
     }
 }

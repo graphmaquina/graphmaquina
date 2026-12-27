@@ -43,7 +43,7 @@ class DiagnosticsFallbackTest {
 
         assertFalse(wrapped.success(), wrapped.describe());
         assertEquals(plain.errors(), wrapped.errors(), wrapped.describe());
-        assertEquals(1, wrapped.countError(DiagnosticCode.SG302.name()), wrapped.describe());
+        assertEquals(1, wrapped.countError(DiagnosticCode.SG302), wrapped.describe());
         String source = RecoveryFixtures.sources(FORBIDDEN_RULE).get("fx.Tickets");
         String literal = "RuntimeException.class";
         long start = source.indexOf(literal);

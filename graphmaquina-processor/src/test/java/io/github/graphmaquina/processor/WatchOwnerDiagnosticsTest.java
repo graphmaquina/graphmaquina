@@ -38,7 +38,7 @@ class WatchOwnerDiagnosticsTest {
 
         assertErrors(List.of(NEITHER), result);
         assertEquals(lineOf(sources.get("shop.Orders"), "@OrdersItems.Watch("),
-                result.lineOf(DiagnosticCode.SG405.name()), result::describe);
+                result.lineOf(DiagnosticCode.SG405), result::describe);
     }
 
     /** Both elements resolve on their own, yet the watch reports only that it declares both. */

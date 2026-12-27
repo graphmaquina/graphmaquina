@@ -126,7 +126,7 @@ class MachineHeaderErrorsTest {
         notInterface.put("fx.Docs", Fixtures.DOCS_IMPORTS + Fixtures.DOCS_HEADER
                 + "public abstract class Docs implements Machine<Doc, DocStatus, DocTransition> {\n}\n");
         Compilation.Result result = Compilation.compileTyped(notInterface);
-        assertTrue(result.hasError(DiagnosticCode.SG502.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG502), result.describe());
     }
 
     /**
@@ -215,8 +215,8 @@ class MachineHeaderErrorsTest {
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG601.name()), result.describe());
-        assertEquals(0, result.countError(DiagnosticCode.SG502.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG601), result.describe());
+        assertEquals(0, result.countError(DiagnosticCode.SG502), result.describe());
         assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
     }
 
@@ -236,7 +236,7 @@ class MachineHeaderErrorsTest {
         Compilation.Result state = Compilation.compileTyped(Fixtures.withDocs(
                 Fixtures.DOCS_HEADER.replace("state = DocRefs.Status.class", "state = DocRefs.Pages.class"),
                 Fixtures.DOCS_BODY));
-        assertTrue(state.hasError(DiagnosticCode.SG503.name()), state.describe());
+        assertTrue(state.hasError(DiagnosticCode.SG503), state.describe());
         assertTrue(state.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG503 + "]")
                 && error.contains("'pages'")), state::describe);
     }
@@ -248,19 +248,19 @@ class MachineHeaderErrorsTest {
                         "@DocsGraph.StatePolicy(state = PUBLISHED, otherwise = "
                                 + "\"a published doc can only be archived\")\n", ""),
                 Fixtures.DOCS_BODY));
-        assertTrue(missing.hasError(DiagnosticCode.SG701.name()), missing.describe());
+        assertTrue(missing.hasError(DiagnosticCode.SG701), missing.describe());
         assertTrue(missing.errors().get(0).contains("PUBLISHED"), missing.describe());
 
         Compilation.Result duplicate = Compilation.compileTyped(Fixtures.withDocs(
                 Fixtures.DOCS_HEADER + "@DocsGraph.StatePolicy(state = DRAFT, otherwise = \"again\")\n",
                 Fixtures.DOCS_BODY));
-        assertTrue(duplicate.hasError(DiagnosticCode.SG102.name()), duplicate.describe());
+        assertTrue(duplicate.hasError(DiagnosticCode.SG102), duplicate.describe());
 
         Compilation.Result blank = Compilation.compileTyped(Fixtures.withDocs(
                 Fixtures.DOCS_HEADER.replace("otherwise = \"a draft is sent to review\"", "otherwise = \" \""),
                 Fixtures.DOCS_BODY));
-        assertTrue(blank.hasError(DiagnosticCode.SG103.name()), blank.describe());
-        assertEquals(0, blank.countError(DiagnosticCode.SG701.name()), blank.describe());
+        assertTrue(blank.hasError(DiagnosticCode.SG103), blank.describe());
+        assertEquals(0, blank.countError(DiagnosticCode.SG701), blank.describe());
     }
 
     @Test

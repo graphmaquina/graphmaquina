@@ -130,7 +130,7 @@ class SelectorGenerationTest {
             """));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG504.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG504), result.describe());
         assertTrue(result.errors().stream().anyMatch((String error) -> error.contains("overrides Machine.execute")),
                 result.describe());
     }

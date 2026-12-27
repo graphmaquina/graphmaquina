@@ -37,10 +37,10 @@ class WatchAndStructureErrorsTest {
     void sg503PeersAndOwnerProperties() {
         Compilation.Result peers = watch(Fixtures.DOCS_WATCH.replace("peers = DocRefs.Pages.class",
                 "peers = DocRefs.Status.class"));
-        assertTrue(peers.hasError(DiagnosticCode.SG503.name()), peers.describe());
+        assertTrue(peers.hasError(DiagnosticCode.SG503), peers.describe());
         Compilation.Result owner = watch(Fixtures.DOCS_WATCH.replace("owner = PageRefs.Doc.class",
                 "owner = PageRefs.Id.class"));
-        assertTrue(owner.hasError(DiagnosticCode.SG503.name()), owner.describe());
+        assertTrue(owner.hasError(DiagnosticCode.SG503), owner.describe());
     }
 
     /**
@@ -81,30 +81,30 @@ class WatchAndStructureErrorsTest {
                             @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                             Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                         """, "")));
-        assertTrue(unreachable.hasError(DiagnosticCode.SG203.name()), unreachable.describe());
-        assertEquals(Fixtures.HEADER_LINE, unreachable.lineOf(DiagnosticCode.SG203.name()), unreachable.describe());
+        assertTrue(unreachable.hasError(DiagnosticCode.SG203), unreachable.describe());
+        assertEquals(Fixtures.HEADER_LINE, unreachable.lineOf(DiagnosticCode.SG203), unreachable.describe());
 
         Compilation.Result terminalExits = Compilation.compileTyped(Fixtures.withDocs(
                 Fixtures.DOCS_HEADER.replace("terminals = ARCHIVED", "terminals = {ARCHIVED, PUBLISHED}"),
                 Fixtures.DOCS_BODY));
-        assertTrue(terminalExits.hasError(DiagnosticCode.SG202.name()), terminalExits.describe());
+        assertTrue(terminalExits.hasError(DiagnosticCode.SG202), terminalExits.describe());
 
         Compilation.Result cycle = Compilation.compileTyped(Fixtures.withDocs(
                 Fixtures.DOCS_HEADER.replace(", allowsCycle = REVIEW", ""), Fixtures.DOCS_BODY));
-        assertTrue(cycle.hasError(DiagnosticCode.SG204.name()), cycle.describe());
+        assertTrue(cycle.hasError(DiagnosticCode.SG204), cycle.describe());
 
         Compilation.Result deadCycle = Compilation.compileTyped(Fixtures.withDocs(
                 Fixtures.DOCS_HEADER.replace("allowsCycle = REVIEW", "allowsCycle = {REVIEW, PUBLISHED}"),
                 Fixtures.DOCS_BODY));
-        assertTrue(deadCycle.hasError(DiagnosticCode.SG205.name()), deadCycle.describe());
+        assertTrue(deadCycle.hasError(DiagnosticCode.SG205), deadCycle.describe());
 
         Compilation.Result badRoute = Compilation.compileTyped(Fixtures.withDocs(Fixtures.DOCS_HEADER,
                 Fixtures.DOCS_BODY.replace("onFailure = RETURN", "onFailure = ARCHIVE")));
-        assertTrue(badRoute.hasError(DiagnosticCode.SG301.name()), badRoute.describe());
+        assertTrue(badRoute.hasError(DiagnosticCode.SG301), badRoute.describe());
 
         assertTrue(watch(Fixtures.DOCS_WATCH.replace("transition = PUBLISH", "transition = ARCHIVE"))
-                .hasError(DiagnosticCode.SG401.name()));
+                .hasError(DiagnosticCode.SG401));
         assertTrue(watch(Fixtures.DOCS_WATCH.replace("state = REVIEW",
-                "state = ARCHIVED")).hasError(DiagnosticCode.SG402.name()));
+                "state = ARCHIVED")).hasError(DiagnosticCode.SG402));
     }
 }

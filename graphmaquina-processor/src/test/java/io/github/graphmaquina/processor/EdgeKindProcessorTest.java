@@ -79,7 +79,7 @@ class EdgeKindProcessorTest {
 
     private static void assertSg517(Compilation.Result result, String fragment) {
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG517.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG517), result.describe());
         assertTrue(result.errors().stream().anyMatch((String error) -> error.contains(fragment)), result.describe());
     }
 
@@ -144,6 +144,6 @@ class EdgeKindProcessorTest {
                 + " action = DocActionsRefs.Publish.class)\n", OPERATIONS));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG111.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG111), result.describe());
     }
 }

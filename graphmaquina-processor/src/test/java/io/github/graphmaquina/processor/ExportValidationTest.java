@@ -201,7 +201,7 @@ class ExportValidationTest {
                 """));
 
         assertTrue(result.success(), result.describe());
-        assertEquals(0, result.countError(DiagnosticCode.SG604.name()), result::describe);
+        assertEquals(0, result.countError(DiagnosticCode.SG604), result::describe);
     }
 
     @Test
@@ -292,8 +292,8 @@ class ExportValidationTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG604.name()), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG103.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG604), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG103), result.describe());
         assertEquals(2, result.errors().size(), result.describe());
         assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
         assertFalse(result.hasGenerated("fx.PagesRuntime"), result.describe());
@@ -316,9 +316,9 @@ class ExportValidationTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG604.name()), result.describe());
-        assertEquals(0, result.countError(DiagnosticCode.SG505.name()), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG103.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG604), result.describe());
+        assertEquals(0, result.countError(DiagnosticCode.SG505), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG103), result.describe());
         assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
         assertFalse(result.hasGenerated("fx.PagesRuntime"), result.describe());
     }

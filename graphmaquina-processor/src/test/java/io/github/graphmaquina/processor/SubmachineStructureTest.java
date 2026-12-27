@@ -40,7 +40,7 @@ class SubmachineStructureTest {
                 "[" + DiagnosticCode.SG801 + "] Docs.REVIEW: the exit on OPEN names no terminal of Pages"),
                 result.errors(),
                 result.describe());
-        assertEquals(DEFINITION_LINE, result.lineOf(DiagnosticCode.SG801.name()), result.describe());
+        assertEquals(DEFINITION_LINE, result.lineOf(DiagnosticCode.SG801), result.describe());
         assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
     }
 
@@ -66,7 +66,7 @@ class SubmachineStructureTest {
         assertEquals(List.of("[" + DiagnosticCode.SG802
                 + "] Docs.DRAFT: the exit on DONE names COMPLETE, which has no edge from DRAFT"),
                 result.errors(), result.describe());
-        assertEquals(DEFINITION_LINE, result.lineOf(DiagnosticCode.SG802.name()), result.describe());
+        assertEquals(DEFINITION_LINE, result.lineOf(DiagnosticCode.SG802), result.describe());
     }
 
     @Test
@@ -92,7 +92,7 @@ class SubmachineStructureTest {
         assertEquals(List.of("[" + DiagnosticCode.SG803 + "] Docs.REVIEW holds more than one sub-machine"),
                 result.errors(),
                 result.describe());
-        assertEquals(DEFINITION_LINE, result.lineOf(DiagnosticCode.SG803.name()), result.describe());
+        assertEquals(DEFINITION_LINE, result.lineOf(DiagnosticCode.SG803), result.describe());
     }
 
     @Test
@@ -123,7 +123,7 @@ class SubmachineStructureTest {
                         + "] Docs.REVIEW: COMPLETE is an exit of its sub-machine and cannot be executed by a watch"
                         + " rule"),
                 result.errors(), result.describe());
-        assertEquals(DEFINITION_LINE, result.lineOf(DiagnosticCode.SG804.name()), result.describe());
+        assertEquals(DEFINITION_LINE, result.lineOf(DiagnosticCode.SG804), result.describe());
     }
 
     @Test
@@ -136,7 +136,7 @@ class SubmachineStructureTest {
         assertEquals(List.of("[" + DiagnosticCode.SG804
                 + "] Docs.REVIEW: PUBLISH is an exit of its sub-machine and cannot be the operation"
                 + " publish"), result.errors(), result.describe());
-        assertEquals(HEADER_LINE + 1, result.lineOf(DiagnosticCode.SG804.name()), result.describe());
+        assertEquals(HEADER_LINE + 1, result.lineOf(DiagnosticCode.SG804), result.describe());
     }
 
     @Test

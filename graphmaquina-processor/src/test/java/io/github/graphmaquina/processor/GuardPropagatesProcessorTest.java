@@ -120,7 +120,7 @@ class GuardPropagatesProcessorTest {
         Compilation.Result result = Compilation.compileTyped(sources("(propagates = RuntimeException.class)"));
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG302.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG302), result.describe());
         assertTrue(result.errors().stream().anyMatch((String error) ->
                 error.contains("the guard kycReady propagates java.lang.RuntimeException, which it may not; only"
                         + " throwable types foreign to the library, and never Throwable, Exception, RuntimeException,"
