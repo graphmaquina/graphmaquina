@@ -85,6 +85,9 @@ class RepeatedTextTest {
     private static final Path ONE_FILE = Path.of("A.java");
     private static final Path OTHER_FILE = Path.of("B.java");
 
+    /** The start of the call of an assertion, or of a chain that one starts, maybe with the name of its class. */
+    private static final Pattern ASSERTION = Pattern.compile("([A-Za-z]+\\.)*assert");
+
     /** How often a test file may write one text outside its assertions. */
     private static final int COPIES_IN_A_TEST = 2;
 
@@ -135,6 +138,7 @@ class RepeatedTextTest {
                         run("given"); run("given"); run("twice"); run("twice");
                         assertEquals("expected", "expected"); assertEquals("expected", "twice");
                         assertThrows(Error.class, () -> run("given"));
+                        assertThat(run()).has("chained").has("chained").has("chained");
                     }
                 }
                 """).copied());
@@ -311,9 +315,9 @@ class RepeatedTextTest {
                     && arguments.get(0).toString().equals(name.getValue());
         }
 
+        /** Whether {@code call} is an assertion, or goes on with what {@code assertThat} started. */
         private static boolean isAssertion(MethodInvocationTree call) {
-            String method = call.getMethodSelect().toString();
-            return method.substring(method.lastIndexOf('.') + 1).startsWith("assert");
+            return ASSERTION.matcher(call.getMethodSelect().toString()).lookingAt();
         }
 
         /** What an assertion runs is no text that it expects. */
